@@ -5,6 +5,7 @@ import { cn } from '../../lib/cn';
 import { readStored, writeStored } from '../../lib/storage';
 import { useAuth } from '../../state/auth';
 import { ALL_NAV_ITEMS, navGroupOf } from './navigation';
+import { NotificationBell } from '../../features/notifications/NotificationBell';
 import { PeriodSelector } from './PeriodSelector';
 import { SidebarContent } from './Sidebar';
 
@@ -106,6 +107,7 @@ export function AppShell() {
             </div>
             <div className="ms-auto flex items-center gap-1.5 sm:gap-2">
               {current?.usesPeriod && <PeriodSelector mode={current.periodMode ?? 'month'} />}
+              <NotificationBell buttonClass={iconButton} />
               <button type="button" onClick={toggleTheme} className={iconButton} aria-label={theme === 'dark' ? 'الوضع الفاتح' : 'الوضع الداكن'}>
                 {theme === 'dark' ? <Sun className="size-[18px]" /> : <Moon className="size-[18px]" />}
               </button>

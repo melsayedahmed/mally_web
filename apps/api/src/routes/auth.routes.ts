@@ -17,6 +17,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { SESSION_COOKIE, clearedSessionCookie, readCookie, sessionCookie } from '../lib/auth';
 import { HttpError } from '../lib/errors';
+import { clientContext } from '../lib/device';
 import { validate } from '../lib/validate';
 import * as auth from '../services/auth.service';
 
@@ -57,7 +58,7 @@ export function authRoutes(app: FastifyInstance, deps: AuthRouteDeps) {
 
   app.post('/api/auth/login', PUBLIC, async (req, reply) => {
     const input = validate(loginSchema, req.body);
-    const { user, token } = await auth.login(deps, input, client(req));
+    const { user, token } = await auth.login(deps, input, client(req), clientContext(req));
     setSession(reply, token);
     return { data: { authenticated: true, user } satisfies SessionState };
   });

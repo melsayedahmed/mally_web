@@ -112,6 +112,8 @@ export function RequireAuth() {
     const next = `${location.pathname}${location.search}`;
     return <Navigate to={next === '/' ? '/login' : `/login?next=${encodeURIComponent(next)}`} replace />;
   }
+  // New accounts finish the first-run wizard first (state stored on the server).
+  if (!user.onboarding.completed && location.pathname !== '/onboarding') return <Navigate to="/onboarding" replace />;
   return <Outlet />;
 }
 

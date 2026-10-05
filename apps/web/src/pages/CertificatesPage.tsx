@@ -1,6 +1,7 @@
 import { type CertificateListItem, type CertificateReturnItem, Money, formatMoney } from '@pfm/shared';
 import { CalendarClock, Info, Landmark, Pencil, Plus, Trash2, Undo2 } from 'lucide-react';
 import { useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { Button } from '../components/ui/Button';
 import { Badge, Card, CardHeader, ExactAmountText, MoneyText } from '../components/ui/Card';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
@@ -172,7 +173,9 @@ export function CertificatesPage() {
   const q = useCertificates();
   const { remove } = useCertificateMutations();
   const [form, setForm] = useState<{ certificate?: CertificateListItem } | null>(null);
-  const [detailsId, setDetailsId] = useState<number | null>(null);
+  // A reminder link (/certificates?certificate=12) opens that certificate directly.
+  const [searchParams] = useSearchParams();
+  const [detailsId, setDetailsId] = useState<number | null>(() => Number(searchParams.get('certificate')) || null);
   const [receiving, setReceiving] = useState<{ certificate: CertificateListItem; ret: { id: number; sequence: number; dueDate: string; amount: string } } | null>(null);
   const [toDelete, setToDelete] = useState<CertificateListItem | null>(null);
 

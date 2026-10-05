@@ -1,6 +1,7 @@
 import {
   Activity,
   ArrowLeftRight,
+  Bell,
   CalendarClock,
   CalendarDays,
   ChartColumn,
@@ -94,6 +95,7 @@ export const NAVIGATION: NavGroup[] = [
 export const SECONDARY_NAVIGATION: NavGroup = {
   title: 'النظام',
   items: [
+    { path: '/notifications', label: 'الإشعارات', icon: Bell, description: 'التذكيرات والتنبيهات الأمنية وإعلانات المنصة.', ready: true },
     { path: '/settings', label: 'الإعدادات والبيانات', icon: Settings, description: 'التصنيفات والمحافظ ومصادر الدخل والحالات المالية.', ready: true },
     { path: '/help', label: 'دليل الاستخدام', icon: CircleHelp, description: 'شرح كل شاشة وطريقة حساب الأرقام.', ready: true },
   ],

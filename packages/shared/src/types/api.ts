@@ -48,6 +48,10 @@ export interface AccountProfile {
   phone: string | null;
   createdAt: string;
   passwordChangedAt: string | null;
+  fullName: string | null;
+  displayName: string | null;
+  /** The first-run wizard: incomplete accounts are sent to /onboarding. */
+  onboarding: { completed: boolean; step: number };
 }
 
 export interface SessionState {

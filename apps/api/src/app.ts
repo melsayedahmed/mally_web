@@ -8,6 +8,8 @@ import { errorHandler } from './lib/errors';
 import { type Mailer, consoleMailer } from './lib/mailer';
 import { adminRoutes } from './routes/admin.routes';
 import { authRoutes } from './routes/auth.routes';
+import { notificationRoutes } from './routes/notifications.routes';
+import { onboardingRoutes } from './routes/onboarding.routes';
 import { certificateRoutes } from './routes/certificates.routes';
 import { goldRoutes } from './routes/gold.routes';
 import { incomeExpenseRoutes } from './routes/income-expense.routes';
@@ -182,6 +184,7 @@ export async function buildApp({
 
   authRoutes(app, { db, mailer, appUrl, secureCookies, failureDelayMs });
   adminRoutes(app, { db, emailConfigured, production, cronSecret, cacheMs: adminCacheMs });
+  onboardingRoutes(app, db);
   // Financial data: these modules only ever see the signed-in user's scoped database.
   referenceRoutes(app, tenantDb);
   incomeExpenseRoutes(app, tenantDb);
@@ -191,5 +194,6 @@ export async function buildApp({
   settlementRoutes(app, tenantDb);
   transactionRoutes(app, tenantDb);
   reportRoutes(app, tenantDb);
+  notificationRoutes(app, tenantDb, { emailAvailable: emailConfigured });
   return app;
 }

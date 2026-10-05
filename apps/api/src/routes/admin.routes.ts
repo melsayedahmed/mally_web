@@ -8,12 +8,14 @@
  * doesn't re-run the aggregates on every refresh.
  */
 import { timingSafeEqual } from 'node:crypto';
-import type { AdminRange } from '@pfm/shared';
+import { type AdminRange, announcementSchema, today } from '@pfm/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Database } from '../db/client';
 import { validate } from '../lib/validate';
 import * as admin from '../services/admin.service';
+import * as notifications from '../services/notifications.service';
+import { generateReminders } from '../services/reminders.service';
 
 export interface AdminRouteDeps {
   db: Database;
@@ -94,13 +96,35 @@ export function adminRoutes(app: FastifyInstance, { db, emailConfigured, product
 
   app.get('/api/admin/users/:id', ADMIN, async (req) => ({ data: await admin.userDetail(db, validate(idParam, req.params).id) }));
 
-  /** Daily wealth snapshot, called by Vercel Cron with `Authorization: Bearer <CRON_SECRET>`. */
-  app.get('/api/internal/wealth-snapshot', { config: { public: true } }, async (req, reply) => {
+  /** System announcements / maintenance / product updates to every account (admins only). */
+  app.post('/api/admin/announcements', ADMIN, async (req, reply) => {
+    const input = validate(announcementSchema, req.body);
+    return reply.status(201).send({ data: await notifications.announce(db, req.auth!.userId, input) });
+  });
+
+  // ---------------------------------------------------------------- scheduled jobs (Vercel Cron)
+
+  const cronAuthorized = (header: string | undefined) => {
     const expected = Buffer.from(`Bearer ${cronSecret ?? ''}`);
-    const given = Buffer.from(req.headers.authorization ?? '');
-    if (!cronSecret || given.length !== expected.length || !timingSafeEqual(given, expected)) {
-      return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'المسار غير موجود' } });
-    }
+    const given = Buffer.from(header ?? '');
+    return Boolean(cronSecret) && given.length === expected.length && timingSafeEqual(given, expected);
+  };
+  const notFound = { error: { code: 'NOT_FOUND', message: 'المسار غير موجود' } } as const;
+
+  /**
+   * The daily job: today's platform wealth snapshot + every user's reminders.
+   * Idempotent (snapshots upsert by day, reminders dedupe), so retries are safe.
+   */
+  app.get('/api/internal/daily-jobs', { config: { public: true } }, async (req, reply) => {
+    if (!cronAuthorized(req.headers.authorization)) return reply.status(404).send(notFound);
+    await admin.snapshotWealth(db);
+    const reminders = await generateReminders(db, today());
+    return { data: { snapshot: true, reminders } };
+  });
+
+  /** Older cron path (wealth snapshot only). */
+  app.get('/api/internal/wealth-snapshot', { config: { public: true } }, async (req, reply) => {
+    if (!cronAuthorized(req.headers.authorization)) return reply.status(404).send(notFound);
     await admin.snapshotWealth(db);
     return { data: { recorded: true } };
   });

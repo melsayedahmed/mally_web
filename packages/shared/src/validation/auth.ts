@@ -95,3 +95,87 @@ export const changePasswordSchema = z
   });
 
 export const profileUpdateSchema = z.object({ phone: phoneField });
+
+// ---------------------------------------------------------------- onboarding
+
+const optionalName = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max, `الحد الأقصى ${max} حرفاً`)
+    .transform((v) => (v === '' ? null : v))
+    .nullable()
+    .optional();
+
+export const onboardingProgressSchema = z.object({
+  step: z.number().int().min(1).max(6),
+  profile: z
+    .object({
+      fullName: optionalName(100),
+      displayName: optionalName(40),
+      country: z.string().regex(/^[A-Z]{2}$/, 'اختر دولة صحيحة').default('EG'),
+    })
+    .optional(),
+  tracking: z.array(z.enum(['cash', 'income_expenses', 'gold', 'certificates', 'investments', 'associations'])).max(6).optional(),
+  initialPositionSkipped: z.boolean().optional(),
+});
+
+const optionalAmount = z
+  .string()
+  .trim()
+  .transform((v) => (v === '' ? null : v))
+  .nullable()
+  .optional()
+  .refine((v) => v === null || v === undefined || /^\d{1,12}(\.\d{1,2})?$/.test(v), 'أدخل مبلغاً صحيحاً (رقم موجب بحد أقصى منزلتين عشريتين)');
+
+/** Starting position (all optional). Gold needs both weight and current value. */
+export const initialPositionSchema = z
+  .object({
+    cash: optionalAmount,
+    bank: optionalAmount,
+    goldGrams: z
+      .string()
+      .trim()
+      .transform((v) => (v === '' ? null : v))
+      .nullable()
+      .optional()
+      .refine((v) => v === null || v === undefined || (/^\d{1,6}(\.\d{1,3})?$/.test(v) && Number(v) > 0), 'أدخل وزناً صحيحاً بالجرام'),
+    goldValue: optionalAmount,
+  })
+  .superRefine((v, ctx) => {
+    if (Boolean(v.goldGrams) !== Boolean(v.goldValue)) {
+      ctx.addIssue({ code: 'custom', path: [v.goldGrams ? 'goldValue' : 'goldGrams'], message: 'أدخل وزن الذهب وقيمته معاً' });
+    }
+  });
+
+// ---------------------------------------------------------------- notifications
+
+export const notificationPreferencesSchema = z.object({
+  inAppCertificates: z.boolean(),
+  inAppFinancial: z.boolean(),
+  inAppGeneral: z.boolean(),
+  emailSecurity: z.boolean(),
+  emailCertificates: z.boolean(),
+  emailSummaries: z.boolean(),
+  pushEnabled: z.boolean(),
+});
+
+export const notificationListQuerySchema = z.object({
+  status: z.enum(['all', 'unread', 'read']).default('all'),
+  category: z.enum(['security', 'certificates', 'financial', 'system']).optional(),
+  search: z.string().trim().max(100).optional(),
+  before: z.coerce.number().int().positive().optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+
+export const announcementSchema = z.object({
+  kind: z.enum(['announcement', 'maintenance', 'product_update']),
+  title: z.string().trim().min(1, 'العنوان مطلوب').max(120),
+  message: z.string().trim().min(1, 'الرسالة مطلوبة').max(1000),
+  actionUrl: z
+    .string()
+    .regex(/^\/[^/]/, 'رابط داخلي فقط يبدأ بـ /')
+    .max(200)
+    .nullable()
+    .optional(),
+});

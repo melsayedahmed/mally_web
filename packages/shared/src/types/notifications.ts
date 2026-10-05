@@ -1,0 +1,60 @@
+/** Notifications and onboarding API shapes. */
+
+export type NotificationCategory = 'security' | 'certificates' | 'financial' | 'system';
+
+export interface NotificationItem {
+  id: number;
+  category: NotificationCategory;
+  /** e.g. new_login, password_changed, certificate_maturity, return_due, expense_reminder, announcement. */
+  type: string;
+  title: string;
+  message: string;
+  /** In-app path to open (e.g. "/certificates"); never an external URL. */
+  actionUrl: string | null;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+  readAt: string | null;
+}
+
+export interface NotificationPage {
+  items: NotificationItem[];
+  /** Pass as `before` to load older notifications; null when there are no more. */
+  nextCursor: number | null;
+  unreadCount: number;
+}
+
+export interface NotificationSummary {
+  unreadCount: number;
+  latest: NotificationItem[];
+}
+
+export interface NotificationPreferences {
+  /** In-app channels (security notices are always delivered in-app). */
+  inAppCertificates: boolean;
+  inAppFinancial: boolean;
+  inAppGeneral: boolean;
+  /** Stored for when email delivery is connected. */
+  emailSecurity: boolean;
+  emailCertificates: boolean;
+  emailSummaries: boolean;
+  /** Stored for when push delivery is connected. */
+  pushEnabled: boolean;
+  /** Which delivery channels exist on this server right now. */
+  channels: { inApp: true; email: boolean; push: false };
+}
+
+export const ONBOARDING_STEPS = 6;
+export const TRACKING_OPTIONS = ['cash', 'income_expenses', 'gold', 'certificates', 'investments', 'associations'] as const;
+export type TrackingOption = (typeof TRACKING_OPTIONS)[number];
+
+export interface OnboardingState {
+  /** 1 welcome · 2 profile · 3 tracking · 4 starting position · 5 notifications · 6 done. */
+  step: number;
+  completed: boolean;
+  completedAt: string | null;
+  profile: { fullName: string | null; displayName: string | null; country: string };
+  tracking: TrackingOption[];
+  /** Starting balances were saved (records created once). */
+  initialPositionSaved: boolean;
+  initialPositionSkipped: boolean;
+}

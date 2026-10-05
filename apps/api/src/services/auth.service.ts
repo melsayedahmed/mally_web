@@ -22,7 +22,12 @@ import {
   newToken,
   verifyPassword,
 } from '../lib/auth';
+import { createHash } from 'node:crypto';
+import { today } from '@pfm/shared';
+import type { ClientContext } from '../lib/device';
 import { HttpError } from '../lib/errors';
+import { notify } from './notifications.service';
+import { generateReminders } from './reminders.service';
 import type { Mailer } from '../lib/mailer';
 
 export interface AuthDeps {
@@ -43,9 +48,18 @@ interface UserRow {
   status: 'active' | 'suspended';
   created_at: Date;
   password_changed_at: Date | null;
+  full_name: string | null;
+  display_name: string | null;
+  onboarding_step: number;
+  onboarding_completed_at: Date | null;
 }
 
 export type ActivityKind = 'account_created' | 'login' | 'password_changed' | 'password_reset' | 'profile_updated';
+
+const whenAndWhere = (ctx?: ClientContext) => {
+  const parts = [ctx?.device, ctx?.location].filter(Boolean);
+  return parts.length ? ` (${parts.join(' · ')})` : '';
+};
 
 /** Account events for platform analytics: the action only, never credentials or financial values. */
 async function logEvent(q: Queryable, userId: number, kind: ActivityKind) {
@@ -78,9 +92,13 @@ export const toProfile = (u: UserRow): AccountProfile => ({
   role: u.role,
   createdAt: new Date(u.created_at).toISOString(),
   passwordChangedAt: u.password_changed_at ? new Date(u.password_changed_at).toISOString() : null,
+  fullName: u.full_name,
+  displayName: u.display_name,
+  onboarding: { completed: u.onboarding_completed_at !== null, step: u.onboarding_step },
 });
 
-const USER_COLUMNS = 'id, email, phone, password_hash, role, status, created_at, password_changed_at';
+const USER_COLUMNS =
+  'id, email, phone, password_hash, role, status, created_at, password_changed_at, full_name, display_name, onboarding_step, onboarding_completed_at';
 
 // ---------------------------------------------------------------- throttling
 
@@ -179,6 +197,14 @@ export async function register(
       const user = rows[0]!;
       const token = await createSession(tx, user.id);
       await logEvent(tx, user.id, 'account_created');
+      await notify(tx, user.id, {
+        category: 'system',
+        type: 'welcome',
+        title: 'أهلاً بك في مالي',
+        message: 'مساحتك المالية الخاصة جاهزة. أكمل الإعداد السريع لتبدأ.',
+        actionUrl: '/onboarding',
+        dedupeKey: 'welcome',
+      });
       // The new account's private starter data, created as that user.
       await tx.query(`SELECT set_config('app.user_id', $1, true)`, [String(user.id)]);
       await tx.exec(`SET LOCAL ROLE ${TENANT_ROLE}`);
@@ -198,6 +224,7 @@ export async function login(
   { db, failureDelayMs = 600 }: AuthDeps,
   input: { email: string; password: string },
   client: string,
+  ctx?: ClientContext,
 ): Promise<{ user: AccountProfile; token: string }> {
   await throttle(db, [
     ['login', client, LIMITS.login.perClient],
@@ -218,6 +245,19 @@ export async function login(
   const token = await createSession(db, user.id);
   await db.query('UPDATE users SET last_login_at = now(), last_active_at = now() WHERE id = $1', [user.id]);
   await logEvent(db, user.id, 'login');
+  // Security notice once per device per day; the device is described, never fingerprinted by IP.
+  const fingerprint = createHash('sha256').update(`${ctx?.device ?? ''}|${ctx?.location ?? ''}`).digest('hex').slice(0, 16);
+  await notify(db, user.id, {
+    category: 'security',
+    type: 'new_login',
+    title: 'تسجيل دخول جديد إلى حسابك',
+    message: `تم تسجيل الدخول إلى حسابك${whenAndWhere(ctx)}. إذا لم تكن أنت، غيّر كلمة المرور فوراً.`,
+    actionUrl: '/settings/account',
+    metadata: { device: ctx?.device ?? null, location: ctx?.location ?? null },
+    dedupeKey: `login:${fingerprint}:${today()}`,
+  });
+  // Bring this user's reminders up to date (the daily job does it for everyone).
+  await generateReminders(db, today(), user.id);
   return { user: toProfile(user), token };
 }
 
@@ -287,6 +327,13 @@ export async function resetPassword({ db }: AuthDeps, token: string, password: s
     await tx.query('UPDATE password_resets SET used_at = now() WHERE token_hash = $1', [hashToken(token)]);
     await tx.query('DELETE FROM sessions WHERE user_id = $1', [userId]);
     await logEvent(tx, userId, 'password_reset');
+    await notify(tx, userId, {
+      category: 'security',
+      type: 'password_reset',
+      title: 'تمت إعادة تعيين كلمة المرور',
+      message: 'تمت إعادة تعيين كلمة مرور حسابك عبر رابط البريد، وتم تسجيل الخروج من كل الأجهزة. إذا لم تكن أنت، تواصل مع الدعم فوراً.',
+      actionUrl: '/settings/account',
+    });
   });
 }
 
@@ -322,6 +369,13 @@ export async function changePassword(
     await tx.query('DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2', [userId, currentSessionHash]);
     await tx.query('DELETE FROM password_resets WHERE user_id = $1', [userId]);
     await logEvent(tx, userId, 'password_changed');
+    await notify(tx, userId, {
+      category: 'security',
+      type: 'password_changed',
+      title: 'تم تغيير كلمة المرور',
+      message: 'تم تغيير كلمة مرور حسابك وتسجيل الخروج من الأجهزة الأخرى. إذا لم تكن أنت، أعد تعيينها فوراً.',
+      actionUrl: '/settings/account',
+    });
     return toProfile(updated.rows[0]!);
   });
 }
@@ -330,6 +384,13 @@ export async function updatePhone(db: Database, userId: number, phone: string): 
   try {
     const { rows } = await db.query<UserRow>(`UPDATE users SET phone = $1 WHERE id = $2 RETURNING ${USER_COLUMNS}`, [phone, userId]);
     await logEvent(db, userId, 'profile_updated');
+    await notify(db, userId, {
+      category: 'security',
+      type: 'phone_changed',
+      title: 'تم تغيير رقم الموبايل',
+      message: `تم تغيير رقم الموبايل المرتبط بحسابك إلى ${phone.slice(0, 4)}•••••${phone.slice(-3)}. إذا لم تكن أنت، غيّر كلمة المرور فوراً.`,
+      actionUrl: '/settings/account',
+    });
     return toProfile(rows[0]!);
   } catch (err) {
     if ((err as { constraint?: string }).constraint === 'uq_users_phone') {

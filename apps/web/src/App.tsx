@@ -16,6 +16,8 @@ import { DashboardPage } from './pages/DashboardPage';
 import { ExpensesPage } from './pages/ExpensesPage';
 import { GoldPage } from './pages/GoldPage';
 import { HelpPage } from './pages/HelpPage';
+import { NotificationsPage } from './pages/NotificationsPage';
+import { OnboardingPage } from './pages/OnboardingPage';
 import { IncomePage } from './pages/IncomePage';
 import { IncomePlanningPage } from './pages/IncomePlanningPage';
 import { MonthlyReportPage } from './pages/MonthlyReportPage';
@@ -84,6 +86,8 @@ export function App() {
 
             {/* Everything else requires a signed-in account. */}
             <Route element={<RequireAuth />}>
+              {/* First-run wizard: full screen, outside the app shell. */}
+              <Route path="onboarding" element={<OnboardingPage />} />
               <Route element={<PrivateApp />}>
                 <Route index element={<DashboardPage />} />
                 <Route path="current-month" element={<CurrentMonthPage />} />
@@ -91,6 +95,7 @@ export function App() {
                 <Route path="expenses" element={<ExpensesPage />} />
                 <Route path="settings/*" element={<SettingsPage />} />
                 <Route path="help" element={<HelpPage />} />
+                <Route path="notifications" element={<NotificationsPage />} />
                 <Route path="associations" element={<AssociationsPage />} />
                 <Route path="budget" element={<BudgetPage />} />
                 <Route path="income-planning" element={<IncomePlanningPage />} />

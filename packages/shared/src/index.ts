@@ -11,3 +11,4 @@ export * from './validation/auth';
 export type * from './types/entities';
 export type * from './types/api';
 export type * from './types/admin';
+export * from './types/notifications';

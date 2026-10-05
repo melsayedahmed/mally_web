@@ -73,6 +73,21 @@ async function enterTenant(tx: Queryable, userId: number): Promise<Database> {
   return scoped(tx);
 }
 
+/**
+ * Inside a transaction the API already holds (with its own rights): run `fn`
+ * as `userId` under row-level security, then return to the API's rights.
+ * Lets one atomic operation touch both account tables and the user's data.
+ */
+export async function asTenantWithin<T>(tx: Queryable, userId: number, fn: (tenant: Database) => Promise<T>): Promise<T> {
+  const tenant = await enterTenant(tx, userId);
+  try {
+    return await scope.run(tenant, () => fn(tenant));
+  } finally {
+    await tx.exec('RESET ROLE');
+    await tx.query(`SELECT set_config('app.user_id', '', true)`);
+  }
+}
+
 /** Run `fn` as `userId`: one transaction, the user's row-level security scope, `tenantDb` bound to it. */
 export function runAsTenant<T>(db: Database, userId: number, fn: (tenant: Database) => Promise<T>): Promise<T> {
   return db.transaction(async (tx) => {

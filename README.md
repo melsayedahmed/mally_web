@@ -265,6 +265,34 @@ How it works:
 - **Future billing:** `users.plan` and `subscriptions` (plan, status, period end, amount, interval) feed the dashboard's MRR and ARR. No payments are processed.
 - **Suspended accounts** (`users.status = 'suspended'`) can't sign in, and their sessions stop working.
 
+### Onboarding (`/onboarding`)
+New accounts go through a six-step wizard: welcome, profile, what to track, optional starting balances, notification preferences, and done.
+- **Saved on the server:** state lives on `users` (`onboarding_step`, `onboarding_data`, `onboarding_completed_at`, plus name, display name and country). Every step is saved, so a refresh, sign-out or another device resumes at the same step.
+- **Redirect:** until the wizard is completed, every private page sends the user to `/onboarding`. Accounts that existed before this feature were marked completed by the migration.
+- **Starting balances are optional; skipping creates nothing.** Entered values become real records owned by the user:
+  - **Cash:** sets the opening balance of the «كاش» wallet as of today.
+  - **Bank:** creates a new «البنك» wallet with that opening balance.
+  - **Gold:** recorded as a holding today at its current value.
+  - These are created once, in one transaction with the "saved" marker.
+- **Currency:** EGP (other currencies aren't supported yet).
+
+### Notifications (`/notifications`, header bell, Settings → الإشعارات)
+- **Tables:**
+  - `notifications`: category (security, certificates, financial, system), type, title, message, in-app action URL, metadata, read state and a `dedupe_key`.
+  - `notification_preferences` and `announcements`.
+- **Isolation:** Row Level Security like all user data. Users can read, mark read (`read_at` only) and delete their own notifications; only the server creates them.
+- **No duplicates:** each scheduled event has a key (for example `cert:<id>:maturity_7:<date>`), with a unique index and `ON CONFLICT DO NOTHING`. Re-runs, refreshes and several servers never duplicate a notification.
+- **Reminders** (`src/services/reminders.service.ts`) use the real dates in the database:
+  - **Certificate maturity:** 30 days before, 7 days before, the day before, and on maturity.
+  - **Quarterly returns:** 7 days before, the day before, on the day, and after the date if not marked received.
+  - **Expenses:** a reminder after 3 or more days without an expense.
+  - **Monthly summary:** sent in the first week of the month.
+- **Timing:** "today" is the Africa/Cairo calendar date, computed in the app and passed to SQL. Windows are bounded, so a late run never back-fills old events.
+- **When reminders run:** daily at 05:00 UTC through Vercel Cron (`GET /api/internal/daily-jobs`, `Authorization: Bearer $CRON_SECRET`), which also takes the admin wealth snapshot. They also refresh for a user when they sign in.
+- **Security notices** (new sign-in, password changed or reset, phone changed) can't be switched off. A new sign-in notice records only the browser and OS and the approximate city and country from Vercel's edge, never the IP address, once per device per day.
+- **Announcements:** admins send them with `POST /api/admin/announcements` (announcement, maintenance or product update). They're stored once and delivered to every active account; maintenance notices ignore preferences.
+- **Channels:** only in-app delivery exists. Email and push preferences are stored, and the UI says they aren't active yet.
+
 ### Security
 - **Local:** the server binds to `127.0.0.1` and only answers requests whose `Host` is local (`ALLOWED_HOSTS`), which blocks DNS rebinding. CORS is limited to the web origin.
 - Every input is validated server-side with the shared zod schemas. NUL characters are rejected, and database rules (e.g. 2–120 association installments) are mirrored in validation so users get field errors.
