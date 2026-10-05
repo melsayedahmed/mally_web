@@ -1,7 +1,9 @@
 import cors from '@fastify/cors';
 import Fastify, { type FastifyInstance } from 'fastify';
+import type { AuthConfig } from './config';
 import type { Database } from './db/client';
 import { errorHandler } from './lib/errors';
+import { type AuthRouteOptions, authRoutes, requireSession } from './routes/auth.routes';
 import { referenceRoutes } from './routes/reference.routes';
 import { certificateRoutes } from './routes/certificates.routes';
 import { goldRoutes } from './routes/gold.routes';
@@ -15,8 +17,13 @@ export interface BuildAppOptions {
   db: Database;
   logger?: boolean | { level: string };
   corsOrigin?: string | boolean;
-  /** Host names (without port) the API answers to. Anything else gets 403. */
+  /** Host names (without port) the API answers to. Anything else gets 403. "*" allows any host. */
   allowedHosts?: readonly string[];
+  /** Password protection; null/omitted leaves the API open (local use only). */
+  auth?: AuthConfig | null;
+  authOptions?: AuthRouteOptions;
+  /** Trust X-Forwarded-For for the client address (behind a known proxy such as Vercel's). */
+  trustProxy?: boolean;
 }
 
 /** The API serves one local user; it only answers to local host names by default. */
@@ -34,17 +41,23 @@ export async function buildApp({
   logger = false,
   corsOrigin = true,
   allowedHosts = DEFAULT_ALLOWED_HOSTS,
+  auth = null,
+  authOptions,
+  trustProxy = false,
 }: BuildAppOptions): Promise<FastifyInstance> {
-  const app = Fastify({ logger });
+  const app = Fastify({ logger, trustProxy });
   const hosts = new Set(allowedHosts.map((h) => h.toLowerCase()));
 
   // DNS-rebinding protection: a hostile page whose domain resolves to
   // 127.0.0.1 would otherwise be same-origin with the API.
-  app.addHook('onRequest', async (req, reply) => {
-    if (!hosts.has(hostName(req.headers.host))) {
-      return reply.status(403).send({ error: { code: 'FORBIDDEN', message: 'غير مسموح بالوصول من هذا العنوان' } });
-    }
-  });
+  if (!hosts.has('*')) {
+    app.addHook('onRequest', async (req, reply) => {
+      if (!hosts.has(hostName(req.headers.host))) {
+        return reply.status(403).send({ error: { code: 'FORBIDDEN', message: 'غير مسموح بالوصول من هذا العنوان' } });
+      }
+    });
+  }
+  if (auth) app.addHook('onRequest', requireSession(auth));
 
   // Defensive headers: API responses are data, never pages to frame or cache.
   app.addHook('onSend', async (_req, reply, payload) => {
@@ -67,6 +80,7 @@ export async function buildApp({
     return { data: { status: 'ok', database: rows[0]?.ok === 1 ? 'ok' : 'error' } };
   });
 
+  authRoutes(app, db, auth, authOptions);
   referenceRoutes(app, db);
   incomeExpenseRoutes(app, db);
   goldRoutes(app, db);

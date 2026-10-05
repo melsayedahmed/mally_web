@@ -24,6 +24,7 @@ import { SettingsPage } from './pages/SettingsPage';
 import { TransfersPage } from './pages/TransfersPage';
 import { WalletsPage } from './pages/WalletsPage';
 import { SettlementsPage } from './features/settlements/SettlementsPage';
+import { AuthGate } from './state/auth';
 import { ConfigGate } from './state/config';
 import { PeriodProvider } from './state/period';
 
@@ -60,6 +61,7 @@ function NotFound() {
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
+      <AuthGate>
       <ConfigGate>
       <ToastProvider>
         <PeriodProvider>
@@ -92,6 +94,7 @@ export function App() {
         </PeriodProvider>
       </ToastProvider>
       </ConfigGate>
+      </AuthGate>
     </QueryClientProvider>
   );
 }

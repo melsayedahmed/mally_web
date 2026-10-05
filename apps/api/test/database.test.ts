@@ -35,6 +35,15 @@ describe('migrations', () => {
     await db.close();
   });
 
+  it('are safe when two instances start at once (each migration applied exactly once)', async () => {
+    const db = await openDatabase();
+    const [a, b] = await Promise.all([runMigrations(db), runMigrations(db)]);
+    expect([...a.applied, ...b.applied].sort()).toEqual(migrations.map((m) => m.id).sort());
+    const { rows } = await db.query<{ n: number }>('SELECT count(*)::int AS n FROM schema_migrations');
+    expect(rows[0]!.n).toBe(migrations.length);
+    await db.close();
+  });
+
   it('refuse to run when an applied migration was edited', async () => {
     const db = await openDatabase();
     await runMigrations(db);

@@ -9,7 +9,8 @@ import { migration as m0008 } from './0008_certificates';
 import { migration as m0009 } from './0009_certificate_schedule_anchor';
 import { migration as m0010 } from './0010_association_payouts';
 import { migration as m0011 } from './0011_gold_optional_price_cashback';
+import { migration as m0012 } from './0012_login_attempts';
 import type { Migration } from './types';
 
 /** Ordered list of all migrations. Append only. */
-export const migrations: readonly Migration[] = [m0001, m0002, m0003, m0004, m0005, m0006, m0007, m0008, m0009, m0010, m0011];
+export const migrations: readonly Migration[] = [m0001, m0002, m0003, m0004, m0005, m0006, m0007, m0008, m0009, m0010, m0011, m0012];

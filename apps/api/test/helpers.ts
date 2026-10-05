@@ -14,9 +14,22 @@ export interface TestContext {
   close: () => Promise<void>;
 }
 
-/** Fresh in-memory PostgreSQL (PGlite) with all migrations, plus the HTTP app. */
+/**
+ * Fresh database with all migrations, plus the HTTP app. In-memory PGlite by
+ * default; with TEST_DATABASE_URL the same suite runs through the PostgreSQL
+ * driver used in production (run files one at a time: the schema is reset
+ * for every context).
+ */
+export async function openTestDatabase(): Promise<Database> {
+  const url = process.env.TEST_DATABASE_URL;
+  if (!url) return openDatabase();
+  const db = await openDatabase({ databaseUrl: url, poolMax: 1 });
+  await db.exec('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
+  return db;
+}
+
 export async function createTestContext(): Promise<TestContext> {
-  const db = await openDatabase();
+  const db = await openTestDatabase();
   await runMigrations(db);
   const app = await buildApp({ db });
 

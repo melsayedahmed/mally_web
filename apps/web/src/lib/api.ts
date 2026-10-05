@@ -13,6 +13,9 @@ export class ApiError extends Error {
   }
 }
 
+/** Fired on window when the API answers 401 (session missing or expired); the auth gate shows sign-in. */
+export const UNAUTHORIZED_EVENT = 'pfm:unauthorized';
+
 type Query = Record<string, string | number | boolean | undefined | null>;
 
 function buildUrl(path: string, query?: Query): string {
@@ -37,6 +40,7 @@ async function request<T>(method: string, path: string, body?: unknown, query?: 
   const json = (await res.json().catch(() => null)) as ({ data: T } & Partial<ApiErrorBody>) | null;
   if (!res.ok || !json) {
     const err = json?.error;
+    if (res.status === 401 && err?.code === 'UNAUTHORIZED') window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
     throw new ApiError(err?.message ?? 'حدث خطأ غير متوقع', res.status, err?.code ?? 'UNKNOWN', err?.fields, err?.rule);
   }
   return json.data;

@@ -2,7 +2,17 @@
 
 export interface ApiErrorBody {
   error: {
-    code: 'VALIDATION_ERROR' | 'NOT_FOUND' | 'BUSINESS_RULE' | 'CONFLICT' | 'INTERNAL_ERROR';
+    code:
+      | 'VALIDATION_ERROR'
+      | 'NOT_FOUND'
+      | 'BUSINESS_RULE'
+      | 'CONFLICT'
+      | 'INTERNAL_ERROR'
+      | 'UNAUTHORIZED'
+      | 'INVALID_PASSWORD'
+      | 'TOO_MANY_ATTEMPTS'
+      | 'FORBIDDEN'
+      | 'SERVICE_UNAVAILABLE';
     /** Human-readable Arabic message. */
     message: string;
     /** Business rule code when code = BUSINESS_RULE. */

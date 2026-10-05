@@ -18,9 +18,36 @@ Open http://localhost:5173. The database is created and migrated on first start 
 | `npm test` | All tests (engine unit tests + API/database integration tests) |
 | `npm run typecheck` / `npm run lint` | Strict TypeScript / ESLint |
 | `npm run build` | Production build of API (`apps/api/dist`) and web (`apps/web/dist`) |
+| `npm run build:vercel` | Vercel build: `.vercel/output` (static web app + one API function) |
+| `npm run db:copy -- "<postgres url>"` | Copy the local database into a hosted PostgreSQL database (verified table by table) |
 | `npm run verify` | typecheck + lint + test + build |
 
-Environment (API, see `.env.example`): `APP_TIMEZONE` (Africa/Cairo), `PORT` (4000), `HOST` (127.0.0.1), `PFM_DATA_DIR`, `CORS_ORIGIN`, `LOG_LEVEL`.
+Every variable is described in `.env.example`. Local development needs none of them.
+
+## Deploying to Vercel
+
+**How it runs:**
+```
+Browser ──/ , /income, …──▶ Vercel static files (React app, SPA fallback to index.html)
+        ──/api/*─────────▶ one Node.js function (Fastify, apps/api/src/vercel.ts)
+                               └──▶ hosted PostgreSQL (DATABASE_URL)
+```
+
+The web app calls `/api` on its own origin, so no API URL is configured and no CORS is needed.
+
+**Why a hosted database:** locally, PGlite stores data in `apps/api/data/pfm`. On Vercel the function filesystem is temporary and each instance would start empty, so data would be lost. In production the same SQL and migrations run on PostgreSQL through `DATABASE_URL`. Migrations apply automatically on the first request after a deploy, under an advisory lock.
+
+**Steps:**
+1. Create a PostgreSQL database (for example Neon or Supabase, or the Vercel Marketplace Postgres integration). Copy its connection string; use the pooled one when the provider offers it.
+2. Copy your existing local data into it. Stop `npm run dev` first, then run:
+   `npm run db:copy -- "postgres://…?sslmode=require"`
+   - It refuses a database that already has data, unless you pass `--replace`.
+3. In Vercel, import the GitHub repo. Keep the root directory as the repository root. `vercel.json` sets the install and build commands, so leave the framework preset as **Other**.
+4. Under Project → Settings → Environment Variables, add `DATABASE_URL`, `APP_PASSWORD` and `SESSION_SECRET`. Optionally add `APP_TIMEZONE`, which defaults to `Africa/Cairo`.
+   - Make `SESSION_SECRET` a random value, for example the output of `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
+5. Deploy, open the site and sign in with `APP_PASSWORD`.
+
+If a variable is missing, the API answers `503` with a clear message, and the function log names the missing variable without showing any values.
 
 ### Time & timezone
 **There is one timezone for the whole system: `APP_TIMEZONE`, default `Africa/Cairo`.**
@@ -57,8 +84,9 @@ packages/shared   @pfm/shared — no I/O; used by both API and web
   validation/       zod schemas with Arabic messages (server-authoritative, reused by forms)
   types/            API DTOs
 
-apps/api          Fastify + PostgreSQL (PGlite)
-  db/               client, migration runner (checksummed), migrations/
+apps/api          Fastify + PostgreSQL (PGlite locally, hosted PostgreSQL via DATABASE_URL)
+  server.ts         long-running local server · vercel.ts serverless entry · bootstrap.ts shared start-up
+  db/               client (both drivers), migration runner (checksummed, locked), migrations/, copy tool
   repositories/     parameterised SQL only — no business rules
   services/         business logic: reference guards, engine calls, DB transactions
   routes/           HTTP: validate → service → { data } envelope; errors → Arabic messages
@@ -193,8 +221,11 @@ A record belongs to a period when `YEAR(date) = year AND MONTH(date) = month`. S
 - **Current month** (`/current-month`): income and expense lists locked to the selected month and filtered in the database.
 
 ### Security
-The API serves one local user and has no login.
-- Binds to `127.0.0.1` and only answers requests whose `Host` is local (`ALLOWED_HOSTS`), which blocks DNS-rebinding; CORS is limited to the web origin.
+The app has one owner.
+- **Hosted:** `APP_PASSWORD` is required, and every `/api` route except health and sign-in needs a session.
+  - The session is an HttpOnly, Secure, `SameSite=Strict` cookie signed with `SESSION_SECRET` that lasts 30 days. Changing either variable signs every session out.
+  - Wrong passwords are throttled per client address (10 per 15 minutes). The attempts are stored in the database, so every serverless instance shares them.
+- **Local:** the server binds to `127.0.0.1` and only answers requests whose `Host` is local (`ALLOWED_HOSTS`), which blocks DNS rebinding. CORS is limited to the web origin. A password is optional.
 - Every input is validated server-side with the shared zod schemas. NUL characters are rejected, and database rules (e.g. 2–120 association installments) are mirrored in validation so users get field errors.
 - All SQL is parameterised; sort columns come from allow-lists, and search text is escaped so `%` and `_` match literally.
 - Responses carry `nosniff`, `X-Frame-Options: DENY`, a restrictive CSP and `Cache-Control: no-store`.

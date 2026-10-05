@@ -1,20 +1,14 @@
-import { mkdirSync } from 'node:fs';
-import { configureTimeZone } from '@pfm/shared';
-import { buildApp } from './app';
+/** Long-running local server (development, or self-hosting on one machine). Vercel uses src/vercel.ts. */
+import { createApplication } from './bootstrap';
 import { loadConfig } from './config';
-import { openDatabase } from './db/client';
-import { runMigrations } from './db/migrate';
 
 const config = loadConfig();
-// The one place the application timezone is applied (shared helpers + DB sessions).
-configureTimeZone(config.timezone);
-mkdirSync(config.dataDir, { recursive: true });
+const { app, db, migrations } = await createApplication(config);
 
-const db = await openDatabase({ dataDir: config.dataDir });
-const migrations = await runMigrations(db);
-const app = await buildApp({ db, logger: { level: config.logLevel }, corsOrigin: config.corsOrigin, allowedHosts: config.allowedHosts });
-
-app.log.info({ dataDir: config.dataDir, timezone: config.timezone, applied: migrations.applied }, 'Database ready');
+app.log.info(
+  { database: config.databaseUrl ? 'postgres (DATABASE_URL)' : config.dataDir, timezone: config.timezone, applied: migrations.applied, auth: config.auth !== null },
+  'Database ready',
+);
 
 const shutdown = async () => {
   await app.close();

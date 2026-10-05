@@ -1,8 +1,9 @@
-import { PanelRightClose, PanelRightOpen } from 'lucide-react';
+import { LogOut, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { type FocusEvent, type MouseEvent, type ReactNode, createContext, useCallback, useContext, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { NavLink } from 'react-router';
 import { cn } from '../../lib/cn';
+import { useAuth } from '../../state/auth';
 import { NAVIGATION, type NavItem, SECONDARY_NAVIGATION } from './navigation';
 
 /**
@@ -126,8 +127,9 @@ export function SidebarNav({ onNavigate, collapsed = false }: { onNavigate?: () 
   );
 }
 
-/** Settings + help, pinned to the bottom of the sidebar. */
+/** Settings + help (+ sign out when a password protects the app), pinned to the bottom of the sidebar. */
 export function SidebarFooter({ onNavigate, collapsed = false }: { onNavigate?: () => void; collapsed?: boolean }) {
+  const { required, logout } = useAuth();
   return (
     <div className="border-t border-slate-200/70 pt-2.5 dark:border-slate-800">
       <ul className="flex flex-col gap-0.5" aria-label={SECONDARY_NAVIGATION.title}>
@@ -136,8 +138,33 @@ export function SidebarFooter({ onNavigate, collapsed = false }: { onNavigate?: 
             <NavEntry item={item} collapsed={collapsed} onNavigate={onNavigate} />
           </li>
         ))}
+        {required && (
+          <li>
+            <SignOutEntry collapsed={collapsed} onSignOut={logout} />
+          </li>
+        )}
       </ul>
     </div>
+  );
+}
+
+function SignOutEntry({ collapsed, onSignOut }: { collapsed: boolean; onSignOut: () => void }) {
+  const label = 'تسجيل الخروج';
+  const tipProps = useCollapsedTip(collapsed, label);
+  return (
+    <button
+      type="button"
+      onClick={onSignOut}
+      {...tipProps}
+      aria-label={collapsed ? label : undefined}
+      className={cn(
+        'group flex w-full items-center gap-3 rounded-lg text-[13.5px] font-medium text-slate-600 transition-colors duration-150 hover:bg-slate-100/70 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/50 dark:hover:text-slate-100',
+        collapsed ? 'mx-auto size-9 justify-center' : 'px-3 py-[7px]',
+      )}
+    >
+      <LogOut className="size-[18px] shrink-0 text-slate-400 transition-colors group-hover:text-slate-600 dark:group-hover:text-slate-300" aria-hidden />
+      {!collapsed && <span className="flex-1 truncate text-start">{label}</span>}
+    </button>
   );
 }
 
