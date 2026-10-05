@@ -1,0 +1,107 @@
+/**
+ * Admin API. Every route here is declared `admin: true`: the authentication
+ * hook (app.ts) rejects the request with 403 unless the session's account has
+ * role 'admin' in the database. The role is read per request, never taken
+ * from the client.
+ *
+ * Responses are short-lived cached per server instance, so a busy dashboard
+ * doesn't re-run the aggregates on every refresh.
+ */
+import { timingSafeEqual } from 'node:crypto';
+import type { AdminRange } from '@pfm/shared';
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import type { Database } from '../db/client';
+import { validate } from '../lib/validate';
+import * as admin from '../services/admin.service';
+
+export interface AdminRouteDeps {
+  db: Database;
+  emailConfigured: boolean;
+  production: boolean;
+  /** Bearer secret Vercel Cron sends to the daily snapshot endpoint (CRON_SECRET). */
+  cronSecret?: string;
+  /** Cache lifetime for aggregates (ms); tests use 0. */
+  cacheMs?: number;
+}
+
+const ADMIN = { config: { tenant: false, admin: true } } as const;
+
+const rangeQuery = z.object({ range: z.enum(['7d', '30d', '90d', '1y']).default('30d') });
+const activityQuery = z.object({
+  before: z.coerce.number().int().positive().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(30),
+  views: z.enum(['true', 'false']).default('false'),
+});
+const usersQuery = z.object({
+  search: z.string().max(100).optional(),
+  role: z.enum(['user', 'admin']).optional(),
+  status: z.enum(['active', 'suspended']).optional(),
+  plan: z.enum(['free', 'trial', 'pro', 'premium']).optional(),
+  activity: z.enum(['active', 'inactive']).optional(),
+  sort: z.enum(['newest', 'oldest', 'last_active']).default('newest'),
+  page: z.coerce.number().int().min(1).max(100_000).default(1),
+  pageSize: z.coerce.number().int().min(5).max(100).default(25),
+});
+const idParam = z.object({ id: z.coerce.number().int().positive() });
+
+function cache(ttlMs: number) {
+  const store = new Map<string, { at: number; value: Promise<unknown> }>();
+  return <T>(key: string, load: () => Promise<T>): Promise<T> => {
+    const hit = store.get(key);
+    if (ttlMs > 0 && hit && Date.now() - hit.at < ttlMs) return hit.value as Promise<T>;
+    const value = load();
+    store.set(key, { at: Date.now(), value });
+    value.catch(() => store.delete(key));
+    return value;
+  };
+}
+
+export function adminRoutes(app: FastifyInstance, { db, emailConfigured, production, cronSecret, cacheMs = 30_000 }: AdminRouteDeps) {
+  const cached = cache(cacheMs);
+
+  app.get('/api/admin/overview', ADMIN, async () =>
+    cached('overview', async () => {
+      const result = await admin.overview(db, { emailConfigured, production });
+      // Keep today's point of the wealth-history chart current.
+      await admin.snapshotWealth(db);
+      return { data: result };
+    }),
+  );
+
+  app.get('/api/admin/analytics/user-growth', ADMIN, async (req) => {
+    const { range } = validate(rangeQuery, req.query);
+    return cached(`growth:${range}`, async () => ({ data: await admin.userGrowth(db, range as AdminRange) }));
+  });
+
+  app.get('/api/admin/analytics/monthly-activity', ADMIN, async () =>
+    cached('monthly', async () => ({ data: await admin.monthlyActivity(db) })),
+  );
+
+  app.get('/api/admin/analytics/wealth-history', ADMIN, async (req) => {
+    const { range } = validate(rangeQuery, req.query);
+    return cached(`wealth:${range}`, async () => ({ data: await admin.wealthHistory(db, range as AdminRange) }));
+  });
+
+  app.get('/api/admin/analytics/features', ADMIN, async () => cached('features', async () => ({ data: await admin.featureUsage(db) })));
+
+  app.get('/api/admin/activity', ADMIN, async (req) => {
+    const q = validate(activityQuery, req.query);
+    return { data: await admin.recentActivity(db, { before: q.before, limit: q.limit, includeViews: q.views === 'true' }) };
+  });
+
+  app.get('/api/admin/users', ADMIN, async (req) => ({ data: await admin.listUsers(db, validate(usersQuery, req.query)) }));
+
+  app.get('/api/admin/users/:id', ADMIN, async (req) => ({ data: await admin.userDetail(db, validate(idParam, req.params).id) }));
+
+  /** Daily wealth snapshot, called by Vercel Cron with `Authorization: Bearer <CRON_SECRET>`. */
+  app.get('/api/internal/wealth-snapshot', { config: { public: true } }, async (req, reply) => {
+    const expected = Buffer.from(`Bearer ${cronSecret ?? ''}`);
+    const given = Buffer.from(req.headers.authorization ?? '');
+    if (!cronSecret || given.length !== expected.length || !timingSafeEqual(given, expected)) {
+      return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'المسار غير موجود' } });
+    }
+    await admin.snapshotWealth(db);
+    return { data: { recorded: true } };
+  });
+}

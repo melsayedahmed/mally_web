@@ -36,10 +36,14 @@ export interface DataResponse<T> {
   data: T;
 }
 
+export type UserRole = 'user' | 'admin';
+
 /** The signed-in account (GET /api/auth/session, /api/account). */
 export interface AccountProfile {
   id: number;
   email: string;
+  /** Decided by the server; the UI only uses it to show the admin area (the API enforces access). */
+  role: UserRole;
   /** E.164, e.g. "+201012345678"; null for an account created before phones were required. */
   phone: string | null;
   createdAt: string;

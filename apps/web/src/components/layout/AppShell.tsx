@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { cn } from '../../lib/cn';
 import { readStored, writeStored } from '../../lib/storage';
+import { useAuth } from '../../state/auth';
 import { ALL_NAV_ITEMS, navGroupOf } from './navigation';
 import { PeriodSelector } from './PeriodSelector';
 import { SidebarContent } from './Sidebar';
@@ -34,9 +35,13 @@ export function AppShell() {
   const [theme, toggleTheme] = useTheme();
   const [collapsed, toggleCollapsed] = useSidebarCollapsed();
   const location = useLocation();
+  const { user } = useAuth();
   // Match whole path segments: '/income' must not match '/income-planning'.
-  const current = ALL_NAV_ITEMS.find((i) =>
-    i.path === '/' ? location.pathname === '/' : location.pathname === i.path || location.pathname.startsWith(`${i.path}/`),
+  // Admin pages are only named for administrators (others see "not authorized" without the admin title).
+  const current = ALL_NAV_ITEMS.find(
+    (i) =>
+      (user?.role === 'admin' || !i.path.startsWith('/admin')) &&
+      (i.path === '/' ? location.pathname === '/' : location.pathname === i.path || location.pathname.startsWith(`${i.path}/`)),
   );
   const group = current ? navGroupOf(current.path) : undefined;
 

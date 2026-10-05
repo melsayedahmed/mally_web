@@ -190,7 +190,7 @@ describe('the database itself enforces isolation (defense in depth)', () => {
 
   it('the application role cannot read accounts, sessions or reset tokens', async () => {
     const dbA = databaseForUser(ctx.rawDb, a.id);
-    for (const table of ['users', 'sessions', 'password_resets', 'login_attempts']) {
+    for (const table of ['users', 'sessions', 'password_resets', 'login_attempts', 'subscriptions', 'activity_events', 'platform_wealth_snapshots']) {
       await expect(dbA.query(`SELECT * FROM ${table}`), table).rejects.toMatchObject({ code: '42501' });
     }
   });
@@ -215,7 +215,8 @@ describe('the database itself enforces isolation (defense in depth)', () => {
          FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
         WHERE n.nspname = 'public' AND c.relkind = 'r'`,
     );
-    const authTables = ['users', 'sessions', 'password_resets', 'login_attempts', 'schema_migrations'];
+    // Platform tables: no user data, never granted to the app role (checked below).
+    const authTables = ['users', 'sessions', 'password_resets', 'login_attempts', 'schema_migrations', 'platform_wealth_snapshots'];
     for (const r of rows.filter((r) => !authTables.includes(r.table))) {
       expect(r, r.table).toMatchObject({ rls: true, has_user: true });
       expect(r.policies, r.table).toBeGreaterThan(0);

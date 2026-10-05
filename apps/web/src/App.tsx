@@ -28,7 +28,12 @@ import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
 import { LoginPage } from './pages/auth/LoginPage';
 import { RegisterPage } from './pages/auth/RegisterPage';
 import { ResetPasswordPage } from './pages/auth/ResetPasswordPage';
-import { AuthProvider, PublicOnly, RequireAuth } from './state/auth';
+import { AdminForbidden } from './features/admin/ui';
+import { AdminAnalyticsPage } from './pages/admin/AdminAnalyticsPage';
+import { AdminOverviewPage } from './pages/admin/AdminOverviewPage';
+import { AdminUserDetailPage } from './pages/admin/AdminUserDetailPage';
+import { AdminUsersPage } from './pages/admin/AdminUsersPage';
+import { AuthProvider, PublicOnly, RequireAdmin, RequireAuth } from './state/auth';
 import { ConfigGate } from './state/config';
 import { PeriodProvider } from './state/period';
 
@@ -98,6 +103,13 @@ export function App() {
                 <Route path="transfers" element={<TransfersPage />} />
                 <Route path="loans" element={<SettlementsPage key="loan" kind="loan" />} />
                 <Route path="debts" element={<SettlementsPage key="debt" kind="debt" />} />
+                {/* Platform administration (role checked again by the API on every request). */}
+                <Route path="admin" element={<RequireAdmin forbidden={<AdminForbidden />} />}>
+                  <Route index element={<AdminOverviewPage />} />
+                  <Route path="analytics" element={<AdminAnalyticsPage />} />
+                  <Route path="users" element={<AdminUsersPage />} />
+                  <Route path="users/:id" element={<AdminUserDetailPage />} />
+                </Route>
                 {PLACEHOLDERS.map((item) => (
                   <Route key={item.path} path={item.path.slice(1)} element={<ComingSoonPage item={item} />} />
                 ))}

@@ -38,6 +38,9 @@ export async function createApplication(config: AppConfig, { trustProxy = false 
       secureCookies: config.production,
       mailer: mailerFor(config),
       appUrl: config.appUrl,
+      emailConfigured: Boolean(config.mail.resendApiKey),
+      production: config.production,
+      cronSecret: config.cronSecret,
     });
     return { app, db, migrations };
   } catch (err) {

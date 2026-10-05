@@ -38,6 +38,7 @@ export interface TestContext {
 }
 
 export const TEST_PASSWORD = 'test-password-1';
+export const TEST_CRON_SECRET = 'test-cron-secret';
 let phoneSeq = 0;
 /** A distinct valid Egyptian mobile number. */
 export const testPhone = () => `010${String(10_000_000 + ++phoneSeq).slice(-8)}`;
@@ -61,7 +62,7 @@ export async function createTestContext(): Promise<TestContext> {
   await runMigrations(rawDb);
   const mail: PasswordResetMail[] = [];
   const mailer: Mailer = { sendPasswordReset: async (m) => void mail.push(m) };
-  const app = await buildApp({ db: rawDb, mailer, failureDelayMs: 0 });
+  const app = await buildApp({ db: rawDb, mailer, failureDelayMs: 0, adminCacheMs: 0, cronSecret: TEST_CRON_SECRET });
 
   const request = async (method: Method, url: string, payload?: unknown, cookie?: string) => {
     const res = await app.inject({

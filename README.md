@@ -250,6 +250,21 @@ Anyone can register; each account is a private workspace.
 - **Throttling:** sign-in, registration and reset requests are limited per address (and per email), stored in the database.
 - **No account enumeration:** sign-in failures and reset requests answer identically whether or not the email exists. Registration necessarily reports a duplicate email or phone.
 
+### Platform administration (`/admin`)
+Administrators get an extra sidebar group:
+- **Overview:** accounts, wealth tracked, transactions, health, plans and recent activity.
+- **Users:** search, filters and pages, plus a per-user details page.
+- **Analytics:** user growth, monthly activity, wealth history, feature usage and the activity timeline.
+
+How it works:
+- **Roles:** `users.role` is `user` by default; only the original owner account was made `admin`. No API endpoint can change a role; change it in SQL (`UPDATE users SET role = 'admin' WHERE email = …`).
+- **Authorization:** every `/api/admin/*` route is declared `admin: true`. The authentication hook reads the role from the database on each request and answers `403` otherwise. Hiding the menu is cosmetic.
+- **Aggregation:** `src/services/admin.service.ts` computes totals in SQL with the same valuation rules as each user's dashboard; wallet signs come from the engine's `WALLET_MOVEMENT_EFFECT`. Only totals leave the database. Results are cached for 30 seconds per server instance.
+- **Feature usage:** `activity_events` stores the action and feature only (for example "gold / created"), never amounts. It is written server-side inside the user's own transaction, and page views count once per user, feature and day.
+- **Wealth history:** `platform_wealth_snapshots` keeps one row per day, written by Vercel Cron (`CRON_SECRET`) and whenever an admin opens the overview. Past days are not reconstructed, because gold prices aren't kept historically.
+- **Future billing:** `users.plan` and `subscriptions` (plan, status, period end, amount, interval) feed the dashboard's MRR and ARR. No payments are processed.
+- **Suspended accounts** (`users.status = 'suspended'`) can't sign in, and their sessions stop working.
+
 ### Security
 - **Local:** the server binds to `127.0.0.1` and only answers requests whose `Host` is local (`ALLOWED_HOSTS`), which blocks DNS rebinding. CORS is limited to the web origin.
 - Every input is validated server-side with the shared zod schemas. NUL characters are rejected, and database rules (e.g. 2–120 association installments) are mirrored in validation so users get field errors.

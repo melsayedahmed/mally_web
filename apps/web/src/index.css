@@ -44,6 +44,13 @@
   --color-chart-expense: #4f46e5;
   --color-chart-net: #d97706;
 
+  /* Admin asset breakdown (cash, bank, e-wallets, gold, certificates) — validated in both themes. */
+  --color-asset-cash: #0d9488;
+  --color-asset-bank: #6366f1;
+  --color-asset-wallets: #0891b2;
+  --color-asset-gold: #d97706;
+  --color-asset-certificates: #db2777;
+
   --radius-lg: 0.5rem;
   --radius-xl: 0.625rem;
   --radius-2xl: 0.875rem;

@@ -115,6 +115,17 @@ export function RequireAuth() {
   return <Outlet />;
 }
 
+/**
+ * Admin area: non-admins see a "not authorized" page. This only shapes
+ * navigation — every admin API call is also refused with 403 by the server,
+ * which reads the role from the database.
+ */
+export function RequireAdmin({ forbidden }: { forbidden: ReactNode }) {
+  const { user } = useAuth();
+  if (user?.role !== 'admin') return <>{forbidden}</>;
+  return <Outlet />;
+}
+
 /** Sign-in pages: already signed-in users go straight to the app (or the page that sent them to sign in). */
 export function PublicOnly() {
   const { user } = useAuth();

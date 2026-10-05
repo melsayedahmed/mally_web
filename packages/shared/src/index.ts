@@ -10,3 +10,4 @@ export * from './validation/schemas';
 export * from './validation/auth';
 export type * from './types/entities';
 export type * from './types/api';
+export type * from './types/admin';

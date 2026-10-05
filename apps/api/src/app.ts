@@ -2,9 +2,11 @@ import cors from '@fastify/cors';
 import Fastify, { type FastifyInstance, type RouteOptions } from 'fastify';
 import type { Database } from './db/client';
 import { type RequestTransaction, openRequestTransaction, tenantDb } from './db/tenant';
+import { activityFor } from './lib/activity';
 import { SESSION_COOKIE, readCookie } from './lib/auth';
 import { errorHandler } from './lib/errors';
 import { type Mailer, consoleMailer } from './lib/mailer';
+import { adminRoutes } from './routes/admin.routes';
 import { authRoutes } from './routes/auth.routes';
 import { certificateRoutes } from './routes/certificates.routes';
 import { goldRoutes } from './routes/gold.routes';
@@ -14,12 +16,12 @@ import { reportRoutes } from './routes/reports.routes';
 import { settlementRoutes } from './routes/settlements.routes';
 import { transactionRoutes } from './routes/transactions.routes';
 import { transferRoutes } from './routes/transfers.routes';
-import { resolveSession } from './services/auth.service';
+import { type ResolvedSession, resolveSession } from './services/auth.service';
 
 declare module 'fastify' {
   interface FastifyRequest {
-    /** The signed-in user, from the server-side session (never from client input). */
-    auth?: { userId: number; tokenHash: string };
+    /** The signed-in user and role, from the server-side session and users table (never from client input). */
+    auth?: ResolvedSession;
     /** The request's data transaction (committed or rolled back when the response is sent). */
     tenantTxn?: RequestTransaction<unknown>;
   }
@@ -28,6 +30,8 @@ declare module 'fastify' {
     public?: boolean;
     /** false: signed-in route that works on the account itself rather than inside the user's data scope. */
     tenant?: boolean;
+    /** Platform administrators only (role checked in the database on every request). */
+    admin?: boolean;
   }
 }
 
@@ -46,6 +50,14 @@ export interface BuildAppOptions {
   appUrl?: string;
   /** Pause after a failed sign-in (ms); tests set 0. */
   failureDelayMs?: number;
+  /** Whether outgoing email is configured (shown on the admin health card). */
+  emailConfigured?: boolean;
+  /** Production deployment (admin health card). */
+  production?: boolean;
+  /** Secret for the daily wealth-snapshot cron endpoint. */
+  cronSecret?: string;
+  /** Admin aggregate cache lifetime (ms); tests set 0. */
+  adminCacheMs?: number;
 }
 
 /** A local server only answers to local host names by default. */
@@ -70,6 +82,10 @@ export async function buildApp({
   mailer = consoleMailer,
   appUrl = 'http://localhost:5173',
   failureDelayMs,
+  emailConfigured = false,
+  production = false,
+  cronSecret,
+  adminCacheMs,
 }: BuildAppOptions): Promise<FastifyInstance> {
   const app = Fastify({ logger, trustProxy });
   const hosts = new Set(allowedHosts.map((h) => h.toLowerCase()));
@@ -91,6 +107,9 @@ export async function buildApp({
     const session = await resolveSession(db, readCookie(req.headers.cookie, SESSION_COOKIE));
     if (!session) return reply.status(401).send(unauthorized);
     req.auth = session;
+    if (req.routeOptions.config.admin && session.role !== 'admin') {
+      return reply.status(403).send({ error: { code: 'FORBIDDEN', message: 'هذه الصفحة متاحة لمديري المنصة فقط' } });
+    }
   });
 
   // Authorization: each data route runs in one transaction as the signed-in user
@@ -116,6 +135,15 @@ export async function buildApp({
 
   app.addHook('onSend', async (req, reply, payload) => {
     if (req.tenantTxn) {
+      // Feature usage (no values) is saved with the data it describes; it can never fail the request.
+      const event = activityFor(req.method, req.routeOptions.url, reply.statusCode);
+      if (event) {
+        await req.tenantTxn.db
+          .transaction((tx) =>
+            tx.query('INSERT INTO activity_events (kind, feature) VALUES ($1, $2) ON CONFLICT DO NOTHING', [event.kind, event.feature]),
+          )
+          .catch((err: unknown) => req.log.warn({ err }, 'Activity event not recorded'));
+      }
       try {
         await req.tenantTxn.finish(reply.statusCode < 400);
       } catch (err) {
@@ -153,6 +181,7 @@ export async function buildApp({
   });
 
   authRoutes(app, { db, mailer, appUrl, secureCookies, failureDelayMs });
+  adminRoutes(app, { db, emailConfigured, production, cronSecret, cacheMs: adminCacheMs });
   // Financial data: these modules only ever see the signed-in user's scoped database.
   referenceRoutes(app, tenantDb);
   incomeExpenseRoutes(app, tenantDb);

@@ -61,6 +61,8 @@ writeFileSync(
   JSON.stringify(
     {
       version: 3,
+      // Daily platform wealth snapshot for the admin dashboard (23:55 Cairo; Vercel sends CRON_SECRET).
+      crons: [{ path: '/api/internal/wealth-snapshot', schedule: '55 20 * * *' }],
       routes: [
         { src: '/(.*)', headers: securityHeaders, continue: true },
         { src: '/assets/(.*)', headers: { 'Cache-Control': 'public, max-age=31536000, immutable' }, continue: true },

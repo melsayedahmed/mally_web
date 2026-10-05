@@ -92,6 +92,8 @@ const ROLLBACK = Symbol('rollback');
 export interface RequestTransaction<T> {
   /** The handler's result (it runs inside the transaction and the user's scope). */
   result: Promise<T>;
+  /** The user's scoped database for this request (e.g. to record an analytics event before commit). */
+  db: Database;
   /** Commit (true) or roll back (false). Only the first call counts. */
   finish(commit: boolean): Promise<void>;
 }
@@ -109,6 +111,7 @@ export function openRequestTransaction<T>(db: Database, userId: number, run: () 
         opened = true;
         resolveOpened({
           result,
+          db: tenant,
           finish(commit) {
             decide(commit);
             return done;

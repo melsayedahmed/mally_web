@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { NavLink } from 'react-router';
 import { cn } from '../../lib/cn';
 import { useAuth } from '../../state/auth';
-import { NAVIGATION, type NavItem, SECONDARY_NAVIGATION } from './navigation';
+import { ADMIN_NAVIGATION, NAVIGATION, type NavItem, SECONDARY_NAVIGATION } from './navigation';
 
 /**
  * Tooltips for the collapsed sidebar. Rendered fixed (in a portal) so the
@@ -72,7 +72,7 @@ function NavEntry({ item, collapsed, onNavigate }: { item: NavItem; collapsed: b
   return (
     <NavLink
       to={path}
-      end={path === '/'}
+      end={path === '/' || path === '/admin'}
       onClick={onNavigate}
       {...tipProps}
       aria-label={collapsed ? label : undefined}
@@ -104,10 +104,15 @@ function NavEntry({ item, collapsed, onNavigate }: { item: NavItem; collapsed: b
   );
 }
 
+const ADMIN_DISPLAY_ORDER = ['/admin', '/admin/users', '/admin/analytics'];
+
 export function SidebarNav({ onNavigate, collapsed = false }: { onNavigate?: () => void; collapsed?: boolean }) {
+  const { user } = useAuth();
+  // Administrators see the platform group first, in display order (overview, users, analytics).
+  const groups = user?.role === 'admin' ? [{ ...ADMIN_NAVIGATION, items: ADMIN_DISPLAY_ORDER.map((p) => ADMIN_NAVIGATION.items.find((i) => i.path === p)!) }, ...NAVIGATION] : NAVIGATION;
   return (
     <nav aria-label="القائمة الرئيسية" className="flex flex-col gap-3">
-      {NAVIGATION.map((group) => (
+      {groups.map((group) => (
         <div key={group.title}>
           {collapsed ? (
             <div className="mx-auto mb-2 h-px w-6 bg-slate-200 dark:bg-slate-800" aria-hidden />

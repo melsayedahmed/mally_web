@@ -10,7 +10,7 @@
  * Throttling (per client address and per email) is stored in the database so
  * all serverless instances share it.
  */
-import type { AccountProfile } from '@pfm/shared';
+import type { AccountProfile, UserRole } from '@pfm/shared';
 import type { Database, Queryable } from '../db/client';
 import { TENANT_ROLE } from '../db/tenant';
 import {
@@ -39,8 +39,17 @@ interface UserRow {
   email: string;
   phone: string | null;
   password_hash: string | null;
+  role: UserRole;
+  status: 'active' | 'suspended';
   created_at: Date;
   password_changed_at: Date | null;
+}
+
+export type ActivityKind = 'account_created' | 'login' | 'password_changed' | 'password_reset' | 'profile_updated';
+
+/** Account events for platform analytics: the action only, never credentials or financial values. */
+async function logEvent(q: Queryable, userId: number, kind: ActivityKind) {
+  await q.query('INSERT INTO activity_events (user_id, kind) VALUES ($1, $2)', [userId, kind]);
 }
 
 const MSG = {
@@ -51,6 +60,7 @@ const MSG = {
   resetInvalid: 'رابط إعادة التعيين غير صالح أو تم استخدامه من قبل. اطلب رابطاً جديداً.',
   resetExpired: 'انتهت صلاحية رابط إعادة التعيين. اطلب رابطاً جديداً.',
   wrongCurrent: 'كلمة المرور الحالية غير صحيحة',
+  suspended: 'تم إيقاف هذا الحساب. تواصل مع إدارة المنصة.',
 } as const;
 
 /** Limits per window (15 minutes unless noted). */
@@ -65,11 +75,12 @@ export const toProfile = (u: UserRow): AccountProfile => ({
   id: u.id,
   email: u.email,
   phone: u.phone,
+  role: u.role,
   createdAt: new Date(u.created_at).toISOString(),
   passwordChangedAt: u.password_changed_at ? new Date(u.password_changed_at).toISOString() : null,
 });
 
-const USER_COLUMNS = 'id, email, phone, password_hash, created_at, password_changed_at';
+const USER_COLUMNS = 'id, email, phone, password_hash, role, status, created_at, password_changed_at';
 
 // ---------------------------------------------------------------- throttling
 
@@ -104,18 +115,33 @@ async function createSession(q: Queryable, userId: number): Promise<string> {
   return token;
 }
 
-/** The user behind a session token, or null when missing/expired. Refreshes last-seen at most hourly. */
-export async function resolveSession(db: Database, token: string | undefined): Promise<{ userId: number; tokenHash: string } | null> {
+export interface ResolvedSession {
+  userId: number;
+  tokenHash: string;
+  /** Read from the database on every request — never from the client. */
+  role: UserRole;
+}
+
+/**
+ * The user behind a session token, or null when missing, expired or the
+ * account is suspended. Refreshes last-seen / last-active at most hourly.
+ */
+export async function resolveSession(db: Database, token: string | undefined): Promise<ResolvedSession | null> {
   if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
   const tokenHash = hashToken(token);
-  const { rows } = await db.query<{ user_id: number; stale: boolean }>(
-    `SELECT user_id, last_seen_at < now() - interval '1 hour' AS stale FROM sessions WHERE token_hash = $1 AND expires_at > now()`,
+  const { rows } = await db.query<{ user_id: number; role: UserRole; status: string; stale: boolean }>(
+    `SELECT s.user_id, u.role, u.status, s.last_seen_at < now() - interval '1 hour' AS stale
+       FROM sessions s JOIN users u ON u.id = s.user_id
+      WHERE s.token_hash = $1 AND s.expires_at > now()`,
     [tokenHash],
   );
   const row = rows[0];
-  if (!row) return null;
-  if (row.stale) await db.query('UPDATE sessions SET last_seen_at = now() WHERE token_hash = $1', [tokenHash]);
-  return { userId: row.user_id, tokenHash };
+  if (!row || row.status !== 'active') return null;
+  if (row.stale) {
+    await db.query('UPDATE sessions SET last_seen_at = now() WHERE token_hash = $1', [tokenHash]);
+    await db.query('UPDATE users SET last_active_at = now() WHERE id = $1', [row.user_id]);
+  }
+  return { userId: row.user_id, tokenHash, role: row.role };
 }
 
 export async function endSession(db: Database, token: string | undefined) {
@@ -145,11 +171,14 @@ export async function register(
   try {
     return await db.transaction(async (tx) => {
       const { rows } = await tx.query<UserRow>(
-        `INSERT INTO users (email, phone, password_hash, password_changed_at) VALUES ($1, $2, $3, now()) RETURNING ${USER_COLUMNS}`,
+        // New accounts are always role 'user' (the column default); no input can choose a role.
+        `INSERT INTO users (email, phone, password_hash, password_changed_at, last_login_at, last_active_at)
+         VALUES ($1, $2, $3, now(), now(), now()) RETURNING ${USER_COLUMNS}`,
         [input.email, input.phone, passwordHash],
       );
       const user = rows[0]!;
       const token = await createSession(tx, user.id);
+      await logEvent(tx, user.id, 'account_created');
       // The new account's private starter data, created as that user.
       await tx.query(`SELECT set_config('app.user_id', $1, true)`, [String(user.id)]);
       await tx.exec(`SET LOCAL ROLE ${TENANT_ROLE}`);
@@ -184,7 +213,11 @@ export async function login(
     throw new HttpError(401, 'INVALID_CREDENTIALS', MSG.invalidCredentials);
   }
   await db.query(`DELETE FROM login_attempts WHERE (kind = 'login' AND client = $1) OR (kind = 'login-email' AND client = $2)`, [client, input.email]);
+  // Only after the right password, so a suspended state reveals nothing to a guesser.
+  if (user.status !== 'active') throw new HttpError(403, 'FORBIDDEN', MSG.suspended);
   const token = await createSession(db, user.id);
+  await db.query('UPDATE users SET last_login_at = now(), last_active_at = now() WHERE id = $1', [user.id]);
+  await logEvent(db, user.id, 'login');
   return { user: toProfile(user), token };
 }
 
@@ -253,6 +286,7 @@ export async function resetPassword({ db }: AuthDeps, token: string, password: s
     await tx.query('UPDATE users SET password_hash = $1, password_changed_at = now() WHERE id = $2', [passwordHash, userId]);
     await tx.query('UPDATE password_resets SET used_at = now() WHERE token_hash = $1', [hashToken(token)]);
     await tx.query('DELETE FROM sessions WHERE user_id = $1', [userId]);
+    await logEvent(tx, userId, 'password_reset');
   });
 }
 
@@ -287,6 +321,7 @@ export async function changePassword(
     );
     await tx.query('DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2', [userId, currentSessionHash]);
     await tx.query('DELETE FROM password_resets WHERE user_id = $1', [userId]);
+    await logEvent(tx, userId, 'password_changed');
     return toProfile(updated.rows[0]!);
   });
 }
@@ -294,6 +329,7 @@ export async function changePassword(
 export async function updatePhone(db: Database, userId: number, phone: string): Promise<AccountProfile> {
   try {
     const { rows } = await db.query<UserRow>(`UPDATE users SET phone = $1 WHERE id = $2 RETURNING ${USER_COLUMNS}`, [phone, userId]);
+    await logEvent(db, userId, 'profile_updated');
     return toProfile(rows[0]!);
   } catch (err) {
     if ((err as { constraint?: string }).constraint === 'uq_users_phone') {

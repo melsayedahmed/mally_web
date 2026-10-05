@@ -28,6 +28,8 @@ export interface AppConfig {
    */
   appUrl: string;
   mail: MailConfig;
+  /** Secret Vercel Cron sends to the daily wealth-snapshot endpoint (CRON_SECRET); unset disables it. */
+  cronSecret: string | undefined;
   /**
    * The single application timezone (IANA name). Defined only here, from
    * APP_TIMEZONE; applied at startup to the shared date helpers, every
@@ -93,6 +95,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     production,
     appUrl,
     mail: { resendApiKey, from },
+    cronSecret: env.CRON_SECRET?.trim() || undefined,
     timezone,
   };
 }

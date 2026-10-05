@@ -1,4 +1,5 @@
 import {
+  Activity,
   ArrowLeftRight,
   CalendarClock,
   CalendarDays,
@@ -14,8 +15,10 @@ import {
   Receipt,
   ScrollText,
   Settings,
+  ShieldCheck,
   Target,
   TrendingUp,
+  UserCog,
   Users,
   Wallet,
 } from 'lucide-react';
@@ -96,9 +99,23 @@ export const SECONDARY_NAVIGATION: NavGroup = {
   ],
 };
 
-export const ALL_NAV_ITEMS = [...NAVIGATION, SECONDARY_NAVIGATION].flatMap((g) => g.items);
+/**
+ * Platform administration — shown only to accounts whose role is admin. Hiding
+ * it is cosmetic: every admin API route checks the role on the server.
+ * More specific paths first (the shell matches by prefix).
+ */
+export const ADMIN_NAVIGATION: NavGroup = {
+  title: 'إدارة المنصة',
+  items: [
+    { path: '/admin/users', label: 'المستخدمون', icon: UserCog, description: 'حسابات المنصة وحالتها ونشاطها.', ready: true },
+    { path: '/admin/analytics', label: 'تحليلات المنصة', icon: Activity, description: 'نمو المستخدمين والنشاط والثروة واستخدام الميزات.', ready: true },
+    { path: '/admin', label: 'لوحة الإدارة', icon: ShieldCheck, description: 'إحصاءات المنصة المجمعة.', ready: true },
+  ],
+};
+
+export const ALL_NAV_ITEMS = [...NAVIGATION, SECONDARY_NAVIGATION, ADMIN_NAVIGATION].flatMap((g) => g.items);
 
 /** The group a page belongs to (breadcrumb in the top bar). */
 export function navGroupOf(path: string): string | undefined {
-  return [...NAVIGATION, SECONDARY_NAVIGATION].find((g) => g.items.some((i) => i.path === path))?.title;
+  return [...NAVIGATION, SECONDARY_NAVIGATION, ADMIN_NAVIGATION].find((g) => g.items.some((i) => i.path === path))?.title;
 }
