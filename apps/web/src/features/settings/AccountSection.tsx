@@ -1,0 +1,166 @@
+/**
+ * Settings → الحساب: the signed-in account's email, phone, creation date,
+ * password change and sign-out.
+ */
+import { type AccountProfile, changePasswordSchema, profileUpdateSchema } from '@pfm/shared';
+import { CalendarDays, KeyRound, LogOut, Mail, Smartphone, UserRound } from 'lucide-react';
+import { useState } from 'react';
+import { Button } from '../../components/ui/Button';
+import { Card, CardHeader } from '../../components/ui/Card';
+import { PasswordField, TextField } from '../../components/ui/Field';
+import { useToast } from '../../components/ui/Toast';
+import { formatTimestamp } from '../../lib/format';
+import { api } from '../../lib/api';
+import { useAuth } from '../../state/auth';
+import { FormAlert, PasswordRules, useAuthForm } from '../auth/components';
+
+function InfoRow({ icon: Icon, label, children }: { icon: typeof Mail; label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-start gap-3 py-3">
+      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+        <Icon className="size-4" aria-hidden />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-xs text-slate-500">{label}</p>
+        <div className="mt-0.5 text-sm font-semibold text-slate-900 dark:text-white">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+function ProfileCard({ user }: { user: AccountProfile }) {
+  const { updateUser, logout, loggingOut } = useAuth();
+  const toast = useToast();
+  const [editing, setEditing] = useState(false);
+  const { form, set, errors, formError, pending, submit, setForm } = useAuthForm({ phone: user.phone ?? '' });
+
+  const onSave = submit(profileUpdateSchema, async (data) => {
+    updateUser(await api.patch<AccountProfile>('/account', data));
+    setEditing(false);
+    toast.success('تم تحديث رقم الموبايل');
+  });
+
+  return (
+    <Card>
+      <CardHeader title="بيانات الحساب" subtitle="بياناتك المالية خاصة بهذا الحساب وحده" icon={<UserRound className="size-4" />} />
+      <div className="divide-y divide-slate-100 px-5 dark:divide-slate-800/80">
+        <InfoRow icon={Mail} label="البريد الإلكتروني">
+          <span dir="ltr">{user.email}</span>
+        </InfoRow>
+        <InfoRow icon={Smartphone} label="رقم الموبايل">
+          {editing ? (
+            <form onSubmit={onSave} className="mt-1 flex flex-col gap-3 sm:flex-row sm:items-start" noValidate>
+              <div className="flex-1">
+                <TextField
+                  label="رقم الموبايل الجديد"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  dir="ltr"
+                  autoFocus
+                  value={form.phone}
+                  onChange={set('phone')}
+                  error={errors.phone ?? formError ?? undefined}
+                  className="text-left"
+                />
+              </div>
+              <div className="flex gap-2 sm:mt-6">
+                <Button type="submit" loading={pending}>
+                  حفظ
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setEditing(false);
+                    setForm({ phone: user.phone ?? '' });
+                  }}
+                >
+                  إلغاء
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span dir="ltr">{user.phone ?? '—'}</span>
+              <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
+                {user.phone ? 'تعديل' : 'إضافة'}
+              </Button>
+            </div>
+          )}
+        </InfoRow>
+        <InfoRow icon={CalendarDays} label="تاريخ إنشاء الحساب">
+          {formatTimestamp(user.createdAt)}
+        </InfoRow>
+        <InfoRow icon={KeyRound} label="آخر تغيير لكلمة المرور">
+          {user.passwordChangedAt ? formatTimestamp(user.passwordChangedAt) : '—'}
+        </InfoRow>
+      </div>
+      <div className="border-t border-slate-100 px-5 py-4 dark:border-slate-800/80">
+        <Button variant="secondary" icon={<LogOut className="size-4" />} loading={loggingOut} onClick={logout}>
+          تسجيل الخروج
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
+function ChangePasswordCard() {
+  const { updateUser } = useAuth();
+  const toast = useToast();
+  const [done, setDone] = useState(false);
+  const { form, set, errors, formError, pending, submit, setForm } = useAuthForm({ currentPassword: '', password: '', confirmPassword: '' });
+
+  const onSubmit = submit(changePasswordSchema, async (data) => {
+    updateUser(await api.post<AccountProfile>('/account/change-password', data));
+    setForm({ currentPassword: '', password: '', confirmPassword: '' });
+    setDone(true);
+    toast.success('تم تغيير كلمة المرور');
+  });
+
+  return (
+    <Card>
+      <CardHeader title="تغيير كلمة المرور" subtitle="سيتم تسجيل الخروج من كل الأجهزة الأخرى" icon={<KeyRound className="size-4" />} />
+      <form onSubmit={onSubmit} className="flex flex-col gap-4 p-5" noValidate>
+        {done && <FormAlert tone="success">تم تغيير كلمة المرور بنجاح، وتم تسجيل الخروج من الأجهزة الأخرى. ستظل مسجلاً على هذا الجهاز.</FormAlert>}
+        {formError && <FormAlert>{formError}</FormAlert>}
+        <PasswordField
+          label="كلمة المرور الحالية"
+          autoComplete="current-password"
+          required
+          value={form.currentPassword}
+          onChange={(e) => {
+            setDone(false);
+            set('currentPassword')(e);
+          }}
+          error={errors.currentPassword}
+        />
+        <PasswordField label="كلمة المرور الجديدة" autoComplete="new-password" required value={form.password} onChange={set('password')} error={errors.password} />
+        <PasswordRules password={form.password} />
+        <PasswordField
+          label="تأكيد كلمة المرور الجديدة"
+          autoComplete="new-password"
+          required
+          value={form.confirmPassword}
+          onChange={set('confirmPassword')}
+          error={errors.confirmPassword}
+        />
+        <div>
+          <Button type="submit" loading={pending}>
+            تغيير كلمة المرور
+          </Button>
+        </div>
+      </form>
+    </Card>
+  );
+}
+
+export function AccountSection() {
+  const { user } = useAuth();
+  if (!user) return null;
+  return (
+    <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
+      <ProfileCard user={user} />
+      <ChangePasswordCard />
+    </div>
+  );
+}

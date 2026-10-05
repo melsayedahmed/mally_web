@@ -5,11 +5,17 @@ import { buildApp } from './app';
 import type { AppConfig } from './config';
 import { type Database, openDatabase } from './db/client';
 import { type MigrationResult, runMigrations } from './db/migrate';
+import { type Mailer, consoleMailer, disabledMailer, resendMailer } from './lib/mailer';
 
 export interface Application {
   app: FastifyInstance;
   db: Database;
   migrations: MigrationResult;
+}
+
+export function mailerFor(config: AppConfig): Mailer {
+  if (config.mail.resendApiKey) return resendMailer(config.mail.resendApiKey, config.mail.from);
+  return config.production ? disabledMailer : consoleMailer;
 }
 
 /** Open the database, bring its schema up to date and build the HTTP app (shared by every entry point). */
@@ -28,8 +34,10 @@ export async function createApplication(config: AppConfig, { trustProxy = false 
       logger: { level: config.logLevel },
       corsOrigin: config.corsOrigin,
       allowedHosts: config.allowedHosts,
-      auth: config.auth,
       trustProxy,
+      secureCookies: config.production,
+      mailer: mailerFor(config),
+      appUrl: config.appUrl,
     });
     return { app, db, migrations };
   } catch (err) {

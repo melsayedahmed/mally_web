@@ -6,7 +6,7 @@ const config = loadConfig();
 const { app, db, migrations } = await createApplication(config);
 
 app.log.info(
-  { database: config.databaseUrl ? 'postgres (DATABASE_URL)' : config.dataDir, timezone: config.timezone, applied: migrations.applied, auth: config.auth !== null },
+  { database: config.databaseUrl ? 'postgres (DATABASE_URL)' : config.dataDir, timezone: config.timezone, applied: migrations.applied, email: config.mail.resendApiKey ? 'resend' : 'console' },
   'Database ready',
 );
 

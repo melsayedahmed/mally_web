@@ -49,7 +49,7 @@ export async function listWeightPrices(q: Queryable): Promise<GoldWeightPriceIte
 export async function upsertWeightPrice(q: Queryable, input: GoldWeightPriceUpsert): Promise<void> {
   await q.query(
     `INSERT INTO gold_weight_prices (karat, weight_grams, sale_price, label) VALUES ($1, $2, $3, $4)
-     ON CONFLICT (karat, weight_grams) DO UPDATE SET sale_price = EXCLUDED.sale_price, label = EXCLUDED.label`,
+     ON CONFLICT (user_id, karat, weight_grams) DO UPDATE SET sale_price = EXCLUDED.sale_price, label = EXCLUDED.label`,
     [input.karat, input.weightGrams, input.salePrice, input.label],
   );
 }
@@ -72,7 +72,7 @@ export async function upsertPrice(q: Queryable, input: GoldPriceUpsert): Promise
   await q.query(
     sql.replace(
       ' RETURNING *',
-      ` ON CONFLICT (date, karat) DO UPDATE SET buy_price_per_gram = EXCLUDED.buy_price_per_gram,
+      ` ON CONFLICT (user_id, date, karat) DO UPDATE SET buy_price_per_gram = EXCLUDED.buy_price_per_gram,
         sell_price_per_gram = EXCLUDED.sell_price_per_gram, cashback_per_gram = EXCLUDED.cashback_per_gram RETURNING *`,
     ),
     params,

@@ -32,7 +32,7 @@ describe('empty database', () => {
       '/api/reports/annual?year=2026', `/api/ledger?${period}`,
     ];
     for (const url of urls) expect((await ctx.get(url)).status, url).toBe(200);
-    const csv = await ctx.app.inject({ method: 'GET', url: `/api/reports/monthly/export.csv?${period}` });
+    const csv = await ctx.inject({ method: 'GET', url: `/api/reports/monthly/export.csv?${period}` });
     expect(csv.statusCode).toBe(200);
     expect(csv.body).toContain('الملخص,إجمالي الدخل,0.00');
 

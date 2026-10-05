@@ -532,10 +532,10 @@ describe('security', () => {
     expect((await ctx.post('/api/income', { date: '2026-09-01', amount: '1', walletId: '1; DROP', incomeSourceId: salary })).status).toBe(400);
     expect((await ctx.post('/api/income', { date: '2026-09-01', amount: '1', walletId: 99999, incomeSourceId: salary })).status).toBeGreaterThanOrEqual(404);
     expect((await ctx.post('/api/income', [])).status).toBe(400);
-    const raw = await ctx.app.inject({ method: 'POST', url: '/api/income', headers: { 'content-type': 'application/json' }, payload: '{bad json' });
+    const raw = await ctx.inject({ method: 'POST', url: '/api/income', headers: { 'content-type': 'application/json' }, payload: '{bad json' });
     expect(raw.statusCode).toBe(400);
     expect(raw.json().error.message).not.toMatch(/at |stack|SyntaxError/);
-    const text = await ctx.app.inject({ method: 'POST', url: '/api/income', headers: { 'content-type': 'text/plain' }, payload: 'x' });
+    const text = await ctx.inject({ method: 'POST', url: '/api/income', headers: { 'content-type': 'text/plain' }, payload: 'x' });
     expect([400, 415]).toContain(text.statusCode);
   });
 
@@ -550,21 +550,21 @@ describe('security', () => {
   });
 
   it('rejects requests whose Host is not local (DNS-rebinding protection)', async () => {
-    const res = await ctx.app.inject({ method: 'GET', url: '/api/wallets', headers: { host: 'evil.example.com' } });
+    const res = await ctx.inject({ method: 'GET', url: '/api/wallets', headers: { host: 'evil.example.com' } });
     expect(res.statusCode).toBe(403);
-    const local = await ctx.app.inject({ method: 'GET', url: '/api/wallets', headers: { host: 'localhost:4000' } });
+    const local = await ctx.inject({ method: 'GET', url: '/api/wallets', headers: { host: 'localhost:4000' } });
     expect(local.statusCode).toBe(200);
     for (const host of ['127.0.0.1:4000', '[::1]:4000', 'LOCALHOST']) {
-      expect((await ctx.app.inject({ method: 'GET', url: '/api/health', headers: { host } })).statusCode, host).toBe(200);
+      expect((await ctx.inject({ method: 'GET', url: '/api/health', headers: { host } })).statusCode, host).toBe(200);
     }
     for (const host of ['localhost.evil.com', '127.0.0.1.nip.io', 'evil.com:4000']) {
-      expect((await ctx.app.inject({ method: 'GET', url: '/api/health', headers: { host } })).statusCode, host).toBe(403);
+      expect((await ctx.inject({ method: 'GET', url: '/api/health', headers: { host } })).statusCode, host).toBe(403);
     }
     expect([hostName('[::1]:4000'), hostName('LocalHost:5173'), hostName(undefined)]).toEqual(['::1', 'localhost', '']);
   });
 
   it('sends defensive security headers', async () => {
-    const res = await ctx.app.inject({ method: 'GET', url: '/api/health' });
+    const res = await ctx.inject({ method: 'GET', url: '/api/health' });
     expect(res.headers['x-content-type-options']).toBe('nosniff');
     expect(res.headers['x-frame-options']).toBe('DENY');
     expect(res.headers['cache-control']).toContain('no-store');
@@ -573,7 +573,7 @@ describe('security', () => {
   it('CSV export neutralises spreadsheet formulas in user-entered names', async () => {
     const cat = await ok(ctx.post('/api/categories', { name: '=HYPERLINK("http://x","y")' }));
     await expense('50', '2026-09-01', cat.id);
-    const csv = (await ctx.app.inject({ method: 'GET', url: '/api/reports/monthly/export.csv?year=2026&month=9' })).body;
+    const csv = (await ctx.inject({ method: 'GET', url: '/api/reports/monthly/export.csv?year=2026&month=9' })).body;
     expect(csv).not.toMatch(/(^|,)"?=HYPERLINK/m);
     expect(csv).toContain("'=HYPERLINK");
     // Negative money values stay numeric.

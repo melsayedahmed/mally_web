@@ -17,6 +17,19 @@ export class ValidationError extends Error {
   }
 }
 
+/** An error with a fixed status, code and user-facing Arabic message (auth/account flows). */
+export class HttpError extends Error {
+  override readonly name = 'HttpError';
+  constructor(
+    readonly status: number,
+    readonly code: ApiErrorBody['error']['code'],
+    message: string,
+    readonly fields?: Record<string, string>,
+  ) {
+    super(message);
+  }
+}
+
 const UNIQUE_MESSAGES: Record<string, string> = {
   uq_expense_categories_name: 'يوجد تصنيف آخر بنفس الاسم',
   uq_wallets_name: 'توجد محفظة أخرى بنفس الاسم',
@@ -34,6 +47,9 @@ function isPgError(e: unknown): e is PgError {
 
 /** Translate any thrown error into the API error envelope. */
 export function toErrorResponse(error: unknown): { status: number; body: ApiErrorBody } {
+  if (error instanceof HttpError) {
+    return { status: error.status, body: { error: { code: error.code, message: error.message, ...(error.fields ? { fields: error.fields } : {}) } } };
+  }
   if (error instanceof ValidationError) {
     return { status: 400, body: { error: { code: 'VALIDATION_ERROR', message: error.message, fields: error.fields } } };
   }

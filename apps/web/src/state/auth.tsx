@@ -1,60 +1,93 @@
 /**
- * Password protection for a hosted deployment. When the server has
- * APP_PASSWORD set, nothing below the gate renders until the owner signs in;
- * locally (no password) the gate is invisible. The session lives in an
- * HttpOnly cookie the browser sends with every /api request.
+ * Who is signed in. The session lives in an HttpOnly cookie the browser sends
+ * with every /api request; this module only mirrors the server's answer.
+ * Access control itself is enforced by the API — these guards are for
+ * navigation (signed-out visitors land on /login, signed-in ones skip it).
  */
+import type { AccountProfile, SessionState } from '@pfm/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Loader2, LockKeyhole } from 'lucide-react';
-import { type FormEvent, type ReactNode, createContext, useContext, useEffect, useState } from 'react';
-import { Brand } from '../components/layout/Sidebar';
+import { Loader2 } from 'lucide-react';
+import { type ReactNode, createContext, useCallback, useContext, useEffect, useMemo } from 'react';
+import { Navigate, Outlet, useLocation, useNavigate } from 'react-router';
 import { Button } from '../components/ui/Button';
-import { Card } from '../components/ui/Card';
-import { TextField } from '../components/ui/Field';
 import { ApiError, UNAUTHORIZED_EVENT, api } from '../lib/api';
 
-interface Session {
-  required: boolean;
-  authenticated: boolean;
+export const SESSION_KEY = ['auth', 'session'] as const;
+const signedOut: SessionState = { authenticated: false, user: null };
+
+interface AuthApi {
+  user: AccountProfile | null;
+  /** Store a fresh session (after sign-in / registration) and drop any cached data of a previous account. */
+  signedIn: (session: SessionState) => void;
+  /** Update the cached profile (after a profile or password change). */
+  updateUser: (user: AccountProfile) => void;
+  logout: () => void;
+  loggingOut: boolean;
 }
 
-const SESSION_KEY = ['auth', 'session'] as const;
+const AuthContext = createContext<AuthApi | null>(null);
 
-const AuthContext = createContext<{ required: boolean; logout: () => void }>({ required: false, logout: () => undefined });
+export function useAuth(): AuthApi {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth outside AuthProvider');
+  return ctx;
+}
 
-/** Whether sign-in is required, and a sign-out action. */
-export const useAuth = () => useContext(AuthContext);
+export function FullPageSpinner() {
+  return (
+    <div className="grid min-h-dvh place-items-center text-sm text-slate-500" role="status">
+      <span className="flex items-center gap-2">
+        <Loader2 className="size-5 animate-spin text-brand-600" aria-hidden />
+        جارٍ التحميل…
+      </span>
+    </div>
+  );
+}
 
-export function AuthGate({ children }: { children: ReactNode }) {
+export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
-  const session = useQuery({ queryKey: SESSION_KEY, queryFn: () => api.get<Session>('/auth/session'), staleTime: Infinity, retry: 1 });
+  const navigate = useNavigate();
+  const session = useQuery({ queryKey: SESSION_KEY, queryFn: () => api.get<SessionState>('/auth/session'), staleTime: Infinity, retry: 1 });
 
-  // Any API call answered 401 (session expired / signed out elsewhere) returns to the sign-in screen.
+  // Every cached query except the session belongs to the account that loaded it.
+  const clearAccountData = useCallback(() => queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'auth' }), [queryClient]);
+
+  // Any API call answered 401 (expired / revoked session): back to sign-in, nothing of the old account kept.
   useEffect(() => {
-    const onUnauthorized = () => queryClient.setQueryData<Session>(SESSION_KEY, { required: true, authenticated: false });
+    const onUnauthorized = () => {
+      clearAccountData();
+      queryClient.setQueryData(SESSION_KEY, signedOut);
+    };
     window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
-  }, [queryClient]);
+  }, [queryClient, clearAccountData]);
 
-  const logout = useMutation({
-    mutationFn: () => api.post<Session>('/auth/logout', {}),
+  const logoutMutation = useMutation({
+    mutationFn: () => api.post<SessionState>('/auth/logout', {}),
     onSettled: () => {
-      // Drop every cached financial record before showing the sign-in screen.
-      queryClient.clear();
-      queryClient.setQueryData<Session>(SESSION_KEY, { required: true, authenticated: false });
+      clearAccountData();
+      queryClient.setQueryData(SESSION_KEY, signedOut);
+      // A deliberate sign-out starts fresh (no "return to this page" afterwards). Runs after the
+      // route guard has reacted to the signed-out state, so this navigation is the final one.
+      window.setTimeout(() => navigate('/login', { replace: true }), 0);
     },
   });
 
-  if (session.isPending) {
-    return (
-      <div className="grid min-h-dvh place-items-center text-sm text-slate-500" role="status">
-        <span className="flex items-center gap-2">
-          <Loader2 className="size-5 animate-spin text-brand-600" aria-hidden />
-          جارٍ التحميل…
-        </span>
-      </div>
-    );
-  }
+  const value = useMemo<AuthApi>(
+    () => ({
+      user: session.data?.user ?? null,
+      signedIn: (next) => {
+        clearAccountData();
+        queryClient.setQueryData(SESSION_KEY, next);
+      },
+      updateUser: (user) => queryClient.setQueryData(SESSION_KEY, { authenticated: true, user }),
+      logout: () => logoutMutation.mutate(),
+      loggingOut: logoutMutation.isPending,
+    }),
+    [session.data, queryClient, clearAccountData, logoutMutation],
+  );
+
+  if (session.isPending) return <FullPageSpinner />;
   if (session.isError) {
     return (
       <div className="grid min-h-dvh place-items-center px-6 text-center" role="alert">
@@ -68,62 +101,30 @@ export function AuthGate({ children }: { children: ReactNode }) {
       </div>
     );
   }
-  if (session.data.required && !session.data.authenticated) return <SignIn />;
-
-  return <AuthContext.Provider value={{ required: session.data.required, logout: () => logout.mutate() }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
-function SignIn() {
-  const queryClient = useQueryClient();
-  const [password, setPassword] = useState('');
-  const login = useMutation({
-    mutationFn: () => api.post<Session>('/auth/login', { password }),
-    onSuccess: (session) => {
-      queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'auth' });
-      queryClient.setQueryData<Session>(SESSION_KEY, session);
-    },
-  });
-  const error = login.error instanceof ApiError ? login.error.message : login.error ? 'حدث خطأ غير متوقع' : undefined;
+/** Private area: signed-out visitors go to /login and come back here afterwards. */
+export function RequireAuth() {
+  const { user } = useAuth();
+  const location = useLocation();
+  if (!user) {
+    const next = `${location.pathname}${location.search}`;
+    return <Navigate to={next === '/' ? '/login' : `/login?next=${encodeURIComponent(next)}`} replace />;
+  }
+  return <Outlet />;
+}
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    if (password) login.mutate();
-  };
+/** Sign-in pages: already signed-in users go straight to the app (or the page that sent them to sign in). */
+export function PublicOnly() {
+  const { user } = useAuth();
+  const location = useLocation();
+  if (user) return <Navigate to={safeNext(location.search)} replace />;
+  return <Outlet />;
+}
 
-  return (
-    <main className="grid min-h-dvh place-items-center px-4 py-10">
-      <div className="w-full max-w-sm">
-        <div className="mb-6 flex justify-center">
-          <Brand />
-        </div>
-        <Card className="p-6">
-          <div className="mb-5 flex items-center gap-3">
-            <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-400">
-              <LockKeyhole className="size-5" aria-hidden />
-            </div>
-            <div>
-              <h1 className="text-[15px] font-bold text-slate-900 dark:text-white">تسجيل الدخول</h1>
-              <p className="text-xs text-slate-500">أدخل كلمة المرور لعرض بياناتك المالية</p>
-            </div>
-          </div>
-          <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
-            <TextField
-              label="كلمة المرور"
-              type="password"
-              autoComplete="current-password"
-              autoFocus
-              dir="ltr"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              error={error}
-            />
-            <Button type="submit" loading={login.isPending} disabled={!password}>
-              دخول
-            </Button>
-          </form>
-        </Card>
-      </div>
-    </main>
-  );
+/** Where to go after signing in: the page that sent the user to /login, if it is inside the app. */
+export function safeNext(search: string): string {
+  const next = new URLSearchParams(search).get('next');
+  return next && next.startsWith('/') && !next.startsWith('//') ? next : '/';
 }

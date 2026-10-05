@@ -24,7 +24,11 @@ import { SettingsPage } from './pages/SettingsPage';
 import { TransfersPage } from './pages/TransfersPage';
 import { WalletsPage } from './pages/WalletsPage';
 import { SettlementsPage } from './features/settlements/SettlementsPage';
-import { AuthGate } from './state/auth';
+import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
+import { LoginPage } from './pages/auth/LoginPage';
+import { RegisterPage } from './pages/auth/RegisterPage';
+import { ResetPasswordPage } from './pages/auth/ResetPasswordPage';
+import { AuthProvider, PublicOnly, RequireAuth } from './state/auth';
 import { ConfigGate } from './state/config';
 import { PeriodProvider } from './state/period';
 
@@ -61,40 +65,59 @@ function NotFound() {
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <AuthGate>
-      <ConfigGate>
       <ToastProvider>
-        <PeriodProvider>
+        <AuthProvider>
           <Routes>
-            <Route element={<AppShell />}>
-              <Route index element={<DashboardPage />} />
-              <Route path="current-month" element={<CurrentMonthPage />} />
-              <Route path="income" element={<IncomePage />} />
-              <Route path="expenses" element={<ExpensesPage />} />
-              <Route path="settings/*" element={<SettingsPage />} />
-              <Route path="help" element={<HelpPage />} />
-              <Route path="associations" element={<AssociationsPage />} />
-              <Route path="budget" element={<BudgetPage />} />
-              <Route path="income-planning" element={<IncomePlanningPage />} />
-              <Route path="payday" element={<PaydayPage />} />
-              <Route path="gold" element={<GoldPage />} />
-              <Route path="certificates" element={<CertificatesPage />} />
-              <Route path="reports/monthly" element={<MonthlyReportPage />} />
-              <Route path="reports/annual" element={<AnnualReportPage />} />
-              <Route path="wallets" element={<WalletsPage />} />
-              <Route path="transfers" element={<TransfersPage />} />
-              <Route path="loans" element={<SettlementsPage key="loan" kind="loan" />} />
-              <Route path="debts" element={<SettlementsPage key="debt" kind="debt" />} />
-              {PLACEHOLDERS.map((item) => (
-                <Route key={item.path} path={item.path.slice(1)} element={<ComingSoonPage item={item} />} />
-              ))}
-              <Route path="*" element={<NotFound />} />
+            {/* Public: sign-in flows only. Signed-in visitors are sent to the app. */}
+            <Route element={<PublicOnly />}>
+              <Route path="login" element={<LoginPage />} />
+              <Route path="register" element={<RegisterPage />} />
+              <Route path="forgot-password" element={<ForgotPasswordPage />} />
+            </Route>
+            {/* Reachable signed in or out: a reset link may be opened on a device that is signed in. */}
+            <Route path="reset-password" element={<ResetPasswordPage />} />
+
+            {/* Everything else requires a signed-in account. */}
+            <Route element={<RequireAuth />}>
+              <Route element={<PrivateApp />}>
+                <Route index element={<DashboardPage />} />
+                <Route path="current-month" element={<CurrentMonthPage />} />
+                <Route path="income" element={<IncomePage />} />
+                <Route path="expenses" element={<ExpensesPage />} />
+                <Route path="settings/*" element={<SettingsPage />} />
+                <Route path="help" element={<HelpPage />} />
+                <Route path="associations" element={<AssociationsPage />} />
+                <Route path="budget" element={<BudgetPage />} />
+                <Route path="income-planning" element={<IncomePlanningPage />} />
+                <Route path="payday" element={<PaydayPage />} />
+                <Route path="gold" element={<GoldPage />} />
+                <Route path="certificates" element={<CertificatesPage />} />
+                <Route path="reports/monthly" element={<MonthlyReportPage />} />
+                <Route path="reports/annual" element={<AnnualReportPage />} />
+                <Route path="wallets" element={<WalletsPage />} />
+                <Route path="transfers" element={<TransfersPage />} />
+                <Route path="loans" element={<SettlementsPage key="loan" kind="loan" />} />
+                <Route path="debts" element={<SettlementsPage key="debt" kind="debt" />} />
+                {PLACEHOLDERS.map((item) => (
+                  <Route key={item.path} path={item.path.slice(1)} element={<ComingSoonPage item={item} />} />
+                ))}
+                <Route path="*" element={<NotFound />} />
+              </Route>
             </Route>
           </Routes>
-        </PeriodProvider>
+        </AuthProvider>
       </ToastProvider>
-      </ConfigGate>
-      </AuthGate>
     </QueryClientProvider>
+  );
+}
+
+/** The signed-in app: system settings (timezone) loaded first, then the shell with the selected month. */
+function PrivateApp() {
+  return (
+    <ConfigGate>
+      <PeriodProvider>
+        <AppShell />
+      </PeriodProvider>
+    </ConfigGate>
   );
 }

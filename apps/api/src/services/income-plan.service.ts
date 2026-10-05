@@ -44,7 +44,7 @@ async function setMonth(q: Queryable, year: number, month: number, expected: str
   }
   await q.query(
     `INSERT INTO monthly_income_plans (year, month, expected_amount, notes) VALUES ($1, $2, $3, $4)
-     ON CONFLICT (year, month) DO UPDATE
+     ON CONFLICT (user_id, year, month) DO UPDATE
        SET expected_amount = EXCLUDED.expected_amount,
            notes = CASE WHEN $5 THEN EXCLUDED.notes ELSE monthly_income_plans.notes END`,
     [year, month, expected, notes ?? null, notes !== undefined],

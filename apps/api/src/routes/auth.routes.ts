@@ -1,80 +1,104 @@
+/**
+ * Account routes. Public: register, login, logout, session, forgot/reset
+ * password. Signed-in (own account only — the id comes from the session):
+ * GET/PATCH /api/account, POST /api/account/change-password.
+ */
+import {
+  changePasswordSchema,
+  forgotPasswordSchema,
+  loginSchema,
+  profileUpdateSchema,
+  registerSchema,
+  resetPasswordSchema,
+  resetTokenField,
+  type SessionState,
+} from '@pfm/shared';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import type { AuthConfig } from '../config';
-import type { Database } from '../db/client';
-import {
-  SESSION_COOKIE,
-  clearedSessionCookie,
-  createSessionToken,
-  isValidSessionToken,
-  passwordMatches,
-  readCookie,
-  sessionCookie,
-} from '../lib/auth';
+import { SESSION_COOKIE, clearedSessionCookie, readCookie, sessionCookie } from '../lib/auth';
+import { HttpError } from '../lib/errors';
 import { validate } from '../lib/validate';
+import * as auth from '../services/auth.service';
 
-/** Failed attempts allowed per client address within 15 minutes before sign-in is refused. */
-export const MAX_FAILED_LOGINS = 10;
+/** Route config flags read by the authentication hook in app.ts. */
+export const PUBLIC = { config: { public: true } } as const;
+/** Signed-in, but works on the account itself (auth tables), not inside the user's data scope. */
+export const ACCOUNT = { config: { tenant: false } } as const;
 
-const loginSchema = z.object({ password: z.string().min(1, 'أدخل كلمة المرور').max(512) });
-
-/** Routes reachable without a session. */
-export const PUBLIC_API_PATHS: ReadonlySet<string> = new Set(['/api/health', '/api/auth/session', '/api/auth/login', '/api/auth/logout']);
-
-export interface AuthRouteOptions {
-  /** Pause after a wrong password, slowing down guessing (ms). */
-  failureDelayMs?: number;
+export interface AuthRouteDeps extends auth.AuthDeps {
+  secureCookies: boolean;
 }
 
-export function isAuthenticated(req: FastifyRequest, auth: AuthConfig): boolean {
-  return isValidSessionToken(readCookie(req.headers.cookie, SESSION_COOKIE), auth.secret, auth.password);
+const signedOut: SessionState = { authenticated: false, user: null };
+
+function requireUser(req: FastifyRequest) {
+  if (!req.auth) throw new HttpError(401, 'UNAUTHORIZED', 'انتهت الجلسة، سجّل الدخول مرة أخرى');
+  return req.auth;
 }
 
-/** onRequest guard: every API path except the public ones needs a valid session. */
-export function requireSession(auth: AuthConfig) {
-  return async (req: FastifyRequest, reply: FastifyReply) => {
-    const path = req.url.split('?')[0] ?? '';
-    if (!path.startsWith('/api/') || PUBLIC_API_PATHS.has(path)) return;
-    if (!isAuthenticated(req, auth)) {
-      return reply.status(401).send({ error: { code: 'UNAUTHORIZED', message: 'انتهت الجلسة، سجّل الدخول مرة أخرى' } });
-    }
-  };
-}
+export function authRoutes(app: FastifyInstance, deps: AuthRouteDeps) {
+  const { db, secureCookies } = deps;
+  const setSession = (reply: FastifyReply, token: string) => reply.header('Set-Cookie', sessionCookie(token, secureCookies));
+  const client = (req: FastifyRequest) => req.ip || 'unknown';
 
-export function authRoutes(app: FastifyInstance, db: Database, auth: AuthConfig | null, { failureDelayMs = 800 }: AuthRouteOptions = {}) {
-  /** Whether a password is required and whether this browser is signed in. */
-  app.get('/api/auth/session', async (req) => ({
-    data: { required: auth !== null, authenticated: auth === null || isAuthenticated(req, auth) },
-  }));
-
-  app.post('/api/auth/login', async (req, reply) => {
-    if (!auth) return { data: { required: false, authenticated: true } };
-    const { password } = validate(loginSchema, req.body);
-    const client = req.ip || 'unknown';
-
-    await db.query(`DELETE FROM login_attempts WHERE attempted_at < now() - interval '1 day'`);
-    const { rows } = await db.query<{ n: number }>(
-      `SELECT count(*)::int AS n FROM login_attempts WHERE client = $1 AND attempted_at > now() - interval '15 minutes'`,
-      [client],
-    );
-    if ((rows[0]?.n ?? 0) >= MAX_FAILED_LOGINS) {
-      return reply.status(429).send({ error: { code: 'TOO_MANY_ATTEMPTS', message: 'محاولات خاطئة كثيرة، حاول مرة أخرى بعد ١٥ دقيقة' } });
-    }
-
-    if (!passwordMatches(password, auth.password)) {
-      await db.query('INSERT INTO login_attempts (client) VALUES ($1)', [client]);
-      if (failureDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, failureDelayMs));
-      const message = 'كلمة المرور غير صحيحة';
-      return reply.status(401).send({ error: { code: 'INVALID_PASSWORD', message, fields: { password: message } } });
-    }
-
-    await db.query('DELETE FROM login_attempts WHERE client = $1', [client]);
-    reply.header('Set-Cookie', sessionCookie(createSessionToken(auth.secret, auth.password), auth.secureCookies));
-    return { data: { required: true, authenticated: true } };
+  /** Who is signed in (never fails: a missing or expired session is simply "signed out"). */
+  app.get('/api/auth/session', PUBLIC, async (req): Promise<{ data: SessionState }> => {
+    const session = await auth.resolveSession(db, readCookie(req.headers.cookie, SESSION_COOKIE));
+    if (!session) return { data: signedOut };
+    return { data: { authenticated: true, user: await auth.getProfile(db, session.userId) } };
   });
 
-  app.post('/api/auth/logout', async (_req, reply) => {
-    reply.header('Set-Cookie', clearedSessionCookie(auth?.secureCookies ?? false));
-    return { data: { required: auth !== null, authenticated: auth === null } };
+  app.post('/api/auth/register', PUBLIC, async (req, reply) => {
+    const input = validate(registerSchema, req.body);
+    const { user, token } = await auth.register(deps, input, client(req));
+    setSession(reply, token);
+    return reply.status(201).send({ data: { authenticated: true, user } satisfies SessionState });
+  });
+
+  app.post('/api/auth/login', PUBLIC, async (req, reply) => {
+    const input = validate(loginSchema, req.body);
+    const { user, token } = await auth.login(deps, input, client(req));
+    setSession(reply, token);
+    return { data: { authenticated: true, user } satisfies SessionState };
+  });
+
+  app.post('/api/auth/logout', PUBLIC, async (req, reply) => {
+    await auth.endSession(db, readCookie(req.headers.cookie, SESSION_COOKIE));
+    reply.header('Set-Cookie', clearedSessionCookie(secureCookies));
+    return { data: signedOut };
+  });
+
+  /** Same answer whether or not the email has an account. */
+  app.post('/api/auth/forgot-password', PUBLIC, async (req) => {
+    const { email } = validate(forgotPasswordSchema, req.body);
+    await auth.requestPasswordReset(deps, email, client(req), (err) => req.log.error({ err }, 'Password reset email failed'));
+    return { data: { sent: true } };
+  });
+
+  app.post('/api/auth/reset-password/check', PUBLIC, async (req) => {
+    const { token } = validate(z.object({ token: resetTokenField }), req.body);
+    await auth.checkResetToken(deps, token);
+    return { data: { valid: true } };
+  });
+
+  app.post('/api/auth/reset-password', PUBLIC, async (req) => {
+    const { token, password } = validate(resetPasswordSchema, req.body);
+    await auth.resetPassword(deps, token, password);
+    return { data: { reset: true } };
+  });
+
+  // ---------------------------------------------------------------- the signed-in account
+
+  app.get('/api/account', ACCOUNT, async (req) => ({ data: await auth.getProfile(db, requireUser(req).userId) }));
+
+  app.patch('/api/account', ACCOUNT, async (req) => {
+    const { phone } = validate(profileUpdateSchema, req.body);
+    return { data: await auth.updatePhone(db, requireUser(req).userId, phone) };
+  });
+
+  app.post('/api/account/change-password', ACCOUNT, async (req) => {
+    const { userId, tokenHash } = requireUser(req);
+    const input = validate(changePasswordSchema, req.body);
+    return { data: await auth.changePassword(deps, userId, tokenHash, input) };
   });
 }

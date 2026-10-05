@@ -10,6 +10,9 @@ export interface ApiErrorBody {
       | 'INTERNAL_ERROR'
       | 'UNAUTHORIZED'
       | 'INVALID_PASSWORD'
+      | 'INVALID_CREDENTIALS'
+      | 'RESET_LINK_INVALID'
+      | 'RESET_LINK_EXPIRED'
       | 'TOO_MANY_ATTEMPTS'
       | 'FORBIDDEN'
       | 'SERVICE_UNAVAILABLE';
@@ -31,4 +34,19 @@ export interface Paginated<T> {
 
 export interface DataResponse<T> {
   data: T;
+}
+
+/** The signed-in account (GET /api/auth/session, /api/account). */
+export interface AccountProfile {
+  id: number;
+  email: string;
+  /** E.164, e.g. "+201012345678"; null for an account created before phones were required. */
+  phone: string | null;
+  createdAt: string;
+  passwordChangedAt: string | null;
+}
+
+export interface SessionState {
+  authenticated: boolean;
+  user: AccountProfile | null;
 }

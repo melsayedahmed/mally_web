@@ -116,7 +116,7 @@ describe('monthly report = dashboard', () => {
   });
 
   it('CSV export carries exactly the report values', async () => {
-    const res = await ctx.app.inject({ method: 'GET', url: '/api/reports/monthly/export.csv?year=2026&month=3' });
+    const res = await ctx.inject({ method: 'GET', url: '/api/reports/monthly/export.csv?year=2026&month=3' });
     expect(res.statusCode).toBe(200);
     expect(res.headers['content-type']).toContain('text/csv');
     expect(res.headers['content-disposition']).toContain('monthly-report-2026-03.csv');

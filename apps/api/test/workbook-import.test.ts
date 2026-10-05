@@ -23,7 +23,7 @@ let ctx: TestContext;
 let firstRun: Awaited<ReturnType<typeof importWorkbook>>;
 
 const call: ApiCall = async (method, path, body) => {
-  const res = await ctx.app.inject({ method, url: path, ...(body === undefined ? {} : { payload: body as object }) });
+  const res = await ctx.inject({ method, url: path, ...(body === undefined ? {} : { payload: body as object }) });
   return { status: res.statusCode, body: res.body ? (res.json() as { data?: unknown }) : null };
 };
 const get = async (url: string) => {

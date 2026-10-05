@@ -9,7 +9,8 @@
     "build": "tsup",
     "typecheck": "tsc -p tsconfig.json",
     "db:migrate": "tsx src/db/migrate-cli.ts",
-    "db:copy": "tsx src/db/copy-cli.ts"
+    "db:copy": "tsx src/db/copy-cli.ts",
+    "account:claim-owner": "tsx src/db/claim-owner-cli.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.3.0",

@@ -127,9 +127,9 @@ export function SidebarNav({ onNavigate, collapsed = false }: { onNavigate?: () 
   );
 }
 
-/** Settings + help (+ sign out when a password protects the app), pinned to the bottom of the sidebar. */
+/** Settings + help + sign out, pinned to the bottom of the sidebar. */
 export function SidebarFooter({ onNavigate, collapsed = false }: { onNavigate?: () => void; collapsed?: boolean }) {
-  const { required, logout } = useAuth();
+  const { user, logout } = useAuth();
   return (
     <div className="border-t border-slate-200/70 pt-2.5 dark:border-slate-800">
       <ul className="flex flex-col gap-0.5" aria-label={SECONDARY_NAVIGATION.title}>
@@ -138,7 +138,7 @@ export function SidebarFooter({ onNavigate, collapsed = false }: { onNavigate?: 
             <NavEntry item={item} collapsed={collapsed} onNavigate={onNavigate} />
           </li>
         ))}
-        {required && (
+        {user && (
           <li>
             <SignOutEntry collapsed={collapsed} onSignOut={logout} />
           </li>

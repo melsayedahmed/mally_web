@@ -28,7 +28,7 @@ describe('copying the local database to the hosted one', () => {
 
   it('copies every record exactly, keeps ids, and new records continue after them', async () => {
     const wallet = await seedRecords();
-    const { tables } = await copyDatabase(ctx.db, target);
+    const { tables } = await copyDatabase(ctx.rawDb, target);
     expect(tables.find((t) => t.name === 'income_transactions')?.rows).toBe(1);
     expect(tables.find((t) => t.name === 'audit_log')!.rows).toBeGreaterThan(0);
 
@@ -41,8 +41,8 @@ describe('copying the local database to the hosted one', () => {
 
   it('refuses to overwrite a target that already has data unless asked to replace it', async () => {
     await seedRecords();
-    await copyDatabase(ctx.db, target);
-    await expect(copyDatabase(ctx.db, target)).rejects.toBeInstanceOf(CopyRefusedError);
-    await expect(copyDatabase(ctx.db, target, { replace: true })).resolves.toBeTruthy();
+    await copyDatabase(ctx.rawDb, target);
+    await expect(copyDatabase(ctx.rawDb, target)).rejects.toBeInstanceOf(CopyRefusedError);
+    await expect(copyDatabase(ctx.rawDb, target, { replace: true })).resolves.toBeTruthy();
   });
 });

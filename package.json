@@ -18,7 +18,8 @@
     "db:migrate": "npm run db:migrate -w @pfm/api",
     "verify": "npm run typecheck && npm run lint && npm run test && npm run build",
     "build:vercel": "node scripts/build-vercel.mjs",
-    "db:copy": "npm run db:copy -w @pfm/api --"
+    "db:copy": "npm run db:copy -w @pfm/api --",
+    "account:claim-owner": "npm run account:claim-owner -w @pfm/api --"
   },
   "engines": {
     "node": ">=20.19"

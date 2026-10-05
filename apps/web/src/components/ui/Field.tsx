@@ -1,5 +1,5 @@
-import { AlertCircle, ChevronDown } from 'lucide-react';
-import { type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes, useId } from 'react';
+import { AlertCircle, ChevronDown, Eye, EyeOff } from 'lucide-react';
+import { type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes, useId, useState } from 'react';
 import { cn } from '../../lib/cn';
 
 /** Shared control styling: quiet at rest, a clear brand ring on focus, rose on error. */
@@ -58,6 +58,41 @@ export function TextField({ label, error, hint, className, required, ...rest }: 
           className={cn(control, 'h-11 sm:h-10', error ? errBorder : okBorder, className)}
           {...rest}
         />
+      )}
+    </FieldShell>
+  );
+}
+
+/** Password input with a show/hide toggle (LTR text, never autocorrected). */
+export function PasswordField({ label, error, hint, className, required, ...rest }: Common & Omit<InputHTMLAttributes<HTMLInputElement>, 'type'>) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <FieldShell label={label} error={error} hint={hint} required={required}>
+      {(id, describedBy) => (
+        <div className="relative">
+          <input
+            id={id}
+            type={visible ? 'text' : 'password'}
+            dir="ltr"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+            aria-invalid={!!error}
+            aria-describedby={describedBy}
+            required={required}
+            className={cn(control, 'h-11 pe-3 ps-11 text-left sm:h-10', error ? errBorder : okBorder, className)}
+            {...rest}
+          />
+          <button
+            type="button"
+            onClick={() => setVisible((v) => !v)}
+            aria-label={visible ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+            aria-pressed={visible}
+            className="absolute inset-y-0 left-1 my-auto grid size-9 place-items-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+          >
+            {visible ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
+          </button>
+        </div>
       )}
     </FieldShell>
   );

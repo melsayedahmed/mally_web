@@ -157,7 +157,7 @@ describe('transfers', () => {
 
   it('is atomic: a failing write changes neither wallet', async () => {
     const { body } = await transfer(cash, instapay, '100');
-    await ctx.db.exec(`
+    await ctx.rawDb.exec(`
       CREATE FUNCTION fail_update() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'boom'; END $$ LANGUAGE plpgsql;
       CREATE TRIGGER trg_fail AFTER UPDATE ON wallet_transfers FOR EACH ROW EXECUTE FUNCTION fail_update();
     `);

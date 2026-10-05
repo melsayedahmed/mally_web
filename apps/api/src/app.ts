@@ -1,17 +1,35 @@
 import cors from '@fastify/cors';
-import Fastify, { type FastifyInstance } from 'fastify';
-import type { AuthConfig } from './config';
+import Fastify, { type FastifyInstance, type RouteOptions } from 'fastify';
 import type { Database } from './db/client';
+import { type RequestTransaction, openRequestTransaction, tenantDb } from './db/tenant';
+import { SESSION_COOKIE, readCookie } from './lib/auth';
 import { errorHandler } from './lib/errors';
-import { type AuthRouteOptions, authRoutes, requireSession } from './routes/auth.routes';
-import { referenceRoutes } from './routes/reference.routes';
+import { type Mailer, consoleMailer } from './lib/mailer';
+import { authRoutes } from './routes/auth.routes';
 import { certificateRoutes } from './routes/certificates.routes';
 import { goldRoutes } from './routes/gold.routes';
 import { incomeExpenseRoutes } from './routes/income-expense.routes';
+import { referenceRoutes } from './routes/reference.routes';
 import { reportRoutes } from './routes/reports.routes';
 import { settlementRoutes } from './routes/settlements.routes';
-import { transferRoutes } from './routes/transfers.routes';
 import { transactionRoutes } from './routes/transactions.routes';
+import { transferRoutes } from './routes/transfers.routes';
+import { resolveSession } from './services/auth.service';
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    /** The signed-in user, from the server-side session (never from client input). */
+    auth?: { userId: number; tokenHash: string };
+    /** The request's data transaction (committed or rolled back when the response is sent). */
+    tenantTxn?: RequestTransaction<unknown>;
+  }
+  interface FastifyContextConfig {
+    /** Reachable without signing in. */
+    public?: boolean;
+    /** false: signed-in route that works on the account itself rather than inside the user's data scope. */
+    tenant?: boolean;
+  }
+}
 
 export interface BuildAppOptions {
   db: Database;
@@ -19,14 +37,18 @@ export interface BuildAppOptions {
   corsOrigin?: string | boolean;
   /** Host names (without port) the API answers to. Anything else gets 403. "*" allows any host. */
   allowedHosts?: readonly string[];
-  /** Password protection; null/omitted leaves the API open (local use only). */
-  auth?: AuthConfig | null;
-  authOptions?: AuthRouteOptions;
   /** Trust X-Forwarded-For for the client address (behind a known proxy such as Vercel's). */
   trustProxy?: boolean;
+  /** Send session cookies over HTTPS only (production). */
+  secureCookies?: boolean;
+  mailer?: Mailer;
+  /** Public web origin used in password-reset links. */
+  appUrl?: string;
+  /** Pause after a failed sign-in (ms); tests set 0. */
+  failureDelayMs?: number;
 }
 
-/** The API serves one local user; it only answers to local host names by default. */
+/** A local server only answers to local host names by default. */
 export const DEFAULT_ALLOWED_HOSTS = ['localhost', '127.0.0.1', '::1'] as const;
 
 /** Host header → bare host name: "localhost:4000" → "localhost", "[::1]:4000" → "::1". */
@@ -36,20 +58,24 @@ export function hostName(header: string | undefined): string {
   return h.split(':')[0] ?? '';
 }
 
+const unauthorized = { error: { code: 'UNAUTHORIZED', message: 'انتهت الجلسة، سجّل الدخول مرة أخرى' } } as const;
+
 export async function buildApp({
   db,
   logger = false,
   corsOrigin = true,
   allowedHosts = DEFAULT_ALLOWED_HOSTS,
-  auth = null,
-  authOptions,
   trustProxy = false,
+  secureCookies = false,
+  mailer = consoleMailer,
+  appUrl = 'http://localhost:5173',
+  failureDelayMs,
 }: BuildAppOptions): Promise<FastifyInstance> {
   const app = Fastify({ logger, trustProxy });
   const hosts = new Set(allowedHosts.map((h) => h.toLowerCase()));
 
   // DNS-rebinding protection: a hostile page whose domain resolves to
-  // 127.0.0.1 would otherwise be same-origin with the API.
+  // 127.0.0.1 would otherwise be same-origin with a local API.
   if (!hosts.has('*')) {
     app.addHook('onRequest', async (req, reply) => {
       if (!hosts.has(hostName(req.headers.host))) {
@@ -57,10 +83,48 @@ export async function buildApp({
       }
     });
   }
-  if (auth) app.addHook('onRequest', requireSession(auth));
 
-  // Defensive headers: API responses are data, never pages to frame or cache.
-  app.addHook('onSend', async (_req, reply, payload) => {
+  // Authentication: every route except the public ones needs a valid session.
+  // The user id comes from the session row, never from the request.
+  app.addHook('onRequest', async (req, reply) => {
+    if (req.method === 'OPTIONS' || req.routeOptions.config.public) return;
+    const session = await resolveSession(db, readCookie(req.headers.cookie, SESSION_COOKIE));
+    if (!session) return reply.status(401).send(unauthorized);
+    req.auth = session;
+  });
+
+  // Authorization: each data route runs in one transaction as the signed-in user
+  // (Row Level Security + restricted role). The transaction is committed when the
+  // response is about to be sent — and rolled back for an error response — so a
+  // client never receives success for data that wasn't saved.
+  app.addHook('onRoute', (route: RouteOptions) => {
+    const config = (route.config ?? {}) as { public?: boolean; tenant?: boolean };
+    if (config.public || config.tenant === false) return;
+    const handler = route.handler;
+    route.handler = async function tenantHandler(req, reply) {
+      if (!req.auth) return reply.status(401).send(unauthorized);
+      const txn = await openRequestTransaction(db, req.auth.userId, async () => handler.call(this, req, reply));
+      req.tenantTxn = txn;
+      try {
+        return await txn.result;
+      } catch (err) {
+        await txn.finish(false);
+        throw err;
+      }
+    };
+  });
+
+  app.addHook('onSend', async (req, reply, payload) => {
+    if (req.tenantTxn) {
+      try {
+        await req.tenantTxn.finish(reply.statusCode < 400);
+      } catch (err) {
+        req.log.error({ err }, 'Commit failed');
+        reply.status(500).header('Content-Type', 'application/json; charset=utf-8');
+        payload = JSON.stringify({ error: { code: 'INTERNAL_ERROR', message: 'حدث خطأ غير متوقع، حاول مرة أخرى' } });
+      }
+    }
+    // Defensive headers: API responses are data, never pages to frame or cache.
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('X-Frame-Options', 'DENY');
     reply.header('Referrer-Policy', 'no-referrer');
@@ -70,24 +134,33 @@ export async function buildApp({
   });
   await app.register(cors, { origin: corsOrigin, methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'] });
 
+  // Safety net: a request that ends without a response (e.g. the client went away) never leaves its transaction open.
+  app.addHook('onResponse', async (req) => {
+    await req.tenantTxn?.finish(false).catch(() => undefined);
+  });
+  app.addHook('onRequestAbort', async (req) => {
+    await req.tenantTxn?.finish(false).catch(() => undefined);
+  });
+
   app.setErrorHandler(errorHandler);
   app.setNotFoundHandler((_req, reply) =>
     reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'المسار غير موجود' } }),
   );
 
-  app.get('/api/health', async () => {
+  app.get('/api/health', { config: { public: true } }, async () => {
     const { rows } = await db.query<{ ok: number }>('SELECT 1 AS ok');
     return { data: { status: 'ok', database: rows[0]?.ok === 1 ? 'ok' : 'error' } };
   });
 
-  authRoutes(app, db, auth, authOptions);
-  referenceRoutes(app, db);
-  incomeExpenseRoutes(app, db);
-  goldRoutes(app, db);
-  certificateRoutes(app, db);
-  transferRoutes(app, db);
-  settlementRoutes(app, db);
-  transactionRoutes(app, db);
-  reportRoutes(app, db);
+  authRoutes(app, { db, mailer, appUrl, secureCookies, failureDelayMs });
+  // Financial data: these modules only ever see the signed-in user's scoped database.
+  referenceRoutes(app, tenantDb);
+  incomeExpenseRoutes(app, tenantDb);
+  goldRoutes(app, tenantDb);
+  certificateRoutes(app, tenantDb);
+  transferRoutes(app, tenantDb);
+  settlementRoutes(app, tenantDb);
+  transactionRoutes(app, tenantDb);
+  reportRoutes(app, tenantDb);
   return app;
 }

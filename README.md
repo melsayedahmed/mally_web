@@ -43,9 +43,10 @@ The web app calls `/api` on its own origin, so no API URL is configured and no C
    `npm run db:copy -- "postgres://…?sslmode=require"`
    - It refuses a database that already has data, unless you pass `--replace`.
 3. In Vercel, import the GitHub repo. Keep the root directory as the repository root. `vercel.json` sets the install and build commands, so leave the framework preset as **Other**.
-4. Under Project → Settings → Environment Variables, add `DATABASE_URL`, `APP_PASSWORD` and `SESSION_SECRET`. Optionally add `APP_TIMEZONE`, which defaults to `Africa/Cairo`.
-   - Make `SESSION_SECRET` a random value, for example the output of `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
-5. Deploy, open the site and sign in with `APP_PASSWORD`.
+4. Under Project → Settings → Environment Variables, add `DATABASE_URL`, plus `RESEND_API_KEY` and `MAIL_FROM` for password-reset emails. Optionally add `APP_URL` (defaults to the production domain) and `APP_TIMEZONE` (defaults to `Africa/Cairo`).
+5. Deploy. If the database already held data from before accounts existed, it now belongs to one owner account; give it credentials once:
+   `DATABASE_URL="…" OWNER_PASSWORD='…' npm run account:claim-owner -- --email you@example.com`
+6. Open the site and sign in, or create an account.
 
 If a variable is missing, the API answers `503` with a clear message, and the function log names the missing variable without showing any values.
 
@@ -234,12 +235,23 @@ A record belongs to a period when `YEAR(date) = year AND MONTH(date) = month`. S
 - **Annual summary** (`/reports/annual`): 12 months of income, expenses and net from the same monthly totals, with year totals and a chart.
 - **Current month** (`/current-month`): income and expense lists locked to the selected month and filtered in the database.
 
+### Accounts and data isolation
+Anyone can register; each account is a private workspace.
+- **Accounts:** `/register`, `/login`, `/forgot-password`, `/reset-password`, and Settings → الحساب.
+  - Passwords are scrypt-hashed.
+  - Sessions are random tokens stored hashed in `sessions`, sent as an HttpOnly, `SameSite=Strict`, Secure cookie, valid for 30 days and revocable.
+  - Reset links are hashed, single-use and expire after 60 minutes. The token is in the URL fragment, so it never appears in server logs.
+  - Changing the password signs out other devices; resetting it signs out all of them.
+- **Isolation, enforced by PostgreSQL rather than the code** (migration 0013):
+  - Every financial table has `user_id` with Row Level Security. Each API request runs in one transaction as the restricted role `pfm_app`, with `app.user_id` set from the server-side session (`src/db/tenant.ts`).
+  - A query that forgot a `WHERE` still only sees the user's rows, and new rows are stamped with the user automatically.
+  - Composite foreign keys `(user_id, x_id)` stop a record from pointing at another user's wallet, category or certificate.
+  - The `pfm_app` role has no access to the account tables.
+- **Throttling:** sign-in, registration and reset requests are limited per address (and per email), stored in the database.
+- **No account enumeration:** sign-in failures and reset requests answer identically whether or not the email exists. Registration necessarily reports a duplicate email or phone.
+
 ### Security
-The app has one owner.
-- **Hosted:** `APP_PASSWORD` is required, and every `/api` route except health and sign-in needs a session.
-  - The session is an HttpOnly, Secure, `SameSite=Strict` cookie signed with `SESSION_SECRET` that lasts 30 days. Changing either variable signs every session out.
-  - Wrong passwords are throttled per client address (10 per 15 minutes). The attempts are stored in the database, so every serverless instance shares them.
-- **Local:** the server binds to `127.0.0.1` and only answers requests whose `Host` is local (`ALLOWED_HOSTS`), which blocks DNS rebinding. CORS is limited to the web origin. A password is optional.
+- **Local:** the server binds to `127.0.0.1` and only answers requests whose `Host` is local (`ALLOWED_HOSTS`), which blocks DNS rebinding. CORS is limited to the web origin.
 - Every input is validated server-side with the shared zod schemas. NUL characters are rejected, and database rules (e.g. 2–120 association installments) are mirrored in validation so users get field errors.
 - All SQL is parameterised; sort columns come from allow-lists, and search text is escaped so `%` and `_` match literally.
 - Responses carry `nosniff`, `X-Frame-Options: DENY`, a restrictive CSP and `Cache-Control: no-store`.

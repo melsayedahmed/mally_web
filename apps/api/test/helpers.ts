@@ -1,18 +1,46 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, InjectOptions, LightMyRequestResponse } from 'fastify';
 import { buildApp } from '../src/app';
 import { type Database, openDatabase } from '../src/db/client';
 import { runMigrations } from '../src/db/migrate';
+import { databaseForUser } from '../src/db/tenant';
+import type { Mailer, PasswordResetMail } from '../src/lib/mailer';
+
+type Method = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
+
+export interface TestUser {
+  id: number;
+  email: string;
+  cookie: string;
+}
 
 export interface TestContext {
+  /** The test user's own data, through Row Level Security (like an API request). */
   db: Database;
+  /** The whole database with the API's owner rights (setup / cross-user assertions). */
+  rawDb: Database;
   app: FastifyInstance;
+  /** The signed-in user every call below acts as. */
+  user: TestUser;
+  /** Password-reset emails "sent" so far. */
+  mail: PasswordResetMail[];
   get: <T = any>(url: string) => Promise<{ status: number; body: T }>;
   post: <T = any>(url: string, payload: unknown) => Promise<{ status: number; body: T }>;
   patch: <T = any>(url: string, payload: unknown) => Promise<{ status: number; body: T }>;
   del: <T = any>(url: string) => Promise<{ status: number; body: T }>;
   put: <T = any>(url: string, payload: unknown) => Promise<{ status: number; body: T }>;
+  /** app.inject as the signed-in test user (raw responses: headers, CSV, …). */
+  inject: (opts: InjectOptions) => Promise<LightMyRequestResponse>;
+  /** Any request with an explicit cookie (or none). */
+  request: <T = any>(method: Method, url: string, payload?: unknown, cookie?: string) => Promise<{ status: number; body: T; headers: Record<string, unknown> }>;
+  /** Register another account (its own session cookie). */
+  registerUser: (email: string, phone: string, password?: string) => Promise<TestUser>;
   close: () => Promise<void>;
 }
+
+export const TEST_PASSWORD = 'test-password-1';
+let phoneSeq = 0;
+/** A distinct valid Egyptian mobile number. */
+export const testPhone = () => `010${String(10_000_000 + ++phoneSeq).slice(-8)}`;
 
 /**
  * Fresh database with all migrations, plus the HTTP app. In-memory PGlite by
@@ -29,18 +57,45 @@ export async function openTestDatabase(): Promise<Database> {
 }
 
 export async function createTestContext(): Promise<TestContext> {
-  const db = await openTestDatabase();
-  await runMigrations(db);
-  const app = await buildApp({ db });
+  const rawDb = await openTestDatabase();
+  await runMigrations(rawDb);
+  const mail: PasswordResetMail[] = [];
+  const mailer: Mailer = { sendPasswordReset: async (m) => void mail.push(m) };
+  const app = await buildApp({ db: rawDb, mailer, failureDelayMs: 0 });
 
-  const call = async (method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', url: string, payload?: unknown) => {
-    const res = await app.inject({ method, url, ...(payload === undefined ? {} : { payload: payload as object }) });
-    return { status: res.statusCode, body: res.body ? res.json() : null };
+  const request = async (method: Method, url: string, payload?: unknown, cookie?: string) => {
+    const res = await app.inject({
+      method,
+      url,
+      ...(payload === undefined ? {} : { payload: payload as object }),
+      ...(cookie ? { headers: { cookie } } : {}),
+    });
+    const body = res.body && res.headers['content-type']?.toString().includes('json') ? res.json() : res.body || null;
+    return { status: res.statusCode, body, headers: res.headers as Record<string, unknown> };
+  };
+
+  const registerUser = async (email: string, phone: string, password = TEST_PASSWORD): Promise<TestUser> => {
+    const res = await request('POST', '/api/auth/register', { email, phone, password, confirmPassword: password });
+    if (res.status !== 201) throw new Error(`register failed: ${JSON.stringify(res.body)}`);
+    const cookie = String(res.headers['set-cookie']).split(';')[0]!;
+    return { id: res.body.data.user.id, email, cookie };
+  };
+
+  const user = await registerUser('user.a@example.com', testPhone());
+  const call = async (method: Method, url: string, payload?: unknown) => {
+    const { status, body } = await request(method, url, payload, user.cookie);
+    return { status, body };
   };
 
   return {
-    db,
+    db: databaseForUser(rawDb, user.id),
+    rawDb,
     app,
+    user,
+    mail,
+    request,
+    registerUser,
+    inject: (opts) => app.inject({ ...opts, headers: { ...(opts.headers ?? {}), cookie: user.cookie } }),
     get: (url) => call('GET', url),
     post: (url, payload) => call('POST', url, payload),
     patch: (url, payload) => call('PATCH', url, payload),
@@ -48,7 +103,7 @@ export async function createTestContext(): Promise<TestContext> {
     put: (url, payload) => call('PUT', url, payload),
     close: async () => {
       await app.close();
-      await db.close();
+      await rawDb.close();
     },
   };
 }

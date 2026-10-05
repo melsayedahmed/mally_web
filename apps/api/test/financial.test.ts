@@ -229,7 +229,7 @@ describe('associations', () => {
     const w = await createWallet(ctx, 'خزنة', '5000.00');
     const { body } = await create(w);
     // Force a failure on the second write of the operation.
-    await ctx.db.exec(`
+    await ctx.rawDb.exec(`
       CREATE FUNCTION fail_insert() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'boom'; END $$ LANGUAGE plpgsql;
       CREATE TRIGGER trg_fail BEFORE INSERT ON association_payments FOR EACH ROW EXECUTE FUNCTION fail_insert();
     `);
