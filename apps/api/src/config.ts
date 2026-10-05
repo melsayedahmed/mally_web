@@ -40,7 +40,7 @@ export class ConfigError extends Error {
   }
 }
 
-export const MIN_PASSWORD_LENGTH = 12;
+export const MIN_PASSWORD_LENGTH = 8;
 export const MIN_SECRET_LENGTH = 32;
 
 const list = (value: string) => value.split(',').map((h) => h.trim()).filter(Boolean);
