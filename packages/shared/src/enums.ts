@@ -1,0 +1,210 @@
+/** Domain enumerations with Arabic labels. Values mirror database CHECK constraints. */
+
+export const WALLET_TYPES = ['cash', 'bank', 'e_wallet', 'card', 'other'] as const;
+export type WalletType = (typeof WALLET_TYPES)[number];
+export const WALLET_TYPE_LABELS: Record<WalletType, string> = {
+  cash: 'نقدي',
+  bank: 'حساب بنكي',
+  e_wallet: 'محفظة إلكترونية',
+  card: 'بطاقة',
+  other: 'أخرى',
+};
+
+export const INCOME_SOURCE_TYPES = [
+  'salary',
+  'freelance',
+  'family',
+  'business',
+  'investment',
+  'rental',
+  'other',
+] as const;
+export type IncomeSourceType = (typeof INCOME_SOURCE_TYPES)[number];
+export const INCOME_SOURCE_TYPE_LABELS: Record<IncomeSourceType, string> = {
+  salary: 'مرتب',
+  freelance: 'عمل حر',
+  family: 'من الأهل',
+  business: 'نشاط تجاري',
+  investment: 'عائد استثمار',
+  rental: 'إيجار',
+  other: 'أخرى',
+};
+
+/**
+ * Lifecycle shared by all master data (categories, wallets, income sources).
+ * - active:   usable everywhere
+ * - inactive: kept and still counted, but cannot be used for new transactions
+ * - archived: retired and hidden by default; history stays intact; can be restored
+ */
+export const MASTER_STATUSES = ['active', 'inactive', 'archived'] as const;
+export type MasterStatus = (typeof MASTER_STATUSES)[number];
+export const MASTER_STATUS_LABELS: Record<MasterStatus, string> = {
+  active: 'نشط',
+  inactive: 'موقوف',
+  archived: 'مؤرشف',
+};
+
+export const CATEGORY_KINDS = ['essential', 'lifestyle', 'obligation', 'other'] as const;
+export type CategoryKind = (typeof CATEGORY_KINDS)[number];
+export const CATEGORY_KIND_LABELS: Record<CategoryKind, string> = {
+  essential: 'أساسي',
+  lifestyle: 'نمط حياة',
+  obligation: 'التزامات',
+  other: 'أخرى',
+};
+
+/**
+ * Business status of a settlement-type record (loan given / debt received).
+ * Partial repayment is not a separate status: the record stays `open` and its
+ * progress is expressed by the settled / remaining amounts.
+ */
+export const SETTLEMENT_STATUSES = ['open', 'settled'] as const;
+export type SettlementStatus = (typeof SETTLEMENT_STATUSES)[number];
+export const LOAN_STATUS_LABELS: Record<SettlementStatus, string> = {
+  open: 'لم تُرد',
+  settled: 'تم ردها',
+};
+export const DEBT_STATUS_LABELS: Record<SettlementStatus, string> = {
+  open: 'لسه عليا',
+  settled: 'اتسددت',
+};
+
+export const ASSOCIATION_STATUSES = ['active', 'completed'] as const;
+export type AssociationStatus = (typeof ASSOCIATION_STATUSES)[number];
+export const ASSOCIATION_STATUS_LABELS: Record<AssociationStatus, string> = {
+  active: 'نشطة',
+  completed: 'منتهية',
+};
+
+export type StatusTone = 'success' | 'warning' | 'danger' | 'neutral' | 'info';
+
+export interface StatusDefinition {
+  value: string;
+  label: string;
+  tone: StatusTone;
+  description: string;
+}
+
+/**
+ * Single catalogue of every status shown in the app. UI badges, filters and
+ * the settings "statuses" section all read from here so labels and colours are
+ * identical everywhere.
+ */
+export const STATUS_CATALOG = {
+  loan: {
+    title: 'السلف',
+    statuses: [
+      { value: 'open', label: LOAN_STATUS_LABELS.open, tone: 'warning', description: 'سلفة أعطيتها ولم تُسترد بالكامل بعد (حتى لو استُرد جزء منها).' },
+      { value: 'settled', label: LOAN_STATUS_LABELS.settled, tone: 'success', description: 'تم استرداد كامل مبلغ السلفة.' },
+    ],
+  },
+  debt: {
+    title: 'الديون',
+    statuses: [
+      { value: 'open', label: DEBT_STATUS_LABELS.open, tone: 'danger', description: 'دين عليك لم يُسدد بالكامل بعد (حتى لو سُدد جزء منه).' },
+      { value: 'settled', label: DEBT_STATUS_LABELS.settled, tone: 'success', description: 'تم سداد كامل مبلغ الدين.' },
+    ],
+  },
+  association: {
+    title: 'الجمعيات',
+    statuses: [
+      { value: 'active', label: ASSOCIATION_STATUS_LABELS.active, tone: 'info', description: 'جمعية جارية ما زالت لها أقساط.' },
+      { value: 'completed', label: ASSOCIATION_STATUS_LABELS.completed, tone: 'neutral', description: 'تم دفع كل أقساط الجمعية.' },
+    ],
+  },
+  incomePlan: {
+    title: 'تخطيط الدخل',
+    statuses: [
+      { value: 'no_plan', label: 'لا يوجد خطة', tone: 'neutral', description: 'لم يُحدد دخل متوقع لهذا الشهر.' },
+      { value: 'matched', label: 'مطابق', tone: 'success', description: 'الدخل الفعلي يساوي المتوقع تماماً.' },
+      { value: 'above', label: 'أعلى من المتوقع', tone: 'info', description: 'الدخل الفعلي أكبر من المتوقع.' },
+      { value: 'below', label: 'أقل من المتوقع', tone: 'warning', description: 'الدخل الفعلي أقل من المتوقع.' },
+    ],
+  },
+  certificate: {
+    title: 'الشهادات البنكية',
+    statuses: [
+      { value: 'active', label: 'نشطة', tone: 'success', description: 'متبقٍ على الاستحقاق أكثر من 90 يوماً.' },
+      { value: 'near_maturity', label: 'قريبة الاستحقاق', tone: 'warning', description: 'متبقٍ 90 يوماً أو أقل على الاستحقاق.' },
+      { value: 'matured', label: 'مستحقة', tone: 'info', description: 'حلّ تاريخ الاستحقاق.' },
+    ],
+  },
+  certificateReturn: {
+    title: 'عوائد الشهادات',
+    statuses: [
+      { value: 'expected', label: 'متوقع', tone: 'neutral', description: 'عائد مجدول لم يُستلم بعد.' },
+      { value: 'received', label: 'تم الاستلام', tone: 'success', description: 'استُلم العائد وسُجل دخلاً تحت «عائد شهادات».' },
+    ],
+  },
+  master: {
+    title: 'البيانات الأساسية',
+    statuses: [
+      { value: 'active', label: MASTER_STATUS_LABELS.active, tone: 'success', description: 'متاح للاستخدام في كل العمليات.' },
+      { value: 'inactive', label: MASTER_STATUS_LABELS.inactive, tone: 'warning', description: 'محفوظ ويُحتسب في الأرصدة والتقارير، لكن لا يمكن استخدامه في عمليات جديدة.' },
+      { value: 'archived', label: MASTER_STATUS_LABELS.archived, tone: 'neutral', description: 'مخفي افتراضياً، وكل العمليات السابقة المرتبطة به محفوظة كما هي. يمكن استعادته.' },
+    ],
+  },
+} as const satisfies Record<string, { title: string; statuses: readonly StatusDefinition[] }>;
+
+export type StatusDomain = keyof typeof STATUS_CATALOG;
+
+export function statusDefinition(domain: StatusDomain, value: string): StatusDefinition | undefined {
+  return (STATUS_CATALOG[domain].statuses as readonly StatusDefinition[]).find((s) => s.value === value);
+}
+
+export const GOLD_KARATS = [18, 21, 22, 24] as const;
+export type GoldKarat = (typeof GOLD_KARATS)[number];
+
+export const GOLD_TRANSACTION_TYPES = ['buy', 'sell'] as const;
+export type GoldTransactionType = (typeof GOLD_TRANSACTION_TYPES)[number];
+export const GOLD_TRANSACTION_TYPE_LABELS: Record<GoldTransactionType, string> = {
+  buy: 'شراء',
+  sell: 'بيع',
+};
+
+export const PAYOUT_FREQUENCIES = [
+  'monthly',
+  'quarterly',
+  'semi_annual',
+  'annual',
+  'at_maturity',
+] as const;
+export type PayoutFrequency = (typeof PAYOUT_FREQUENCIES)[number];
+export const PAYOUT_FREQUENCY_LABELS: Record<PayoutFrequency, string> = {
+  monthly: 'شهري',
+  quarterly: 'ربع سنوي',
+  semi_annual: 'نصف سنوي',
+  annual: 'سنوي',
+  at_maturity: 'في نهاية المدة',
+};
+/** Months per payout; null for at-maturity. */
+export const PAYOUT_FREQUENCY_MONTHS: Record<PayoutFrequency, number | null> = {
+  monthly: 1,
+  quarterly: 3,
+  semi_annual: 6,
+  annual: 12,
+  at_maturity: null,
+};
+
+/** Certificate status, derived from days remaining until maturity. */
+export const CERTIFICATE_STATUSES = ['active', 'near_maturity', 'matured'] as const;
+export type CertificateStatus = (typeof CERTIFICATE_STATUSES)[number];
+export const CERTIFICATE_STATUS_LABELS: Record<CertificateStatus, string> = {
+  active: 'نشطة',
+  near_maturity: 'قريبة الاستحقاق',
+  matured: 'مستحقة',
+};
+/** A certificate is "near maturity" within this many days. */
+export const CERTIFICATE_NEAR_MATURITY_DAYS = 90;
+
+export const CERTIFICATE_RETURN_STATUSES = ['expected', 'received'] as const;
+export type CertificateReturnStatus = (typeof CERTIFICATE_RETURN_STATUSES)[number];
+export const CERTIFICATE_RETURN_STATUS_LABELS: Record<CertificateReturnStatus, string> = {
+  expected: 'متوقع',
+  received: 'تم الاستلام',
+};
+
+/** System expense category that association installment payments are booked under. */
+export const ASSOCIATIONS_CATEGORY_NAME = 'جمعيات';
+/** System income source that received certificate returns are booked under. */
+export const CERTIFICATE_RETURNS_SOURCE_NAME = 'عائد شهادات';

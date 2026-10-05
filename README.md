@@ -1,0 +1,206 @@
+# مالي — Personal Finance Management System
+
+Arabic (RTL) personal finance application for EGP. Custom software. It has no Excel dependency.
+
+## Quick start
+
+```bash
+npm install
+npm run dev          # API on :4000 + web on :5173 (Vite proxies /api)
+```
+
+Open http://localhost:5173. The database is created and migrated on first start in `apps/api/data/pfm`.
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | API (tsx watch) + web (Vite) together |
+| `npm run db:migrate` | Apply pending migrations (`PFM_DATA_DIR` overrides location) |
+| `npm test` | All tests (engine unit tests + API/database integration tests) |
+| `npm run typecheck` / `npm run lint` | Strict TypeScript / ESLint |
+| `npm run build` | Production build of API (`apps/api/dist`) and web (`apps/web/dist`) |
+| `npm run verify` | typecheck + lint + test + build |
+
+Environment (API, see `.env.example`): `APP_TIMEZONE` (Africa/Cairo), `PORT` (4000), `HOST` (127.0.0.1), `PFM_DATA_DIR`, `CORS_ORIGIN`, `LOG_LEVEL`.
+
+### Time & timezone
+**There is one timezone for the whole system: `APP_TIMEZONE`, default `Africa/Cairo`.**
+
+At startup the API validates it, calls `configureTimeZone()` (shared package), and sets it as the `TimeZone` of every database session. The web app fetches it from `GET /api/config` before rendering and applies the same call.
+
+Code never passes a timezone:
+- `today()` gives today's calendar date in the app timezone.
+- `currentPeriod()` gives the current YEAR/MONTH.
+- `appTimeZone()` gives the zone name.
+
+| Kind | Storage | Transport | Display |
+| --- | --- | --- | --- |
+| Instants (created/updated at, audit `changed_at`, migrations) | `TIMESTAMPTZ`, a UTC instant | UTC ISO-8601 (`…Z`) | `formatTimestamp()` in the app timezone |
+| Financial dates (transaction date, due dates, periods) | `DATE`, no time or zone | `YYYY-MM-DD` | `formatDate()`; the day never shifts |
+
+- Month/year filters, ranges and date comparisons work on calendar dates, so they don't depend on the timezone.
+- "Today" (default form dates, overdue checks, the next payday, the current month) always comes from `today()`.
+- SQL calendar logic (`current_date`, `::date`) runs in the app timezone because of the session setting.
+- `todayIn(zone)` exists only for tests and explicit conversions.
+
+## Architecture
+
+```
+packages/shared   @pfm/shared — no I/O; used by both API and web
+  money.ts          Money (decimal.js): exact 2-dp arithmetic, half-up rounding, no floats
+  dates.ts          Calendar dates as ISO strings; timezone-aware "today" (Africa/Cairo)
+  period.ts         Month/Year model: periodOf / isInPeriod / periodRange (single source)
+  enums.ts          Domain enums + Arabic labels (mirror DB CHECK constraints)
+  engine/           Financial calculation engine (pure, deterministic)
+    wallet          balance formula + movement sign rules + income/expense classification
+    cashflow income expense budget settlement loan debt association gold certificate
+    dashboard report
+  validation/       zod schemas with Arabic messages (server-authoritative, reused by forms)
+  types/            API DTOs
+
+apps/api          Fastify + PostgreSQL (PGlite)
+  db/               client, migration runner (checksummed), migrations/
+  repositories/     parameterised SQL only — no business rules
+  services/         business logic: reference guards, engine calls, DB transactions
+  routes/           HTTP: validate → service → { data } envelope; errors → Arabic messages
+
+apps/web          React 19 + Vite + Tailwind v4 + TanStack Query, Arabic RTL
+  components/ui     Button, fields, Modal/Drawer, ConfirmDialog, Toast, DataTable, states
+  components/layout AppShell, sidebar, shared PeriodSelector
+  state/period      selected month/year shared by every period-based screen
+  pages/ features/  Dashboard, Wallets (implemented); other screens are placeholders
+```
+
+### Money
+- Database: `NUMERIC(14,2)`. Gold weight is `NUMERIC(12,3)` grams. Rates are `NUMERIC(7,4)` percent.
+- The driver is configured to return NUMERIC as exact strings and DATE as `YYYY-MM-DD`.
+- API: money is always a decimal string (`"300.30"`). JSON numbers are accepted only when they are exact. `0.1 + 0.2` is rejected.
+- Engine: every operation goes through `Money`. ESLint forbids `parseFloat` and `Math.round` in the domain and API layers.
+
+### Wallet balances are derived, never stored
+The `wallet_movements` view unions every wallet-affecting record as a positive magnitude. `WALLET_MOVEMENT_EFFECT` in the engine is the single place where each kind's sign is defined:
+
+```
+balance = opening + income − expenses + transfers in − transfers out
+        − loans given + loan repayments received + debts received − debt repayments
+        − gold purchases + gold sales − certificate purchases + certificate redemptions
+```
+
+Only `income` counts as income and only `expense` counts as expense. Transfers, loans, debts, gold and certificates move value between wallets, receivables, liabilities and assets. Association installments are booked as expenses under the system category **جمعيات**. Received certificate returns become income under **عوائد الشهادات**.
+
+### Integrity
+- Multi-record operations (transfer, loan/debt repayment, association payment) run in one DB transaction. A failure rolls the whole operation back, and this is tested with an injected failure.
+- Reference guards reject missing or archived wallets, categories and sources, and dates before a wallet's opening date.
+- Database CHECK, FK and UNIQUE constraints back up the service rules.
+- Every table has `created_at` and `updated_at` (set by trigger). Any UPDATE or DELETE on a financial table is recorded in `audit_log` with old and new row JSON.
+
+### Monthly logic
+A record belongs to a period when `YEAR(date) = year AND MONTH(date) = month`. SQL expresses this as the equivalent index-friendly range `[periodRange.start, periodRange.endExclusive)`. The annual report groups by `EXTRACT(MONTH FROM date)`.
+
+### Settings & master data (`/settings`)
+- **Categories, wallets and income sources** share one lifecycle: `active` → `inactive` → `archived`.
+  - **Inactive** items can't be used in new transactions but still count in balances and reports.
+  - **Archived** items are hidden by default and can be restored.
+- **Hard delete** only works for unused items. Anything referenced by a financial record returns `422 IN_USE` and can only be archived.
+- **Duplicate names are rejected** after normalising: case, spacing, tashkeel/tatweel, and أ/إ/آ→ا, ى→ي, ة→ه are ignored.
+  - Categories and sources must be unique among non-archived rows.
+  - Wallets must be unique among all rows.
+  - A unique index on `normalize_name(name)` enforces the same rules in the database.
+- **System rows** (category جمعيات, source عوائد الشهادات) keep their name and stay active.
+- **Category budgets:** each category has an optional `monthly_budget`. The budget for a period is the `budgets` row for that YEAR/MONTH if one exists. Otherwise it is the category's default, but only while the category is active. The engine resolves this when budgets are read (`resolveCategoryBudgets`), so a budget change applies immediately.
+- **Renames are safe:** history references master data by id, so renaming changes no transaction. Renames are recorded in `audit_log`.
+- **Business statuses** are defined once in `STATUS_CATALOG`:
+  - Loans: لم تُرد / تم ردها
+  - Debts: لسه عليا / اتسددت
+  - Associations: نشطة / منتهية
+  - A partial repayment keeps the record open; progress shows as the remaining amount.
+
+### Income & expenses (`/income`, `/expenses`)
+- **Wallet effect:** income increases the wallet balance and expenses decrease it.
+- **Recalculated on every read:** monthly and annual totals, daily totals, source/category breakdowns, budget usage, income-plan actuals, the dashboard and the savings rate. A create, edit or delete is therefore reflected immediately.
+- **Monthly total** = SUM where YEAR(date)=year AND MONTH(date)=month.
+- **Daily totals** cover every day of the month; days with no transactions show 0.00.
+- **Top 5 expenses** are ordered by amount. Ties go to the more recent date, then the later record.
+- **Edits:** only the fields sent are changed. A newly chosen wallet, source or category must be active, but the record's existing one may have been archived since. The date can never be before the wallet's opening date.
+- **Deletes** are hard deletes, and the full row is kept in `audit_log`.
+- **Linked records are locked:** an expense created by an association installment, or income created by a certificate return, returns `422 LINKED_RECORD` on edit or delete.
+
+### Wallets, transfers, loans & debts
+- **Wallets (`/wallets`):**
+  - Shows the balance breakdown, computed by the engine (`computeWalletBalance`) and laid out like the formula.
+  - Shows a monthly statement (`buildWalletStatement`): the balance carried into the month, every movement with a running balance, and the closing balance.
+  - Only an empty wallet (balance exactly 0) can be archived (`assertWalletArchivable`), because archived wallets leave the totals. Inactive wallets keep their money and still count in "all wallets" totals (`totalWalletsBalance`). The dashboard KPI counts active wallets only, as specified.
+- **Transfers (`/transfers`):**
+  - A transfer is one row, which the ledger reads as transfer-out of the source and transfer-in to the destination. Total money is therefore unchanged by construction, and transfers never count as income or expense.
+  - Create, edit and delete each run in a single transaction.
+- **Loans (`/loans`) and debts (`/debts`)** share one implementation (`settlement.service.ts`):
+  - A record's status is derived from its repayments: **settled** exactly when repayments equal the principal. Partial repayments keep it open.
+  - **Outstanding** = SUM(remaining) over open records.
+  - Editing a record or a repayment re-validates everything (principal ≥ repaid, repayment dates ≥ record date, wallet rules) and re-derives the status in the same transaction.
+  - Deleting a record also deletes its repayments, which reverses every wallet effect.
+
+### Associations (`/associations`) and budgets (`/budget`)
+- **Associations:**
+  - Total = installment × number of installments.
+  - Paid = current installment number × installment.
+  - Remaining = total − paid.
+  - End date = EDATE(start, n − 1).
+  - Status is derived: منتهية once every installment is paid.
+  - Current installment = installments paid before tracking (no expense) + payments recorded in the app. Each recorded payment is an expense under **جمعيات**; the payment and its expense are created, edited and deleted together.
+  - Each month an association contributes one whole installment as a monthly obligation (`/api/associations/obligations`, also in the dashboard).
+- **Budgets:**
+  - Actual = SUM(expenses of the category in YEAR/MONTH). Remaining = budget − actual.
+  - Usage = actual ÷ budget; it is null when the budget is 0.
+  - Status: > 100% over_budget; 80–100% near_limit; otherwise normal. Thresholds are compared on the exact ratio.
+  - A category's budget is its month-specific budget if set, otherwise its default monthly budget.
+  - Totals cover budgeted categories only; unbudgeted spending is reported separately.
+
+### Gold (`/gold`)
+- **Gold is an asset.** A purchase paid from a wallet is recorded as `gold_purchase`, never as an expense.
+- **Stored inputs:** weight (3 dp), purchase price, gold price per gram at purchase, karat, and an optional wallet.
+- **Derived by the engine (`analyzeGoldPurchase`):**
+  - price/gram = price ÷ weight
+  - commission/gram = price/gram − gold price
+  - commission = commission/gram × weight, computed from the unrounded per-gram values, i.e. exactly price − gold price × weight
+  - profit = sale value − price
+- **Sale value comes only from `gold_weight_prices`,** matched on karat + exact weight (`lookupWeightPrice`). No match gives null and is excluded from value and profit totals, never estimated.
+- **Calculator (`goldCalculator`):**
+  - purchase = (purchase gold price + commission) × weight
+  - sale = (sale gold price + cashback) × weight
+
+### Bank certificates (`/certificates`)
+- **Inputs:** number, principal, annual rate %, maturity date, duration (years), optional bank and funding wallet.
+- **Derived:**
+  - issue date = EDATE(maturity, −12 × years); a DB check keeps `start_date` equal to it
+  - quarterly return = principal × rate ÷ 4
+  - total return = quarterly × 4 × years
+  - total received = total return + principal
+  - days remaining = maturity − `today()`
+  - status: ≤0 مستحقة, ≤90 قريبة الاستحقاق, otherwise نشطة
+- **Return dates:** counted back from maturity, EDATE(maturity, −3k), so the last return is always on the maturity date and returns fall in the issue month, +3, +6 and +9 (a 29 Feb maturity stays on the 29th in leap years).
+- **Receiving a return** records the actual amount and its difference, and creates income under **عائد شهادات** in the same transaction. Undoing it removes the income.
+- **Principal:** funding and redemption move it between wallets as an asset (never income or expense).
+
+### Dashboard (`/`, `GET /api/dashboard/overview?year&month`)
+- **Composition only:** the figures come from the owning services (expenses, budgets, wallets, loans/debts, associations, gold, certificates), and `buildDashboardOverview` combines them.
+- **Monthly sections** (follow the selected month/year): income, expenses, net, savings and rate (`-` when income is 0), deficit, comparison with the previous month (direction and favourability), top 5 expenses, budget alerts, and a Saturday-first daily calendar placed on real weekdays.
+- **Position KPIs** (current, not monthly): active wallet balances and the top wallet, outstanding loans/debts, remaining in active associations, and the investments (gold, certificates).
+
+### Reports & current month
+- **Monthly report** (`/reports/monthly`, `GET /api/reports/monthly?year&month`): built from the dashboard overview, so its totals always equal the dashboard's. Adds liquidity (wallets − debts), investment value (gold + held certificates) and net financial position (wallets + loans + investments − debts).
+  - CSV/Excel export: `GET /api/reports/monthly/export.csv?year&month` (UTF-8 BOM; cells that a spreadsheet would run as formulas are prefixed with `'`).
+  - PDF: the browser's print dialog.
+- **Annual summary** (`/reports/annual`): 12 months of income, expenses and net from the same monthly totals, with year totals and a chart.
+- **Current month** (`/current-month`): income and expense lists locked to the selected month and filtered in the database.
+
+### Security
+The API serves one local user and has no login.
+- Binds to `127.0.0.1` and only answers requests whose `Host` is local (`ALLOWED_HOSTS`), which blocks DNS-rebinding; CORS is limited to the web origin.
+- Every input is validated server-side with the shared zod schemas. NUL characters are rejected, and database rules (e.g. 2–120 association installments) are mirrored in validation so users get field errors.
+- All SQL is parameterised; sort columns come from allow-lists, and search text is escaped so `%` and `_` match literally.
+- Responses carry `nosniff`, `X-Frame-Options: DENY`, a restrictive CSP and `Cache-Control: no-store`.
+
+### Audit suite
+`apps/api/test/audit.test.ts` reconciles every wallet against an independent SQL sum of the base tables, and checks the income / expense / transfer / loan / debt invariants as deltas, edits and deletes included. It also covers the budget, association, gold and certificate formulas, agreement between the dashboard, reports and current month, date and money edge cases, and security. `performance.test.ts` repeats the totals and timing checks at 1,000 and 10,000 transactions.
+
+## API (foundation)
+`GET /api/health` · `GET|PATCH /api/settings` · `GET /api/settings/statuses` · `GET|POST|PATCH|DELETE /api/categories` · `GET|POST|PATCH|DELETE /api/wallets` (+`?asOf=`) · `GET|POST|PATCH|DELETE /api/income-sources` (lists take `?status=active|inactive|archived|current|all`) · `GET|POST /api/income|expenses`, `GET|PATCH|DELETE /api/income|expenses/:id` (`?year&month | from&to, walletId, incomeSourceId|categoryId, search, sortBy, sortDir, page, pageSize` — lists also return `total` and `totalAmount`) · `GET /api/income/summary?year&month` · `GET /api/expenses/summary?year&month` · `GET|POST /api/transfers`, `GET|PATCH|DELETE /api/transfers/:id` (`?year&month | from&to, walletId, search, sortBy, sortDir, page`) · `GET /api/wallets/:id/statement?year&month` · `GET /api/loans|debts/summary?year&month` · `GET|POST /api/loans|debts` (`?year&month | from&to, status, walletId, search, sortBy, sortDir, page`) · `GET|PATCH|DELETE /api/loans|debts/:id` · `POST /api/loans|debts/:id/repayments` · `PATCH|DELETE /api/loans|debts/:id/repayments/:repaymentId` · `GET|POST /api/loans`, `POST /api/loans/:id/repayments` · `GET|POST /api/debts`, `POST /api/debts/:id/repayments` · `GET|POST /api/associations` (`?status`), `GET|PATCH|DELETE /api/associations/:id`, `GET /api/associations/obligations?year&month`, `POST /api/associations/:id/payments`, `PATCH|DELETE /api/associations/:id/payments/:paymentId` · `GET|POST /api/gold`, `PATCH|DELETE /api/gold/:id`, `GET|PUT /api/gold/weight-prices`, `DELETE /api/gold/weight-prices/:id`, `PUT /api/gold/prices` · `GET /api/budgets?year&month`, `PUT /api/budgets/:categoryId` (`{ year, month, scope: default|month, amount|null }`) · `GET /api/dashboard?year&month` · `GET /api/reports/monthly?year&month` · `GET /api/reports/monthly/export.csv?year&month` · `GET /api/reports/annual?year` · `GET /api/ledger?year&month`

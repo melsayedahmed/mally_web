@@ -1,0 +1,256 @@
+/**
+ * Generic data table with search, sorting and pagination. Works client-side on
+ * the rows it receives; list endpoints also support server-side paging for
+ * large transaction tables.
+ */
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import { type ReactNode, useMemo, useState } from 'react';
+import { cn } from '../../lib/cn';
+import { filterControl } from './Filters';
+import { EmptyState, Skeleton } from './States';
+
+export interface Column<T> {
+  key: string;
+  header: string;
+  render: (row: T) => ReactNode;
+  /** Enables sorting. Return a comparable value or provide `compare`. */
+  sortValue?: (row: T) => string | number;
+  compare?: (a: T, b: T) => number;
+  align?: 'start' | 'end' | 'center';
+  className?: string;
+  /** Hide on narrow screens. */
+  hideOnMobile?: boolean;
+}
+
+export interface DataTableProps<T> {
+  rows: T[];
+  columns: Column<T>[];
+  rowKey: (row: T) => string | number;
+  /** Text searched by the search box. Omit to hide search. */
+  searchText?: (row: T) => string;
+  searchPlaceholder?: string;
+  pageSize?: number;
+  initialSort?: { key: string; dir: 'asc' | 'desc' };
+  loading?: boolean;
+  empty?: ReactNode;
+  toolbar?: ReactNode;
+  rowClassName?: (row: T) => string | undefined;
+  /** Opens a row (e.g. a details view). Rows become keyboard-focusable buttons. */
+  onRowClick?: (row: T) => void;
+  /**
+   * Server-driven mode: `rows` is already the current page, sorted and filtered
+   * by the API. Sorting and paging are reported through the callbacks.
+   */
+  server?: {
+    total: number;
+    page: number;
+    pageSize: number;
+    sort: { key: string; dir: 'asc' | 'desc' };
+    onSortChange: (sort: { key: string; dir: 'asc' | 'desc' }) => void;
+    onPageChange: (page: number) => void;
+  };
+}
+
+const alignClass = { start: 'text-start', end: 'text-end', center: 'text-center' };
+const collator = new Intl.Collator('ar');
+
+export function DataTable<T>({
+  rows,
+  columns,
+  rowKey,
+  searchText,
+  searchPlaceholder = 'بحث…',
+  pageSize = 10,
+  initialSort,
+  loading,
+  empty,
+  toolbar,
+  rowClassName,
+  onRowClick,
+  server,
+}: DataTableProps<T>) {
+  const [query, setQuery] = useState('');
+  const [localSort, setLocalSort] = useState(initialSort);
+  const [localPage, setLocalPage] = useState(1);
+  const sort = server ? server.sort : localSort;
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (server || !q || !searchText) return rows;
+    return rows.filter((r) => searchText(r).toLowerCase().includes(q));
+  }, [rows, query, searchText, server]);
+
+  const sorted = useMemo(() => {
+    const col = sort && columns.find((c) => c.key === sort.key);
+    if (server || !col || !sort) return filtered;
+    const cmp =
+      col.compare ??
+      ((a: T, b: T) => {
+        const va = col.sortValue!(a);
+        const vb = col.sortValue!(b);
+        return typeof va === 'number' && typeof vb === 'number' ? va - vb : collator.compare(String(va), String(vb));
+      });
+    const out = [...filtered].sort(cmp);
+    return sort.dir === 'desc' ? out.reverse() : out;
+  }, [filtered, sort, columns, server]);
+
+  const size = server ? server.pageSize : pageSize;
+  const totalRows = server ? server.total : sorted.length;
+  const pageCount = Math.max(1, Math.ceil(totalRows / size));
+  const current = Math.min(server ? server.page : localPage, pageCount);
+  const visible = server ? rows : sorted.slice((current - 1) * size, current * size);
+  const setPage = (p: number) => (server ? server.onPageChange(p) : setLocalPage(p));
+
+  const toggleSort = (key: string) => {
+    const next: { key: string; dir: 'asc' | 'desc' } =
+      sort?.key === key ? { key, dir: sort.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: key === 'date' || key === 'amount' ? 'desc' : 'asc' };
+    if (server) server.onSortChange(next);
+    else {
+      setLocalSort(next);
+      setLocalPage(1);
+    }
+  };
+
+  return (
+    <div>
+      {(searchText || toolbar) && (
+        <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800/80">
+          {searchText ? (
+            <label className="relative block w-full sm:max-w-xs">
+              <span className="sr-only">{searchPlaceholder}</span>
+              <Search className="pointer-events-none absolute inset-y-0 start-3 my-auto size-4 text-slate-400" />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setPage(1);
+                }}
+                placeholder={searchPlaceholder}
+                className={cn(filterControl, 'w-full ps-9')}
+              />
+            </label>
+          ) : (
+            <span />
+          )}
+          {toolbar}
+        </div>
+      )}
+
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[520px] border-separate border-spacing-0 text-sm">
+          <thead>
+            <tr className="text-xs text-slate-500 dark:text-slate-400">
+              {columns.map((c) => {
+                const sortable = !!(c.sortValue || c.compare);
+                const active = sort?.key === c.key;
+                return (
+                  <th
+                    key={c.key}
+                    scope="col"
+                    aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}
+                    className={cn('whitespace-nowrap border-b border-slate-100 bg-slate-50/80 px-4 py-2.5 font-semibold first:ps-5 last:pe-5 dark:border-slate-800 dark:bg-slate-950/40', alignClass[c.align ?? 'start'], c.hideOnMobile && 'hidden md:table-cell')}
+                  >
+                    {sortable ? (
+                      <button
+                        type="button"
+                        onClick={() => toggleSort(c.key)}
+                        className={cn('-mx-1 inline-flex items-center gap-1 rounded px-1 transition-colors hover:text-slate-900 dark:hover:text-white', active && 'text-slate-900 dark:text-white')}
+                      >
+                        {c.header}
+                        {active ? (
+                          sort.dir === 'asc' ? <ArrowUp className="size-3.5" /> : <ArrowDown className="size-3.5" />
+                        ) : (
+                          <ArrowUpDown className="size-3.5 opacity-35" />
+                        )}
+                      </button>
+                    ) : (
+                      c.header
+                    )}
+                  </th>
+                );
+              })}
+            </tr>
+          </thead>
+          <tbody>
+            {loading
+              ? Array.from({ length: 4 }, (_, i) => (
+                  <tr key={i}>
+                    {columns.map((c) => (
+                      <td key={c.key} className={cn('border-b border-slate-100 px-4 py-4 first:ps-5 last:pe-5 dark:border-slate-800/70', c.hideOnMobile && 'hidden md:table-cell')}>
+                        <Skeleton className="h-4 w-full max-w-[140px]" />
+                      </td>
+                    ))}
+                  </tr>
+                ))
+              : visible.map((row) => (
+                  <tr
+                    key={rowKey(row)}
+                    onClick={onRowClick ? () => onRowClick(row) : undefined}
+                    onKeyDown={
+                      onRowClick
+                        ? (e) => {
+                            if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                              e.preventDefault();
+                              onRowClick(row);
+                            }
+                          }
+                        : undefined
+                    }
+                    tabIndex={onRowClick ? 0 : undefined}
+                    className={cn(
+                      'group/row transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/40 [&:last-child>td]:border-b-0',
+                      onRowClick && 'cursor-pointer focus-visible:bg-slate-50 focus-visible:outline-none dark:focus-visible:bg-slate-800/50',
+                      rowClassName?.(row),
+                    )}
+                  >
+                    {columns.map((c) => (
+                      <td
+                        key={c.key}
+                        className={cn('border-b border-slate-100 px-4 py-3 first:ps-5 last:pe-5 dark:border-slate-800/70', alignClass[c.align ?? 'start'], c.hideOnMobile && 'hidden md:table-cell', c.className)}
+                      >
+                        {c.render(row)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+          </tbody>
+        </table>
+      </div>
+
+      {!loading && totalRows === 0 &&
+        (query ? <EmptyState title="لا توجد نتائج" description={`لا توجد نتائج مطابقة لـ "${query}"`} /> : empty ?? <EmptyState title="لا توجد بيانات" />)}
+
+      {!loading && totalRows > size && (
+        <nav className="flex items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 text-[13px] text-slate-500 dark:border-slate-800/80" aria-label="ترقيم الصفحات">
+          <span className="num">
+            {(current - 1) * size + 1}–{Math.min(current * size, totalRows)} / {totalRows}
+          </span>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setPage(current - 1)}
+              disabled={current === 1}
+              className="grid size-9 place-items-center rounded-lg text-slate-600 ring-1 ring-inset ring-slate-200 transition hover:bg-slate-50 hover:text-slate-900 disabled:pointer-events-none disabled:opacity-40 dark:text-slate-300 dark:ring-slate-700/80 dark:hover:bg-slate-800 dark:hover:text-white"
+              aria-label="الصفحة السابقة"
+            >
+              <ChevronRight className="size-4" />
+            </button>
+            <span className="num min-w-14 px-1 text-center font-medium text-slate-700 dark:text-slate-300">
+              {current} / {pageCount}
+            </span>
+            <button
+              type="button"
+              onClick={() => setPage(current + 1)}
+              disabled={current === pageCount}
+              className="grid size-9 place-items-center rounded-lg text-slate-600 ring-1 ring-inset ring-slate-200 transition hover:bg-slate-50 hover:text-slate-900 disabled:pointer-events-none disabled:opacity-40 dark:text-slate-300 dark:ring-slate-700/80 dark:hover:bg-slate-800 dark:hover:text-white"
+              aria-label="الصفحة التالية"
+            >
+              <ChevronLeft className="size-4" />
+            </button>
+          </div>
+        </nav>
+      )}
+    </div>
+  );
+}

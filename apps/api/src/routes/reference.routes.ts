@@ -1,0 +1,106 @@
+import {
+  STATUS_CATALOG,
+  appTimeZone,
+  categoryCreateSchema,
+  categoryUpdateSchema,
+  idParamSchema,
+  incomeSourceCreateSchema,
+  incomeSourceUpdateSchema,
+  isoDate,
+  masterListQuerySchema,
+  periodQuerySchema,
+  settingsUpdateSchema,
+  walletCreateSchema,
+  walletUpdateSchema,
+} from '@pfm/shared';
+import type { FastifyInstance } from 'fastify';
+import type { Database } from '../db/client';
+import { validate } from '../lib/validate';
+import * as ref from '../repositories/reference.repo';
+import * as masterData from '../services/master-data.service';
+import * as walletService from '../services/wallet.service';
+
+const walletListQuery = masterListQuerySchema.extend({ asOf: isoDate.optional() });
+
+export function referenceRoutes(app: FastifyInstance, db: Database) {
+  /** System configuration the web app loads before rendering (single source: APP_TIMEZONE). */
+  app.get('/api/config', async () => ({ data: { timezone: appTimeZone(), currencyCode: 'EGP', locale: 'ar-EG' } }));
+
+  // ---------------------------------------------------------- settings
+  app.get('/api/settings', async () => ({ data: await ref.getSettings(db) }));
+  app.patch('/api/settings', async (req) => ({
+    data: await ref.updateSettings(db, validate(settingsUpdateSchema, req.body)),
+  }));
+
+  /** Every business status with its label/tone/description, plus live counts. */
+  app.get('/api/settings/statuses', async () => ({
+    data: { catalog: STATUS_CATALOG, counts: await ref.statusCounts(db) },
+  }));
+
+  // ---------------------------------------------------------- expense categories
+  app.get('/api/categories', async (req) => {
+    const { status } = validate(masterListQuerySchema, req.query);
+    return { data: await ref.listCategories(db, status) };
+  });
+  app.post('/api/categories', async (req, reply) => {
+    const category = await masterData.createCategory(db, validate(categoryCreateSchema, req.body));
+    return reply.status(201).send({ data: category });
+  });
+  app.patch('/api/categories/:id', async (req) => {
+    const { id } = validate(idParamSchema, req.params);
+    return { data: await masterData.updateCategory(db, id, validate(categoryUpdateSchema, req.body)) };
+  });
+  app.delete('/api/categories/:id', async (req, reply) => {
+    const { id } = validate(idParamSchema, req.params);
+    await masterData.deleteCategory(db, id);
+    return reply.status(204).send();
+  });
+
+  // ---------------------------------------------------------- wallets (balances are always derived)
+  app.get('/api/wallets', async (req) => {
+    const { asOf, status } = validate(walletListQuery, req.query);
+    return { data: await walletService.listWalletsWithBalances(db, { asOf, status }) };
+  });
+  app.get('/api/wallets/:id', async (req) => {
+    const { id } = validate(idParamSchema, req.params);
+    const { asOf } = validate(walletListQuery, req.query);
+    return { data: await walletService.getWalletWithBalance(db, id, asOf) };
+  });
+  /** Monthly statement: carried-forward balance, movements with running balance, closing balance. */
+  app.get('/api/wallets/:id/statement', async (req) => {
+    const { id } = validate(idParamSchema, req.params);
+    return { data: await walletService.getWalletStatement(db, id, validate(periodQuerySchema, req.query)) };
+  });
+  app.post('/api/wallets', async (req, reply) => {
+    const wallet = await walletService.createWallet(db, validate(walletCreateSchema, req.body));
+    return reply.status(201).send({ data: wallet });
+  });
+  app.patch('/api/wallets/:id', async (req) => {
+    const { id } = validate(idParamSchema, req.params);
+    return { data: await walletService.updateWallet(db, id, validate(walletUpdateSchema, req.body)) };
+  });
+  app.delete('/api/wallets/:id', async (req, reply) => {
+    const { id } = validate(idParamSchema, req.params);
+    await walletService.deleteWallet(db, id);
+    return reply.status(204).send();
+  });
+
+  // ---------------------------------------------------------- income sources
+  app.get('/api/income-sources', async (req) => {
+    const { status } = validate(masterListQuerySchema, req.query);
+    return { data: await ref.listIncomeSources(db, status) };
+  });
+  app.post('/api/income-sources', async (req, reply) => {
+    const source = await masterData.createIncomeSource(db, validate(incomeSourceCreateSchema, req.body));
+    return reply.status(201).send({ data: source });
+  });
+  app.patch('/api/income-sources/:id', async (req) => {
+    const { id } = validate(idParamSchema, req.params);
+    return { data: await masterData.updateIncomeSource(db, id, validate(incomeSourceUpdateSchema, req.body)) };
+  });
+  app.delete('/api/income-sources/:id', async (req, reply) => {
+    const { id } = validate(idParamSchema, req.params);
+    await masterData.deleteIncomeSource(db, id);
+    return reply.status(204).send();
+  });
+}

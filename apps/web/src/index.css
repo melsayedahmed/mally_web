@@ -1,0 +1,172 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+/*
+ * Design tokens. Pages are written with Tailwind's `slate-*` and `brand-*`
+ * utilities; redefining those scales here restyles every screen consistently
+ * (one place, no per-page overrides).
+ *
+ * - Neutrals ("slate"): a calm graphite scale with a faint cool undertone.
+ *   Dark-first surfaces: 950 = app background, 900 = cards, 800 = borders.
+ * - Brand: a deep emerald-teal, used sparingly (primary actions, active nav).
+ * - Radii are tightened slightly for a crisper, less "bubbly" look.
+ */
+@theme {
+  --font-sans: 'Cairo', 'Segoe UI', Tahoma, system-ui, sans-serif;
+
+  --color-slate-50: #f6f7f9;
+  --color-slate-100: #eceef2;
+  --color-slate-200: #dde0e7;
+  --color-slate-300: #c3c8d2;
+  --color-slate-400: #959cab;
+  --color-slate-500: #6b7282;
+  --color-slate-600: #4f5563;
+  --color-slate-700: #363b46;
+  --color-slate-800: #22262e;
+  --color-slate-900: #14171c;
+  --color-slate-950: #0b0d10;
+
+  --color-brand-50: #ecfdf7;
+  --color-brand-100: #d1f8ea;
+  --color-brand-200: #a6eed6;
+  --color-brand-300: #6ddfbd;
+  --color-brand-400: #34c79f;
+  --color-brand-500: #13ab86;
+  --color-brand-600: #0b8a6d;
+  --color-brand-700: #0c6e59;
+  --color-brand-800: #0e5849;
+  --color-brand-900: #0e483d;
+  --color-brand-950: #052a23;
+
+  /* Chart series colours — validated (dataviz validate_palette.js) against both surfaces. */
+  --color-chart-income: #0d9488;
+  --color-chart-expense: #4f46e5;
+  --color-chart-net: #d97706;
+
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.625rem;
+  --radius-2xl: 0.875rem;
+
+  --shadow-xs: 0 1px 1px rgb(16 19 26 / 0.04);
+  --shadow-card: 0 1px 2px rgb(16 19 26 / 0.04), 0 2px 8px -2px rgb(16 19 26 / 0.06);
+  --shadow-raised: 0 2px 4px rgb(16 19 26 / 0.05), 0 12px 28px -8px rgb(16 19 26 / 0.14);
+  --shadow-pop: 0 16px 48px -12px rgb(0 0 0 / 0.45), 0 0 0 1px rgb(0 0 0 / 0.04);
+
+  --ease-out-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  --animate-fade-in: fade-in 160ms ease-out;
+  --animate-fade-up: fade-up 220ms var(--ease-out-soft);
+  --animate-pop-in: pop-in 180ms var(--ease-out-soft);
+  --animate-slide-in: slide-in 240ms var(--ease-out-soft);
+  --animate-sheet-in: sheet-in 260ms var(--ease-out-soft);
+  --animate-drawer-in: drawer-in 240ms var(--ease-out-soft);
+  --animate-shimmer: shimmer 1.4s ease-in-out infinite;
+
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes fade-up {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes pop-in {
+    from { opacity: 0; transform: translateY(6px) scale(0.985); }
+    to { opacity: 1; transform: none; }
+  }
+  /* Drawers open from the inline-end side (the left in RTL). */
+  @keyframes slide-in {
+    from { transform: translateX(-100%); }
+    to { transform: none; }
+  }
+  /* Mobile navigation drawer: slides in from the right edge (RTL start). */
+  @keyframes drawer-in {
+    from { transform: translateX(100%); }
+    to { transform: none; }
+  }
+  @keyframes sheet-in {
+    from { transform: translateY(100%); }
+    to { transform: none; }
+  }
+  @keyframes shimmer {
+    from { background-position: 150% 0; }
+    to { background-position: -50% 0; }
+  }
+}
+
+[data-theme='dark'] {
+  --color-chart-expense: #6366f1;
+  --shadow-card: 0 1px 0 rgb(255 255 255 / 0.025) inset, 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-raised: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 12px 32px -8px rgb(0 0 0 / 0.6);
+  color-scheme: dark;
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    @apply bg-slate-50 font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-200;
+    font-feature-settings: 'kern';
+  }
+  /* Tabular figures keep money columns aligned. */
+  .num {
+    font-variant-numeric: tabular-nums;
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-brand-500;
+  }
+  ::selection {
+    @apply bg-brand-500/25;
+  }
+  /* Quiet, thin scrollbars that match the surfaces. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-slate-300) transparent;
+  }
+  [data-theme='dark'] * {
+    scrollbar-color: var(--color-slate-700) transparent;
+  }
+  input[type='date'] {
+    @apply text-start;
+  }
+  [data-theme='dark'] input[type='date']::-webkit-calendar-picker-indicator {
+    filter: invert(0.75);
+  }
+}
+
+@layer components {
+  /* Skeleton shimmer: a soft highlight sweeping across the placeholder. */
+  .skeleton {
+    background-image: linear-gradient(90deg, transparent 0%, rgb(255 255 255 / 0.55) 50%, transparent 100%);
+    background-size: 200% 100%;
+    background-repeat: no-repeat;
+    @apply animate-shimmer;
+  }
+  [data-theme='dark'] .skeleton {
+    background-image: linear-gradient(90deg, transparent 0%, rgb(255 255 255 / 0.05) 50%, transparent 100%);
+  }
+}
+
+/* Motion is decoration only: honour the user's reduced-motion setting. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  body {
+    @apply bg-white text-slate-900;
+  }
+}

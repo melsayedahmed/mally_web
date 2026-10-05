@@ -1,0 +1,97 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { Link, Route, Routes } from 'react-router';
+import { AppShell } from './components/layout/AppShell';
+import { ALL_NAV_ITEMS } from './components/layout/navigation';
+import { Card } from './components/ui/Card';
+import { EmptyState } from './components/ui/States';
+import { ToastProvider } from './components/ui/Toast';
+import { ApiError } from './lib/api';
+import { ComingSoonPage } from './pages/ComingSoonPage';
+import { AnnualReportPage } from './pages/AnnualReportPage';
+import { AssociationsPage } from './pages/AssociationsPage';
+import { BudgetPage } from './pages/BudgetPage';
+import { CertificatesPage } from './pages/CertificatesPage';
+import { CurrentMonthPage } from './pages/CurrentMonthPage';
+import { DashboardPage } from './pages/DashboardPage';
+import { ExpensesPage } from './pages/ExpensesPage';
+import { GoldPage } from './pages/GoldPage';
+import { HelpPage } from './pages/HelpPage';
+import { IncomePage } from './pages/IncomePage';
+import { IncomePlanningPage } from './pages/IncomePlanningPage';
+import { MonthlyReportPage } from './pages/MonthlyReportPage';
+import { PaydayPage } from './pages/PaydayPage';
+import { SettingsPage } from './pages/SettingsPage';
+import { TransfersPage } from './pages/TransfersPage';
+import { WalletsPage } from './pages/WalletsPage';
+import { SettlementsPage } from './features/settlements/SettlementsPage';
+import { ConfigGate } from './state/config';
+import { PeriodProvider } from './state/period';
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 30_000,
+      refetchOnWindowFocus: false,
+      // Don't retry business/validation errors; retry transient failures once.
+      retry: (count, error) => !(error instanceof ApiError && error.status >= 400 && error.status < 500) && count < 1,
+    },
+  },
+});
+
+/** Screens not built yet get a placeholder that explains what they will do. */
+const PLACEHOLDERS = ALL_NAV_ITEMS.filter((i) => !i.ready);
+
+function NotFound() {
+  return (
+    <Card>
+      <EmptyState
+        title="الصفحة غير موجودة"
+        description="ربما تم نقل الصفحة أو أن الرابط غير صحيح."
+        action={
+          <Link to="/" className="text-sm font-medium text-brand-700 hover:underline">
+            العودة إلى لوحة التحكم
+          </Link>
+        }
+      />
+    </Card>
+  );
+}
+
+export function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <ConfigGate>
+      <ToastProvider>
+        <PeriodProvider>
+          <Routes>
+            <Route element={<AppShell />}>
+              <Route index element={<DashboardPage />} />
+              <Route path="current-month" element={<CurrentMonthPage />} />
+              <Route path="income" element={<IncomePage />} />
+              <Route path="expenses" element={<ExpensesPage />} />
+              <Route path="settings/*" element={<SettingsPage />} />
+              <Route path="help" element={<HelpPage />} />
+              <Route path="associations" element={<AssociationsPage />} />
+              <Route path="budget" element={<BudgetPage />} />
+              <Route path="income-planning" element={<IncomePlanningPage />} />
+              <Route path="payday" element={<PaydayPage />} />
+              <Route path="gold" element={<GoldPage />} />
+              <Route path="certificates" element={<CertificatesPage />} />
+              <Route path="reports/monthly" element={<MonthlyReportPage />} />
+              <Route path="reports/annual" element={<AnnualReportPage />} />
+              <Route path="wallets" element={<WalletsPage />} />
+              <Route path="transfers" element={<TransfersPage />} />
+              <Route path="loans" element={<SettlementsPage key="loan" kind="loan" />} />
+              <Route path="debts" element={<SettlementsPage key="debt" kind="debt" />} />
+              {PLACEHOLDERS.map((item) => (
+                <Route key={item.path} path={item.path.slice(1)} element={<ComingSoonPage item={item} />} />
+              ))}
+              <Route path="*" element={<NotFound />} />
+            </Route>
+          </Routes>
+        </PeriodProvider>
+      </ToastProvider>
+      </ConfigGate>
+    </QueryClientProvider>
+  );
+}

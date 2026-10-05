@@ -1,0 +1,156 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildAnnualReport,
+  buildDashboardOverview,
+  buildMonthlyReport,
+  dailyTotals,
+  evaluateBudget,
+  budgetTotals,
+  CSV_BOM,
+  goldBookValue,
+  monthlyReportRows,
+  neutralizeCsvCell,
+  summarizeGoldPortfolio,
+  toCsv,
+} from '../src';
+
+function overview(overrides: Partial<Parameters<typeof buildDashboardOverview>[0]> = {}) {
+  const period = { year: 2026, month: 2 };
+  return buildDashboardOverview({
+    period,
+    current: { income: '20000.00', expenses: '14000.00' },
+    previous: { income: '18000.00', expenses: '15000.00' },
+    activeWallets: [
+      { walletId: 1, name: 'كاش', balance: '12000.00' },
+      { walletId: 2, name: 'بنك', balance: '30000.50' },
+    ],
+    outstandingLoans: '2500.00',
+    outstandingDebts: '4000.00',
+    activeAssociationsRemaining: ['6000.00', '1500.00'],
+    topExpenses: [],
+    daily: dailyTotals({ start: '2026-02-01', end: '2026-02-28' }, [{ date: '2026-02-10', amount: '14000.00', count: 9 }]),
+    expensesByCategory: [
+      { id: 1, name: 'أكل', color: '#000000', amount: '9000.00', sharePercent: '64.29' },
+      { id: 2, name: 'بنزين', color: '#000000', amount: '5000.00', sharePercent: '35.71' },
+    ],
+    budgetLines: [],
+    budgetTotals: budgetTotals([evaluateBudget('8000', '9000'), evaluateBudget('6000', '5000')]),
+    averageDailySpending: '500.00',
+    incomeCount: 2,
+    expenseCount: 9,
+    gold: summarizeGoldPortfolio(
+      [
+        { weightGrams: '8', purchasePrice: '28800', goldPricePerGram: '3500', saleValue: '30400' },
+        { weightGrams: '5', purchasePrice: '18500', goldPricePerGram: '3600', saleValue: null },
+      ],
+      '3750',
+    ),
+    certificates: {
+      count: 2,
+      totalPrincipal: '150000.00',
+      totalExpectedReturns: '90000.00',
+      totalMaturityValue: '240000.00',
+      heldPrincipal: '100000.00',
+      totalQuarterlyReturn: '0.00',
+      totalReceivedReturns: '0.00',
+      activeCount: 2,
+      nearMaturityCount: 0,
+      maturedCount: 0,
+      nextReturn: null,
+      overdueReturns: 0,
+    },
+    ...overrides,
+  });
+}
+
+describe('monthly report', () => {
+  const o = overview();
+  const r = buildMonthlyReport(o);
+
+  it('summary is exactly the dashboard figures', () => {
+    expect(r.summary).toEqual({ totalIncome: o.kpis.monthlyIncome, totalExpenses: o.kpis.monthlyExpenses, net: o.kpis.net, savingsRatePercent: o.savings.ratePercent });
+    expect(r.summary).toMatchObject({ totalIncome: '20000.00', totalExpenses: '14000.00', net: '6000.00', savingsRatePercent: '30.00' });
+  });
+
+  it('money: wallets, liquidity, investments and net position', () => {
+    // gold: 28800 + 18500 invested + 1600 profit on the valued piece = 48900
+    expect(goldBookValue(o.investments.gold)).toBe('48900.00');
+    expect(r.money).toEqual({
+      totalWalletBalance: '42000.50',
+      availableLiquidity: '38000.50', // 42000.50 − 4000 debts
+      goldValue: '48900.00',
+      certificatesValue: '100000.00', // only certificates still held
+      investmentValue: '148900.00',
+      netFinancialPosition: '189400.50', // 42000.50 + 2500 + 148900 − 4000
+    });
+  });
+
+  it('budget, loans, debts and associations come straight from the overview', () => {
+    expect(r.budget).toMatchObject({ totalBudget: '14000.00', totalActual: '14000.00', totalRemaining: '0.00', overallUsagePercent: '100.00', overBudgetCount: 1 });
+    expect(r.loans.outstanding).toBe('2500.00');
+    expect(r.debts.outstanding).toBe('4000.00');
+    expect(r.associations.remaining).toBe('7500.00');
+  });
+
+  it('key statistics', () => {
+    expect(r.statistics).toEqual({
+      highestSpendingCategory: { id: 1, name: 'أكل', amount: '9000.00', sharePercent: '64.29' },
+      averageDailySpending: '500.00', // 14000 / 28 days
+      totalTransactions: 11,
+      incomeTransactions: 2,
+      expenseTransactions: 9,
+      daysInMonth: 28,
+    });
+  });
+
+  it('a month without spending has no highest category', () => {
+    expect(buildMonthlyReport(overview({ expensesByCategory: [] })).statistics.highestSpendingCategory).toBeNull();
+  });
+});
+
+describe('exports', () => {
+  it('CSV rows carry the report values unchanged', () => {
+    const r = buildMonthlyReport(overview());
+    const rows = monthlyReportRows(r);
+    const value = (item: string) => rows.find((row) => row[1] === item)?.[2];
+    expect(value('إجمالي الدخل')).toBe(r.summary.totalIncome);
+    expect(value('الصافي')).toBe(r.summary.net);
+    expect(value('صافي المركز المالي')).toBe(r.money.netFinancialPosition);
+    expect(value('متوسط الصرف اليومي')).toBe(r.statistics.averageDailySpending);
+  });
+
+  it('toCsv quotes when needed and starts with a BOM for Excel', () => {
+    const csv = toCsv([
+      ['a', 'b,c'],
+      ['قيمة "مقتبسة"', '1'],
+    ]);
+    expect(csv).toBe(CSV_BOM + 'a,"b,c"\r\n"قيمة ""مقتبسة""",1\r\n');
+    expect(CSV_BOM.charCodeAt(0)).toBe(0xfeff);
+  });
+
+  it('neutralises spreadsheet formulas but keeps numbers numeric', () => {
+    expect(neutralizeCsvCell('=SUM(A1)')).toBe("'=SUM(A1)");
+    expect(neutralizeCsvCell('+1+1')).toBe("'+1+1");
+    expect(neutralizeCsvCell('@cmd')).toBe("'@cmd");
+    expect(neutralizeCsvCell('-cmd')).toBe("'-cmd");
+    expect(neutralizeCsvCell('\tx')).toBe("'\tx");
+    expect(neutralizeCsvCell('-7000.00')).toBe('-7000.00');
+    expect(neutralizeCsvCell('100.10')).toBe('100.10');
+    expect(neutralizeCsvCell('أكل')).toBe('أكل');
+    expect(toCsv([['=1+1', '-5.00']])).toBe(CSV_BOM + "'=1+1,-5.00\r\n");
+  });
+});
+
+describe('annual summary engine', () => {
+  it('12 months, annual totals = sum of months, net = income − expenses', () => {
+    const r = buildAnnualReport(2026, [
+      { month: 1, totalIncome: '10000.10', totalExpenses: '8000.05' },
+      { month: 6, totalIncome: '0', totalExpenses: '2500.00' },
+      { month: 12, totalIncome: '15000.00', totalExpenses: '0' },
+    ]);
+    expect(r.months.map((m) => m.label)).toEqual(['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر']);
+    expect(r.months[0]).toMatchObject({ totalIncome: '10000.10', totalExpenses: '8000.05', net: '2000.05' });
+    expect(r.months[5]).toMatchObject({ net: '-2500.00' });
+    expect(r.totals).toMatchObject({ totalIncome: '25000.10', totalExpenses: '10500.05', net: '14500.05' });
+  });
+});

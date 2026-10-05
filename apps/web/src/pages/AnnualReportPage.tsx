@@ -1,0 +1,133 @@
+import { Card, CardHeader, MoneyText } from '../components/ui/Card';
+import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
+import { AnnualChart, AnnualChartLegend } from '../features/reports/AnnualChart';
+import { useAnnualReport } from '../features/reports/hooks';
+import { StatTile } from '../features/transactions/charts';
+import { ApiError } from '../lib/api';
+import { cn } from '../lib/cn';
+import { usePeriod } from '../state/period';
+
+// Same 2-decimal percent format as the dashboard (engine strings shown as-is).
+const percent = (v: string | null) => (v === null ? '—' : `${v}%`);
+
+/**
+ * Annual financial summary for the selected year. Every month row and the
+ * annual totals come from the central engine (buildAnnualReport over the same
+ * monthly totals the dashboard uses); the page only displays them.
+ */
+export function AnnualReportPage() {
+  const { period } = usePeriod();
+  const report = useAnnualReport(period.year);
+  const r = report.data;
+
+  if (report.isError) {
+    return (
+      <Card>
+        <ErrorState message={report.error instanceof ApiError ? report.error.message : 'تعذر تحميل التقرير'} onRetry={() => report.refetch()} />
+      </Card>
+    );
+  }
+  if (!r) {
+    return (
+      <div className="flex flex-col gap-6">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {Array.from({ length: 4 }, (_, i) => (
+            <Skeleton key={i} className="h-[88px] rounded-2xl" />
+          ))}
+        </div>
+        <Skeleton className="h-80 rounded-2xl" />
+        <Skeleton className="h-96 rounded-2xl" />
+      </div>
+    );
+  }
+
+  const empty = r.activeMonths === 0;
+
+  return (
+    <div className={cn('flex flex-col gap-6 transition-opacity', report.isPlaceholderData && 'opacity-60')}>
+      <h2 className="text-xl font-bold text-slate-900 dark:text-white">الملخص المالي لسنة {r.year}</h2>
+
+      <section aria-label="إجماليات السنة" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatTile label="إجمالي الدخل" hint={r.averageMonthlyIncome ? <>متوسط شهري <MoneyText value={r.averageMonthlyIncome} /></> : undefined}>
+          <MoneyText value={r.totals.totalIncome} />
+        </StatTile>
+        <StatTile label="إجمالي المصروفات" hint={r.averageMonthlyExpenses ? <>متوسط شهري <MoneyText value={r.averageMonthlyExpenses} /></> : undefined}>
+          <MoneyText value={r.totals.totalExpenses} />
+        </StatTile>
+        <StatTile label="الصافي" hint="الدخل − المصروفات">
+          <MoneyText value={r.totals.net} colored />
+        </StatTile>
+        <StatTile label="نسبة الادخار" hint={`${r.activeMonths} شهر به عمليات`}>
+          <span className="num">{percent(r.totals.savingsRatePercent)}</span>
+        </StatTile>
+      </section>
+
+      <Card>
+        <CardHeader
+          title="الدخل مقابل المصروفات والصافي"
+          subtitle={`كل شهور ${r.year}`}
+          actions={!empty && <AnnualChartLegend />}
+        />
+        {empty ? (
+          <EmptyState title={`لا توجد عمليات في ${r.year}`} description="سجّل دخلاً أو مصروفاً أو اختر سنة أخرى." />
+        ) : (
+          <div className="px-3 pb-3 pt-5 sm:px-5">
+            <AnnualChart months={r.months} />
+          </div>
+        )}
+      </Card>
+
+      <Card>
+        <CardHeader title="الشهور" subtitle="الصافي = الدخل − المصروفات" />
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[560px] text-sm">
+            <thead className="bg-slate-50 text-xs text-slate-500 dark:bg-slate-800/60">
+              <tr>
+                <th className="px-5 py-2.5 text-start font-medium">الشهر</th>
+                <th className="px-5 py-2.5 text-end font-medium">الدخل</th>
+                <th className="px-5 py-2.5 text-end font-medium">المصروفات</th>
+                <th className="px-5 py-2.5 text-end font-medium">الصافي</th>
+                <th className="px-5 py-2.5 text-end font-medium">نسبة الادخار</th>
+              </tr>
+            </thead>
+            <tbody>
+              {r.months.map((m) => {
+                const quiet = m.totalIncome === '0.00' && m.totalExpenses === '0.00';
+                return (
+                  <tr key={m.month} className={cn('border-t border-slate-100 dark:border-slate-800', quiet && 'text-slate-400')}>
+                    <td className="px-5 py-2.5 font-medium text-slate-800 dark:text-slate-100">{m.label}</td>
+                    <td className="px-5 py-2.5 text-end">
+                      <MoneyText value={m.totalIncome} />
+                    </td>
+                    <td className="px-5 py-2.5 text-end">
+                      <MoneyText value={m.totalExpenses} />
+                    </td>
+                    <td className="px-5 py-2.5 text-end font-semibold">
+                      <MoneyText value={m.net} colored={!quiet} />
+                    </td>
+                    <td className="num px-5 py-2.5 text-end">{percent(m.savingsRatePercent)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+            <tfoot className="border-t-2 border-slate-200 bg-slate-50/70 font-bold text-slate-900 dark:border-slate-700 dark:bg-slate-800/40 dark:text-white">
+              <tr>
+                <td className="px-5 py-3">إجمالي {r.year}</td>
+                <td className="px-5 py-3 text-end">
+                  <MoneyText value={r.totals.totalIncome} />
+                </td>
+                <td className="px-5 py-3 text-end">
+                  <MoneyText value={r.totals.totalExpenses} />
+                </td>
+                <td className="px-5 py-3 text-end">
+                  <MoneyText value={r.totals.net} colored />
+                </td>
+                <td className="num px-5 py-3 text-end">{percent(r.totals.savingsRatePercent)}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </Card>
+    </div>
+  );
+}

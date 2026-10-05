@@ -1,0 +1,274 @@
+import { formatMoney, periodLabel } from '@pfm/shared';
+import { Lock, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Button } from '../../components/ui/Button';
+import { Card, MoneyText } from '../../components/ui/Card';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { type Column, DataTable } from '../../components/ui/DataTable';
+import {
+  type DateFilterState,
+  DateModeFilter,
+  SearchBox,
+  dateFilterQuery,
+  filterControl,
+  initialDateFilter,
+  useDebounced,
+} from '../../components/ui/Filters';
+import { EmptyState, ErrorState } from '../../components/ui/States';
+import { useToast } from '../../components/ui/Toast';
+import { ApiError } from '../../lib/api';
+import { cn } from '../../lib/cn';
+import { formatDate, formatShortDate } from '../../lib/format';
+import { usePeriod } from '../../state/period';
+import { useMasterList } from '../settings/hooks';
+import { TX_CONFIG, type TxKind, type TxRow, refOf } from './config';
+import { type TxQuery, useTxList, useTxMutations } from './hooks';
+import { TransactionDetailsModal } from './TransactionDetailsModal';
+import { TransactionFormModal } from './TransactionFormModal';
+
+const PAGE_SIZE = 15;
+const control = filterControl;
+
+/**
+ * `lockPeriod` pins the list to the selected month/year (Current Month page):
+ * the date-mode filter is hidden and the period selector is the only date control.
+ */
+export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; lockPeriod?: boolean }) {
+  const cfg = TX_CONFIG[kind];
+  const { period } = usePeriod();
+  const toast = useToast();
+  const wallets = useMasterList('wallets');
+  const refs = useMasterList(cfg.refResource);
+  const { remove } = useTxMutations(kind);
+
+  // ------------------------------------------------------------ filters
+  const [dates, setDates] = useState<DateFilterState>(initialDateFilter);
+  const [walletId, setWalletId] = useState('');
+  const [refId, setRefId] = useState('');
+  const [searchInput, setSearchInput] = useState('');
+  const search = useDebounced(searchInput.trim());
+  const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' }>({ key: 'date', dir: 'desc' });
+  const [page, setPage] = useState(1);
+
+  const query = useMemo<TxQuery>(
+    () => ({
+      ...dateFilterQuery(dates, period),
+      walletId: walletId || undefined,
+      [cfg.refField]: refId || undefined,
+      search: search || undefined,
+      sortBy: sort.key,
+      sortDir: sort.dir,
+      page,
+      pageSize: PAGE_SIZE,
+    }),
+    [dates, period, walletId, refId, search, sort, page, cfg.refField],
+  );
+
+  // Any filter change goes back to page 1.
+  useEffect(() => setPage(1), [dates, period, walletId, refId, search]);
+
+  const list = useTxList(kind, query);
+  const mode = dates.mode;
+  const filtersActive = !!(walletId || refId || searchInput || mode !== 'month');
+
+  const clearFilters = () => {
+    setDates(initialDateFilter);
+    setWalletId('');
+    setRefId('');
+    setSearchInput('');
+  };
+
+  // ------------------------------------------------------------ dialogs
+  const [form, setForm] = useState<{ row?: TxRow } | null>(null);
+  const [details, setDetails] = useState<TxRow | null>(null);
+  const [toDelete, setToDelete] = useState<TxRow | null>(null);
+
+  const confirmDelete = async () => {
+    if (!toDelete) return;
+    try {
+      await remove.mutateAsync(toDelete.id);
+      toast.success(kind === 'income' ? 'تم حذف الدخل' : 'تم حذف المصروف');
+      setToDelete(null);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'تعذر الحذف');
+      setToDelete(null);
+    }
+  };
+
+  // ------------------------------------------------------------ columns
+  const columns: Column<TxRow>[] = [
+    {
+      key: 'date',
+      header: 'التاريخ',
+      sortValue: (r) => r.date,
+      render: (r) => (
+        <span className="num whitespace-nowrap text-slate-600 dark:text-slate-300" title={formatDate(r.date)}>
+          {formatShortDate(r.date)}
+        </span>
+      ),
+    },
+    {
+      key: cfg.refSortKey,
+      header: cfg.refLabel,
+      sortValue: (r) => refOf(r).name,
+      render: (r) => {
+        const ref = refOf(r);
+        return (
+          <span className="inline-flex items-center gap-2 font-medium text-slate-800 dark:text-slate-100">
+            {ref.color && <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: ref.color }} aria-hidden />}
+            {ref.name}
+            {r.linkedTo && <Lock className="size-3.5 text-slate-400" aria-label="مرتبط بوحدة أخرى" />}
+          </span>
+        );
+      },
+    },
+    { key: 'wallet', header: 'المحفظة', sortValue: (r) => r.walletName, hideOnMobile: true, render: (r) => r.walletName },
+    {
+      key: 'notes',
+      header: 'ملاحظات',
+      hideOnMobile: true,
+      render: (r) => <span className="line-clamp-1 max-w-[16rem] text-slate-500">{r.notes ?? r.description ?? '—'}</span>,
+    },
+    {
+      key: 'amount',
+      header: 'المبلغ',
+      align: 'end',
+      sortValue: (r) => r.amount,
+      render: (r) => <MoneyText value={r.amount} className="font-semibold text-slate-900 dark:text-white" />,
+    },
+    {
+      key: 'actions',
+      header: '',
+      align: 'end',
+      render: (r) =>
+        r.linkedTo ? null : (
+          <div className="flex justify-end gap-0.5" onClick={(e) => e.stopPropagation()}>
+            <Button size="sm" variant="ghost" aria-label="تعديل" title="تعديل" onClick={() => setForm({ row: r })} icon={<Pencil className="size-4" />} />
+            <Button size="sm" variant="ghost" aria-label="حذف" title="حذف" onClick={() => setToDelete(r)} icon={<Trash2 className="size-4" />} />
+          </div>
+        ),
+    },
+  ];
+
+  const scopeLabel = mode === 'month' ? periodLabel(period) : mode === 'year' ? `سنة ${period.year}` : 'النطاق المحدد';
+
+  return (
+    <section aria-label={`سجل ${cfg.noun}`} className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-base font-bold text-slate-900 dark:text-white">{kind === 'income' ? 'سجل الدخل' : 'سجل المصروفات'}</h2>
+        <Button icon={<Plus className="size-4" />} onClick={() => setForm({})}>
+          {cfg.addLabel}
+        </Button>
+      </div>
+
+      <Card>
+        {/* Filters — one row above the table */}
+        <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
+          {!lockPeriod && <DateModeFilter value={dates} onChange={setDates} period={period} idPrefix={kind} />}
+          <div className="grid gap-2 sm:grid-cols-[1fr_auto_auto_auto]">
+            <SearchBox value={searchInput} onChange={setSearchInput} placeholder="بحث في الملاحظات أو الأسماء أو المبلغ…" />
+            <select aria-label={cfg.refLabel} value={refId} onChange={(e) => setRefId(e.target.value)} className={control}>
+              <option value="">{cfg.refPlaceholder}</option>
+              {(refs.data ?? []).map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.name}
+                </option>
+              ))}
+            </select>
+            <select aria-label="المحفظة" value={walletId} onChange={(e) => setWalletId(e.target.value)} className={control}>
+              <option value="">كل المحافظ</option>
+              {(wallets.data ?? []).map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
+            {filtersActive && (
+              <Button variant="ghost" size="sm" className="h-9" icon={<X className="size-4" />} onClick={clearFilters}>
+                مسح الفلاتر
+              </Button>
+            )}
+          </div>
+        </div>
+
+        {list.data && list.data.total > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/60 px-4 py-2 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-800/30">
+            <span>
+              {scopeLabel} · <span className="num">{list.data.total}</span> عملية
+            </span>
+            <span>
+              الإجمالي: <MoneyText value={list.data.totalAmount} className="font-semibold text-slate-800 dark:text-slate-100" />
+            </span>
+          </div>
+        )}
+
+        {list.isError ? (
+          <ErrorState message={list.error instanceof ApiError ? list.error.message : 'حدث خطأ غير متوقع'} onRetry={() => list.refetch()} />
+        ) : (
+          <div className={cn('transition-opacity', list.isPlaceholderData && 'opacity-60')}>
+            <DataTable
+              rows={list.data?.items ?? []}
+              columns={columns}
+              rowKey={(r) => r.id}
+              loading={list.isPending}
+              onRowClick={setDetails}
+              server={{
+                total: list.data?.total ?? 0,
+                page,
+                pageSize: PAGE_SIZE,
+                sort,
+                onSortChange: setSort,
+                onPageChange: setPage,
+              }}
+              empty={
+                filtersActive ? (
+                  <EmptyState title="لا توجد نتائج" description="لا توجد عمليات تطابق الفلاتر الحالية." />
+                ) : (
+                  <EmptyState
+                    title={kind === 'income' ? `لا يوجد دخل في ${periodLabel(period)}` : `لا توجد مصروفات في ${periodLabel(period)}`}
+                    description={kind === 'income' ? 'سجّل أول دخل لهذا الشهر.' : 'سجّل أول مصروف لهذا الشهر.'}
+                    action={
+                      <Button icon={<Plus className="size-4" />} onClick={() => setForm({})}>
+                        {cfg.addLabel}
+                      </Button>
+                    }
+                  />
+                )
+              }
+            />
+          </div>
+        )}
+      </Card>
+
+      {form && <TransactionFormModal key={form.row?.id ?? 'new'} kind={kind} row={form.row} period={period} onClose={() => setForm(null)} />}
+      {details && (
+        <TransactionDetailsModal
+          kind={kind}
+          row={details}
+          onClose={() => setDetails(null)}
+          onEdit={() => {
+            setForm({ row: details });
+            setDetails(null);
+          }}
+          onDelete={() => {
+            setToDelete(details);
+            setDetails(null);
+          }}
+        />
+      )}
+      <ConfirmDialog
+        open={!!toDelete}
+        title={kind === 'income' ? 'حذف الدخل' : 'حذف المصروف'}
+        message={
+          toDelete
+            ? `سيتم حذف عملية بمبلغ ${formatMoney(toDelete.amount)} بتاريخ ${formatDate(toDelete.date)} (${refOf(toDelete).name}).\n${cfg.deleteHint}`
+            : ''
+        }
+        confirmLabel="حذف"
+        busy={remove.isPending}
+        onConfirm={confirmDelete}
+        onCancel={() => setToDelete(null)}
+      />
+    </section>
+  );
+}

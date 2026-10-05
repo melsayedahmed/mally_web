@@ -1,0 +1,261 @@
+/**
+ * The financial dashboard. Pure composition of figures produced by the other
+ * engines/services (cashflow, expenses, budgets, wallets, loans, debts,
+ * associations, gold, certificates) — no business rule is re-implemented here.
+ */
+import { type IsoDate, daysInMonth, formatIsoDate } from '../dates';
+import { FinanceDecimal, Money, type MoneyInput, type MoneyString, toPercentString } from '../money';
+import { type Period, periodLabel, previousPeriod } from '../period';
+import type { BudgetTotals, MonthlyBudgetLine } from './budget';
+import { type CashflowSummary, summarizeCashflow } from './cashflow';
+import type { CertificatesSummary } from './certificate';
+import type { DailyTotal } from './daily';
+import type { TopExpense } from './expense';
+import type { GoldPortfolioSummary } from './gold';
+
+// ---------------------------------------------------------------- savings
+
+export type SavingsState = 'surplus' | 'break_even' | 'deficit';
+
+export interface SavingsOverview {
+  /** Income − expenses. */
+  savings: MoneyString;
+  /** Savings ÷ income × 100; null when income is 0 (shown as "-"). */
+  ratePercent: string | null;
+  state: SavingsState;
+  /** Expenses − income when expenses exceed income; otherwise null. */
+  deficit: MoneyString | null;
+}
+
+export function savingsOverview(c: CashflowSummary): SavingsOverview {
+  const net = Money.of(c.net);
+  return {
+    savings: net.toString(),
+    ratePercent: c.savingsRatePercent,
+    state: net.isNegative() ? 'deficit' : net.isZero() ? 'break_even' : 'surplus',
+    deficit: net.isNegative() ? net.negated().toString() : null,
+  };
+}
+
+// ---------------------------------------------------------------- month comparison
+
+export type TrendDirection = 'up' | 'down' | 'same';
+
+export interface ComparisonItem {
+  key: 'income' | 'expenses' | 'savings' | 'savingsRate';
+  label: string;
+  unit: 'money' | 'percent';
+  current: string | null;
+  previous: string | null;
+  /** current − previous (money, or percentage points for the rate). */
+  change: string | null;
+  /** change ÷ |previous| × 100 for money values; null when previous is 0 or for the rate. */
+  changePercent: string | null;
+  direction: TrendDirection;
+  /** Whether the change is good news (expenses going down is favourable). null when unchanged/unknown. */
+  favorable: boolean | null;
+}
+
+function moneyItem(key: ComparisonItem['key'], label: string, cur: MoneyInput, prev: MoneyInput, higherIsBetter: boolean): ComparisonItem {
+  const c = Money.of(cur);
+  const p = Money.of(prev);
+  const change = c.minus(p);
+  const direction: TrendDirection = change.isZero() ? 'same' : change.isPositive() ? 'up' : 'down';
+  return {
+    key,
+    label,
+    unit: 'money',
+    current: c.toString(),
+    previous: p.toString(),
+    change: change.toString(),
+    changePercent: p.isZero() ? null : toPercentString(change.ratioTo(p.abs())),
+    direction,
+    favorable: direction === 'same' ? null : (direction === 'up') === higherIsBetter,
+  };
+}
+
+export function compareMonths(current: CashflowSummary, previous: CashflowSummary): ComparisonItem[] {
+  const rate = (): ComparisonItem => {
+    const c = current.savingsRatePercent;
+    const p = previous.savingsRatePercent;
+    if (c === null || p === null) {
+      return { key: 'savingsRate', label: 'نسبة الادخار', unit: 'percent', current: c, previous: p, change: null, changePercent: null, direction: 'same', favorable: null };
+    }
+    const change = new FinanceDecimal(c).minus(p);
+    const direction: TrendDirection = change.isZero() ? 'same' : change.greaterThan(0) ? 'up' : 'down';
+    return {
+      key: 'savingsRate',
+      label: 'نسبة الادخار',
+      unit: 'percent',
+      current: c,
+      previous: p,
+      change: change.toFixed(2),
+      changePercent: null,
+      direction,
+      favorable: direction === 'same' ? null : direction === 'up',
+    };
+  };
+  return [
+    moneyItem('income', 'الدخل', current.totalIncome, previous.totalIncome, true),
+    moneyItem('expenses', 'المصروفات', current.totalExpenses, previous.totalExpenses, false),
+    moneyItem('savings', 'الادخار', current.net, previous.net, true),
+    rate(),
+  ];
+}
+
+// ---------------------------------------------------------------- calendar
+
+/** Week starts on Saturday (Egypt). Index 0 = Saturday … 6 = Friday. */
+export const CALENDAR_WEEKDAY_LABELS = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'] as const;
+
+export interface CalendarDay {
+  date: IsoDate;
+  day: number;
+  total: MoneyString;
+  count: number;
+}
+
+export interface MonthCalendar {
+  weekdayLabels: readonly string[];
+  /** Weeks of 7 cells; null cells are outside the month (never real transaction days). */
+  weeks: (CalendarDay | null)[][];
+  /** Highest daily total (for intensity scaling). */
+  max: MoneyString;
+}
+
+/** Day of week of a calendar date, 0 = Sunday … 6 = Saturday (pure calendar arithmetic). */
+export function weekdayOf(date: IsoDate): number {
+  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+}
+
+/**
+ * Lay the month's days on a Saturday-first grid, starting on the real weekday
+ * of the 1st. Only the month's own days carry values.
+ */
+export function buildMonthCalendar(period: Period, daily: DailyTotal[]): MonthCalendar {
+  const byDate = new Map(daily.map((d) => [d.date, d]));
+  const days = daysInMonth(period.year, period.month);
+  const first = formatIsoDate({ year: period.year, month: period.month, day: 1 });
+  const offset = (weekdayOf(first) - 6 + 7) % 7; // Saturday = column 0
+  const cells: (CalendarDay | null)[] = Array.from({ length: offset }, () => null);
+  let max = Money.zero();
+  for (let day = 1; day <= days; day++) {
+    const date = formatIsoDate({ year: period.year, month: period.month, day });
+    const d = byDate.get(date);
+    const total = Money.of(d?.total ?? '0');
+    if (total.gt(max)) max = total;
+    cells.push({ date, day, total: total.toString(), count: d?.count ?? 0 });
+  }
+  while (cells.length % 7 !== 0) cells.push(null);
+  const weeks: (CalendarDay | null)[][] = [];
+  for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
+  return { weekdayLabels: CALENDAR_WEEKDAY_LABELS, weeks, max: max.toString() };
+}
+
+// ---------------------------------------------------------------- wallets
+
+export interface WalletBalanceRow {
+  walletId: number;
+  name: string;
+  balance: MoneyInput;
+}
+
+/** Wallet with the highest current balance (ties → the earliest wallet). */
+export function pickTopWallet(wallets: Iterable<WalletBalanceRow>): { walletId: number; name: string; balance: MoneyString } | null {
+  let top: WalletBalanceRow | null = null;
+  for (const w of wallets) {
+    if (!top || Money.of(w.balance).gt(top.balance) || (Money.of(w.balance).eq(top.balance) && w.walletId < top.walletId)) top = w;
+  }
+  return top ? { walletId: top.walletId, name: top.name, balance: Money.of(top.balance).toString() } : null;
+}
+
+// ---------------------------------------------------------------- overview
+
+export interface DashboardOverviewInput {
+  period: Period;
+  current: { income: MoneyInput; expenses: MoneyInput };
+  previous: { income: MoneyInput; expenses: MoneyInput };
+  /** Current balances of active wallets. */
+  activeWallets: WalletBalanceRow[];
+  /** SUM(remaining) of loans with status لم تُرد. */
+  outstandingLoans: MoneyInput;
+  /** SUM(remaining) of debts with status لسه عليا. */
+  outstandingDebts: MoneyInput;
+  /** Remaining amounts of active associations. */
+  activeAssociationsRemaining: MoneyInput[];
+  topExpenses: TopExpense[];
+  daily: DailyTotal[];
+  expensesByCategory: { id: number; name: string; color: string; amount: MoneyString; sharePercent: string | null }[];
+  budgetLines: MonthlyBudgetLine[];
+  budgetTotals: BudgetTotals;
+  /** Monthly expenses ÷ days in the month (from the expense summary). */
+  averageDailySpending: MoneyInput;
+  incomeCount: number;
+  expenseCount: number;
+  gold: GoldPortfolioSummary;
+  certificates: CertificatesSummary & { nextReturn: { certificateNumber: string; dueDate: IsoDate; expectedAmount: MoneyString } | null; overdueReturns: number };
+}
+
+export interface DashboardOverview {
+  period: Period;
+  label: string;
+  previousLabel: string;
+  kpis: {
+    monthlyIncome: MoneyString;
+    monthlyExpenses: MoneyString;
+    net: MoneyString;
+    totalWalletBalance: MoneyString;
+    outstandingLoans: MoneyString;
+    outstandingDebts: MoneyString;
+    associationRemaining: MoneyString;
+  };
+  savings: SavingsOverview;
+  comparison: ComparisonItem[];
+  topExpenses: TopExpense[];
+  topWallet: { walletId: number; name: string; balance: MoneyString } | null;
+  wallets: { walletId: number; name: string; balance: MoneyString }[];
+  budgetAlerts: { overBudget: MonthlyBudgetLine[]; nearLimit: MonthlyBudgetLine[] };
+  budgetTotals: BudgetTotals;
+  statistics: { averageDailySpending: MoneyString; incomeCount: number; expenseCount: number };
+  calendar: MonthCalendar;
+  expensesByCategory: DashboardOverviewInput['expensesByCategory'];
+  investments: { gold: GoldPortfolioSummary; certificates: DashboardOverviewInput['certificates'] };
+}
+
+export function buildDashboardOverview(input: DashboardOverviewInput): DashboardOverview {
+  const current = summarizeCashflow(input.current.income, input.current.expenses);
+  const previous = summarizeCashflow(input.previous.income, input.previous.expenses);
+  return {
+    period: input.period,
+    label: periodLabel(input.period),
+    previousLabel: periodLabel(previousPeriod(input.period)),
+    kpis: {
+      monthlyIncome: current.totalIncome,
+      monthlyExpenses: current.totalExpenses,
+      net: current.net,
+      totalWalletBalance: Money.sum(input.activeWallets.map((w) => w.balance)).toString(),
+      outstandingLoans: Money.of(input.outstandingLoans).toString(),
+      outstandingDebts: Money.of(input.outstandingDebts).toString(),
+      associationRemaining: Money.sum(input.activeAssociationsRemaining).toString(),
+    },
+    savings: savingsOverview(current),
+    comparison: compareMonths(current, previous),
+    topExpenses: input.topExpenses,
+    topWallet: pickTopWallet(input.activeWallets),
+    wallets: input.activeWallets.map((w) => ({ walletId: w.walletId, name: w.name, balance: Money.of(w.balance).toString() })),
+    budgetAlerts: {
+      overBudget: input.budgetLines.filter((l) => l.status === 'over_budget'),
+      nearLimit: input.budgetLines.filter((l) => l.status === 'near_limit'),
+    },
+    budgetTotals: input.budgetTotals,
+    statistics: {
+      averageDailySpending: Money.of(input.averageDailySpending).toString(),
+      incomeCount: input.incomeCount,
+      expenseCount: input.expenseCount,
+    },
+    calendar: buildMonthCalendar(input.period, input.daily),
+    expensesByCategory: input.expensesByCategory,
+    investments: { gold: input.gold, certificates: input.certificates },
+  };
+}

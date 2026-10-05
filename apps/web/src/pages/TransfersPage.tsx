@@ -1,0 +1,210 @@
+import { type TransferListItem, formatMoney, periodLabel } from '@pfm/shared';
+import { ArrowLeft, ArrowLeftRight, Info, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Button } from '../components/ui/Button';
+import { Card, MoneyText } from '../components/ui/Card';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
+import { type Column, DataTable } from '../components/ui/DataTable';
+import {
+  type DateFilterState,
+  DateModeFilter,
+  SearchBox,
+  dateFilterQuery,
+  filterControl,
+  initialDateFilter,
+  useDebounced,
+} from '../components/ui/Filters';
+import { EmptyState, ErrorState } from '../components/ui/States';
+import { useToast } from '../components/ui/Toast';
+import { useMasterList } from '../features/settings/hooks';
+import { useTransferMutations, useTransfers } from '../features/transfers/hooks';
+import { TransferFormModal } from '../features/transfers/TransferFormModal';
+import { ApiError } from '../lib/api';
+import { cn } from '../lib/cn';
+import { formatDate, formatShortDate } from '../lib/format';
+import { usePeriod } from '../state/period';
+
+const PAGE_SIZE = 15;
+
+export function TransfersPage() {
+  const { period } = usePeriod();
+  const toast = useToast();
+  const wallets = useMasterList('wallets');
+  const { remove } = useTransferMutations();
+
+  const [dates, setDates] = useState<DateFilterState>(initialDateFilter);
+  const [walletId, setWalletId] = useState('');
+  const [searchInput, setSearchInput] = useState('');
+  const search = useDebounced(searchInput.trim());
+  const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' }>({ key: 'date', dir: 'desc' });
+  const [page, setPage] = useState(1);
+  useEffect(() => setPage(1), [dates, period, walletId, search]);
+
+  const query = useMemo(
+    () => ({ ...dateFilterQuery(dates, period), walletId: walletId || undefined, search: search || undefined, sortBy: sort.key, sortDir: sort.dir, page, pageSize: PAGE_SIZE }),
+    [dates, period, walletId, search, sort, page],
+  );
+  const list = useTransfers(query);
+  const filtersActive = !!(walletId || searchInput || dates.mode !== 'month');
+
+  const [form, setForm] = useState<{ transfer?: TransferListItem } | null>(null);
+  const [toDelete, setToDelete] = useState<TransferListItem | null>(null);
+
+  const confirmDelete = async () => {
+    if (!toDelete) return;
+    try {
+      await remove.mutateAsync(toDelete.id);
+      toast.success('تم حذف التحويل وإرجاع الأرصدة');
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'تعذر الحذف');
+    }
+    setToDelete(null);
+  };
+
+  const columns: Column<TransferListItem>[] = [
+    {
+      key: 'date',
+      header: 'التاريخ',
+      sortValue: (t) => t.date,
+      render: (t) => (
+        <span className="num whitespace-nowrap text-slate-600 dark:text-slate-300" title={formatDate(t.date)}>
+          {formatShortDate(t.date)}
+        </span>
+      ),
+    },
+    {
+      key: 'route',
+      header: 'من ← إلى',
+      render: (t) => (
+        <span className="inline-flex flex-wrap items-center gap-1.5 font-medium text-slate-800 dark:text-slate-100">
+          {t.fromWalletName}
+          <ArrowLeft className="size-3.5 text-slate-400" aria-label="إلى" />
+          {t.toWalletName}
+        </span>
+      ),
+    },
+    { key: 'notes', header: 'ملاحظات', hideOnMobile: true, render: (t) => <span className="line-clamp-1 max-w-[16rem] text-slate-500">{t.notes ?? '—'}</span> },
+    {
+      key: 'amount',
+      header: 'المبلغ',
+      align: 'end',
+      sortValue: (t) => t.amount,
+      render: (t) => <MoneyText value={t.amount} className="font-semibold text-slate-900 dark:text-white" />,
+    },
+    {
+      key: 'actions',
+      header: '',
+      align: 'end',
+      render: (t) => (
+        <div className="flex justify-end gap-0.5" onClick={(e) => e.stopPropagation()}>
+          <Button size="sm" variant="ghost" aria-label="تعديل" title="تعديل" onClick={() => setForm({ transfer: t })} icon={<Pencil className="size-4" />} />
+          <Button size="sm" variant="ghost" aria-label="حذف" title="حذف" onClick={() => setToDelete(t)} icon={<Trash2 className="size-4" />} />
+        </div>
+      ),
+    },
+  ];
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <p className="flex max-w-2xl items-start gap-2 text-sm leading-6 text-slate-500">
+          <Info className="mt-1 size-4 shrink-0 text-brand-600" />
+          التحويل يقلل رصيد المحفظة المحوَّل منها ويزيد رصيد المحفظة المحوَّل إليها بنفس المبلغ. لا يُحتسب دخلاً ولا مصروفاً ولا يغيّر صافي الدخل أو إجمالي أموالك.
+        </p>
+        <Button icon={<Plus className="size-4" />} onClick={() => setForm({})}>
+          تحويل جديد
+        </Button>
+      </div>
+
+      <Card>
+        <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
+          <DateModeFilter value={dates} onChange={setDates} period={period} idPrefix="transfers" />
+          <div className="grid gap-2 sm:grid-cols-[1fr_auto_auto]">
+            <SearchBox value={searchInput} onChange={setSearchInput} placeholder="بحث في الملاحظات أو أسماء المحافظ أو المبلغ…" />
+            <select aria-label="المحفظة" value={walletId} onChange={(e) => setWalletId(e.target.value)} className={filterControl}>
+              <option value="">كل المحافظ</option>
+              {(wallets.data ?? []).map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
+            {filtersActive && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-9"
+                icon={<X className="size-4" />}
+                onClick={() => {
+                  setDates(initialDateFilter);
+                  setWalletId('');
+                  setSearchInput('');
+                }}
+              >
+                مسح الفلاتر
+              </Button>
+            )}
+          </div>
+        </div>
+
+        {list.data && list.data.total > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/60 px-4 py-2 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-800/30">
+            <span>
+              {dates.mode === 'month' ? periodLabel(period) : dates.mode === 'year' ? `سنة ${period.year}` : 'النطاق المحدد'} ·{' '}
+              <span className="num">{list.data.total}</span> تحويل
+            </span>
+            <span>
+              إجمالي المبالغ المحوَّلة: <MoneyText value={list.data.totalAmount} className="font-semibold text-slate-800 dark:text-slate-100" />
+            </span>
+          </div>
+        )}
+
+        {list.isError ? (
+          <ErrorState message={list.error instanceof ApiError ? list.error.message : 'حدث خطأ غير متوقع'} onRetry={() => list.refetch()} />
+        ) : (
+          <div className={cn('transition-opacity', list.isPlaceholderData && 'opacity-60')}>
+            <DataTable
+              rows={list.data?.items ?? []}
+              columns={columns}
+              rowKey={(t) => t.id}
+              loading={list.isPending}
+              onRowClick={(t) => setForm({ transfer: t })}
+              server={{ total: list.data?.total ?? 0, page, pageSize: PAGE_SIZE, sort, onSortChange: setSort, onPageChange: setPage }}
+              empty={
+                filtersActive ? (
+                  <EmptyState title="لا توجد نتائج" description="لا توجد تحويلات تطابق الفلاتر الحالية." />
+                ) : (
+                  <EmptyState
+                    icon={<ArrowLeftRight className="size-7" />}
+                    title={`لا توجد تحويلات في ${periodLabel(period)}`}
+                    description="انقل المال بين محافظك، مثل من الكاش إلى إنستاباي."
+                    action={
+                      <Button icon={<Plus className="size-4" />} onClick={() => setForm({})}>
+                        تحويل جديد
+                      </Button>
+                    }
+                  />
+                )
+              }
+            />
+          </div>
+        )}
+      </Card>
+
+      {form && <TransferFormModal key={form.transfer?.id ?? 'new'} transfer={form.transfer} onClose={() => setForm(null)} />}
+      <ConfirmDialog
+        open={!!toDelete}
+        title="حذف التحويل"
+        message={
+          toDelete
+            ? `سيتم حذف تحويل ${formatMoney(toDelete.amount)} من "${toDelete.fromWalletName}" إلى "${toDelete.toWalletName}".\nسيعود المبلغ إلى "${toDelete.fromWalletName}" ويُخصم من "${toDelete.toWalletName}".`
+            : ''
+        }
+        confirmLabel="حذف"
+        busy={remove.isPending}
+        onConfirm={confirmDelete}
+        onCancel={() => setToDelete(null)}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,128 @@
+import {
+  FinancialRuleError,
+  assertWalletArchivable,
+  type IsoDate,
+  type MasterListQuery,
+  type Period,
+  type WalletStatementResponse,
+  buildWalletStatement,
+  periodLabel,
+  periodRange,
+  type WalletCreate,
+  type WalletListItem,
+  type WalletMovementTotals,
+  type WalletUpdate,
+  type WalletWithBalance,
+  computeWalletBalance,
+  isValidOpeningBalance,
+} from '@pfm/shared';
+import type { Database, Queryable } from '../db/client';
+import { NotFoundError } from '../lib/errors';
+import { movementTotals, walletMovementsDetailed } from '../repositories/ledger.repo';
+import * as ref from '../repositories/reference.repo';
+import { assertDeletable, assertNameAvailable } from './master-data.service';
+
+/**
+ * Wallets with their derived balances. Balances are never stored: the
+ * database supplies exact per-kind sums and the engine applies the sign rules.
+ * With `asOf`, only movements up to that date count and wallets opened later
+ * are left out.
+ */
+export async function listWalletsWithBalances(
+  q: Queryable,
+  { asOf, status = 'all' }: { asOf?: IsoDate; status?: MasterListQuery['status'] } = {},
+): Promise<WalletListItem[]> {
+  const [wallets, totals] = await Promise.all([ref.listWallets(q, status), movementTotals(q, { asOf })]);
+  const byWallet = new Map<number, WalletMovementTotals>();
+  for (const t of totals) {
+    const entry = byWallet.get(t.walletId) ?? {};
+    entry[t.kind] = t.total;
+    byWallet.set(t.walletId, entry);
+  }
+  return wallets
+    .filter((w) => !asOf || w.openingDate <= asOf)
+    .map((w) => ({ ...w, balance: computeWalletBalance(w.openingBalance, byWallet.get(w.id) ?? {}) }));
+}
+
+export async function getWalletWithBalance(q: Queryable, id: number, asOf?: IsoDate): Promise<WalletListItem> {
+  const wallet = await ref.getWallet(q, id);
+  if (!wallet) throw new NotFoundError('المحفظة غير موجودة');
+  const totals: WalletMovementTotals = {};
+  for (const t of await movementTotals(q, { walletId: id, asOf })) totals[t.kind] = t.total;
+  return {
+    ...wallet,
+    balance: computeWalletBalance(wallet.openingBalance, totals),
+    usageCount: await ref.getWalletUsage(q, id),
+  };
+}
+
+/**
+ * Monthly statement for one wallet: balance carried into the month, every
+ * movement in it with a running balance, and the closing balance.
+ */
+export async function getWalletStatement(q: Queryable, id: number, period: Period): Promise<WalletStatementResponse> {
+  const [wallet, movements] = await Promise.all([getWalletWithBalance(q, id), walletMovementsDetailed(q, id)]);
+  const range = periodRange(period);
+  return {
+    wallet,
+    label: periodLabel(period),
+    range: { start: range.start, end: range.end },
+    statement: buildWalletStatement(wallet.openingBalance, movements, range),
+  };
+}
+
+export function createWallet(db: Database, input: WalletCreate): Promise<WalletWithBalance> {
+  return db.transaction(async (tx) => {
+    await assertNameAvailable(tx, 'wallets', input.name, { effectiveStatus: input.status });
+    if (input.status === 'archived') assertWalletArchivable(input.openingBalance);
+    const wallet = await ref.insertWallet(tx, input);
+    return getWalletWithBalance(tx, wallet.id);
+  });
+}
+
+/**
+ * Edit a wallet. Renaming never touches transactions — they reference the
+ * wallet by id — and every change is captured in audit_log.
+ */
+export function updateWallet(db: Database, id: number, patch: WalletUpdate): Promise<WalletListItem> {
+  return db.transaction(async (tx) => {
+    const existing = await ref.getWallet(tx, id);
+    if (!existing) throw new NotFoundError('المحفظة غير موجودة');
+
+    const name = patch.name ?? existing.name;
+    if (name !== existing.name) await assertNameAvailable(tx, 'wallets', name, { excludeId: id, effectiveStatus: 'active' });
+
+    const openingBalance = patch.openingBalance ?? existing.openingBalance;
+    const type = patch.type ?? existing.type;
+    if (!isValidOpeningBalance(openingBalance, type)) {
+      throw new FinancialRuleError('INVALID_INPUT', 'الرصيد الافتتاحي لا يمكن أن يكون سالباً إلا لبطاقات الائتمان', {
+        field: 'openingBalance',
+      });
+    }
+
+    if (patch.openingDate && patch.openingDate !== existing.openingDate) {
+      const earliest = await ref.earliestMovementDate(tx, id);
+      if (earliest && patch.openingDate > earliest) {
+        throw new FinancialRuleError(
+          'INVALID_INPUT',
+          `لا يمكن جعل تاريخ الرصيد الافتتاحي بعد أول عملية مسجلة على المحفظة (${earliest})`,
+          { field: 'openingDate' },
+        );
+      }
+    }
+    await ref.updateWallet(tx, id, patch);
+    const updated = await getWalletWithBalance(tx, id);
+    // Checked on the resulting balance (after any opening-balance change); a refusal rolls back the patch.
+    if (patch.status === 'archived' && existing.status !== 'archived') assertWalletArchivable(updated.balance.balance);
+    return updated;
+  });
+}
+
+export function deleteWallet(db: Database, id: number): Promise<void> {
+  return db.transaction(async (tx) => {
+    const existing = await ref.getWallet(tx, id);
+    if (!existing) throw new NotFoundError('المحفظة غير موجودة');
+    assertDeletable(existing, await ref.getWalletUsage(tx, id), 'wallets');
+    await ref.deleteWallet(tx, id);
+  });
+}

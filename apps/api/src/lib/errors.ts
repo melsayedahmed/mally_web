@@ -1,0 +1,83 @@
+import type { ApiErrorBody } from '@pfm/shared';
+import { FinancialRuleError, issuesToFieldErrors } from '@pfm/shared';
+import type { FastifyError, FastifyReply, FastifyRequest } from 'fastify';
+
+export class NotFoundError extends Error {
+  override readonly name = 'NotFoundError';
+}
+
+export class ValidationError extends Error {
+  override readonly name = 'ValidationError';
+  constructor(readonly fields: Record<string, string>) {
+    super('البيانات المدخلة غير صحيحة');
+  }
+
+  static fromIssues(issues: readonly { path: PropertyKey[]; message: string }[]): ValidationError {
+    return new ValidationError(issuesToFieldErrors(issues));
+  }
+}
+
+const UNIQUE_MESSAGES: Record<string, string> = {
+  uq_expense_categories_name: 'يوجد تصنيف آخر بنفس الاسم',
+  uq_wallets_name: 'توجد محفظة أخرى بنفس الاسم',
+  uq_income_sources_name: 'يوجد مصدر دخل آخر بنفس الاسم',
+};
+
+interface PgError {
+  code: string;
+  constraint?: string;
+}
+
+function isPgError(e: unknown): e is PgError {
+  return typeof e === 'object' && e !== null && typeof (e as PgError).code === 'string' && /^[0-9A-Z]{5}$/.test((e as PgError).code);
+}
+
+/** Translate any thrown error into the API error envelope. */
+export function toErrorResponse(error: unknown): { status: number; body: ApiErrorBody } {
+  if (error instanceof ValidationError) {
+    return { status: 400, body: { error: { code: 'VALIDATION_ERROR', message: error.message, fields: error.fields } } };
+  }
+  if (error instanceof NotFoundError) {
+    return { status: 404, body: { error: { code: 'NOT_FOUND', message: error.message } } };
+  }
+  if (error instanceof FinancialRuleError) {
+    const field = typeof error.details?.field === 'string' ? error.details.field : undefined;
+    const fields = field ? { [field]: error.message } : undefined;
+    if (error.code === 'DUPLICATE' && field) {
+      return { status: 409, body: { error: { code: 'CONFLICT', rule: error.code, message: error.message, fields } } };
+    }
+    return { status: 422, body: { error: { code: 'BUSINESS_RULE', rule: error.code, message: error.message, fields } } };
+  }
+  if (isPgError(error)) {
+    switch (error.code) {
+      case '23503':
+        return {
+          status: 422,
+          body: { error: { code: 'BUSINESS_RULE', rule: 'INVALID_REFERENCE', message: 'العنصر المرتبط غير موجود أو مستخدم في سجلات أخرى' } },
+        };
+      case '23505': {
+        // Backstop for races: the services check names first with friendlier messages.
+        const message = (error.constraint && UNIQUE_MESSAGES[error.constraint]) ?? 'القيمة مستخدمة بالفعل';
+        const fields = error.constraint && UNIQUE_MESSAGES[error.constraint] ? { name: message } : undefined;
+        return { status: 409, body: { error: { code: 'CONFLICT', rule: 'DUPLICATE', message, fields } } };
+      }
+      case '23514':
+      case '22P02':
+      case '22003':
+      case '22021': // invalid byte sequence (e.g. NUL in text)
+      case '22P05': // untranslatable character
+        return { status: 400, body: { error: { code: 'VALIDATION_ERROR', message: 'البيانات المدخلة غير صحيحة' } } };
+    }
+  }
+  const fe = error as Partial<FastifyError>;
+  if (typeof fe.statusCode === 'number' && fe.statusCode >= 400 && fe.statusCode < 500) {
+    return { status: fe.statusCode, body: { error: { code: 'VALIDATION_ERROR', message: 'طلب غير صالح' } } };
+  }
+  return { status: 500, body: { error: { code: 'INTERNAL_ERROR', message: 'حدث خطأ غير متوقع، حاول مرة أخرى' } } };
+}
+
+export function errorHandler(error: unknown, request: FastifyRequest, reply: FastifyReply) {
+  const { status, body } = toErrorResponse(error);
+  if (status >= 500) request.log.error({ err: error }, 'Unhandled error');
+  return reply.status(status).send(body);
+}

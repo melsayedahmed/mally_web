@@ -1,0 +1,66 @@
+import type {
+  ExpenseCategoryListItem,
+  IncomeSourceListItem,
+  STATUS_CATALOG,
+  StatusCount,
+  WalletListItem,
+} from '@pfm/shared';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { api } from '../../lib/api';
+
+/** Master-data resources share one API shape: list / create / patch / delete. */
+export type MasterResource = 'categories' | 'wallets' | 'income-sources';
+
+export interface MasterRowMap {
+  categories: ExpenseCategoryListItem;
+  wallets: WalletListItem;
+  'income-sources': IncomeSourceListItem;
+}
+
+export function useMasterList<R extends MasterResource>(resource: R) {
+  return useQuery({
+    queryKey: [resource],
+    queryFn: () => api.get<MasterRowMap[R][]>(`/${resource}`),
+  });
+}
+
+/**
+ * Mutations for one resource. Any change can affect balances, budgets and
+ * reports, so dashboards and the status overview are refreshed too.
+ */
+export function useMasterMutations<R extends MasterResource>(resource: R) {
+  const qc = useQueryClient();
+  const invalidate = () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: [resource] }),
+      qc.invalidateQueries({ queryKey: ['dashboard'] }),
+      qc.invalidateQueries({ queryKey: ['settings-statuses'] }),
+    ]);
+
+  return {
+    create: useMutation({
+      mutationFn: (input: unknown) => api.post<MasterRowMap[R]>(`/${resource}`, input),
+      onSuccess: invalidate,
+    }),
+    update: useMutation({
+      mutationFn: ({ id, patch }: { id: number; patch: unknown }) => api.patch<MasterRowMap[R]>(`/${resource}/${id}`, patch),
+      onSuccess: invalidate,
+    }),
+    remove: useMutation({
+      mutationFn: (id: number) => api.delete(`/${resource}/${id}`),
+      onSuccess: invalidate,
+    }),
+  };
+}
+
+export interface StatusOverview {
+  catalog: typeof STATUS_CATALOG;
+  counts: StatusCount[];
+}
+
+export function useStatusOverview() {
+  return useQuery({
+    queryKey: ['settings-statuses'],
+    queryFn: () => api.get<StatusOverview>('/settings/statuses'),
+  });
+}

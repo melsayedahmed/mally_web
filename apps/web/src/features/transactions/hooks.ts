@@ -1,0 +1,54 @@
+import type { ExpenseSummary, IncomeSummary, Period, TransactionPage } from '@pfm/shared';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { api } from '../../lib/api';
+import { TX_CONFIG, type TxKind, type TxRow } from './config';
+
+export type TxQuery = Record<string, string | number | undefined>;
+
+export function useTxList(kind: TxKind, query: TxQuery) {
+  const { path } = TX_CONFIG[kind];
+  return useQuery({
+    queryKey: [path, 'list', query],
+    queryFn: () => api.get<TransactionPage<TxRow>>(`/${path}`, query),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useIncomeSummary(period: Period) {
+  return useQuery({
+    queryKey: ['income', 'summary', period.year, period.month],
+    queryFn: () => api.get<IncomeSummary>('/income/summary', { year: period.year, month: period.month }),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useExpenseSummary(period: Period) {
+  return useQuery({
+    queryKey: ['expenses', 'summary', period.year, period.month],
+    queryFn: () => api.get<ExpenseSummary>('/expenses/summary', { year: period.year, month: period.month }),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * Create / edit / delete. Every figure that depends on transactions is
+ * recomputed by the API at read time, so we refresh all of them: lists,
+ * summaries, dashboard, wallet balances and master-data usage counts.
+ */
+export function useTxMutations(kind: TxKind) {
+  const { path, refResource } = TX_CONFIG[kind];
+  const qc = useQueryClient();
+  const invalidate = () =>
+    Promise.all(
+      [path, 'dashboard', 'reports', 'wallets', refResource, 'settings-statuses'].map((key) => qc.invalidateQueries({ queryKey: [key] })),
+    );
+
+  return {
+    create: useMutation({ mutationFn: (body: unknown) => api.post<TxRow>(`/${path}`, body), onSuccess: invalidate }),
+    update: useMutation({
+      mutationFn: ({ id, patch }: { id: number; patch: unknown }) => api.patch<TxRow>(`/${path}/${id}`, patch),
+      onSuccess: invalidate,
+    }),
+    remove: useMutation({ mutationFn: (id: number) => api.delete(`/${path}/${id}`), onSuccess: invalidate }),
+  };
+}

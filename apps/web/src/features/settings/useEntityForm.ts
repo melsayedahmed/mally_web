@@ -1,0 +1,49 @@
+import { issuesToFieldErrors } from '@pfm/shared';
+import { type FormEvent, useState } from 'react';
+import type { z } from 'zod';
+import { useToast } from '../../components/ui/Toast';
+import { ApiError } from '../../lib/api';
+
+/**
+ * Form state + submit flow shared by the master-data forms:
+ * client-side check with the same schema the server uses, then the API call,
+ * mapping server field errors (e.g. duplicate name) back onto the fields.
+ */
+export function useEntityForm<F extends Record<string, unknown>>(initial: F) {
+  const toast = useToast();
+  const [form, setForm] = useState<F>(initial);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const set = <K extends keyof F>(key: K, value: F[K]) => {
+    setForm((f) => ({ ...f, [key]: value }));
+    setErrors((e) => ({ ...e, [key as string]: '' }));
+  };
+
+  const submit =
+    <S extends z.ZodType>(
+      schema: S,
+      save: (data: z.output<S>) => Promise<unknown>,
+      success: string,
+      onDone: () => void,
+      /** Map form state to the API payload (e.g. select strings → ids) before validation. */
+      prepare: (form: F) => unknown = (f) => f,
+    ) =>
+    async (e: FormEvent) => {
+      e.preventDefault();
+      const parsed = schema.safeParse(prepare(form));
+      if (!parsed.success) {
+        setErrors(issuesToFieldErrors(parsed.error.issues));
+        return;
+      }
+      try {
+        await save(parsed.data);
+        toast.success(success);
+        onDone();
+      } catch (err) {
+        if (err instanceof ApiError && Object.keys(err.fields).length) setErrors(err.fields);
+        toast.error(err instanceof ApiError ? err.message : 'تعذر الحفظ');
+      }
+    };
+
+  return { form, set, errors, submit };
+}

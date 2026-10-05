@@ -1,0 +1,256 @@
+/**
+ * Income and expense transactions: filtered/paged lists with display names
+ * joined at read time, single-row access, edits, deletes and the exact
+ * NUMERIC aggregates behind the monthly summaries.
+ */
+import type {
+  DateBounds,
+  DateRange,
+  ExpenseListItem,
+  ExpenseUpdate,
+  IncomeListItem,
+  IncomeUpdate,
+  MasterStatus,
+  Period,
+} from '@pfm/shared';
+import type { Queryable } from '../db/client';
+import { buildUpdate, likePattern, mapRow, mapRows } from '../lib/rows';
+
+type Row = Record<string, unknown>;
+
+interface TxSpec {
+  table: 'income_transactions' | 'expense_transactions';
+  /** FROM … JOIN clause producing the list columns. */
+  from: string;
+  select: string;
+  /** Column for the reference filter (source / category). */
+  refColumn: string;
+  sortColumns: Record<string, string>;
+  searchColumns: string[];
+}
+
+const INCOME: TxSpec = {
+  table: 'income_transactions',
+  select: `t.*, w.name AS wallet_name, w.color AS wallet_color, s.name AS income_source_name,
+    CASE WHEN EXISTS (SELECT 1 FROM certificate_returns cr WHERE cr.income_transaction_id = t.id)
+         THEN 'certificate' END AS linked_to`,
+  from: `income_transactions t
+    JOIN wallets w ON w.id = t.wallet_id
+    JOIN income_sources s ON s.id = t.income_source_id`,
+  refColumn: 't.income_source_id',
+  sortColumns: { date: 't.date', amount: 't.amount', wallet: 'w.name', source: 's.name', createdAt: 't.created_at' },
+  searchColumns: ['t.notes', 't.description', 'w.name', 's.name', 't.amount::text'],
+};
+
+const EXPENSE: TxSpec = {
+  table: 'expense_transactions',
+  select: `t.*, w.name AS wallet_name, w.color AS wallet_color, c.name AS category_name, c.color AS category_color,
+    CASE WHEN EXISTS (SELECT 1 FROM association_payments ap WHERE ap.expense_transaction_id = t.id)
+         THEN 'association' END AS linked_to`,
+  from: `expense_transactions t
+    JOIN wallets w ON w.id = t.wallet_id
+    JOIN expense_categories c ON c.id = t.category_id`,
+  refColumn: 't.category_id',
+  sortColumns: { date: 't.date', amount: 't.amount', wallet: 'w.name', category: 'c.name', createdAt: 't.created_at' },
+  searchColumns: ['t.notes', 't.description', 'w.name', 'c.name', 't.amount::text'],
+};
+
+export interface TxFilter {
+  bounds: DateBounds;
+  walletId?: number;
+  refId?: number;
+  search?: string;
+  sortBy: string;
+  sortDir: 'asc' | 'desc';
+  page: number;
+  pageSize: number;
+}
+
+function whereClause(spec: TxSpec, f: Omit<TxFilter, 'sortBy' | 'sortDir' | 'page' | 'pageSize'>) {
+  const params: unknown[] = [];
+  const conds: string[] = [];
+  const add = (sql: (p: string) => string, value: unknown) => {
+    params.push(value);
+    conds.push(sql(`$${params.length}`));
+  };
+  if (f.bounds.start) add((p) => `t.date >= ${p}`, f.bounds.start);
+  if (f.bounds.endExclusive) add((p) => `t.date < ${p}`, f.bounds.endExclusive);
+  if (f.walletId) add((p) => `t.wallet_id = ${p}`, f.walletId);
+  if (f.refId) add((p) => `${spec.refColumn} = ${p}`, f.refId);
+  if (f.search) add((p) => `(${spec.searchColumns.map((c) => `${c} ILIKE ${p}`).join(' OR ')})`, likePattern(f.search));
+  return { where: conds.length ? conds.join(' AND ') : 'TRUE', params };
+}
+
+async function listTx<T>(q: Queryable, spec: TxSpec, f: TxFilter) {
+  const { where, params } = whereClause(spec, f);
+  const sort = spec.sortColumns[f.sortBy] ?? 't.date';
+  const dir = f.sortDir === 'asc' ? 'ASC' : 'DESC';
+  const offset = (f.page - 1) * f.pageSize;
+  const [{ rows }, agg] = await Promise.all([
+    q.query<Row>(
+      `SELECT ${spec.select} FROM ${spec.from} WHERE ${where}
+        ORDER BY ${sort} ${dir}, t.id ${dir} LIMIT ${f.pageSize} OFFSET ${offset}`,
+      params,
+    ),
+    q.query<{ total: number; total_amount: string }>(
+      `SELECT count(*)::int AS total, coalesce(sum(t.amount), 0)::numeric(20,2) AS total_amount
+         FROM ${spec.from} WHERE ${where}`,
+      params,
+    ),
+  ]);
+  return {
+    items: mapRows<T>(rows),
+    total: agg.rows[0]!.total,
+    totalAmount: agg.rows[0]!.total_amount,
+    page: f.page,
+    pageSize: f.pageSize,
+  };
+}
+
+async function getTx<T>(q: Queryable, spec: TxSpec, id: number, forUpdate = false): Promise<T | null> {
+  const { rows } = await q.query<Row>(
+    `SELECT ${spec.select} FROM ${spec.from} WHERE t.id = $1 ${forUpdate ? 'FOR UPDATE OF t' : ''}`,
+    [id],
+  );
+  return rows[0] ? mapRow<T>(rows[0]) : null;
+}
+
+export const listIncome = (q: Queryable, f: TxFilter) => listTx<IncomeListItem>(q, INCOME, f);
+export const listExpenses = (q: Queryable, f: TxFilter) => listTx<ExpenseListItem>(q, EXPENSE, f);
+export const getIncome = (q: Queryable, id: number, forUpdate = false) => getTx<IncomeListItem>(q, INCOME, id, forUpdate);
+export const getExpense = (q: Queryable, id: number, forUpdate = false) => getTx<ExpenseListItem>(q, EXPENSE, id, forUpdate);
+
+export async function updateIncome(q: Queryable, id: number, patch: IncomeUpdate): Promise<void> {
+  const stmt = buildUpdate('income_transactions', id, { ...patch });
+  if (stmt) await q.query(stmt.sql, stmt.params);
+}
+
+export async function updateExpense(q: Queryable, id: number, patch: ExpenseUpdate): Promise<void> {
+  const stmt = buildUpdate('expense_transactions', id, { ...patch });
+  if (stmt) await q.query(stmt.sql, stmt.params);
+}
+
+/** Hard delete; the audit trigger keeps the full deleted row in audit_log. */
+export async function deleteIncome(q: Queryable, id: number): Promise<void> {
+  await q.query('DELETE FROM income_transactions WHERE id = $1', [id]);
+}
+
+export async function deleteExpense(q: Queryable, id: number): Promise<void> {
+  await q.query('DELETE FROM expense_transactions WHERE id = $1', [id]);
+}
+
+// ---------------------------------------------------------------- aggregates
+
+export async function sumInRange(q: Queryable, table: TxSpec['table'], range: DateRange): Promise<string> {
+  const { rows } = await q.query<{ total: string }>(
+    `SELECT coalesce(sum(amount), 0)::numeric(20,2) AS total FROM ${table} WHERE date >= $1 AND date < $2`,
+    [range.start, range.endExclusive],
+  );
+  return rows[0]!.total;
+}
+
+export async function countInRange(q: Queryable, table: TxSpec['table'], range: DateRange): Promise<number> {
+  const { rows } = await q.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${table} WHERE date >= $1 AND date < $2`, [
+    range.start,
+    range.endExclusive,
+  ]);
+  return rows[0]!.n;
+}
+
+export async function dailyInRange(
+  q: Queryable,
+  table: TxSpec['table'],
+  range: DateRange,
+): Promise<{ date: string; amount: string; count: number }[]> {
+  const { rows } = await q.query<{ date: string; amount: string; count: number }>(
+    `SELECT date, sum(amount)::numeric(20,2) AS amount, count(*)::int AS count
+       FROM ${table} WHERE date >= $1 AND date < $2 GROUP BY date`,
+    [range.start, range.endExclusive],
+  );
+  return rows;
+}
+
+export async function walletTotalsInRange(
+  q: Queryable,
+  table: TxSpec['table'],
+  range: DateRange,
+): Promise<{ id: number; name: string; amount: string; count: number }[]> {
+  const { rows } = await q.query<{ id: number; name: string; amount: string; count: number }>(
+    `SELECT w.id, w.name, sum(t.amount)::numeric(20,2) AS amount, count(*)::int AS count
+       FROM ${table} t JOIN wallets w ON w.id = t.wallet_id
+      WHERE t.date >= $1 AND t.date < $2
+      GROUP BY w.id, w.name`,
+    [range.start, range.endExclusive],
+  );
+  return rows;
+}
+
+/** Every income source with its actual total in the range and its plan for the period. */
+export async function sourceTotalsForPeriod(q: Queryable, range: DateRange, period: Period) {
+  const { rows } = await q.query<Row>(
+    `SELECT s.id, s.name, s.status, s.expected_monthly_amount, p.expected_amount AS period_plan,
+            coalesce(sum(t.amount), 0)::numeric(20,2) AS amount, count(t.id)::int AS count
+       FROM income_sources s
+       LEFT JOIN income_transactions t ON t.income_source_id = s.id AND t.date >= $1 AND t.date < $2
+       LEFT JOIN income_plans p ON p.income_source_id = s.id AND p.year = $3 AND p.month = $4
+      GROUP BY s.id, p.expected_amount`,
+    [range.start, range.endExclusive, period.year, period.month],
+  );
+  return mapRows<{
+    id: number;
+    name: string;
+    status: MasterStatus;
+    expectedMonthlyAmount: string | null;
+    periodPlan: string | null;
+    amount: string;
+    count: number;
+  }>(rows);
+}
+
+/** Every category with its actual spending in the range and its budget for the period. */
+export async function categoryTotalsForPeriod(q: Queryable, range: DateRange, period: Period) {
+  const { rows } = await q.query<Row>(
+    `SELECT c.id, c.name, c.color, c.status, c.monthly_budget, b.amount AS period_budget,
+            coalesce(sum(t.amount), 0)::numeric(20,2) AS amount, count(t.id)::int AS count
+       FROM expense_categories c
+       LEFT JOIN expense_transactions t ON t.category_id = c.id AND t.date >= $1 AND t.date < $2
+       LEFT JOIN budgets b ON b.category_id = c.id AND b.year = $3 AND b.month = $4
+      GROUP BY c.id, b.amount
+      ORDER BY c.sort_order, c.id`,
+    [range.start, range.endExclusive, period.year, period.month],
+  );
+  return mapRows<{
+    id: number;
+    name: string;
+    color: string;
+    status: MasterStatus;
+    monthlyBudget: string | null;
+    periodBudget: string | null;
+    amount: string;
+    count: number;
+  }>(rows);
+}
+
+/** Individual expenses in the range — input for the top-5 ranking. */
+export async function expensesForRanking(q: Queryable, range: DateRange) {
+  const { rows } = await q.query<Row>(
+    `SELECT t.id, t.date, t.amount, t.category_id, c.name AS category_name, c.color AS category_color,
+            w.name AS wallet_name, t.notes, t.description
+       FROM expense_transactions t
+       JOIN expense_categories c ON c.id = t.category_id
+       JOIN wallets w ON w.id = t.wallet_id
+      WHERE t.date >= $1 AND t.date < $2`,
+    [range.start, range.endExclusive],
+  );
+  return mapRows<{
+    id: number;
+    date: string;
+    amount: string;
+    categoryId: number;
+    categoryName: string;
+    categoryColor: string;
+    walletName: string;
+    notes: string | null;
+    description: string | null;
+  }>(rows);
+}

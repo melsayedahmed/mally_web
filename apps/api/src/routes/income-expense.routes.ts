@@ -1,0 +1,82 @@
+import {
+  expenseCreateSchema,
+  expenseListQuerySchema,
+  expenseUpdateSchema,
+  idParamSchema,
+  incomeCreateSchema,
+  incomeListQuerySchema,
+  incomeUpdateSchema,
+  monthlyIncomePlanBulkSchema,
+  monthlyIncomePlanSetSchema,
+  periodQuerySchema,
+  yearMonthParamsSchema,
+  yearQuerySchema,
+} from '@pfm/shared';
+import type { FastifyInstance } from 'fastify';
+import type { Database } from '../db/client';
+import { validate } from '../lib/validate';
+import * as expenses from '../services/expense.service';
+import * as incomePlans from '../services/income-plan.service';
+import * as income from '../services/income.service';
+
+export function incomeExpenseRoutes(app: FastifyInstance, db: Database) {
+  // ---------------------------------------------------------- income planning
+  /** 12 months of expected vs actual income, with annual totals. */
+  app.get('/api/income-plans', async (req) => ({
+    data: await incomePlans.getIncomePlanYear(db, validate(yearQuerySchema, req.query).year),
+  }));
+  /** Set (or with null remove) one month's expected income. */
+  app.put('/api/income-plans/:year/:month', async (req) => {
+    const { year, month } = validate(yearMonthParamsSchema, req.params);
+    return { data: await incomePlans.setMonthlyPlan(db, year, month, validate(monthlyIncomePlanSetSchema, req.body)) };
+  });
+  /** Set several months of a year at once. */
+  app.put('/api/income-plans/:year', async (req) => {
+    const { year } = validate(yearQuerySchema, req.params);
+    return { data: await incomePlans.setMonthlyPlans(db, year, validate(monthlyIncomePlanBulkSchema, req.body)) };
+  });
+
+  // ---------------------------------------------------------- income
+  /** Monthly summary: total, annual total, daily totals, by source (with plan), by wallet. */
+  app.get('/api/income/summary', async (req) => ({
+    data: await income.getIncomeSummary(db, validate(periodQuerySchema, req.query)),
+  }));
+  /** Filters: year/month | from/to, walletId, incomeSourceId, search, sortBy, sortDir, page, pageSize. */
+  app.get('/api/income', async (req) => ({ data: await income.listIncome(db, validate(incomeListQuerySchema, req.query)) }));
+  app.get('/api/income/:id', async (req) => ({ data: await income.getIncome(db, validate(idParamSchema, req.params).id) }));
+  app.post('/api/income', async (req, reply) =>
+    reply.status(201).send({ data: await income.createIncome(db, validate(incomeCreateSchema, req.body)) }),
+  );
+  app.patch('/api/income/:id', async (req) => {
+    const { id } = validate(idParamSchema, req.params);
+    return { data: await income.updateIncome(db, id, validate(incomeUpdateSchema, req.body)) };
+  });
+  app.delete('/api/income/:id', async (req, reply) => {
+    await income.deleteIncome(db, validate(idParamSchema, req.params).id);
+    return reply.status(204).send();
+  });
+
+  // ---------------------------------------------------------- expenses
+  /** Monthly summary: total, annual total, daily totals, by category (with budget), by wallet, top 5. */
+  app.get('/api/expenses/summary', async (req) => ({
+    data: await expenses.getExpenseSummary(db, validate(periodQuerySchema, req.query)),
+  }));
+  /** Filters: year/month | from/to, walletId, categoryId, search, sortBy, sortDir, page, pageSize. */
+  app.get('/api/expenses', async (req) => ({
+    data: await expenses.listExpenses(db, validate(expenseListQuerySchema, req.query)),
+  }));
+  app.get('/api/expenses/:id', async (req) => ({
+    data: await expenses.getExpense(db, validate(idParamSchema, req.params).id),
+  }));
+  app.post('/api/expenses', async (req, reply) =>
+    reply.status(201).send({ data: await expenses.createExpense(db, validate(expenseCreateSchema, req.body)) }),
+  );
+  app.patch('/api/expenses/:id', async (req) => {
+    const { id } = validate(idParamSchema, req.params);
+    return { data: await expenses.updateExpense(db, id, validate(expenseUpdateSchema, req.body)) };
+  });
+  app.delete('/api/expenses/:id', async (req, reply) => {
+    await expenses.deleteExpense(db, validate(idParamSchema, req.params).id);
+    return reply.status(204).send();
+  });
+}

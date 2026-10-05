@@ -1,0 +1,116 @@
+import { ChevronLeft, Menu, Moon, Sun, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Outlet, useLocation } from 'react-router';
+import { cn } from '../../lib/cn';
+import { readStored, writeStored } from '../../lib/storage';
+import { ALL_NAV_ITEMS, navGroupOf } from './navigation';
+import { PeriodSelector } from './PeriodSelector';
+import { SidebarContent } from './Sidebar';
+
+type Theme = 'light' | 'dark';
+
+/** Dark-first: dark unless the user chose light (a per-browser preference). */
+function useTheme(): [Theme, () => void] {
+  const [theme, setTheme] = useState<Theme>(() => readStored<Theme | null>('pfm.theme', null) ?? 'dark');
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#0b0d10' : '#f6f7f9');
+    writeStored('pfm.theme', theme);
+  }, [theme]);
+  return [theme, () => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))];
+}
+
+function useSidebarCollapsed(): [boolean, () => void] {
+  const [collapsed, setCollapsed] = useState<boolean>(() => readStored<boolean>('pfm.sidebarCollapsed', false));
+  useEffect(() => writeStored('pfm.sidebarCollapsed', collapsed), [collapsed]);
+  return [collapsed, () => setCollapsed((c) => !c)];
+}
+
+const iconButton =
+  'grid size-10 shrink-0 place-items-center rounded-xl text-slate-500 transition-colors hover:bg-slate-200/60 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white';
+
+export function AppShell() {
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [theme, toggleTheme] = useTheme();
+  const [collapsed, toggleCollapsed] = useSidebarCollapsed();
+  const location = useLocation();
+  // Match whole path segments: '/income' must not match '/income-planning'.
+  const current = ALL_NAV_ITEMS.find((i) =>
+    i.path === '/' ? location.pathname === '/' : location.pathname === i.path || location.pathname.startsWith(`${i.path}/`),
+  );
+  const group = current ? navGroupOf(current.path) : undefined;
+
+  useEffect(() => {
+    if (current) document.title = `${current.label} — مالي`;
+  }, [current]);
+
+  // Close the drawer on navigation and on Escape.
+  useEffect(() => setMobileOpen(false), [location.pathname]);
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMobileOpen(false);
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [mobileOpen]);
+
+  return (
+    <div
+      className={cn(
+        'min-h-dvh transition-[grid-template-columns] duration-200 lg:grid print:block',
+        collapsed ? 'lg:grid-cols-[76px_1fr]' : 'lg:grid-cols-[256px_1fr]',
+      )}
+    >
+      {/* Desktop sidebar (right side in RTL) */}
+      <aside
+        className={cn(
+          'sticky top-0 hidden h-dvh border-e border-slate-200/70 bg-white/70 py-5 lg:block print:hidden dark:border-slate-800/80 dark:bg-slate-950',
+          collapsed ? 'px-2' : 'px-3',
+        )}
+      >
+        <SidebarContent collapsed={collapsed} onToggleCollapsed={toggleCollapsed} />
+      </aside>
+
+      {/* Mobile drawer */}
+      {mobileOpen && (
+        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="القائمة">
+          <div className="absolute inset-0 animate-fade-in bg-slate-950/55 backdrop-blur-[3px]" onClick={() => setMobileOpen(false)} aria-hidden />
+          <aside className="absolute inset-y-0 right-0 flex w-[min(19rem,86vw)] animate-drawer-in flex-col bg-white px-3 py-5 shadow-pop dark:bg-slate-950 dark:ring-1 dark:ring-slate-800">
+            <button type="button" onClick={() => setMobileOpen(false)} className={cn(iconButton, 'absolute left-3 top-4 size-9')} aria-label="إغلاق القائمة">
+              <X className="size-5" />
+            </button>
+            <SidebarContent onNavigate={() => setMobileOpen(false)} />
+          </aside>
+        </div>
+      )}
+
+      <div className="flex min-w-0 flex-col">
+        <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-slate-50/80 backdrop-blur-md print:hidden dark:border-slate-800/80 dark:bg-slate-950/75">
+          <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 px-4 sm:gap-3 sm:px-6">
+            <button type="button" onClick={() => setMobileOpen(true)} className={cn(iconButton, '-ms-2 lg:hidden')} aria-label="فتح القائمة" aria-expanded={mobileOpen}>
+              <Menu className="size-5" />
+            </button>
+            <div className={cn('min-w-0', current?.usesPeriod && 'hidden sm:block')}>
+              {group && (
+                <nav aria-label="مسار التنقل" className="hidden items-center gap-1 text-[11px] font-medium text-slate-400 md:flex">
+                  <span>{group}</span>
+                  <ChevronLeft className="size-3" aria-hidden />
+                  <span className="text-slate-500 dark:text-slate-400">{current?.label}</span>
+                </nav>
+              )}
+              <h1 className="truncate text-lg font-extrabold leading-7 tracking-tight text-slate-900 dark:text-white">{current?.label ?? 'مالي'}</h1>
+            </div>
+            <div className="ms-auto flex items-center gap-1.5 sm:gap-2">
+              {current?.usesPeriod && <PeriodSelector mode={current.periodMode ?? 'month'} />}
+              <button type="button" onClick={toggleTheme} className={iconButton} aria-label={theme === 'dark' ? 'الوضع الفاتح' : 'الوضع الداكن'}>
+                {theme === 'dark' ? <Sun className="size-[18px]" /> : <Moon className="size-[18px]" />}
+              </button>
+            </div>
+          </div>
+        </header>
+        <main key={location.pathname} className="mx-auto w-full max-w-7xl flex-1 animate-fade-up px-4 pb-10 pt-5 sm:px-6 sm:pt-6 print:max-w-none print:animate-none print:p-0">
+          <Outlet />
+        </main>
+      </div>
+    </div>
+  );
+}

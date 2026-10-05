@@ -1,0 +1,190 @@
+import { BUDGET_STATUS_LABELS, type BudgetStatus, type MonthlyBudgetLine, Money } from '@pfm/shared';
+import { Info, Pencil } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Button } from '../components/ui/Button';
+import { Badge, Card, MoneyText } from '../components/ui/Card';
+import { type Column, DataTable } from '../components/ui/DataTable';
+import { ErrorState, Skeleton } from '../components/ui/States';
+import { BudgetFormModal } from '../features/budget/BudgetFormModal';
+import { BudgetStatusBadge, UsageBar } from '../features/budget/BudgetStatusBadge';
+import { useMonthlyBudget } from '../features/budget/hooks';
+import { StatusBadge } from '../features/settings/components';
+import { StatTile } from '../features/transactions/charts';
+import { ApiError } from '../lib/api';
+import { cn } from '../lib/cn';
+import { segment, segmented } from '../components/ui/Filters';
+import { usePeriod } from '../state/period';
+
+type Filter = 'all' | BudgetStatus;
+const FILTERS: Filter[] = ['all', 'over_budget', 'near_limit', 'normal', 'unbudgeted'];
+
+const compareNullable = (a: string | null, b: string | null) =>
+  a === null ? (b === null ? 0 : -1) : b === null ? 1 : Money.of(a).compare(b);
+
+export function BudgetPage() {
+  const { period } = usePeriod();
+  const q = useMonthlyBudget(period);
+  const [filter, setFilter] = useState<Filter>('all');
+  const [editing, setEditing] = useState<MonthlyBudgetLine | null>(null);
+
+  const lines = useMemo(() => (q.data?.lines ?? []).filter((l) => filter === 'all' || l.status === filter), [q.data, filter]);
+
+  if (q.isPending) {
+    return (
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <Card key={i} className="px-5 py-4">
+            <Skeleton className="h-3 w-20" />
+            <Skeleton className="mt-3 h-7 w-28" />
+          </Card>
+        ))}
+      </div>
+    );
+  }
+  if (q.isError) {
+    return (
+      <Card>
+        <ErrorState message={q.error instanceof ApiError ? q.error.message : 'حدث خطأ غير متوقع'} onRetry={() => q.refetch()} />
+      </Card>
+    );
+  }
+
+  const { totals, label } = q.data;
+  const counts = Object.fromEntries(FILTERS.map((f) => [f, f === 'all' ? q.data.lines.length : q.data.lines.filter((l) => l.status === f).length]));
+
+  const columns: Column<MonthlyBudgetLine>[] = [
+    {
+      key: 'name',
+      header: 'التصنيف',
+      sortValue: (l) => l.name,
+      render: (l) => (
+        <span className="flex items-center gap-2 font-medium text-slate-800 dark:text-slate-100">
+          <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: l.color }} aria-hidden />
+          {l.name}
+          {l.categoryStatus !== 'active' && <StatusBadge domain="master" value={l.categoryStatus} />}
+        </span>
+      ),
+    },
+    {
+      key: 'budget',
+      header: 'الميزانية',
+      align: 'end',
+      compare: (a, b) => compareNullable(a.budget, b.budget),
+      render: (l) =>
+        l.budget === null ? (
+          <span className="text-xs text-slate-400">—</span>
+        ) : (
+          <span className="flex flex-col items-end">
+            <MoneyText value={l.budget} className="font-medium" />
+            {l.budgetSource === 'month' && <span className="text-[10px] text-brand-700 dark:text-brand-300">لهذا الشهر</span>}
+          </span>
+        ),
+    },
+    {
+      key: 'actual',
+      header: 'الفعلي',
+      align: 'end',
+      compare: (a, b) => Money.of(a.actual).compare(b.actual),
+      render: (l) => <MoneyText value={l.actual} className="font-semibold text-slate-900 dark:text-white" />,
+    },
+    {
+      key: 'remaining',
+      header: 'المتبقي',
+      align: 'end',
+      hideOnMobile: true,
+      compare: (a, b) => compareNullable(a.remaining, b.remaining),
+      render: (l) => (l.remaining === null ? <span className="text-xs text-slate-400">—</span> : <MoneyText value={l.remaining} colored />),
+    },
+    {
+      key: 'usage',
+      header: 'الاستخدام',
+      compare: (a, b) => compareNullable(a.usagePercent, b.usagePercent),
+      render: (l) =>
+        l.budget === null ? (
+          <span className="text-xs text-slate-400">—</span>
+        ) : (
+          <div className="flex min-w-28 flex-col gap-1">
+            <span className="num text-xs text-slate-600 dark:text-slate-300">{l.usagePercent === null ? 'غير محسوب' : `${l.usagePercent}%`}</span>
+            <UsageBar usagePercent={l.usagePercent} status={l.status} />
+          </div>
+        ),
+    },
+    { key: 'status', header: 'الحالة', sortValue: (l) => l.status, render: (l) => <BudgetStatusBadge status={l.status} /> },
+    {
+      key: 'actions',
+      header: '',
+      align: 'end',
+      render: (l) =>
+        l.categoryStatus === 'archived' ? null : (
+          <Button size="sm" variant="ghost" aria-label={`تعديل ميزانية ${l.name}`} title="تعديل الميزانية" onClick={() => setEditing(l)} icon={<Pencil className="size-4" />} />
+        ),
+    },
+  ];
+
+  return (
+    <div className={cn('flex flex-col gap-6 transition-opacity', q.isPlaceholderData && 'opacity-60')}>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        <StatTile label="إجمالي الميزانية" hint={<><span className="num">{totals.budgetedCount}</span> تصنيف بميزانية</>}>
+          <MoneyText value={totals.totalBudget} />
+        </StatTile>
+        <StatTile label="إجمالي الفعلي" hint="للتصنيفات التي لها ميزانية">
+          <MoneyText value={totals.totalActual} />
+        </StatTile>
+        <StatTile label="إجمالي المتبقي">
+          <MoneyText value={totals.totalRemaining} colored />
+        </StatTile>
+        <StatTile label="الاستخدام الكلي" hint={totals.overallUsagePercent === null ? 'لا توجد ميزانية محددة' : undefined}>
+          <span className="flex items-center gap-2">
+            <span className="num">{totals.overallUsagePercent ?? '—'}%</span>
+            {totals.budgetedCount > 0 && <BudgetStatusBadge status={totals.overallStatus} />}
+          </span>
+        </StatTile>
+        <StatTile label="تجاوزت الميزانية" hint={<><span className="num">{totals.nearLimitCount}</span> قريبة من الحد</>}>
+          <span className={cn('num', totals.overBudgetCount > 0 && 'text-rose-600')}>{totals.overBudgetCount}</span>
+        </StatTile>
+      </div>
+
+      {!Money.of(totals.unbudgetedActual).isZero() && (
+        <p className="flex items-center gap-2 text-sm text-slate-500">
+          <Info className="size-4 shrink-0 text-amber-500" />
+          مصروفات في تصنيفات بدون ميزانية في {label}: <MoneyText value={totals.unbudgetedActual} className="font-semibold text-slate-700 dark:text-slate-200" /> (غير محسوبة في الإجماليات أعلاه)
+        </p>
+      )}
+
+      <Card>
+        <DataTable
+          rows={lines}
+          columns={columns}
+          rowKey={(l) => l.categoryId}
+          pageSize={50}
+          searchText={(l) => l.name}
+          searchPlaceholder="بحث باسم التصنيف…"
+          onRowClick={(l) => l.categoryStatus !== 'archived' && setEditing(l)}
+          toolbar={
+            <div role="radiogroup" aria-label="تصفية حسب الحالة" className={cn(segmented, 'flex-wrap gap-0.5')}>
+              {FILTERS.map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  role="radio"
+                  aria-checked={filter === f}
+                  onClick={() => setFilter(f)}
+                  className={segment(filter === f)}
+                >
+                  {f === 'all' ? 'الكل' : BUDGET_STATUS_LABELS[f]}
+                  <Badge>{counts[f]}</Badge>
+                </button>
+              ))}
+            </div>
+          }
+        />
+      </Card>
+
+      <p className="text-xs leading-5 text-slate-400">
+        الاستخدام = الفعلي ÷ الميزانية. من 80% حتى 100% «قريب من الحد»، وأكثر من 100% «تجاوز الميزانية». عند ميزانية = صفر لا تُحسب نسبة الاستخدام.
+      </p>
+
+      {editing && <BudgetFormModal key={editing.categoryId} line={editing} period={period} onClose={() => setEditing(null)} />}
+    </div>
+  );
+}

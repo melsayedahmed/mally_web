@@ -1,0 +1,671 @@
+/**
+ * Input schemas for every financial mutation. The API validates every request
+ * body with these before it reaches a service.
+ */
+import { z } from 'zod';
+import { Money } from '../money';
+import {
+  CATEGORY_KINDS,
+  MASTER_STATUSES,
+  GOLD_KARATS,
+  INCOME_SOURCE_TYPES,
+  WALLET_TYPES,
+} from '../enums';
+import {
+  MSG,
+  entityId,
+  grams,
+  hexColor,
+  isoDate,
+  month,
+  nonNegativeMoney,
+  optionalEntityId,
+  optionalIsoDate,
+  optionalText,
+  positiveMoney,
+  ratePercent,
+  requiredText,
+  signedMoney,
+  year,
+} from './primitives';
+
+const choice = <T extends readonly [string, ...string[]]>(values: T) =>
+  z.enum(values, { error: (i) => (i.input === undefined ? MSG.required : MSG.invalid) });
+
+// ---------------------------------------------------------------- query params
+
+export const periodQuerySchema = z.object({ year, month });
+export type PeriodQuery = z.infer<typeof periodQuerySchema>;
+
+export const yearQuerySchema = z.object({ year });
+
+export const listQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  search: z.string().trim().max(100).optional(),
+  sortBy: z.string().trim().max(50).optional(),
+  sortDir: z.enum(['asc', 'desc']).default('desc'),
+});
+export type ListQuery = z.infer<typeof listQuerySchema>;
+
+export const idParamSchema = z.object({ id: z.coerce.number().int().positive({ error: MSG.id }) });
+
+// ---------------------------------------------------------------- settings
+
+export const settingsUpdateSchema = z.object({
+  /** The timezone is system configuration (APP_TIMEZONE), not a user setting. */
+  timezone: z.undefined({ error: 'المنطقة الزمنية تُضبط مركزياً من إعدادات النظام (APP_TIMEZONE) ولا يمكن تغييرها من هنا' }).optional(),
+  numberingSystem: z.enum(['latn', 'arab']).optional(),
+  paydayDay: z.number().int().min(1).max(31).nullable().optional(),
+});
+export type SettingsUpdateInput = z.infer<typeof settingsUpdateSchema>;
+
+
+// ---------------------------------------------------------------- master data
+
+/*
+ * PATCH schemas are written out explicitly: every field is `.optional()` with
+ * no defaults, so an omitted field stays undefined and is never overwritten.
+ * (Deriving them with `.partial()` would re-apply create-time defaults, and
+ * `optionalText()` alone would turn an omitted field into null.)
+ */
+
+export const masterStatus = choice(MASTER_STATUSES);
+
+/** List filter: one status, `current` (= not archived) or `all`. */
+export const masterListQuerySchema = z.object({
+  status: z.enum([...MASTER_STATUSES, 'current', 'all']).default('all'),
+});
+export type MasterListQuery = z.infer<typeof masterListQuerySchema>;
+
+/** Optional budget / expected amount: null or empty means "none". */
+const optionalAmount = z
+  .union([nonNegativeMoney, z.literal(''), z.null()])
+  .optional()
+  .transform((v) => (v === '' || v === undefined ? null : v));
+
+export const categoryCreateSchema = z.object({
+  name: requiredText(60),
+  monthlyBudget: optionalAmount,
+  kind: choice(CATEGORY_KINDS).default('essential'),
+  color: hexColor.default('#64748b'),
+  icon: optionalText(40),
+  sortOrder: z.number().int().min(0).default(100),
+  status: masterStatus.default('active'),
+});
+export type CategoryCreateInput = z.input<typeof categoryCreateSchema>;
+export type CategoryCreate = z.infer<typeof categoryCreateSchema>;
+
+export const categoryUpdateSchema = z.object({
+  name: requiredText(60).optional(),
+  monthlyBudget: z.union([nonNegativeMoney, z.literal('').transform(() => null), z.null()]).optional(),
+  kind: choice(CATEGORY_KINDS).optional(),
+  color: hexColor.optional(),
+  icon: optionalText(40).optional(),
+  sortOrder: z.number().int().min(0).optional(),
+  status: masterStatus.optional(),
+});
+export type CategoryUpdateInput = z.input<typeof categoryUpdateSchema>;
+export type CategoryUpdate = z.infer<typeof categoryUpdateSchema>;
+
+const OPENING_BALANCE_MSG = 'الرصيد الافتتاحي لا يمكن أن يكون سالباً إلا لبطاقات الائتمان';
+
+/** Opening balance may only be negative for credit cards. */
+export function isValidOpeningBalance(openingBalance: string, type: string): boolean {
+  return type === 'card' || !Money.isValid(openingBalance) || !Money.of(openingBalance).isNegative();
+}
+
+export const walletCreateSchema = z
+  .object({
+    name: requiredText(60),
+    type: choice(WALLET_TYPES),
+    openingBalance: signedMoney.default('0.00'),
+    openingDate: isoDate,
+    color: hexColor.default('#0f766e'),
+    status: masterStatus.default('active'),
+    notes: optionalText(),
+  })
+  .refine((w) => isValidOpeningBalance(w.openingBalance, w.type), { error: OPENING_BALANCE_MSG, path: ['openingBalance'] });
+export type WalletCreateInput = z.input<typeof walletCreateSchema>;
+export type WalletCreate = z.infer<typeof walletCreateSchema>;
+
+export const walletUpdateSchema = z
+  .object({
+    name: requiredText(60).optional(),
+    type: choice(WALLET_TYPES).optional(),
+    openingBalance: signedMoney.optional(),
+    openingDate: isoDate.optional(),
+    color: hexColor.optional(),
+    status: masterStatus.optional(),
+    notes: optionalText().optional(),
+  })
+  // When both are sent the rule is checked here; otherwise the service checks it against the stored wallet.
+  .refine((w) => !w.openingBalance || !w.type || isValidOpeningBalance(w.openingBalance, w.type), {
+    error: OPENING_BALANCE_MSG,
+    path: ['openingBalance'],
+  });
+export type WalletUpdateInput = z.input<typeof walletUpdateSchema>;
+export type WalletUpdate = z.infer<typeof walletUpdateSchema>;
+
+export const incomeSourceCreateSchema = z.object({
+  name: requiredText(60),
+  type: choice(INCOME_SOURCE_TYPES).default('other'),
+  expectedMonthlyAmount: optionalAmount,
+  status: masterStatus.default('active'),
+  notes: optionalText(),
+});
+export type IncomeSourceCreateInput = z.input<typeof incomeSourceCreateSchema>;
+export type IncomeSourceCreate = z.infer<typeof incomeSourceCreateSchema>;
+
+export const incomeSourceUpdateSchema = z.object({
+  name: requiredText(60).optional(),
+  type: choice(INCOME_SOURCE_TYPES).optional(),
+  expectedMonthlyAmount: z.union([nonNegativeMoney, z.literal('').transform(() => null), z.null()]).optional(),
+  status: masterStatus.optional(),
+  notes: optionalText().optional(),
+});
+export type IncomeSourceUpdateInput = z.input<typeof incomeSourceUpdateSchema>;
+export type IncomeSourceUpdate = z.infer<typeof incomeSourceUpdateSchema>;
+
+// ---------------------------------------------------------------- transactions
+
+export const incomeCreateSchema = z.object({
+  date: isoDate,
+  amount: positiveMoney,
+  walletId: entityId,
+  incomeSourceId: entityId,
+  description: optionalText(200),
+  notes: optionalText(),
+});
+export type IncomeCreate = z.infer<typeof incomeCreateSchema>;
+
+export const expenseCreateSchema = z.object({
+  date: isoDate,
+  amount: positiveMoney,
+  walletId: entityId,
+  categoryId: entityId,
+  description: optionalText(200),
+  notes: optionalText(),
+});
+export type ExpenseCreate = z.infer<typeof expenseCreateSchema>;
+
+/** Edits: every field optional, omitted fields are left unchanged. */
+export const incomeUpdateSchema = z.object({
+  date: isoDate.optional(),
+  amount: positiveMoney.optional(),
+  walletId: entityId.optional(),
+  incomeSourceId: entityId.optional(),
+  description: optionalText(200).optional(),
+  notes: optionalText().optional(),
+});
+export type IncomeUpdate = z.infer<typeof incomeUpdateSchema>;
+
+export const expenseUpdateSchema = z.object({
+  date: isoDate.optional(),
+  amount: positiveMoney.optional(),
+  walletId: entityId.optional(),
+  categoryId: entityId.optional(),
+  description: optionalText(200).optional(),
+  notes: optionalText().optional(),
+});
+export type ExpenseUpdate = z.infer<typeof expenseUpdateSchema>;
+
+// ---------------------------------------------------------------- transaction list filters
+
+const optionalId = z.coerce.number().int().positive({ error: MSG.id }).optional();
+
+/**
+ * Shared date filter: month+year, year only, or an explicit from/to range
+ * (which takes precedence). See resolveDateFilter().
+ */
+const dateFilterShape = {
+  year: year.optional(),
+  month: month.optional(),
+  from: isoDate.optional(),
+  to: isoDate.optional(),
+};
+
+function refineDateFilter(v: { year?: number; month?: number; from?: string; to?: string }, ctx: z.RefinementCtx) {
+  if (v.month !== undefined && v.year === undefined) {
+    ctx.addIssue({ code: 'custom', message: 'يجب تحديد السنة مع الشهر', path: ['year'] });
+  }
+  if (v.from && v.to && v.from > v.to) {
+    ctx.addIssue({ code: 'custom', message: 'تاريخ البداية يجب أن يسبق تاريخ النهاية', path: ['to'] });
+  }
+}
+
+const pagingShape = {
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  search: z.string().trim().max(100).optional(),
+  sortDir: z.enum(['asc', 'desc']).default('desc'),
+};
+
+export const INCOME_SORT_FIELDS = ['date', 'amount', 'wallet', 'source', 'createdAt'] as const;
+export const EXPENSE_SORT_FIELDS = ['date', 'amount', 'wallet', 'category', 'createdAt'] as const;
+
+export const incomeListQuerySchema = z
+  .object({
+    ...dateFilterShape,
+    ...pagingShape,
+    walletId: optionalId,
+    incomeSourceId: optionalId,
+    sortBy: z.enum(INCOME_SORT_FIELDS).default('date'),
+  })
+  .superRefine(refineDateFilter);
+export type IncomeListQuery = z.infer<typeof incomeListQuerySchema>;
+
+export const expenseListQuerySchema = z
+  .object({
+    ...dateFilterShape,
+    ...pagingShape,
+    walletId: optionalId,
+    categoryId: optionalId,
+    sortBy: z.enum(EXPENSE_SORT_FIELDS).default('date'),
+  })
+  .superRefine(refineDateFilter);
+export type ExpenseListQuery = z.infer<typeof expenseListQuerySchema>;
+
+export const transferCreateSchema = z
+  .object({
+    date: isoDate,
+    amount: positiveMoney,
+    fromWalletId: entityId,
+    toWalletId: entityId,
+    notes: optionalText(),
+  })
+  .refine((t) => t.fromWalletId !== t.toWalletId, {
+    error: 'لا يمكن التحويل إلى نفس المحفظة',
+    path: ['toWalletId'],
+  });
+export type TransferCreate = z.infer<typeof transferCreateSchema>;
+
+export const transferUpdateSchema = z
+  .object({
+    date: isoDate.optional(),
+    amount: positiveMoney.optional(),
+    fromWalletId: entityId.optional(),
+    toWalletId: entityId.optional(),
+    notes: optionalText().optional(),
+  })
+  // Checked here when both are sent; the service checks the merged record otherwise.
+  .refine((t) => t.fromWalletId === undefined || t.fromWalletId !== t.toWalletId, {
+    error: 'لا يمكن التحويل إلى نفس المحفظة',
+    path: ['toWalletId'],
+  });
+export type TransferUpdate = z.infer<typeof transferUpdateSchema>;
+
+export const TRANSFER_SORT_FIELDS = ['date', 'amount', 'createdAt'] as const;
+
+export const transferListQuerySchema = z
+  .object({
+    year: year.optional(),
+    month: month.optional(),
+    from: isoDate.optional(),
+    to: isoDate.optional(),
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(20),
+    search: z.string().trim().max(100).optional(),
+    sortDir: z.enum(['asc', 'desc']).default('desc'),
+    /** Either side of the transfer. */
+    walletId: z.coerce.number().int().positive({ error: MSG.id }).optional(),
+    sortBy: z.enum(TRANSFER_SORT_FIELDS).default('date'),
+  })
+  .superRefine((v, ctx) => {
+    if (v.month !== undefined && v.year === undefined) ctx.addIssue({ code: 'custom', message: 'يجب تحديد السنة مع الشهر', path: ['year'] });
+    if (v.from && v.to && v.from > v.to) ctx.addIssue({ code: 'custom', message: 'تاريخ البداية يجب أن يسبق تاريخ النهاية', path: ['to'] });
+  });
+export type TransferListQuery = z.infer<typeof transferListQuerySchema>;
+
+// ---------------------------------------------------------------- loans & debts
+
+const dueAfterDate = <T extends { date: string; dueDate: string | null }>(v: T) => !v.dueDate || v.dueDate >= v.date;
+const dueAfterMsg = { error: 'تاريخ الاستحقاق لا يمكن أن يسبق تاريخ العملية', path: ['dueDate'] };
+
+export const loanCreateSchema = z
+  .object({
+    date: isoDate,
+    borrowerName: requiredText(80),
+    walletId: entityId,
+    principal: positiveMoney,
+    dueDate: optionalIsoDate,
+    notes: optionalText(),
+  })
+  .refine(dueAfterDate, dueAfterMsg);
+export type LoanCreate = z.infer<typeof loanCreateSchema>;
+
+export const debtCreateSchema = z
+  .object({
+    date: isoDate,
+    lenderName: requiredText(80),
+    walletId: entityId,
+    principal: positiveMoney,
+    dueDate: optionalIsoDate,
+    notes: optionalText(),
+  })
+  .refine(dueAfterDate, dueAfterMsg);
+export type DebtCreate = z.infer<typeof debtCreateSchema>;
+
+/** Loan repayment received or debt repayment made. */
+export const repaymentCreateSchema = z.object({
+  date: isoDate,
+  amount: positiveMoney,
+  walletId: entityId,
+  notes: optionalText(),
+});
+export type RepaymentCreate = z.infer<typeof repaymentCreateSchema>;
+
+export const repaymentUpdateSchema = z.object({
+  date: isoDate.optional(),
+  amount: positiveMoney.optional(),
+  walletId: entityId.optional(),
+  notes: optionalText().optional(),
+});
+export type RepaymentUpdate = z.infer<typeof repaymentUpdateSchema>;
+
+const settlementUpdateShape = {
+  date: isoDate.optional(),
+  walletId: entityId.optional(),
+  principal: positiveMoney.optional(),
+  dueDate: isoDate.nullable().optional(),
+  notes: optionalText().optional(),
+};
+const dueAfterIfBoth = (v: { date?: string; dueDate?: string | null }) => !v.date || !v.dueDate || v.dueDate >= v.date;
+
+export const loanUpdateSchema = z
+  .object({ ...settlementUpdateShape, borrowerName: requiredText(80).optional() })
+  .refine(dueAfterIfBoth, dueAfterMsg);
+export type LoanUpdate = z.infer<typeof loanUpdateSchema>;
+
+export const debtUpdateSchema = z
+  .object({ ...settlementUpdateShape, lenderName: requiredText(80).optional() })
+  .refine(dueAfterIfBoth, dueAfterMsg);
+export type DebtUpdate = z.infer<typeof debtUpdateSchema>;
+
+export const SETTLEMENT_SORT_FIELDS = ['date', 'principal', 'remaining', 'person', 'dueDate'] as const;
+
+/** Loans / debts list: filter by YEAR/MONTH (or year, or range) of the loan/debt date. */
+export const settlementListQuerySchema = z
+  .object({
+    year: year.optional(),
+    month: month.optional(),
+    from: isoDate.optional(),
+    to: isoDate.optional(),
+    status: z.enum(['open', 'settled']).optional(),
+    walletId: z.coerce.number().int().positive({ error: MSG.id }).optional(),
+    search: z.string().trim().max(100).optional(),
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(20),
+    sortBy: z.enum(SETTLEMENT_SORT_FIELDS).default('date'),
+    sortDir: z.enum(['asc', 'desc']).default('desc'),
+  })
+  .superRefine((v, ctx) => {
+    if (v.month !== undefined && v.year === undefined) ctx.addIssue({ code: 'custom', message: 'يجب تحديد السنة مع الشهر', path: ['year'] });
+    if (v.from && v.to && v.from > v.to) ctx.addIssue({ code: 'custom', message: 'تاريخ البداية يجب أن يسبق تاريخ النهاية', path: ['to'] });
+  });
+export type SettlementListQuery = z.infer<typeof settlementListQuerySchema>;
+
+// ---------------------------------------------------------------- associations
+
+const installmentsCount = z
+  .number({ error: MSG.required })
+  .int({ error: MSG.invalid })
+  // Matches the database constraint (installments_count BETWEEN 2 AND 120): a جمعية has at least two turns.
+  .min(2, { error: 'عدد الأقساط يجب أن يكون 2 على الأقل' })
+  .max(120, { error: 'عدد الأقساط لا يتجاوز 120' });
+
+/**
+ * currentInstallment on create = installments already paid before tracking
+ * started (no expense is recorded for those). Later payments made through the
+ * app move it forward and are booked as expenses under "جمعيات".
+ */
+export const associationCreateSchema = z
+  .object({
+    name: requiredText(80),
+    installmentAmount: positiveMoney,
+    installmentsCount,
+    currentInstallment: z.number({ error: MSG.invalid }).int({ error: MSG.invalid }).min(0, { error: MSG.invalid }).default(0),
+    startDate: isoDate,
+    myTurnNumber: z.number({ error: MSG.invalid }).int().min(1, { error: MSG.invalid }).nullish().transform((v) => v ?? null),
+    organizerName: optionalText(80),
+    defaultWalletId: optionalEntityId,
+    notes: optionalText(),
+  })
+  .superRefine((a, ctx) => {
+    if (a.currentInstallment > a.installmentsCount) {
+      ctx.addIssue({ code: 'custom', message: 'رقم القسط الحالي لا يتجاوز عدد الأقساط', path: ['currentInstallment'] });
+    }
+    if (a.myTurnNumber !== null && a.myTurnNumber > a.installmentsCount) {
+      ctx.addIssue({ code: 'custom', message: 'دورك يجب ألا يتجاوز عدد الأقساط', path: ['myTurnNumber'] });
+    }
+  });
+export type AssociationCreateInput = z.input<typeof associationCreateSchema>;
+export type AssociationCreate = z.infer<typeof associationCreateSchema>;
+
+export const associationUpdateSchema = z
+  .object({
+    name: requiredText(80).optional(),
+    installmentAmount: positiveMoney.optional(),
+    installmentsCount: installmentsCount.optional(),
+    currentInstallment: z.number({ error: MSG.invalid }).int({ error: MSG.invalid }).min(0, { error: MSG.invalid }).optional(),
+    startDate: isoDate.optional(),
+    myTurnNumber: z.number({ error: MSG.invalid }).int().min(1, { error: MSG.invalid }).nullable().optional(),
+    organizerName: optionalText(80).optional(),
+    defaultWalletId: entityId.nullable().optional(),
+    notes: optionalText().optional(),
+  })
+  .superRefine((a, ctx) => {
+    if (a.installmentsCount !== undefined && a.currentInstallment !== undefined && a.currentInstallment > a.installmentsCount) {
+      ctx.addIssue({ code: 'custom', message: 'رقم القسط الحالي لا يتجاوز عدد الأقساط', path: ['currentInstallment'] });
+    }
+  });
+export type AssociationUpdate = z.infer<typeof associationUpdateSchema>;
+
+/** Pay the next installment. The amount defaults to (and must equal) the agreed installment. */
+export const associationPaymentCreateSchema = z.object({
+  date: isoDate,
+  walletId: entityId,
+  amount: positiveMoney.optional(),
+  notes: optionalText(),
+});
+export type AssociationPaymentCreate = z.infer<typeof associationPaymentCreateSchema>;
+
+/** استلام الجمعية: the pot collected into a wallet. Not income — it returns contributions already booked as expenses. */
+export const associationPayoutCreateSchema = z.object({
+  date: isoDate,
+  amount: positiveMoney,
+  walletId: entityId,
+  notes: optionalText(),
+});
+export type AssociationPayoutCreate = z.infer<typeof associationPayoutCreateSchema>;
+
+export const associationPaymentUpdateSchema = z.object({
+  date: isoDate.optional(),
+  walletId: entityId.optional(),
+  notes: optionalText().optional(),
+});
+export type AssociationPaymentUpdate = z.infer<typeof associationPaymentUpdateSchema>;
+
+// ---------------------------------------------------------------- planning
+
+export const budgetUpsertSchema = z.object({
+  year,
+  month,
+  categoryId: entityId,
+  amount: nonNegativeMoney,
+  notes: optionalText(),
+});
+export type BudgetUpsert = z.infer<typeof budgetUpsertSchema>;
+
+/**
+ * Set a category budget from the budget screen.
+ * scope "default": the category's monthly budget (applies to every month without its own budget)
+ * scope "month":   a budget for the selected YEAR/MONTH only; null removes it
+ */
+export const budgetSetSchema = z.object({
+  year,
+  month,
+  scope: z.enum(['default', 'month']),
+  amount: z.union([nonNegativeMoney, z.literal('').transform(() => null), z.null()]),
+});
+export type BudgetSet = z.infer<typeof budgetSetSchema>;
+
+export const incomePlanUpsertSchema = z.object({
+  year,
+  month,
+  incomeSourceId: entityId,
+  expectedAmount: nonNegativeMoney,
+  expectedDate: optionalIsoDate,
+  notes: optionalText(),
+});
+export type IncomePlanUpsert = z.infer<typeof incomePlanUpsertSchema>;
+
+/** Expected income for one month; null / '' removes the plan (لا يوجد خطة). */
+const expectedAmount = z.union([nonNegativeMoney, z.literal('').transform(() => null), z.null()], {
+  error: (i) => (i.input === undefined ? MSG.required : MSG.moneyFormat),
+});
+
+export const monthlyIncomePlanSetSchema = z.object({
+  expectedAmount,
+  notes: optionalText().optional(),
+});
+export type MonthlyIncomePlanSet = z.infer<typeof monthlyIncomePlanSetSchema>;
+
+/** Set several months of one year at once (atomic). */
+export const monthlyIncomePlanBulkSchema = z.object({
+  months: z
+    .array(z.object({ month, expectedAmount }))
+    .min(1, { error: MSG.required })
+    .max(12)
+    .refine((ms) => new Set(ms.map((m) => m.month)).size === ms.length, { error: 'كل شهر يُذكر مرة واحدة فقط' }),
+});
+export type MonthlyIncomePlanBulk = z.infer<typeof monthlyIncomePlanBulkSchema>;
+
+export const yearMonthParamsSchema = z.object({ year, month });
+
+export const paydayPlanCreateSchema = z.object({
+  year,
+  month,
+  paydayDate: isoDate,
+  expectedIncome: nonNegativeMoney,
+  notes: optionalText(),
+  items: z
+    .array(
+      z.object({
+        title: requiredText(80),
+        amount: positiveMoney,
+        categoryId: optionalEntityId,
+        walletId: optionalEntityId,
+      }),
+    )
+    .max(100)
+    .default([]),
+});
+export type PaydayPlanCreate = z.infer<typeof paydayPlanCreateSchema>;
+
+// ---------------------------------------------------------------- investments
+
+export const goldKarat = z
+  .number({ error: MSG.required })
+  .refine((k): k is (typeof GOLD_KARATS)[number] => (GOLD_KARATS as readonly number[]).includes(k), {
+    error: `العيار يجب أن يكون أحد: ${GOLD_KARATS.join('، ')}`,
+  });
+
+/** A gold purchase: only the inputs are stored; commission, sale value and profit are derived. */
+export const goldTransactionCreateSchema = z.object({
+  date: isoDate,
+  karat: goldKarat.default(24),
+  weightGrams: grams,
+  purchasePrice: nonNegativeMoney,
+  /** Optional: when unknown the commission is shown as unknown, never guessed. */
+  goldPricePerGram: positiveMoney.nullish().transform((v) => v ?? null),
+  walletId: optionalEntityId,
+  description: optionalText(200),
+  notes: optionalText(),
+});
+export type GoldTransactionCreateInput = z.input<typeof goldTransactionCreateSchema>;
+export type GoldTransactionCreate = z.infer<typeof goldTransactionCreateSchema>;
+
+export const goldTransactionUpdateSchema = z.object({
+  date: isoDate.optional(),
+  karat: goldKarat.optional(),
+  weightGrams: grams.optional(),
+  purchasePrice: nonNegativeMoney.optional(),
+  goldPricePerGram: positiveMoney.nullable().optional(),
+  walletId: entityId.nullable().optional(),
+  description: optionalText(200).optional(),
+  notes: optionalText().optional(),
+});
+export type GoldTransactionUpdate = z.infer<typeof goldTransactionUpdateSchema>;
+
+/** Current sale price of a predefined piece (karat + exact weight). */
+export const goldWeightPriceUpsertSchema = z.object({
+  karat: goldKarat.default(24),
+  weightGrams: grams,
+  salePrice: nonNegativeMoney,
+  label: optionalText(60),
+});
+export type GoldWeightPriceUpsert = z.infer<typeof goldWeightPriceUpsertSchema>;
+
+export const goldPriceUpsertSchema = z.object({
+  date: isoDate,
+  karat: goldKarat,
+  buyPricePerGram: positiveMoney,
+  sellPricePerGram: positiveMoney,
+  cashbackPerGram: nonNegativeMoney.default('0.00'),
+});
+export type GoldPriceUpsert = z.infer<typeof goldPriceUpsertSchema>;
+
+const durationYears = z
+  .number({ error: MSG.required })
+  .int({ error: 'المدة بالسنوات يجب أن تكون عدداً صحيحاً' })
+  .min(1, { error: 'المدة سنة واحدة على الأقل' })
+  .max(30, { error: 'المدة لا تتجاوز 30 سنة' });
+
+/**
+ * A bank certificate. Issue date, returns, status and days remaining are
+ * derived from these inputs (engine/certificate.ts).
+ */
+export const certificateCreateSchema = z.object({
+  certificateNumber: requiredText(60),
+  principal: positiveMoney,
+  /** Annual return rate in percent (e.g. 27 for 27%). */
+  annualRatePercent: ratePercent,
+  maturityDate: isoDate,
+  durationYears,
+  bankName: optionalText(80),
+  /** Wallet the principal was paid from (optional). */
+  walletId: optionalEntityId,
+  notes: optionalText(),
+});
+export type CertificateCreateInput = z.input<typeof certificateCreateSchema>;
+export type CertificateCreate = z.infer<typeof certificateCreateSchema>;
+
+export const certificateUpdateSchema = z.object({
+  certificateNumber: requiredText(60).optional(),
+  principal: positiveMoney.optional(),
+  annualRatePercent: ratePercent.optional(),
+  maturityDate: isoDate.optional(),
+  durationYears: durationYears.optional(),
+  bankName: optionalText(80).optional(),
+  walletId: entityId.nullable().optional(),
+  notes: optionalText().optional(),
+});
+export type CertificateUpdate = z.infer<typeof certificateUpdateSchema>;
+
+/** Record a return as received: it becomes income under "عائد شهادات". */
+export const certificateReturnReceiveSchema = z.object({
+  receivedDate: isoDate,
+  walletId: entityId,
+  /** Defaults to the expected return. */
+  actualAmount: positiveMoney.optional(),
+  notes: optionalText(),
+});
+export type CertificateReturnReceive = z.infer<typeof certificateReturnReceiveSchema>;
+
+/** Principal returned to a wallet (at maturity or early). */
+export const certificateRedeemSchema = z.object({
+  date: isoDate,
+  walletId: entityId,
+});
+export type CertificateRedeem = z.infer<typeof certificateRedeemSchema>;
