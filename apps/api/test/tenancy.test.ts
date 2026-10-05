@@ -258,3 +258,29 @@ describe('existing data migration', () => {
     await db.close();
   });
 });
+
+describe('deleting an account', () => {
+  it('removes all of that account\'s data (with its history) and nothing of anyone else', async () => {
+    const c = await ctx.registerUser('user.c@example.com', testPhone());
+    const C: Record<string, number> = {};
+    await seedUser(c, C, '777');
+    await as(c).patch(`/api/income/${C.income}`, { amount: '778' }); // leaves audit history
+    const others = async () =>
+      (await ctx.rawDb.query<{ n: number }>('SELECT count(*)::int AS n FROM income_transactions WHERE user_id <> $1', [c.id])).rows[0]!.n;
+    const before = await others();
+
+    const { rows } = await ctx.rawDb.query<{ deleted: boolean }>('SELECT delete_user_account($1) AS deleted', [c.id]);
+    expect(rows[0]!.deleted).toBe(true);
+    for (const t of ['wallets', 'income_transactions', 'gold_transactions', 'bank_certificates', 'certificate_returns', 'audit_log', 'settings', 'sessions']) {
+      const left = await ctx.rawDb.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${t} WHERE user_id = $1`, [c.id]);
+      expect(left.rows[0]!.n, t).toBe(0);
+    }
+    expect(await others()).toBe(before);
+    expect((await as(c).get('/api/wallets')).status).toBe(401);
+    expect((await as(a).get(`/api/income/${A.income}`)).status).toBe(200);
+  });
+
+  it('a signed-in user cannot call it', async () => {
+    await expect(databaseForUser(ctx.rawDb, a.id).query('SELECT delete_user_account($1)', [b.id])).rejects.toMatchObject({ code: '42501' });
+  });
+});
