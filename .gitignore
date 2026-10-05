@@ -8,3 +8,7 @@ apps/api/data/
 .vercel/
 .env.*
 !.env.example
+
+# Local AI-assistant tooling (not part of the app)
+.claude/
+skills-lock.json
