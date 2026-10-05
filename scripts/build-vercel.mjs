@@ -64,6 +64,9 @@ writeFileSync(
       routes: [
         { src: '/(.*)', headers: securityHeaders, continue: true },
         { src: '/assets/(.*)', headers: { 'Cache-Control': 'public, max-age=31536000, immutable' }, continue: true },
+        // The service worker and manifest must be re-checked on every load so new deployments are picked up.
+        { src: '/sw\\.js', headers: { 'Cache-Control': 'no-cache', 'Content-Type': 'text/javascript; charset=utf-8' }, continue: true },
+        { src: '/manifest\\.webmanifest', headers: { 'Cache-Control': 'no-cache', 'Content-Type': 'application/manifest+json' }, continue: true },
         { src: '/api(?:/.*)?', dest: '/api' },
         { handle: 'filesystem' },
         // Client-side routes (/income, /reports/monthly, …) all load the SPA.

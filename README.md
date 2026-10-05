@@ -49,6 +49,20 @@ The web app calls `/api` on its own origin, so no API URL is configured and no C
 
 If a variable is missing, the API answers `503` with a clear message, and the function log names the missing variable without showing any values.
 
+## Installable app (PWA)
+The web app can be installed from the browser on Android, iOS and desktop. It then opens standalone, with the «مالي» name and icon, in Arabic RTL.
+
+- **Manifest:** `apps/web/public/manifest.webmanifest`, with icons in `public/icons/`.
+  - The icons are made from the existing `favicon.svg` artwork: 192/512 px for any shape, 192/512 px maskable, and a 180 px Apple touch icon.
+- **Service worker:** `apps/web/sw/sw.js`, emitted as `dist/sw.js` with a per-build version and precache list by a plugin in `vite.config.ts`. It's registered in production only.
+  - **Cached:** app code (HTML shell, hashed JS/CSS, icons) and Google Fonts. Offline, the shell opens and explains the server can't be reached.
+  - **Never cached:** `/api/*`, which covers every balance, transaction, report and sign-in. API requests always go to the network, and responses are `no-store`.
+  - **Updates:** pages load network-first, and each deploy gets a new worker version that replaces the old cache. Installed apps also check for updates whenever they return to the foreground.
+- **Install banner:** `src/pwa/InstallPrompt.tsx`, shown on phones and tablets only.
+  - **Android/Chromium:** the banner appears only after the browser fires `beforeinstallprompt`, and its button opens the browser's own install dialog.
+  - **iPhone/iPad Safari:** it shows "Share → Add to Home Screen" instructions.
+  - **Hidden when:** the app is already installed, or the user dismissed it in the last 30 days.
+
 ### Time & timezone
 **There is one timezone for the whole system: `APP_TIMEZONE`, default `Africa/Cairo`.**
 
