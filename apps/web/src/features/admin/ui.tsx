@@ -90,6 +90,7 @@ export const FEATURE_LABELS: Record<string, string> = {
   payday: 'يوم القبض',
   reports: 'التقارير',
   settings: 'الإعدادات',
+  import_export: 'الاستيراد والتصدير',
 };
 
 const ACTIVITY: Record<string, { icon: LucideIcon; text: (feature: string) => string }> = {

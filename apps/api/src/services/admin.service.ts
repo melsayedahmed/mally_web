@@ -305,7 +305,7 @@ const RECORD_FEATURES: [feature: string, from: string][] = [
   ['payday', 'payday_plans'],
 ];
 /** Features without records of their own: measured by tracked actions. */
-const EVENT_FEATURES = ['dashboard', 'reports', 'wallets', 'settings'];
+const EVENT_FEATURES = ['dashboard', 'reports', 'wallets', 'settings', 'import_export'];
 
 export async function featureUsage(q: Queryable): Promise<FeatureUsage[]> {
   const recordRows = RECORD_FEATURES.map(([f, from]) => `SELECT '${f}' AS feature, count(DISTINCT user_id)::int AS users, count(*)::int AS records, 'records' AS source FROM ${from}`);

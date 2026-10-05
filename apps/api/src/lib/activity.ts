@@ -23,6 +23,7 @@ export const FEATURES = [
   'payday',
   'reports',
   'settings',
+  'import_export',
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 
@@ -48,10 +49,12 @@ const ROUTE_FEATURES: [prefix: string, feature: Feature][] = [
   ['/api/reports', 'reports'],
   ['/api/categories', 'settings'],
   ['/api/settings', 'settings'],
+  ['/api/imports', 'import_export'],
+  ['/api/exports', 'import_export'],
 ];
 
 /** Read-only helpers the screens call alongside their main list; not a "use" of a feature. */
-const NOT_A_VIEW = ['/api/settings/statuses', '/api/income/summary', '/api/expenses/summary', '/api/loans/summary', '/api/debts/summary'];
+const NOT_A_VIEW = ['/api/imports/templates/:dataset', '/api/imports/:id/error-report', '/api/imports/:id', '/api/settings/statuses', '/api/income/summary', '/api/expenses/summary', '/api/loans/summary', '/api/debts/summary'];
 
 export function activityFor(method: string, routeUrl: string | undefined, status: number): { kind: TrackedKind; feature: Feature } | null {
   if (!routeUrl || status >= 400) return null;
@@ -66,7 +69,7 @@ export function activityFor(method: string, routeUrl: string | undefined, status
     case 'DELETE':
       return { kind: 'deleted', feature };
     case 'GET':
-      if (routeUrl.endsWith('.csv')) return { kind: 'exported', feature };
+      if (routeUrl.endsWith('.csv') || routeUrl === '/api/exports') return { kind: 'exported', feature };
       if (NOT_A_VIEW.includes(routeUrl)) return null;
       return { kind: 'viewed', feature };
     default:

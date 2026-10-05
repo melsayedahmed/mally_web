@@ -138,6 +138,9 @@ export interface ResolvedSession {
   tokenHash: string;
   /** Read from the database on every request — never from the client. */
   role: UserRole;
+  /** Account email and name (for documents the user generates, e.g. export reports). */
+  email: string;
+  name: string | null;
 }
 
 /**
@@ -147,8 +150,8 @@ export interface ResolvedSession {
 export async function resolveSession(db: Database, token: string | undefined): Promise<ResolvedSession | null> {
   if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
   const tokenHash = hashToken(token);
-  const { rows } = await db.query<{ user_id: number; role: UserRole; status: string; stale: boolean }>(
-    `SELECT s.user_id, u.role, u.status, s.last_seen_at < now() - interval '1 hour' AS stale
+  const { rows } = await db.query<{ user_id: number; role: UserRole; status: string; stale: boolean; email: string; name: string | null }>(
+    `SELECT s.user_id, u.role, u.status, u.email, coalesce(u.full_name, u.display_name) AS name, s.last_seen_at < now() - interval '1 hour' AS stale
        FROM sessions s JOIN users u ON u.id = s.user_id
       WHERE s.token_hash = $1 AND s.expires_at > now()`,
     [tokenHash],
@@ -159,7 +162,7 @@ export async function resolveSession(db: Database, token: string | undefined): P
     await db.query('UPDATE sessions SET last_seen_at = now() WHERE token_hash = $1', [tokenHash]);
     await db.query('UPDATE users SET last_active_at = now() WHERE id = $1', [row.user_id]);
   }
-  return { userId: row.user_id, tokenHash, role: row.role };
+  return { userId: row.user_id, tokenHash, role: row.role, email: row.email, name: row.name };
 }
 
 export async function endSession(db: Database, token: string | undefined) {

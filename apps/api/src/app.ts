@@ -12,6 +12,7 @@ import { notificationRoutes } from './routes/notifications.routes';
 import { onboardingRoutes } from './routes/onboarding.routes';
 import { certificateRoutes } from './routes/certificates.routes';
 import { goldRoutes } from './routes/gold.routes';
+import { importExportRoutes } from './routes/import-export.routes';
 import { incomeExpenseRoutes } from './routes/income-expense.routes';
 import { referenceRoutes } from './routes/reference.routes';
 import { reportRoutes } from './routes/reports.routes';
@@ -124,8 +125,16 @@ export async function buildApp({
     const handler = route.handler;
     route.handler = async function tenantHandler(req, reply) {
       if (!req.auth) return reply.status(401).send(unauthorized);
-      const txn = await openRequestTransaction(db, req.auth.userId, async () => handler.call(this, req, reply));
+      // The handler waits until the transaction is attached to the request: a handler that replies
+      // before its first await would otherwise reach onSend with no transaction to commit.
+      let attached!: () => void;
+      const ready = new Promise<void>((resolve) => (attached = resolve));
+      const txn = await openRequestTransaction(db, req.auth.userId, async () => {
+        await ready;
+        return handler.call(this, req, reply);
+      });
       req.tenantTxn = txn;
+      attached();
       try {
         return await txn.result;
       } catch (err) {
@@ -195,5 +204,6 @@ export async function buildApp({
   transactionRoutes(app, tenantDb);
   reportRoutes(app, tenantDb);
   notificationRoutes(app, tenantDb, { emailAvailable: emailConfigured });
+  importExportRoutes(app, tenantDb);
   return app;
 }

@@ -1,0 +1,435 @@
+/**
+ * Export data: the signed-in user's records as neutral tables, rendered by
+ * the Excel, CSV and PDF writers. Everything is read through the user's own
+ * row-level-security scope — no user id is ever taken from the request.
+ *
+ * Figures come from the same services the screens use (wallet balances,
+ * gold valuation, certificate returns, loan/debt positions), so an export
+ * always agrees with the app. Columns of importable datasets use the import
+ * headers, so an exported sheet can be imported back.
+ *
+ * The date range applies to dated records (income, expenses, transfers, gold
+ * purchases, certificates by issue date, loans/debts by date). Accounts,
+ * categories and the financial position are current (as of today).
+ */
+import {
+  CATEGORY_KIND_LABELS,
+  CERTIFICATE_STATUS_LABELS,
+  DATASETS,
+  DEBT_STATUS_LABELS,
+  type ExportDatasetKey,
+  type ExportRange,
+  INCOME_SOURCE_TYPE_LABELS,
+  type ImportDatasetKey,
+  type IsoDate,
+  LOAN_STATUS_LABELS,
+  MASTER_STATUS_LABELS,
+  Money,
+  WALLET_TYPE_LABELS,
+  appTimeZone,
+  periodOf,
+  today,
+} from '@pfm/shared';
+import type { Queryable } from '../db/client';
+import * as ref from '../repositories/reference.repo';
+import * as certificates from '../services/certificates.service';
+import * as gold from '../services/gold.service';
+import { getOverview as settlementOverview } from '../services/settlement.service';
+import { listWalletsWithBalances } from '../services/wallet.service';
+
+export type ColumnType = 'text' | 'date' | 'money' | 'grams' | 'percent' | 'int';
+export type CellValue = string | number | null;
+
+export interface ExportColumn {
+  key: string;
+  label: string;
+  type: ColumnType;
+  /** Excel column width (characters). */
+  width: number;
+  /** Relative width in the PDF; columns without one are left out of the PDF. */
+  pdf?: number;
+}
+
+export interface ExportTable {
+  key: ExportDatasetKey;
+  title: string;
+  /** File name stem for CSV. */
+  file: string;
+  columns: ExportColumn[];
+  rows: Record<string, CellValue>[];
+  /** Money column summed in the summary / PDF totals. */
+  sumColumn?: string;
+  /** Explanation shown under the table (PDF) and in the summary. */
+  note?: string;
+}
+
+export interface SummaryLine {
+  label: string;
+  value: string | number;
+  type: 'money' | 'int' | 'text';
+  emphasis?: boolean;
+  note?: string;
+}
+
+export interface ExportBundle {
+  owner: { name: string; email: string };
+  generatedAt: string;
+  today: IsoDate;
+  range: ExportRange;
+  summary: { title: string; lines: SummaryLine[] }[];
+  tables: ExportTable[];
+}
+
+/** "1234567.5" → "1,234,567.50" (string arithmetic only). */
+export function formatMoney(v: string): string {
+  const neg = v.startsWith('-');
+  const [int = '0', frac = ''] = (neg ? v.slice(1) : v).split('.');
+  return `${neg ? '-' : ''}${int.replace(/B(?=(d{3})+(?!d))/g, ',')}.${(frac + '00').slice(0, 2)}`;
+}
+
+// ---------------------------------------------------------------- column helpers
+
+const WIDTH: Record<ColumnType, number> = { text: 22, date: 13, money: 15, grams: 12, percent: 11, int: 10 };
+
+function typeOf(kind: string): ColumnType {
+  switch (kind) {
+    case 'date':
+      return 'date';
+    case 'money':
+    case 'signedMoney':
+      return 'money';
+    case 'grams':
+      return 'grams';
+    case 'rate':
+      return 'percent';
+    case 'karat':
+    case 'years':
+      return 'int';
+    default:
+      return 'text';
+  }
+}
+
+/** The import columns of a dataset (same headers as the template), with PDF widths. */
+function importColumns(dataset: ImportDatasetKey, pdf: Record<string, number> = {}): ExportColumn[] {
+  return DATASETS[dataset].fields.map((f) => {
+    const type = typeOf(f.kind);
+    return { key: f.key, label: f.label, type, width: f.key === 'description' || f.key === 'notes' ? 30 : WIDTH[type], pdf: pdf[f.key] };
+  });
+}
+
+const col = (key: string, label: string, type: ColumnType, pdf?: number, width?: number): ExportColumn => ({ key, label, type, width: width ?? WIDTH[type], pdf });
+
+// ---------------------------------------------------------------- loading
+
+interface RangeParams {
+  from: IsoDate | null;
+  to: IsoDate | null;
+}
+const inRange = (d: IsoDate, r: RangeParams) => (!r.from || d >= r.from) && (!r.to || d <= r.to);
+
+async function incomeRows(q: Queryable, r: RangeParams) {
+  const { rows } = await q.query<{ date: string; amount: string; source: string; wallet: string; description: string | null; notes: string | null }>(
+    `SELECT i.date, i.amount, s.name AS source, w.name AS wallet, i.description, i.notes
+       FROM income_transactions i JOIN income_sources s ON s.id = i.income_source_id JOIN wallets w ON w.id = i.wallet_id
+      WHERE ($1::date IS NULL OR i.date >= $1) AND ($2::date IS NULL OR i.date <= $2)
+      ORDER BY i.date, i.id`,
+    [r.from, r.to],
+  );
+  return rows;
+}
+
+async function expenseRows(q: Queryable, r: RangeParams) {
+  const { rows } = await q.query<{ date: string; amount: string; category: string; wallet: string; description: string | null; notes: string | null }>(
+    `SELECT e.date, e.amount, c.name AS category, w.name AS wallet, e.description, e.notes
+       FROM expense_transactions e JOIN expense_categories c ON c.id = e.category_id JOIN wallets w ON w.id = e.wallet_id
+      WHERE ($1::date IS NULL OR e.date >= $1) AND ($2::date IS NULL OR e.date <= $2)
+      ORDER BY e.date, e.id`,
+    [r.from, r.to],
+  );
+  return rows;
+}
+
+async function settlementRows(q: Queryable, kind: 'loan' | 'debt', r: RangeParams) {
+  const [table, repayments, fk, person] = kind === 'loan' ? ['loans', 'loan_repayments', 'loan_id', 'borrower_name'] : ['debts', 'debt_repayments', 'debt_id', 'lender_name'];
+  const { rows } = await q.query<{ date: string; person: string; wallet: string; principal: string; repaid: string; due_date: string | null; status: 'open' | 'settled'; notes: string | null }>(
+    `SELECT t.date, t.${person} AS person, w.name AS wallet, t.principal, coalesce(sum(p.amount), 0)::numeric(14,2) AS repaid, t.due_date, t.status, t.notes
+       FROM ${table} t JOIN wallets w ON w.id = t.wallet_id LEFT JOIN ${repayments} p ON p.${fk} = t.id
+      WHERE ($1::date IS NULL OR t.date >= $1) AND ($2::date IS NULL OR t.date <= $2)
+      GROUP BY t.id, w.name ORDER BY t.date, t.id`,
+    [r.from, r.to],
+  );
+  return rows;
+}
+
+export interface BuildOptions {
+  datasets: readonly ExportDatasetKey[];
+  range: ExportRange;
+  owner: { name: string; email: string };
+  /** Include the financial-position summary (Excel / PDF). */
+  summary: boolean;
+  now?: Date;
+}
+
+export async function buildExport(q: Queryable, o: BuildOptions): Promise<ExportBundle> {
+  const want = new Set(o.datasets);
+  const r = { from: o.range.from, to: o.range.to };
+  const todayDate = today(o.now);
+  const needIncome = want.has('income') || want.has('transactions') || o.summary;
+  const needExpenses = want.has('expenses') || want.has('transactions') || o.summary;
+
+  const [inc, exp] = await Promise.all([needIncome ? incomeRows(q, r) : [], needExpenses ? expenseRows(q, r) : []]);
+  const tables: ExportTable[] = [];
+
+  if (want.has('transactions')) {
+    const merged = [
+      ...inc.map((x) => ({ date: x.date, description: x.description, amount: x.amount, type: 'دخل', category: x.source, wallet: x.wallet, notes: x.notes })),
+      ...exp.map((x) => ({ date: x.date, description: x.description, amount: x.amount, type: 'مصروف', category: x.category, wallet: x.wallet, notes: x.notes })),
+    ].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    tables.push({
+      key: 'transactions',
+      title: 'المعاملات',
+      file: 'transactions',
+      columns: importColumns('transactions', { date: 1, description: 2.2, amount: 1.2, type: 0.8, category: 1.2, wallet: 1.1 }),
+      rows: merged,
+    });
+  }
+  if (want.has('income')) {
+    tables.push({
+      key: 'income',
+      title: 'الدخل',
+      file: 'income',
+      columns: importColumns('income', { date: 1, amount: 1.2, source: 1.3, wallet: 1.1, description: 2.2 }),
+      rows: inc.map((x) => ({ date: x.date, amount: x.amount, source: x.source, wallet: x.wallet, description: x.description, notes: x.notes })),
+      sumColumn: 'amount',
+    });
+  }
+  if (want.has('expenses')) {
+    tables.push({
+      key: 'expenses',
+      title: 'المصروفات',
+      file: 'expenses',
+      columns: importColumns('expenses', { date: 1, amount: 1.2, category: 1.3, wallet: 1.1, description: 2.2 }),
+      rows: exp.map((x) => ({ date: x.date, amount: x.amount, category: x.category, wallet: x.wallet, description: x.description, notes: x.notes })),
+      sumColumn: 'amount',
+    });
+  }
+  if (want.has('transfers')) {
+    const { rows } = await q.query<{ date: string; amount: string; from: string; to: string; notes: string | null }>(
+      `SELECT t.date, t.amount, f.name AS "from", d.name AS "to", t.notes
+         FROM wallet_transfers t JOIN wallets f ON f.id = t.from_wallet_id JOIN wallets d ON d.id = t.to_wallet_id
+        WHERE ($1::date IS NULL OR t.date >= $1) AND ($2::date IS NULL OR t.date <= $2) ORDER BY t.date, t.id`,
+      [r.from, r.to],
+    );
+    tables.push({ key: 'transfers', title: 'التحويلات', file: 'transfers', columns: importColumns('transfers', { date: 1, amount: 1.2, from: 1.4, to: 1.4, notes: 2 }), rows, sumColumn: 'amount' });
+  }
+
+  const goldOverview = want.has('gold') || o.summary ? await gold.getOverview(q) : null;
+  if (want.has('gold') && goldOverview) {
+    tables.push({
+      key: 'gold',
+      title: 'الذهب',
+      file: 'gold',
+      columns: [
+        ...importColumns('gold', { date: 1.1, karat: 0.6, weightGrams: 0.9, purchasePrice: 1.2, description: 1.6 }),
+        col('saleValue', 'القيمة الحالية', 'money', 1.2),
+        col('profit', 'الربح', 'money', 1.1),
+      ],
+      rows: goldOverview.transactions
+        .filter((g) => g.type === 'buy' && inRange(g.date, r))
+        .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.id - b.id))
+        .map((g) => ({
+          date: g.date,
+          karat: g.karat,
+          weightGrams: g.weightGrams,
+          purchasePrice: g.purchasePrice,
+          goldPricePerGram: g.goldPricePerGram,
+          wallet: g.walletName,
+          description: g.description,
+          notes: g.notes,
+          saleValue: g.saleValue,
+          profit: g.profit,
+        })),
+      sumColumn: 'purchasePrice',
+      note: 'القيمة الحالية من قائمة أسعار الأوزان في التطبيق؛ القطع التي لا يوجد سعر لوزنها تظهر بدون قيمة.',
+    });
+  }
+
+  const certOverview = want.has('certificates') || o.summary ? await certificates.getOverview(q, todayDate) : null;
+  if (want.has('certificates') && certOverview) {
+    tables.push({
+      key: 'certificates',
+      title: 'الشهادات البنكية',
+      file: 'certificates',
+      columns: [
+        ...importColumns('certificates', { certificateNumber: 1.1, bankName: 1.3, principal: 1.2, annualRatePercent: 0.8, maturityDate: 1.1 }),
+        col('issueDate', 'تاريخ الإصدار', 'date'),
+        col('status', 'الحالة', 'text', 0.9, 14),
+        col('daysRemaining', 'الأيام المتبقية', 'int'),
+        col('quarterlyReturn', 'العائد الربع سنوي', 'money', 1.1),
+        col('receivedTotal', 'العوائد المستلمة', 'money'),
+        col('redeemedDate', 'تاريخ الاسترداد', 'date'),
+      ],
+      rows: certOverview.certificates
+        .filter((c) => inRange(c.issueDate, r))
+        .sort((a, b) => (a.issueDate < b.issueDate ? -1 : a.issueDate > b.issueDate ? 1 : a.id - b.id))
+        .map((c) => ({
+          certificateNumber: c.certificateNumber,
+          bankName: c.bankName,
+          principal: c.principal,
+          annualRatePercent: c.annualRatePercent,
+          maturityDate: c.maturityDate,
+          durationYears: c.durationYears,
+          wallet: c.walletName,
+          notes: c.notes,
+          issueDate: c.issueDate,
+          status: c.redeemedDate ? 'تم الاسترداد' : CERTIFICATE_STATUS_LABELS[c.status],
+          daysRemaining: c.daysRemaining,
+          quarterlyReturn: Money.of(c.quarterlyReturn).toString(),
+          receivedTotal: c.receivedTotal,
+          redeemedDate: c.redeemedDate,
+        })),
+      sumColumn: 'principal',
+    });
+  }
+
+  for (const kind of ['loan', 'debt'] as const) {
+    const key = kind === 'loan' ? 'loans' : 'debts';
+    if (!want.has(key)) continue;
+    const rows = await settlementRows(q, kind, r);
+    const labels = kind === 'loan' ? LOAN_STATUS_LABELS : DEBT_STATUS_LABELS;
+    tables.push({
+      key,
+      title: kind === 'loan' ? 'السلف (أموال لك)' : 'الديون (أموال عليك)',
+      file: key,
+      columns: [
+        col('date', 'التاريخ', 'date', 1),
+        col('person', kind === 'loan' ? 'المقترض' : 'المُقرض', 'text', 1.5),
+        col('wallet', 'المحفظة', 'text', 1.1),
+        col('principal', 'المبلغ', 'money', 1.1),
+        col('repaid', kind === 'loan' ? 'المسترد' : 'المسدد', 'money', 1.1),
+        col('remaining', 'المتبقي', 'money', 1.1),
+        col('dueDate', 'تاريخ الاستحقاق', 'date', 1),
+        col('status', 'الحالة', 'text', 0.9, 12),
+        col('notes', 'ملاحظات', 'text', undefined, 30),
+      ],
+      rows: rows.map((x) => ({
+        date: x.date,
+        person: x.person,
+        wallet: x.wallet,
+        principal: x.principal,
+        repaid: x.repaid,
+        remaining: Money.of(x.principal).minus(x.repaid).toString(),
+        dueDate: x.due_date,
+        status: labels[x.status],
+        notes: x.notes,
+      })),
+      sumColumn: 'principal',
+    });
+  }
+
+  const walletList = want.has('accounts') || o.summary ? await listWalletsWithBalances(q, { status: 'all' }) : [];
+  if (want.has('accounts')) {
+    tables.push({
+      key: 'accounts',
+      title: 'المحافظ والحسابات',
+      file: 'accounts',
+      columns: [
+        ...importColumns('accounts', { name: 1.6, type: 1.2, openingBalance: 1.2, date: 1.1 }),
+        col('status', 'الحالة', 'text', 0.8, 10),
+        col('balance', 'الرصيد الحالي', 'money', 1.3),
+      ],
+      rows: walletList.map((w) => ({
+        name: w.name,
+        type: WALLET_TYPE_LABELS[w.type],
+        openingBalance: w.openingBalance,
+        date: w.openingDate,
+        notes: w.notes,
+        status: MASTER_STATUS_LABELS[w.status],
+        balance: w.balance.balance,
+      })),
+      note: 'الرصيد الحالي حتى اليوم ولا يتأثر بالفترة المختارة.',
+    });
+  }
+  if (want.has('categories')) {
+    const rows = await ref.listCategories(q, 'all');
+    tables.push({
+      key: 'categories',
+      title: 'تصنيفات المصروفات',
+      file: 'categories',
+      columns: [...importColumns('categories', { name: 2, kind: 1.2, monthlyBudget: 1.3 }), col('status', 'الحالة', 'text', 0.9, 10)],
+      rows: rows.map((c) => ({ name: c.name, kind: CATEGORY_KIND_LABELS[c.kind], monthlyBudget: c.monthlyBudget, status: MASTER_STATUS_LABELS[c.status] })),
+    });
+  }
+  if (want.has('income_sources')) {
+    const rows = await ref.listIncomeSources(q, 'all');
+    tables.push({
+      key: 'income_sources',
+      title: 'مصادر الدخل',
+      file: 'income-sources',
+      columns: [...importColumns('income_sources', { name: 2, type: 1.2, expectedMonthlyAmount: 1.3 }), col('status', 'الحالة', 'text', 0.9, 10)],
+      rows: rows.map((s) => ({ name: s.name, type: INCOME_SOURCE_TYPE_LABELS[s.type], expectedMonthlyAmount: s.expectedMonthlyAmount, notes: s.notes, status: MASTER_STATUS_LABELS[s.status] })),
+    });
+  }
+
+  // ---------------------------------------------------------- summary
+  const summary: ExportBundle['summary'] = [];
+  if (o.summary) {
+    const totalIncome = Money.sum(inc.map((x) => x.amount));
+    const totalExpenses = Money.sum(exp.map((x) => x.amount));
+    const period = periodOf(todayDate);
+    const [loans, debts] = await Promise.all([settlementOverview(q, 'loan', period), settlementOverview(q, 'debt', period)]);
+    const walletTotal = Money.sum(walletList.filter((w) => w.status !== 'archived').map((w) => w.balance.balance));
+    const goldValue = Money.of(goldOverview?.summary.estimatedCurrentValue ?? '0');
+    const certPrincipal = Money.of(certOverview?.summary.heldPrincipal ?? '0');
+    const receivables = Money.of(loans.outstanding);
+    const assets = walletTotal.plus(goldValue).plus(certPrincipal).plus(receivables);
+    const liabilities = Money.of(debts.outstanding);
+    const unvalued = goldOverview?.summary.unvaluedCount ?? 0;
+    summary.push({
+      title: `الدخل والمصروفات — ${o.range.label}`,
+      lines: [
+        { label: 'إجمالي الدخل', value: totalIncome.toString(), type: 'money' },
+        { label: 'إجمالي المصروفات', value: totalExpenses.toString(), type: 'money' },
+        { label: 'صافي التدفق (الدخل − المصروفات)', value: totalIncome.minus(totalExpenses).toString(), type: 'money', emphasis: true },
+        { label: 'عدد عمليات الدخل', value: inc.length, type: 'int' },
+        { label: 'عدد المصروفات', value: exp.length, type: 'int' },
+      ],
+    });
+    summary.push({
+      title: `المركز المالي حتى ${todayDate}`,
+      lines: [
+        { label: 'أرصدة المحافظ والحسابات', value: walletTotal.toString(), type: 'money' },
+        {
+          label: 'الذهب (القيمة الحالية)',
+          value: goldValue.toString(),
+          type: 'money',
+          note: unvalued > 0 ? `${unvalued} قطعة بدون سعر لوزنها غير محسوبة` : undefined,
+        },
+        { label: 'الشهادات البنكية (الأصل القائم)', value: certPrincipal.toString(), type: 'money' },
+        { label: 'سلف مستحقة لك', value: receivables.toString(), type: 'money' },
+        { label: 'إجمالي الأصول', value: assets.toString(), type: 'money', emphasis: true },
+        { label: 'الديون المستحقة عليك (الالتزامات)', value: liabilities.toString(), type: 'money' },
+        { label: 'صافي الثروة', value: assets.minus(liabilities).toString(), type: 'money', emphasis: true },
+      ],
+    });
+    summary.push({
+      title: 'محتويات الملف',
+      lines: tables.map((t) => ({
+        label: t.title,
+        value: t.sumColumn ? `${t.rows.length} سجل — الإجمالي ${formatMoney(Money.sum(t.rows.map((x) => String(x[t.sumColumn!] ?? '0'))).toString())}` : `${t.rows.length} سجل`,
+        type: 'text' as const,
+      })),
+    });
+  }
+
+  const now = o.now ?? new Date();
+  return {
+    owner: o.owner,
+    generatedAt: `${todayDate} ${new Intl.DateTimeFormat('en-GB', { timeZone: appTimeZone(), hour: '2-digit', minute: '2-digit', hour12: false }).format(now)}`,
+    today: todayDate,
+    range: o.range,
+    summary,
+    tables,
+  };
+}

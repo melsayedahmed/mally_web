@@ -17,6 +17,7 @@ import { ExpensesPage } from './pages/ExpensesPage';
 import { GoldPage } from './pages/GoldPage';
 import { HelpPage } from './pages/HelpPage';
 import { NotificationsPage } from './pages/NotificationsPage';
+import { ImportExportPage } from './pages/ImportExportPage';
 import { OnboardingPage } from './pages/OnboardingPage';
 import { IncomePage } from './pages/IncomePage';
 import { IncomePlanningPage } from './pages/IncomePlanningPage';
@@ -96,6 +97,7 @@ export function App() {
                 <Route path="settings/*" element={<SettingsPage />} />
                 <Route path="help" element={<HelpPage />} />
                 <Route path="notifications" element={<NotificationsPage />} />
+                <Route path="import-export" element={<ImportExportPage />} />
                 <Route path="associations" element={<AssociationsPage />} />
                 <Route path="budget" element={<BudgetPage />} />
                 <Route path="income-planning" element={<IncomePlanningPage />} />

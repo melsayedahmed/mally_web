@@ -86,6 +86,9 @@ export function toErrorResponse(error: unknown): { status: number; body: ApiErro
     }
   }
   const fe = error as Partial<FastifyError>;
+  if (fe.statusCode === 413) {
+    return { status: 413, body: { error: { code: 'VALIDATION_ERROR', message: 'حجم البيانات المرسلة أكبر من الحد المسموح' } } };
+  }
   if (typeof fe.statusCode === 'number' && fe.statusCode >= 400 && fe.statusCode < 500) {
     return { status: fe.statusCode, body: { error: { code: 'VALIDATION_ERROR', message: 'طلب غير صالح' } } };
   }

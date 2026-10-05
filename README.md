@@ -293,6 +293,16 @@ New accounts go through a six-step wizard: welcome, profile, what to track, opti
 - **Announcements:** admins send them with `POST /api/admin/announcements` (announcement, maintenance or product update). They're stored once and delivered to every active account; maintenance notices ignore preferences.
 - **Channels:** only in-app delivery exists. Email and push preferences are stored, and the UI says they aren't active yet.
 
+### Import / export (`/import-export`)
+- **Import** `.xlsx`, `.xls` and `.csv` (up to 4 MB and 5,000 rows per import) into: transactions (income + expenses in one file), income, expenses, transfers, gold, certificates, wallets/accounts, expense categories and income sources. There is no separate "investments" entity: gold and certificates are the investments.
+- **Flow:** `POST /api/imports/analyze` (raw file bytes) → column mapping (automatic from English/Arabic header names, editable) → `POST /api/imports/preview` (every row validated, nothing written) → `POST /api/imports` (commit). The server re-validates on commit; the client can't skip it.
+- **Same rules as manual entry:** each row goes through the API's zod schemas and the services' reference rules (active wallet/category/source, not before the wallet's opening date), and the database constraints and Row Level Security still apply. Names are matched with the same normalisation as `normalize_name()`.
+- **Duplicates:** income/expenses match on date + amount + wallet + source/category + description; transfers on date + amount + both wallets; gold on date + karat + weight + price; certificates by number; master data by name. Each existing record absorbs one identical row, so re-uploading a file finds every row while genuine identical rows in a new file are kept. Options: skip (default), import anyway, or choose per row.
+- **Atomic by default:** all rows in one savepoint; any failure rolls back the whole import (recorded as failed). "Partial" keeps the rows that succeed.
+- **History and undo:** `import_batches` (per user, RLS). While an import runs, the transaction-local `app.import_batch_id` tags every created row (`import_batch_id` column default). Undo deletes exactly those rows and refuses when later activity depends on them.
+- **Export** (`GET /api/exports?format=xlsx|csv|pdf&scope&range`): generated on the server from the signed-in user's scope only. Excel has a summary sheet and one RTL sheet per dataset with real numbers/dates; CSV is UTF-8 with BOM (several datasets → ZIP); the PDF is an A4 RTL report with an embedded Arabic font (`apps/api/assets/fonts`, IBM Plex Sans Arabic, OFL). Importable sheets use the import headers, so an export can be imported back.
+- **Templates:** `GET /api/imports/templates/:dataset?format=xlsx|csv`. The Excel template includes instructions, examples and dropdowns with the user's own wallets/categories.
+
 ### Security
 - **Local:** the server binds to `127.0.0.1` and only answers requests whose `Host` is local (`ALLOWED_HOSTS`), which blocks DNS rebinding. CORS is limited to the web origin.
 - Every input is validated server-side with the shared zod schemas. NUL characters are rejected, and database rules (e.g. 2–120 association installments) are mirrored in validation so users get field errors.

@@ -15,7 +15,7 @@ import type { Queryable } from '../db/client';
 import { getCategory, getIncomeSource, getWallet } from '../repositories/reference.repo';
 
 /** Only active master data may be used in new financial records. */
-function assertUsable(status: MasterStatus, what: string, details: Record<string, unknown>): void {
+export function assertUsable(status: MasterStatus, what: string, details: Record<string, unknown>): void {
   if (status === 'archived') {
     throw new FinancialRuleError('ARCHIVED_REFERENCE', `${what} مؤرشف ولا يمكن استخدامه في عمليات جديدة`, details);
   }
@@ -32,6 +32,13 @@ export async function requireWallet(
 ): Promise<Wallet> {
   const wallet = await getWallet(q, walletId);
   if (!wallet) throw new FinancialRuleError('INVALID_REFERENCE', `${label} المحددة غير موجودة`, { walletId });
+  assertWalletUsable(wallet, operationDate);
+  return wallet;
+}
+
+/** A wallet may take a new operation: active, and the date is not before its opening date. */
+export function assertWalletUsable(wallet: Pick<Wallet, 'id' | 'name' | 'status' | 'openingDate'>, operationDate?: IsoDate): void {
+  const walletId = wallet.id;
   assertUsable(wallet.status, `حساب "${wallet.name}"`, { walletId });
   if (operationDate && operationDate < wallet.openingDate) {
     throw new FinancialRuleError(
@@ -40,7 +47,6 @@ export async function requireWallet(
       { walletId },
     );
   }
-  return wallet;
 }
 
 /**

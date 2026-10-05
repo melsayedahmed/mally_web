@@ -40,9 +40,12 @@ await build({
   // pg-native is an optional add-on of `pg`. Neither is used on Vercel.
   external: ['@electric-sql/pglite', 'pg-native'],
   // CommonJS dependencies (fastify, pg) call require() for Node built-ins.
-  banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
+  // (Aliased: bundled ESM dependencies such as pdfkit import createRequire themselves.)
+  banner: { js: "import { createRequire as __bannerCreateRequire } from 'node:module'; const require = __bannerCreateRequire(import.meta.url);" },
   logLevel: 'warning',
 });
+// Fonts for the PDF report (the bundled code looks for ./fonts next to index.mjs).
+cpSync(join(root, 'apps', 'api', 'assets', 'fonts'), join(fn, 'fonts'), { recursive: true });
 writeFileSync(
   join(fn, '.vc-config.json'),
   JSON.stringify({ runtime: 'nodejs22.x', handler: 'index.mjs', launcherType: 'Nodejs', shouldAddHelpers: false, maxDuration: 30 }, null, 2),

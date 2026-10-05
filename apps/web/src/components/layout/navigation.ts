@@ -7,6 +7,7 @@ import {
   ChartColumn,
   ChartLine,
   CircleHelp,
+  FileSpreadsheet,
   Coins,
   HandCoins,
   Landmark,
@@ -96,6 +97,7 @@ export const SECONDARY_NAVIGATION: NavGroup = {
   title: 'النظام',
   items: [
     { path: '/notifications', label: 'الإشعارات', icon: Bell, description: 'التذكيرات والتنبيهات الأمنية وإعلانات المنصة.', ready: true },
+    { path: '/import-export', label: 'استيراد وتصدير', icon: FileSpreadsheet, description: 'استيراد البيانات من Excel وCSV وتصديرها إلى Excel وCSV وPDF.', ready: true },
     { path: '/settings', label: 'الإعدادات والبيانات', icon: Settings, description: 'التصنيفات والمحافظ ومصادر الدخل والحالات المالية.', ready: true },
     { path: '/help', label: 'دليل الاستخدام', icon: CircleHelp, description: 'شرح كل شاشة وطريقة حساب الأرقام.', ready: true },
   ],
