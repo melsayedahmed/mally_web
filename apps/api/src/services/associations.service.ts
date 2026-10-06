@@ -19,7 +19,9 @@ import {
   type AssociationPayoutCreate,
   type AssociationStatus,
   type AssociationTerms,
+  type AssociationTurnCollect,
   type AssociationUpdate,
+  type CollectionTurn,
   FinancialRuleError,
   FinanceDecimal,
   Money,
@@ -27,11 +29,16 @@ import {
   type Period,
   assertAssociationPaymentAllowed,
   assertAssociationPayoutAllowed,
+  assertTurnCollectable,
   associationAction,
+  associationCollectionTurns,
   associationCurrentPeriod,
+  associationPoolPerPeriod,
   associationPayoutSummary,
   associationStatus,
   associationTimeline,
+  collectionTurnWeights,
+  collectionTurnsProblem,
   installmentDueDate,
   installmentsBehind,
   monthlyObligations,
@@ -62,13 +69,26 @@ function amountsOf(row: repo.AssociationRow) {
   return { shares, shareAmount: row.shareAmount ?? resolveAssociationAmounts({ shares, installmentAmount: row.installmentAmount }).shareAmount };
 }
 
-function toItem(row: repo.AssociationRow, todayDate: string): AssociationListItem {
+/** The member's turns with amounts and states (engine), from the stored turns and payouts. */
+function turnsOf(row: repo.AssociationRow, turnRows: repo.TurnRow[], todayDate: string): CollectionTurn[] {
+  const { shareAmount } = amountsOf(row);
+  return associationCollectionTurns(
+    { ...termsOf(row), shareAmount },
+    turnRows.map((t) => ({ id: t.id, turnNumber: t.turnNumber, periodNumber: t.periodNumber, weight: t.weight, linkedReceived: t.linkedReceived })),
+    { receivedAmount: row.receivedAmount, today: todayDate },
+  );
+}
+
+function toItem(row: repo.AssociationRow, todayDate: string, turnRows: repo.TurnRow[]): AssociationListItem {
   const terms = termsOf(row);
   const current = row.priorPaidCount + row.recordedPaymentsCount;
   const s = summarizeAssociation(terms, current);
+  const amounts = amountsOf(row);
+  const turns = turnsOf(row, turnRows, todayDate);
+  const pool = associationPoolPerPeriod(amounts.shareAmount, row.installmentsCount);
   return {
     ...row,
-    ...amountsOf(row),
+    ...amounts,
     status: s.status,
     currentInstallment: current,
     totalAmount: s.totalAmount,
@@ -79,10 +99,16 @@ function toItem(row: repo.AssociationRow, todayDate: string): AssociationListIte
     endDate: s.endDate,
     nextInstallment: s.nextInstallment,
     installmentsBehind: installmentsBehind(terms, current, todayDate),
-    payoutDate: row.myTurnNumber ? installmentDueDate(terms, row.myTurnNumber) : null,
+    // The next turn still to collect (or the first turn once all are collected).
+    payoutDate: (turns.find((t) => t.status !== 'collected') ?? turns[0])?.date ?? null,
     currentPeriod: associationCurrentPeriod(terms, todayDate),
     collectionAmount: s.totalAmount,
-    action: associationAction(terms, { currentInstallment: current, myTurnNumber: row.myTurnNumber, receivedAmount: row.receivedAmount, today: todayDate }),
+    totalShares: row.installmentsCount,
+    poolPerPeriod: pool,
+    turnAmount: pool,
+    turnsRequired: collectionTurnWeights(amounts.shares).length,
+    turns,
+    action: associationAction(terms, { currentInstallment: current, turns }),
     ...associationPayoutSummary(terms, [row.receivedAmount]),
   };
 }
@@ -98,20 +124,24 @@ async function refreshStatus(q: Queryable, id: number): Promise<void> {
 
 export async function listAssociations(q: Queryable, status?: AssociationStatus): Promise<AssociationListItem[]> {
   const [rows, todayDate] = await Promise.all([repo.listAssociations(q, status), today()]);
-  return rows.map((r) => toItem(r, todayDate));
+  const turns = await repo.listTurns(
+    q,
+    rows.map((r) => r.id),
+  );
+  return rows.map((r) => toItem(r, todayDate, turns.filter((t) => t.associationId === r.id)));
 }
 
 export async function getAssociation(q: Queryable, id: number): Promise<AssociationDetail> {
   const row = await repo.getAssociation(q, id);
   if (!row) throw new NotFoundError(NOT_FOUND);
-  const [payments, payouts, todayDate] = await Promise.all([repo.listPayments(q, id), repo.listPayouts(q, id), today()]);
+  const [payments, payouts, turnRows, todayDate] = await Promise.all([repo.listPayments(q, id), repo.listPayouts(q, id), repo.listTurns(q, [id]), today()]);
   const terms = termsOf(row);
-  const item = toItem(row, todayDate);
+  const item = toItem(row, todayDate, turnRows);
   return {
     ...item,
     payments: payments.map((p) => ({ ...p, dueDate: installmentDueDate(terms, p.installmentNumber) })),
     payouts,
-    timeline: associationTimeline(terms, { currentInstallment: item.currentInstallment, myTurnNumber: row.myTurnNumber, today: todayDate }),
+    timeline: associationTimeline(terms, { currentInstallment: item.currentInstallment, turns: item.turns, today: todayDate }),
   };
 }
 
@@ -139,12 +169,13 @@ export function createAssociation(db: Database, input: AssociationCreate): Promi
       share_amount: input.shareAmount,
       installment_amount: input.installmentAmount,
       start_date: input.startDate,
-      my_turn_number: input.myTurnNumber,
+      my_turn_number: input.collectionTurns[0] ?? null,
       prior_paid_count: input.currentInstallment,
       default_wallet_id: input.defaultWalletId,
       notes: input.notes,
       status: associationStatus(terms, input.currentInstallment),
     });
+    await repo.replaceTurns(tx, id, input.collectionTurns, collectionTurnWeights(input.shares));
     return getAssociation(tx, id);
   });
 }
@@ -157,7 +188,6 @@ export function updateAssociation(db: Database, id: number, patch: AssociationUp
 
     const count = patch.installmentsCount ?? existing.installmentsCount;
     const current = patch.currentInstallment ?? existing.priorPaidCount + recorded;
-    const myTurn = patch.myTurnNumber === undefined ? existing.myTurnNumber : patch.myTurnNumber;
     const startDate = patch.startDate ?? existing.startDate;
 
     if (current < recorded) {
@@ -169,9 +199,6 @@ export function updateAssociation(db: Database, id: number, patch: AssociationUp
     }
     if (current > count) {
       throw new FinancialRuleError('INVALID_INPUT', 'رقم القسط الحالي لا يتجاوز عدد الأقساط', { field: 'currentInstallment' });
-    }
-    if (myTurn !== null && myTurn > count) {
-      throw new FinancialRuleError('INVALID_INPUT', 'دور الاستلام يجب ألا يتجاوز عدد الفترات', { field: 'myTurnNumber' });
     }
     // Shares × contribution per share = the installment (one consistent set, whichever of them changed).
     const amountsChanged = patch.shares !== undefined || patch.shareAmount !== undefined || patch.installmentAmount !== undefined;
@@ -211,6 +238,29 @@ export function updateAssociation(db: Database, id: number, patch: AssociationUp
     }
     if (patch.defaultWalletId && patch.defaultWalletId !== existing.defaultWalletId) await requireWallet(tx, patch.defaultWalletId);
 
+    // Collection turns: one per share, unique periods within the association. Given explicitly,
+    // or the single legacy myTurnNumber, or else the stored turns (which must still fit).
+    const shares = amounts?.shares ?? amountsOf(existing).shares;
+    const storedTurns = await repo.listTurns(tx, [id]);
+    const storedPeriods = storedTurns.map((t) => t.periodNumber);
+    const periods =
+      patch.collectionTurns ?? (patch.myTurnNumber === undefined ? storedPeriods : patch.myTurnNumber === null ? [] : [patch.myTurnNumber]);
+    const weights = collectionTurnWeights(shares);
+    // Checked whenever turns, shares or the number of periods change (a name edit never trips over older data).
+    const turnsTouched = patch.collectionTurns !== undefined || patch.myTurnNumber !== undefined || amounts !== null || patch.installmentsCount !== undefined;
+    const problem = turnsTouched ? collectionTurnsProblem(shares, count, periods) : null;
+    if (problem) {
+      const field = patch.collectionTurns !== undefined ? 'collectionTurns' : patch.myTurnNumber !== undefined ? 'myTurnNumber' : 'shares';
+      throw new FinancialRuleError('INVALID_INPUT', patch.collectionTurns === undefined && patch.shares !== undefined ? `${problem} — عدّل أدوار الاستلام مع عدد الحصص` : problem, { field });
+    }
+    const turnsChanged =
+      periods.length !== storedTurns.length || periods.some((p, i) => p !== storedTurns[i]!.periodNumber || weights[i] !== storedTurns[i]!.weight);
+    if (turnsChanged && Money.of(existing.receivedAmount).isPositive()) {
+      throw new FinancialRuleError('INVALID_STATE', 'لا يمكن تغيير أدوار الاستلام أو عدد الحصص بعد تسجيل استلام من الجمعية؛ احذف الاستلام أولاً', {
+        field: patch.collectionTurns !== undefined ? 'collectionTurns' : 'shares',
+      });
+    }
+
     const prior = current - recorded;
     await repo.updateAssociation(tx, id, {
       name: patch.name,
@@ -221,12 +271,13 @@ export function updateAssociation(db: Database, id: number, patch: AssociationUp
       shareAmount: amounts?.shareAmount,
       installmentAmount: amounts?.installmentAmount,
       startDate: patch.startDate,
-      myTurnNumber: patch.myTurnNumber,
+      myTurnNumber: turnsChanged ? (periods[0] ?? null) : undefined,
       defaultWalletId: patch.defaultWalletId,
       notes: patch.notes,
       priorPaidCount: prior,
     });
     if (prior !== existing.priorPaidCount) await repo.renumberPayments(tx, id, prior);
+    if (turnsChanged) await repo.replaceTurns(tx, id, periods, weights);
     await refreshStatus(tx, id);
     return getAssociation(tx, id);
   });
@@ -336,7 +387,36 @@ export function receivePayout(db: Database, id: number, input: AssociationPayout
       throw new FinancialRuleError('INVALID_INPUT', 'تاريخ الاستلام لا يمكن أن يسبق تاريخ بداية الجمعية', { field: 'date' });
     }
     await requireWallet(tx, input.walletId, input.date);
-    await repo.insertPayout(tx, { associationId: id, date: input.date, amount: input.amount, walletId: input.walletId, notes: input.notes });
+    await repo.insertPayout(tx, { associationId: id, turnId: null, date: input.date, amount: input.amount, walletId: input.walletId, notes: input.notes });
+    return getAssociation(tx, id);
+  });
+}
+
+/**
+ * Collect ONE turn (one share's pot, or half for a half share). Records the
+ * payout linked to that turn — wallet up, not income — and leaves the
+ * member's other turns as they are.
+ */
+export function collectTurn(db: Database, id: number, turnId: number, input: AssociationTurnCollect): Promise<AssociationDetail> {
+  return db.transaction(async (tx) => {
+    const a = await repo.getAssociation(tx, id, true);
+    if (!a) throw new NotFoundError(NOT_FOUND);
+    const turn = turnsOf(a, await repo.listTurns(tx, [id]), await today()).find((t) => t.id === turnId);
+    if (!turn) throw new NotFoundError('دور الاستلام غير موجود');
+    assertTurnCollectable(turn);
+    assertAssociationPayoutAllowed(termsOf(a), a.receivedAmount, turn.remainingAmount);
+    if (input.date < a.startDate) {
+      throw new FinancialRuleError('INVALID_INPUT', 'تاريخ الاستلام لا يمكن أن يسبق تاريخ بداية الجمعية', { field: 'date' });
+    }
+    await requireWallet(tx, input.walletId, input.date);
+    await repo.insertPayout(tx, {
+      associationId: id,
+      turnId,
+      date: input.date,
+      amount: turn.remainingAmount,
+      walletId: input.walletId,
+      notes: input.notes ?? `استلام ${turn.label} — ${turn.periodLabel}`,
+    });
     return getAssociation(tx, id);
   });
 }

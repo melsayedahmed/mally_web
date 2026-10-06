@@ -43,9 +43,13 @@ describe('creating associations of every frequency', () => {
     expect(res.body.data.timeline).toHaveLength(10);
   });
 
-  it('1.5 shares of 1,000 every two weeks: 1,500 per period, 15,000 collected in period 6', async () => {
-    const { body } = await create({ frequency: 'biweekly', shares: 1.5, myTurnNumber: 6 });
-    expect(body.data).toMatchObject({ shares: '1.5', installmentAmount: '1500.00', collectionAmount: '15000.00', payoutDate: '2026-12-10' });
+  it('1.5 shares of 1,000 every two weeks: 1,500 per period; a whole turn (10,000) and a half turn (5,000) = 15,000', async () => {
+    const { body } = await create({ frequency: 'biweekly', shares: 1.5, collectionTurns: [6, 9] });
+    expect(body.data).toMatchObject({ shares: '1.5', installmentAmount: '1500.00', collectionAmount: '15000.00', payoutDate: '2026-12-10', turnsRequired: 2 });
+    expect(body.data.turns.map((t: { label: string; amount: string }) => [t.label, t.amount])).toEqual([
+      ['الحصة الأولى', '10000.00'],
+      ['الحصة الثانية (نصف حصة)', '5000.00'],
+    ]);
     expect(body.data.timeline[5]).toMatchObject({ number: 6, label: 'الفترة 6', start: '2026-12-10', end: '2026-12-23', isTurn: true });
   });
 
@@ -121,10 +125,10 @@ describe('payments, obligations and today’s period', () => {
     const start = addDays(TODAY, -14);
     const turnNow = await create({ frequency: 'weekly', startDate: start, myTurnNumber: 3, currentInstallment: 2 });
     expect(turnNow.body.data.currentPeriod).toEqual({ state: 'active', number: 3 });
-    expect(turnNow.body.data.action).toEqual({ kind: 'collect', amount: '10000.00', number: 3 });
+    expect(turnNow.body.data.action).toMatchObject({ kind: 'collect', amount: '10000.00', number: 3, turnId: turnNow.body.data.turns[0].id });
 
     const notTurn = await create({ frequency: 'weekly', startDate: start, myTurnNumber: 7, currentInstallment: 2 });
-    expect(notTurn.body.data.action).toEqual({ kind: 'pay', amount: '1000.00', number: 3 });
+    expect(notTurn.body.data.action).toEqual({ kind: 'pay', amount: '1000.00', number: 3, turnId: null });
 
     const biweekly = await create({ frequency: 'biweekly', startDate: start, myTurnNumber: 2 });
     expect(biweekly.body.data.currentPeriod.number).toBe(2);
@@ -140,7 +144,7 @@ describe('edit rules', () => {
   it('frequency, shares and contribution are fixed once installments are recorded; before that they recompute everything', async () => {
     const { body } = await create({ frequency: 'monthly', myTurnNumber: 4 });
     const id = body.data.id;
-    const changed = await ctx.patch(`/api/associations/${id}`, { frequency: 'weekly', shares: '1.5' });
+    const changed = await ctx.patch(`/api/associations/${id}`, { frequency: 'weekly', shares: '1.5', collectionTurns: [4, 5] });
     expect(changed.status).toBe(200);
     expect(changed.body.data).toMatchObject({ frequency: 'weekly', installmentAmount: '1500.00', endDate: '2026-12-03', payoutDate: '2026-10-22' });
 

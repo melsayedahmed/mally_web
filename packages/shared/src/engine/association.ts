@@ -19,6 +19,15 @@
  * daylight-saving changes need no special cases; "today" comes from the
  * application timezone (time.ts).
  *
+ * Collection turns (أدوار الاستلام): every period is one collection slot
+ * worth one share, so the association has as many shares as periods, and the
+ * pot collected in a slot is
+ *   Pool per period = Number of periods (= total shares) × contribution per share
+ * Each whole share the member owns has its own turn and collects the whole
+ * pool once; a half share («نصف حصة», from 0.5 / 1.5 … shares) collects half
+ * the pool in a slot shared with another half member. Over the cycle:
+ *   Σ turns = shares × pool = installment × periods = everything the member paid.
+ *
  * An association is "منتهية" (completed) once every installment is paid,
  * "نشطة" (active) before. Each installment is a single obligation of the
  * month it falls in — never split between payday dates.
@@ -103,6 +112,7 @@ export function associationPeriodName(frequency: AssociationFrequency | undefine
 export function installmentFromShares(shareAmount: MoneyInput, shares: string | number): MoneyString {
   const s = new FinanceDecimal(shares);
   if (!s.isFinite() || s.lte(0)) throw new RangeError('shares must be positive');
+  if (!s.times(2).isInteger()) throw new FinancialRuleError('INVALID_INPUT', 'عدد الحصص يكون بالحصة أو نصف الحصة (مثل 0.5 أو 1 أو 1.5 أو 2)', { field: 'shares' });
   const exact = Money.of(shareAmount).toDecimal().times(s);
   if (exact.decimalPlaces() > 2) {
     throw new FinancialRuleError('INVALID_INPUT', 'القسط الناتج (عدد الأفراد × قيمة الفرد) لا يقبل كسور القرش؛ عدّل قيمة الفرد', { field: 'shareAmount' });
@@ -231,6 +241,138 @@ export function summarizeAssociation(t: AssociationTerms, currentInstallment: nu
   };
 }
 
+// ---------------------------------------------------------------- collection turns (أدوار الاستلام)
+
+/** «الحصة الأولى», «الحصة الثانية» … */
+const ORDINALS = ['الأولى', 'الثانية', 'الثالثة', 'الرابعة', 'الخامسة', 'السادسة', 'السابعة', 'الثامنة', 'التاسعة', 'العاشرة'];
+export function associationShareName(turnNumber: number, weight: string = '1'): string {
+  const name = `الحصة ${ORDINALS[turnNumber - 1] ?? `رقم ${turnNumber}`}`;
+  return weight === '1' ? name : `${name} (نصف حصة)`;
+}
+
+/**
+ * The turns a member with `shares` has: one whole turn per whole share, plus
+ * one half turn for a half share. 2 → ["1", "1"]; 1.5 → ["1", "0.5"]; 0.5 → ["0.5"].
+ */
+export function collectionTurnWeights(shares: string | number): string[] {
+  const s = new FinanceDecimal(shares);
+  if (!s.isFinite() || s.lte(0) || !s.times(2).isInteger()) throw new RangeError('shares must be a positive multiple of 0.5');
+  const whole = s.floor().toNumber();
+  return [...Array.from({ length: whole }, () => '1'), ...(s.isInteger() ? [] : ['0.5'])];
+}
+
+/** The pot collected in one slot: total shares (= number of periods) × contribution per share. */
+export function associationPoolPerPeriod(shareAmount: MoneyInput, installmentsCount: number): MoneyString {
+  return Money.of(shareAmount).times(installmentsCount).toString();
+}
+
+/** What one turn collects: the pool for a whole share, half of it for a half share. */
+export function collectionTurnAmount(shareAmount: MoneyInput, installmentsCount: number, weight: string): MoneyString {
+  return Money.of(associationPoolPerPeriod(shareAmount, installmentsCount)).times(weight).toString();
+}
+
+/**
+ * The periods chosen for each turn, in turn order (share 1, share 2 …).
+ * None chosen yet is allowed; otherwise one per turn, each a period of the
+ * association, never two in the same period (one slot per period). Returns
+ * the problem, or null.
+ */
+export function collectionTurnsProblem(shares: string | number, installmentsCount: number, periods: readonly number[]): string | null {
+  const weights = collectionTurnWeights(shares);
+  if (weights.length > installmentsCount) return `عدد الحصص (${weights.length} دور) أكبر من عدد الفترات (${installmentsCount}) — كل فترة دور استلام واحد`;
+  if (periods.length === 0) return null;
+  if (periods.length !== weights.length) return weights.length === 1 ? 'حدد دور استلام واحد' : `حدد ${weights.length} أدوار استلام — دور لكل حصة`;
+  if (periods.some((p) => !Number.isInteger(p) || p < 1 || p > installmentsCount)) return `دور الاستلام يكون من الفترة 1 إلى ${installmentsCount}`;
+  if (new Set(periods).size !== periods.length) return 'لا يمكن أن تستلم حصتان في نفس الفترة؛ اختر فترة مختلفة لكل حصة';
+  return null;
+}
+
+export interface CollectionTurnInput {
+  id: number;
+  /** Which share (1, 2, 3 …). */
+  turnNumber: number;
+  periodNumber: number;
+  /** "1" (whole share) or "0.5" (half share). */
+  weight: string;
+  /** Σ payouts recorded for this turn. */
+  linkedReceived: MoneyInput;
+}
+
+export type CollectionTurnStatus = 'collected' | 'current' | 'upcoming' | 'missed';
+
+export interface CollectionTurn {
+  id: number;
+  turnNumber: number;
+  /** «الحصة الأولى» / «الحصة الثانية (نصف حصة)» */
+  label: string;
+  periodNumber: number;
+  /** «الشهر 3» / «الفترة 3» / «الأسبوع 3» */
+  periodLabel: string;
+  /** First day of the turn's period. */
+  date: IsoDate;
+  weight: string;
+  /** What this turn collects (one share's pool, or half). */
+  amount: MoneyString;
+  receivedAmount: MoneyString;
+  remainingAmount: MoneyString;
+  /** collected · current (today is its period) · upcoming · missed (its period passed without a recorded collection). */
+  status: CollectionTurnStatus;
+}
+
+/**
+ * Each turn with its amount and state. Payouts recorded for a turn count for
+ * that turn; payouts recorded without one (before turns existed) fill the
+ * open turns in period order.
+ */
+export function associationCollectionTurns(
+  t: AssociationTerms & { shareAmount: MoneyInput },
+  turns: readonly CollectionTurnInput[],
+  { receivedAmount, today }: { receivedAmount: MoneyInput; today: IsoDate },
+): CollectionTurn[] {
+  assertTerms(t);
+  const now = associationCurrentPeriod(t, today);
+  const sorted = [...turns].sort((a, b) => a.periodNumber - b.periodNumber);
+  let unlinked = Money.of(receivedAmount).minus(Money.sum(turns.map((x) => x.linkedReceived)));
+  const received = new Map<number, Money>();
+  for (const x of sorted) {
+    const amount = Money.of(collectionTurnAmount(t.shareAmount, t.installmentsCount, x.weight));
+    let got = Money.min(Money.of(x.linkedReceived), amount);
+    if (got.lt(amount) && unlinked.isPositive()) {
+      const fill = Money.min(unlinked, amount.minus(got));
+      got = got.plus(fill);
+      unlinked = unlinked.minus(fill);
+    }
+    received.set(x.id, got);
+  }
+  return [...turns]
+    .sort((a, b) => a.turnNumber - b.turnNumber)
+    .map((x) => {
+      const amount = Money.of(collectionTurnAmount(t.shareAmount, t.installmentsCount, x.weight));
+      const got = received.get(x.id)!;
+      const remaining = amount.minus(got);
+      const status: CollectionTurnStatus = !remaining.isPositive()
+        ? 'collected'
+        : now.number === x.periodNumber
+          ? 'current'
+          : now.state === 'ended' || (now.number !== null && x.periodNumber < now.number)
+            ? 'missed'
+            : 'upcoming';
+      return {
+        id: x.id,
+        turnNumber: x.turnNumber,
+        label: associationShareName(x.turnNumber, x.weight),
+        periodNumber: x.periodNumber,
+        periodLabel: associationPeriodName(t.frequency, x.periodNumber),
+        date: periodStartDate(t, x.periodNumber),
+        weight: x.weight,
+        amount: amount.toString(),
+        receivedAmount: got.toString(),
+        remainingAmount: remaining.isNegative() ? '0.00' : remaining.toString(),
+        status,
+      };
+    });
+}
+
 // ---------------------------------------------------------------- timeline
 
 export interface AssociationTimelineItem {
@@ -241,28 +383,33 @@ export interface AssociationTimelineItem {
   end: IsoDate;
   /** The installment for this period is paid. */
   paid: boolean;
-  /** The member collects in this period (their turn). */
+  /** One of the member's collection turns falls in this period. */
   isTurn: boolean;
+  /** That turn: which share, how much, collected or not. */
+  turn: Pick<CollectionTurn, 'id' | 'turnNumber' | 'label' | 'amount' | 'status'> | null;
   /** Today falls in this period. */
   isCurrent: boolean;
 }
 
-/** Every period with its dates: start → end, which are paid, the member's turn and today's period. */
+/** Every period with its dates: paid ones, today's period and each of the member's turns. */
 export function associationTimeline(
   t: AssociationTerms,
-  { currentInstallment, myTurnNumber, today }: { currentInstallment: number; myTurnNumber: number | null; today: IsoDate },
+  { currentInstallment, turns, today }: { currentInstallment: number; turns: readonly CollectionTurn[]; today: IsoDate },
 ): AssociationTimelineItem[] {
   assertTerms(t);
   const now = associationCurrentPeriod(t, today).number;
+  const byPeriod = new Map(turns.map((x) => [x.periodNumber, x]));
   return Array.from({ length: t.installmentsCount }, (_, i) => {
     const k = i + 1;
+    const turn = byPeriod.get(k);
     return {
       number: k,
       label: associationPeriodName(t.frequency, k),
       start: periodStartDate(t, k),
       end: periodEndDate(t, k),
       paid: k <= currentInstallment,
-      isTurn: k === myTurnNumber,
+      isTurn: turn !== undefined,
+      turn: turn ? { id: turn.id, turnNumber: turn.turnNumber, label: turn.label, amount: turn.amount, status: turn.status } : null,
       isCurrent: k === now,
     };
   });
@@ -297,6 +444,11 @@ export function associationPayoutSummary(t: AssociationTerms, payouts: Iterable<
   return { receivedAmount: received.toString(), remainingToReceive: total.minus(received).toString() };
 }
 
+/** Collecting one turn: it must still have something to collect. */
+export function assertTurnCollectable(turn: CollectionTurn): void {
+  if (!Money.of(turn.remainingAmount).isPositive()) throw new FinancialRuleError('INVALID_STATE', `تم استلام ${turn.label} بالفعل`);
+}
+
 export function assertAssociationPayoutAllowed(t: AssociationTerms, alreadyReceived: MoneyInput, amount: MoneyInput): void {
   assertTerms(t);
   if (!Money.of(amount).isPositive()) throw new FinancialRuleError('INVALID_INPUT', 'المبلغ المستلم يجب أن يكون أكبر من صفر', { field: 'amount' });
@@ -314,29 +466,29 @@ export function assertAssociationPayoutAllowed(t: AssociationTerms, alreadyRecei
 // ---------------------------------------------------------------- what to do now
 
 export interface AssociationAction {
-  /** collect: today is the member's turn and something is left to collect · pay: the next installment · none: nothing to do. */
+  /** collect: today's period is one of the member's turns, not yet collected · pay: the next installment · none: nothing to do. */
   kind: 'collect' | 'pay' | 'none';
+  /** collect: what that ONE turn collects (never the total of all turns) · pay: the installment. */
   amount: MoneyString | null;
-  /** The installment to pay (pay) or the turn being collected (collect). */
+  /** The installment to pay (pay) or the period being collected (collect). */
   number: number | null;
+  /** The turn to collect (collect only). */
+  turnId: number | null;
 }
 
 /**
- * The main button: «استلام الجمعية» during the member's own turn (while
- * something is left to collect), otherwise «دفع القسط» for the next unpaid
- * installment. The same rule for every frequency.
+ * The main button: «استلام الجمعية» for the turn whose period is today (one
+ * share's amount), otherwise «دفع القسط» for the next unpaid installment.
+ * The same rule for every frequency and any number of shares.
  */
 export function associationAction(
   t: AssociationTerms,
-  { currentInstallment, myTurnNumber, receivedAmount, today }: { currentInstallment: number; myTurnNumber: number | null; receivedAmount: MoneyInput; today: IsoDate },
+  { currentInstallment, turns }: { currentInstallment: number; turns: readonly CollectionTurn[] },
 ): AssociationAction {
-  const now = associationCurrentPeriod(t, today);
-  const { remainingToReceive } = associationPayoutSummary(t, [receivedAmount]);
-  if (myTurnNumber !== null && now.number === myTurnNumber && Money.of(remainingToReceive).isPositive()) {
-    return { kind: 'collect', amount: remainingToReceive, number: myTurnNumber };
-  }
-  if (currentInstallment < t.installmentsCount) return { kind: 'pay', amount: Money.of(t.installmentAmount).toString(), number: currentInstallment + 1 };
-  return { kind: 'none', amount: null, number: null };
+  const due = turns.find((x) => x.status === 'current');
+  if (due) return { kind: 'collect', amount: due.remainingAmount, number: due.periodNumber, turnId: due.id };
+  if (currentInstallment < t.installmentsCount) return { kind: 'pay', amount: Money.of(t.installmentAmount).toString(), number: currentInstallment + 1, turnId: null };
+  return { kind: 'none', amount: null, number: null, turnId: null };
 }
 
 // ---------------------------------------------------------------- monthly obligations

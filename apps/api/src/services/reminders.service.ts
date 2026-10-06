@@ -14,14 +14,14 @@
  *   date passed without being marked received (1–7 days ago)
  * Associations (lead time follows the frequency: monthly 3 days, biweekly 2, weekly 1):
  *   next installment — due within the lead time (or today), and once if it passed unpaid (1–7 days ago)
- *   collection turn — the member's period to collect starts within the lead time
+ *   collection turns — each turn (one per share) not yet collected, when its period starts within the lead time
  * Financial:
  *   expense reminder — an active user (expense in the last 30 days) hasn't
  *   recorded one for 3+ days; once per gap
  *   monthly summary — first week of a month, for last month's activity
  * Late runs never back-fill old events (bounded windows above).
  */
-import { type AssociationFrequency, type IsoDate, addMonths, associationPeriodName, daysBetween, formatMoney, periodStartDate } from '@pfm/shared';
+import { type AssociationFrequency, type IsoDate, addMonths, associationPeriodName, associationShareName, daysBetween, formatMoney, periodStartDate } from '@pfm/shared';
 import type { Queryable } from '../db/client';
 import { type NewNotification, notify } from './notifications.service';
 
@@ -127,11 +127,15 @@ export async function generateReminders(q: Queryable, today: IsoDate, userId: nu
     installments_count: number;
     installment_amount: string;
     start_date: string;
-    my_turn_number: number | null;
     paid: number;
+    /** Turns not collected yet, in share order. */
+    turns: { n: number; p: number; w: number }[] | null;
   }>(
-    `SELECT a.id, a.user_id, a.name, a.frequency, a.installments_count, a.installment_amount, a.start_date::text AS start_date, a.my_turn_number,
-            a.prior_paid_count + (SELECT count(*)::int FROM association_payments p WHERE p.association_id = a.id) AS paid
+    `SELECT a.id, a.user_id, a.name, a.frequency, a.installments_count, a.installment_amount, a.start_date::text AS start_date,
+            a.prior_paid_count + (SELECT count(*)::int FROM association_payments p WHERE p.association_id = a.id) AS paid,
+            (SELECT json_agg(json_build_object('n', t.turn_number, 'p', t.period_number, 'w', t.weight::float8) ORDER BY t.turn_number)
+               FROM association_turns t
+              WHERE t.association_id = a.id AND NOT EXISTS (SELECT 1 FROM association_payouts o WHERE o.turn_id = t.id)) AS turns
        FROM associations a
       WHERE a.status = 'active' AND ($1::int IS NULL OR a.user_id = $1)`,
     [userId],
@@ -168,21 +172,22 @@ export async function generateReminders(q: Queryable, today: IsoDate, userId: nu
         });
       }
     }
-    // The member's turn to collect.
-    if (a.my_turn_number !== null && a.my_turn_number <= a.installments_count) {
-      const turn = periodStartDate(schedule, a.my_turn_number);
-      const d = daysBetween(today, turn);
-      if (d >= 0 && d <= lead) {
-        await send(a.user_id, {
-          category: 'financial',
-          type: 'association_turn',
-          title: 'دورك في استلام الجمعية',
-          message: `دورك في استلام «${a.name}» في ${associationPeriodName(a.frequency, a.my_turn_number)} ${d === 0 ? 'يبدأ اليوم' : `يبدأ ${d === 1 ? 'غداً' : `خلال ${day(d)}`}`} (${turn}).`,
-          actionUrl: url,
-          metadata: { associationId: a.id, turn: a.my_turn_number, date: turn },
-          dedupeKey: `association:${a.id}:turn:${turn}`,
-        });
-      }
+    // Each of the member's turns to collect (one per share), not yet collected.
+    for (const turn of a.turns ?? []) {
+      if (turn.p > a.installments_count) continue;
+      const date = periodStartDate(schedule, turn.p);
+      const d = daysBetween(today, date);
+      if (d < 0 || d > lead) continue;
+      const share = associationShareName(turn.n, String(turn.w));
+      await send(a.user_id, {
+        category: 'financial',
+        type: 'association_turn',
+        title: 'دورك في استلام الجمعية',
+        message: `موعد استلام ${share} من «${a.name}» في ${associationPeriodName(a.frequency, turn.p)} ${d === 0 ? 'يبدأ اليوم' : `يبدأ ${d === 1 ? 'غداً' : `خلال ${day(d)}`}`} (${date}).`,
+        actionUrl: url,
+        metadata: { associationId: a.id, turnNumber: turn.n, period: turn.p, date },
+        dedupeKey: `association:${a.id}:turn:${turn.n}:${date}`,
+      });
     }
   }
 

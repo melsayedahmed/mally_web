@@ -8,6 +8,7 @@ import {
   type AssociationFrequency,
   type AssociationTerms,
   associationAction,
+  associationCollectionTurns,
   associationCreateSchema,
   associationCurrentPeriod,
   associationEndDate,
@@ -139,9 +140,15 @@ describe('current period: from the date, never from the month alone', () => {
   });
 });
 
-describe('collection turn and the main button', () => {
-  const action = (f: AssociationFrequency, today: string, currentInstallment: number, receivedAmount = '0', myTurnNumber: number | null = 6) =>
-    associationAction(terms(f), { currentInstallment, myTurnNumber, receivedAmount, today });
+describe('collection turn and the main button (one share)', () => {
+  const action = (f: AssociationFrequency, today: string, currentInstallment: number, receivedAmount = '0', turn: number | null = 6) => {
+    const t = { ...terms(f), shareAmount: '1000.00' };
+    const turns = associationCollectionTurns(t, turn === null ? [] : [{ id: 1, turnNumber: 1, periodNumber: turn, weight: '1', linkedReceived: '0' }], {
+      receivedAmount,
+      today,
+    });
+    return associationAction(t, { currentInstallment, turns });
+  };
 
   it.each([
     ['weekly', '2026-11-05'],
@@ -149,29 +156,41 @@ describe('collection turn and the main button', () => {
     ['monthly', '2027-03-01'],
   ] as const)('%s, turn 6: collection starts %s', (f, date) => {
     expect(periodStartDate(terms(f), 6)).toBe(date);
-    expect(action(f, date, 5)).toEqual({ kind: 'collect', amount: '10000.00', number: 6 });
+    expect(action(f, date, 5)).toEqual({ kind: 'collect', amount: '10000.00', number: 6, turnId: 1 });
   });
 
   it('first, middle and last periods: «دفع القسط» with the installment', () => {
-    expect(action('weekly', '2026-10-01', 0)).toEqual({ kind: 'pay', amount: '1000.00', number: 1 });
-    expect(action('biweekly', '2026-11-20', 3)).toEqual({ kind: 'pay', amount: '1000.00', number: 4 });
-    expect(action('monthly', '2027-07-01', 9)).toEqual({ kind: 'pay', amount: '1000.00', number: 10 });
+    expect(action('weekly', '2026-10-01', 0)).toEqual({ kind: 'pay', amount: '1000.00', number: 1, turnId: null });
+    expect(action('biweekly', '2026-11-20', 3)).toEqual({ kind: 'pay', amount: '1000.00', number: 4, turnId: null });
+    expect(action('monthly', '2027-07-01', 9)).toEqual({ kind: 'pay', amount: '1000.00', number: 10, turnId: null });
   });
 
   it('turn 1 and turn 10 (the last period); after collecting, back to paying; all done → nothing', () => {
     expect(action('weekly', '2026-10-01', 0, '0', 1).kind).toBe('collect');
-    expect(action('weekly', '2026-12-05', 9, '0', 10)).toEqual({ kind: 'collect', amount: '10000.00', number: 10 });
-    expect(action('weekly', '2026-11-05', 5, '10000.00')).toEqual({ kind: 'pay', amount: '1000.00', number: 6 });
-    expect(action('weekly', '2026-11-05', 10, '10000.00')).toEqual({ kind: 'none', amount: null, number: null });
+    expect(action('weekly', '2026-12-05', 9, '0', 10)).toEqual({ kind: 'collect', amount: '10000.00', number: 10, turnId: 1 });
+    expect(action('weekly', '2026-11-05', 5, '10000.00')).toEqual({ kind: 'pay', amount: '1000.00', number: 6, turnId: null });
+    expect(action('weekly', '2026-11-05', 10, '10000.00')).toEqual({ kind: 'none', amount: null, number: null, turnId: null });
     expect(action('weekly', '2026-11-05', 5, '0', null).kind).toBe('pay'); // no turn set
   });
 
   it('timeline: every period with dates; paid, today and the turn are marked', () => {
-    const tl = associationTimeline(terms('biweekly'), { currentInstallment: 2, myTurnNumber: 6, today: '2026-10-20' });
+    const t = { ...terms('biweekly'), shareAmount: '1000.00' };
+    const turns = associationCollectionTurns(t, [{ id: 7, turnNumber: 1, periodNumber: 6, weight: '1', linkedReceived: '0' }], {
+      receivedAmount: '0',
+      today: '2026-10-20',
+    });
+    const tl = associationTimeline(terms('biweekly'), { currentInstallment: 2, turns, today: '2026-10-20' });
     expect(tl).toHaveLength(10);
-    expect(tl[0]).toEqual({ number: 1, label: 'الفترة 1', start: '2026-10-01', end: '2026-10-14', paid: true, isTurn: false, isCurrent: false });
+    expect(tl[0]).toEqual({ number: 1, label: 'الفترة 1', start: '2026-10-01', end: '2026-10-14', paid: true, isTurn: false, turn: null, isCurrent: false });
     expect(tl[1]).toMatchObject({ number: 2, paid: true, isCurrent: true });
-    expect(tl[5]).toMatchObject({ number: 6, label: 'الفترة 6', start: '2026-12-10', isTurn: true, paid: false });
+    expect(tl[5]).toMatchObject({
+      number: 6,
+      label: 'الفترة 6',
+      start: '2026-12-10',
+      isTurn: true,
+      paid: false,
+      turn: { id: 7, label: 'الحصة الأولى', amount: '10000.00', status: 'upcoming' },
+    });
     expect(tl.filter((p) => p.isCurrent)).toHaveLength(1);
     expect(tl[9]!.end).toBe('2027-02-17');
   });
@@ -202,10 +221,11 @@ describe('validation', () => {
 
   it('accepts the three frequencies with shares, defaulting to monthly and one share', () => {
     expect(associationCreateSchema.parse(base)).toMatchObject({ frequency: 'monthly', shares: '1', shareAmount: '1000.00', installmentAmount: '1000.00' });
-    expect(associationCreateSchema.parse({ ...base, frequency: 'weekly', shares: 1.5, myTurnNumber: 6 })).toMatchObject({
+    expect(associationCreateSchema.parse({ ...base, frequency: 'weekly', shares: 1.5, collectionTurns: [6, 8] })).toMatchObject({
       frequency: 'weekly',
       shares: '1.5',
       installmentAmount: '1500.00',
+      collectionTurns: [6, 8],
       myTurnNumber: 6,
     });
     expect(associationCreateSchema.parse({ ...base, frequency: 'biweekly', shares: '0.5' })).toMatchObject({ installmentAmount: '500.00' });
@@ -222,6 +242,7 @@ describe('validation', () => {
     ['zero shares', { shares: 0 }, 'shares'],
     ['negative shares', { shares: '-1' }, 'shares'],
     ['three-decimal shares', { shares: '1.255' }, 'shares'],
+    ['a quarter share', { shares: '1.25' }, 'shares'],
     ['a zero contribution', { shareAmount: '0' }, 'shareAmount'],
     ['a turn after the last period', { myTurnNumber: 11 }, 'myTurnNumber'],
     ['a turn of 0', { myTurnNumber: 0 }, 'myTurnNumber'],

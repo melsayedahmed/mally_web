@@ -10,10 +10,16 @@ import {
   associationEndDate,
   associationPaid,
   associationPeriodName,
+  associationPoolPerPeriod,
+  associationShareName,
+  collectionTurnAmount,
+  collectionTurnWeights,
   associationPaymentCreateSchema,
   associationTotal,
   associationPaymentUpdateSchema,
   associationPayoutCreateSchema,
+  associationTurnCollectSchema,
+  type CollectionTurn,
   associationUpdateSchema,
   isValidIsoDate,
   periodStartDate,
@@ -26,7 +32,7 @@ import { FieldShell, MoneyField, SelectField, TextAreaField, TextField } from '.
 import { segment, segmented } from '../../components/ui/Filters';
 import { Modal } from '../../components/ui/Modal';
 import { cn } from '../../lib/cn';
-import { formatDate } from '../../lib/format';
+import { formatDate, formatShortDate } from '../../lib/format';
 import { useMasterList } from '../settings/hooks';
 import { optionLabel, selectableOptions } from '../settings/options';
 import { useEntityForm } from '../settings/useEntityForm';
@@ -82,6 +88,67 @@ function FrequencyField({
   );
 }
 
+/**
+ * «دور الاستلام» / «أدوار الاستلام»: one period per share, each different
+ * (a period is one collection slot). A half share picks the slot it shares.
+ */
+function TurnsField({
+  weights,
+  values,
+  onChange,
+  schedule,
+  disabled,
+  error,
+}: {
+  weights: string[];
+  values: string[];
+  onChange: (values: string[]) => void;
+  schedule: { startDate: string; installmentsCount: number; frequency: AssociationFrequency } | null;
+  disabled?: boolean;
+  error?: string;
+}) {
+  const many = weights.length > 1;
+  return (
+    <fieldset className="flex flex-col gap-2 rounded-xl border border-slate-200/80 p-3 dark:border-slate-700/80">
+      <legend className="px-1 text-[13px] font-semibold text-slate-700 dark:text-slate-300">{many ? 'أدوار الاستلام' : 'دور الاستلام'}</legend>
+      <p className="text-xs leading-5 text-slate-500">
+        {disabled
+          ? 'لا تتغير بعد تسجيل استلام من الجمعية.'
+          : many
+            ? `لكل حصة دور استلام مستقل في فترة مختلفة (${weights.length} أدوار). اختياري حتى تعرفها.`
+            : 'الفترة التي تستلم فيها (اختياري حتى تعرفها).'}
+      </p>
+      {schedule ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {weights.map((w, i) => (
+            <SelectField
+              key={i}
+              label={`دور ${associationShareName(i + 1, w)}`}
+              value={values[i] ?? ''}
+              disabled={disabled}
+              onChange={(e) => onChange(weights.map((_, j) => (j === i ? e.target.value : (values[j] ?? ''))))}
+            >
+              <option value="">اختر الفترة…</option>
+              {Array.from({ length: schedule.installmentsCount }, (_, k) => k + 1).map((p) => (
+                <option key={p} value={p} disabled={values.some((v, j) => j !== i && v === String(p))}>
+                  {associationPeriodName(schedule.frequency, p)} · {formatShortDate(periodStartDate(schedule, p))}
+                </option>
+              ))}
+            </SelectField>
+          ))}
+        </div>
+      ) : (
+        <p className="text-xs text-slate-400">أدخل تاريخ البداية وعدد الفترات أولاً.</p>
+      )}
+      {error && (
+        <p role="alert" className="text-xs leading-5 text-rose-600 dark:text-rose-400">
+          {error}
+        </p>
+      )}
+    </fieldset>
+  );
+}
+
 function PreviewRow({ label, children, strong }: { label: string; children: React.ReactNode; strong?: boolean }) {
   return (
     <>
@@ -101,13 +168,20 @@ export function AssociationFormModal({ association, onClose }: { association?: A
     installmentsCount: association ? String(association.installmentsCount) : '',
     shareAmount: association?.shareAmount ?? '',
     shares: association?.shares ?? '1',
-    myTurnNumber: association?.myTurnNumber ? String(association.myTurnNumber) : '',
+    collectionTurns: association?.turns.map((t) => String(t.periodNumber)) ?? ([] as string[]),
     currentInstallment: association ? String(association.currentInstallment) : '0',
     defaultWalletId: association?.defaultWalletId ? String(association.defaultWalletId) : '',
     notes: association?.notes ?? '',
   });
   const busy = create.isPending || update.isPending;
   const locked = !!association && association.recordedPaymentsCount > 0;
+  const turnsLocked = !!association && Money.of(association.receivedAmount).isPositive();
+  let weights: string[] = [];
+  try {
+    weights = collectionTurnWeights(form.shares.trim());
+  } catch {
+    weights = association ? collectionTurnWeights(association.shares) : ['1'];
+  }
   const prepare = (f: typeof form) => ({
     name: f.name,
     startDate: f.startDate,
@@ -115,7 +189,8 @@ export function AssociationFormModal({ association, onClose }: { association?: A
     installmentsCount: int(f.installmentsCount),
     shareAmount: f.shareAmount,
     shares: f.shares.trim(),
-    myTurnNumber: int(f.myTurnNumber) ?? null,
+    // Chosen turns in share order; none chosen = not decided yet. A partial choice is reported by validation.
+    collectionTurns: f.collectionTurns.slice(0, weights.length).filter((v) => v !== '').map(Number),
     currentInstallment: int(f.currentInstallment) ?? 0,
     defaultWalletId: f.defaultWalletId ? Number(f.defaultWalletId) : null,
     notes: f.notes,
@@ -127,21 +202,21 @@ export function AssociationFormModal({ association, onClose }: { association?: A
   // Live preview: the same engine functions the server uses, recomputed on every change.
   const noun = ASSOCIATION_PERIOD_NOUNS[form.frequency];
   const count = int(form.installmentsCount);
-  const turn = int(form.myTurnNumber);
   const current = int(form.currentInstallment) ?? 0;
   const countOk = count !== undefined && Number.isInteger(count) && count >= 2 && count <= 120;
   const dateOk = isValidIsoDate(form.startDate);
   let amounts: ReturnType<typeof resolveAssociationAmounts> | null = null;
   try {
     const shares = form.shares.trim();
-    if (Money.isValid(form.shareAmount) && Money.of(form.shareAmount).isPositive() && /^\d{1,3}(\.\d{1,2})?$/.test(shares) && Number(shares) > 0) {
+    if (Money.isValid(form.shareAmount) && Money.of(form.shareAmount).isPositive() && /^\d{1,3}(\.(5|0))?$/.test(shares) && Number(shares) > 0) {
       amounts = resolveAssociationAmounts({ shares, shareAmount: form.shareAmount });
     }
   } catch {
     amounts = null;
   }
   const terms = amounts && countOk && dateOk ? { installmentAmount: amounts.installmentAmount, installmentsCount: count, startDate: form.startDate, frequency: form.frequency } : null;
-  const turnOk = turn !== undefined && Number.isInteger(turn) && turn >= 1 && countOk && turn <= count;
+  const schedule = countOk && dateOk ? { startDate: form.startDate, installmentsCount: count, frequency: form.frequency } : null;
+  const chosen = weights.map((w, i) => ({ w, period: int(form.collectionTurns[i] ?? '') }));
 
   return (
     <Modal
@@ -187,27 +262,28 @@ export function AssociationFormModal({ association, onClose }: { association?: A
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField
-            label="عدد الأفراد / الحصص الخاصة بي"
+            label="عدد الحصص الخاصة بي"
             required
             inputMode="decimal"
             value={form.shares}
-            onChange={(e) => set('shares', e.target.value)}
+            onChange={(e) => {
+              set('shares', e.target.value);
+              // The number of turns follows the shares: a previous turns error no longer applies.
+              set('collectionTurns', form.collectionTurns);
+            }}
             error={errors.shares}
-            disabled={locked}
-            hint={locked ? 'لا يتغير بعد تسجيل أقساط مدفوعة' : 'مثل 1 أو 1.5 (فرد ونصف) أو 0.5'}
-          />
-          <TextField
-            label="دور الاستلام"
-            type="number"
-            min={1}
-            max={countOk ? count : undefined}
-            inputMode="numeric"
-            value={form.myTurnNumber}
-            onChange={(e) => set('myTurnNumber', e.target.value)}
-            error={errors.myTurnNumber}
-            hint={turnOk ? `تستلم في ${associationPeriodName(form.frequency, turn)}` : 'رقم الفترة التي تستلم فيها (اختياري)'}
+            disabled={locked || turnsLocked}
+            hint={locked || turnsLocked ? 'لا يتغير بعد تسجيل أقساط أو استلام' : 'بالحصة أو نصف الحصة: 1، 2، 1.5 (حصة ونصف)'}
           />
         </div>
+        <TurnsField
+          weights={weights}
+          values={form.collectionTurns}
+          onChange={(v) => set('collectionTurns', v)}
+          schedule={schedule}
+          disabled={turnsLocked}
+          error={errors.collectionTurns ?? errors.myTurnNumber}
+        />
 
         {terms && amounts && (
           <dl aria-live="polite" className="grid grid-cols-2 gap-x-4 gap-y-1.5 rounded-xl bg-slate-50 p-3.5 text-[13px] dark:bg-slate-800/50">
@@ -218,14 +294,28 @@ export function AssociationFormModal({ association, onClose }: { association?: A
             <PreviewRow label="قيمة الفرد">
               <MoneyText value={amounts.shareAmount} />
             </PreviewRow>
-            <PreviewRow label="عدد الأفراد">
+            <PreviewRow label="عدد الحصص">
               <span className="num">{amounts.shares}</span>
             </PreviewRow>
             <PreviewRow label="القسط لكل فترة" strong>
               <MoneyText value={amounts.installmentAmount} />
             </PreviewRow>
-            <PreviewRow label="دور الاستلام">{turnOk ? `${associationPeriodName(form.frequency, turn)} · ${formatDate(periodStartDate(terms, turn))}` : '—'}</PreviewRow>
-            <PreviewRow label="مبلغ الاستلام المتوقع" strong>
+            <PreviewRow label="إجمالي الحصص في الجمعية">
+              <span className="num">{terms.installmentsCount}</span> (حصة لكل فترة)
+            </PreviewRow>
+            <PreviewRow label="مبلغ الاستلام لكل دور">
+              <MoneyText value={associationPoolPerPeriod(amounts.shareAmount, terms.installmentsCount)} />
+            </PreviewRow>
+            <PreviewRow label="عدد أدوار الاستلام">
+              <span className="num">{weights.length}</span>
+            </PreviewRow>
+            {chosen.map(({ w, period }, i) => (
+              <PreviewRow key={i} label={`دور ${associationShareName(i + 1, w)}`}>
+                {period ? `${associationPeriodName(form.frequency, period)} · ${formatShortDate(periodStartDate(terms, period))} · ` : 'لم يُحدد · '}
+                <MoneyText value={collectionTurnAmount(amounts.shareAmount, terms.installmentsCount, w)} />
+              </PreviewRow>
+            ))}
+            <PreviewRow label="إجمالي المتوقع استلامه" strong>
               <MoneyText value={associationTotal(terms)} />
             </PreviewRow>
             <PreviewRow label="تاريخ البداية">{formatDate(form.startDate)}</PreviewRow>
@@ -380,6 +470,63 @@ export function PayoutFormModal({ association, onClose }: { association: Associa
           </div>
         </div>
         <MoneyField label="المبلغ المستلم" required value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} />
+        <TextField label="تاريخ الاستلام" type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
+        <SelectField label="المحفظة المستلم فيها" required value={form.walletId} onChange={(e) => set('walletId', e.target.value)} error={errors.walletId}>
+          <option value="">اختر المحفظة…</option>
+          {selectableOptions(wallets.data).map((o) => (
+            <option key={o.id} value={o.id}>
+              {optionLabel(o)}
+            </option>
+          ))}
+        </SelectField>
+        <TextAreaField label="ملاحظات" value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
+      </form>
+    </Modal>
+  );
+}
+
+/** Collect ONE turn: its amount is fixed (one share's pot, or half for a half share). */
+export function TurnCollectModal({ association, turn, onClose }: { association: AssociationListItem; turn: CollectionTurn; onClose: () => void }) {
+  const wallets = useMasterList('wallets');
+  const { collectTurn } = useAssociationMutations();
+  const todayDate = today();
+  const { form, set, errors, submit } = useEntityForm({
+    date: turn.date <= todayDate ? turn.date : todayDate,
+    walletId: String(association.defaultWalletId ?? ''),
+    notes: '',
+  });
+  const busy = collectTurn.isPending;
+  const prepare = (f: typeof form) => ({ ...f, walletId: f.walletId ? Number(f.walletId) : undefined });
+  const onSubmit = submit(
+    associationTurnCollectSchema,
+    (data) => collectTurn.mutateAsync({ id: association.id, turnId: turn.id, body: data }),
+    `تم استلام ${turn.label}`,
+    onClose,
+    prepare,
+  );
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      busy={busy}
+      size="sm"
+      title={`استلام ${turn.label} — ${association.name}`}
+      description="يدخل المبلغ المحفظة كاسترداد لأقساطك، ولا يُحتسب دخلاً."
+      footer={footer('turn-collect-form', busy, onClose, 'تسجيل الاستلام')}
+    >
+      <form id="turn-collect-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
+        <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-50 px-3 py-2.5 text-xs dark:bg-slate-800/50">
+          <div>
+            <p className="text-slate-500">مبلغ هذا الدور</p>
+            <MoneyText value={turn.remainingAmount} className="text-sm font-bold" />
+          </div>
+          <div>
+            <p className="text-slate-500">موعده</p>
+            <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+              {turn.periodLabel} · {formatShortDate(turn.date)}
+            </p>
+          </div>
+        </div>
         <TextField label="تاريخ الاستلام" type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
         <SelectField label="المحفظة المستلم فيها" required value={form.walletId} onChange={(e) => set('walletId', e.target.value)} error={errors.walletId}>
           <option value="">اختر المحفظة…</option>

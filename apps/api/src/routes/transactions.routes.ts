@@ -3,6 +3,7 @@ import {
   associationPaymentCreateSchema,
   associationPaymentUpdateSchema,
   associationPayoutCreateSchema,
+  associationTurnCollectSchema,
   associationUpdateSchema,
   budgetSetSchema,
   idParamSchema,
@@ -18,6 +19,7 @@ import * as budget from '../services/budget.service';
 const statusQuery = z.object({ status: z.enum(['active', 'completed']).optional() });
 const paymentParams = z.object({ id: z.coerce.number().int().positive(), paymentId: z.coerce.number().int().positive() });
 const payoutParams = z.object({ id: z.coerce.number().int().positive(), payoutId: z.coerce.number().int().positive() });
+const turnParams = z.object({ id: z.coerce.number().int().positive(), turnId: z.coerce.number().int().positive() });
 
 /** Associations (جمعيات) and monthly budgets. */
 export function transactionRoutes(app: FastifyInstance, db: Database) {
@@ -60,6 +62,11 @@ export function transactionRoutes(app: FastifyInstance, db: Database) {
   app.post('/api/associations/:id/payouts', async (req, reply) => {
     const { id } = validate(idParamSchema, req.params);
     return reply.status(201).send({ data: await associations.receivePayout(db, id, validate(associationPayoutCreateSchema, req.body)) });
+  });
+  /** Collect one turn (its amount is fixed: one share's pot, or half for a half share). */
+  app.post('/api/associations/:id/turns/:turnId/collect', async (req, reply) => {
+    const { id, turnId } = validate(turnParams, req.params);
+    return reply.status(201).send({ data: await associations.collectTurn(db, id, turnId, validate(associationTurnCollectSchema, req.body)) });
   });
   app.delete('/api/associations/:id/payouts/:payoutId', async (req) => {
     const { id, payoutId } = validate(payoutParams, req.params);

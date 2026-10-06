@@ -5,11 +5,12 @@ import {
   type AssociationListItem,
   type AssociationPaymentItem,
   type AssociationPayoutItem,
+  type CollectionTurn,
   Money,
   associationPeriodName,
   formatMoney,
 } from '@pfm/shared';
-import { CalendarCheck, CheckCircle2, HandCoins, Info, Pencil, Plus, Star, Trash2, Users } from 'lucide-react';
+import { CalendarCheck, CheckCircle2, Circle, HandCoins, Info, Pencil, Plus, Star, Trash2, Users } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '../components/ui/Button';
 import { Badge, Card, CardHeader, MoneyText } from '../components/ui/Card';
@@ -17,7 +18,7 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { Modal } from '../components/ui/Modal';
 import { EmptyState, ErrorState, Skeleton, Spinner } from '../components/ui/States';
 import { useToast } from '../components/ui/Toast';
-import { AssociationFormModal, PaymentFormModal, PayoutFormModal } from '../features/associations/forms';
+import { AssociationFormModal, PaymentFormModal, PayoutFormModal, TurnCollectModal } from '../features/associations/forms';
 import { useAssociationDetail, useAssociationMutations, useAssociations, useObligations } from '../features/associations/hooks';
 import { StatusBadge } from '../features/settings/components';
 import { ProgressBar } from '../features/settlements/SettlementDetailsModal';
@@ -92,10 +93,14 @@ function ObligationsCard({ associations, onPay }: { associations: AssociationLis
 }
 
 /** «استلام الجمعية» during the member's turn, otherwise «دفع القسط» — decided by the server for today's period. */
-function ActionButton({ a, onPay, onCollect, size }: { a: AssociationListItem; onPay: (a: AssociationListItem) => void; onCollect: (a: AssociationListItem) => void; size?: 'sm' }) {
-  if (a.action.kind === 'collect') {
+type CollectTarget = { a: AssociationListItem; turn: CollectionTurn };
+
+/** «استلام الجمعية» for the turn whose period is today (one share's amount), otherwise «دفع القسط». */
+function ActionButton({ a, onPay, onCollect, size }: { a: AssociationListItem; onPay: (a: AssociationListItem) => void; onCollect: (t: CollectTarget) => void; size?: 'sm' }) {
+  const turn = a.action.kind === 'collect' ? a.turns.find((t) => t.id === a.action.turnId) : undefined;
+  if (turn) {
     return (
-      <Button size={size} variant="success" icon={<HandCoins className="size-4" />} onClick={() => onCollect(a)}>
+      <Button size={size} variant="success" icon={<HandCoins className="size-4" />} onClick={() => onCollect({ a, turn })}>
         استلام الجمعية <MoneyText value={a.action.amount!} className="font-bold" />
       </Button>
     );
@@ -117,7 +122,66 @@ function periodText(a: AssociationListItem): string {
   return `${associationPeriodName(a.frequency, a.currentPeriod.number!)} من ${a.installmentsCount}`;
 }
 
-/** Every period with its dates; paid ones, today's period and the member's turn are marked. */
+const TURN_STATUS: Record<CollectionTurn['status'], { label: string; tone: 'success' | 'brand' | 'neutral' | 'warning' }> = {
+  collected: { label: 'تم الاستلام', tone: 'success' },
+  current: { label: 'موعده الآن', tone: 'brand' },
+  upcoming: { label: 'قادم', tone: 'neutral' },
+  missed: { label: 'فات موعده — لم يُسجل', tone: 'warning' },
+};
+
+function TurnBadge({ status }: { status: CollectionTurn['status'] }) {
+  const s = TURN_STATUS[status];
+  return (
+    <Badge tone={s.tone} dot={false}>
+      {status === 'collected' ? <CheckCircle2 className="me-0.5 size-3" aria-hidden /> : <Circle className="me-0.5 size-3" aria-hidden />}
+      {s.label}
+    </Badge>
+  );
+}
+
+/** «أدوار الاستلام»: each share's turn with its own amount and state, and the total across all of them. */
+function TurnsList({ a, onCollect }: { a: AssociationListItem; onCollect: (t: CollectTarget) => void }) {
+  return (
+    <div>
+      <h3 className="mb-1 font-semibold text-slate-800 dark:text-slate-100">
+        {a.turnsRequired > 1 ? 'أدوار الاستلام' : 'دور الاستلام'} (<span className="num">{a.turnsRequired}</span>)
+      </h3>
+      <p className="mb-2 text-xs leading-5 text-slate-500">
+        كل حصة لها دور مستقل. مبلغ الدور الواحد <MoneyText value={a.turnAmount} className="font-semibold text-slate-700 dark:text-slate-200" /> (إجمالي الحصص{' '}
+        <span className="num">{a.totalShares}</span> × قيمة الحصة)، وإجمالي المتوقع استلامه من كل الأدوار{' '}
+        <MoneyText value={a.collectionAmount} className="font-semibold text-slate-700 dark:text-slate-200" />.
+      </p>
+      {a.turns.length === 0 ? (
+        <p className="rounded-xl border border-dashed border-slate-200 px-3 py-4 text-slate-500 dark:border-slate-700">لم تُحدد أدوار الاستلام بعد — حددها من «تعديل».</p>
+      ) : (
+        <ul className="divide-y divide-slate-100 rounded-xl border border-slate-100 dark:divide-slate-800 dark:border-slate-800">
+          {a.turns.map((t) => (
+            <li key={t.id} className={cn('flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2.5', t.status === 'current' && 'bg-emerald-50 dark:bg-emerald-500/10')}>
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold text-slate-800 dark:text-slate-100">{t.label}</span>
+                <span className="text-xs text-slate-500">
+                  {t.periodLabel} · {formatShortDate(t.date)}
+                </span>
+              </span>
+              <MoneyText value={t.amount} className="font-semibold" />
+              <TurnBadge status={t.status} />
+              {Money.of(t.remainingAmount).isPositive() && (
+                <Button size="sm" variant={t.status === 'current' ? 'success' : 'secondary'} onClick={() => onCollect({ a, turn: t })}>
+                  استلام
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {a.turns.length > 0 && a.turns.length !== a.turnsRequired && (
+        <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">عدد الأدوار لا يطابق عدد الحصص ({a.turnsRequired}) — حدّث أدوار الاستلام من «تعديل».</p>
+      )}
+    </div>
+  );
+}
+
+/** Every period with its dates; paid ones, today's period and each of the member's turns are marked. */
 function Timeline({ a }: { a: AssociationDetail }) {
   return (
     <div>
@@ -141,11 +205,12 @@ function Timeline({ a }: { a: AssociationDetail }) {
               {formatShortDate(p.start)} ← {formatShortDate(p.end)}
             </span>
             <span className="flex flex-wrap gap-1">
-              {p.isTurn && (
+              {p.turn && (
                 <Badge tone="success">
-                  <Star className="me-0.5 size-3" aria-hidden /> دور الاستلام
+                  <Star className="me-0.5 size-3" aria-hidden /> استلام {p.turn.label} — <MoneyText value={p.turn.amount} />
                 </Badge>
               )}
+              {p.turn && <TurnBadge status={p.turn.status} />}
               {p.isCurrent && <Badge tone="brand">الحالية</Badge>}
               {p.paid ? (
                 <Badge tone="neutral">
@@ -182,6 +247,7 @@ function DetailsModal({
   const [editPayment, setEditPayment] = useState<AssociationPaymentItem | null>(null);
   const [toRemove, setToRemove] = useState<AssociationPaymentItem | null>(null);
   const [receiving, setReceiving] = useState(false);
+  const [collecting, setCollecting] = useState<CollectTarget | null>(null);
   const [payoutToRemove, setPayoutToRemove] = useState<AssociationPayoutItem | null>(null);
   const a = q.data;
 
@@ -223,7 +289,8 @@ function DetailsModal({
               <Button variant="secondary" icon={<Pencil className="size-4" />} onClick={() => onEdit(a)}>
                 تعديل
               </Button>
-              {a.action.kind !== 'collect' && Money.of(a.remainingToReceive).isPositive() && (
+              {/* Without turns chosen, the pot can still be recorded as a free amount (as before). */}
+              {a.turns.length === 0 && Money.of(a.remainingToReceive).isPositive() && (
                 <Button variant="secondary" icon={<HandCoins className="size-4" />} onClick={() => setReceiving(true)}>
                   استلام الجمعية
                 </Button>
@@ -233,7 +300,7 @@ function DetailsModal({
                   دفع القسط {a.nextInstallment.number}
                 </Button>
               )}
-              <ActionButton a={a} onPay={onPay} onCollect={() => setReceiving(true)} />
+              <ActionButton a={a} onPay={onPay} onCollect={setCollecting} />
             </>
           )
         }
@@ -277,15 +344,23 @@ function DetailsModal({
               <dd className="text-end">
                 <span className="num">{a.installmentsCount}</span>
               </dd>
-              <dt className="text-slate-500">قيمة الفرد × عدد الأفراد</dt>
+              <dt className="text-slate-500">عدد الحصص</dt>
               <dd className="text-end">
-                <MoneyText value={a.shareAmount} /> × <span className="num">{a.shares}</span>
+                <span className="num">{a.shares}</span>
               </dd>
-              <dt className="text-slate-500">القسط لكل فترة</dt>
+              <dt className="text-slate-500">القسط لكل فترة (الحصص × قيمة الحصة)</dt>
               <dd className="text-end">
                 <MoneyText value={a.installmentAmount} className="font-semibold" />
               </dd>
-              <dt className="text-slate-500">مبلغ الاستلام</dt>
+              <dt className="text-slate-500">عدد أدوار الاستلام</dt>
+              <dd className="text-end">
+                <span className="num">{a.turnsRequired}</span>
+              </dd>
+              <dt className="text-slate-500">مبلغ الاستلام لكل دور</dt>
+              <dd className="text-end">
+                <MoneyText value={a.turnAmount} className="font-semibold" />
+              </dd>
+              <dt className="text-slate-500">إجمالي المتوقع استلامه</dt>
               <dd className="text-end">
                 <MoneyText value={a.collectionAmount} className="font-semibold" />
               </dd>
@@ -293,12 +368,6 @@ function DetailsModal({
               <dd className="text-end">{formatDate(a.startDate)}</dd>
               <dt className="text-slate-500">تاريخ النهاية (آخر قسط)</dt>
               <dd className="text-end">{formatDate(a.endDate)}</dd>
-              {a.payoutDate && a.myTurnNumber && (
-                <>
-                  <dt className="text-slate-500">دور الاستلام ({associationPeriodName(a.frequency, a.myTurnNumber)})</dt>
-                  <dd className="text-end">{formatDate(a.payoutDate)}</dd>
-                </>
-              )}
               {a.priorPaidCount > 0 && (
                 <>
                   <dt className="text-slate-500">مدفوع قبل التسجيل</dt>
@@ -306,6 +375,7 @@ function DetailsModal({
                 </>
               )}
             </dl>
+            <TurnsList a={a} onCollect={setCollecting} />
             <Timeline a={a} />
             <div>
               <h3 className="mb-2 font-semibold text-slate-800 dark:text-slate-100">الأقساط المسجلة كمصروفات ({a.payments.length})</h3>
@@ -361,6 +431,7 @@ function DetailsModal({
         )}
       </Modal>
       {receiving && a && <PayoutFormModal association={a} onClose={() => setReceiving(false)} />}
+      {collecting && <TurnCollectModal association={collecting.a} turn={collecting.turn} onClose={() => setCollecting(null)} />}
       <ConfirmDialog
         open={!!payoutToRemove}
         title="حذف الاستلام"
@@ -391,7 +462,7 @@ export function AssociationsPage() {
   const [filter, setFilter] = useState<Filter>('active');
   const [form, setForm] = useState<{ association?: AssociationListItem } | null>(null);
   const [paying, setPaying] = useState<AssociationListItem | null>(null);
-  const [collecting, setCollecting] = useState<AssociationListItem | null>(null);
+  const [collecting, setCollecting] = useState<CollectTarget | null>(null);
   const [detailsId, setDetailsId] = useState<number | null>(null);
   const [toDelete, setToDelete] = useState<AssociationListItem | null>(null);
 
@@ -538,7 +609,7 @@ export function AssociationsPage() {
 
       {form && <AssociationFormModal key={form.association?.id ?? 'new'} association={form.association} onClose={() => setForm(null)} />}
       {paying && <PaymentFormModal key={`pay-${paying.id}`} association={paying} onClose={() => setPaying(null)} />}
-      {collecting && <PayoutFormModal key={`collect-${collecting.id}`} association={collecting} onClose={() => setCollecting(null)} />}
+      {collecting && <TurnCollectModal key={`collect-${collecting.turn.id}`} association={collecting.a} turn={collecting.turn} onClose={() => setCollecting(null)} />}
       {detailsId !== null && (
         <DetailsModal
           id={detailsId}

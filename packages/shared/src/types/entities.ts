@@ -18,7 +18,7 @@ import type {
 } from '../enums';
 import type { MoneyString } from '../money';
 import type { WalletBalanceBreakdown, WalletMovementKind } from '../engine/wallet';
-import type { AssociationAction, AssociationCurrentPeriod, AssociationTimelineItem } from '../engine/association';
+import type { AssociationAction, AssociationCurrentPeriod, AssociationTimelineItem, CollectionTurn } from '../engine/association';
 import type { WalletStatement } from '../engine/statement';
 import type { GoldPortfolioSummary, GoldPurchaseAnalysis, GramsString } from '../engine/gold';
 import type { CertificatesSummary, QuarterlyCertificateFigures } from '../engine/certificate';
@@ -260,7 +260,7 @@ export interface Association extends Auditable {
   /** What the member pays each period = shares × shareAmount. */
   installmentAmount: MoneyString;
   startDate: IsoDate;
-  /** Turn on which the user collects the pot (optional). */
+  /** Period of the first collection turn (older clients); every turn is in `turns`. */
   myTurnNumber: number | null;
   /** Installments already paid before tracking started (no expense recorded for them). */
   priorPaidCount: number;
@@ -283,8 +283,18 @@ export interface AssociationListItem extends Association {
   endDate: IsoDate;
   /** Today's period (application timezone). */
   currentPeriod: AssociationCurrentPeriod;
-  /** What the member collects over the cycle = installment × periods. */
+  /** What the member collects over all their turns = installment × periods (= shares × pool). */
   collectionAmount: MoneyString;
+  /** Shares in the whole association: one per period (one collection slot each). */
+  totalShares: number;
+  /** The pot collected in one slot = total shares × contribution per share. */
+  poolPerPeriod: MoneyString;
+  /** What ONE whole-share turn collects (= poolPerPeriod); a half share collects half. */
+  turnAmount: MoneyString;
+  /** How many turns the shares give (2 shares → 2; 1.5 → 2, the second a half turn). */
+  turnsRequired: number;
+  /** The member's collection turns, one per share, each with its amount and state. */
+  turns: CollectionTurn[];
   /** The main button now: collect on the member's turn, otherwise pay the next installment. */
   action: AssociationAction;
   nextInstallment: { number: number; dueDate: IsoDate } | null;
@@ -313,6 +323,8 @@ export interface AssociationDetail extends AssociationListItem {
 /** Collecting the pot: money into a wallet that returns the member's contributions (not income). */
 export interface AssociationPayout extends Auditable {
   associationId: number;
+  /** The collection turn this payout collected (null: recorded before turns existed, or a free amount). */
+  turnId: number | null;
   date: IsoDate;
   amount: MoneyString;
   walletId: number;

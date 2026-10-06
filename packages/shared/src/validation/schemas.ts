@@ -4,7 +4,7 @@
  */
 import { z } from 'zod';
 import { FinancialRuleError } from '../errors';
-import { resolveAssociationAmounts } from '../engine/association';
+import { collectionTurnsProblem, resolveAssociationAmounts } from '../engine/association';
 import { FinanceDecimal, Money } from '../money';
 import {
   ASSOCIATION_FREQUENCIES,
@@ -419,15 +419,33 @@ const installmentsCount = z
 
 const associationFrequency = z.enum(ASSOCIATION_FREQUENCIES, { error: 'اختر نظام الجمعية: شهري أو كل أسبوعين أو أسبوعي' });
 
-/** «عدد الأفراد / الحصص»: 0.5, 1, 1.5, 2 … (more than zero, up to two decimals). */
+/**
+ * «عدد الحصص»: whole or half shares — 0.5, 1, 1.5, 2 … Each whole share has
+ * its own collection turn; a half share has a half turn (half the pot).
+ */
 const sharesField = z.union([z.number({ error: MSG.invalid }), z.string({ error: MSG.invalid })]).transform((v, ctx) => {
   const s = typeof v === 'number' ? String(v) : v.trim();
-  if (!/^\d{1,3}(\.\d{1,2})?$/.test(s) || !(Number(s) > 0) || Number(s) > 100) {
-    ctx.addIssue({ code: 'custom', message: 'عدد الأفراد يجب أن يكون أكبر من صفر (مثل 0.5 أو 1 أو 1.5)' });
+  if (!/^\d{1,3}(\.(5|50|0|00))?$/.test(s) || !(Number(s) > 0) || Number(s) > 120) {
+    ctx.addIssue({ code: 'custom', message: 'عدد الحصص يكون بالحصة أو نصف الحصة (مثل 0.5 أو 1 أو 1.5 أو 2)' });
     return z.NEVER;
   }
   return new FinanceDecimal(s).toString();
 });
+
+/** The period of each collection turn, in share order (share 1, share 2 …). */
+const collectionTurnsField = z.array(z.number({ error: MSG.invalid }).int({ error: MSG.invalid }), { error: MSG.invalid }).max(120);
+
+/** Turns chosen (or the single legacy myTurnNumber), checked against the shares and periods. */
+function checkTurns(
+  a: { shares?: string; installmentsCount?: number; collectionTurns?: number[]; myTurnNumber?: number | null },
+  ctx: z.RefinementCtx,
+): number[] | undefined {
+  const periods = a.collectionTurns ?? (a.myTurnNumber === undefined ? undefined : a.myTurnNumber === null ? [] : [a.myTurnNumber]);
+  if (periods === undefined || a.installmentsCount === undefined) return periods;
+  const problem = collectionTurnsProblem(a.shares ?? '1', a.installmentsCount, periods);
+  if (problem) ctx.addIssue({ code: 'custom', message: problem, path: [a.collectionTurns ? 'collectionTurns' : 'myTurnNumber'] });
+  return periods;
+}
 
 /**
  * currentInstallment on create = installments already paid before tracking
@@ -448,6 +466,9 @@ export const associationCreateSchema = z
     installmentsCount,
     currentInstallment: z.number({ error: MSG.invalid }).int({ error: MSG.invalid }).min(0, { error: MSG.invalid }).default(0),
     startDate: isoDate,
+    /** One period per share (share order); empty = not chosen yet. */
+    collectionTurns: collectionTurnsField.optional(),
+    /** Older clients: the single turn of a one-share member. */
     myTurnNumber: z.number({ error: MSG.invalid }).int().min(1, { error: MSG.invalid }).nullish().transform((v) => v ?? null),
     organizerName: optionalText(80),
     defaultWalletId: optionalEntityId,
@@ -457,9 +478,7 @@ export const associationCreateSchema = z
     if (a.currentInstallment > a.installmentsCount) {
       ctx.addIssue({ code: 'custom', message: 'رقم القسط الحالي لا يتجاوز عدد الأقساط', path: ['currentInstallment'] });
     }
-    if (a.myTurnNumber !== null && a.myTurnNumber > a.installmentsCount) {
-      ctx.addIssue({ code: 'custom', message: 'دور الاستلام يجب ألا يتجاوز عدد الفترات', path: ['myTurnNumber'] });
-    }
+    checkTurns(a, ctx);
   })
   // Reported together with the other missing fields (runs even when they fail).
   .refine((a) => a?.shareAmount !== undefined || a?.installmentAmount !== undefined, {
@@ -469,7 +488,8 @@ export const associationCreateSchema = z
   })
   .transform((a, ctx) => {
     try {
-      return { ...a, ...resolveAssociationAmounts(a) };
+      const collectionTurns = a.collectionTurns ?? (a.myTurnNumber === null ? [] : [a.myTurnNumber]);
+      return { ...a, ...resolveAssociationAmounts(a), collectionTurns, myTurnNumber: collectionTurns[0] ?? null };
     } catch (err) {
       if (!(err instanceof FinancialRuleError)) throw err;
       ctx.addIssue({ code: 'custom', message: err.message, path: [String(err.details?.field ?? 'shareAmount')] });
@@ -489,6 +509,7 @@ export const associationUpdateSchema = z
     installmentsCount: installmentsCount.optional(),
     currentInstallment: z.number({ error: MSG.invalid }).int({ error: MSG.invalid }).min(0, { error: MSG.invalid }).optional(),
     startDate: isoDate.optional(),
+    collectionTurns: collectionTurnsField.optional(),
     myTurnNumber: z.number({ error: MSG.invalid }).int().min(1, { error: MSG.invalid }).nullable().optional(),
     organizerName: optionalText(80).optional(),
     defaultWalletId: entityId.nullable().optional(),
@@ -498,8 +519,18 @@ export const associationUpdateSchema = z
     if (a.installmentsCount !== undefined && a.currentInstallment !== undefined && a.currentInstallment > a.installmentsCount) {
       ctx.addIssue({ code: 'custom', message: 'رقم القسط الحالي لا يتجاوز عدد الأقساط', path: ['currentInstallment'] });
     }
+    // Checked here when the request carries everything needed; the service checks against the stored values too.
+    if (a.shares !== undefined) checkTurns(a, ctx);
   });
 export type AssociationUpdate = z.infer<typeof associationUpdateSchema>;
+
+/** Collect one turn: its amount is fixed (one share's pot, or half), so only date, wallet and notes. */
+export const associationTurnCollectSchema = z.object({
+  date: isoDate,
+  walletId: entityId,
+  notes: optionalText(),
+});
+export type AssociationTurnCollect = z.infer<typeof associationTurnCollectSchema>;
 
 /** Pay the next installment. The amount defaults to (and must equal) the agreed installment. */
 export const associationPaymentCreateSchema = z.object({

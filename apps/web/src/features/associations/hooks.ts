@@ -52,6 +52,12 @@ export function useAssociationMutations() {
       mutationFn: ({ id, body }: { id: number; body: unknown }) => api.post<AssociationDetail>(`/associations/${id}/payouts`, body),
       onSuccess: invalidate,
     }),
+    /** Collect one turn (one share's pot): money into a wallet, not income. */
+    collectTurn: useMutation({
+      mutationFn: ({ id, turnId, body }: { id: number; turnId: number; body: unknown }) =>
+        api.post<AssociationDetail>(`/associations/${id}/turns/${turnId}/collect`, body),
+      onSuccess: invalidate,
+    }),
     removePayout: useMutation({
       mutationFn: ({ id, payoutId }: { id: number; payoutId: number }) => api.delete(`/associations/${id}/payouts/${payoutId}`),
       onSuccess: invalidate,

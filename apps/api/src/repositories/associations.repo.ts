@@ -158,8 +158,9 @@ export async function getPayout(q: Queryable, associationId: number, id: number)
 }
 
 export async function insertPayout(q: Queryable, values: Omit<AssociationPayout, 'id' | 'createdAt' | 'updatedAt'>): Promise<void> {
-  await q.query('INSERT INTO association_payouts (association_id, date, amount, wallet_id, notes) VALUES ($1, $2, $3, $4, $5)', [
+  await q.query('INSERT INTO association_payouts (association_id, turn_id, date, amount, wallet_id, notes) VALUES ($1, $2, $3, $4, $5, $6)', [
     values.associationId,
+    values.turnId,
     values.date,
     values.amount,
     values.walletId,
@@ -169,6 +170,46 @@ export async function insertPayout(q: Queryable, values: Omit<AssociationPayout,
 
 export async function deletePayout(q: Queryable, id: number): Promise<void> {
   await q.query('DELETE FROM association_payouts WHERE id = $1', [id]);
+}
+
+// ---------------------------------------------------------------- collection turns (أدوار الاستلام)
+
+export interface TurnRow {
+  id: number;
+  associationId: number;
+  turnNumber: number;
+  periodNumber: number;
+  /** "1" or "0.5" */
+  weight: string;
+  /** Σ payouts recorded for this turn. */
+  linkedReceived: string;
+}
+
+/** The turns of these associations, in share order, with what was collected for each. */
+export async function listTurns(q: Queryable, associationIds: number[]): Promise<TurnRow[]> {
+  if (!associationIds.length) return [];
+  const { rows } = await q.query<Row>(
+    `SELECT t.id, t.association_id, t.turn_number, t.period_number, t.weight::float8::text AS weight,
+            (SELECT COALESCE(sum(o.amount), 0)::numeric(20,2) FROM association_payouts o WHERE o.turn_id = t.id) AS linked_received
+       FROM association_turns t
+      WHERE t.association_id = ANY($1::int[])
+      ORDER BY t.association_id, t.turn_number`,
+    [associationIds],
+  );
+  return mapRows<TurnRow>(rows);
+}
+
+/** Replace an association's turns: one row per share, in share order (weights "1" / "0.5"). */
+export async function replaceTurns(q: Queryable, associationId: number, periods: number[], weights: string[]): Promise<void> {
+  await q.query('DELETE FROM association_turns WHERE association_id = $1', [associationId]);
+  for (const [i, period] of periods.entries()) {
+    await q.query('INSERT INTO association_turns (association_id, turn_number, period_number, weight) VALUES ($1, $2, $3, $4)', [
+      associationId,
+      i + 1,
+      period,
+      weights[i],
+    ]);
+  }
 }
 
 export async function earliestPayoutDate(q: Queryable, associationId: number): Promise<string | null> {
