@@ -160,7 +160,7 @@ const DEFAULT_PREFS: PrefRow = {
   push_enabled: false,
 };
 
-const toPrefs = (r: PrefRow, emailAvailable: boolean): NotificationPreferences => ({
+const toPrefs = (r: PrefRow, emailAvailable: boolean, pushAvailable: boolean): NotificationPreferences => ({
   inAppCertificates: r.in_app_certificates,
   inAppFinancial: r.in_app_financial,
   inAppGeneral: r.in_app_general,
@@ -169,18 +169,19 @@ const toPrefs = (r: PrefRow, emailAvailable: boolean): NotificationPreferences =
   emailCertificates: r.email_certificates,
   emailSummaries: r.email_summaries,
   pushEnabled: r.push_enabled,
-  channels: { inApp: true, email: emailAvailable, push: false },
+  channels: { inApp: true, email: emailAvailable, push: pushAvailable },
 });
 
-export async function getPreferences(q: Queryable, emailAvailable: boolean): Promise<NotificationPreferences> {
+export async function getPreferences(q: Queryable, emailAvailable: boolean, pushAvailable = false): Promise<NotificationPreferences> {
   const { rows } = await q.query<PrefRow>('SELECT * FROM notification_preferences');
-  return toPrefs(rows[0] ?? DEFAULT_PREFS, emailAvailable);
+  return toPrefs(rows[0] ?? DEFAULT_PREFS, emailAvailable, pushAvailable);
 }
 
 export async function savePreferences(
   q: Queryable,
   p: Omit<NotificationPreferences, 'channels'>,
   emailAvailable: boolean,
+  pushAvailable = false,
 ): Promise<NotificationPreferences> {
   const { rows } = await q.query<PrefRow>(
     `INSERT INTO notification_preferences
@@ -194,7 +195,7 @@ export async function savePreferences(
      RETURNING *`,
     [p.inAppCertificates, p.inAppFinancial, p.inAppGeneral, p.emailSecurity, p.emailCertificates, p.emailSummaries, p.pushEnabled, p.inAppProgress],
   );
-  return toPrefs(rows[0]!, emailAvailable);
+  return toPrefs(rows[0]!, emailAvailable, pushAvailable);
 }
 
 // ---------------------------------------------------------------- announcements (admin → everyone)

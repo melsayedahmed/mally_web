@@ -34,7 +34,8 @@ async function request<T>(method: string, path: string, body?: unknown, query?: 
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
-    throw new ApiError('تعذر الاتصال بالخادم. تأكد من تشغيل الخادم ثم حاول مرة أخرى.', 0, 'NETWORK');
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    throw new ApiError(offline ? 'أنت غير متصل بالإنترنت. لم يُحفظ شيء — حاول مرة أخرى عند عودة الاتصال.' : 'تعذر الاتصال بالخادم. حاول مرة أخرى بعد قليل.', 0, 'NETWORK');
   }
   if (res.status === 204) return undefined as T;
   const json = (await res.json().catch(() => null)) as ({ data: T } & Partial<ApiErrorBody>) | null;
@@ -51,5 +52,5 @@ export const api = {
   post: <T>(path: string, body: unknown) => request<T>('POST', path, body),
   patch: <T>(path: string, body: unknown) => request<T>('PATCH', path, body),
   put: <T>(path: string, body: unknown) => request<T>('PUT', path, body),
-  delete: <T = void>(path: string) => request<T>('DELETE', path),
+  delete: <T = void>(path: string, body?: unknown) => request<T>('DELETE', path, body),
 };

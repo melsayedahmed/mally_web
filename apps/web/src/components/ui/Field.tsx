@@ -4,7 +4,8 @@ import { cn } from '../../lib/cn';
 
 /** Shared control styling: quiet at rest, a clear brand ring on focus, rose on error. */
 const control =
-  'w-full rounded-xl border bg-white px-3 text-sm text-slate-900 shadow-xs transition-[border-color,box-shadow,background-color] duration-150 placeholder:text-slate-400 hover:border-slate-300 focus:outline-none focus:ring-4 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500 dark:bg-slate-950/60 dark:text-slate-100 dark:placeholder:text-slate-500 dark:hover:border-slate-600 dark:disabled:bg-slate-900';
+  // 16px text on phones: smaller inputs make iOS zoom the page on focus.
+  'w-full rounded-xl border bg-white px-3 text-base text-slate-900 sm:text-sm shadow-xs transition-[border-color,box-shadow,background-color] duration-150 placeholder:text-slate-400 hover:border-slate-300 focus:outline-none focus:ring-4 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500 dark:bg-slate-950/60 dark:text-slate-100 dark:placeholder:text-slate-500 dark:hover:border-slate-600 dark:disabled:bg-slate-900';
 const okBorder = 'border-slate-200 focus:border-brand-500 focus:ring-brand-500/15 dark:border-slate-700/80 dark:focus:border-brand-400 dark:focus:ring-brand-400/15';
 const errBorder = 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/15 dark:border-rose-500/70';
 

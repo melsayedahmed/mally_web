@@ -42,7 +42,7 @@ export interface NotificationPreferences {
   /** Stored for when push delivery is connected. */
   pushEnabled: boolean;
   /** Which delivery channels exist on this server right now. */
-  channels: { inApp: true; email: boolean; push: false };
+  channels: { inApp: true; email: boolean; push: boolean };
 }
 
 export const ONBOARDING_STEPS = 6;

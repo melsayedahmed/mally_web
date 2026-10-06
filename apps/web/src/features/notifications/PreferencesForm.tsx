@@ -66,7 +66,17 @@ function Group({ icon: Icon, title, note, children }: { icon: typeof Bell; title
   );
 }
 
-export function PreferencesForm({ value, onChange, emailAvailable = false }: { value: Prefs; onChange: (p: Prefs) => void; emailAvailable?: boolean }) {
+export function PreferencesForm({
+  value,
+  onChange,
+  emailAvailable = false,
+  pushAvailable = false,
+}: {
+  value: Prefs;
+  onChange: (p: Prefs) => void;
+  emailAvailable?: boolean;
+  pushAvailable?: boolean;
+}) {
   const set = (k: keyof Prefs) => (v: boolean) => onChange({ ...value, [k]: v });
   return (
     <div className="flex flex-col gap-6">
@@ -100,7 +110,11 @@ export function PreferencesForm({ value, onChange, emailAvailable = false }: { v
           <Toggle label="الملخصات المالية بالبريد" checked={value.emailSummaries} onChange={set('emailSummaries')} />
         </Row>
       </Group>
-      <Group icon={Smartphone} title="إشعارات الجهاز (Push)" note="إشعارات الجهاز غير متاحة بعد — نحفظ اختيارك ليُطبَّق عند إطلاقها.">
+      <Group icon={Smartphone} title="إشعارات الجهاز (Push)" note={
+          pushAvailable
+            ? 'مفتاح عام لكل أجهزتك. فعّل الإشعارات على كل جهاز من بطاقة «هذا الجهاز» في إعدادات الإشعارات.'
+            : 'إشعارات الجهاز غير مفعّلة على الخادم حالياً — نحفظ اختيارك ليُطبَّق عند تفعيلها.'
+        }>
         <Row title="السماح بإشعارات الجهاز">
           <Toggle label="السماح بإشعارات الجهاز" checked={value.pushEnabled} onChange={set('pushEnabled')} />
         </Row>

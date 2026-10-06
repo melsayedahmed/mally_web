@@ -46,6 +46,7 @@ export async function createApplication(config: AppConfig, { trustProxy = false 
       sessionIdleDays: config.sessionIdleDays,
       aiProvider: config.ai ? createAiProvider(config.ai) : null,
       aiLimits: config.ai ?? undefined,
+      vapid: config.vapid,
     });
     return { app, db, migrations };
   } catch (err) {

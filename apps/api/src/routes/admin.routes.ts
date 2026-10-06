@@ -16,7 +16,9 @@ import type { Database } from '../db/client';
 import { validate } from '../lib/validate';
 import * as admin from '../services/admin.service';
 import * as notifications from '../services/notifications.service';
+import { pushNewNotifications } from '../services/push.service';
 import { processAllDue } from '../services/recurring.service';
+import type { VapidConfig } from '../lib/web-push';
 import { generateReminders } from '../services/reminders.service';
 import { finalizeLeagues, gamificationStats } from '../gamification/platform';
 
@@ -24,6 +26,7 @@ export interface AdminRouteDeps {
   db: Database;
   emailConfigured: boolean;
   aiConfigured?: boolean;
+  vapid?: VapidConfig | null;
   production: boolean;
   /** Bearer secret Vercel Cron sends to the daily snapshot endpoint (CRON_SECRET). */
   cronSecret?: string;
@@ -71,7 +74,7 @@ function cache(ttlMs: number) {
   };
 }
 
-export function adminRoutes(app: FastifyInstance, { db, emailConfigured, aiConfigured = false, production, cronSecret, cacheMs = 30_000, minContributors = ADMIN_MIN_CONTRIBUTORS }: AdminRouteDeps) {
+export function adminRoutes(app: FastifyInstance, { db, emailConfigured, aiConfigured = false, vapid = null, production, cronSecret, cacheMs = 30_000, minContributors = ADMIN_MIN_CONTRIBUTORS }: AdminRouteDeps) {
   const cached = cache(cacheMs);
 
   app.get('/api/admin/overview', ADMIN, async () =>
@@ -145,7 +148,12 @@ export function adminRoutes(app: FastifyInstance, { db, emailConfigured, aiConfi
     const reminders = await generateReminders(db, today());
     const leagues = await finalizeLeagues(db, today());
     const recurringRun = await processAllDue(db, today(), (userId, err) => req.log.error({ err, userId }, 'Recurring transactions failed for an account'));
-    return { data: { snapshot: true, reminders, leagues, recurring: recurringRun } };
+    // Last: wake devices of accounts with new unread notifications (reminders and schedules above included).
+    const push = await pushNewNotifications(db, vapid).catch((err: unknown) => {
+      req.log.error({ err }, 'Push delivery failed');
+      return null;
+    });
+    return { data: { snapshot: true, reminders, leagues, recurring: recurringRun, push } };
   });
 
   /** Older cron path (wealth snapshot only). */

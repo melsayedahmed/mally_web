@@ -2,6 +2,7 @@ import { resolve } from 'node:path';
 import { DEFAULT_TIMEZONE, isValidTimeZone } from '@pfm/shared';
 import { type AiConfig, aiConfigFrom } from './ai/provider';
 import { type RateLimits, rateLimitsFrom } from './lib/rate-limit';
+import { type VapidConfig, vapidConfigFrom } from './lib/web-push';
 
 export interface MailConfig {
   /** Resend API key (RESEND_API_KEY); when absent, development prints reset links to the console. */
@@ -36,6 +37,8 @@ export interface AppConfig {
   mail: MailConfig;
   /** AI assistant provider; null = not configured (the assistant says so). */
   ai: AiConfig | null;
+  /** Web push keys; null = device notifications off. */
+  vapid: VapidConfig | null;
   /** Secret Vercel Cron sends to the daily wealth-snapshot endpoint (CRON_SECRET); unset disables it. */
   cronSecret: string | undefined;
   /**
@@ -95,6 +98,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const from = env.MAIL_FROM?.trim() || 'مالي <onboarding@resend.dev>';
   // AI assistant: off unless a provider key is set (AI_PROVIDER, AI_API_KEY, AI_MODEL…).
   const ai = aiConfigFrom(env, problems);
+  // Device notifications (web push): off unless VAPID keys are set.
+  const vapid = vapidConfigFrom(env, problems);
 
   if (problems.length) throw new ConfigError(problems);
 
@@ -116,6 +121,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     appUrl,
     mail: { resendApiKey, from },
     ai,
+    vapid,
     cronSecret: env.CRON_SECRET?.trim() || undefined,
     timezone,
   };

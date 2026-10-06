@@ -12,6 +12,8 @@ export interface BeforeInstallPromptEvent extends Event {
 
 let deferredPrompt: BeforeInstallPromptEvent | null = null;
 let installed = false;
+/** A newer version took over while this page was open (a reload shows it). */
+let updateReady = false;
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((fn) => fn());
 
@@ -43,6 +45,13 @@ export function startPwa(): void {
     navigator.serviceWorker
       .register('/sw.js', { scope: '/', updateViaCache: 'none' })
       .then((registration) => {
+        // A new worker replacing an existing one = a new deployment is active; the first install is not an update.
+        const hadController = !!navigator.serviceWorker.controller;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (!hadController) return;
+          updateReady = true;
+          notify();
+        });
         // An installed app can stay open for days: look for a new version whenever it returns to the foreground.
         document.addEventListener('visibilitychange', () => {
           if (document.visibilityState === 'visible') registration.update().catch(() => undefined);
@@ -60,6 +69,8 @@ export const installState = {
   /** The captured browser prompt, when the app is installable right now. */
   prompt: () => deferredPrompt,
   installed: () => installed,
+  /** A new version is active; reloading the page shows it. */
+  updateReady: () => updateReady,
   /** Show the browser's install dialog; the event can be used only once. */
   async install(): Promise<boolean> {
     const event = deferredPrompt;

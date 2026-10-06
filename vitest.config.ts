@@ -2,7 +2,7 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
-    projects: ['packages/shared', 'apps/api'],
+    projects: ['packages/shared', 'apps/api', 'apps/web'],
     // API tests each open their own in-memory PostgreSQL (PGlite, WASM).
     // Capping worker processes keeps memory bounded on many-core machines.
     pool: 'forks',

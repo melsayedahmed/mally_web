@@ -9,7 +9,7 @@ import type { Database } from '../db/client';
 import { validate } from '../lib/validate';
 import * as notifications from '../services/notifications.service';
 
-export function notificationRoutes(app: FastifyInstance, db: Database, { emailAvailable }: { emailAvailable: boolean }) {
+export function notificationRoutes(app: FastifyInstance, db: Database, { emailAvailable, pushAvailable = false }: { emailAvailable: boolean; pushAvailable?: boolean }) {
   app.get('/api/notifications', async (req) => ({ data: await notifications.list(db, validate(notificationListQuerySchema, req.query)) }));
 
   /** Header bell: unread count + the latest few (never the whole history). */
@@ -26,9 +26,9 @@ export function notificationRoutes(app: FastifyInstance, db: Database, { emailAv
     return reply.status(204).send();
   });
 
-  app.get('/api/notifications/preferences', async () => ({ data: await notifications.getPreferences(db, emailAvailable) }));
+  app.get('/api/notifications/preferences', async () => ({ data: await notifications.getPreferences(db, emailAvailable, pushAvailable) }));
 
   app.put('/api/notifications/preferences', async (req) => ({
-    data: await notifications.savePreferences(db, validate(notificationPreferencesSchema, req.body), emailAvailable),
+    data: await notifications.savePreferences(db, validate(notificationPreferencesSchema, req.body), emailAvailable, pushAvailable),
   }));
 }

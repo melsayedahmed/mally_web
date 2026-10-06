@@ -280,7 +280,7 @@ function Chat({ status }: { status: AiStatus }) {
                 }
               }}
               placeholder="اكتب سؤالك… مثال: إزاي أقلل مصاريف الأكل؟"
-              className="min-h-11 flex-1 resize-none rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              className="min-h-11 flex-1 resize-none rounded-xl border border-slate-200 bg-white px-3 py-2 text-base text-slate-900 sm:text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
             />
             <Button type="submit" icon={<Send className="size-4 rtl:-scale-x-100" />} loading={askMutation.isPending} disabled={question.trim().length < 2 || over} aria-label="إرسال">
               إرسال

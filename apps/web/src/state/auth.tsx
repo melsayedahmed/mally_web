@@ -11,6 +11,8 @@ import { type ReactNode, createContext, useCallback, useContext, useEffect, useM
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router';
 import { Button } from '../components/ui/Button';
 import { ApiError, UNAUTHORIZED_EVENT, api } from '../lib/api';
+import { clearPrivateData } from '../pwa/privacy';
+import { disablePush } from '../pwa/push';
 
 export const SESSION_KEY = ['auth', 'session'] as const;
 const signedOut: SessionState = { authenticated: false, user: null };
@@ -57,11 +59,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const predicate = (q: { queryKey: readonly unknown[] }) => q.queryKey[0] !== 'auth';
     void queryClient.cancelQueries({ predicate });
     queryClient.removeQueries({ predicate });
+    // Per-tab state and any service-worker cache of this account (see pwa/privacy.ts).
+    void clearPrivateData();
   }, [queryClient]);
 
   // Any API call answered 401 (expired / revoked session): back to sign-in, nothing of the old account kept.
   useEffect(() => {
     const onUnauthorized = () => {
+      // The session is gone: stop device notifications here (the server prunes the record later).
+      void disablePush({ server: false });
       clearAccountData();
       queryClient.setQueryData(SESSION_KEY, signedOut);
     };
@@ -70,7 +76,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [queryClient, clearAccountData]);
 
   const logoutMutation = useMutation({
-    mutationFn: () => api.post<SessionState>('/auth/logout', {}),
+    mutationFn: async () => {
+      // A shared device must not keep receiving this account's notifications.
+      await Promise.race([disablePush(), new Promise((r) => setTimeout(r, 2000))]);
+      return api.post<SessionState>('/auth/logout', {});
+    },
     onSettled: () => {
       clearAccountData();
       queryClient.setQueryData(SESSION_KEY, signedOut);
@@ -90,6 +100,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       updateUser: (user) => queryClient.setQueryData(SESSION_KEY, { authenticated: true, user }),
       logout: () => logoutMutation.mutate(),
       signedOut: (loginReason) => {
+        void disablePush({ server: false });
         clearAccountData();
         queryClient.setQueryData(SESSION_KEY, signedOut);
         window.setTimeout(() => navigate(loginReason ? `/login?reason=${loginReason}` : '/login', { replace: true }), 0);
@@ -104,7 +115,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return (
       <div className="grid min-h-dvh place-items-center px-6 text-center" role="alert">
         <div>
-          <p className="font-semibold text-slate-800 dark:text-slate-100">تعذر الاتصال بالخادم</p>
+          <p className="font-semibold text-slate-800 dark:text-slate-100">{navigator.onLine === false ? 'أنت غير متصل بالإنترنت' : 'تعذر الاتصال بالخادم'}</p>
           <p className="mt-1 text-sm text-slate-500">{session.error instanceof ApiError ? session.error.message : 'حدث خطأ غير متوقع'}</p>
           <Button className="mt-4" variant="secondary" onClick={() => session.refetch()}>
             إعادة المحاولة

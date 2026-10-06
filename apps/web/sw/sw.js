@@ -11,6 +11,14 @@
  * - /api/* (transactions, balances, reports, sign-in). Requests go straight to
  *   the network; nothing is stored, so balances can never be stale.
  *
+ * Signing out / switching accounts: the page sends {type: "clear-private"};
+ * every cache except the public shell and fonts is deleted (there should be
+ * none — this is a safety net) and notifications still on screen are closed.
+ *
+ * Push: pushes carry no payload. The worker asks the API (with the current
+ * session) how many notifications are unread and shows a generic notice —
+ * never amounts or other financial text on a lock screen.
+ *
  * Updates: pages are fetched network-first, so every launch gets the latest
  * deployed HTML (and with it the latest hashed JS/CSS). A new worker activates
  * immediately and deletes the previous version's cache.
@@ -52,12 +60,17 @@ async function handleNavigation(event) {
   }
 }
 
+/** Only plain successful same-origin responses that allow storing may be cached. */
+function cacheable(response) {
+  return response.ok && response.type === 'basic' && !/no-store|private/i.test(response.headers.get('Cache-Control') || '') && !response.headers.has('Set-Cookie');
+}
+
 /** Hashed build files never change: serve from cache, fill it on a miss. */
 async function cacheFirst(request, cacheName) {
   const cached = await caches.match(request, { cacheName });
   if (cached) return cached;
   const response = await fetch(request);
-  if (response.ok) {
+  if (cacheable(response)) {
     const cache = await caches.open(cacheName);
     await cache.put(request, response.clone());
   }
@@ -100,4 +113,67 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (FONT_HOSTS.includes(url.hostname)) event.respondWith(staleWhileRevalidate(event));
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data?.type !== 'clear-private') return;
+  event.waitUntil(
+    (async () => {
+      const keys = await caches.keys();
+      await Promise.all(keys.filter((k) => k !== SHELL_CACHE && k !== FONT_CACHE).map((k) => caches.delete(k)));
+      const shown = await self.registration.getNotifications();
+      shown.forEach((n) => n.close());
+      event.ports?.[0]?.postMessage({ cleared: true });
+    })(),
+  );
+});
+
+const GENERIC = { title: 'مالي', body: 'لديك إشعارات جديدة. افتح التطبيق للاطلاع عليها.' };
+
+/** What to show for a push: only a count, fetched with the device's own session. */
+async function pushNotice() {
+  try {
+    const res = await fetch('/api/notifications/summary', { credentials: 'same-origin', cache: 'no-store' });
+    if (!res.ok) return GENERIC;
+    const count = (await res.json())?.data?.unreadCount;
+    if (!Number.isInteger(count) || count <= 0) return null;
+    return { title: 'مالي', body: count === 1 ? 'لديك إشعار جديد. افتح التطبيق للاطلاع عليه.' : `لديك ${count} إشعارات جديدة. افتح التطبيق للاطلاع عليها.` };
+  } catch {
+    return GENERIC;
+  }
+}
+
+self.addEventListener('push', (event) => {
+  event.waitUntil(
+    (async () => {
+      const notice = await pushNotice();
+      if (!notice) return;
+      await self.registration.showNotification(notice.title, {
+        body: notice.body,
+        icon: '/icons/icon-192.png',
+        badge: '/icons/icon-192.png',
+        lang: 'ar',
+        dir: 'rtl',
+        tag: 'pfm-notifications',
+        data: { url: '/notifications' },
+      });
+    })(),
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = event.notification.data?.url === '/notifications' ? '/notifications' : '/';
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      const existing = windows.find((w) => new URL(w.url).origin === self.location.origin);
+      if (existing) {
+        await existing.focus();
+        if ('navigate' in existing) await existing.navigate(url).catch(() => undefined);
+        return;
+      }
+      await self.clients.openWindow(url);
+    })(),
+  );
 });

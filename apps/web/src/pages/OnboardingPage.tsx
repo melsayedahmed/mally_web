@@ -346,7 +346,7 @@ export function OnboardingPage() {
             {step === 5 && (
               <>
                 <StepHeader icon={BellRing} title="الإشعارات" subtitle="اختر التذكيرات التي تريدها. يمكنك تغييرها لاحقاً من الإعدادات." />
-                <PreferencesForm value={prefs} onChange={setPrefs} emailAvailable={prefsQuery.data?.channels.email ?? false} />
+                <PreferencesForm value={prefs} onChange={setPrefs} emailAvailable={prefsQuery.data?.channels.email ?? false} pushAvailable={prefsQuery.data?.channels.push ?? false} />
                 <Footer onBack={() => go(4)}>
                   <Button variant="secondary" disabled={busy} onClick={() => go(6)}>
                     تخطي
