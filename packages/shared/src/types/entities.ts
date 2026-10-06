@@ -4,6 +4,7 @@
  */
 import type { IsoDate } from '../dates';
 import type {
+  AssociationFrequency,
   AssociationStatus,
   CategoryKind,
   CertificateReturnStatus,
@@ -17,6 +18,7 @@ import type {
 } from '../enums';
 import type { MoneyString } from '../money';
 import type { WalletBalanceBreakdown, WalletMovementKind } from '../engine/wallet';
+import type { AssociationAction, AssociationCurrentPeriod, AssociationTimelineItem } from '../engine/association';
 import type { WalletStatement } from '../engine/statement';
 import type { GoldPortfolioSummary, GoldPurchaseAnalysis, GramsString } from '../engine/gold';
 import type { CertificatesSummary, QuarterlyCertificateFigures } from '../engine/certificate';
@@ -247,7 +249,15 @@ export interface DebtRepayment extends Auditable {
 export interface Association extends Auditable {
   name: string;
   organizerName: string | null;
+  /** monthly / biweekly / weekly: one installment per period. */
+  frequency: AssociationFrequency;
+  /** Number of periods (one installment each). */
   installmentsCount: number;
+  /** «عدد الأفراد»: 0.5, 1, 1.5, 2 … */
+  shares: string;
+  /** Contribution per share per period. */
+  shareAmount: MoneyString;
+  /** What the member pays each period = shares × shareAmount. */
   installmentAmount: MoneyString;
   startDate: IsoDate;
   /** Turn on which the user collects the pot (optional). */
@@ -269,8 +279,14 @@ export interface AssociationListItem extends Association {
   remainingAmount: MoneyString;
   remainingInstallments: number;
   progressPercent: string;
-  /** EDATE(startDate, installmentsCount − 1) */
+  /** Due date of the last installment (start of the last period). */
   endDate: IsoDate;
+  /** Today's period (application timezone). */
+  currentPeriod: AssociationCurrentPeriod;
+  /** What the member collects over the cycle = installment × periods. */
+  collectionAmount: MoneyString;
+  /** The main button now: collect on the member's turn, otherwise pay the next installment. */
+  action: AssociationAction;
   nextInstallment: { number: number; dueDate: IsoDate } | null;
   /** Installments due by today that are not paid yet. */
   installmentsBehind: number;
@@ -290,6 +306,8 @@ export interface AssociationPaymentItem extends AssociationPayment {
 export interface AssociationDetail extends AssociationListItem {
   payments: AssociationPaymentItem[];
   payouts: AssociationPayoutItem[];
+  /** Every period with its dates, paid state, the member's turn and today's period. */
+  timeline: AssociationTimelineItem[];
 }
 
 /** Collecting the pot: money into a wallet that returns the member's contributions (not income). */

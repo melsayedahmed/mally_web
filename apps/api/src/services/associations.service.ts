@@ -5,8 +5,9 @@
  *                     + payments recorded in the app
  * Every payment recorded in the app is also an expense under the system
  * category "جمعيات" — created, edited and deleted together with it in one
- * transaction. Totals, end date, status and monthly obligations come from
- * the financial engine (engine/association.ts).
+ * transaction. Totals, the period schedule (monthly / biweekly / weekly),
+ * end date, status, today's period and monthly obligations all come from the
+ * financial engine (engine/association.ts) — never computed here.
  */
 import {
   ASSOCIATIONS_CATEGORY_NAME,
@@ -17,17 +18,24 @@ import {
   type AssociationPaymentUpdate,
   type AssociationPayoutCreate,
   type AssociationStatus,
+  type AssociationTerms,
   type AssociationUpdate,
   FinancialRuleError,
+  FinanceDecimal,
+  Money,
   type MonthlyObligations,
   type Period,
   assertAssociationPaymentAllowed,
   assertAssociationPayoutAllowed,
+  associationAction,
+  associationCurrentPeriod,
   associationPayoutSummary,
   associationStatus,
+  associationTimeline,
   installmentDueDate,
   installmentsBehind,
   monthlyObligations,
+  resolveAssociationAmounts,
   summarizeAssociation,
   today,
 } from '@pfm/shared';
@@ -40,12 +48,27 @@ import { requireWallet, requireWalletForEdit } from './guards';
 
 const NOT_FOUND = 'الجمعية غير موجودة';
 
+/** The schedule and amounts the engine works from. */
+const termsOf = (row: Pick<repo.AssociationRow, 'installmentAmount' | 'installmentsCount' | 'startDate' | 'frequency'>): AssociationTerms => ({
+  installmentAmount: row.installmentAmount,
+  installmentsCount: row.installmentsCount,
+  startDate: row.startDate,
+  frequency: row.frequency,
+});
+
+/** Shares as a plain decimal ("1.5"), and the contribution per share (older rows: installment ÷ shares). */
+function amountsOf(row: repo.AssociationRow) {
+  const shares = new FinanceDecimal(row.shares).toString();
+  return { shares, shareAmount: row.shareAmount ?? resolveAssociationAmounts({ shares, installmentAmount: row.installmentAmount }).shareAmount };
+}
+
 function toItem(row: repo.AssociationRow, todayDate: string): AssociationListItem {
-  const terms = { installmentAmount: row.installmentAmount, installmentsCount: row.installmentsCount, startDate: row.startDate };
+  const terms = termsOf(row);
   const current = row.priorPaidCount + row.recordedPaymentsCount;
   const s = summarizeAssociation(terms, current);
   return {
     ...row,
+    ...amountsOf(row),
     status: s.status,
     currentInstallment: current,
     totalAmount: s.totalAmount,
@@ -57,6 +80,9 @@ function toItem(row: repo.AssociationRow, todayDate: string): AssociationListIte
     nextInstallment: s.nextInstallment,
     installmentsBehind: installmentsBehind(terms, current, todayDate),
     payoutDate: row.myTurnNumber ? installmentDueDate(terms, row.myTurnNumber) : null,
+    currentPeriod: associationCurrentPeriod(terms, todayDate),
+    collectionAmount: s.totalAmount,
+    action: associationAction(terms, { currentInstallment: current, myTurnNumber: row.myTurnNumber, receivedAmount: row.receivedAmount, today: todayDate }),
     ...associationPayoutSummary(terms, [row.receivedAmount]),
   };
 }
@@ -64,7 +90,7 @@ function toItem(row: repo.AssociationRow, todayDate: string): AssociationListIte
 /** Store the status the engine derives from the paid count. */
 async function refreshStatus(q: Queryable, id: number): Promise<void> {
   const row = (await repo.getAssociation(q, id))!;
-  const terms = { installmentAmount: row.installmentAmount, installmentsCount: row.installmentsCount, startDate: row.startDate };
+  const terms = termsOf(row);
   await repo.setStatus(q, id, associationStatus(terms, row.priorPaidCount + row.recordedPaymentsCount));
 }
 
@@ -79,26 +105,21 @@ export async function getAssociation(q: Queryable, id: number): Promise<Associat
   const row = await repo.getAssociation(q, id);
   if (!row) throw new NotFoundError(NOT_FOUND);
   const [payments, payouts, todayDate] = await Promise.all([repo.listPayments(q, id), repo.listPayouts(q, id), today()]);
-  const terms = { installmentAmount: row.installmentAmount, installmentsCount: row.installmentsCount, startDate: row.startDate };
+  const terms = termsOf(row);
+  const item = toItem(row, todayDate);
   return {
-    ...toItem(row, todayDate),
+    ...item,
     payments: payments.map((p) => ({ ...p, dueDate: installmentDueDate(terms, p.installmentNumber) })),
     payouts,
+    timeline: associationTimeline(terms, { currentInstallment: item.currentInstallment, myTurnNumber: row.myTurnNumber, today: todayDate }),
   };
 }
 
-/** The single installment each association owes in the month — one obligation, never split. */
+/** Every installment falling due in the month (several for weekly / biweekly associations) — each one whole, never split. */
 export async function getMonthlyObligations(q: Queryable, period: Period): Promise<MonthlyObligations> {
   const rows = await repo.listAssociations(q);
   return monthlyObligations(
-    rows.map((r) => ({
-      id: r.id,
-      name: r.name,
-      installmentAmount: r.installmentAmount,
-      installmentsCount: r.installmentsCount,
-      startDate: r.startDate,
-      currentInstallment: r.priorPaidCount + r.recordedPaymentsCount,
-    })),
+    rows.map((r) => ({ id: r.id, name: r.name, ...termsOf(r), currentInstallment: r.priorPaidCount + r.recordedPaymentsCount })),
     period,
   );
 }
@@ -108,11 +129,14 @@ export async function getMonthlyObligations(q: Queryable, period: Period): Promi
 export function createAssociation(db: Database, input: AssociationCreate): Promise<AssociationDetail> {
   return db.transaction(async (tx) => {
     if (input.defaultWalletId) await requireWallet(tx, input.defaultWalletId);
-    const terms = { installmentAmount: input.installmentAmount, installmentsCount: input.installmentsCount, startDate: input.startDate };
+    const terms = { installmentAmount: input.installmentAmount, installmentsCount: input.installmentsCount, startDate: input.startDate, frequency: input.frequency };
     const id = await repo.insertAssociation(tx, {
       name: input.name,
       organizer_name: input.organizerName,
+      frequency: input.frequency,
       installments_count: input.installmentsCount,
+      shares: input.shares,
+      share_amount: input.shareAmount,
       installment_amount: input.installmentAmount,
       start_date: input.startDate,
       my_turn_number: input.myTurnNumber,
@@ -147,14 +171,30 @@ export function updateAssociation(db: Database, id: number, patch: AssociationUp
       throw new FinancialRuleError('INVALID_INPUT', 'رقم القسط الحالي لا يتجاوز عدد الأقساط', { field: 'currentInstallment' });
     }
     if (myTurn !== null && myTurn > count) {
-      throw new FinancialRuleError('INVALID_INPUT', 'دورك يجب ألا يتجاوز عدد الأقساط', { field: 'myTurnNumber' });
+      throw new FinancialRuleError('INVALID_INPUT', 'دور الاستلام يجب ألا يتجاوز عدد الفترات', { field: 'myTurnNumber' });
     }
-    if (patch.installmentAmount !== undefined && patch.installmentAmount !== existing.installmentAmount && recorded > 0) {
+    // Shares × contribution per share = the installment (one consistent set, whichever of them changed).
+    const amountsChanged = patch.shares !== undefined || patch.shareAmount !== undefined || patch.installmentAmount !== undefined;
+    const before = amountsOf(existing);
+    const amounts = amountsChanged
+      ? resolveAssociationAmounts({
+          shares: patch.shares ?? before.shares,
+          shareAmount: patch.shareAmount ?? (patch.installmentAmount === undefined ? before.shareAmount : null),
+          installmentAmount: patch.installmentAmount ?? (patch.shareAmount === undefined && patch.shares === undefined ? existing.installmentAmount : null),
+        })
+      : null;
+    if (amounts && !Money.of(amounts.installmentAmount).eq(existing.installmentAmount) && recorded > 0) {
       throw new FinancialRuleError(
         'INVALID_STATE',
-        'لا يمكن تغيير قيمة القسط بعد تسجيل أقساط مدفوعة كمصروفات؛ احذف الأقساط المسجلة أولاً',
-        { field: 'installmentAmount' },
+        'لا يمكن تغيير قيمة القسط (عدد الأفراد أو قيمة الفرد) بعد تسجيل أقساط مدفوعة كمصروفات؛ احذف الأقساط المسجلة أولاً',
+        { field: patch.shareAmount !== undefined ? 'shareAmount' : patch.shares !== undefined ? 'shares' : 'installmentAmount' },
       );
+    }
+    const frequency = patch.frequency ?? existing.frequency;
+    if (frequency !== existing.frequency && recorded > 0) {
+      throw new FinancialRuleError('INVALID_STATE', 'لا يمكن تغيير نظام الجمعية بعد تسجيل أقساط مدفوعة؛ مواعيدها مرتبطة به', {
+        field: 'frequency',
+      });
     }
     const firstPayment = await repo.earliestPaymentDate(tx, id);
     if (firstPayment && startDate > firstPayment) {
@@ -165,7 +205,7 @@ export function updateAssociation(db: Database, id: number, patch: AssociationUp
       throw new FinancialRuleError('INVALID_INPUT', 'تاريخ البداية لا يمكن أن يكون بعد أول استلام مسجل', { field: 'startDate' });
     }
     // The total can never fall below what was already collected.
-    const newTerms = { installmentAmount: patch.installmentAmount ?? existing.installmentAmount, installmentsCount: count, startDate };
+    const newTerms = { installmentAmount: amounts?.installmentAmount ?? existing.installmentAmount, installmentsCount: count, startDate, frequency };
     if (associationPayoutSummary(newTerms, [existing.receivedAmount]).remainingToReceive.startsWith('-')) {
       throw new FinancialRuleError('INVALID_INPUT', 'إجمالي الجمعية لا يمكن أن يقل عن المبالغ المستلمة منها', { field: 'installmentsCount' });
     }
@@ -175,8 +215,11 @@ export function updateAssociation(db: Database, id: number, patch: AssociationUp
     await repo.updateAssociation(tx, id, {
       name: patch.name,
       organizerName: patch.organizerName,
+      frequency: patch.frequency,
       installmentsCount: patch.installmentsCount,
-      installmentAmount: patch.installmentAmount,
+      shares: amounts?.shares,
+      shareAmount: amounts?.shareAmount,
+      installmentAmount: amounts?.installmentAmount,
       startDate: patch.startDate,
       myTurnNumber: patch.myTurnNumber,
       defaultWalletId: patch.defaultWalletId,
@@ -207,7 +250,7 @@ export function payNextInstallment(db: Database, id: number, input: AssociationP
   return db.transaction(async (tx) => {
     const a = await repo.getAssociation(tx, id, true);
     if (!a) throw new NotFoundError(NOT_FOUND);
-    const terms = { installmentAmount: a.installmentAmount, installmentsCount: a.installmentsCount, startDate: a.startDate };
+    const terms = termsOf(a);
     const current = a.priorPaidCount + a.recordedPaymentsCount;
     const amount = input.amount ?? a.installmentAmount;
     assertAssociationPaymentAllowed(terms, current, amount);
@@ -287,7 +330,7 @@ export function receivePayout(db: Database, id: number, input: AssociationPayout
   return db.transaction(async (tx) => {
     const a = await repo.getAssociation(tx, id, true);
     if (!a) throw new NotFoundError(NOT_FOUND);
-    const terms = { installmentAmount: a.installmentAmount, installmentsCount: a.installmentsCount, startDate: a.startDate };
+    const terms = termsOf(a);
     assertAssociationPayoutAllowed(terms, a.receivedAmount, input.amount);
     if (input.date < a.startDate) {
       throw new FinancialRuleError('INVALID_INPUT', 'تاريخ الاستلام لا يمكن أن يسبق تاريخ بداية الجمعية', { field: 'date' });

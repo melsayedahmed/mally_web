@@ -5,7 +5,13 @@ import { buildUpdate, mapRow, mapRows } from '../lib/rows';
 
 type Row = Record<string, unknown>;
 
-export type AssociationRow = Association & { recordedPaymentsCount: number; receivedAmount: string; defaultWalletName: string | null };
+/** share_amount is NULL on associations created before shares existed (read as installment ÷ shares). */
+export type AssociationRow = Omit<Association, 'shareAmount'> & {
+  shareAmount: string | null;
+  recordedPaymentsCount: number;
+  receivedAmount: string;
+  defaultWalletName: string | null;
+};
 
 const SELECT = `
   SELECT a.*, w.name AS default_wallet_name,

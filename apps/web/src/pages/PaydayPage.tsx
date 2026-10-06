@@ -150,7 +150,7 @@ export function PaydayPage() {
           ) : (
             <ul className="divide-y divide-slate-100 dark:divide-slate-800">
               {obligations.items.map((o) => (
-                <li key={o.associationId} className="flex items-center justify-between gap-3 px-5 py-3 text-sm">
+                <li key={`${o.associationId}-${o.installmentNumber}`} className="flex items-center justify-between gap-3 px-5 py-3 text-sm">
                   <span>
                     <span className="block font-medium text-slate-800 dark:text-slate-100">{o.name}</span>
                     <span className="text-xs text-slate-500">القسط {o.installmentNumber}</span>

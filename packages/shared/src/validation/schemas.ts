@@ -3,8 +3,11 @@
  * body with these before it reaches a service.
  */
 import { z } from 'zod';
-import { Money } from '../money';
+import { FinancialRuleError } from '../errors';
+import { resolveAssociationAmounts } from '../engine/association';
+import { FinanceDecimal, Money } from '../money';
 import {
+  ASSOCIATION_FREQUENCIES,
   CATEGORY_KINDS,
   MASTER_STATUSES,
   GOLD_KARATS,
@@ -414,15 +417,34 @@ const installmentsCount = z
   .min(2, { error: 'عدد الأقساط يجب أن يكون 2 على الأقل' })
   .max(120, { error: 'عدد الأقساط لا يتجاوز 120' });
 
+const associationFrequency = z.enum(ASSOCIATION_FREQUENCIES, { error: 'اختر نظام الجمعية: شهري أو كل أسبوعين أو أسبوعي' });
+
+/** «عدد الأفراد / الحصص»: 0.5, 1, 1.5, 2 … (more than zero, up to two decimals). */
+const sharesField = z.union([z.number({ error: MSG.invalid }), z.string({ error: MSG.invalid })]).transform((v, ctx) => {
+  const s = typeof v === 'number' ? String(v) : v.trim();
+  if (!/^\d{1,3}(\.\d{1,2})?$/.test(s) || !(Number(s) > 0) || Number(s) > 100) {
+    ctx.addIssue({ code: 'custom', message: 'عدد الأفراد يجب أن يكون أكبر من صفر (مثل 0.5 أو 1 أو 1.5)' });
+    return z.NEVER;
+  }
+  return new FinanceDecimal(s).toString();
+});
+
 /**
  * currentInstallment on create = installments already paid before tracking
  * started (no expense is recorded for those). Later payments made through the
  * app move it forward and are booked as expenses under "جمعيات".
+ *
+ * Amounts: shares × shareAmount (contribution per share per period) = the
+ * installment the member pays each period. installmentAmount alone (one
+ * share) is still accepted from older clients.
  */
 export const associationCreateSchema = z
   .object({
     name: requiredText(80),
-    installmentAmount: positiveMoney,
+    frequency: associationFrequency.default('monthly'),
+    shares: sharesField.optional(),
+    shareAmount: positiveMoney.optional(),
+    installmentAmount: positiveMoney.optional(),
     installmentsCount,
     currentInstallment: z.number({ error: MSG.invalid }).int({ error: MSG.invalid }).min(0, { error: MSG.invalid }).default(0),
     startDate: isoDate,
@@ -436,7 +458,22 @@ export const associationCreateSchema = z
       ctx.addIssue({ code: 'custom', message: 'رقم القسط الحالي لا يتجاوز عدد الأقساط', path: ['currentInstallment'] });
     }
     if (a.myTurnNumber !== null && a.myTurnNumber > a.installmentsCount) {
-      ctx.addIssue({ code: 'custom', message: 'دورك يجب ألا يتجاوز عدد الأقساط', path: ['myTurnNumber'] });
+      ctx.addIssue({ code: 'custom', message: 'دور الاستلام يجب ألا يتجاوز عدد الفترات', path: ['myTurnNumber'] });
+    }
+  })
+  // Reported together with the other missing fields (runs even when they fail).
+  .refine((a) => a?.shareAmount !== undefined || a?.installmentAmount !== undefined, {
+    message: 'قيمة الفرد لكل فترة مطلوبة',
+    path: ['shareAmount'],
+    when: () => true,
+  })
+  .transform((a, ctx) => {
+    try {
+      return { ...a, ...resolveAssociationAmounts(a) };
+    } catch (err) {
+      if (!(err instanceof FinancialRuleError)) throw err;
+      ctx.addIssue({ code: 'custom', message: err.message, path: [String(err.details?.field ?? 'shareAmount')] });
+      return z.NEVER;
     }
   });
 export type AssociationCreateInput = z.input<typeof associationCreateSchema>;
@@ -445,6 +482,9 @@ export type AssociationCreate = z.infer<typeof associationCreateSchema>;
 export const associationUpdateSchema = z
   .object({
     name: requiredText(80).optional(),
+    frequency: associationFrequency.optional(),
+    shares: sharesField.optional(),
+    shareAmount: positiveMoney.optional(),
     installmentAmount: positiveMoney.optional(),
     installmentsCount: installmentsCount.optional(),
     currentInstallment: z.number({ error: MSG.invalid }).int({ error: MSG.invalid }).min(0, { error: MSG.invalid }).optional(),

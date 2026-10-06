@@ -76,6 +76,28 @@ export const ASSOCIATION_STATUS_LABELS: Record<AssociationStatus, string> = {
   completed: 'منتهية',
 };
 
+/** How often an association's installments fall due (one installment per period). */
+export const ASSOCIATION_FREQUENCIES = ['monthly', 'biweekly', 'weekly'] as const;
+export type AssociationFrequency = (typeof ASSOCIATION_FREQUENCIES)[number];
+/** «نظام الجمعية» */
+export const ASSOCIATION_FREQUENCY_LABELS: Record<AssociationFrequency, string> = {
+  monthly: 'شهري',
+  biweekly: 'كل أسبوعين',
+  weekly: 'أسبوعي',
+};
+/** "1,000 ج.م شهرياً" */
+export const ASSOCIATION_FREQUENCY_ADVERBS: Record<AssociationFrequency, string> = {
+  monthly: 'شهرياً',
+  biweekly: 'كل أسبوعين',
+  weekly: 'أسبوعياً',
+};
+/** What one period is called: «الشهر 3», «الفترة 3», «الأسبوع 3». */
+export const ASSOCIATION_PERIOD_NOUNS: Record<AssociationFrequency, string> = {
+  monthly: 'الشهر',
+  biweekly: 'الفترة',
+  weekly: 'الأسبوع',
+};
+
 export type StatusTone = 'success' | 'warning' | 'danger' | 'neutral' | 'info';
 
 export interface StatusDefinition {

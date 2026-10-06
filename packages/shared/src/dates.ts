@@ -90,6 +90,14 @@ export function nextDay(date: IsoDate): IsoDate {
   return month === 12 ? formatIsoDate({ year: year + 1, month: 1, day: 1 }) : formatIsoDate({ year, month: month + 1, day: 1 });
 }
 
+/** Add (or subtract) calendar days. Pure calendar arithmetic: no timezone or daylight-saving effects. */
+export function addDays(date: IsoDate, days: number): IsoDate {
+  if (!Number.isInteger(days)) throw new RangeError('days must be an integer');
+  const { year, month, day } = parseIsoDate(date);
+  const d = new Date(Date.UTC(year, month - 1, day + days));
+  return formatIsoDate({ year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() });
+}
+
 /** Whole days from `from` to `to` (negative when `to` is earlier). Pure calendar arithmetic, no timezones. */
 export function daysBetween(from: IsoDate, to: IsoDate): number {
   const a = parseIsoDate(from);

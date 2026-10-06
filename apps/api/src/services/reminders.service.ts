@@ -12,13 +12,16 @@
  *   maturity — 30 days (8–30 left), 7 days (2–7), tomorrow (1), matured (0 to 7 days ago)
  *   quarterly return — due within 7 days (2–7), tomorrow (1), today (0),
  *   date passed without being marked received (1–7 days ago)
+ * Associations (lead time follows the frequency: monthly 3 days, biweekly 2, weekly 1):
+ *   next installment — due within the lead time (or today), and once if it passed unpaid (1–7 days ago)
+ *   collection turn — the member's period to collect starts within the lead time
  * Financial:
  *   expense reminder — an active user (expense in the last 30 days) hasn't
  *   recorded one for 3+ days; once per gap
  *   monthly summary — first week of a month, for last month's activity
  * Late runs never back-fill old events (bounded windows above).
  */
-import { addMonths, type IsoDate } from '@pfm/shared';
+import { type AssociationFrequency, type IsoDate, addMonths, associationPeriodName, daysBetween, formatMoney, periodStartDate } from '@pfm/shared';
 import type { Queryable } from '../db/client';
 import { type NewNotification, notify } from './notifications.service';
 
@@ -27,6 +30,9 @@ const day = (n: number) => (n === 1 ? 'يوم واحد' : n === 2 ? 'يومين'
 /** "الشهادة رقم 7 (بنك مصر)" — the bank is optional on a certificate. */
 const certName = (c: { certificate_number: string; bank_name: string | null }) =>
   `الشهادة رقم ${c.certificate_number}${c.bank_name?.trim() ? ` (${c.bank_name.trim()})` : ''}`;
+
+/** How many days before a due date an association reminder appears, per frequency. */
+const ASSOCIATION_REMINDER_LEAD_DAYS: Record<AssociationFrequency, number> = { monthly: 3, biweekly: 2, weekly: 1 };
 
 export interface ReminderRun {
   created: number;
@@ -110,6 +116,74 @@ export async function generateReminders(q: Queryable, today: IsoDate, userId: nu
       metadata: { certificateId: r.certificate_id, returnId: r.id, dueDate: r.due_date, daysLeft: d },
       dedupeKey: `return:${r.id}:${stage}:${r.due_date}`,
     });
+  }
+
+  // ---------------------------------------------------- association installments and turns
+  const { rows: associations } = await q.query<{
+    id: number;
+    user_id: number;
+    name: string;
+    frequency: AssociationFrequency;
+    installments_count: number;
+    installment_amount: string;
+    start_date: string;
+    my_turn_number: number | null;
+    paid: number;
+  }>(
+    `SELECT a.id, a.user_id, a.name, a.frequency, a.installments_count, a.installment_amount, a.start_date::text AS start_date, a.my_turn_number,
+            a.prior_paid_count + (SELECT count(*)::int FROM association_payments p WHERE p.association_id = a.id) AS paid
+       FROM associations a
+      WHERE a.status = 'active' AND ($1::int IS NULL OR a.user_id = $1)`,
+    [userId],
+  );
+  for (const a of associations) {
+    const schedule = { startDate: a.start_date as IsoDate, frequency: a.frequency };
+    const lead = ASSOCIATION_REMINDER_LEAD_DAYS[a.frequency];
+    const url = '/associations';
+    // The next unpaid installment: before its due date (lead depends on the frequency), and once if it was missed.
+    const next = a.paid + 1;
+    if (next <= a.installments_count) {
+      const due = periodStartDate(schedule, next);
+      const d = daysBetween(today, due);
+      const period = associationPeriodName(a.frequency, next);
+      if (d >= 0 && d <= lead) {
+        await send(a.user_id, {
+          category: 'financial',
+          type: 'association_due',
+          title: d === 0 ? 'قسط جمعية مستحق اليوم' : 'قسط جمعية قريب',
+          message: `قسط «${a.name}» عن ${period} (${formatMoney(a.installment_amount)}) يستحق ${d === 0 ? 'اليوم' : d === 1 ? 'غداً' : `خلال ${day(d)}`} (${due}).`,
+          actionUrl: url,
+          metadata: { associationId: a.id, installmentNumber: next, dueDate: due, daysLeft: d },
+          dedupeKey: `association:${a.id}:${next}:due:${due}`,
+        });
+      } else if (d < 0 && d >= -7) {
+        await send(a.user_id, {
+          category: 'financial',
+          type: 'association_overdue',
+          title: 'قسط جمعية متأخر',
+          message: `مر موعد قسط «${a.name}» عن ${period} (${due}) ولم يُسجَّل دفعه بعد.`,
+          actionUrl: url,
+          metadata: { associationId: a.id, installmentNumber: next, dueDate: due },
+          dedupeKey: `association:${a.id}:${next}:overdue:${due}`,
+        });
+      }
+    }
+    // The member's turn to collect.
+    if (a.my_turn_number !== null && a.my_turn_number <= a.installments_count) {
+      const turn = periodStartDate(schedule, a.my_turn_number);
+      const d = daysBetween(today, turn);
+      if (d >= 0 && d <= lead) {
+        await send(a.user_id, {
+          category: 'financial',
+          type: 'association_turn',
+          title: 'دورك في استلام الجمعية',
+          message: `دورك في استلام «${a.name}» في ${associationPeriodName(a.frequency, a.my_turn_number)} ${d === 0 ? 'يبدأ اليوم' : `يبدأ ${d === 1 ? 'غداً' : `خلال ${day(d)}`}`} (${turn}).`,
+          actionUrl: url,
+          metadata: { associationId: a.id, turn: a.my_turn_number, date: turn },
+          dedupeKey: `association:${a.id}:turn:${turn}`,
+        });
+      }
+    }
   }
 
   // ---------------------------------------------------- expense reminder (once per gap)

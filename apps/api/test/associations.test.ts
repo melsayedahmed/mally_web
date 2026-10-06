@@ -59,7 +59,7 @@ describe('association figures', () => {
 
   it('validates input', async () => {
     const missing = await ctx.post('/api/associations', {});
-    expect(Object.keys(missing.body.error.fields).sort()).toEqual(['installmentAmount', 'installmentsCount', 'name', 'startDate']);
+    expect(Object.keys(missing.body.error.fields).sort()).toEqual(['installmentsCount', 'name', 'shareAmount', 'startDate']); // the amount is entered per share (installmentAmount alone is still accepted)
     expect((await create({ installmentAmount: '0' })).status).toBe(400);
     expect((await create({ currentInstallment: 11 })).status).toBe(400);
     expect((await create({ installmentsCount: 0 })).status).toBe(400);

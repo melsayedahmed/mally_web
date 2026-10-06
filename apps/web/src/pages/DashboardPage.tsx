@@ -438,7 +438,7 @@ function UpcomingObligations({ data }: { data: DashboardOverview }) {
           )}
           {items.map((o) => (
             <ObligationRow
-              key={o.associationId}
+              key={`${o.associationId}-${o.installmentNumber}`}
               icon={Users}
               title={o.name}
               badge={<Badge tone={o.paid ? 'success' : 'warning'}>{o.paid ? 'مدفوع' : 'مستحق'}</Badge>}

@@ -25,7 +25,7 @@ export function transactionRoutes(app: FastifyInstance, db: Database) {
   app.get('/api/associations', async (req) => ({
     data: await associations.listAssociations(db, validate(statusQuery, req.query).status),
   }));
-  /** The one installment each association owes in the selected month. */
+  /** Every installment the associations owe in the selected month (several for weekly / biweekly ones). */
   app.get('/api/associations/obligations', async (req) => ({
     data: await associations.getMonthlyObligations(db, validate(periodQuerySchema, req.query)),
   }));

@@ -1,5 +1,15 @@
-import { type AssociationListItem, type AssociationPaymentItem, type AssociationPayoutItem, Money, formatMoney } from '@pfm/shared';
-import { CalendarCheck, CheckCircle2, HandCoins, Info, Pencil, Plus, Trash2, Users } from 'lucide-react';
+import {
+  ASSOCIATION_FREQUENCY_ADVERBS,
+  ASSOCIATION_FREQUENCY_LABELS,
+  type AssociationDetail,
+  type AssociationListItem,
+  type AssociationPaymentItem,
+  type AssociationPayoutItem,
+  Money,
+  associationPeriodName,
+  formatMoney,
+} from '@pfm/shared';
+import { CalendarCheck, CheckCircle2, HandCoins, Info, Pencil, Plus, Star, Trash2, Users } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '../components/ui/Button';
 import { Badge, Card, CardHeader, MoneyText } from '../components/ui/Card';
@@ -27,7 +37,7 @@ function ObligationsCard({ associations, onPay }: { associations: AssociationLis
     <Card>
       <CardHeader
         title={`التزامات الجمعيات — ${q.data?.label ?? ''}`}
-        subtitle="قسط واحد كامل لكل جمعية في الشهر"
+        subtitle="كل قسط يستحق في الشهر (الجمعيات الأسبوعية وكل أسبوعين لها أكثر من قسط)"
         actions={
           q.data && (
             <span className="flex gap-3 text-xs text-slate-500">
@@ -53,11 +63,11 @@ function ObligationsCard({ associations, onPay }: { associations: AssociationLis
             const a = associations.find((x) => x.id === o.associationId);
             const isNext = a?.nextInstallment?.number === o.installmentNumber;
             return (
-              <li key={o.associationId} className="flex flex-wrap items-center gap-3 px-5 py-3 text-sm">
+              <li key={`${o.associationId}-${o.installmentNumber}`} className="flex flex-wrap items-center gap-3 px-5 py-3 text-sm">
                 <span className="min-w-0 flex-1">
                   <span className="block font-medium text-slate-800 dark:text-slate-100">{o.name}</span>
                   <span className="text-xs text-slate-500">
-                    القسط {o.installmentNumber} · يستحق {formatShortDate(o.dueDate)}
+                    {a ? associationPeriodName(a.frequency, o.installmentNumber) : `القسط ${o.installmentNumber}`} · يستحق {formatShortDate(o.dueDate)}
                   </span>
                 </span>
                 <MoneyText value={o.amount} className="font-semibold" />
@@ -78,6 +88,78 @@ function ObligationsCard({ associations, onPay }: { associations: AssociationLis
         </ul>
       )}
     </Card>
+  );
+}
+
+/** «استلام الجمعية» during the member's turn, otherwise «دفع القسط» — decided by the server for today's period. */
+function ActionButton({ a, onPay, onCollect, size }: { a: AssociationListItem; onPay: (a: AssociationListItem) => void; onCollect: (a: AssociationListItem) => void; size?: 'sm' }) {
+  if (a.action.kind === 'collect') {
+    return (
+      <Button size={size} variant="success" icon={<HandCoins className="size-4" />} onClick={() => onCollect(a)}>
+        استلام الجمعية <MoneyText value={a.action.amount!} className="font-bold" />
+      </Button>
+    );
+  }
+  if (a.action.kind === 'pay') {
+    return (
+      <Button size={size} icon={size ? undefined : <Plus className="size-4" />} onClick={() => onPay(a)}>
+        دفع القسط <MoneyText value={a.action.amount!} className="font-bold" />
+      </Button>
+    );
+  }
+  return null;
+}
+
+/** Today's period in words: «الأسبوع 3 من 10», «لم تبدأ بعد», «انتهت مدتها». */
+function periodText(a: AssociationListItem): string {
+  if (a.currentPeriod.state === 'upcoming') return `تبدأ ${formatShortDate(a.startDate)}`;
+  if (a.currentPeriod.state === 'ended') return 'انتهت مدتها';
+  return `${associationPeriodName(a.frequency, a.currentPeriod.number!)} من ${a.installmentsCount}`;
+}
+
+/** Every period with its dates; paid ones, today's period and the member's turn are marked. */
+function Timeline({ a }: { a: AssociationDetail }) {
+  return (
+    <div>
+      <h3 className="mb-2 font-semibold text-slate-800 dark:text-slate-100">الجدول الزمني</h3>
+      <ol className="max-h-80 overflow-y-auto rounded-xl border border-slate-100 dark:border-slate-800">
+        <li className="flex items-center gap-2 border-b border-slate-100 px-3 py-2 text-xs text-slate-500 dark:border-slate-800">
+          <CalendarCheck className="size-3.5" aria-hidden /> البداية {formatDate(a.startDate)}
+        </li>
+        {a.timeline.map((p) => (
+          <li
+            key={p.number}
+            aria-current={p.isCurrent ? 'step' : undefined}
+            className={cn(
+              'flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-slate-100 px-3 py-2 last:border-b-0 dark:border-slate-800',
+              p.isTurn && 'bg-emerald-50 dark:bg-emerald-500/10',
+              p.isCurrent && 'ring-2 ring-inset ring-brand-500/40',
+            )}
+          >
+            <span className={cn('w-20 shrink-0 font-semibold', p.isTurn ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-700 dark:text-slate-200')}>{p.label}</span>
+            <span className="num min-w-0 flex-1 text-xs text-slate-500">
+              {formatShortDate(p.start)} ← {formatShortDate(p.end)}
+            </span>
+            <span className="flex flex-wrap gap-1">
+              {p.isTurn && (
+                <Badge tone="success">
+                  <Star className="me-0.5 size-3" aria-hidden /> دور الاستلام
+                </Badge>
+              )}
+              {p.isCurrent && <Badge tone="brand">الحالية</Badge>}
+              {p.paid ? (
+                <Badge tone="neutral">
+                  <CheckCircle2 className="me-0.5 size-3" aria-hidden /> مدفوع
+                </Badge>
+              ) : null}
+            </span>
+          </li>
+        ))}
+        <li className="flex items-center gap-2 px-3 py-2 text-xs text-slate-500">
+          <CheckCircle2 className="size-3.5" aria-hidden /> النهاية {formatDate(a.timeline[a.timeline.length - 1]!.end)}
+        </li>
+      </ol>
+    </div>
   );
 }
 
@@ -141,16 +223,17 @@ function DetailsModal({
               <Button variant="secondary" icon={<Pencil className="size-4" />} onClick={() => onEdit(a)}>
                 تعديل
               </Button>
-              {Money.of(a.remainingToReceive).isPositive() && (
-                <Button variant="success" icon={<HandCoins className="size-4" />} onClick={() => setReceiving(true)}>
+              {a.action.kind !== 'collect' && Money.of(a.remainingToReceive).isPositive() && (
+                <Button variant="secondary" icon={<HandCoins className="size-4" />} onClick={() => setReceiving(true)}>
                   استلام الجمعية
                 </Button>
               )}
-              {a.nextInstallment && (
-                <Button icon={<Plus className="size-4" />} onClick={() => onPay(a)}>
+              {a.action.kind === 'collect' && a.nextInstallment && (
+                <Button variant="secondary" icon={<Plus className="size-4" />} onClick={() => onPay(a)}>
                   دفع القسط {a.nextInstallment.number}
                 </Button>
               )}
+              <ActionButton a={a} onPay={onPay} onCollect={() => setReceiving(true)} />
             </>
           )
         }
@@ -164,8 +247,11 @@ function DetailsModal({
             <div className="rounded-xl bg-slate-50 p-4 dark:bg-slate-800/50">
               <div className="flex items-center justify-between">
                 <StatusBadge domain="association" value={a.status} />
-                <span className="num text-xs text-slate-500">
-                  {a.currentInstallment} / {a.installmentsCount} قسط
+                <span className="text-xs text-slate-500">
+                  <bdi className="num">
+                    {a.currentInstallment} / {a.installmentsCount}
+                  </bdi>{' '}
+                  قسط · <bdi>{periodText(a)}</bdi>
                 </span>
               </div>
               <div className="mt-3 grid grid-cols-3 gap-2 text-center text-xs">
@@ -185,17 +271,31 @@ function DetailsModal({
               </div>
             </div>
             <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
-              <dt className="text-slate-500">القسط الشهري</dt>
+              <dt className="text-slate-500">نظام الجمعية</dt>
+              <dd className="text-end">{ASSOCIATION_FREQUENCY_LABELS[a.frequency]}</dd>
+              <dt className="text-slate-500">عدد الفترات</dt>
               <dd className="text-end">
-                <MoneyText value={a.installmentAmount} />
+                <span className="num">{a.installmentsCount}</span>
               </dd>
-              <dt className="text-slate-500">البداية</dt>
+              <dt className="text-slate-500">قيمة الفرد × عدد الأفراد</dt>
+              <dd className="text-end">
+                <MoneyText value={a.shareAmount} /> × <span className="num">{a.shares}</span>
+              </dd>
+              <dt className="text-slate-500">القسط لكل فترة</dt>
+              <dd className="text-end">
+                <MoneyText value={a.installmentAmount} className="font-semibold" />
+              </dd>
+              <dt className="text-slate-500">مبلغ الاستلام</dt>
+              <dd className="text-end">
+                <MoneyText value={a.collectionAmount} className="font-semibold" />
+              </dd>
+              <dt className="text-slate-500">تاريخ البداية</dt>
               <dd className="text-end">{formatDate(a.startDate)}</dd>
-              <dt className="text-slate-500">النهاية</dt>
+              <dt className="text-slate-500">تاريخ النهاية (آخر قسط)</dt>
               <dd className="text-end">{formatDate(a.endDate)}</dd>
-              {a.payoutDate && (
+              {a.payoutDate && a.myTurnNumber && (
                 <>
-                  <dt className="text-slate-500">موعد قبضك (الدور {a.myTurnNumber})</dt>
+                  <dt className="text-slate-500">دور الاستلام ({associationPeriodName(a.frequency, a.myTurnNumber)})</dt>
                   <dd className="text-end">{formatDate(a.payoutDate)}</dd>
                 </>
               )}
@@ -206,6 +306,7 @@ function DetailsModal({
                 </>
               )}
             </dl>
+            <Timeline a={a} />
             <div>
               <h3 className="mb-2 font-semibold text-slate-800 dark:text-slate-100">الأقساط المسجلة كمصروفات ({a.payments.length})</h3>
               {a.payments.length === 0 ? (
@@ -290,6 +391,7 @@ export function AssociationsPage() {
   const [filter, setFilter] = useState<Filter>('active');
   const [form, setForm] = useState<{ association?: AssociationListItem } | null>(null);
   const [paying, setPaying] = useState<AssociationListItem | null>(null);
+  const [collecting, setCollecting] = useState<AssociationListItem | null>(null);
   const [detailsId, setDetailsId] = useState<number | null>(null);
   const [toDelete, setToDelete] = useState<AssociationListItem | null>(null);
 
@@ -313,7 +415,7 @@ export function AssociationsPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="flex max-w-3xl items-start gap-2 text-sm leading-6 text-slate-500">
           <Info className="mt-1 size-4 shrink-0 text-brand-600" />
-          الإجمالي = القسط × عدد الأقساط، المدفوع = رقم القسط الحالي × القسط، وتاريخ النهاية = تاريخ البداية + (عدد الأقساط − 1) شهر. عند دفع قسط يُسجل مصروفاً تحت «جمعيات».
+          القسط لكل فترة = عدد الأفراد × قيمة الفرد، ومبلغ الاستلام = القسط × عدد الفترات. الفترة شهر أو أسبوعان أو أسبوع حسب نظام الجمعية. عند دفع قسط يُسجل مصروفاً تحت «جمعيات».
         </p>
         <Button icon={<Plus className="size-4" />} onClick={() => setForm({})}>
           جمعية جديدة
@@ -397,6 +499,9 @@ export function AssociationsPage() {
                         <span className="font-semibold text-slate-800 dark:text-slate-100">{a.name}</span>
                         <span className="flex gap-1">
                           {a.installmentsBehind > 0 && <Badge tone="danger">متأخر {a.installmentsBehind}</Badge>}
+                          <Badge tone="neutral" dot={false}>
+                            {ASSOCIATION_FREQUENCY_LABELS[a.frequency]}
+                          </Badge>
                           <StatusBadge domain="association" value={a.status} />
                         </span>
                       </div>
@@ -405,14 +510,15 @@ export function AssociationsPage() {
                           <span className="block text-xs text-slate-500">المتبقي</span>
                           <MoneyText value={a.remainingAmount} className="text-lg font-bold text-slate-900 dark:text-white" />
                         </span>
-                        <span className="num text-xs text-slate-500">
+                        <span className="num text-end text-xs text-slate-500">
                           القسط {a.currentInstallment} / {a.installmentsCount}
+                          <bdi className="block">{periodText(a)}</bdi>
                         </span>
                       </div>
                       <ProgressBar percent={a.progressPercent} settled={a.status === 'completed'} />
                       <p className="flex flex-wrap justify-between gap-x-3 text-xs text-slate-500">
                         <span>
-                          <MoneyText value={a.installmentAmount} /> شهرياً · الإجمالي <MoneyText value={a.totalAmount} />
+                          <MoneyText value={a.installmentAmount} /> {ASSOCIATION_FREQUENCY_ADVERBS[a.frequency]} · الإجمالي <MoneyText value={a.totalAmount} />
                         </span>
                         <span>ينتهي {formatShortDate(a.endDate)}</span>
                       </p>
@@ -420,11 +526,7 @@ export function AssociationsPage() {
                     <div className="flex items-center justify-end gap-1 border-t border-slate-100 pt-3 dark:border-slate-800">
                       <Button size="sm" variant="ghost" aria-label="تعديل" title="تعديل" onClick={() => setForm({ association: a })} icon={<Pencil className="size-4" />} />
                       <Button size="sm" variant="ghost" aria-label="حذف" title="حذف" onClick={() => setToDelete(a)} icon={<Trash2 className="size-4" />} />
-                      {a.nextInstallment && (
-                        <Button size="sm" onClick={() => setPaying(a)}>
-                          دفع القسط {a.nextInstallment.number}
-                        </Button>
-                      )}
+                      <ActionButton a={a} size="sm" onPay={setPaying} onCollect={setCollecting} />
                     </div>
                   </Card>
                 ))}
@@ -436,6 +538,7 @@ export function AssociationsPage() {
 
       {form && <AssociationFormModal key={form.association?.id ?? 'new'} association={form.association} onClose={() => setForm(null)} />}
       {paying && <PaymentFormModal key={`pay-${paying.id}`} association={paying} onClose={() => setPaying(null)} />}
+      {collecting && <PayoutFormModal key={`collect-${collecting.id}`} association={collecting} onClose={() => setCollecting(null)} />}
       {detailsId !== null && (
         <DetailsModal
           id={detailsId}
