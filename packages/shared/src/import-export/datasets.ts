@@ -34,6 +34,7 @@ export type FieldKind =
   | 'rate'
   | 'years'
   | 'walletType'
+  | 'payoutFrequency'
   | 'categoryKind'
   | 'sourceType';
 
@@ -274,7 +275,7 @@ export const DATASETS: Record<ImportDatasetKey, ImportDataset> = {
   certificates: {
     key: 'certificates',
     label: 'الشهادات البنكية',
-    description: 'الشهادات ذات العائد الربع سنوي؛ يُحسب جدول العوائد تلقائياً.',
+    description: 'الشهادات البنكية بعائد شهري أو ربع سنوي أو نصف سنوي أو سنوي أو في نهاية المدة؛ يُحسب جدول العوائد تلقائياً.',
     sheetNames: ['certificates', 'الشهادات', 'شهادات', 'الشهادات البنكيه'],
     fields: [
       {
@@ -331,6 +332,15 @@ export const DATASETS: Record<ImportDatasetKey, ImportDataset> = {
         synonyms: ['duration', 'years', 'term', 'tenor', 'duration years', 'المده', 'المده بالسنوات', 'عدد السنوات'],
         hint: 'عدد صحيح من 1 إلى 30',
         examples: ['3', '1'],
+      },
+      {
+        key: 'payoutFrequency',
+        label: 'دورية صرف العائد',
+        kind: 'payoutFrequency',
+        required: false,
+        synonyms: ['payout frequency', 'payment frequency', 'interest frequency', 'frequency', 'payout', 'دوريه صرف العائد', 'دوريه العائد', 'صرف العائد', 'الدوريه'],
+        hint: 'شهري، ربع سنوي، نصف سنوي، سنوي، أو في نهاية المدة — ربع سنوي إن تُرك فارغاً',
+        examples: ['شهري', 'ربع سنوي'],
       },
       wallet(false, ['', '']),
       notes,

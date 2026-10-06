@@ -81,7 +81,7 @@ export function PreferencesForm({
   return (
     <div className="flex flex-col gap-6">
       <Group icon={Bell} title="داخل التطبيق">
-        <Row title="تذكيرات الشهادات" hint="قبل الاستحقاق بـ 30 و7 أيام وقبله بيوم، ومواعيد العوائد الربع سنوية.">
+        <Row title="تذكيرات الشهادات" hint="قبل الاستحقاق بـ 30 و7 أيام وقبله بيوم، ومواعيد صرف العوائد أياً كانت دوريتها.">
           <Toggle label="تذكيرات الشهادات" checked={value.inAppCertificates} onChange={set('inAppCertificates')} />
         </Row>
         <Row title="التذكيرات المالية" hint="تذكير بتسجيل المصروفات وملخص الشهر.">

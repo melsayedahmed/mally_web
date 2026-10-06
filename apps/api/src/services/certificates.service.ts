@@ -1,7 +1,7 @@
 /**
  * Bank certificates. The principal is an asset (an optional funding wallet
- * pays it; redemption returns it to a wallet). Returns follow the quarterly
- * schedule; a return becomes income under "عائد شهادات" only when it is
+ * pays it; redemption returns it to a wallet). Returns follow the schedule of
+ * the certificate's payout frequency (monthly … at maturity); a return becomes income under "عائد شهادات" only when it is
  * actually received — the income and the return record change together.
  * All figures, status and days remaining come from engine/certificate.ts,
  * with "today" in the application timezone.
@@ -24,7 +24,7 @@ import {
   certificateDaysRemaining,
   certificateFigures,
   certificateStatus,
-  quarterlyReturnSchedule,
+  certificateReturnSchedule,
   returnDifference,
   summarizeCertificates,
   today,
@@ -118,11 +118,12 @@ export function createCertificate(db: Database, input: CertificateCreate): Promi
       annual_rate_percent: input.annualRatePercent,
       maturity_date: input.maturityDate,
       duration_years: input.durationYears,
+      payout_frequency: input.payoutFrequency,
       start_date: figures.issueDate,
       wallet_id: input.walletId,
       notes: input.notes,
     });
-    await repo.replaceSchedule(tx, id, quarterlyReturnSchedule(input));
+    await repo.replaceSchedule(tx, id, certificateReturnSchedule(input));
     return getCertificate(tx, id);
   });
 }
@@ -138,16 +139,18 @@ export function updateCertificate(db: Database, id: number, patch: CertificateUp
       annualRatePercent: patch.annualRatePercent ?? c.annualRatePercent,
       maturityDate: patch.maturityDate ?? c.maturityDate,
       durationYears: patch.durationYears ?? c.durationYears,
+      payoutFrequency: patch.payoutFrequency ?? c.payoutFrequency,
     };
     const termsChanged =
       !Money.of(terms.principal).eq(c.principal) ||
       !new FinanceDecimal(terms.annualRatePercent).equals(c.annualRatePercent) ||
       terms.maturityDate !== c.maturityDate ||
-      terms.durationYears !== c.durationYears;
+      terms.durationYears !== c.durationYears ||
+      terms.payoutFrequency !== c.payoutFrequency;
     if (termsChanged && (await repo.countReceived(tx, id)) > 0) {
       throw new FinancialRuleError(
         'INVALID_STATE',
-        'لا يمكن تغيير الأصل أو العائد أو المدة أو تاريخ الاستحقاق بعد استلام عوائد؛ ألغِ العوائد المستلمة أولاً',
+        'لا يمكن تغيير الأصل أو العائد أو المدة أو تاريخ الاستحقاق أو دورية صرف العائد بعد استلام عوائد؛ ألغِ العوائد المستلمة أولاً',
       );
     }
     const figures = certificateFigures(terms);
@@ -164,11 +167,12 @@ export function updateCertificate(db: Database, id: number, patch: CertificateUp
       annualRatePercent: patch.annualRatePercent,
       maturityDate: patch.maturityDate,
       durationYears: patch.durationYears,
+      payoutFrequency: patch.payoutFrequency,
       startDate: figures.issueDate,
       walletId: patch.walletId,
       notes: patch.notes,
     });
-    if (termsChanged) await repo.replaceSchedule(tx, id, quarterlyReturnSchedule(terms));
+    if (termsChanged) await repo.replaceSchedule(tx, id, certificateReturnSchedule(terms));
     return getCertificate(tx, id);
   });
 }

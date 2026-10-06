@@ -88,7 +88,7 @@ export const NAVIGATION: NavGroup[] = [
     title: 'الاستثمار',
     items: [
       { path: '/gold', label: 'الذهب', icon: Coins, description: 'مشتريات الذهب وعمولتها وقيمتها الحالية وربحها.', ready: true },
-      { path: '/certificates', label: 'الشهادات البنكية', icon: ScrollText, description: 'الشهادات وعوائدها الربع سنوية ومواعيد استحقاقها.', ready: true },
+      { path: '/certificates', label: 'الشهادات البنكية', icon: ScrollText, description: 'الشهادات وعوائدها (شهرية أو ربع سنوية أو نصف سنوية أو سنوية أو في نهاية المدة) ومواعيد استحقاقها.', ready: true },
     ],
   },
   {

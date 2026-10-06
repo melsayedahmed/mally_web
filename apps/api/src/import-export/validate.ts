@@ -44,6 +44,8 @@ import {
   INCOME_SOURCE_TYPE_LABELS,
   Money,
   SOURCE_TYPE_WORDS,
+  PAYOUT_FREQUENCY_WORDS,
+  PAYOUT_FREQUENCY_LABELS,
   TX_TYPE_WORDS,
   WALLET_TYPE_LABELS,
   WALLET_TYPE_WORDS,
@@ -434,6 +436,9 @@ const BUILDERS: Record<ImportDatasetKey, Builder> = {
       if (new FinanceDecimal(rate).lessThan(1)) b.warn('annualRatePercent', `نسبة العائد ${rate}% أقل من 1% — تأكد أنها مكتوبة كنسبة مئوية (27 وليس 0.27)`);
     }
     if (years) b.values.durationYears = years;
+    const payoutFrequency =
+      b.parse('payoutFrequency', (raw) => parseEnumCell(raw, PAYOUT_FREQUENCY_WORDS, 'الدورية يجب أن تكون: شهري، ربع سنوي، نصف سنوي، سنوي، في نهاية المدة'), false) ?? 'quarterly';
+    b.values.payoutFrequency = PAYOUT_FREQUENCY_LABELS[payoutFrequency];
     if (years && !/^\d+$/.test(years)) b.error('durationYears', 'المدة بالسنوات يجب أن تكون عدداً صحيحاً');
     const notes = b.text('notes');
     // The principal is paid on the issue date (maturity − duration), as in the certificate form.
@@ -453,6 +458,7 @@ const BUILDERS: Record<ImportDatasetKey, Builder> = {
       annualRatePercent: rate,
       maturityDate,
       durationYears: Number(years),
+      payoutFrequency,
       bankName: optionalSchemaText(bankName),
       walletId: walletId ?? null,
       notes: optionalSchemaText(notes),

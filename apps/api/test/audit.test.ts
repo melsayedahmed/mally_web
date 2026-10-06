@@ -363,7 +363,7 @@ describe('certificate audit', () => {
     const c = await ok(
       ctx.post('/api/certificates', { certificateNumber: 'X', principal: '50000', annualRatePercent: '19.25', maturityDate: '2028-02-29', durationYears: 2, walletId: bank }),
     );
-    expect(c).toMatchObject({ quarterlyReturn: '2406.25', totalReturn: '19250.00', maturityPrincipal: '50000.00', totalReceived: '69250.00', issueDate: '2026-02-28' });
+    expect(c).toMatchObject({ payoutFrequency: 'quarterly', periodicReturn: '2406.25', totalReturn: '19250.00', maturityPrincipal: '50000.00', totalReceived: '69250.00', issueDate: '2026-02-28' });
     expect(c.returns).toHaveLength(8);
     expect(c.returns.map((r: { dueDate: string }) => r.dueDate)).toEqual([
       // Counted back from maturity (29th), clamped only in non-leap Februaries; the last return is on maturity.

@@ -211,15 +211,16 @@ A record belongs to a period when `YEAR(date) = year AND MONTH(date) = month`. S
   - sale = (sale gold price + cashback) × weight
 
 ### Bank certificates (`/certificates`)
-- **Inputs:** number, principal, annual rate %, maturity date, duration (years), optional bank and funding wallet.
+- **Inputs:** number, principal, annual rate %, maturity date, duration (years), payout frequency (monthly, quarterly, semi-annual, annual or at maturity; quarterly by default), optional bank and funding wallet.
 - **Derived:**
   - issue date = EDATE(maturity, −12 × years); a DB check keeps `start_date` equal to it
-  - quarterly return = principal × rate ÷ 4
-  - total return = quarterly × 4 × years
+  - months per payout = 1 / 3 / 6 / 12, or the whole term when paid at maturity
+  - return per payout = principal × rate × months per payout ÷ 12 (exact; scheduled payments are in piasters with the rounding carried forward)
+  - total return = principal × rate × years, whatever the frequency
   - total received = total return + principal
   - days remaining = maturity − `today()`
   - status: ≤0 مستحقة, ≤90 قريبة الاستحقاق, otherwise نشطة
-- **Return dates:** counted back from maturity, EDATE(maturity, −3k), so the last return is always on the maturity date and returns fall in the issue month, +3, +6 and +9 (a 29 Feb maturity stays on the 29th in leap years).
+- **Return dates:** counted back from maturity in steps of the payout months, EDATE(maturity, −step × k), so the last return is always on the maturity date (a 29 Feb maturity stays on the 29th in leap years). Quarterly returns fall in the issue month, +3, +6 and +9; an at-maturity certificate has one return, on maturity. The frequency cannot change once a return has been received.
 - **Receiving a return** records the actual amount and its difference, and creates income under **عائد شهادات** in the same transaction. Undoing it removes the income.
 - **Principal:** funding and redemption move it between wallets as an asset (never income or expense).
 
@@ -284,7 +285,7 @@ New accounts go through a six-step wizard: welcome, profile, what to track, opti
 - **No duplicates:** each scheduled event has a key (for example `cert:<id>:maturity_7:<date>`), with a unique index and `ON CONFLICT DO NOTHING`. Re-runs, refreshes and several servers never duplicate a notification.
 - **Reminders** (`src/services/reminders.service.ts`) use the real dates in the database:
   - **Certificate maturity:** 30 days before, 7 days before, the day before, and on maturity.
-  - **Quarterly returns:** 7 days before, the day before, on the day, and after the date if not marked received.
+  - **Certificate returns** (any frequency): 7 days before, the day before, on the day, and after the date if not marked received.
   - **Expenses:** a reminder after 3 or more days without an expense.
   - **Monthly summary:** sent in the first week of the month.
 - **Timing:** "today" is the Africa/Cairo calendar date, computed in the app and passed to SQL. Windows are bounded, so a late run never back-fills old events.

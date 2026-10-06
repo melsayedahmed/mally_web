@@ -51,7 +51,7 @@ function overview(overrides: Partial<Parameters<typeof buildDashboardOverview>[0
       totalExpectedReturns: '90000.00',
       totalMaturityValue: '240000.00',
       heldPrincipal: '100000.00',
-      totalQuarterlyReturn: '0.00',
+      totalAnnualReturn: '0.00',
       totalReceivedReturns: '0.00',
       activeCount: 2,
       nearMaturityCount: 0,

@@ -30,7 +30,8 @@ describe('certificate figures', () => {
       principal: '100000.00',
       issueDate: '2026-01-15',
       startDate: '2026-01-15',
-      quarterlyReturn: '6750.00',
+      payoutFrequency: 'quarterly',
+      periodicReturn: '6750.00',
       totalReturn: '81000.00',
       maturityPrincipal: '100000.00',
       totalReceived: '181000.00',
@@ -124,7 +125,7 @@ describe('actual returns and income integration', () => {
   it('editing terms before any return regenerates the schedule', async () => {
     const { body } = await create();
     const res = await ctx.patch(`/api/certificates/${body.data.id}`, { durationYears: 1, maturityDate: '2027-01-15', principal: '50000' });
-    expect(res.body.data).toMatchObject({ issueDate: '2026-01-15', quarterlyReturn: '3375.00', totalReturn: '13500.00', returnsCount: 4 });
+    expect(res.body.data).toMatchObject({ issueDate: '2026-01-15', payoutFrequency: 'quarterly', periodicReturn: '3375.00', totalReturn: '13500.00', returnsCount: 4 });
   });
 
   it('deleting a certificate removes its returns and their income', async () => {

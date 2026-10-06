@@ -289,7 +289,8 @@ describe('bank certificates (owner-provided figures)', () => {
         issueDate: c.issueDate,
         maturityDate: c.maturityDate,
         durationYears: 3,
-        quarterlyReturn: c.quarterlyReturn,
+        payoutFrequency: 'quarterly',
+        periodicReturn: c.quarterlyReturn,
         totalReturn: c.totalReturn,
         maturityPrincipal: money(c.principal),
         totalReceived: Money.of(c.principal).plus(c.totalReturn).toString(),
@@ -304,7 +305,7 @@ describe('bank certificates (owner-provided figures)', () => {
     expect((await get('/api/certificates')).summary).toMatchObject({
       count: 9,
       totalPrincipal: CF.totalPrincipal,
-      totalQuarterlyReturn: CF.totalQuarterlyReturn,
+      totalAnnualReturn: CF.totalAnnualReturn,
       totalExpectedReturns: CF.totalExpectedReturns,
       totalMaturityValue: CF.totalMaturityValue,
       heldPrincipal: CF.maturityPrincipal,

@@ -215,6 +215,7 @@ export async function templateWorkbook(dataset: ImportDatasetKey, lists: Templat
     else if (f.kind === 'txType') formula = '"دخل,مصروف"';
     else if (f.kind === 'karat') formula = '"24,22,21,18"';
     else if (f.kind === 'walletType') formula = '"نقدي,حساب بنكي,محفظة إلكترونية,بطاقة,أخرى"';
+    else if (f.kind === 'payoutFrequency') formula = '"شهري,ربع سنوي,نصف سنوي,سنوي,في نهاية المدة"';
     else if (f.kind === 'categoryKind') formula = '"أساسي,نمط حياة,التزامات,أخرى"';
     if (!formula) return;
     const letter = data.getColumn(idx + 1).letter;

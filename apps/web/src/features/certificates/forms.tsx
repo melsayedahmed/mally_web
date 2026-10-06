@@ -1,8 +1,13 @@
 import {
   type CertificateListItem,
   type CertificateReturnItem,
+  PAYOUT_FREQUENCIES,
+  PAYOUT_FREQUENCY_LABELS,
+  type PayoutFrequency,
   certificateCreateSchema,
   certificateFigures,
+  certificateReturnLabel,
+  certificateReturnSchedule,
   certificateRedeemSchema,
   certificateReturnReceiveSchema,
   certificateUpdateSchema,
@@ -44,6 +49,9 @@ function WalletSelect({ label, value, onChange, error, keepId, allowNone }: { la
   );
 }
 
+/** How often a payout comes, by months between payouts. */
+const EVERY: Record<number, string> = { 1: 'كل شهر', 3: 'كل 3 أشهر', 6: 'كل 6 أشهر', 12: 'كل سنة' };
+
 export function CertificateFormModal({ certificate, onClose }: { certificate?: CertificateListItem; onClose: () => void }) {
   const { create, update } = useCertificateMutations();
   const { form, set, errors, submit } = useEntityForm({
@@ -53,6 +61,7 @@ export function CertificateFormModal({ certificate, onClose }: { certificate?: C
     annualRatePercent: certificate ? trimDecimal(certificate.annualRatePercent) : '',
     maturityDate: certificate?.maturityDate ?? '',
     durationYears: String(certificate?.durationYears ?? 3),
+    payoutFrequency: (certificate?.payoutFrequency ?? 'quarterly') as PayoutFrequency,
     walletId: certificate?.walletId ? String(certificate.walletId) : '',
     notes: certificate?.notes ?? '',
   });
@@ -66,7 +75,9 @@ export function CertificateFormModal({ certificate, onClose }: { certificate?: C
     ? submit(certificateUpdateSchema, (data) => update.mutateAsync({ id: certificate.id, patch: data }), 'تم حفظ الشهادة', onClose, prepare)
     : submit(certificateCreateSchema, (data) => create.mutateAsync(data), 'تمت إضافة الشهادة', onClose, prepare);
 
+  const termsLocked = !!certificate && certificate.receivedCount > 0;
   let preview: ReturnType<typeof certificateFigures> | null = null;
+  let firstPayout: string | null = null;
   try {
     if (form.principal && form.annualRatePercent && form.maturityDate) {
       preview = certificateFigures({
@@ -74,7 +85,16 @@ export function CertificateFormModal({ certificate, onClose }: { certificate?: C
         annualRatePercent: form.annualRatePercent,
         maturityDate: form.maturityDate,
         durationYears: Number(form.durationYears),
+        payoutFrequency: form.payoutFrequency,
       });
+      firstPayout =
+        certificateReturnSchedule({
+          principal: form.principal,
+          annualRatePercent: form.annualRatePercent,
+          maturityDate: form.maturityDate,
+          durationYears: Number(form.durationYears),
+          payoutFrequency: form.payoutFrequency,
+        })[0]?.dueDate ?? null;
     }
   } catch {
     preview = null;
@@ -87,7 +107,7 @@ export function CertificateFormModal({ certificate, onClose }: { certificate?: C
       busy={busy}
       variant="drawer"
       title={certificate ? 'تعديل الشهادة' : 'شهادة جديدة'}
-      description="العائد الربع سنوي = الأصل × العائد السنوي ÷ 4. تاريخ الإصدار = تاريخ الاستحقاق − المدة."
+      description="عائد كل صرفة = الأصل × العائد السنوي × عدد أشهر الصرفة ÷ 12. تاريخ الإصدار = تاريخ الاستحقاق − المدة."
       footer={footer('certificate-form', busy, onClose)}
     >
       <form id="certificate-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
@@ -121,14 +141,30 @@ export function CertificateFormModal({ certificate, onClose }: { certificate?: C
             error={errors.durationYears}
           />
         </div>
+        <SelectField
+          label="دورية صرف العائد"
+          required
+          value={form.payoutFrequency}
+          onChange={(e) => set('payoutFrequency', e.target.value as PayoutFrequency)}
+          error={errors.payoutFrequency}
+          disabled={termsLocked}
+          hint={termsLocked ? 'لا تتغير بعد استلام عوائد من الشهادة' : 'كما في عقد الشهادة: شهري، ربع سنوي، نصف سنوي، سنوي، أو مرة واحدة في نهاية المدة'}
+        >
+          {PAYOUT_FREQUENCIES.map((f) => (
+            <option key={f} value={f}>
+              {PAYOUT_FREQUENCY_LABELS[f]}
+            </option>
+          ))}
+        </SelectField>
         {preview && (
-          <dl className="grid grid-cols-2 gap-2 rounded-xl bg-slate-50 p-3 text-xs sm:grid-cols-4 dark:bg-slate-800/50">
+          <div className="flex flex-col gap-2 rounded-xl bg-slate-50 p-3 text-xs dark:bg-slate-800/50">
+          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <div>
               <dt className="text-slate-500">تاريخ الإصدار</dt>
               <dd className="text-sm font-semibold">{formatDate(preview.issueDate)}</dd>
             </div>
             {[
-              { l: 'العائد الربع سنوي', v: preview.quarterlyReturn },
+              { l: certificateReturnLabel(preview.payoutFrequency), v: preview.periodicReturn },
               { l: 'إجمالي العائد', v: preview.totalReturn },
               { l: 'الإجمالي عند الاستحقاق', v: preview.totalReceived },
             ].map((x) => (
@@ -140,6 +176,17 @@ export function CertificateFormModal({ certificate, onClose }: { certificate?: C
               </div>
             ))}
           </dl>
+            <p className="leading-5 text-slate-600 dark:text-slate-400">
+              {preview.payoutsCount === 1 ? (
+                <>يُصرف العائد مرة واحدة مع الأصل في {formatDate(form.maturityDate)}.</>
+              ) : (
+                <>
+                  <span className="num">{preview.payoutsCount}</span> صرفة، {EVERY[preview.payoutMonths]}، أولها {firstPayout ? formatDate(firstPayout) : '—'} وآخرها مع
+                  الاستحقاق.
+                </>
+              )}
+            </p>
+          </div>
         )}
         <WalletSelect
           label="دفع الأصل من محفظة (اختياري)"

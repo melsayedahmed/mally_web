@@ -386,6 +386,8 @@ export const CERTIFICATE_FIGURES = {
   count: 9,
   totalPrincipal: '55000.00',
   totalQuarterlyReturn: '2893.75',
+  /** The same nine certificates' one-year return: 2,893.75 × 4. */
+  totalAnnualReturn: '11575.00',
   totalExpectedReturns: '34725.00',
   maturityPrincipal: '55000.00',
   totalMaturityValue: '89725.00',

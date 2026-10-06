@@ -12,6 +12,7 @@ import {
   MASTER_STATUSES,
   GOLD_KARATS,
   INCOME_SOURCE_TYPES,
+  PAYOUT_FREQUENCIES,
   WALLET_TYPES,
 } from '../enums';
 import {
@@ -693,6 +694,8 @@ const durationYears = z
   .min(1, { error: 'المدة سنة واحدة على الأقل' })
   .max(30, { error: 'المدة لا تتجاوز 30 سنة' });
 
+const payoutFrequency = z.enum(PAYOUT_FREQUENCIES, { error: 'اختر دورية صرف العائد: شهري أو ربع سنوي أو نصف سنوي أو سنوي أو في نهاية المدة' });
+
 /**
  * A bank certificate. Issue date, returns, status and days remaining are
  * derived from these inputs (engine/certificate.ts).
@@ -704,6 +707,8 @@ export const certificateCreateSchema = z.object({
   annualRatePercent: ratePercent,
   maturityDate: isoDate,
   durationYears,
+  /** How often the bank pays the return; quarterly when not given. */
+  payoutFrequency: payoutFrequency.default('quarterly'),
   bankName: optionalText(80),
   /** Wallet the principal was paid from (optional). */
   walletId: optionalEntityId,
@@ -718,6 +723,7 @@ export const certificateUpdateSchema = z.object({
   annualRatePercent: ratePercent.optional(),
   maturityDate: isoDate.optional(),
   durationYears: durationYears.optional(),
+  payoutFrequency: payoutFrequency.optional(),
   bankName: optionalText(80).optional(),
   walletId: entityId.nullable().optional(),
   notes: optionalText().optional(),

@@ -159,7 +159,7 @@ describe('automatic certificate reminders', () => {
     };
     for (const day of [shift(-8), shift(-7), shift(-7), shift(-3), shift(-1), shift(0), shift(2), shift(2), shift(9)]) await generateReminders(ctx.rawDb, day);
     const forReturn = (await list(ctx.user, '?category=certificates&limit=50')).items.filter((n: { metadata: { returnId?: number } }) => n.metadata.returnId === first.id);
-    expect(forReturn.map((n: { title: string }) => n.title)).toEqual(['مر موعد عائد ربع سنوي', 'عائد ربع سنوي مستحق اليوم', 'عائد ربع سنوي غداً', 'عائد ربع سنوي قريب']);
+    expect(forReturn.map((n: { title: string }) => n.title)).toEqual(['مر موعد العائد الربع سنوي', 'العائد الربع سنوي مستحق اليوم', 'العائد الربع سنوي غداً', 'العائد الربع سنوي قريب']);
     expect(forReturn.every((n: { metadata: { dueDate: string } }) => n.metadata.dueDate === due)).toBe(true);
   });
 

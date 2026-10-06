@@ -123,7 +123,7 @@ const exactFormatter = new Intl.NumberFormat('ar-EG-u-nu-latn', { minimumFractio
 
 /**
  * An exact engine amount that may carry more than 2 decimals (e.g. a
- * certificate's quarterly return 159.375). Shown exactly as computed — the
+ * certificate's return per payout, e.g. 159.375). Shown exactly as computed — the
  * decimal string is formatted, never converted to a float or rounded.
  */
 export function ExactAmountText({ value, className }: { value: string; className?: string }) {

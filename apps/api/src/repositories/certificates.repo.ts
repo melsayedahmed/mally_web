@@ -1,4 +1,4 @@
-/** Bank certificates and their quarterly return records. */
+/** Bank certificates and their return records (one per payout). */
 import type { BankCertificate, CertificateReturn } from '@pfm/shared';
 import type { Queryable } from '../db/client';
 import { buildUpdate, mapRow, mapRows } from '../lib/rows';
@@ -14,7 +14,7 @@ export type ReturnRow = CertificateReturn & { walletName: string | null };
 
 const SELECT = `
   SELECT c.id, c.certificate_number, c.bank_name, c.principal, c.annual_rate_percent, c.maturity_date,
-         c.duration_years, c.start_date, c.wallet_id, c.redeemed_date, c.redemption_wallet_id, c.notes,
+         c.duration_years, c.payout_frequency, c.start_date, c.wallet_id, c.redeemed_date, c.redemption_wallet_id, c.notes,
          c.created_at, c.updated_at, w.name AS wallet_name, rw.name AS redemption_wallet_name
     FROM bank_certificates c
     LEFT JOIN wallets w ON w.id = c.wallet_id

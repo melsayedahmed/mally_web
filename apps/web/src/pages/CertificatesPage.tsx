@@ -1,4 +1,4 @@
-import { type CertificateListItem, type CertificateReturnItem, Money, formatMoney } from '@pfm/shared';
+import { type CertificateListItem, type CertificateReturnItem, Money, PAYOUT_FREQUENCY_LABELS, certificateReturnLabel, formatMoney } from '@pfm/shared';
 import { CalendarClock, Info, Landmark, Pencil, Plus, Trash2, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
@@ -21,6 +21,13 @@ function daysText(days: number) {
   if (days < 0) return `منذ ${-days} يوم`;
   if (days === 0) return 'اليوم';
   return `${days} يوم`;
+}
+
+/** When returns are paid during the year: every month, the listed months, or once with the principal. */
+function payoutMonthsText(c: CertificateListItem) {
+  if (c.payoutFrequency === 'monthly') return 'كل شهر';
+  if (c.payoutFrequency === 'at_maturity') return 'مرة واحدة مع الاستحقاق';
+  return c.returnMonths.join(' · ');
 }
 
 function DetailsModal({ id, onClose, onEdit, onDelete }: { id: number; onClose: () => void; onEdit: (c: CertificateListItem) => void; onDelete: (c: CertificateListItem) => void }) {
@@ -76,7 +83,7 @@ function DetailsModal({ id, onClose, onEdit, onDelete }: { id: number; onClose: 
             <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-4 sm:grid-cols-4 dark:bg-slate-800/50">
               {[
                 { l: 'الأصل', v: <MoneyText value={c.principal} /> },
-                { l: 'العائد الربع سنوي', v: <ExactAmountText value={c.quarterlyReturn} /> },
+                { l: certificateReturnLabel(c.payoutFrequency), v: <ExactAmountText value={c.periodicReturn} /> },
                 { l: 'إجمالي العائد', v: <MoneyText value={c.totalReturn} /> },
                 { l: 'الإجمالي عند الاستحقاق', v: <MoneyText value={c.totalReceived} /> },
               ].map((x) => (
@@ -99,8 +106,12 @@ function DetailsModal({ id, onClose, onEdit, onDelete }: { id: number; onClose: 
               <dd className="flex items-center gap-2">
                 {daysText(c.daysRemaining)} <StatusBadge domain="certificate" value={c.status} />
               </dd>
+              <dt className="text-slate-500">دورية صرف العائد</dt>
+              <dd>
+                {PAYOUT_FREQUENCY_LABELS[c.payoutFrequency]} · <span className="num">{c.payoutsCount}</span> صرفة
+              </dd>
               <dt className="text-slate-500">شهور العائد</dt>
-              <dd className="num">{c.returnMonths.join(' · ')}</dd>
+              <dd className="num">{payoutMonthsText(c)}</dd>
               {c.redeemedDate && (
                 <>
                   <dt className="text-slate-500">استرداد الأصل</dt>
@@ -226,7 +237,18 @@ export function CertificatesPage() {
       ),
     },
     { key: 'principal', header: 'الأصل', align: 'end', compare: (a, b) => Money.of(a.principal).compare(b.principal), render: (c) => <MoneyText value={c.principal} className="font-semibold" /> },
-    { key: 'quarterly', header: 'ربع سنوي', align: 'end', hideOnMobile: true, render: (c) => <ExactAmountText value={c.quarterlyReturn} /> },
+    {
+      key: 'periodic',
+      header: 'العائد الدوري',
+      align: 'end',
+      hideOnMobile: true,
+      render: (c) => (
+        <span className="flex flex-col items-end">
+          <ExactAmountText value={c.periodicReturn} />
+          <span className="text-[11px] text-slate-400">{PAYOUT_FREQUENCY_LABELS[c.payoutFrequency]}</span>
+        </span>
+      ),
+    },
     {
       key: 'total',
       header: 'إجمالي العائد',
@@ -272,7 +294,7 @@ export function CertificatesPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="flex max-w-3xl items-start gap-2 text-sm leading-6 text-slate-500">
           <Info className="mt-1 size-4 shrink-0 text-brand-600" />
-          الشهادة أصل استثماري. العائد الربع سنوي = الأصل × العائد ÷ 4، ويُسجل دخلاً تحت «عائد شهادات» فقط عند استلامه فعلياً.
+          الشهادة أصل استثماري. يُصرف العائد حسب دورية الشهادة (شهري، ربع سنوي، نصف سنوي، سنوي، أو في نهاية المدة): عائد كل صرفة = الأصل × العائد السنوي × أشهر الصرفة ÷ 12، ويُسجل دخلاً تحت «عائد شهادات» فقط عند استلامه فعلياً.
         </p>
         <Button icon={<Plus className="size-4" />} onClick={() => setForm({})}>
           شهادة جديدة
@@ -294,8 +316,8 @@ export function CertificatesPage() {
         </StatTile>
       </div>
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 xl:grid-cols-5">
-        <StatTile label="إجمالي العائد الربع سنوي" hint="مجموع العائد كل ربع سنة">
-          <ExactAmountText value={s.totalQuarterlyReturn} />
+        <StatTile label="إجمالي العائد السنوي" hint="عائد سنة للشهادات القائمة، أياً كانت دورية الصرف">
+          <ExactAmountText value={s.totalAnnualReturn} />
         </StatTile>
         <StatTile label="المستلم فعلياً" hint="من العوائد المسجلة كمستلمة">
           <MoneyText value={s.totalReceivedReturns} />

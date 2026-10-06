@@ -7,7 +7,7 @@
  */
 import { FinancialRuleError } from '../errors';
 import { type IsoDate, addMonths, daysBetween, wholeMonthsBetween } from '../dates';
-import { CERTIFICATE_NEAR_MATURITY_DAYS, type CertificateStatus, PAYOUT_FREQUENCY_MONTHS, type PayoutFrequency } from '../enums';
+import { CERTIFICATE_NEAR_MATURITY_DAYS, type CertificateStatus, PAYOUT_FREQUENCY_LABELS, PAYOUT_FREQUENCY_MONTHS, type PayoutFrequency } from '../enums';
 import type Decimal from 'decimal.js';
 import { FinanceDecimal, Money, type MoneyInput, type MoneyString } from '../money';
 
@@ -98,36 +98,51 @@ export function summarizeCertificate(
 }
 
 // =====================================================================
-// Quarterly certificates (the model used by the certificates module)
+// Certificates by payout frequency (the model used by the certificates module)
 // =====================================================================
 //
+// A bank certificate pays its return monthly, quarterly, semi-annually,
+// annually or once at maturity — the frequency is part of its terms.
+//
 //   Issue Date          = EDATE(Maturity Date, −Duration × 12)
-//   Quarterly Return    = Principal × Annual Rate ÷ 4            (exact, e.g. 159.375 — as in the workbook)
-//   Total Return        = Quarterly Return × 4 × Duration In Years (from the exact quarterly, then to piasters)
+//   Months per payout   = 1 / 3 / 6 / 12, or the whole term (at maturity)
+//   Return per payout   = Principal × Annual Rate × Months per payout ÷ 12   (exact, e.g. 159.375)
+//   Payouts             = Duration × 12 ÷ Months per payout
+//   Total Return        = Return per payout × Payouts = Principal × Rate × Years (then to piasters)
 //   Each scheduled payment is in piasters; rounding is carried forward so the
 //   payments add up to the total exactly (159.38, 159.37, 159.38, … = 1,912.50).
 //   Maturity Principal  = Principal
 //   Total Received      = Total Return + Principal
 //   Days Remaining      = Maturity Date − today
 //   Status: days ≤ 0 → مستحقة, days ≤ 90 → قريبة الاستحقاق, otherwise نشطة
-//   Return dates: EDATE(Issue, 3k) for k = 1 … 4 × Duration — always in the
-//   issue month, +3, +6 and +9 of each year.
+//   Return dates: counted back from maturity in steps of the payout months,
+//   so the last return always falls on the maturity date.
+//
+// Certificates created before the frequency was chosen are quarterly
+// (`payoutFrequency` defaults to 'quarterly'), with the same amounts as before.
 
-export interface QuarterlyCertificateTerms {
+export const DEFAULT_PAYOUT_FREQUENCY: PayoutFrequency = 'quarterly';
+
+export interface CertificatePlanTerms {
   principal: MoneyInput;
   /** Annual rate in percent, e.g. "27" for 27%. */
   annualRatePercent: RatePercentString;
   maturityDate: IsoDate;
   durationYears: number;
+  /** How often the return is paid; quarterly when not given. */
+  payoutFrequency?: PayoutFrequency;
 }
 
-function assertQuarterlyTerms(t: QuarterlyCertificateTerms): void {
+function assertPlanTerms(t: CertificatePlanTerms): void {
   if (!Money.of(t.principal).isPositive()) throw new FinancialRuleError('INVALID_INPUT', 'أصل الشهادة يجب أن يكون أكبر من صفر', { field: 'principal' });
   if (!RATE_PATTERN.test(String(t.annualRatePercent)) || new FinanceDecimal(t.annualRatePercent).lte(0)) {
     throw new FinancialRuleError('INVALID_INPUT', 'نسبة العائد غير صالحة', { field: 'annualRatePercent' });
   }
   if (!Number.isInteger(t.durationYears) || t.durationYears < 1 || t.durationYears > 30) {
     throw new FinancialRuleError('INVALID_INPUT', 'مدة الشهادة يجب أن تكون عدداً صحيحاً من السنوات (1 إلى 30)', { field: 'durationYears' });
+  }
+  if (t.payoutFrequency !== undefined && !(t.payoutFrequency in PAYOUT_FREQUENCY_MONTHS)) {
+    throw new FinancialRuleError('INVALID_INPUT', 'دورية صرف العائد غير صالحة', { field: 'payoutFrequency' });
   }
 }
 
@@ -136,8 +151,19 @@ export function certificateIssueDate(maturityDate: IsoDate, durationYears: numbe
   return addMonths(maturityDate, -12 * durationYears);
 }
 
-function exactQuarterly(principal: MoneyInput, annualRatePercent: RatePercentString): Decimal {
-  return Money.of(principal).toDecimal().times(new FinanceDecimal(annualRatePercent)).dividedBy(400);
+/** "العائد الشهري" / "العائد الربع سنوي" / "العائد النصف سنوي" / "العائد السنوي" / "العائد في نهاية المدة". */
+export function certificateReturnLabel(frequency: PayoutFrequency): string {
+  return frequency === 'at_maturity' ? 'العائد في نهاية المدة' : `العائد ال${PAYOUT_FREQUENCY_LABELS[frequency]}`;
+}
+
+/** Months between two payouts: 1, 3, 6, 12 — or the whole term when paid at maturity. */
+export function payoutStepMonths(frequency: PayoutFrequency, durationYears: number): number {
+  return PAYOUT_FREQUENCY_MONTHS[frequency] ?? 12 * durationYears;
+}
+
+/** Principal × rate × months ÷ 1200, exact. */
+function exactReturnFor(principal: MoneyInput, annualRatePercent: RatePercentString, months: number): Decimal {
+  return Money.of(principal).toDecimal().times(new FinanceDecimal(annualRatePercent)).times(months).dividedBy(1200);
 }
 
 /** An exact decimal amount as text: at least 2 decimals, more only when needed ("159.375"). */
@@ -147,68 +173,90 @@ export function exactAmountString(value: Decimal): string {
 
 /** Principal × annual rate ÷ 4, exact (not rounded): 3,000 × 21.25% ÷ 4 = "159.375". */
 export function quarterlyReturn(principal: MoneyInput, annualRatePercent: RatePercentString): string {
-  return exactAmountString(exactQuarterly(principal, annualRatePercent));
+  return exactAmountString(exactReturnFor(principal, annualRatePercent, 3));
 }
 
-export interface QuarterlyCertificateFigures {
+/** Principal × annual rate, exact: one year of return whatever the payout frequency. */
+export function annualReturn(principal: MoneyInput, annualRatePercent: RatePercentString): string {
+  return exactAmountString(exactReturnFor(principal, annualRatePercent, 12));
+}
+
+export interface CertificateFigures {
   issueDate: IsoDate;
-  /** Exact quarterly return (may have more than 2 decimals, e.g. "159.375"). */
-  quarterlyReturn: string;
-  /** Quarterly return × 4 × years. */
+  payoutFrequency: PayoutFrequency;
+  /** Months between payouts (the whole term when paid at maturity). */
+  payoutMonths: number;
+  /** Number of payouts from issue to maturity. */
+  payoutsCount: number;
+  /** Exact return of one payout (may have more than 2 decimals, e.g. "159.375"). */
+  periodicReturn: string;
+  /** Exact return of one year (principal × rate), for comparing frequencies. */
+  annualReturn: string;
+  /** Return per payout × payouts. */
   totalReturn: MoneyString;
   /** The original principal, returned at maturity. */
   maturityPrincipal: MoneyString;
   /** Total return + principal. */
   totalReceived: MoneyString;
-  /** Calendar months (1-12) in which returns are paid each year. */
-  returnMonths: [number, number, number, number];
+  /** Calendar months (1-12) in which returns are paid each year, starting from the issue month. */
+  returnMonths: number[];
 }
 
-export function certificateFigures(t: QuarterlyCertificateTerms): QuarterlyCertificateFigures {
-  assertQuarterlyTerms(t);
-  const q = exactQuarterly(t.principal, t.annualRatePercent);
-  if (q.lt('0.01')) throw new FinancialRuleError('INVALID_INPUT', 'العائد الربع سنوي أقل من قرش واحد', { field: 'principal' });
-  const total = Money.fromDecimal(q.times(4 * t.durationYears));
+export function certificateFigures(t: CertificatePlanTerms): CertificateFigures {
+  assertPlanTerms(t);
+  const payoutFrequency = t.payoutFrequency ?? DEFAULT_PAYOUT_FREQUENCY;
+  const payoutMonths = payoutStepMonths(payoutFrequency, t.durationYears);
+  const p = exactReturnFor(t.principal, t.annualRatePercent, payoutMonths);
+  if (p.lt('0.01')) throw new FinancialRuleError('INVALID_INPUT', 'عائد الصرفة الواحدة أقل من قرش واحد', { field: 'principal' });
+  const payoutsCount = (12 * t.durationYears) / payoutMonths;
+  const total = Money.fromDecimal(p.times(payoutsCount));
   const issueDate = certificateIssueDate(t.maturityDate, t.durationYears);
   return {
     issueDate,
-    quarterlyReturn: exactAmountString(q),
+    payoutFrequency,
+    payoutMonths,
+    payoutsCount,
+    periodicReturn: exactAmountString(p),
+    annualReturn: annualReturn(t.principal, t.annualRatePercent),
     totalReturn: total.toString(),
     maturityPrincipal: Money.of(t.principal).toString(),
     totalReceived: total.plus(t.principal).toString(),
-    returnMonths: certificateReturnMonths(issueDate),
+    returnMonths: certificateReturnMonths(issueDate, payoutFrequency),
   };
 }
 
-/** The four return months of every year: issue month, +3, +6, +9. */
-export function certificateReturnMonths(issueDate: IsoDate): [number, number, number, number] {
+/**
+ * The calendar months of every year in which a return is paid, from the
+ * issue month: quarterly → issue month, +3, +6, +9; monthly → all twelve;
+ * annual or at maturity → the issue month (= the maturity month).
+ */
+export function certificateReturnMonths(issueDate: IsoDate, frequency: PayoutFrequency = DEFAULT_PAYOUT_FREQUENCY): number[] {
   const m = Number(issueDate.slice(5, 7));
-  const at = (k: number) => ((m - 1 + k) % 12) + 1;
-  return [at(0), at(3), at(6), at(9)];
+  const step = PAYOUT_FREQUENCY_MONTHS[frequency] ?? 12;
+  return Array.from({ length: 12 / step }, (_, k) => ((m - 1 + k * step) % 12) + 1);
 }
 
-export interface QuarterlyReturnEntry {
+export interface CertificateReturnPlanEntry {
   sequence: number;
   dueDate: IsoDate;
   expectedAmount: MoneyString;
 }
 
 /**
- * Every quarterly payout from issue + 3 months to maturity (calendar month
- * arithmetic). Dates are counted back from the maturity date so the last
- * return always falls on maturity: a 2028-02-29 maturity has issue date
- * 2026-02-28 (clamped), and counting forward from it would end on 02-28.
+ * Every payout from the first to maturity (calendar month arithmetic).
+ * Dates are counted back from the maturity date so the last return always
+ * falls on maturity: a 2028-02-29 maturity has issue date 2026-02-28
+ * (clamped), and counting forward from it would end on 02-28.
  */
-export function quarterlyReturnSchedule(t: QuarterlyCertificateTerms): QuarterlyReturnEntry[] {
-  certificateFigures(t); // validates the terms
-  const q = exactQuarterly(t.principal, t.annualRatePercent);
-  const count = 4 * t.durationYears;
-  // Payment k = round(q × k) − round(q × (k − 1)): each in piasters, and the
+export function certificateReturnSchedule(t: CertificatePlanTerms): CertificateReturnPlanEntry[] {
+  const f = certificateFigures(t); // validates the terms
+  const p = exactReturnFor(t.principal, t.annualRatePercent, f.payoutMonths);
+  // Payment k = round(p × k) − round(p × (k − 1)): each in piasters, and the
   // payments always add up to the exact total return.
-  const cumulative = (k: number) => Money.fromDecimal(q.times(k));
-  return Array.from({ length: count }, (_, i) => ({
+  const cumulative = (k: number) => Money.fromDecimal(p.times(k));
+  return Array.from({ length: f.payoutsCount }, (_, i) => ({
     sequence: i + 1,
-    dueDate: addMonths(t.maturityDate, -3 * (count - 1 - i)),
+    dueDate: addMonths(t.maturityDate, -f.payoutMonths * (f.payoutsCount - 1 - i)),
     expectedAmount: cumulative(i + 1).minus(cumulative(i)).toString(),
   }));
 }
@@ -236,8 +284,8 @@ export interface CertificateSummaryInput {
   status: CertificateStatus;
   /** True once the principal was returned to a wallet. */
   redeemed?: boolean;
-  /** Exact quarterly return of the certificate. */
-  quarterlyReturn?: string;
+  /** Exact one-year return of the certificate (principal × rate). */
+  annualReturn?: string;
   /** Returns actually received so far (Σ actual amounts). */
   receivedTotal?: MoneyInput;
 }
@@ -250,8 +298,8 @@ export interface CertificatesSummary {
   totalMaturityValue: MoneyString;
   /** Principal of certificates not yet redeemed (still an investment). */
   heldPrincipal: MoneyString;
-  /** Σ exact quarterly returns (e.g. "2893.75"). */
-  totalQuarterlyReturn: string;
+  /** Σ exact one-year returns of certificates not yet redeemed — comparable across payout frequencies. */
+  totalAnnualReturn: string;
   /** Σ returns actually received and recorded. */
   totalReceivedReturns: MoneyString;
   activeCount: number;
@@ -267,7 +315,7 @@ export function summarizeCertificates(items: Iterable<CertificateSummaryInput>):
     totalExpectedReturns: Money.sum(list.map((c) => c.totalReturn)).toString(),
     totalMaturityValue: Money.sum(list.map((c) => c.totalReceived)).toString(),
     heldPrincipal: Money.sum(list.filter((c) => !c.redeemed).map((c) => c.principal)).toString(),
-    totalQuarterlyReturn: exactAmountString(list.reduce((s, c) => s.plus(c.quarterlyReturn ?? '0'), new FinanceDecimal(0))),
+    totalAnnualReturn: exactAmountString(list.filter((c) => !c.redeemed).reduce((s, c) => s.plus(c.annualReturn ?? '0'), new FinanceDecimal(0))),
     totalReceivedReturns: Money.sum(list.map((c) => c.receivedTotal ?? '0')).toString(),
     activeCount: list.filter((c) => c.status === 'active').length,
     nearMaturityCount: list.filter((c) => c.status === 'near_maturity').length,

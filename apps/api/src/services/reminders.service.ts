@@ -10,7 +10,7 @@
  *
  * Certificates:
  *   maturity — 30 days (8–30 left), 7 days (2–7), tomorrow (1), matured (0 to 7 days ago)
- *   quarterly return — due within 7 days (2–7), tomorrow (1), today (0),
+ *   return payout (any frequency: monthly … at maturity) — due within 7 days (2–7), tomorrow (1), today (0),
  *   date passed without being marked received (1–7 days ago)
  * Associations (lead time follows the frequency: monthly 3 days, biweekly 2, weekly 1):
  *   next installment — due within the lead time (or today), and once if it passed unpaid (1–7 days ago)
@@ -21,7 +21,7 @@
  *   monthly summary — first week of a month, for last month's activity
  * Late runs never back-fill old events (bounded windows above).
  */
-import { type AssociationFrequency, type IsoDate, addMonths, associationPeriodName, associationShareName, daysBetween, formatMoney, periodStartDate } from '@pfm/shared';
+import { type AssociationFrequency, type IsoDate, type PayoutFrequency, certificateReturnLabel, addMonths, associationPeriodName, associationShareName, daysBetween, formatMoney, periodStartDate } from '@pfm/shared';
 import type { Queryable } from '../db/client';
 import { type NewNotification, notify } from './notifications.service';
 
@@ -77,7 +77,7 @@ export async function generateReminders(q: Queryable, today: IsoDate, userId: nu
     });
   }
 
-  // ---------------------------------------------------- quarterly returns
+  // ---------------------------------------------------- return payouts
   const { rows: returns } = await q.query<{
     id: number;
     certificate_id: number;
@@ -86,9 +86,10 @@ export async function generateReminders(q: Queryable, today: IsoDate, userId: nu
     bank_name: string | null;
     due_date: string;
     amount: string;
+    payout_frequency: PayoutFrequency;
     days: number;
   }>(
-    `SELECT r.id, r.certificate_id, c.user_id, c.certificate_number, c.bank_name, r.due_date::text AS due_date, r.amount,
+    `SELECT r.id, r.certificate_id, c.user_id, c.certificate_number, c.bank_name, r.due_date::text AS due_date, r.amount, c.payout_frequency,
             (r.due_date - $1::date) AS days
        FROM certificate_returns r
        JOIN bank_certificates c ON c.id = r.certificate_id AND c.user_id = r.user_id
@@ -99,14 +100,16 @@ export async function generateReminders(q: Queryable, today: IsoDate, userId: nu
   );
   for (const r of returns) {
     const d = r.days;
+    // "العائد الشهري" / "العائد الربع سنوي" … / "العائد في نهاية المدة": the certificate's own frequency.
+    const kind = certificateReturnLabel(r.payout_frequency);
     const [stage, title, message] =
       d > 1
-        ? ['due_7', 'عائد ربع سنوي قريب', `عائد ${certName(r)} مستحق خلال ${day(d)} (${r.due_date}).`]
+        ? ['due_7', `${kind} قريب`, `${kind} لـ${certName(r)} مستحق خلال ${day(d)} (${r.due_date}).`]
         : d === 1
-          ? ['due_1', 'عائد ربع سنوي غداً', `عائد ${certName(r)} مستحق غداً (${r.due_date}).`]
+          ? ['due_1', `${kind} غداً`, `${kind} لـ${certName(r)} مستحق غداً (${r.due_date}).`]
           : d === 0
-            ? ['due_0', 'عائد ربع سنوي مستحق اليوم', `عائد ${certName(r)} مستحق اليوم (${r.due_date}).`]
-            : ['passed', 'مر موعد عائد ربع سنوي', `مر موعد عائد ${certName(r)} (${r.due_date}) ولم يُسجَّل استلامه بعد.`];
+            ? ['due_0', `${kind} مستحق اليوم`, `${kind} لـ${certName(r)} مستحق اليوم (${r.due_date}).`]
+            : ['passed', `مر موعد ${kind}`, `مر موعد ${kind} لـ${certName(r)} (${r.due_date}) ولم يُسجَّل استلامه بعد.`];
     await send(r.user_id, {
       category: 'certificates',
       type: stage === 'passed' ? 'return_overdue' : 'return_due',

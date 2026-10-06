@@ -13,6 +13,7 @@ import type {
   GoldTransactionType,
   IncomeSourceType,
   MasterStatus,
+  PayoutFrequency,
   SettlementStatus,
   WalletType,
 } from '../enums';
@@ -21,7 +22,7 @@ import type { WalletBalanceBreakdown, WalletMovementKind } from '../engine/walle
 import type { AssociationAction, AssociationCurrentPeriod, AssociationTimelineItem, CollectionTurn } from '../engine/association';
 import type { WalletStatement } from '../engine/statement';
 import type { GoldPortfolioSummary, GoldPurchaseAnalysis, GramsString } from '../engine/gold';
-import type { CertificatesSummary, QuarterlyCertificateFigures } from '../engine/certificate';
+import type { CertificateFigures, CertificatesSummary } from '../engine/certificate';
 import type { NumberingSystem } from '../money';
 
 export type Timestamp = string;
@@ -431,6 +432,8 @@ export interface BankCertificate extends Auditable {
   annualRatePercent: string;
   maturityDate: IsoDate;
   durationYears: number;
+  /** How often the return is paid (monthly … at maturity); quarterly for certificates created before it was chosen. */
+  payoutFrequency: PayoutFrequency;
   /** EDATE(maturityDate, −durationYears × 12) — kept equal by a database check. */
   startDate: IsoDate;
   walletId: number | null;
@@ -439,7 +442,7 @@ export interface BankCertificate extends Auditable {
   notes: string | null;
 }
 
-export interface CertificateListItem extends BankCertificate, QuarterlyCertificateFigures {
+export interface CertificateListItem extends BankCertificate, CertificateFigures {
   issueDate: IsoDate;
   daysRemaining: number;
   status: CertificateStatus;

@@ -11,7 +11,7 @@ import {
   dailyTotals,
   pickTopWallet,
   quarterlyReturn,
-  quarterlyReturnSchedule,
+  certificateReturnSchedule,
   returnDifference,
   savingsOverview,
   summarizeCashflow,
@@ -30,7 +30,8 @@ describe('certificate figures', () => {
 
   it('total return = quarterly × 4 × years; maturity principal = principal; total received = return + principal', () => {
     expect(certificateFigures(cert)).toMatchObject({
-      quarterlyReturn: '6750.00',
+      payoutFrequency: 'quarterly',
+      periodicReturn: '6750.00',
       totalReturn: '81000.00',
       maturityPrincipal: '100000.00',
       totalReceived: '181000.00',
@@ -61,16 +62,16 @@ describe('certificate figures', () => {
   it('quarterly dates fall in the issue month, +3, +6, +9 (real calendar arithmetic)', () => {
     expect(certificateReturnMonths('2026-01-15')).toEqual([1, 4, 7, 10]);
     expect(certificateReturnMonths('2026-11-30')).toEqual([11, 2, 5, 8]);
-    const s = quarterlyReturnSchedule({ ...cert, maturityDate: '2027-11-30', durationYears: 1 });
+    const s = certificateReturnSchedule({ ...cert, maturityDate: '2027-11-30', durationYears: 1 });
     expect(s.map((r) => r.dueDate)).toEqual(['2027-02-28', '2027-05-30', '2027-08-30', '2027-11-30']);
-    expect(quarterlyReturnSchedule(cert)).toHaveLength(12);
-    expect(quarterlyReturnSchedule(cert)[11]).toEqual({ sequence: 12, dueDate: '2029-01-15', expectedAmount: '6750.00' });
+    expect(certificateReturnSchedule(cert)).toHaveLength(12);
+    expect(certificateReturnSchedule(cert)[11]).toEqual({ sequence: 12, dueDate: '2029-01-15', expectedAmount: '6750.00' });
   });
 
   it('the last return always falls on the maturity date (29 February maturity)', () => {
     const leap = { principal: '50000', annualRatePercent: '19.25', maturityDate: '2028-02-29', durationYears: 2 };
     expect(certificateIssueDate(leap.maturityDate, 2)).toBe('2026-02-28');
-    const s = quarterlyReturnSchedule(leap);
+    const s = certificateReturnSchedule(leap);
     expect(s.map((r) => r.dueDate)).toEqual(['2026-05-29', '2026-08-29', '2026-11-29', '2027-02-28', '2027-05-29', '2027-08-29', '2027-11-29', '2028-02-29']);
     expect(s.at(-1)!.dueDate).toBe(leap.maturityDate);
     // Months are still the issue month + 3, +6, +9.
@@ -103,7 +104,7 @@ describe('certificate figures', () => {
       totalExpectedReturns: '98500.00',
       totalMaturityValue: '268500.00',
       heldPrincipal: '150000.00', // the redeemed certificate's principal is back in a wallet
-      totalQuarterlyReturn: '0.00', // no quarterly figures passed in this fixture
+      totalAnnualReturn: '0.00', // no annual figures passed in this fixture
       totalReceivedReturns: '0.00',
       activeCount: 1,
       nearMaturityCount: 1,
@@ -187,16 +188,16 @@ describe('workbook certificates: exact quarterly returns, no rounding drift', ()
   it('quarterly = principal × rate ÷ 4 exactly; total = principal × rate × years', () => {
     for (const c of certs) {
       const f = certificateFigures(c);
-      expect([f.quarterlyReturn, f.totalReturn]).toEqual([c.q, c.total]);
+      expect([f.periodicReturn, f.totalReturn]).toEqual([c.q, c.total]);
     }
   });
 
   it('scheduled payments are in piasters and add up to the exact total (159.38, 159.37, …)', () => {
-    const s = quarterlyReturnSchedule(certs[4]!);
+    const s = certificateReturnSchedule(certs[4]!);
     expect(s.slice(0, 4).map((r) => r.expectedAmount)).toEqual(['159.38', '159.37', '159.38', '159.37']);
     const sum = s.reduce((acc, r) => acc + Math.round(Number(r.expectedAmount) * 100), 0);
     expect(sum).toBe(191250);
-    expect(quarterlyReturnSchedule(certs[7]!).reduce((acc, r) => acc + Math.round(Number(r.expectedAmount) * 100), 0)).toBe(446250);
+    expect(certificateReturnSchedule(certs[7]!).reduce((acc, r) => acc + Math.round(Number(r.expectedAmount) * 100), 0)).toBe(446250);
   });
 
   it('totals: principal 55,000 · quarterly 2,893.75 · returns 34,725 · at maturity 89,725', () => {
@@ -206,7 +207,7 @@ describe('workbook certificates: exact quarterly returns, no rounding drift', ()
     expect(s).toMatchObject({
       count: 9,
       totalPrincipal: '55000.00',
-      totalQuarterlyReturn: '2893.75',
+      totalAnnualReturn: '11575.00', // = the workbook's quarterly 2,893.75 × 4
       totalExpectedReturns: '34725.00',
       totalMaturityValue: '89725.00',
       totalReceivedReturns: '0.00',

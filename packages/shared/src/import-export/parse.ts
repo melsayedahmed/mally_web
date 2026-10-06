@@ -257,6 +257,14 @@ export const WALLET_TYPE_WORDS: EnumTable<'cash' | 'bank' | 'e_wallet' | 'card' 
   other: ['other', 'أخرى', 'اخري', 'آخر'],
 };
 
+export const PAYOUT_FREQUENCY_WORDS: EnumTable<'monthly' | 'quarterly' | 'semi_annual' | 'annual' | 'at_maturity'> = {
+  monthly: ['monthly', 'month', 'شهري', 'شهريا', 'كل شهر'],
+  quarterly: ['quarterly', 'quarter', 'ربع سنوي', 'ربع سنويا', 'كل 3 شهور', 'كل ثلاثه اشهر'],
+  semi_annual: ['semi annual', 'semi-annual', 'semiannual', 'half yearly', 'نصف سنوي', 'كل 6 شهور', 'كل سته اشهر'],
+  annual: ['annual', 'annually', 'yearly', 'سنوي', 'سنويا', 'كل سنه'],
+  at_maturity: ['at maturity', 'maturity', 'end of term', 'في نهايه المده', 'نهايه المده', 'عند الاستحقاق', 'في الاستحقاق'],
+};
+
 export const CATEGORY_KIND_WORDS: EnumTable<'essential' | 'lifestyle' | 'obligation' | 'other'> = {
   essential: ['essential', 'basic', 'أساسي', 'اساسيات', 'ضروري'],
   lifestyle: ['lifestyle', 'نمط حياة', 'كماليات', 'ترفيه'],
