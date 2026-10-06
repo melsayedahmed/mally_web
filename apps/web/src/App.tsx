@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Link, Route, Routes } from 'react-router';
 import { AppShell } from './components/layout/AppShell';
 import { ALL_NAV_ITEMS } from './components/layout/navigation';
@@ -33,6 +33,8 @@ import { RegisterPage } from './pages/auth/RegisterPage';
 import { ResetPasswordPage } from './pages/auth/ResetPasswordPage';
 import { AdminForbidden } from './features/admin/ui';
 import { AdminAnalyticsPage } from './pages/admin/AdminAnalyticsPage';
+import { AdminGamificationPage } from './pages/admin/AdminGamificationPage';
+import { ProgressPage } from './pages/ProgressPage';
 import { AdminOverviewPage } from './pages/admin/AdminOverviewPage';
 import { AdminUserDetailPage } from './pages/admin/AdminUserDetailPage';
 import { AdminUsersPage } from './pages/admin/AdminUsersPage';
@@ -40,7 +42,9 @@ import { AuthProvider, PublicOnly, RequireAdmin, RequireAuth } from './state/aut
 import { ConfigGate } from './state/config';
 import { PeriodProvider } from './state/period';
 
-const queryClient = new QueryClient({
+const queryClient: QueryClient = new QueryClient({
+  // Any saved change can earn XP or move a challenge: refresh the financial-journey data after every mutation.
+  mutationCache: new MutationCache({ onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['gamification'] }) }),
   defaultOptions: {
     queries: {
       staleTime: 30_000,
@@ -98,6 +102,7 @@ export function App() {
                 <Route path="help" element={<HelpPage />} />
                 <Route path="notifications" element={<NotificationsPage />} />
                 <Route path="import-export" element={<ImportExportPage />} />
+                <Route path="progress" element={<ProgressPage />} />
                 <Route path="associations" element={<AssociationsPage />} />
                 <Route path="budget" element={<BudgetPage />} />
                 <Route path="income-planning" element={<IncomePlanningPage />} />
@@ -114,6 +119,7 @@ export function App() {
                 <Route path="admin" element={<RequireAdmin forbidden={<AdminForbidden />} />}>
                   <Route index element={<AdminOverviewPage />} />
                   <Route path="analytics" element={<AdminAnalyticsPage />} />
+                  <Route path="gamification" element={<AdminGamificationPage />} />
                   <Route path="users" element={<AdminUsersPage />} />
                   <Route path="users/:id" element={<AdminUserDetailPage />} />
                 </Route>

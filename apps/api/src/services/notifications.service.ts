@@ -40,6 +40,7 @@ export async function notify(q: Queryable, userId: number, n: NewNotification): 
                WHERE p.user_id = $1
                  AND NOT CASE $2 WHEN 'certificates' THEN p.in_app_certificates
                                  WHEN 'financial' THEN p.in_app_financial
+                                 WHEN 'progress' THEN p.in_app_progress
                                  ELSE p.in_app_general END)
      ON CONFLICT (user_id, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING
      RETURNING id`,
@@ -141,6 +142,7 @@ type PrefRow = {
   in_app_certificates: boolean;
   in_app_financial: boolean;
   in_app_general: boolean;
+  in_app_progress: boolean;
   email_security: boolean;
   email_certificates: boolean;
   email_summaries: boolean;
@@ -151,6 +153,7 @@ const DEFAULT_PREFS: PrefRow = {
   in_app_certificates: true,
   in_app_financial: true,
   in_app_general: true,
+  in_app_progress: true,
   email_security: true,
   email_certificates: false,
   email_summaries: false,
@@ -161,6 +164,7 @@ const toPrefs = (r: PrefRow, emailAvailable: boolean): NotificationPreferences =
   inAppCertificates: r.in_app_certificates,
   inAppFinancial: r.in_app_financial,
   inAppGeneral: r.in_app_general,
+  inAppProgress: r.in_app_progress,
   emailSecurity: r.email_security,
   emailCertificates: r.email_certificates,
   emailSummaries: r.email_summaries,
@@ -180,15 +184,15 @@ export async function savePreferences(
 ): Promise<NotificationPreferences> {
   const { rows } = await q.query<PrefRow>(
     `INSERT INTO notification_preferences
-       (in_app_certificates, in_app_financial, in_app_general, email_security, email_certificates, email_summaries, push_enabled)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)
+       (in_app_certificates, in_app_financial, in_app_general, email_security, email_certificates, email_summaries, push_enabled, in_app_progress)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
      ON CONFLICT (user_id) DO UPDATE SET
        in_app_certificates = EXCLUDED.in_app_certificates, in_app_financial = EXCLUDED.in_app_financial,
        in_app_general = EXCLUDED.in_app_general, email_security = EXCLUDED.email_security,
        email_certificates = EXCLUDED.email_certificates, email_summaries = EXCLUDED.email_summaries,
-       push_enabled = EXCLUDED.push_enabled
+       push_enabled = EXCLUDED.push_enabled, in_app_progress = EXCLUDED.in_app_progress
      RETURNING *`,
-    [p.inAppCertificates, p.inAppFinancial, p.inAppGeneral, p.emailSecurity, p.emailCertificates, p.emailSummaries, p.pushEnabled],
+    [p.inAppCertificates, p.inAppFinancial, p.inAppGeneral, p.emailSecurity, p.emailCertificates, p.emailSummaries, p.pushEnabled, p.inAppProgress],
   );
   return toPrefs(rows[0]!, emailAvailable);
 }

@@ -15,3 +15,5 @@ export * from './types/notifications';
 export * from './import-export/datasets';
 export * from './import-export/parse';
 export * from './import-export/api';
+export * from './gamification/catalog';
+export * from './gamification/types';

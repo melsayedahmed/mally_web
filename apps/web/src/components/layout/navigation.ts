@@ -17,9 +17,11 @@ import {
   Receipt,
   ScrollText,
   Settings,
+  Sparkles,
   ShieldCheck,
   Target,
   TrendingUp,
+  Trophy,
   UserCog,
   Users,
   Wallet,
@@ -48,6 +50,7 @@ export const NAVIGATION: NavGroup[] = [
     title: 'نظرة عامة',
     items: [
       { path: '/', label: 'لوحة التحكم', icon: LayoutDashboard, description: 'ملخص الشهر المحدد', usesPeriod: true, ready: true },
+      { path: '/progress', label: 'رحلتي المالية', icon: Trophy, description: 'المستوى والتحديات والإنجازات ولوحة المتصدرين.', ready: true },
       { path: '/current-month', label: 'معاملات الشهر', icon: CalendarDays, description: 'دخل ومصروفات الشهر المحدد مباشرة من قاعدة البيانات.', usesPeriod: true, ready: true },
     ],
   },
@@ -112,6 +115,7 @@ export const ADMIN_NAVIGATION: NavGroup = {
   title: 'إدارة المنصة',
   items: [
     { path: '/admin/users', label: 'المستخدمون', icon: UserCog, description: 'حسابات المنصة وحالتها ونشاطها.', ready: true },
+    { path: '/admin/gamification', label: 'تحليلات التحفيز', icon: Sparkles, description: 'النقاط والتحديات والإنجازات والدوريات ومؤشرات إساءة الاستخدام.', ready: true },
     { path: '/admin/analytics', label: 'تحليلات المنصة', icon: Activity, description: 'نمو المستخدمين والنشاط والثروة واستخدام الميزات.', ready: true },
     { path: '/admin', label: 'لوحة الإدارة', icon: ShieldCheck, description: 'إحصاءات المنصة المجمعة.', ready: true },
   ],

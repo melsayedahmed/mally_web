@@ -11,6 +11,9 @@ import { authRoutes } from './routes/auth.routes';
 import { notificationRoutes } from './routes/notifications.routes';
 import { onboardingRoutes } from './routes/onboarding.routes';
 import { certificateRoutes } from './routes/certificates.routes';
+import { gamificationEventFor } from './gamification/actions';
+import { onEvent } from './gamification/engine';
+import { gamificationRoutes } from './routes/gamification.routes';
 import { goldRoutes } from './routes/gold.routes';
 import { importExportRoutes } from './routes/import-export.routes';
 import { incomeExpenseRoutes } from './routes/income-expense.routes';
@@ -155,6 +158,12 @@ export async function buildApp({
           )
           .catch((err: unknown) => req.log.warn({ err }, 'Activity event not recorded'));
       }
+      // Gamification (streak, XP, challenges, achievements) for meaningful actions; never fails the request.
+      const gEvent = gamificationEventFor(req.method, req.routeOptions.url, reply.statusCode, payload);
+      if (gEvent) {
+        const txn = req.tenantTxn;
+        await txn.db.transaction((tx) => onEvent(tx, gEvent)).catch((err: unknown) => req.log.warn({ err }, 'Gamification not updated'));
+      }
       try {
         await req.tenantTxn.finish(reply.statusCode < 400);
       } catch (err) {
@@ -205,5 +214,6 @@ export async function buildApp({
   reportRoutes(app, tenantDb);
   notificationRoutes(app, tenantDb, { emailAvailable: emailConfigured });
   importExportRoutes(app, tenantDb);
+  gamificationRoutes(app, tenantDb);
   return app;
 }

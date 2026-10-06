@@ -1,6 +1,6 @@
 /** Notifications and onboarding API shapes. */
 
-export type NotificationCategory = 'security' | 'certificates' | 'financial' | 'system';
+export type NotificationCategory = 'security' | 'certificates' | 'financial' | 'system' | 'progress';
 
 export interface NotificationItem {
   id: number;
@@ -33,6 +33,8 @@ export interface NotificationPreferences {
   inAppCertificates: boolean;
   inAppFinancial: boolean;
   inAppGeneral: boolean;
+  /** Levels, achievements, challenges, streak milestones and leagues. */
+  inAppProgress: boolean;
   /** Stored for when email delivery is connected. */
   emailSecurity: boolean;
   emailCertificates: boolean;

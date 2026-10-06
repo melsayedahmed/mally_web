@@ -12,6 +12,7 @@ import { useToast } from '../../components/ui/Toast';
 import { formatTimestamp } from '../../lib/format';
 import { api } from '../../lib/api';
 import { useAuth } from '../../state/auth';
+import { GamificationWidget } from '../gamification/GamificationWidget';
 import { FormAlert, PasswordRules, useAuthForm } from '../auth/components';
 
 function InfoRow({ icon: Icon, label, children }: { icon: typeof Mail; label: string; children: React.ReactNode }) {
@@ -159,6 +160,9 @@ export function AccountSection() {
   if (!user) return null;
   return (
     <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
+      <div className="lg:col-span-2">
+        <GamificationWidget />
+      </div>
       <ProfileCard user={user} />
       <ChangePasswordCard />
     </div>

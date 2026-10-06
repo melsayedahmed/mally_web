@@ -154,6 +154,7 @@ export const notificationPreferencesSchema = z.object({
   inAppCertificates: z.boolean(),
   inAppFinancial: z.boolean(),
   inAppGeneral: z.boolean(),
+  inAppProgress: z.boolean().default(true),
   emailSecurity: z.boolean(),
   emailCertificates: z.boolean(),
   emailSummaries: z.boolean(),
@@ -162,7 +163,7 @@ export const notificationPreferencesSchema = z.object({
 
 export const notificationListQuerySchema = z.object({
   status: z.enum(['all', 'unread', 'read']).default('all'),
-  category: z.enum(['security', 'certificates', 'financial', 'system']).optional(),
+  category: z.enum(['security', 'certificates', 'financial', 'system', 'progress']).optional(),
   search: z.string().trim().max(100).optional(),
   before: z.coerce.number().int().positive().optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),

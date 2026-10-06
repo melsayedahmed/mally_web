@@ -46,6 +46,7 @@ import { buttonClass } from '../components/ui/Button';
 import { Badge, Card, CardHeader, MoneyText, SectionTitle } from '../components/ui/Card';
 import { EmptyState, ErrorState, Skeleton, SkeletonCards } from '../components/ui/States';
 import { useObligations } from '../features/associations/hooks';
+import { GamificationWidget } from '../features/gamification/GamificationWidget';
 import { BudgetStatusBadge, UsageBar } from '../features/budget/BudgetStatusBadge';
 import { type LedgerEntry, useDashboardOverview, useLedger } from '../features/dashboard/hooks';
 import { usePayday } from '../features/payday/hooks';
@@ -544,6 +545,8 @@ export function DashboardPage() {
           </Link>
         </div>
       </div>
+
+      <GamificationWidget />
 
       {/* 1. Financial overview */}
       <section className="flex flex-col gap-3" aria-label="الملخص المالي">

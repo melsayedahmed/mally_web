@@ -14,6 +14,7 @@ export const DEFAULT_PREFS: Prefs = {
   inAppCertificates: true,
   inAppFinancial: true,
   inAppGeneral: true,
+  inAppProgress: true,
   emailSecurity: true,
   emailCertificates: false,
   emailSummaries: false,
@@ -78,6 +79,9 @@ export function PreferencesForm({ value, onChange, emailAvailable = false }: { v
         </Row>
         <Row title="إشعارات عامة" hint="الإعلانات وتحديثات المنتج (إشعارات الصيانة تصل دائماً).">
           <Toggle label="إشعارات عامة" checked={value.inAppGeneral} onChange={set('inAppGeneral')} />
+        </Row>
+        <Row title="رحلتي المالية" hint="المستويات الجديدة والإنجازات والتحديات والسلاسل والدوريات (لا إشعار لكل نقطة).">
+          <Toggle label="رحلتي المالية" checked={value.inAppProgress} onChange={set('inAppProgress')} />
         </Row>
       </Group>
       <Group icon={Lock} title="الأمان">

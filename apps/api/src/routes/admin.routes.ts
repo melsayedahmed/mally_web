@@ -16,6 +16,7 @@ import { validate } from '../lib/validate';
 import * as admin from '../services/admin.service';
 import * as notifications from '../services/notifications.service';
 import { generateReminders } from '../services/reminders.service';
+import { finalizeLeagues, gamificationStats } from '../gamification/platform';
 
 export interface AdminRouteDeps {
   db: Database;
@@ -85,6 +86,8 @@ export function adminRoutes(app: FastifyInstance, { db, emailConfigured, product
     return cached(`wealth:${range}`, async () => ({ data: await admin.wealthHistory(db, range as AdminRange) }));
   });
 
+  app.get('/api/admin/analytics/gamification', ADMIN, async () => cached('gamification', async () => ({ data: await gamificationStats(db) })));
+
   app.get('/api/admin/analytics/features', ADMIN, async () => cached('features', async () => ({ data: await admin.featureUsage(db) })));
 
   app.get('/api/admin/activity', ADMIN, async (req) => {
@@ -119,7 +122,8 @@ export function adminRoutes(app: FastifyInstance, { db, emailConfigured, product
     if (!cronAuthorized(req.headers.authorization)) return reply.status(404).send(notFound);
     await admin.snapshotWealth(db);
     const reminders = await generateReminders(db, today());
-    return { data: { snapshot: true, reminders } };
+    const leagues = await finalizeLeagues(db, today());
+    return { data: { snapshot: true, reminders, leagues } };
   });
 
   /** Older cron path (wealth snapshot only). */

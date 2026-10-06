@@ -6,6 +6,8 @@
 import { initialPositionSchema, onboardingProgressSchema } from '@pfm/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Database } from '../db/client';
+import { runAsTenant } from '../db/tenant';
+import { onEvent } from '../gamification/engine';
 import { HttpError } from '../lib/errors';
 import { validate } from '../lib/validate';
 import * as onboarding from '../services/onboarding.service';
@@ -28,5 +30,11 @@ export function onboardingRoutes(app: FastifyInstance, db: Database) {
     data: await onboarding.saveInitialPosition(db, userId(req), validate(initialPositionSchema, req.body)),
   }));
 
-  app.post('/api/onboarding/complete', ACCOUNT, async (req) => ({ data: await onboarding.complete(db, userId(req)) }));
+  app.post('/api/onboarding/complete', ACCOUNT, async (req) => {
+    const id = userId(req);
+    const state = await onboarding.complete(db, id);
+    // +XP for completing onboarding: once ever (award_xp checks completion in the database).
+    await runAsTenant(db, id, (t) => onEvent(t, { action: 'onboarding_completed' })).catch((err: unknown) => req.log.warn({ err }, 'Gamification not updated'));
+    return { data: state };
+  });
 }

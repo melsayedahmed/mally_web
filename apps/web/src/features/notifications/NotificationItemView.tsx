@@ -1,5 +1,5 @@
 import type { NotificationCategory, NotificationItem } from '@pfm/shared';
-import { Bell, Check, Megaphone, ScrollText, ShieldCheck, Trash2, Wallet } from 'lucide-react';
+import { Bell, Check, Megaphone, ScrollText, ShieldCheck, Trash2, Wallet, Trophy } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { cn } from '../../lib/cn';
@@ -11,6 +11,7 @@ export const CATEGORY: Record<NotificationCategory, { label: string; icon: Lucid
   certificates: { label: 'الشهادات', icon: ScrollText, tone: 'bg-violet-500/10 text-violet-600 dark:text-violet-400' },
   financial: { label: 'مالية', icon: Wallet, tone: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' },
   system: { label: 'النظام', icon: Megaphone, tone: 'bg-sky-500/10 text-sky-600 dark:text-sky-400' },
+  progress: { label: 'رحلتي المالية', icon: Trophy, tone: 'bg-amber-500/10 text-amber-600 dark:text-amber-400' },
 };
 
 const relative = new Intl.RelativeTimeFormat('ar', { numeric: 'auto' });

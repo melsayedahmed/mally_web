@@ -303,6 +303,15 @@ New accounts go through a six-step wizard: welcome, profile, what to track, opti
 - **Export** (`GET /api/exports?format=xlsx|csv|pdf&scope&range`): generated on the server from the signed-in user's scope only. Excel has a summary sheet and one RTL sheet per dataset with real numbers/dates; CSV is UTF-8 with BOM (several datasets → ZIP); the PDF is an A4 RTL report with an embedded Arabic font (`apps/api/assets/fonts`, IBM Plex Sans Arabic, OFL). Importable sheets use the import headers, so an export can be imported back.
 - **Templates:** `GET /api/imports/templates/:dataset?format=xlsx|csv`. The Excel template includes instructions, examples and dropdowns with the user's own wallets/categories.
 
+### Financial journey / gamification (`/progress`, dashboard widget, `/admin/gamification`)
+- **Principle:** XP rewards behaviour (tracking, planning, consistency, using the tools) — never amounts of money. Leaderboards show XP, level and league only.
+- **Configuration:** XP amounts, scopes and caps live in the `xp_rules` table (seeded by migration 0018; change them with SQL, no deploy). Levels (50, gradually harder: `25·(n−1)·(n+2)` XP), titles, journey stages, achievements, challenges and league rules are in `packages/shared/src/gamification/catalog.ts`. Which API actions count is one map: `apps/api/src/gamification/actions.ts`.
+- **Integrity:** the app role can only read its own gamification rows (RLS). All rewards go through `SECURITY DEFINER` functions that act only for `app_user_id()`: `award_xp(action, …)` (takes an action, never an amount; ledger row with a unique dedupe key; referenced record must exist and be the user's; daily/monthly caps — e.g. 20 transactions a month — bound create/delete farming; refusals counted in `xp_denials`), `record_financial_activity()` (streak, once per day), `unlock_achievement()`, `save_challenge_progress()`, `notify_progress()`, `leaderboard()`.
+- **Streaks** count days with a meaningful action (create/edit records, set budgets/plans, review the budget or reports) — not logins. "Today" is the Africa/Cairo date (database session timezone).
+- **Leagues** are monthly (bronze → diamond); the daily job closes last month (`finalizeLeagues`, idempotent): top 20% promoted (with a minimum XP), bottom 20% demoted, inactive members demoted.
+- **Privacy:** leaderboard visibility public / anonymous (default) / hidden; names come from the display name.
+- **Goals:** the app has no goals feature yet; `goal_created`, `goal_milestone` and the "Goal Crusher" achievement exist as disabled rules for when it does.
+
 ### Security
 - **Local:** the server binds to `127.0.0.1` and only answers requests whose `Host` is local (`ALLOWED_HOSTS`), which blocks DNS rebinding. CORS is limited to the web origin.
 - Every input is validated server-side with the shared zod schemas. NUL characters are rejected, and database rules (e.g. 2–120 association installments) are mirrored in validation so users get field errors.
