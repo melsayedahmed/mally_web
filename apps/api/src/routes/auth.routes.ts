@@ -1,12 +1,13 @@
 /**
  * Account routes. Public: register, login, logout, session, forgot/reset
  * password. Signed-in (own account only — the id comes from the session):
- * GET/PATCH /api/account, POST /api/account/change-password.
+ * GET/PATCH /api/account, PATCH /api/account/name, POST /api/account/change-password.
  */
 import {
   changePasswordSchema,
   forgotPasswordSchema,
   loginSchema,
+  nameUpdateSchema,
   profileUpdateSchema,
   registerSchema,
   resetPasswordSchema,
@@ -96,6 +97,11 @@ export function authRoutes(app: FastifyInstance, deps: AuthRouteDeps) {
     const { phone } = validate(profileUpdateSchema, req.body);
     return { data: await auth.updatePhone(db, requireUser(req).userId, phone) };
   });
+
+  /** Name (the user comes from the session; nothing else can be changed here). */
+  app.patch('/api/account/name', ACCOUNT, async (req) => ({
+    data: await auth.updateName(db, requireUser(req).userId, validate(nameUpdateSchema, req.body)),
+  }));
 
   app.post('/api/account/change-password', ACCOUNT, async (req) => {
     const { userId, tokenHash } = requireUser(req);

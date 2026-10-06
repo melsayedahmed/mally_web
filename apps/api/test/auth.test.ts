@@ -217,3 +217,28 @@ describe('deployment configuration', () => {
     expect(config.production).toBe(false);
   });
 });
+
+describe('account name', () => {
+  it('the signed-in user sets, changes and clears their own full name and display name', async () => {
+    const res = await ctx.patch('/api/account/name', { fullName: '  محاب محمد السيد ', displayName: 'محاب' });
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ fullName: 'محاب محمد السيد', displayName: 'محاب' });
+    // Omitted fields are left as they are; empty clears.
+    expect((await ctx.patch('/api/account/name', { displayName: '' })).body.data).toMatchObject({ fullName: 'محاب محمد السيد', displayName: null });
+    expect((await ctx.get('/api/account')).body.data).toMatchObject({ fullName: 'محاب محمد السيد', displayName: null });
+  });
+
+  it('validates length, only changes the caller, and needs a session', async () => {
+    const tooLong = await ctx.patch('/api/account/name', { fullName: 'x'.repeat(101) });
+    expect(tooLong.status).toBe(400);
+    expect(tooLong.body.error.fields.fullName).toBeTruthy();
+    const other = await ctx.registerUser('name.other@example.com', testPhone());
+    await ctx.patch('/api/account/name', { displayName: 'أنا', userId: other.id, id: other.id, email: 'x@example.com' });
+    const { rows } = await ctx.rawDb.query<{ email: string; display_name: string | null }>('SELECT email, display_name FROM users ORDER BY id');
+    expect(rows).toEqual([
+      { email: ctx.user.email, display_name: 'أنا' },
+      { email: 'name.other@example.com', display_name: null },
+    ]);
+    expect((await ctx.request('PATCH', '/api/account/name', { displayName: 'x' })).status).toBe(401);
+  });
+});

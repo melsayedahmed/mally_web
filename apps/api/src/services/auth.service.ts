@@ -383,6 +383,17 @@ export async function changePassword(
   });
 }
 
+/** Full name and display name of the signed-in account (null clears a field; undefined leaves it). */
+export async function updateName(db: Database, userId: number, input: { fullName?: string | null; displayName?: string | null }): Promise<AccountProfile> {
+  const { rows } = await db.query<UserRow>(
+    `UPDATE users SET full_name = CASE WHEN $2 THEN $3 ELSE full_name END, display_name = CASE WHEN $4 THEN $5 ELSE display_name END
+      WHERE id = $1 RETURNING ${USER_COLUMNS}`,
+    [userId, input.fullName !== undefined, input.fullName ?? null, input.displayName !== undefined, input.displayName ?? null],
+  );
+  await logEvent(db, userId, 'profile_updated');
+  return toProfile(rows[0]!);
+}
+
 export async function updatePhone(db: Database, userId: number, phone: string): Promise<AccountProfile> {
   try {
     const { rows } = await db.query<UserRow>(`UPDATE users SET phone = $1 WHERE id = $2 RETURNING ${USER_COLUMNS}`, [phone, userId]);

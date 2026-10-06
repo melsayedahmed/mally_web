@@ -66,6 +66,12 @@ export function Brand({ collapsed = false }: { collapsed?: boolean }) {
   );
 }
 
+/** One height, gap and focus ring for every sidebar row (links, sign-out). */
+const ROW = 'group relative flex items-center gap-2.5 rounded-lg text-[13.5px] leading-5 outline-none transition-[background-color,color,box-shadow] duration-150 focus-visible:ring-2 focus-visible:ring-brand-500/40';
+const ROW_SIZE = (collapsed: boolean) => (collapsed ? 'mx-auto size-9 justify-center' : 'h-9 px-2.5');
+const ROW_IDLE = 'font-medium text-slate-600 hover:bg-slate-100/60 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/35 dark:hover:text-slate-100';
+const ICON_IDLE = 'text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300';
+
 function NavEntry({ item, collapsed, onNavigate }: { item: NavItem; collapsed: boolean; onNavigate?: () => void }) {
   const { path, label, icon: Icon, ready } = item;
   const tipProps = useCollapsedTip(collapsed, label);
@@ -78,25 +84,28 @@ function NavEntry({ item, collapsed, onNavigate }: { item: NavItem; collapsed: b
       aria-label={collapsed ? label : undefined}
       className={({ isActive }) =>
         cn(
-          'group relative flex items-center gap-3 rounded-lg text-[13.5px] transition-colors duration-150',
-          collapsed ? 'mx-auto size-9 justify-center' : 'px-3 py-[7px]',
-          // Active route: tinted surface + a short accent bar on the inline-start edge.
-          'before:absolute before:inset-y-2 before:-start-3 before:w-[3px] before:rounded-full before:bg-brand-500 before:opacity-0 before:transition-opacity',
+          ROW,
+          ROW_SIZE(collapsed),
+          // Active route: tinted surface + a short accent bar just inside the inline-start edge (expanded only;
+          // collapsed items are centred, so the surface alone marks them).
+          collapsed
+            ? 'before:hidden'
+            : 'before:absolute before:start-0 before:top-1/2 before:h-4 before:w-[3px] before:-translate-y-1/2 before:rounded-full before:bg-brand-500 before:transition-transform before:duration-200',
           isActive
-            ? 'bg-slate-100 font-bold text-slate-900 before:opacity-100 dark:bg-slate-800/80 dark:text-white'
-            : 'font-medium text-slate-600 hover:bg-slate-100/70 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/50 dark:hover:text-slate-100',
+            ? 'bg-slate-100 font-semibold text-slate-900 shadow-[inset_0_0_0_1px_rgb(226_232_240/0.7)] before:scale-y-100 dark:bg-slate-800/80 dark:text-white dark:shadow-[inset_0_0_0_1px_rgb(51_65_85/0.45)]'
+            : cn(ROW_IDLE, 'before:scale-y-0'),
         )
       }
     >
       {({ isActive }) => (
         <>
           <Icon
-            className={cn('size-[18px] shrink-0 transition-colors', isActive ? 'text-brand-600 dark:text-brand-400' : 'text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-300')}
+            className={cn('size-[18px] shrink-0 transition-colors duration-150', isActive ? 'text-brand-600 dark:text-brand-400' : ICON_IDLE)}
             aria-hidden
           />
           {!collapsed && <span className="flex-1 truncate">{label}</span>}
           {!collapsed && !ready && (
-            <span className="rounded-full bg-slate-100 px-1.5 py-px text-[10px] text-slate-400 dark:bg-slate-800">قريباً</span>
+            <span className="shrink-0 rounded-full bg-slate-100 px-1.5 py-px text-[10px] font-medium text-slate-400 dark:bg-slate-800">قريباً</span>
           )}
         </>
       )}
@@ -104,20 +113,20 @@ function NavEntry({ item, collapsed, onNavigate }: { item: NavItem; collapsed: b
   );
 }
 
-const ADMIN_DISPLAY_ORDER = ['/admin', '/admin/users', '/admin/analytics'];
+const ADMIN_DISPLAY_ORDER = ['/admin', '/admin/users', '/admin/analytics', '/admin/gamification'];
 
 export function SidebarNav({ onNavigate, collapsed = false }: { onNavigate?: () => void; collapsed?: boolean }) {
   const { user } = useAuth();
-  // Administrators see the platform group first, in display order (overview, users, analytics).
+  // Administrators see the platform group first, in display order (overview, users, analytics, gamification).
   const groups = user?.role === 'admin' ? [{ ...ADMIN_NAVIGATION, items: ADMIN_DISPLAY_ORDER.map((p) => ADMIN_NAVIGATION.items.find((i) => i.path === p)!) }, ...NAVIGATION] : NAVIGATION;
   return (
-    <nav aria-label="القائمة الرئيسية" className="flex flex-col gap-3">
+    <nav aria-label="القائمة الرئيسية" className="flex flex-col gap-4">
       {groups.map((group) => (
         <div key={group.title}>
           {collapsed ? (
-            <div className="mx-auto mb-2 h-px w-6 bg-slate-200 dark:bg-slate-800" aria-hidden />
+            <div className="mx-auto mb-1.5 h-px w-6 bg-slate-200 dark:bg-slate-800" aria-hidden />
           ) : (
-            <p className="mb-0.5 px-3 text-[11px] font-bold text-slate-400 dark:text-slate-500">{group.title}</p>
+            <p className="mb-1 px-2.5 text-[11px] font-semibold tracking-wide text-slate-400 dark:text-slate-500">{group.title}</p>
           )}
           <ul className="flex flex-col gap-0.5">
             {group.items.map((item) => (
@@ -136,7 +145,7 @@ export function SidebarNav({ onNavigate, collapsed = false }: { onNavigate?: () 
 export function SidebarFooter({ onNavigate, collapsed = false }: { onNavigate?: () => void; collapsed?: boolean }) {
   const { user, logout } = useAuth();
   return (
-    <div className="border-t border-slate-200/70 pt-2.5 dark:border-slate-800">
+    <div className="border-t border-slate-200/70 pt-3 dark:border-slate-800">
       <ul className="flex flex-col gap-0.5" aria-label={SECONDARY_NAVIGATION.title}>
         {SECONDARY_NAVIGATION.items.map((item) => (
           <li key={item.path}>
@@ -162,12 +171,9 @@ function SignOutEntry({ collapsed, onSignOut }: { collapsed: boolean; onSignOut:
       onClick={onSignOut}
       {...tipProps}
       aria-label={collapsed ? label : undefined}
-      className={cn(
-        'group flex w-full items-center gap-3 rounded-lg text-[13.5px] font-medium text-slate-600 transition-colors duration-150 hover:bg-slate-100/70 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/50 dark:hover:text-slate-100',
-        collapsed ? 'mx-auto size-9 justify-center' : 'px-3 py-[7px]',
-      )}
+      className={cn(ROW, ROW_SIZE(collapsed), collapsed ? '' : 'w-full', ROW_IDLE)}
     >
-      <LogOut className="size-[18px] shrink-0 text-slate-400 transition-colors group-hover:text-slate-600 dark:group-hover:text-slate-300" aria-hidden />
+      <LogOut className={cn('size-[18px] shrink-0 transition-colors duration-150', ICON_IDLE)} aria-hidden />
       {!collapsed && <span className="flex-1 truncate text-start">{label}</span>}
     </button>
   );
@@ -186,7 +192,7 @@ export function SidebarContent({
   return (
     <TipLayer>
       <div className="flex h-full flex-col gap-4">
-        <div className={cn('flex items-center gap-2', collapsed ? 'flex-col' : 'justify-between')}>
+        <div className={cn('flex items-center', collapsed ? 'flex-col gap-3' : 'justify-between gap-2')}>
           <Brand collapsed={collapsed} />
           {onToggleCollapsed && <CollapseToggle collapsed={collapsed} onToggle={onToggleCollapsed} />}
         </div>
@@ -210,9 +216,14 @@ function CollapseToggle({ collapsed, onToggle }: { collapsed: boolean; onToggle:
       title={collapsed ? undefined : label}
       aria-label={label}
       aria-expanded={!collapsed}
-      className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+      className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-400 outline-none ring-1 ring-inset ring-slate-200/80 transition-[background-color,color,box-shadow] duration-150 hover:bg-slate-100 hover:text-slate-700 focus-visible:ring-2 focus-visible:ring-brand-500/40 active:scale-95 dark:ring-slate-800 dark:hover:bg-slate-800 dark:hover:text-slate-200"
     >
-      {collapsed ? <PanelRightOpen className="size-[18px]" aria-hidden /> : <PanelRightClose className="size-[18px]" aria-hidden />}
+      {/* key: the icon fades in when it swaps */}
+      {collapsed ? (
+        <PanelRightOpen key="open" className="size-[17px] animate-fade-in" aria-hidden />
+      ) : (
+        <PanelRightClose key="close" className="size-[17px] animate-fade-in" aria-hidden />
+      )}
     </button>
   );
 }

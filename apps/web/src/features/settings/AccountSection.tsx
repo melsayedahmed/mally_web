@@ -1,9 +1,9 @@
 /**
- * Settings → الحساب: the signed-in account's email, phone, creation date,
+ * Settings → الحساب: the signed-in account's name, email, phone, creation date,
  * password change and sign-out.
  */
-import { type AccountProfile, changePasswordSchema, profileUpdateSchema } from '@pfm/shared';
-import { CalendarDays, KeyRound, LogOut, Mail, Smartphone, UserRound } from 'lucide-react';
+import { type AccountProfile, changePasswordSchema, nameUpdateSchema, profileUpdateSchema } from '@pfm/shared';
+import { BadgeCheck, CalendarDays, KeyRound, LogOut, Mail, Smartphone, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardHeader } from '../../components/ui/Card';
@@ -29,6 +29,67 @@ function InfoRow({ icon: Icon, label, children }: { icon: typeof Mail; label: st
   );
 }
 
+/** Full name + display name (the display name is what others see on the leaderboard when shown). */
+function NameRow({ user }: { user: AccountProfile }) {
+  const { updateUser } = useAuth();
+  const toast = useToast();
+  const [editing, setEditing] = useState(false);
+  const initial = { fullName: user.fullName ?? '', displayName: user.displayName ?? '' };
+  const { form, set, errors, formError, pending, submit, setForm } = useAuthForm(initial);
+
+  const onSave = submit(nameUpdateSchema, async (data) => {
+    updateUser(await api.patch<AccountProfile>('/account/name', data));
+    setEditing(false);
+    toast.success('تم تحديث الاسم');
+  });
+
+  return (
+    <InfoRow icon={BadgeCheck} label="الاسم">
+      {editing ? (
+        <form onSubmit={onSave} className="mt-1 flex flex-col gap-3" noValidate>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <TextField label="الاسم الكامل" autoComplete="name" autoFocus maxLength={100} value={form.fullName} onChange={set('fullName')} error={errors.fullName} />
+            <TextField
+              label="اسم العرض"
+              autoComplete="nickname"
+              maxLength={40}
+              value={form.displayName}
+              onChange={set('displayName')}
+              error={errors.displayName}
+              hint="يظهر في التطبيق، وفي لوحة المتصدرين إن اخترت إظهار اسمك."
+            />
+          </div>
+          {formError && <p className="text-xs text-rose-600 dark:text-rose-400">{formError}</p>}
+          <div className="flex gap-2">
+            <Button type="submit" loading={pending}>
+              حفظ
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setEditing(false);
+                setForm(initial);
+              }}
+            >
+              إلغاء
+            </Button>
+          </div>
+        </form>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="truncate">{user.fullName || user.displayName || <span className="font-normal text-slate-400">لم يُضف بعد</span>}</p>
+            {user.displayName && user.fullName && <p className="truncate text-xs font-normal text-slate-500">اسم العرض: {user.displayName}</p>}
+          </div>
+          <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
+            {user.fullName || user.displayName ? 'تعديل' : 'إضافة'}
+          </Button>
+        </div>
+      )}
+    </InfoRow>
+  );
+}
+
 function ProfileCard({ user }: { user: AccountProfile }) {
   const { updateUser, logout, loggingOut } = useAuth();
   const toast = useToast();
@@ -45,6 +106,7 @@ function ProfileCard({ user }: { user: AccountProfile }) {
     <Card>
       <CardHeader title="بيانات الحساب" subtitle="بياناتك المالية خاصة بهذا الحساب وحده" icon={<UserRound className="size-4" />} />
       <div className="divide-y divide-slate-100 px-5 dark:divide-slate-800/80">
+        <NameRow user={user} />
         <InfoRow icon={Mail} label="البريد الإلكتروني">
           <span dir="ltr">{user.email}</span>
         </InfoRow>
