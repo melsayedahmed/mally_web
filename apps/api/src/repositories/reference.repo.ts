@@ -79,7 +79,8 @@ export async function findNameConflict(
 
 // ---------------------------------------------------------------- categories
 
-const CATEGORY_USAGE = '(SELECT count(*)::int FROM expense_transactions e WHERE e.category_id = c.id)';
+const CATEGORY_USAGE =
+  '((SELECT count(*) FROM expense_transactions e WHERE e.category_id = c.id) + (SELECT count(*) FROM recurring_transactions r WHERE r.category_id = c.id))::int';
 
 export async function listCategories(
   q: Queryable,
@@ -125,7 +126,8 @@ export async function deleteCategory(q: Queryable, id: number): Promise<void> {
 /** Every financial record touching the wallet (the movement ledger) plus associations paying from it. */
 const WALLET_USAGE = `(
   (SELECT count(*) FROM wallet_movements m WHERE m.wallet_id = w.id) +
-  (SELECT count(*) FROM associations a WHERE a.default_wallet_id = w.id)
+  (SELECT count(*) FROM associations a WHERE a.default_wallet_id = w.id) +
+  (SELECT count(*) FROM recurring_transactions r WHERE r.wallet_id = w.id OR r.to_wallet_id = w.id)
 )::int`;
 
 export async function listWallets(
@@ -172,7 +174,8 @@ export async function earliestMovementDate(q: Queryable, walletId: number): Prom
 
 // ---------------------------------------------------------------- income sources
 
-const SOURCE_USAGE = '(SELECT count(*)::int FROM income_transactions t WHERE t.income_source_id = s.id)';
+const SOURCE_USAGE =
+  '((SELECT count(*) FROM income_transactions t WHERE t.income_source_id = s.id) + (SELECT count(*) FROM recurring_transactions r WHERE r.income_source_id = s.id))::int';
 
 export async function listIncomeSources(
   q: Queryable,

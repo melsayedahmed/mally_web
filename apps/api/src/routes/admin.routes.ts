@@ -16,6 +16,7 @@ import type { Database } from '../db/client';
 import { validate } from '../lib/validate';
 import * as admin from '../services/admin.service';
 import * as notifications from '../services/notifications.service';
+import { processAllDue } from '../services/recurring.service';
 import { generateReminders } from '../services/reminders.service';
 import { finalizeLeagues, gamificationStats } from '../gamification/platform';
 
@@ -142,7 +143,8 @@ export function adminRoutes(app: FastifyInstance, { db, emailConfigured, product
     await admin.snapshotWealth(db);
     const reminders = await generateReminders(db, today());
     const leagues = await finalizeLeagues(db, today());
-    return { data: { snapshot: true, reminders, leagues } };
+    const recurringRun = await processAllDue(db, today(), (userId, err) => req.log.error({ err, userId }, 'Recurring transactions failed for an account'));
+    return { data: { snapshot: true, reminders, leagues, recurring: recurringRun } };
   });
 
   /** Older cron path (wealth snapshot only). */

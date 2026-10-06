@@ -110,6 +110,7 @@ const ACTION_LABELS: Record<string, string> = {
   budget_set: 'تحديد ميزانية',
   income_plan_set: 'تخطيط الدخل',
   association_created: 'إضافة جمعية',
+  recurring_created: 'إضافة معاملة متكررة',
   goal_created: 'إنشاء هدف مالي',
   goal_milestone: 'مرحلة من هدف مالي',
   report_reviewed: 'مراجعة تقرير',

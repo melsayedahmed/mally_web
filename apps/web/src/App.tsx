@@ -25,6 +25,7 @@ import { MonthlyReportPage } from './pages/MonthlyReportPage';
 import { PaydayPage } from './pages/PaydayPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { TransfersPage } from './pages/TransfersPage';
+import { RecurringTransactionsPage } from './pages/RecurringTransactionsPage';
 import { WalletsPage } from './pages/WalletsPage';
 import { SettlementsPage } from './features/settlements/SettlementsPage';
 import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
@@ -116,6 +117,7 @@ export function App() {
                 <Route path="reports/annual" element={<AnnualReportPage />} />
                 <Route path="wallets" element={<WalletsPage />} />
                 <Route path="transfers" element={<TransfersPage />} />
+                <Route path="recurring-transactions" element={<RecurringTransactionsPage />} />
                 <Route path="loans" element={<SettlementsPage key="loan" kind="loan" />} />
                 <Route path="debts" element={<SettlementsPage key="debt" kind="debt" />} />
                 {/* Platform administration (role checked again by the API on every request). */}

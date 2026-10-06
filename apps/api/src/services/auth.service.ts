@@ -31,6 +31,7 @@ import { HttpError } from '../lib/errors';
 import { DEFAULT_RATE_LIMITS, type RateLimits, checkLimit, clearHits, consume, pruneHits, recordHit } from '../lib/rate-limit';
 import { logSecurityEvent } from '../lib/security-log';
 import { notify } from './notifications.service';
+import { processDueForUser } from './recurring.service';
 import { generateReminders } from './reminders.service';
 import type { Mailer } from '../lib/mailer';
 
@@ -256,7 +257,9 @@ export async function login(
     metadata: { device: ctx?.device ?? null, location: ctx?.location ?? null },
     dedupeKey: `login:${fingerprint}:${today()}`,
   });
-  // Bring this user's reminders up to date (the daily job does it for everyone).
+  // Bring this user's recurring transactions and reminders up to date (the daily job does it for everyone).
+  // A schedule problem must never block signing in.
+  await processDueForUser(db, user.id, today()).catch(() => undefined);
   await generateReminders(db, today(), user.id);
   return { user: toProfile(user), token };
 }

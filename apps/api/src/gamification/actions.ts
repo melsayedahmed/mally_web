@@ -44,6 +44,9 @@ const RULES: Record<string, RouteRule> = {
   'POST /api/certificates/:id/returns/:returnId/receive': { feature: 'investments' },
   'POST /api/associations': { action: 'association_created', ref: 'associations', feature: 'planning' },
   'POST /api/associations/:id/payments': { feature: 'planning' },
+  // A schedule: XP once a month; the transactions it creates later earn nothing (not user actions).
+  'POST /api/recurring-transactions': { action: 'recurring_created', feature: 'planning' },
+  'PATCH /api/recurring-transactions/:id': { feature: 'planning' },
   'PUT /api/budgets/:id': { action: 'budget_set', feature: 'budget' },
   'PUT /api/income-plans/:year/:month': { action: 'income_plan_set', feature: 'planning' },
   'PUT /api/income-plans/:year': { action: 'income_plan_set', feature: 'planning' },

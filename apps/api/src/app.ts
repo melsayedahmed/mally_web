@@ -16,6 +16,7 @@ import { certificateRoutes } from './routes/certificates.routes';
 import { gamificationEventFor } from './gamification/actions';
 import { onEvent } from './gamification/engine';
 import { gamificationRoutes } from './routes/gamification.routes';
+import { recurringRoutes } from './routes/recurring.routes';
 import { goldRoutes } from './routes/gold.routes';
 import { importExportRoutes } from './routes/import-export.routes';
 import { incomeExpenseRoutes } from './routes/income-expense.routes';
@@ -261,5 +262,6 @@ export async function buildApp({
   notificationRoutes(app, tenantDb, { emailAvailable: emailConfigured });
   importExportRoutes(app, tenantDb);
   gamificationRoutes(app, tenantDb);
+  recurringRoutes(app, tenantDb);
   return app;
 }
