@@ -1,6 +1,6 @@
-import { Activity, ArrowRight, Coins, Landmark, Receipt, ScrollText, TrendingUp, UserRound, Wallet } from 'lucide-react';
+import { Activity, ArrowRight, Coins, Receipt, ScrollText, ShieldCheck, TrendingUp, UserRound, Wallet } from 'lucide-react';
 import { Link, useParams } from 'react-router';
-import { Card, CardHeader, MoneyText } from '../../components/ui/Card';
+import { Card, CardHeader } from '../../components/ui/Card';
 import { EmptyState, ErrorState, SkeletonCards } from '../../components/ui/States';
 import { useAdminUser } from '../../features/admin/hooks';
 import { ActivityList, AdminStat, count } from '../../features/admin/ui';
@@ -32,7 +32,6 @@ export function AdminUserDetailPage() {
   if (q.isPending) return <SkeletonCards count={8} />;
 
   const { user, finances, recentActivity } = q.data;
-  const w = finances.wealth;
 
   return (
     <div className="flex flex-col gap-6">
@@ -78,28 +77,30 @@ export function AdminUserDetailPage() {
         <AdminStat label="عدد المعاملات" icon={Activity} hint={`${count(finances.incomeCount)} دخل · ${count(finances.expenseCount)} مصروف · ${count(finances.transferCount)} تحويل`}>
           {count(finances.transactions)}
         </AdminStat>
-        <AdminStat label="إجمالي الدخل" icon={TrendingUp} accent="emerald">
-          <MoneyText value={finances.incomeTotal} />
+        <AdminStat label="عمليات الدخل" icon={TrendingUp} accent="emerald">
+          {count(finances.incomeCount)}
         </AdminStat>
-        <AdminStat label="إجمالي المصروفات" icon={Receipt} accent="rose">
-          <MoneyText value={finances.expenseTotal} />
+        <AdminStat label="المصروفات" icon={Receipt} accent="rose">
+          {count(finances.expenseCount)}
         </AdminStat>
-        <AdminStat label="إجمالي الثروة المتتبَّعة" icon={Wallet} accent="brand">
-          <MoneyText value={w.total} />
+        <AdminStat label="المحافظ" icon={Wallet} accent="violet">
+          {count(finances.wallets)}
         </AdminStat>
-        <AdminStat label="أرصدة المحافظ" icon={Landmark} accent="violet" hint="نقدية + بنوك + محافظ إلكترونية">
-          <MoneyText value={w.liquid} />
+        <AdminStat label="عمليات شراء الذهب" icon={Coins} accent="amber">
+          {count(finances.goldPurchases)}
         </AdminStat>
-        <AdminStat label="الذهب" icon={Coins} accent="amber" hint={`${w.goldGrams} جم · ${count(finances.goldPurchases)} عملية شراء`}>
-          <MoneyText value={w.gold} />
-        </AdminStat>
-        <AdminStat label="الشهادات" icon={ScrollText} accent="sky" hint={`${count(w.certificatesCount)} شهادة قائمة`}>
-          <MoneyText value={w.certificates} />
+        <AdminStat label="الشهادات" icon={ScrollText} accent="sky">
+          {count(finances.certificates)}
         </AdminStat>
         <AdminStat label="الالتزامات" icon={Activity} accent="amber" hint="جمعيات · سلف · ديون">
           {count(finances.associations)} · {count(finances.loans)} · {count(finances.debts)}
         </AdminStat>
       </div>
+
+      <p className="flex items-center gap-2 text-xs text-slate-500">
+        <ShieldCheck className="size-3.5" aria-hidden />
+        تظهر للإدارة أعداد السجلات فقط، دون أي مبالغ أو أرصدة — البيانات المالية لكل مستخدم خاصة به.
+      </p>
 
       <Card>
         <CardHeader title="آخر نشاط" subtitle="الإجراءات فقط — بدون مبالغ" icon={<Activity className="size-4" />} />

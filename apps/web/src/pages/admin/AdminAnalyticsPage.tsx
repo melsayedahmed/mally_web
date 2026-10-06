@@ -6,7 +6,7 @@ import { Card, CardHeader, MoneyText } from '../../components/ui/Card';
 import { EmptyState, ErrorState } from '../../components/ui/States';
 import { TimeBars, WealthLine } from '../../features/admin/charts';
 import { useActivity, useFeatureUsage, useUserGrowth, useWealthHistory } from '../../features/admin/hooks';
-import { ActivityList, ChartSkeleton, FEATURE_LABELS, RangeTabs, count } from '../../features/admin/ui';
+import { ActivityList, ChartSkeleton, FEATURE_LABELS, PrivacyNotice, RangeTabs, count } from '../../features/admin/ui';
 import { formatDate } from '../../lib/format';
 import { cn } from '../../lib/cn';
 import { MonthlyActivityCard } from './AdminOverviewPage';
@@ -74,6 +74,8 @@ function WealthHistoryCard() {
           <ChartSkeleton />
         ) : q.isError ? (
           <ErrorState message="تعذر تحميل تاريخ الثروة" onRetry={() => q.refetch()} />
+        ) : q.data.privacy.suppressed && q.data.points.length === 0 ? (
+          <PrivacyNotice privacy={q.data.privacy} />
         ) : q.data.points.length === 0 ? (
           <EmptyState compact icon={<ChartLine />} title="لا توجد لقطات بعد" description="تُسجَّل لقطة لإجمالي الثروة كل يوم، فيظهر المنحنى مع الأيام." />
         ) : (

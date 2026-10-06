@@ -1,4 +1,4 @@
-import type { ActivityItem, AdminRange } from '@pfm/shared';
+import type { ActivityItem, AdminRange, AdminFinancialPrivacy } from '@pfm/shared';
 import {
   Activity,
   BadgePlus,
@@ -11,8 +11,7 @@ import {
   ShieldAlert,
   Trash2,
   UserPlus,
-  UserRoundPen,
-} from 'lucide-react';
+  UserRoundPen, ShieldCheck } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Card } from '../../components/ui/Card';
@@ -54,6 +53,24 @@ export function AdminStat({
       </div>
       <div className="mt-2 text-lg font-extrabold leading-7 tracking-tight text-slate-900 sm:text-2xl sm:leading-8 dark:text-white">{children}</div>
       {hint && <div className="mt-1.5 text-[11px] leading-4 text-slate-500 sm:text-xs">{hint}</div>}
+    </Card>
+  );
+}
+
+/** Shown instead of platform money totals while too few accounts contribute (privacy). */
+export function PrivacyNotice({ privacy }: { privacy: AdminFinancialPrivacy }) {
+  return (
+    <Card className="flex items-start gap-3 p-4 sm:p-5">
+      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+        <ShieldCheck className="size-4" aria-hidden />
+      </span>
+      <div className="text-[13px] leading-6 text-slate-600 dark:text-slate-400">
+        <p className="font-semibold text-slate-800 dark:text-slate-200">المجاميع المالية مخفية لحماية خصوصية المستخدمين</p>
+        <p>
+          تظهر مجاميع الأموال على مستوى المنصة عندما يكون لدى {privacy.minContributors} حسابات على الأقل بيانات مالية (حالياً {count(privacy.contributors)}). مع عدد أقل يمكن استنتاج
+          أموال شخص بعينه من المجموع. الأعداد (المستخدمون والمعاملات والاستخدام) تبقى ظاهرة.
+        </p>
+      </div>
     </Card>
   );
 }

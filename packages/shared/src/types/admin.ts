@@ -6,6 +6,22 @@ export type AdminRange = '7d' | '30d' | '90d' | '1y';
 export type UserStatus = 'active' | 'suspended';
 export type UserPlan = 'free' | 'trial' | 'pro' | 'premium';
 
+/**
+ * Platform money totals are shown only when at least this many accounts have
+ * financial data: with fewer, a total (minus the viewer's own figures) would
+ * reveal another person's finances.
+ */
+export const ADMIN_MIN_CONTRIBUTORS = 5;
+
+/** Whether platform money totals are shown, and why not. */
+export interface AdminFinancialPrivacy {
+  minContributors: number;
+  /** Accounts with any financial data. */
+  contributors: number;
+  /** true: money totals are withheld (counts are still shown). */
+  suppressed: boolean;
+}
+
 /** Tracked wealth, using the same rules as each user's own dashboard. */
 export interface PlatformWealth {
   /** Wallet balances by wallet type (opening balance + every movement up to today). */
@@ -44,13 +60,14 @@ export interface AdminUserStats {
 export interface AdminTransactionStats {
   count: number;
   incomeCount: number;
-  incomeTotal: MoneyString;
+  /** Money totals are null when withheld for privacy (see AdminFinancialPrivacy). */
+  incomeTotal: MoneyString | null;
   expenseCount: number;
-  expenseTotal: MoneyString;
+  expenseTotal: MoneyString | null;
   transferCount: number;
-  transferTotal: MoneyString;
+  transferTotal: MoneyString | null;
   /** income + expenses + transfers (money moved through the platform). */
-  activityTotal: MoneyString;
+  activityTotal: MoneyString | null;
 }
 
 export interface AdminHealth {
@@ -80,8 +97,10 @@ export interface AdminSubscriptionStats {
 export interface AdminOverview {
   generatedAt: string;
   users: AdminUserStats;
-  wealth: PlatformWealth;
+  /** null when withheld for privacy. */
+  wealth: PlatformWealth | null;
   transactions: AdminTransactionStats;
+  financialPrivacy: AdminFinancialPrivacy;
   subscriptions: AdminSubscriptionStats;
   health: AdminHealth;
 }
@@ -120,6 +139,8 @@ export interface WealthSnapshot {
 }
 
 export interface WealthHistory {
+  /** Days with too few contributing accounts are left out. */
+  privacy: AdminFinancialPrivacy;
   range: AdminRange;
   /** First day any snapshot exists (history is recorded going forward only). */
   trackingSince: string | null;
@@ -174,11 +195,11 @@ export interface AdminUserDetail {
   finances: {
     transactions: number;
     incomeCount: number;
-    incomeTotal: MoneyString;
     expenseCount: number;
-    expenseTotal: MoneyString;
     transferCount: number;
-    wealth: PlatformWealth;
+    /** Counts only — an administrator never sees another person's amounts or balances. */
+    wallets: number;
+    certificates: number;
     goldPurchases: number;
     associations: number;
     loans: number;

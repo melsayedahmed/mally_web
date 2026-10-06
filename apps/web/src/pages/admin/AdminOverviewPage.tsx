@@ -5,7 +5,7 @@ import { Badge, Card, CardHeader, MoneyText, SectionTitle } from '../../componen
 import { ErrorState, SkeletonCards } from '../../components/ui/States';
 import { AssetDonut, GroupedBars, SeriesLegend } from '../../features/admin/charts';
 import { useActivity, useAdminOverview, useMonthlyActivity } from '../../features/admin/hooks';
-import { ActivityList, AdminStat, ChartSkeleton, count } from '../../features/admin/ui';
+import { ActivityList, AdminStat, ChartSkeleton, PrivacyNotice, count } from '../../features/admin/ui';
 import { ApiError } from '../../lib/api';
 import { formatTimestamp } from '../../lib/format';
 
@@ -57,7 +57,9 @@ export function AdminOverviewPage() {
       </div>
     );
   }
-  const { users, wealth, transactions, health, subscriptions } = q.data;
+  const { users, wealth, transactions, health, subscriptions, financialPrivacy } = q.data;
+  /** A money total, or a dash while platform totals are withheld for privacy. */
+  const money = (v: string | null) => (v === null ? <span className="text-slate-400">—</span> : <MoneyText value={v} />);
 
   return (
     <div className="flex flex-col gap-8">
@@ -86,6 +88,9 @@ export function AdminOverviewPage() {
       {/* ------------------------------------------------ wealth */}
       <section className="flex flex-col gap-3">
         <SectionTitle title="ثروة المنصة المتتبَّعة" subtitle="مجاميع لكل الحسابات بنفس قواعد حساب لوحة كل مستخدم — بدون أي بيانات فردية" />
+        {wealth === null ? (
+          <PrivacyNotice privacy={financialPrivacy} />
+        ) : (
         <div className="grid gap-3 lg:grid-cols-[1fr_1.1fr]">
           <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
             <AdminStat label="النقدية" icon={Banknote} accent="emerald">
@@ -129,6 +134,7 @@ export function AdminOverviewPage() {
             </div>
           </Card>
         </div>
+        )}
       </section>
 
       {/* ------------------------------------------------ transactions */}
@@ -139,16 +145,16 @@ export function AdminOverviewPage() {
             {count(transactions.count)}
           </AdminStat>
           <AdminStat label="إجمالي الدخل" icon={TrendingUp} accent="emerald" hint={`${count(transactions.incomeCount)} سجل`}>
-            <MoneyText value={transactions.incomeTotal} />
+            {money(transactions.incomeTotal)}
           </AdminStat>
           <AdminStat label="إجمالي المصروفات" icon={Receipt} accent="rose" hint={`${count(transactions.expenseCount)} سجل`}>
-            <MoneyText value={transactions.expenseTotal} />
+            {money(transactions.expenseTotal)}
           </AdminStat>
           <AdminStat label="إجمالي التحويلات" icon={ArrowLeftRight} accent="sky" hint={`${count(transactions.transferCount)} تحويل`}>
-            <MoneyText value={transactions.transferTotal} />
+            {money(transactions.transferTotal)}
           </AdminStat>
           <AdminStat label="إجمالي الحركة المالية" icon={Activity} accent="violet" hint="الدخل + المصروفات + التحويلات">
-            <MoneyText value={transactions.activityTotal} />
+            {money(transactions.activityTotal)}
           </AdminStat>
         </div>
         <MonthlyActivityCard />

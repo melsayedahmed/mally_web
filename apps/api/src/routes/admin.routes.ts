@@ -8,7 +8,7 @@
  * doesn't re-run the aggregates on every refresh.
  */
 import { timingSafeEqual } from 'node:crypto';
-import { type AdminRange, announcementSchema, today } from '@pfm/shared';
+import { type AdminRange, announcementSchema, today, ADMIN_MIN_CONTRIBUTORS } from '@pfm/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Database } from '../db/client';
@@ -26,6 +26,8 @@ export interface AdminRouteDeps {
   cronSecret?: string;
   /** Cache lifetime for aggregates (ms); tests use 0. */
   cacheMs?: number;
+  /** Privacy threshold for platform money totals. */
+  minContributors?: number;
 }
 
 const ADMIN = { config: { tenant: false, admin: true } } as const;
@@ -60,12 +62,12 @@ function cache(ttlMs: number) {
   };
 }
 
-export function adminRoutes(app: FastifyInstance, { db, emailConfigured, production, cronSecret, cacheMs = 30_000 }: AdminRouteDeps) {
+export function adminRoutes(app: FastifyInstance, { db, emailConfigured, production, cronSecret, cacheMs = 30_000, minContributors = ADMIN_MIN_CONTRIBUTORS }: AdminRouteDeps) {
   const cached = cache(cacheMs);
 
   app.get('/api/admin/overview', ADMIN, async () =>
     cached('overview', async () => {
-      const result = await admin.overview(db, { emailConfigured, production });
+      const result = await admin.overview(db, { emailConfigured, production }, minContributors);
       // Keep today's point of the wealth-history chart current.
       await admin.snapshotWealth(db);
       return { data: result };
@@ -83,7 +85,7 @@ export function adminRoutes(app: FastifyInstance, { db, emailConfigured, product
 
   app.get('/api/admin/analytics/wealth-history', ADMIN, async (req) => {
     const { range } = validate(rangeQuery, req.query);
-    return cached(`wealth:${range}`, async () => ({ data: await admin.wealthHistory(db, range as AdminRange) }));
+    return cached(`wealth:${range}`, async () => ({ data: await admin.wealthHistory(db, range as AdminRange, minContributors) }));
   });
 
   app.get('/api/admin/analytics/gamification', ADMIN, async () => cached('gamification', async () => ({ data: await gamificationStats(db) })));

@@ -50,7 +50,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const session = useQuery({ queryKey: SESSION_KEY, queryFn: () => api.get<SessionState>('/auth/session'), staleTime: Infinity, retry: 1 });
 
   // Every cached query except the session belongs to the account that loaded it.
-  const clearAccountData = useCallback(() => queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'auth' }), [queryClient]);
+  // In-flight requests are cancelled first, so a late response from the previous account can't land in the new account's cache.
+  const clearAccountData = useCallback(() => {
+    const predicate = (q: { queryKey: readonly unknown[] }) => q.queryKey[0] !== 'auth';
+    void queryClient.cancelQueries({ predicate });
+    queryClient.removeQueries({ predicate });
+  }, [queryClient]);
 
   // Any API call answered 401 (expired / revoked session): back to sign-in, nothing of the old account kept.
   useEffect(() => {

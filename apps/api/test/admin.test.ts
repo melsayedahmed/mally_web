@@ -35,7 +35,8 @@ async function walletId(u: TestUser, name: string) {
 }
 
 beforeAll(async () => {
-  ctx = await createTestContext();
+  // Totals are checked for correctness with 3 accounts; the privacy threshold itself is tested in isolation.test.ts.
+  ctx = await createTestContext({ adminMinContributors: 1 });
   adminUser = ctx.user;
   // Only the database can make an administrator (no API sets roles).
   await ctx.rawDb.query(`UPDATE users SET role = 'admin' WHERE id = $1`, [adminUser.id]);
@@ -252,12 +253,11 @@ describe('user management', () => {
   it('user details aggregate that account only', async () => {
     const d = await ok<any>(as(adminUser).get(`/api/admin/users/${a.id}`));
     expect(d.user).toMatchObject({ id: a.id, email: 'a@example.com', role: 'user', activeSessions: 1 });
-    expect(d.finances).toMatchObject({ transactions: 3, incomeTotal: '10000.00', expenseTotal: '250.50', goldPurchases: 2 });
-    expect(d.finances.wealth.gold).toBe('36685.00');
-    expect(d.finances.wealth.certificates).toBe('5000.00');
+    // Counts of that account's records only — never its amounts or balances.
+    expect(d.finances).toMatchObject({ transactions: 3, incomeCount: 1, goldPurchases: 2, certificates: 1 });
+    expect(JSON.stringify(d)).not.toMatch(/10000\.00|250\.50|36685|wealth|Total/);
     const bDetail = await ok<any>(as(adminUser).get(`/api/admin/users/${b.id}`));
-    expect(bDetail.finances.wealth.gold).toBe('0.00');
-    expect(bDetail.finances.incomeTotal).toBe('4000.00');
+    expect(bDetail.finances).toMatchObject({ goldPurchases: 0, incomeCount: 1 });
     expect((await as(adminUser).get('/api/admin/users/99999')).status).toBe(404);
   });
 

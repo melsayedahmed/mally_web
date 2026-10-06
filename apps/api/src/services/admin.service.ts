@@ -31,6 +31,8 @@ import {
   WALLET_MOVEMENT_EFFECT,
   type WealthHistory,
   appTimeZone,
+  ADMIN_MIN_CONTRIBUTORS,
+  type AdminFinancialPrivacy,
 } from '@pfm/shared';
 import type { Queryable } from '../db/client';
 import { HttpError } from '../lib/errors';
@@ -107,15 +109,32 @@ export async function wealth(q: Queryable, userId: number | null = null): Promis
   };
 }
 
+/** Accounts with any financial data (privacy threshold for platform money totals). */
+export async function financialContributors(q: Queryable): Promise<number> {
+  const { rows } = await q.query<{ n: number }>(
+    `SELECT count(DISTINCT user_id)::int AS n FROM (
+       SELECT user_id FROM income_transactions UNION SELECT user_id FROM expense_transactions
+       UNION SELECT user_id FROM wallet_transfers UNION SELECT user_id FROM gold_transactions
+       UNION SELECT user_id FROM bank_certificates UNION SELECT user_id FROM loans UNION SELECT user_id FROM debts
+       UNION SELECT user_id FROM wallets WHERE opening_balance <> 0
+     ) x`,
+  );
+  return rows[0]!.n;
+}
+
+export function financialPrivacy(contributors: number, min = ADMIN_MIN_CONTRIBUTORS): AdminFinancialPrivacy {
+  return { minContributors: min, contributors, suppressed: contributors < min };
+}
+
 /** Record today's platform wealth (one row per day; later runs that day refresh it). */
 export async function snapshotWealth(q: Queryable): Promise<void> {
   const w = await wealth(q);
   await q.query(
-    `INSERT INTO platform_wealth_snapshots (day, cash, bank, wallets, gold, certificates, total, users)
-     VALUES (current_date, $1, $2, $3, $4, $5, $6, (SELECT count(*) FROM users))
+    `INSERT INTO platform_wealth_snapshots (day, cash, bank, wallets, gold, certificates, total, users, contributors)
+     VALUES (current_date, $1, $2, $3, $4, $5, $6, (SELECT count(*) FROM users), $7)
      ON CONFLICT (day) DO UPDATE SET cash = EXCLUDED.cash, bank = EXCLUDED.bank, wallets = EXCLUDED.wallets, gold = EXCLUDED.gold,
-       certificates = EXCLUDED.certificates, total = EXCLUDED.total, users = EXCLUDED.users`,
-    [w.cash, w.bank, w.wallets, w.gold, w.certificates, w.total],
+       certificates = EXCLUDED.certificates, total = EXCLUDED.total, users = EXCLUDED.users, contributors = EXCLUDED.contributors`,
+    [w.cash, w.bank, w.wallets, w.gold, w.certificates, w.total, await financialContributors(q)],
   );
 }
 
@@ -218,10 +237,15 @@ async function health(q: Queryable, env: { emailConfigured: boolean; production:
   };
 }
 
-export async function overview(q: Queryable, env: { emailConfigured: boolean; production: boolean }): Promise<AdminOverview> {
+export async function overview(q: Queryable, env: { emailConfigured: boolean; production: boolean }, minContributors = ADMIN_MIN_CONTRIBUTORS): Promise<AdminOverview> {
   const users = await userStats(q);
-  const w = await wealth(q);
-  const transactions = await transactionStats(q);
+  // Platform money totals only when no individual's finances could be inferred from them.
+  const privacy = financialPrivacy(await financialContributors(q), minContributors);
+  const w = privacy.suppressed ? null : await wealth(q);
+  const stats = await transactionStats(q);
+  const transactions = privacy.suppressed
+    ? { ...stats, incomeTotal: null, expenseTotal: null, transferTotal: null, activityTotal: null }
+    : stats;
   const { rows: subs } = await q.query<{ active: number; trialing: number; mrr: string }>(
     `SELECT count(*) FILTER (WHERE status = 'active')::int AS active,
             count(*) FILTER (WHERE status = 'trialing')::int AS trialing,
@@ -234,6 +258,7 @@ export async function overview(q: Queryable, env: { emailConfigured: boolean; pr
     users,
     wealth: w,
     transactions,
+    financialPrivacy: privacy,
     subscriptions: { ...subs[0]!, arr: arr[0]!.arr, billingEnabled: false },
     health: await health(q, env),
   };
@@ -278,14 +303,18 @@ export async function monthlyActivity(q: Queryable): Promise<MonthlyActivityPoin
   return rows;
 }
 
-export async function wealthHistory(q: Queryable, range: AdminRange): Promise<WealthHistory> {
+export async function wealthHistory(q: Queryable, range: AdminRange, minContributors = ADMIN_MIN_CONTRIBUTORS): Promise<WealthHistory> {
   const { rows } = await q.query<{ day: string; cash: string; bank: string; wallets: string; gold: string; certificates: string; total: string; users: number }>(
     `SELECT day::text AS day, cash, bank, wallets, gold, certificates, total, users
-       FROM platform_wealth_snapshots WHERE day > current_date - $1::int ORDER BY day`,
-    [RANGES[range].days],
+       FROM platform_wealth_snapshots
+      WHERE day > current_date - $1::int AND coalesce(contributors, 0) >= $2
+      ORDER BY day`,
+    // Days recorded before contributors were tracked have none, so they stay hidden.
+    [RANGES[range].days, minContributors],
   );
+  const privacy = financialPrivacy(await financialContributors(q), minContributors);
   const { rows: first } = await q.query<{ day: string | null }>('SELECT min(day)::text AS day FROM platform_wealth_snapshots');
-  return { range, trackingSince: first[0]!.day, points: rows };
+  return { range, privacy, trackingSince: first[0]!.day, points: rows };
 }
 
 // ---------------------------------------------------------------- feature usage
@@ -427,10 +456,12 @@ export async function userDetail(q: Queryable, userId: number): Promise<AdminUse
   );
   const row = rows[0];
   if (!row) throw new HttpError(404, 'NOT_FOUND', 'المستخدم غير موجود');
+  // Usage only: counts of records, never amounts or balances (an administrator must not see a person's finances).
   const tx = await transactionStats(q, userId);
-  const w = await wealth(q, userId);
-  const { rows: counts } = await q.query<{ gold: number; associations: number; loans: number; debts: number }>(
+  const { rows: counts } = await q.query<{ gold: number; associations: number; loans: number; debts: number; wallets: number; certificates: number }>(
     `SELECT (SELECT count(*)::int FROM gold_transactions WHERE user_id = $1 AND type = 'buy') AS gold,
+            (SELECT count(*)::int FROM wallets WHERE user_id = $1 AND status <> 'archived') AS wallets,
+            (SELECT count(*)::int FROM bank_certificates WHERE user_id = $1) AS certificates,
             (SELECT count(*)::int FROM associations WHERE user_id = $1) AS associations,
             (SELECT count(*)::int FROM loans WHERE user_id = $1) AS loans,
             (SELECT count(*)::int FROM debts WHERE user_id = $1) AS debts`,
@@ -446,11 +477,10 @@ export async function userDetail(q: Queryable, userId: number): Promise<AdminUse
     finances: {
       transactions: tx.count,
       incomeCount: tx.incomeCount,
-      incomeTotal: tx.incomeTotal,
       expenseCount: tx.expenseCount,
-      expenseTotal: tx.expenseTotal,
       transferCount: tx.transferCount,
-      wealth: w,
+      wallets: c.wallets,
+      certificates: c.certificates,
       goldPurchases: c.gold,
       associations: c.associations,
       loans: c.loans,

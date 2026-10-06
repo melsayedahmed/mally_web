@@ -64,6 +64,8 @@ export interface BuildAppOptions {
   cronSecret?: string;
   /** Admin aggregate cache lifetime (ms); tests set 0. */
   adminCacheMs?: number;
+  /** Accounts with financial data needed before platform money totals are shown (default ADMIN_MIN_CONTRIBUTORS). */
+  adminMinContributors?: number;
 }
 
 /** A local server only answers to local host names by default. */
@@ -92,6 +94,7 @@ export async function buildApp({
   production = false,
   cronSecret,
   adminCacheMs,
+  adminMinContributors,
 }: BuildAppOptions): Promise<FastifyInstance> {
   const app = Fastify({ logger, trustProxy });
   const hosts = new Set(allowedHosts.map((h) => h.toLowerCase()));
@@ -201,7 +204,7 @@ export async function buildApp({
   });
 
   authRoutes(app, { db, mailer, appUrl, secureCookies, failureDelayMs });
-  adminRoutes(app, { db, emailConfigured, production, cronSecret, cacheMs: adminCacheMs });
+  adminRoutes(app, { db, emailConfigured, production, cronSecret, cacheMs: adminCacheMs, minContributors: adminMinContributors });
   onboardingRoutes(app, db);
   // Financial data: these modules only ever see the signed-in user's scoped database.
   referenceRoutes(app, tenantDb);

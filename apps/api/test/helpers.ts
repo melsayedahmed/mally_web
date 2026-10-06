@@ -57,12 +57,12 @@ export async function openTestDatabase(): Promise<Database> {
   return db;
 }
 
-export async function createTestContext(): Promise<TestContext> {
+export async function createTestContext(options: { adminMinContributors?: number } = {}): Promise<TestContext> {
   const rawDb = await openTestDatabase();
   await runMigrations(rawDb);
   const mail: PasswordResetMail[] = [];
   const mailer: Mailer = { sendPasswordReset: async (m) => void mail.push(m) };
-  const app = await buildApp({ db: rawDb, mailer, failureDelayMs: 0, adminCacheMs: 0, cronSecret: TEST_CRON_SECRET });
+  const app = await buildApp({ db: rawDb, mailer, failureDelayMs: 0, adminCacheMs: 0, cronSecret: TEST_CRON_SECRET, ...options });
 
   const request = async (method: Method, url: string, payload?: unknown, cookie?: string) => {
     const res = await app.inject({
