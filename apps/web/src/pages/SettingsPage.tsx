@@ -1,6 +1,7 @@
-import { Banknote, BellRing, ListChecks, Tags, UserRound, Wallet } from 'lucide-react';
+import { Banknote, BellRing, Info, ListChecks, Tags, UserRound, Wallet } from 'lucide-react';
 import { NavLink, Navigate, Route, Routes } from 'react-router';
 import { CategoriesSection, IncomeSourcesSection, WalletsSection } from '../features/settings/sections';
+import { AboutSection } from '../features/settings/AboutSection';
 import { AccountSection } from '../features/settings/AccountSection';
 import { NotificationsSection } from '../features/settings/NotificationsSection';
 import { StatusesSection } from '../features/settings/StatusesSection';
@@ -13,6 +14,7 @@ const TABS = [
   { path: 'statuses', label: 'الحالات المالية', icon: ListChecks, element: <StatusesSection /> },
   { path: 'notifications', label: 'الإشعارات', icon: BellRing, element: <NotificationsSection /> },
   { path: 'account', label: 'الحساب', icon: UserRound, element: <AccountSection /> },
+  { path: 'about', label: 'عن المنصة', icon: Info, element: <AboutSection /> },
 ];
 
 /** Settings & master data: one tab (and URL) per section. */

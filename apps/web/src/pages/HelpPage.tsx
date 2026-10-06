@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router';
 import { Card } from '../components/ui/Card';
+import { CREATOR } from '../features/settings/AboutSection';
 
 interface Topic {
   icon: LucideIcon;
@@ -167,6 +168,13 @@ export function HelpPage() {
           </Link>
         ))}
       </div>
+
+      <p className="text-center text-xs text-slate-400 dark:text-slate-500">
+        صُمّمت هذه المنصة وطُوّرت بواسطة {CREATOR.name} ·{' '}
+        <Link to="/settings/about" className="font-semibold text-brand-700 hover:underline dark:text-brand-300">
+          عن المطوّر
+        </Link>
+      </p>
     </div>
   );
 }
