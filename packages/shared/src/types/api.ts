@@ -15,7 +15,11 @@ export interface ApiErrorBody {
       | 'RESET_LINK_EXPIRED'
       | 'TOO_MANY_ATTEMPTS'
       | 'FORBIDDEN'
-      | 'SERVICE_UNAVAILABLE';
+      | 'SERVICE_UNAVAILABLE'
+      | 'AI_UNAVAILABLE'
+      | 'AI_TIMEOUT'
+      | 'AI_CONSENT_REQUIRED'
+      | 'AI_LIMIT_REACHED';
     /** Human-readable Arabic message. */
     message: string;
     /** Business rule code when code = BUSINESS_RULE. */

@@ -177,6 +177,7 @@ export function AdminOverviewPage() {
               ['إجمالي المعاملات', count(transactions.count)],
               ['إصدار قاعدة البيانات', <span dir="ltr" key="v">{health.schemaVersion ?? '—'}</span>],
               ['البريد الإلكتروني', health.emailConfigured ? 'مفعّل' : 'غير مفعّل (روابط إعادة التعيين لا تُرسل)'],
+              ['المساعد الذكي', health.aiConfigured ? 'مفعّل' : 'غير مفعّل (لا يوجد مزود ذكاء اصطناعي)'],
               ['البيئة', health.environment === 'production' ? 'الإنتاج' : 'التطوير'],
               ] as [string, ReactNode][]
             ).map(([k, v]) => (

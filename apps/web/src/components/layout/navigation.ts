@@ -2,6 +2,7 @@ import {
   Activity,
   ArrowLeftRight,
   Bell,
+  Bot,
   CalendarClock,
   CalendarDays,
   ChartColumn,
@@ -52,6 +53,7 @@ export const NAVIGATION: NavGroup[] = [
     title: 'نظرة عامة',
     items: [
       { path: '/', label: 'لوحة التحكم', icon: LayoutDashboard, description: 'ملخص الشهر المحدد', usesPeriod: true, ready: true },
+      { path: '/ai-assistant', label: 'المساعد الذكي', icon: Bot, description: 'اسأل عن أموالك واحصل على إجابات من أرقامك.', ready: true },
       { path: '/progress', label: 'رحلتي المالية', icon: Trophy, description: 'المستوى والتحديات والإنجازات ولوحة المتصدرين.', ready: true },
       { path: '/current-month', label: 'معاملات الشهر', icon: CalendarDays, description: 'دخل ومصروفات الشهر المحدد مباشرة من قاعدة البيانات.', usesPeriod: true, ready: true },
     ],

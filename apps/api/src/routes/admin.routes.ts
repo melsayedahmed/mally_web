@@ -23,6 +23,7 @@ import { finalizeLeagues, gamificationStats } from '../gamification/platform';
 export interface AdminRouteDeps {
   db: Database;
   emailConfigured: boolean;
+  aiConfigured?: boolean;
   production: boolean;
   /** Bearer secret Vercel Cron sends to the daily snapshot endpoint (CRON_SECRET). */
   cronSecret?: string;
@@ -70,12 +71,12 @@ function cache(ttlMs: number) {
   };
 }
 
-export function adminRoutes(app: FastifyInstance, { db, emailConfigured, production, cronSecret, cacheMs = 30_000, minContributors = ADMIN_MIN_CONTRIBUTORS }: AdminRouteDeps) {
+export function adminRoutes(app: FastifyInstance, { db, emailConfigured, aiConfigured = false, production, cronSecret, cacheMs = 30_000, minContributors = ADMIN_MIN_CONTRIBUTORS }: AdminRouteDeps) {
   const cached = cache(cacheMs);
 
   app.get('/api/admin/overview', ADMIN, async () =>
     cached('overview', async () => {
-      const result = await admin.overview(db, { emailConfigured, production }, minContributors);
+      const result = await admin.overview(db, { emailConfigured, aiConfigured, production }, minContributors);
       // Keep today's point of the wealth-history chart current.
       await admin.snapshotWealth(db);
       return { data: result };

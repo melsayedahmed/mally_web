@@ -16,7 +16,7 @@ export interface AppConfig {
   currencyCode: string;
   locale: string;
   /** Server capabilities the UI adapts to (e.g. no email provider → no verification emails). */
-  features: { email: boolean };
+  features: { email: boolean; ai: boolean };
 }
 
 const CONFIG_KEY = ['config'] as const;

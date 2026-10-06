@@ -1,0 +1,135 @@
+/**
+ * AI financial assistant: shared limits, validation and API types.
+ *
+ * The assistant answers from a snapshot of the signed-in user's own figures,
+ * calculated deterministically by the server (FinancialSnapshot). The model
+ * explains and advises; it never sees other accounts, personal details
+ * (email, phone) or free-text notes.
+ */
+import { z } from 'zod';
+import type { IsoDate } from '../dates';
+
+export const AI_LIMITS = {
+  maxQuestionChars: 2000,
+  /** Earlier messages of the conversation sent with a question. */
+  historyMessages: 10,
+  maxMessagesPerConversation: 60,
+  maxConversations: 100,
+  maxAnswerChars: 8000,
+} as const;
+
+// eslint-disable-next-line no-control-regex
+const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
+
+export const aiAskSchema = z
+  .object({
+    question: z
+      .string({ error: 'اكتب سؤالك' })
+      .trim()
+      .min(2, 'اكتب سؤالك')
+      .max(AI_LIMITS.maxQuestionChars, `السؤال طويل جداً (${AI_LIMITS.maxQuestionChars} حرف كحد أقصى)`)
+      .refine((v) => !CONTROL.test(v), 'السؤال يحتوي على رموز غير مسموحة'),
+    conversationId: z.number().int().positive().nullish(),
+  })
+  .strict();
+export type AiAskInput = z.infer<typeof aiAskSchema>;
+
+export const aiConsentSchema = z.object({ accept: z.literal(true, { error: 'يجب الموافقة للمتابعة' }) }).strict();
+
+/** Starting points shown on the assistant page. */
+export const AI_SUGGESTED_PROMPTS = [
+  'لخّص وضعي المالي هذا الشهر',
+  'فين بصرف أكتر من اللازم؟',
+  'قارن مصروفاتي بالشهر اللي فات',
+  'إزاي أوفر 10% من دخلي؟',
+  'هل أنا ماشي على الميزانية؟',
+  'إيه المصاريف المتكررة الجاية؟',
+] as const;
+
+// ---------------------------------------------------------------- snapshot (deterministic, server-calculated)
+
+export interface SnapshotMonth {
+  /** YYYY-MM */
+  month: string;
+  income: string;
+  expenses: string;
+  net: string;
+}
+
+export interface FinancialSnapshot {
+  today: IsoDate;
+  currency: 'EGP';
+  currentMonth: {
+    month: string;
+    income: string;
+    expenses: string;
+    net: string;
+    /** net ÷ income × 100 (null without income). */
+    savingsRatePercent: string | null;
+    daysElapsed: number;
+    daysInMonth: number;
+    dailyAverageExpenses: string;
+    /** dailyAverage × daysInMonth — a simple straight-line projection. */
+    projectedMonthExpenses: string;
+  };
+  /** The last 12 months including the current one, oldest first. */
+  months: SnapshotMonth[];
+  /** Averages of the last 3 complete months (null if there are none with activity). */
+  averages: { income: string; expenses: string; months: number } | null;
+  /** Expense categories: this month, last month and the change. */
+  categories: { name: string; thisMonth: string; lastMonth: string; sharePercent: string | null; changePercent: string | null }[];
+  incomeSources: { name: string; thisMonth: string; lastMonth: string }[];
+  budget: {
+    totalBudget: string;
+    totalActual: string;
+    usagePercent: string | null;
+    overBudget: { category: string; budget: string; actual: string }[];
+    nearLimit: { category: string; budget: string; actual: string; usagePercent: string }[];
+  } | null;
+  wallets: { name: string; type: string; balance: string }[];
+  totalBalance: string;
+  recurring: {
+    active: { name: string; kind: 'income' | 'expense' | 'transfer'; amount: string; schedule: string; nextDate: IsoDate | null }[];
+    next30Days: { income: string; expenses: string; count: number };
+  };
+  loans: { outstanding: string; open: number; overdue: number };
+  debts: { outstanding: string; open: number; overdue: number };
+}
+
+// ---------------------------------------------------------------- API types
+
+export interface AiStatus {
+  /** A provider is configured on the server. When false, nothing is generated. */
+  available: boolean;
+  /** The account agreed to send its figures to the AI provider. */
+  consented: boolean;
+  model: string | null;
+  limits: { perMinute: number; perDay: number; dailyTokens: number; maxQuestionChars: number };
+  usageToday: { questions: number; tokens: number };
+}
+
+export interface AiConversation {
+  id: number;
+  title: string;
+  messageCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AiMessage {
+  id: number;
+  role: 'user' | 'assistant';
+  content: string;
+  createdAt: string;
+}
+
+export interface AiConversationDetail extends AiConversation {
+  messages: AiMessage[];
+}
+
+export interface AiAnswer {
+  conversationId: number;
+  question: AiMessage;
+  answer: AiMessage;
+  usage: { inputTokens: number; outputTokens: number };
+}

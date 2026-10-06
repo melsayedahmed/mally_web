@@ -17,6 +17,9 @@ import { gamificationEventFor } from './gamification/actions';
 import { onEvent } from './gamification/engine';
 import { gamificationRoutes } from './routes/gamification.routes';
 import { recurringRoutes } from './routes/recurring.routes';
+import { aiRoutes } from './routes/ai.routes';
+import { DEFAULT_AI_LIMITS } from './services/ai.service';
+import type { AiProvider } from './ai/provider';
 import { goldRoutes } from './routes/gold.routes';
 import { importExportRoutes } from './routes/import-export.routes';
 import { incomeExpenseRoutes } from './routes/income-expense.routes';
@@ -75,6 +78,9 @@ export interface BuildAppOptions {
   rateLimits?: RateLimits;
   /** Sessions unused for this many days expire. */
   sessionIdleDays?: number;
+  /** AI assistant provider (null: not configured — the assistant reports it is unavailable). */
+  aiProvider?: AiProvider | null;
+  aiLimits?: { dailyTokens: number; maxOutputTokens: number };
 }
 
 /** A local server only answers to local host names by default. */
@@ -106,6 +112,8 @@ export async function buildApp({
   adminMinContributors,
   rateLimits = DEFAULT_RATE_LIMITS,
   sessionIdleDays,
+  aiProvider = null,
+  aiLimits = DEFAULT_AI_LIMITS,
 }: BuildAppOptions): Promise<FastifyInstance> {
   const app = Fastify({ logger, trustProxy });
   const hosts = new Set(allowedHosts.map((h) => h.toLowerCase()));
@@ -248,10 +256,10 @@ export async function buildApp({
   });
 
   authRoutes(app, { db, mailer, appUrl, secureCookies, failureDelayMs, rateLimits, sessionIdleDays });
-  adminRoutes(app, { db, emailConfigured, production, cronSecret, cacheMs: adminCacheMs, minContributors: adminMinContributors });
+  adminRoutes(app, { db, emailConfigured, aiConfigured: aiProvider !== null, production, cronSecret, cacheMs: adminCacheMs, minContributors: adminMinContributors });
   onboardingRoutes(app, db);
   // Financial data: these modules only ever see the signed-in user's scoped database.
-  referenceRoutes(app, tenantDb, { emailAvailable: mailer.enabled });
+  referenceRoutes(app, tenantDb, { emailAvailable: mailer.enabled, aiAvailable: aiProvider !== null });
   incomeExpenseRoutes(app, tenantDb);
   goldRoutes(app, tenantDb);
   certificateRoutes(app, tenantDb);
@@ -263,5 +271,6 @@ export async function buildApp({
   importExportRoutes(app, tenantDb);
   gamificationRoutes(app, tenantDb);
   recurringRoutes(app, tenantDb);
+  aiRoutes(app, { db, provider: aiProvider, limits: aiLimits, rateLimits }, tenantDb);
   return app;
 }

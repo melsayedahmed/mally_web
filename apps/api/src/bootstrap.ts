@@ -1,4 +1,5 @@
 import { mkdirSync } from 'node:fs';
+import { createAiProvider } from './ai/provider';
 import { configureTimeZone } from '@pfm/shared';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from './app';
@@ -43,6 +44,8 @@ export async function createApplication(config: AppConfig, { trustProxy = false 
       cronSecret: config.cronSecret,
       rateLimits: config.rateLimits,
       sessionIdleDays: config.sessionIdleDays,
+      aiProvider: config.ai ? createAiProvider(config.ai) : null,
+      aiLimits: config.ai ?? undefined,
     });
     return { app, db, migrations };
   } catch (err) {

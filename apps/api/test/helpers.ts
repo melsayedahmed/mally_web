@@ -59,7 +59,7 @@ export async function openTestDatabase(): Promise<Database> {
   return db;
 }
 
-export type TestContextOptions = Pick<BuildAppOptions, 'adminMinContributors' | 'rateLimits' | 'sessionIdleDays' | 'appUrl' | 'corsOrigin'> & {
+export type TestContextOptions = Pick<BuildAppOptions, 'adminMinContributors' | 'rateLimits' | 'sessionIdleDays' | 'appUrl' | 'corsOrigin' | 'aiProvider' | 'aiLimits'> & {
   /** false: behave like production without an email provider. */
   mailerEnabled?: boolean;
 };

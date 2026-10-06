@@ -203,7 +203,7 @@ const FINANCIAL_TABLES = [
   'certificate_returns',
 ];
 
-async function health(q: Queryable, env: { emailConfigured: boolean; production: boolean }): Promise<AdminHealth> {
+async function health(q: Queryable, env: { emailConfigured: boolean; aiConfigured?: boolean; production: boolean }): Promise<AdminHealth> {
   const started = performance.now();
   let latency: number | null = null;
   let ok = false;
@@ -234,11 +234,12 @@ async function health(q: Queryable, env: { emailConfigured: boolean; production:
     serverTime: new Date().toISOString(),
     timezone: appTimeZone(),
     emailConfigured: env.emailConfigured,
+    aiConfigured: env.aiConfigured ?? false,
     environment: env.production ? 'production' : 'development',
   };
 }
 
-export async function overview(q: Queryable, env: { emailConfigured: boolean; production: boolean }, minContributors = ADMIN_MIN_CONTRIBUTORS): Promise<AdminOverview> {
+export async function overview(q: Queryable, env: { emailConfigured: boolean; aiConfigured?: boolean; production: boolean }, minContributors = ADMIN_MIN_CONTRIBUTORS): Promise<AdminOverview> {
   const users = await userStats(q);
   // Platform money totals only when no individual's finances could be inferred from them.
   const privacy = financialPrivacy(await financialContributors(q), minContributors);

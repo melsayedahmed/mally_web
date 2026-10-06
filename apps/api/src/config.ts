@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import { DEFAULT_TIMEZONE, isValidTimeZone } from '@pfm/shared';
+import { type AiConfig, aiConfigFrom } from './ai/provider';
 import { type RateLimits, rateLimitsFrom } from './lib/rate-limit';
 
 export interface MailConfig {
@@ -33,6 +34,8 @@ export interface AppConfig {
    */
   appUrl: string;
   mail: MailConfig;
+  /** AI assistant provider; null = not configured (the assistant says so). */
+  ai: AiConfig | null;
   /** Secret Vercel Cron sends to the daily wealth-snapshot endpoint (CRON_SECRET); unset disables it. */
   cronSecret: string | undefined;
   /**
@@ -90,6 +93,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
 
   const resendApiKey = env.RESEND_API_KEY?.trim() || undefined;
   const from = env.MAIL_FROM?.trim() || 'مالي <onboarding@resend.dev>';
+  // AI assistant: off unless a provider key is set (AI_PROVIDER, AI_API_KEY, AI_MODEL…).
+  const ai = aiConfigFrom(env, problems);
 
   if (problems.length) throw new ConfigError(problems);
 
@@ -110,6 +115,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     sessionIdleDays,
     appUrl,
     mail: { resendApiKey, from },
+    ai,
     cronSecret: env.CRON_SECRET?.trim() || undefined,
     timezone,
   };

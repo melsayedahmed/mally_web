@@ -81,6 +81,8 @@ export interface AdminHealth {
   serverTime: string;
   timezone: string;
   emailConfigured: boolean;
+  /** An AI provider is configured (the key itself is never exposed). */
+  aiConfigured: boolean;
   environment: 'production' | 'development';
 }
 

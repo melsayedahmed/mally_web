@@ -38,6 +38,7 @@ import { AdminAnalyticsPage } from './pages/admin/AdminAnalyticsPage';
 import { AdminGamificationPage } from './pages/admin/AdminGamificationPage';
 import { AdminSecurityPage } from './pages/admin/AdminSecurityPage';
 import { ProgressPage } from './pages/ProgressPage';
+import { AiAssistantPage } from './pages/AiAssistantPage';
 import { AdminOverviewPage } from './pages/admin/AdminOverviewPage';
 import { AdminUserDetailPage } from './pages/admin/AdminUserDetailPage';
 import { AdminUsersPage } from './pages/admin/AdminUsersPage';
@@ -107,6 +108,7 @@ export function App() {
                 <Route path="notifications" element={<NotificationsPage />} />
                 <Route path="import-export" element={<ImportExportPage />} />
                 <Route path="progress" element={<ProgressPage />} />
+                <Route path="ai-assistant" element={<AiAssistantPage />} />
                 <Route path="associations" element={<AssociationsPage />} />
                 <Route path="budget" element={<BudgetPage />} />
                 <Route path="income-planning" element={<IncomePlanningPage />} />
