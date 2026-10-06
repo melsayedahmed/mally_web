@@ -3,7 +3,7 @@ import { type BuildAppOptions, buildApp } from '../src/app';
 import { type Database, openDatabase } from '../src/db/client';
 import { runMigrations } from '../src/db/migrate';
 import { databaseForUser } from '../src/db/tenant';
-import type { EmailVerificationMail, Mailer, PasswordResetMail } from '../src/lib/mailer';
+import type { EmailVerificationMail, Mailer, NotificationMail, PasswordResetMail } from '../src/lib/mailer';
 
 type Method = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
 
@@ -25,6 +25,8 @@ export interface TestContext {
   mail: PasswordResetMail[];
   /** Email-verification emails "sent" so far. */
   verificationMail: EmailVerificationMail[];
+  /** Notification emails "sent" so far. */
+  notificationMail: NotificationMail[];
   get: <T = any>(url: string) => Promise<{ status: number; body: T }>;
   post: <T = any>(url: string, payload: unknown) => Promise<{ status: number; body: T }>;
   patch: <T = any>(url: string, payload: unknown) => Promise<{ status: number; body: T }>;
@@ -59,17 +61,28 @@ export async function openTestDatabase(): Promise<Database> {
   return db;
 }
 
-export type TestContextOptions = Pick<BuildAppOptions, 'adminMinContributors' | 'rateLimits' | 'sessionIdleDays' | 'appUrl' | 'corsOrigin' | 'aiProvider' | 'aiLimits' | 'vapid'> & {
+export type TestContextOptions = Pick<BuildAppOptions, 'adminMinContributors' | 'rateLimits' | 'sessionIdleDays' | 'appUrl' | 'corsOrigin' | 'aiProvider' | 'aiLimits' | 'vapid' | 'mailDailyLimit'> & {
   /** false: behave like production without an email provider. */
   mailerEnabled?: boolean;
+  /** Notification emails fail (an email provider that is down). */
+  failNotificationMail?: boolean;
 };
 
-export async function createTestContext({ mailerEnabled = true, ...options }: TestContextOptions = {}): Promise<TestContext> {
+export async function createTestContext({ mailerEnabled = true, failNotificationMail = false, ...options }: TestContextOptions = {}): Promise<TestContext> {
   const rawDb = await openTestDatabase();
   await runMigrations(rawDb);
   const mail: PasswordResetMail[] = [];
   const verificationMail: EmailVerificationMail[] = [];
-  const mailer: Mailer = { enabled: mailerEnabled, sendPasswordReset: async (m) => void mail.push(m), sendEmailVerification: async (m) => void verificationMail.push(m) };
+  const notificationMail: NotificationMail[] = [];
+  const mailer: Mailer = {
+    enabled: mailerEnabled,
+    sendPasswordReset: async (m) => void mail.push(m),
+    sendEmailVerification: async (m) => void verificationMail.push(m),
+    sendNotification: async (m) => {
+      if (failNotificationMail) throw new Error('email provider unavailable');
+      notificationMail.push(m);
+    },
+  };
   const app = await buildApp({ db: rawDb, mailer, failureDelayMs: 0, adminCacheMs: 0, cronSecret: TEST_CRON_SECRET, ...options });
 
   const request = async (method: Method, url: string, payload?: unknown, cookie?: string) => {
@@ -103,6 +116,7 @@ export async function createTestContext({ mailerEnabled = true, ...options }: Te
     user,
     mail,
     verificationMail,
+    notificationMail,
     request,
     registerUser,
     inject: (opts) => app.inject({ ...opts, headers: { ...(opts.headers ?? {}), cookie: user.cookie } }),

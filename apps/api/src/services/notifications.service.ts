@@ -210,7 +210,7 @@ const ANNOUNCEMENT_TYPES = { announcement: 'announcement', maintenance: 'mainten
 export async function announce(
   q: Queryable,
   adminId: number,
-  a: { kind: keyof typeof ANNOUNCEMENT_TYPES; title: string; message: string; actionUrl?: string | null },
+  a: { kind: keyof typeof ANNOUNCEMENT_TYPES; title: string; message: string; actionUrl?: string | null; email?: boolean },
 ): Promise<{ id: number; delivered: number }> {
   const { rows } = await q.query<{ id: number }>(
     'INSERT INTO announcements (kind, title, message, action_url, created_by) VALUES ($1, $2, $3, $4, $5) RETURNING id',
@@ -220,14 +220,14 @@ export async function announce(
   const { rows: sent } = await q.query<{ n: number }>(
     `WITH ins AS (
        INSERT INTO notifications (user_id, category, type, title, message, action_url, metadata, dedupe_key, announcement_id)
-       SELECT u.id, 'system', $2, $3, $4, $5, jsonb_build_object('announcementId', $1::int), 'announcement:' || $1::text, $1
+       SELECT u.id, 'system', $2, $3, $4, $5, jsonb_build_object('announcementId', $1::int, 'email', $6::boolean), 'announcement:' || $1::text, $1
          FROM users u
          LEFT JOIN notification_preferences p ON p.user_id = u.id
         WHERE u.status = 'active' AND ($2 = 'maintenance' OR coalesce(p.in_app_general, true))
        ON CONFLICT (user_id, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING
        RETURNING 1)
      SELECT count(*)::int AS n FROM ins`,
-    [id, ANNOUNCEMENT_TYPES[a.kind], a.title, a.message, a.actionUrl ?? null],
+    [id, ANNOUNCEMENT_TYPES[a.kind], a.title, a.message, a.actionUrl ?? null, a.email ?? false],
   );
   return { id, delivered: sent[0]!.n };
 }

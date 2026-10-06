@@ -1,14 +1,21 @@
 import { resolve } from 'node:path';
 import { DEFAULT_TIMEZONE, isValidTimeZone } from '@pfm/shared';
 import { type AiConfig, aiConfigFrom } from './ai/provider';
+import { type SmtpConfig, smtpConfigFrom } from './lib/mailer';
 import { type RateLimits, rateLimitsFrom } from './lib/rate-limit';
 import { type VapidConfig, vapidConfigFrom } from './lib/web-push';
 
 export interface MailConfig {
-  /** Resend API key (RESEND_API_KEY); when absent, development prints reset links to the console. */
+  /** SMTP account (SMTP_USER + SMTP_PASS, e.g. Gmail with an App Password); preferred when set. */
+  smtp: SmtpConfig | null;
+  /** Resend API key (RESEND_API_KEY); used when SMTP is not set. Neither: development prints mail to the console. */
   resendApiKey: string | undefined;
-  /** Sender, e.g. "مالي <no-reply@example.com>" (MAIL_FROM). */
+  /** Sender, e.g. "Mally System <mallysystem@gmail.com>" (MAIL_FROM; defaults to the SMTP account). */
   from: string;
+  /** At most this many notification emails per 24 hours (MAIL_DAILY_LIMIT; Gmail allows about 500). */
+  dailyLimit: number;
+  /** Why the SMTP settings were ignored, if they were (logged at startup; never contains the password). */
+  warning: string | null;
 }
 
 export interface AppConfig {
@@ -94,8 +101,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (!appUrl) problems.push('APP_URL is required in production (the public https:// address used in password-reset emails)');
   else if (!/^https?:\/\/[^/\s]+$/.test(appUrl)) problems.push('APP_URL must be an origin such as https://example.com');
 
+  // Email: SMTP (e.g. Gmail + App Password) or Resend. Credentials stay on the server only.
+  const { smtp, warning: mailWarning } = smtpConfigFrom(env);
   const resendApiKey = env.RESEND_API_KEY?.trim() || undefined;
-  const from = env.MAIL_FROM?.trim() || 'مالي <onboarding@resend.dev>';
+  const from = env.MAIL_FROM?.trim() || (smtp ? `Mally System <${smtp.user}>` : 'مالي <onboarding@resend.dev>');
+  const mailDailyLimit = Number(env.MAIL_DAILY_LIMIT ?? 400);
+  if (!Number.isInteger(mailDailyLimit) || mailDailyLimit < 0 || mailDailyLimit > 100_000) problems.push('MAIL_DAILY_LIMIT must be a whole number between 0 and 100000');
   // AI assistant: off unless a provider key is set (AI_PROVIDER, AI_API_KEY, AI_MODEL…).
   const ai = aiConfigFrom(env, problems);
   // Device notifications (web push): off unless VAPID keys are set.
@@ -119,7 +130,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     rateLimits,
     sessionIdleDays,
     appUrl,
-    mail: { resendApiKey, from },
+    mail: { smtp, resendApiKey, from, dailyLimit: mailDailyLimit, warning: mailWarning },
     ai,
     vapid,
     cronSecret: env.CRON_SECRET?.trim() || undefined,

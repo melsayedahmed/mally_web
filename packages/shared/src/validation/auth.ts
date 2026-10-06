@@ -186,6 +186,8 @@ export const notificationListQuerySchema = z.object({
 
 export const announcementSchema = z.object({
   kind: z.enum(['announcement', 'maintenance', 'product_update']),
+  /** Also email it (from the platform's sender) to every account that receives it. */
+  email: z.boolean().default(false),
   title: z.string().trim().min(1, 'العنوان مطلوب').max(120),
   message: z.string().trim().min(1, 'الرسالة مطلوبة').max(1000),
   actionUrl: z

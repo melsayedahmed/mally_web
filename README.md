@@ -43,7 +43,7 @@ The web app calls `/api` on its own origin, so no API URL is configured and no C
    `npm run db:copy -- "postgres://…?sslmode=require"`
    - It refuses a database that already has data, unless you pass `--replace`.
 3. In Vercel, import the GitHub repo. Keep the root directory as the repository root. `vercel.json` sets the install and build commands, so leave the framework preset as **Other**.
-4. Under Project → Settings → Environment Variables, add `DATABASE_URL`, plus `RESEND_API_KEY` and `MAIL_FROM` for password-reset emails. Optionally add `APP_URL` (defaults to the production domain) and `APP_TIMEZONE` (defaults to `Africa/Cairo`).
+4. Under Project → Settings → Environment Variables, add `DATABASE_URL`, plus `SMTP_USER` (the sender Gmail account, e.g. `mallysystem@gmail.com`) and `SMTP_PASS` (a Google App Password, not the Gmail password) for password-reset and notification emails. Emails are sent as "Mally System"; `RESEND_API_KEY` with `MAIL_FROM` is an alternative to SMTP. Optionally add `APP_URL` (defaults to the production domain) and `APP_TIMEZONE` (defaults to `Africa/Cairo`).
 5. Deploy. If the database already held data from before accounts existed, it now belongs to one owner account; give it credentials once:
    `DATABASE_URL="…" OWNER_PASSWORD='…' npm run account:claim-owner -- --email you@example.com`
 6. Open the site and sign in, or create an account.

@@ -46,6 +46,8 @@ export interface AuthDeps {
   rateLimits?: RateLimits;
   /** A session not used for this many days expires (in addition to its 30-day lifetime). */
   sessionIdleDays?: number;
+  /** Notification emails per 24 hours (MAIL_DAILY_LIMIT). */
+  mailDailyLimit?: number;
 }
 
 const limitsOf = (deps: { rateLimits?: RateLimits }) => deps.rateLimits ?? DEFAULT_RATE_LIMITS;
@@ -322,9 +324,9 @@ export async function checkResetToken({ db }: AuthDeps, token: string) {
 }
 
 /** Sets the new password, burns the link and signs the account out everywhere. */
-export async function resetPassword({ db }: AuthDeps, token: string, password: string) {
+export async function resetPassword({ db }: AuthDeps, token: string, password: string): Promise<{ userId: number }> {
   const passwordHash = await hashPassword(password);
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     const { status, userId } = await resetStatus(tx, token, true);
     if (status !== 'valid' || !userId) throw resetError(status);
     await tx.query('UPDATE users SET password_hash = $1, password_changed_at = now() WHERE id = $2', [passwordHash, userId]);
@@ -339,6 +341,7 @@ export async function resetPassword({ db }: AuthDeps, token: string, password: s
       message: 'تمت إعادة تعيين كلمة مرور حسابك عبر رابط البريد، وتم تسجيل الخروج من كل الأجهزة. إذا لم تكن أنت، تواصل مع الدعم فوراً.',
       actionUrl: '/settings/account',
     });
+    return { userId };
   });
 }
 

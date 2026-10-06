@@ -68,6 +68,8 @@ export interface BuildAppOptions {
   failureDelayMs?: number;
   /** Whether outgoing email is configured (shown on the admin health card). */
   emailConfigured?: boolean;
+  /** Notification emails per 24 hours (MAIL_DAILY_LIMIT). */
+  mailDailyLimit?: number;
   /** Production deployment (admin health card). */
   production?: boolean;
   /** Secret for the daily wealth-snapshot cron endpoint. */
@@ -110,6 +112,7 @@ export async function buildApp({
   appUrl = 'http://localhost:5173',
   failureDelayMs,
   emailConfigured = false,
+  mailDailyLimit,
   production = false,
   cronSecret,
   adminCacheMs,
@@ -260,8 +263,20 @@ export async function buildApp({
     return { data: { status: 'ok', database: rows[0]?.ok === 1 ? 'ok' : 'error' } };
   });
 
-  authRoutes(app, { db, mailer, appUrl, secureCookies, failureDelayMs, rateLimits, sessionIdleDays });
-  adminRoutes(app, { db, emailConfigured, aiConfigured: aiProvider !== null, vapid, production, cronSecret, cacheMs: adminCacheMs, minContributors: adminMinContributors });
+  authRoutes(app, { db, mailer, appUrl, secureCookies, failureDelayMs, rateLimits, sessionIdleDays, mailDailyLimit });
+  adminRoutes(app, {
+    db,
+    emailConfigured,
+    mailer,
+    appUrl,
+    mailDailyLimit,
+    aiConfigured: aiProvider !== null,
+    vapid,
+    production,
+    cronSecret,
+    cacheMs: adminCacheMs,
+    minContributors: adminMinContributors,
+  });
   onboardingRoutes(app, db);
   // Financial data: these modules only ever see the signed-in user's scoped database.
   referenceRoutes(app, tenantDb, { emailAvailable: mailer.enabled, aiAvailable: aiProvider !== null, pushAvailable: vapid !== null });

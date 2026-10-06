@@ -10,13 +10,15 @@
 import { timingSafeEqual } from 'node:crypto';
 import { logSecurityEvent } from '../lib/security-log';
 import { type AdminRange, announcementSchema, today, ADMIN_MIN_CONTRIBUTORS } from '@pfm/shared';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Database } from '../db/client';
 import { validate } from '../lib/validate';
 import * as admin from '../services/admin.service';
 import * as notifications from '../services/notifications.service';
 import { pushNewNotifications } from '../services/push.service';
+import { deliverEmails } from '../services/email-delivery.service';
+import type { Mailer } from '../lib/mailer';
 import { processAllDue } from '../services/recurring.service';
 import type { VapidConfig } from '../lib/web-push';
 import { generateReminders } from '../services/reminders.service';
@@ -25,6 +27,12 @@ import { finalizeLeagues, gamificationStats } from '../gamification/platform';
 export interface AdminRouteDeps {
   db: Database;
   emailConfigured: boolean;
+  /** Sends notification emails (daily job, announcements); absent = no notification emails. */
+  mailer?: Mailer;
+  /** Public web origin for links in emails. */
+  appUrl?: string;
+  /** Notification emails per 24 hours (MAIL_DAILY_LIMIT). */
+  mailDailyLimit?: number;
   aiConfigured?: boolean;
   vapid?: VapidConfig | null;
   production: boolean;
@@ -74,8 +82,32 @@ function cache(ttlMs: number) {
   };
 }
 
-export function adminRoutes(app: FastifyInstance, { db, emailConfigured, aiConfigured = false, vapid = null, production, cronSecret, cacheMs = 30_000, minContributors = ADMIN_MIN_CONTRIBUTORS }: AdminRouteDeps) {
+export function adminRoutes(
+  app: FastifyInstance,
+  {
+    db,
+    emailConfigured,
+    mailer,
+    appUrl = 'http://localhost:5173',
+    mailDailyLimit,
+    aiConfigured = false,
+    vapid = null,
+    production,
+    cronSecret,
+    cacheMs = 30_000,
+    minContributors = ADMIN_MIN_CONTRIBUTORS,
+  }: AdminRouteDeps,
+) {
   const cached = cache(cacheMs);
+  /** Pending notification emails for every account (bounded by time and the daily cap; the rest waits for the next run). */
+  const sendEmails = (req: FastifyRequest, limit: number) => {
+    if (!mailer) return Promise.resolve(null);
+    const onError = (err: unknown) => req.log.error({ err }, 'Notification email failed');
+    return deliverEmails(db, mailer, appUrl, { limit, dailyLimit: mailDailyLimit, onError }).catch((err: unknown) => {
+      onError(err);
+      return null;
+    });
+  };
 
   app.get('/api/admin/overview', ADMIN, async () =>
     cached('overview', async () => {
@@ -125,8 +157,10 @@ export function adminRoutes(app: FastifyInstance, { db, emailConfigured, aiConfi
   app.post('/api/admin/announcements', ADMIN, async (req, reply) => {
     const input = validate(announcementSchema, req.body);
     const data = await notifications.announce(db, req.auth!.userId, input);
-    await logSecurityEvent(db, { kind: 'admin_announcement', userId: req.auth!.userId, client: req.ip, detail: { kind: input.kind } });
-    return reply.status(201).send({ data });
+    await logSecurityEvent(db, { kind: 'admin_announcement', userId: req.auth!.userId, client: req.ip, detail: { kind: input.kind, email: input.email } });
+    // A first batch goes out now; the daily job sends the rest.
+    const email = input.email ? await sendEmails(req, 100) : null;
+    return reply.status(201).send({ data: { ...data, email } });
   });
 
   // ---------------------------------------------------------------- scheduled jobs (Vercel Cron)
@@ -153,7 +187,8 @@ export function adminRoutes(app: FastifyInstance, { db, emailConfigured, aiConfi
       req.log.error({ err }, 'Push delivery failed');
       return null;
     });
-    return { data: { snapshot: true, reminders, leagues, recurring: recurringRun, push } };
+    const email = await sendEmails(req, 1_000);
+    return { data: { snapshot: true, reminders, leagues, recurring: recurringRun, push, email } };
   });
 
   /** Older cron path (wealth snapshot only). */

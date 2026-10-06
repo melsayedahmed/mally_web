@@ -6,7 +6,7 @@ import { buildApp } from './app';
 import type { AppConfig } from './config';
 import { type Database, openDatabase } from './db/client';
 import { type MigrationResult, runMigrations } from './db/migrate';
-import { type Mailer, consoleMailer, disabledMailer, resendMailer } from './lib/mailer';
+import { type Mailer, consoleMailer, disabledMailer, resendMailer, smtpMailer } from './lib/mailer';
 
 export interface Application {
   app: FastifyInstance;
@@ -15,6 +15,7 @@ export interface Application {
 }
 
 export function mailerFor(config: AppConfig): Mailer {
+  if (config.mail.smtp) return smtpMailer(config.mail.smtp, config.mail.from);
   if (config.mail.resendApiKey) return resendMailer(config.mail.resendApiKey, config.mail.from);
   return config.production ? disabledMailer : consoleMailer;
 }
@@ -30,6 +31,7 @@ export async function createApplication(config: AppConfig, { trustProxy = false 
   );
   try {
     const migrations = await runMigrations(db);
+    if (config.mail.warning) console.error(config.mail.warning);
     const app = await buildApp({
       db,
       logger: { level: config.logLevel },
@@ -39,7 +41,8 @@ export async function createApplication(config: AppConfig, { trustProxy = false 
       secureCookies: config.production,
       mailer: mailerFor(config),
       appUrl: config.appUrl,
-      emailConfigured: Boolean(config.mail.resendApiKey),
+      emailConfigured: Boolean(config.mail.smtp || config.mail.resendApiKey),
+      mailDailyLimit: config.mail.dailyLimit,
       production: config.production,
       cronSecret: config.cronSecret,
       rateLimits: config.rateLimits,

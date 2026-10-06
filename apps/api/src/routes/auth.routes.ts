@@ -25,6 +25,7 @@ import { clientContext } from '../lib/device';
 import { logSecurityEvent } from '../lib/security-log';
 import { validate } from '../lib/validate';
 import * as auth from '../services/auth.service';
+import { deliverEmails } from '../services/email-delivery.service';
 
 /** Route config flags read by the authentication hook in app.ts. */
 export const PUBLIC = { config: { public: true } } as const;
@@ -49,6 +50,15 @@ export function authRoutes(app: FastifyInstance, deps: AuthRouteDeps) {
   const { db, secureCookies } = deps;
   const setSession = (reply: FastifyReply, token: string) => reply.header('Set-Cookie', sessionCookie(token, secureCookies));
   const client = (req: FastifyRequest) => req.ip || 'unknown';
+  /**
+   * Email this account's new notices (welcome, security) right away, to its own
+   * address only. A failure never fails the request; the daily job retries
+   * anything still pending.
+   */
+  const emailNow = async (req: FastifyRequest, userId: number) => {
+    const onError = (err: unknown) => req.log.error({ err }, 'Notification email failed');
+    await deliverEmails(db, deps.mailer, deps.appUrl, { userId, limit: 5, dailyLimit: deps.mailDailyLimit, timeBudgetMs: 8_000, onError }).catch(onError);
+  };
 
   /** Who is signed in (never fails: a missing or expired session is simply "signed out"). */
   app.get('/api/auth/session', PUBLIC, async (req): Promise<{ data: SessionState }> => {
@@ -60,6 +70,7 @@ export function authRoutes(app: FastifyInstance, deps: AuthRouteDeps) {
   app.post('/api/auth/register', PUBLIC, async (req, reply) => {
     const input = validate(registerSchema, req.body);
     const { user, token } = await auth.register(deps, input, client(req), clientContext(req));
+    await emailNow(req, user.id);
     setSession(reply, token);
     return reply.status(201).send({ data: { authenticated: true, user } satisfies SessionState });
   });
@@ -67,6 +78,7 @@ export function authRoutes(app: FastifyInstance, deps: AuthRouteDeps) {
   app.post('/api/auth/login', PUBLIC, async (req, reply) => {
     const input = validate(loginSchema, req.body);
     const { user, token } = await auth.login(deps, input, client(req), clientContext(req));
+    await emailNow(req, user.id);
     setSession(reply, token);
     return { data: { authenticated: true, user } satisfies SessionState };
   });
@@ -95,7 +107,8 @@ export function authRoutes(app: FastifyInstance, deps: AuthRouteDeps) {
 
   app.post('/api/auth/reset-password', limited('resetSubmit'), async (req) => {
     const { token, password } = validate(resetPasswordSchema, req.body);
-    await auth.resetPassword(deps, token, password);
+    const { userId } = await auth.resetPassword(deps, token, password);
+    await emailNow(req, userId);
     return { data: { reset: true } };
   });
 
@@ -111,7 +124,10 @@ export function authRoutes(app: FastifyInstance, deps: AuthRouteDeps) {
 
   app.patch('/api/account', ACCOUNT, async (req) => {
     const { phone } = validate(profileUpdateSchema, req.body);
-    return { data: await auth.updatePhone(db, requireUser(req).userId, phone) };
+    const { userId } = requireUser(req);
+    const data = await auth.updatePhone(db, userId, phone);
+    await emailNow(req, userId);
+    return { data };
   });
 
   /** Name (the user comes from the session; nothing else can be changed here). */
@@ -122,7 +138,9 @@ export function authRoutes(app: FastifyInstance, deps: AuthRouteDeps) {
   app.post('/api/account/change-password', ACCOUNT, async (req) => {
     const { userId, tokenHash } = requireUser(req);
     const input = validate(changePasswordSchema, req.body);
-    return { data: await auth.changePassword(deps, userId, tokenHash, input) };
+    const data = await auth.changePassword(deps, userId, tokenHash, input);
+    await emailNow(req, userId);
+    return { data };
   });
 
   /** Send (or resend) the verification link for the account's email. */
