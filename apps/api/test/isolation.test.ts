@@ -7,7 +7,10 @@
  * unchanged afterwards (checked across every table that holds user data,
  * discovered from the schema so new tables are covered automatically).
  */
+import { generateKeyPairSync } from 'node:crypto';
+import { today } from '@pfm/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { AiChatMessage, AiProvider } from '../src/ai/provider';
 import { databaseForUser } from '../src/db/tenant';
 import { TEST_PASSWORD, type TestContext, type TestUser, createTestContext, testPhone } from './helpers';
 
@@ -68,6 +71,10 @@ interface Records {
   certificateReturn: number;
   notification: number;
   importBatch: number;
+  recurring: number;
+  recurringOccurrence: number;
+  conversation: number;
+  pushEndpoint: string;
 }
 
 /** A complete set of financial records for one user, all through the API. Amounts carry a marker so leaks are detectable. */
@@ -115,7 +122,20 @@ async function seed(u: TestUser, tag: string, marker: string): Promise<Records> 
     c.post('/api/imports', { dataset: 'expenses', mapping: { date: 0, amount: 1, category: 2, wallet: 3, description: null, notes: null }, rows: sheet.rows, file: analysis.file, sheetName: sheet.name }),
     'import',
   );
+  // Newer features: a confirm-first schedule due today (pending occurrence), an AI conversation, a device subscription.
+  const rec = await ok(
+    c.post('/api/recurring-transactions', { kind: 'expense', name: `${tag}-متكررة`, amount: '55.55', walletId: wallet, categoryId: category, frequency: 'monthly', startDate: today(), autoCreate: false }),
+    'recurring',
+  );
+  await ok(c.post('/api/ai/consent', { accept: true }), 'ai consent');
+  const conv = await ok(c.post('/api/ai/ask', { question: `${tag}-سؤال عن أموالي` }), 'ai ask');
+  const pushEndpoint = `https://fcm.googleapis.com/fcm/send/${tag}-device`;
+  await ok(c.post('/api/push/subscriptions', { endpoint: pushEndpoint, keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) } }), 'push');
   return {
+    recurring: rec.id,
+    recurringOccurrence: rec.occurrences[0].id,
+    conversation: conv.conversationId,
+    pushEndpoint,
     wallet,
     wallet2,
     category,
@@ -141,8 +161,23 @@ async function seed(u: TestUser, tag: string, marker: string): Promise<Records> 
 let a: Records;
 let b: Records;
 
+/** What the AI provider received (a recording test double; the real one is configured by env in production). */
+const aiCalls: { system: string; messages: AiChatMessage[] }[] = [];
+const aiProvider: AiProvider = {
+  name: 'test',
+  model: 'test-model',
+  complete: async (input) => (aiCalls.push(input), { text: 'إجابة', inputTokens: 10, outputTokens: 5 }),
+};
+function vapidKeys() {
+  const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const pub = publicKey.export({ format: 'jwk' });
+  const raw = Buffer.concat([Buffer.from([4]), Buffer.from(pub.x!, 'base64url'), Buffer.from(pub.y!, 'base64url')]);
+  return { publicKey: raw.toString('base64url'), privateKey: privateKey.export({ format: 'jwk' }).d!, subject: 'mailto:ops@example.com' };
+}
+
 beforeEach(async () => {
-  ctx = await createTestContext();
+  aiCalls.length = 0;
+  ctx = await createTestContext({ aiProvider, vapid: vapidKeys() });
   A = ctx.user;
   B = await ctx.registerUser('user.b@example.com', testPhone());
   a = await seed(A, 'A', '777.77');
@@ -203,6 +238,17 @@ function attacks(r: Records) {
     ['GET', `/api/imports/${r.importBatch}`],
     ['GET', `/api/imports/${r.importBatch}/error-report`],
     ['POST', `/api/imports/${r.importBatch}/undo`],
+    ['GET', `/api/recurring-transactions/${r.recurring}`],
+    ['PATCH', `/api/recurring-transactions/${r.recurring}`, { amount: '1' }],
+    ['POST', `/api/recurring-transactions/${r.recurring}/pause`],
+    ['POST', `/api/recurring-transactions/${r.recurring}/end`],
+    ['POST', `/api/recurring-transactions/${r.recurring}/skip-next`],
+    ['POST', `/api/recurring-transactions/occurrences/${r.recurringOccurrence}/confirm`],
+    ['POST', `/api/recurring-transactions/occurrences/${r.recurringOccurrence}/skip`],
+    ['DELETE', `/api/recurring-transactions/${r.recurring}`],
+    ['GET', `/api/ai/conversations/${r.conversation}`],
+    ['POST', '/api/ai/ask', { question: 'أكمل المحادثة', conversationId: r.conversation }],
+    ['DELETE', `/api/ai/conversations/${r.conversation}`],
   ] as const;
 }
 
@@ -254,11 +300,15 @@ describe('API: one account can never read, change, delete or reference another a
       '/api/notifications?limit=50',
       '/api/imports',
       '/api/gamification/xp?limit=100',
+      '/api/recurring-transactions',
+      '/api/ai/conversations',
+      '/api/ai/snapshot',
+      '/api/push/config',
     ];
     for (const url of urls) {
       const res = await as(B).get(url);
       expect(res.status, url).toBe(200);
-      expect(JSON.stringify(res.body), url).not.toMatch(/777\.77|A-محفظة|A-تصنيف|A-مصدر|A-CERT|A دخل|A مصروف|A مقترض|A جمعية/);
+      expect(JSON.stringify(res.body), url).not.toMatch(/777\.77|A-محفظة|A-تصنيف|A-مصدر|A-CERT|A دخل|A مصروف|A مقترض|A جمعية|A-متكررة|A-سؤال/);
     }
     const csv = await ctx.app.inject({ method: 'GET', url: '/api/exports?format=csv&scope=everything', headers: { cookie: B.cookie } });
     expect(csv.statusCode).toBe(200);
@@ -457,5 +507,59 @@ describe('sessions', () => {
     for (const cookie of ['pfm_session=forged', `pfm_session=${'a'.repeat(43)}`, '']) {
       expect((await ctx.request('GET', '/api/wallets', undefined, cookie || undefined)).status).toBe(401);
     }
+  });
+});
+
+describe('newer features: recurring schedules, AI assistant and device notifications', () => {
+  it('each account’s AI request carried only its own figures', async () => {
+    // seed() asked one question per account: A first, then B.
+    expect(aiCalls).toHaveLength(2);
+    const [toA, toB] = aiCalls.map((c) => JSON.stringify(c));
+    expect(toA).toContain('777.77');
+    expect(toA).not.toMatch(/888\.88|B-محفظة|B-تصنيف|B-متكررة|B-سؤال|user\.b@example\.com/);
+    expect(toB).toContain('888.88');
+    expect(toB).not.toMatch(/777\.77|A-محفظة|A-تصنيف|A-متكررة|A-سؤال|user\.a@example\.com/);
+  });
+
+  it('a device subscription can’t be removed or taken over by another account', async () => {
+    const before = await snapshot(A.id);
+    const res = await ctx.app.inject({ method: 'DELETE', url: '/api/push/subscriptions', payload: { endpoint: a.pushEndpoint }, headers: { cookie: B.cookie } });
+    expect(res.json().data.devices).toBe(1); // B's own device only
+    // Registering A's endpoint from B's session creates B's own row; A's stays as it was.
+    await as(B).post('/api/push/subscriptions', { endpoint: a.pushEndpoint, keys: { p256dh: 'C'.repeat(87), auth: 'b'.repeat(22) } });
+    expect(await snapshot(A.id)).toEqual(before);
+    const { rows } = await ctx.rawDb.query<{ user_id: number; p256dh: string }>('SELECT user_id, p256dh FROM push_subscriptions WHERE endpoint = $1 ORDER BY user_id', [a.pushEndpoint]);
+    expect(rows).toEqual([
+      { user_id: A.id, p256dh: 'B'.repeat(87) },
+      { user_id: B.id, p256dh: 'C'.repeat(87) },
+    ]);
+  });
+
+  it('the daily job runs every account’s schedules into that account only', async () => {
+    const beforeB = await snapshot(B.id);
+    await ctx.rawDb.query(`UPDATE recurring_transactions SET auto_create = true, frequency = 'daily'`);
+    await ctx.rawDb.query(`DELETE FROM recurring_occurrences`);
+    await ctx.rawDb.query(`UPDATE recurring_transactions SET next_index = 0, next_date = start_date`);
+    const run = await ctx.app.inject({ method: 'GET', url: '/api/internal/daily-jobs', headers: { authorization: 'Bearer test-cron-secret' } });
+    expect(run.json().data.recurring).toMatchObject({ created: 2, users: 2 });
+    const { rows } = await ctx.rawDb.query<{ ok: boolean }>(
+      `SELECT bool_and(e.user_id = r.user_id AND w.user_id = r.user_id) AS ok
+         FROM recurring_occurrences o JOIN recurring_transactions r ON r.id = o.recurring_id
+         JOIN expense_transactions e ON e.id = o.transaction_id JOIN wallets w ON w.id = e.wallet_id`,
+    );
+    expect(rows[0]!.ok).toBe(true);
+    expect(await snapshot(B.id)).not.toEqual(beforeB); // B got its own expense …
+    expect(JSON.stringify((await as(B).get('/api/expenses?pageSize=100')).body)).not.toMatch(/A-متكررة|55\.55.*A-/);
+  });
+
+  it('an administrator sees no one’s conversations, questions or schedules', async () => {
+    await ctx.rawDb.query("UPDATE users SET role = 'admin' WHERE id = $1", [A.id]);
+    for (const url of [`/api/admin/users/${B.id}`, '/api/admin/users', '/api/admin/overview', '/api/admin/security-events?limit=100', '/api/admin/analytics/gamification']) {
+      const res = await as(A).get(url);
+      expect(res.status, url).toBe(200);
+      expect(JSON.stringify(res.body), url).not.toMatch(/B-سؤال|B-متكررة|888\.88|fcm\.googleapis/);
+    }
+    expect((await as(A).get(`/api/ai/conversations/${b.conversation}`)).status).toBe(404);
+    expect((await as(A).get(`/api/recurring-transactions/${b.recurring}`)).status).toBe(404);
   });
 });
