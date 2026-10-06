@@ -6,7 +6,7 @@ import react from '@vitejs/plugin-react';
 import { type Plugin, defineConfig, loadEnv } from 'vite';
 
 /** Static files every version precaches besides the built JS/CSS (all in public/). */
-const SHELL_FILES = ['/index.html', '/manifest.webmanifest', '/favicon.svg', '/icons/icon-192.png', '/icons/icon-512.png'];
+const SHELL_FILES = ['/index.html', '/manifest.webmanifest', '/favicon.svg', '/theme-init.js', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 /**
  * Emits dist/sw.js from sw/sw.js with this build's version and precache list.

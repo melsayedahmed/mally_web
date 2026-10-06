@@ -22,9 +22,9 @@ import * as walletService from '../services/wallet.service';
 
 const walletListQuery = masterListQuerySchema.extend({ asOf: isoDate.optional() });
 
-export function referenceRoutes(app: FastifyInstance, db: Database) {
+export function referenceRoutes(app: FastifyInstance, db: Database, features: { emailAvailable: boolean } = { emailAvailable: false }) {
   /** System configuration the web app loads before rendering (single source: APP_TIMEZONE). */
-  app.get('/api/config', async () => ({ data: { timezone: appTimeZone(), currencyCode: 'EGP', locale: 'ar-EG' } }));
+  app.get('/api/config', async () => ({ data: { timezone: appTimeZone(), currencyCode: 'EGP', locale: 'ar-EG', features: { email: features.emailAvailable } } }));
 
   // ---------------------------------------------------------- settings
   app.get('/api/settings', async () => ({ data: await ref.getSettings(db) }));

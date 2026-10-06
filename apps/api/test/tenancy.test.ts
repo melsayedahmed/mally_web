@@ -190,7 +190,7 @@ describe('the database itself enforces isolation (defense in depth)', () => {
 
   it('the application role cannot read accounts, sessions or reset tokens', async () => {
     const dbA = databaseForUser(ctx.rawDb, a.id);
-    for (const table of ['users', 'sessions', 'password_resets', 'login_attempts', 'subscriptions', 'activity_events', 'platform_wealth_snapshots', 'announcements', 'league_periods']) {
+    for (const table of ['users', 'sessions', 'password_resets', 'login_attempts', 'subscriptions', 'activity_events', 'platform_wealth_snapshots', 'announcements', 'league_periods', 'email_verifications', 'security_events']) {
       await expect(dbA.query(`SELECT * FROM ${table}`), table).rejects.toMatchObject({ code: '42501' });
     }
   });
@@ -216,7 +216,7 @@ describe('the database itself enforces isolation (defense in depth)', () => {
         WHERE n.nspname = 'public' AND c.relkind = 'r'`,
     );
     // Platform tables: no user data. They are never granted to the app role, except the read-only XP rules (configuration).
-    const authTables = ['users', 'sessions', 'password_resets', 'login_attempts', 'schema_migrations', 'platform_wealth_snapshots', 'announcements', 'league_periods', 'xp_rules'];
+    const authTables = ['users', 'sessions', 'password_resets', 'login_attempts', 'schema_migrations', 'platform_wealth_snapshots', 'announcements', 'league_periods', 'xp_rules', 'email_verifications', 'security_events'];
     for (const r of rows.filter((r) => !authTables.includes(r.table))) {
       expect(r, r.table).toMatchObject({ rls: true, has_user: true });
       expect(r.policies, r.table).toBeGreaterThan(0);

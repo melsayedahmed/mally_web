@@ -19,13 +19,7 @@
       href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
-    <script>
-      // Apply the saved theme before first paint (dark-first; no light flash).
-      try {
-        var t = JSON.parse(localStorage.getItem('pfm.theme'));
-        if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
-      } catch (e) {}
-    </script>
+    <script src="/theme-init.js"></script>
     <title>مالي — إدارة الأموال الشخصية</title>
   </head>
   <body>

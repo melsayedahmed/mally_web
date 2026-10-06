@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import { DEFAULT_TIMEZONE, isValidTimeZone } from '@pfm/shared';
+import { type RateLimits, rateLimitsFrom } from './lib/rate-limit';
 
 export interface MailConfig {
   /** Resend API key (RESEND_API_KEY); when absent, development prints reset links to the console. */
@@ -20,6 +21,10 @@ export interface AppConfig {
   logLevel: string;
   /** Host names the API answers to (ALLOWED_HOSTS, comma separated); "*" allows any. */
   allowedHosts: string[];
+  /** Rate limits (RATE_LIMITS JSON overrides the defaults). */
+  rateLimits: RateLimits;
+  /** SESSION_IDLE_DAYS: sessions unused this long expire (default 14). */
+  sessionIdleDays: number;
   /** Production: Secure cookies, no console mail. */
   production: boolean;
   /**
@@ -65,6 +70,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   }
 
   const databasePoolMax = Number(env.DATABASE_POOL_MAX ?? 3);
+  let rateLimits: RateLimits = rateLimitsFrom(undefined);
+  try {
+    rateLimits = rateLimitsFrom(env.RATE_LIMITS);
+  } catch (err) {
+    problems.push((err as Error).message);
+  }
+  const sessionIdleDays = Number(env.SESSION_IDLE_DAYS ?? 14);
+  if (!Number.isInteger(sessionIdleDays) || sessionIdleDays < 1 || sessionIdleDays > 365) problems.push('SESSION_IDLE_DAYS must be a whole number of days between 1 and 365');
   if (!Number.isInteger(databasePoolMax) || databasePoolMax < 1) {
     problems.push('DATABASE_POOL_MAX must be a whole number of at least 1');
   }
@@ -93,6 +106,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     // deployment is reached through its own domains.
     allowedHosts: list(env.ALLOWED_HOSTS ?? (onVercel ? '*' : 'localhost,127.0.0.1,::1')),
     production,
+    rateLimits,
+    sessionIdleDays,
     appUrl,
     mail: { resendApiKey, from },
     cronSecret: env.CRON_SECRET?.trim() || undefined,

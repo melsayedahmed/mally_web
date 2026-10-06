@@ -34,7 +34,7 @@ describe('timestamps across the API', () => {
 
   it('serves the configured timezone to the web app', async () => {
     const res = await ctx.get('/api/config');
-    expect(res.body.data).toEqual({ timezone: 'Africa/Cairo', currencyCode: 'EGP', locale: 'ar-EG' });
+    expect(res.body.data).toMatchObject({ timezone: 'Africa/Cairo', currencyCode: 'EGP', locale: 'ar-EG' });
     expect((await ctx.get('/api/settings')).body.data.timezone).toBe('Africa/Cairo');
   });
 

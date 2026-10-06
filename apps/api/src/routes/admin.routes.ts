@@ -8,6 +8,7 @@
  * doesn't re-run the aggregates on every refresh.
  */
 import { timingSafeEqual } from 'node:crypto';
+import { logSecurityEvent } from '../lib/security-log';
 import { type AdminRange, announcementSchema, today, ADMIN_MIN_CONTRIBUTORS } from '@pfm/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -29,6 +30,12 @@ export interface AdminRouteDeps {
   /** Privacy threshold for platform money totals. */
   minContributors?: number;
 }
+
+const securityEventsQuery = z.object({
+  kind: z.string().regex(/^[a-z_]{1,40}$/).optional(),
+  before: z.coerce.number().int().positive().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
 
 const ADMIN = { config: { tenant: false, admin: true } } as const;
 
@@ -99,12 +106,22 @@ export function adminRoutes(app: FastifyInstance, { db, emailConfigured, product
 
   app.get('/api/admin/users', ADMIN, async (req) => ({ data: await admin.listUsers(db, validate(usersQuery, req.query)) }));
 
-  app.get('/api/admin/users/:id', ADMIN, async (req) => ({ data: await admin.userDetail(db, validate(idParam, req.params).id) }));
+  app.get('/api/admin/users/:id', ADMIN, async (req) => {
+    const id = validate(idParam, req.params).id;
+    const data = await admin.userDetail(db, id);
+    await logSecurityEvent(db, { kind: 'admin_user_viewed', userId: req.auth!.userId, client: req.ip, detail: { targetUserId: id } });
+    return { data };
+  });
+
+  /** Security log (newest first; pseudonymous — no passwords, tokens or addresses are ever stored). */
+  app.get('/api/admin/security-events', ADMIN, async (req) => ({ data: await admin.securityEvents(db, validate(securityEventsQuery, req.query)) }));
 
   /** System announcements / maintenance / product updates to every account (admins only). */
   app.post('/api/admin/announcements', ADMIN, async (req, reply) => {
     const input = validate(announcementSchema, req.body);
-    return reply.status(201).send({ data: await notifications.announce(db, req.auth!.userId, input) });
+    const data = await notifications.announce(db, req.auth!.userId, input);
+    await logSecurityEvent(db, { kind: 'admin_announcement', userId: req.auth!.userId, client: req.ip, detail: { kind: input.kind } });
+    return reply.status(201).send({ data });
   });
 
   // ---------------------------------------------------------------- scheduled jobs (Vercel Cron)

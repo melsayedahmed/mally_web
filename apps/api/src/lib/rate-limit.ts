@@ -1,0 +1,116 @@
+/**
+ * Rate limits for sensitive and expensive operations.
+ *
+ * Counted in the database (table login_attempts: kind = bucket, client = key)
+ * so limits hold across every serverless instance. Each bucket is a maximum
+ * number of hits per sliding window. Blocks are always temporary: nothing
+ * here locks an account permanently.
+ *
+ * Defaults below; override any of them with the RATE_LIMITS environment
+ * variable (JSON), e.g. RATE_LIMITS='{"login":{"max":5,"windowSec":900}}'.
+ * Limits can later be chosen per subscription plan by passing a different
+ * table to the app.
+ */
+import type { Queryable } from '../db/client';
+import { HttpError } from './errors';
+
+export interface RateRule {
+  max: number;
+  windowSec: number;
+}
+
+export const DEFAULT_RATE_LIMITS = {
+  /** Failed sign-ins per client address / per email (successful sign-ins don't count). */
+  login: { max: 10, windowSec: 15 * 60 },
+  loginEmail: { max: 20, windowSec: 15 * 60 },
+  register: { max: 10, windowSec: 15 * 60 },
+  /** Password-reset requests per client / per email. */
+  reset: { max: 5, windowSec: 15 * 60 },
+  resetEmail: { max: 3, windowSec: 15 * 60 },
+  /** Submitting or checking a reset link, per client. */
+  resetSubmit: { max: 20, windowSec: 15 * 60 },
+  /** Wrong current password when changing it, per user. */
+  passwordChange: { max: 10, windowSec: 15 * 60 },
+  /** Verification emails sent, per user; link submissions per client. */
+  verifyEmailSend: { max: 3, windowSec: 60 * 60 },
+  verifyEmailSubmit: { max: 20, windowSec: 15 * 60 },
+  /** Account deletion attempts (wrong password), per user. */
+  accountDelete: { max: 5, windowSec: 15 * 60 },
+  /** Session management actions, per user. */
+  sessions: { max: 30, windowSec: 15 * 60 },
+  /** Generating exports, per user. */
+  exports: { max: 20, windowSec: 10 * 60 },
+  /** Import analysis / preview / commit / reports, per user. */
+  imports: { max: 60, windowSec: 10 * 60 },
+  /** AI assistant questions, per user. */
+  aiMinute: { max: 6, windowSec: 60 },
+  aiDay: { max: 50, windowSec: 24 * 60 * 60 },
+} as const satisfies Record<string, RateRule>;
+
+export type RateBucket = keyof typeof DEFAULT_RATE_LIMITS;
+export type RateLimits = Record<RateBucket, RateRule>;
+
+/** Defaults merged with a JSON override (invalid entries are ignored with a clear error). */
+export function rateLimitsFrom(json: string | undefined): RateLimits {
+  const limits: RateLimits = { ...DEFAULT_RATE_LIMITS };
+  if (!json?.trim()) return limits;
+  const parsed = JSON.parse(json) as Record<string, Partial<RateRule>>;
+  for (const [bucket, rule] of Object.entries(parsed)) {
+    if (!(bucket in limits)) throw new Error(`RATE_LIMITS: unknown bucket "${bucket}"`);
+    const max = Number(rule.max ?? limits[bucket as RateBucket].max);
+    const windowSec = Number(rule.windowSec ?? limits[bucket as RateBucket].windowSec);
+    if (!Number.isInteger(max) || max < 1 || !Number.isInteger(windowSec) || windowSec < 1) throw new Error(`RATE_LIMITS: invalid rule for "${bucket}"`);
+    limits[bucket as RateBucket] = { max, windowSec };
+  }
+  return limits;
+}
+
+const TOO_MANY = 'محاولات كثيرة، حاول مرة أخرى بعد قليل';
+
+/** Hits in the window and, when full, seconds until the oldest one leaves it. */
+async function usage(q: Queryable, bucket: string, key: string, rule: RateRule): Promise<{ count: number; retryAfter: number }> {
+  const { rows } = await q.query<{ n: number; retry: number | null }>(
+    `SELECT count(*)::int AS n,
+            ceil(extract(epoch FROM (min(attempted_at) + make_interval(secs => $3) - now())))::int AS retry
+       FROM login_attempts WHERE kind = $1 AND client = $2 AND attempted_at > now() - make_interval(secs => $3)`,
+    [bucket, key, rule.windowSec],
+  );
+  return { count: rows[0]?.n ?? 0, retryAfter: Math.max(1, rows[0]?.retry ?? 1) };
+}
+
+export class RateLimitError extends HttpError {
+  constructor(
+    readonly bucket: string,
+    readonly retryAfter: number,
+  ) {
+    super(429, 'TOO_MANY_ATTEMPTS', TOO_MANY);
+  }
+}
+
+/** Throws RateLimitError when the bucket is full (does not count this request). */
+export async function checkLimit(q: Queryable, bucket: RateBucket, key: string, rule: RateRule): Promise<void> {
+  const u = await usage(q, bucket, key, rule);
+  if (u.count >= rule.max) throw new RateLimitError(bucket, u.retryAfter);
+}
+
+/** Records one hit (e.g. a failed attempt). */
+export async function recordHit(q: Queryable, bucket: RateBucket, key: string): Promise<void> {
+  await q.query('INSERT INTO login_attempts (kind, client) VALUES ($1, $2)', [bucket, key]);
+}
+
+/** Check, then count this request. */
+export async function consume(q: Queryable, bucket: RateBucket, key: string, rule: RateRule): Promise<void> {
+  await checkLimit(q, bucket, key, rule);
+  await recordHit(q, bucket, key);
+}
+
+/** Forget a key's hits (e.g. failed sign-ins after a successful one). */
+export async function clearHits(q: Queryable, bucket: RateBucket, key: string): Promise<void> {
+  await q.query('DELETE FROM login_attempts WHERE kind = $1 AND client = $2', [bucket, key]);
+}
+
+/** Drop hits older than the longest window (called opportunistically). */
+export async function pruneHits(q: Queryable, limits: RateLimits): Promise<void> {
+  const longest = Math.max(...Object.values(limits).map((r) => r.windowSec));
+  await q.query('DELETE FROM login_attempts WHERE attempted_at < now() - make_interval(secs => $1)', [longest]);
+}

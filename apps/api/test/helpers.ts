@@ -1,9 +1,9 @@
 import type { FastifyInstance, InjectOptions, LightMyRequestResponse } from 'fastify';
-import { buildApp } from '../src/app';
+import { type BuildAppOptions, buildApp } from '../src/app';
 import { type Database, openDatabase } from '../src/db/client';
 import { runMigrations } from '../src/db/migrate';
 import { databaseForUser } from '../src/db/tenant';
-import type { Mailer, PasswordResetMail } from '../src/lib/mailer';
+import type { EmailVerificationMail, Mailer, PasswordResetMail } from '../src/lib/mailer';
 
 type Method = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
 
@@ -23,6 +23,8 @@ export interface TestContext {
   user: TestUser;
   /** Password-reset emails "sent" so far. */
   mail: PasswordResetMail[];
+  /** Email-verification emails "sent" so far. */
+  verificationMail: EmailVerificationMail[];
   get: <T = any>(url: string) => Promise<{ status: number; body: T }>;
   post: <T = any>(url: string, payload: unknown) => Promise<{ status: number; body: T }>;
   patch: <T = any>(url: string, payload: unknown) => Promise<{ status: number; body: T }>;
@@ -57,11 +59,17 @@ export async function openTestDatabase(): Promise<Database> {
   return db;
 }
 
-export async function createTestContext(options: { adminMinContributors?: number } = {}): Promise<TestContext> {
+export type TestContextOptions = Pick<BuildAppOptions, 'adminMinContributors' | 'rateLimits' | 'sessionIdleDays' | 'appUrl' | 'corsOrigin'> & {
+  /** false: behave like production without an email provider. */
+  mailerEnabled?: boolean;
+};
+
+export async function createTestContext({ mailerEnabled = true, ...options }: TestContextOptions = {}): Promise<TestContext> {
   const rawDb = await openTestDatabase();
   await runMigrations(rawDb);
   const mail: PasswordResetMail[] = [];
-  const mailer: Mailer = { sendPasswordReset: async (m) => void mail.push(m) };
+  const verificationMail: EmailVerificationMail[] = [];
+  const mailer: Mailer = { enabled: mailerEnabled, sendPasswordReset: async (m) => void mail.push(m), sendEmailVerification: async (m) => void verificationMail.push(m) };
   const app = await buildApp({ db: rawDb, mailer, failureDelayMs: 0, adminCacheMs: 0, cronSecret: TEST_CRON_SECRET, ...options });
 
   const request = async (method: Method, url: string, payload?: unknown, cookie?: string) => {
@@ -94,6 +102,7 @@ export async function createTestContext(options: { adminMinContributors?: number
     app,
     user,
     mail,
+    verificationMail,
     request,
     registerUser,
     inject: (opts) => app.inject({ ...opts, headers: { ...(opts.headers ?? {}), cookie: user.cookie } }),

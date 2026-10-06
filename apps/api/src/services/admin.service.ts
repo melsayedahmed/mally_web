@@ -16,6 +16,7 @@
  */
 import {
   type ActivityItem,
+  type SecurityEventItem,
   type AdminHealth,
   type AdminOverview,
   type AdminRange,
@@ -488,4 +489,28 @@ export async function userDetail(q: Queryable, userId: number): Promise<AdminUse
     },
     recentActivity: events.map(toActivity),
   };
+}
+
+// ---------------------------------------------------------------- security log
+
+
+/** Newest first, keyset-paged. Pseudonymous by design: no passwords, tokens or IP addresses exist in this table. */
+export async function securityEvents(q: Queryable, f: { kind?: string; before?: number; limit: number }): Promise<SecurityEventItem[]> {
+  const { rows } = await q.query<{ id: number | string; kind: string; user_id: number | null; email: string | null; subject_hash: string | null; client_hash: string | null; detail: Record<string, unknown>; created_at: Date }>(
+    `SELECT e.id, e.kind, e.user_id, u.email, e.subject_hash, e.client_hash, e.detail, e.created_at
+       FROM security_events e LEFT JOIN users u ON u.id = e.user_id
+      WHERE ($1::text IS NULL OR e.kind = $1) AND ($2::bigint IS NULL OR e.id < $2)
+      ORDER BY e.id DESC LIMIT $3`,
+    [f.kind ?? null, f.before ?? null, f.limit],
+  );
+  return rows.map((r) => ({
+    id: Number(r.id),
+    kind: r.kind,
+    userId: r.user_id,
+    userEmail: r.email,
+    subjectHash: r.subject_hash,
+    clientHash: r.client_hash,
+    detail: r.detail ?? {},
+    createdAt: new Date(r.created_at).toISOString(),
+  }));
 }

@@ -61,7 +61,7 @@ export function importExportRoutes(app: FastifyInstance, db: Database) {
 
   // ---------------------------------------------------------- import
   /** Step 1: read the file — sheets, headers, rows, suggested dataset; earlier imports of the same file. */
-  app.post('/api/imports/analyze', { bodyLimit: IMPORT_LIMITS.maxFileSize + 64 * 1024 }, async (req) => {
+  app.post('/api/imports/analyze', { bodyLimit: IMPORT_LIMITS.maxFileSize + 64 * 1024, config: { rateLimit: 'imports' } }, async (req) => {
     const { fileName } = validate(analyzeQuery, req.query);
     if (!Buffer.isBuffer(req.body)) throw new HttpError(415, 'VALIDATION_ERROR', 'أرسل الملف نفسه (application/octet-stream)');
     const result = await readSpreadsheet(req.body, fileName);
@@ -69,13 +69,13 @@ export function importExportRoutes(app: FastifyInstance, db: Database) {
   });
 
   /** Step 2: validate every row with the chosen mapping — nothing is written. */
-  app.post('/api/imports/preview', { bodyLimit: ROWS_BODY_LIMIT }, async (req) => {
+  app.post('/api/imports/preview', { bodyLimit: ROWS_BODY_LIMIT, config: { rateLimit: 'imports' } }, async (req) => {
     const input = validate(importPreviewSchema, req.body);
     return { data: publicPreview(await buildPreview(db, input)) };
   });
 
   /** Step 3: import the accepted rows (re-validated here) and record the batch. */
-  app.post('/api/imports', { bodyLimit: ROWS_BODY_LIMIT }, async (req, reply) => {
+  app.post('/api/imports', { bodyLimit: ROWS_BODY_LIMIT, config: { rateLimit: 'imports' } }, async (req, reply) => {
     const input = validate(importCommitSchema, req.body);
     return reply.status(201).send({ data: await commitImport(db, input) });
   });
@@ -94,7 +94,7 @@ export function importExportRoutes(app: FastifyInstance, db: Database) {
   });
 
   /** Error report of a preview (before importing). */
-  app.post('/api/imports/error-report', { bodyLimit: ROWS_BODY_LIMIT }, async (req, reply) => {
+  app.post('/api/imports/error-report', { bodyLimit: ROWS_BODY_LIMIT, config: { rateLimit: 'imports' } }, async (req, reply) => {
     const { format, dataset, rows } = validate(errorReportSchema, req.body);
     return format === 'xlsx'
       ? sendFile(reply, await errorReportWorkbook(rows, dataset), 'xlsx', 'import-errors.xlsx')
@@ -102,7 +102,7 @@ export function importExportRoutes(app: FastifyInstance, db: Database) {
   });
 
   /** Template with the exact columns (and, in Excel, instructions, examples and the user's own names). */
-  app.get('/api/imports/templates/:dataset', async (req, reply) => {
+  app.get('/api/imports/templates/:dataset', { config: { rateLimit: 'imports' } }, async (req, reply) => {
     const { dataset } = validate(templateParams, req.params);
     const { format } = validate(templateQuery, req.query);
     const name = `template-${dataset.replace(/_/g, '-')}`;
@@ -122,7 +122,7 @@ export function importExportRoutes(app: FastifyInstance, db: Database) {
    * format=xlsx|csv|pdf, scope (what), range (+ from/to for custom).
    * CSV of several datasets is a ZIP with one UTF-8 CSV per dataset.
    */
-  app.get('/api/exports', async (req, reply) => {
+  app.get('/api/exports', { config: { rateLimit: 'exports' } }, async (req, reply) => {
     const q = validate(exportQuerySchema, req.query);
     const todayDate = today();
     const range = resolveExportRange(q.range, todayDate, q.from, q.to);

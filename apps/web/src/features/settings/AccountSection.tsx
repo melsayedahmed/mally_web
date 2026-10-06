@@ -1,6 +1,6 @@
 /**
  * Settings → الحساب: the signed-in account's name, email, phone, creation date,
- * password change and sign-out.
+ * password change, sign-out, signed-in devices and account deletion.
  */
 import { type AccountProfile, changePasswordSchema, nameUpdateSchema, profileUpdateSchema } from '@pfm/shared';
 import { BadgeCheck, CalendarDays, KeyRound, LogOut, Mail, Smartphone, UserRound } from 'lucide-react';
@@ -13,6 +13,7 @@ import { formatTimestamp } from '../../lib/format';
 import { api } from '../../lib/api';
 import { useAuth } from '../../state/auth';
 import { GamificationWidget } from '../gamification/GamificationWidget';
+import { DeleteAccountCard, EmailVerificationStatus, SessionsCard } from './AccountSecurity';
 import { FormAlert, PasswordRules, useAuthForm } from '../auth/components';
 
 function InfoRow({ icon: Icon, label, children }: { icon: typeof Mail; label: string; children: React.ReactNode }) {
@@ -108,7 +109,12 @@ function ProfileCard({ user }: { user: AccountProfile }) {
       <div className="divide-y divide-slate-100 px-5 dark:divide-slate-800/80">
         <NameRow user={user} />
         <InfoRow icon={Mail} label="البريد الإلكتروني">
-          <span dir="ltr">{user.email}</span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span dir="ltr" className="min-w-0 truncate">
+              {user.email}
+            </span>
+            <EmailVerificationStatus verified={user.emailVerified} />
+          </div>
         </InfoRow>
         <InfoRow icon={Smartphone} label="رقم الموبايل">
           {editing ? (
@@ -227,6 +233,8 @@ export function AccountSection() {
       </div>
       <ProfileCard user={user} />
       <ChangePasswordCard />
+      <SessionsCard />
+      <DeleteAccountCard />
     </div>
   );
 }

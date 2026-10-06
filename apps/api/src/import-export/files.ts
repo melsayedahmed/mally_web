@@ -75,8 +75,44 @@ export interface ReadResult {
   sheets: ImportSheet[];
 }
 
-export async function readSpreadsheet(buf: Buffer, fileName: string): Promise<ReadResult> {
+/**
+ * The name shown in history and reports: the base name only (no folders such
+ * as "../../"), without control or direction characters, at most 255 chars.
+ * It is never used as a path on disk.
+ */
+export function safeFileName(raw: string): string {
+  const base = raw.split(/[\\/]/).pop() ?? '';
+  // eslint-disable-next-line no-control-regex
+  const clean = base.replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim();
+  return clean.slice(0, 255) || 'file';
+}
+
+/** Largest total size an .xlsx archive may unpack to (protects against "zip bombs"). */
+export const MAX_UNPACKED_BYTES = 60 * 1024 * 1024;
+
+/** Sum of the uncompressed sizes an xlsx (zip) declares, read from its central directory without unpacking. */
+async function unpackedSize(buf: Buffer): Promise<number> {
+  const { default: JSZip } = await import('jszip');
+  const zip = await JSZip.loadAsync(buf, { checkCRC32: false });
+  let total = 0;
+  zip.forEach((_path, entry) => {
+    total += (entry as unknown as { _data?: { uncompressedSize?: number } })._data?.uncompressedSize ?? 0;
+  });
+  return total;
+}
+
+export async function readSpreadsheet(buf: Buffer, rawFileName: string): Promise<ReadResult> {
+  const fileName = safeFileName(rawFileName);
   const type = checkFile(buf, fileName);
+  if (startsWith(buf, ZIP)) {
+    let size = Infinity;
+    try {
+      size = await unpackedSize(buf);
+    } catch {
+      throw bad('تعذرت قراءة الملف. قد يكون تالفاً أو ليس جدول بيانات صالحاً.');
+    }
+    if (size > MAX_UNPACKED_BYTES) throw bad('محتوى الملف بعد فك الضغط أكبر من المسموح. احفظ الملف بحجم أصغر ثم ارفعه.');
+  }
   const XLSX = await import('xlsx');
   let wb: WorkBook;
   try {
@@ -147,7 +183,7 @@ export async function readSpreadsheet(buf: Buffer, fileName: string): Promise<Re
   if (sheets.every((s) => s.rows.length === 0)) throw bad('الملف يحتوي على أسماء الأعمدة فقط بدون أي صفوف بيانات.');
 
   return {
-    file: { name: fileName.trim().slice(0, 255), type, size: buf.length, hash: createHash('sha256').update(buf).digest('hex') },
+    file: { name: fileName, type, size: buf.length, hash: createHash('sha256').update(buf).digest('hex') },
     sheets,
   };
 }

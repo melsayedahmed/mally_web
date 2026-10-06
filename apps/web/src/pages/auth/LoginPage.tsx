@@ -35,6 +35,7 @@ export function LoginPage() {
     >
       <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
         {reason === 'reset' && <FormAlert tone="success">تم تغيير كلمة المرور. سجّل الدخول بكلمة المرور الجديدة.</FormAlert>}
+        {reason === 'deleted' && <FormAlert tone="success">تم حذف حسابك وكل بياناته نهائياً.</FormAlert>}
         {formError && <FormAlert>{formError}</FormAlert>}
         <TextField
           label="البريد الإلكتروني"

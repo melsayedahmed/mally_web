@@ -207,3 +207,14 @@ export interface AdminUserDetail {
   };
   recentActivity: ActivityItem[];
 }
+
+/** One entry of the security log (admin only). Pseudonymous: hashes, never IP addresses, passwords or tokens. */export interface SecurityEventItem {
+  id: number;
+  kind: string;
+  userId: number | null;
+  userEmail: string | null;
+  subjectHash: string | null;
+  clientHash: string | null;
+  detail: Record<string, unknown>;
+  createdAt: string;
+}

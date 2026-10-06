@@ -5,6 +5,9 @@
  */
 import {
   changePasswordSchema,
+  deleteAccountSchema,
+  idParamSchema,
+  verifyEmailSchema,
   forgotPasswordSchema,
   loginSchema,
   nameUpdateSchema,
@@ -19,6 +22,7 @@ import { z } from 'zod';
 import { SESSION_COOKIE, clearedSessionCookie, readCookie, sessionCookie } from '../lib/auth';
 import { HttpError } from '../lib/errors';
 import { clientContext } from '../lib/device';
+import { logSecurityEvent } from '../lib/security-log';
 import { validate } from '../lib/validate';
 import * as auth from '../services/auth.service';
 
@@ -30,6 +34,9 @@ export const ACCOUNT = { config: { tenant: false } } as const;
 export interface AuthRouteDeps extends auth.AuthDeps {
   secureCookies: boolean;
 }
+
+/** Rate-limited public route (keyed by client address). */
+const limited = (bucket: 'resetSubmit' | 'verifyEmailSubmit') => ({ config: { public: true, rateLimit: bucket } }) as const;
 
 const signedOut: SessionState = { authenticated: false, user: null };
 
@@ -45,14 +52,14 @@ export function authRoutes(app: FastifyInstance, deps: AuthRouteDeps) {
 
   /** Who is signed in (never fails: a missing or expired session is simply "signed out"). */
   app.get('/api/auth/session', PUBLIC, async (req): Promise<{ data: SessionState }> => {
-    const session = await auth.resolveSession(db, readCookie(req.headers.cookie, SESSION_COOKIE));
+    const session = await auth.resolveSession(db, readCookie(req.headers.cookie, SESSION_COOKIE), deps.sessionIdleDays);
     if (!session) return { data: signedOut };
     return { data: { authenticated: true, user: await auth.getProfile(db, session.userId) } };
   });
 
   app.post('/api/auth/register', PUBLIC, async (req, reply) => {
     const input = validate(registerSchema, req.body);
-    const { user, token } = await auth.register(deps, input, client(req));
+    const { user, token } = await auth.register(deps, input, client(req), clientContext(req));
     setSession(reply, token);
     return reply.status(201).send({ data: { authenticated: true, user } satisfies SessionState });
   });
@@ -65,7 +72,10 @@ export function authRoutes(app: FastifyInstance, deps: AuthRouteDeps) {
   });
 
   app.post('/api/auth/logout', PUBLIC, async (req, reply) => {
-    await auth.endSession(db, readCookie(req.headers.cookie, SESSION_COOKIE));
+    const token = readCookie(req.headers.cookie, SESSION_COOKIE);
+    const session = await auth.resolveSession(db, token, deps.sessionIdleDays);
+    await auth.endSession(db, token);
+    if (session) await logSecurityEvent(db, { kind: 'logout', userId: session.userId, client: client(req) });
     reply.header('Set-Cookie', clearedSessionCookie(secureCookies));
     return { data: signedOut };
   });
@@ -77,16 +87,22 @@ export function authRoutes(app: FastifyInstance, deps: AuthRouteDeps) {
     return { data: { sent: true } };
   });
 
-  app.post('/api/auth/reset-password/check', PUBLIC, async (req) => {
+  app.post('/api/auth/reset-password/check', limited('resetSubmit'), async (req) => {
     const { token } = validate(z.object({ token: resetTokenField }), req.body);
     await auth.checkResetToken(deps, token);
     return { data: { valid: true } };
   });
 
-  app.post('/api/auth/reset-password', PUBLIC, async (req) => {
+  app.post('/api/auth/reset-password', limited('resetSubmit'), async (req) => {
     const { token, password } = validate(resetPasswordSchema, req.body);
     await auth.resetPassword(deps, token, password);
     return { data: { reset: true } };
+  });
+
+  /** Confirm an email from the link (token in the body; it travelled in the URL fragment). */
+  app.post('/api/auth/verify-email', limited('verifyEmailSubmit'), async (req) => {
+    const { token } = validate(verifyEmailSchema, req.body);
+    return { data: await auth.verifyEmail(deps, token, client(req)) };
   });
 
   // ---------------------------------------------------------------- the signed-in account
@@ -107,5 +123,38 @@ export function authRoutes(app: FastifyInstance, deps: AuthRouteDeps) {
     const { userId, tokenHash } = requireUser(req);
     const input = validate(changePasswordSchema, req.body);
     return { data: await auth.changePassword(deps, userId, tokenHash, input) };
+  });
+
+  /** Send (or resend) the verification link for the account's email. */
+  app.post('/api/account/email-verification', ACCOUNT, async (req) => ({
+    data: await auth.sendEmailVerification(deps, requireUser(req).userId, client(req)),
+  }));
+
+  /** Active sessions of this account (device, place, last use — never tokens). */
+  app.get('/api/account/sessions', ACCOUNT, async (req) => {
+    const { userId, tokenHash } = requireUser(req);
+    return { data: await auth.listSessions(db, userId, tokenHash, deps.sessionIdleDays) };
+  });
+
+  /** Sign out one of this account's sessions (another account's session id is simply not found). */
+  app.delete('/api/account/sessions/:id', { config: { tenant: false, rateLimit: 'sessions' } }, async (req, reply) => {
+    const { userId, tokenHash } = requireUser(req);
+    const { current } = await auth.revokeSession(db, userId, validate(idParamSchema, req.params).id, tokenHash, client(req));
+    if (current) reply.header('Set-Cookie', clearedSessionCookie(secureCookies));
+    return { data: { revoked: true, signedOut: current } };
+  });
+
+  /** Sign out every other device. */
+  app.post('/api/account/sessions/revoke-others', { config: { tenant: false, rateLimit: 'sessions' } }, async (req) => {
+    const { userId, tokenHash } = requireUser(req);
+    return { data: await auth.revokeOtherSessions(db, userId, tokenHash, client(req)) };
+  });
+
+  /** Permanently delete this account and all of its data (password + typed confirmation). */
+  app.post('/api/account/delete', ACCOUNT, async (req, reply) => {
+    const { password } = validate(deleteAccountSchema, req.body);
+    await auth.deleteAccount(deps, requireUser(req).userId, password, client(req));
+    reply.header('Set-Cookie', clearedSessionCookie(secureCookies));
+    return { data: signedOut };
   });
 }

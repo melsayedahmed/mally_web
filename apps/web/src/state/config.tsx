@@ -15,11 +15,20 @@ export interface AppConfig {
   timezone: string;
   currencyCode: string;
   locale: string;
+  /** Server capabilities the UI adapts to (e.g. no email provider → no verification emails). */
+  features: { email: boolean };
+}
+
+const CONFIG_KEY = ['config'] as const;
+
+/** The loaded configuration (inside ConfigGate). */
+export function useAppConfig(): AppConfig | undefined {
+  return useQuery({ queryKey: CONFIG_KEY, queryFn: () => api.get<AppConfig>('/config'), staleTime: Infinity }).data;
 }
 
 export function ConfigGate({ children }: { children: ReactNode }) {
   const q = useQuery({
-    queryKey: ['config'],
+    queryKey: CONFIG_KEY,
     queryFn: async () => {
       const config = await api.get<AppConfig>('/config');
       configureTimeZone(config.timezone); // before any date logic renders

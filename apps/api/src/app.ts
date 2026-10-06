@@ -5,6 +5,8 @@ import { type RequestTransaction, openRequestTransaction, tenantDb } from './db/
 import { activityFor } from './lib/activity';
 import { SESSION_COOKIE, readCookie } from './lib/auth';
 import { errorHandler } from './lib/errors';
+import { DEFAULT_RATE_LIMITS, RateLimitError, type RateBucket, type RateLimits, consume } from './lib/rate-limit';
+import { logSecurityEvent } from './lib/security-log';
 import { type Mailer, consoleMailer } from './lib/mailer';
 import { adminRoutes } from './routes/admin.routes';
 import { authRoutes } from './routes/auth.routes';
@@ -38,6 +40,8 @@ declare module 'fastify' {
     tenant?: boolean;
     /** Platform administrators only (role checked in the database on every request). */
     admin?: boolean;
+    /** Rate-limited: per signed-in user, or per client address on public routes. */
+    rateLimit?: RateBucket | readonly RateBucket[];
   }
 }
 
@@ -66,6 +70,10 @@ export interface BuildAppOptions {
   adminCacheMs?: number;
   /** Accounts with financial data needed before platform money totals are shown (default ADMIN_MIN_CONTRIBUTORS). */
   adminMinContributors?: number;
+  /** Rate limits (defaults: lib/rate-limit.ts; RATE_LIMITS in production). */
+  rateLimits?: RateLimits;
+  /** Sessions unused for this many days expire. */
+  sessionIdleDays?: number;
 }
 
 /** A local server only answers to local host names by default. */
@@ -95,6 +103,8 @@ export async function buildApp({
   cronSecret,
   adminCacheMs,
   adminMinContributors,
+  rateLimits = DEFAULT_RATE_LIMITS,
+  sessionIdleDays,
 }: BuildAppOptions): Promise<FastifyInstance> {
   const app = Fastify({ logger, trustProxy });
   const hosts = new Set(allowedHosts.map((h) => h.toLowerCase()));
@@ -109,16 +119,43 @@ export async function buildApp({
     });
   }
 
+  // Cross-site request protection (in addition to the SameSite=Strict cookie): a state-changing
+  // request that names a foreign Origin, or that the browser marks as cross-site, is refused.
+  const trustedOrigins = new Set([appUrl, ...(typeof corsOrigin === 'string' ? corsOrigin.split(',') : [])].map((o) => o.trim().replace(/\/+$/, '')).filter(Boolean));
+  app.addHook('onRequest', async (req, reply) => {
+    if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return;
+    const origin = req.headers.origin;
+    let sameHost = false;
+    try {
+      sameHost = !!origin && new URL(origin).host === req.headers.host;
+    } catch {
+      sameHost = false;
+    }
+    const crossSite = req.headers['sec-fetch-site'] === 'cross-site';
+    if ((origin && !sameHost && !trustedOrigins.has(origin)) || (crossSite && !(origin && trustedOrigins.has(origin)))) {
+      await logSecurityEvent(db, { kind: 'request_rejected', client: req.ip, detail: { reason: 'cross-site', method: req.method, route: req.routeOptions.url ?? null } });
+      return reply.status(403).send({ error: { code: 'FORBIDDEN', message: 'طلب غير مسموح من موقع آخر' } });
+    }
+  });
+
   // Authentication: every route except the public ones needs a valid session.
   // The user id comes from the session row, never from the request.
   app.addHook('onRequest', async (req, reply) => {
     if (req.method === 'OPTIONS' || req.routeOptions.config.public) return;
-    const session = await resolveSession(db, readCookie(req.headers.cookie, SESSION_COOKIE));
+    const session = await resolveSession(db, readCookie(req.headers.cookie, SESSION_COOKIE), sessionIdleDays);
     if (!session) return reply.status(401).send(unauthorized);
     req.auth = session;
     if (req.routeOptions.config.admin && session.role !== 'admin') {
       return reply.status(403).send({ error: { code: 'FORBIDDEN', message: 'هذه الصفحة متاحة لمديري المنصة فقط' } });
     }
+  });
+
+  // Rate limits on sensitive / expensive routes (after authentication, so a user's own budget is used).
+  app.addHook('onRequest', async (req) => {
+    const buckets = req.routeOptions.config.rateLimit;
+    if (!buckets || req.method === 'OPTIONS') return;
+    const key = req.auth ? `user:${req.auth.userId}` : `ip:${req.ip}`;
+    for (const bucket of typeof buckets === 'string' ? [buckets] : buckets) await consume(db, bucket, key, rateLimits[bucket]);
   });
 
   // Authorization: each data route runs in one transaction as the signed-in user
@@ -193,7 +230,13 @@ export async function buildApp({
     await req.tenantTxn?.finish(false).catch(() => undefined);
   });
 
-  app.setErrorHandler(errorHandler);
+  app.setErrorHandler(async (error, req, reply) => {
+    if (error instanceof RateLimitError) {
+      reply.header('Retry-After', String(error.retryAfter));
+      await logSecurityEvent(db, { kind: 'rate_limited', userId: req.auth?.userId ?? null, client: req.ip, detail: { bucket: error.bucket, route: req.routeOptions.url ?? null } });
+    }
+    return errorHandler(error, req, reply);
+  });
   app.setNotFoundHandler((_req, reply) =>
     reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'المسار غير موجود' } }),
   );
@@ -203,11 +246,11 @@ export async function buildApp({
     return { data: { status: 'ok', database: rows[0]?.ok === 1 ? 'ok' : 'error' } };
   });
 
-  authRoutes(app, { db, mailer, appUrl, secureCookies, failureDelayMs });
+  authRoutes(app, { db, mailer, appUrl, secureCookies, failureDelayMs, rateLimits, sessionIdleDays });
   adminRoutes(app, { db, emailConfigured, production, cronSecret, cacheMs: adminCacheMs, minContributors: adminMinContributors });
   onboardingRoutes(app, db);
   // Financial data: these modules only ever see the signed-in user's scoped database.
-  referenceRoutes(app, tenantDb);
+  referenceRoutes(app, tenantDb, { emailAvailable: mailer.enabled });
   incomeExpenseRoutes(app, tenantDb);
   goldRoutes(app, tenantDb);
   certificateRoutes(app, tenantDb);

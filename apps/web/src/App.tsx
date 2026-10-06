@@ -31,9 +31,11 @@ import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
 import { LoginPage } from './pages/auth/LoginPage';
 import { RegisterPage } from './pages/auth/RegisterPage';
 import { ResetPasswordPage } from './pages/auth/ResetPasswordPage';
+import { VerifyEmailPage } from './pages/auth/VerifyEmailPage';
 import { AdminForbidden } from './features/admin/ui';
 import { AdminAnalyticsPage } from './pages/admin/AdminAnalyticsPage';
 import { AdminGamificationPage } from './pages/admin/AdminGamificationPage';
+import { AdminSecurityPage } from './pages/admin/AdminSecurityPage';
 import { ProgressPage } from './pages/ProgressPage';
 import { AdminOverviewPage } from './pages/admin/AdminOverviewPage';
 import { AdminUserDetailPage } from './pages/admin/AdminUserDetailPage';
@@ -88,6 +90,7 @@ export function App() {
             </Route>
             {/* Reachable signed in or out: a reset link may be opened on a device that is signed in. */}
             <Route path="reset-password" element={<ResetPasswordPage />} />
+            <Route path="verify-email" element={<VerifyEmailPage />} />
 
             {/* Everything else requires a signed-in account. */}
             <Route element={<RequireAuth />}>
@@ -120,6 +123,7 @@ export function App() {
                   <Route index element={<AdminOverviewPage />} />
                   <Route path="analytics" element={<AdminAnalyticsPage />} />
                   <Route path="gamification" element={<AdminGamificationPage />} />
+                  <Route path="security" element={<AdminSecurityPage />} />
                   <Route path="users" element={<AdminUsersPage />} />
                   <Route path="users/:id" element={<AdminUserDetailPage />} />
                 </Route>

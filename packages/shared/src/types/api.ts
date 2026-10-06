@@ -52,9 +52,24 @@ export interface AccountProfile {
   displayName: string | null;
   /** The first-run wizard: incomplete accounts are sent to /onboarding. */
   onboarding: { completed: boolean; step: number };
+  /** The email was confirmed through a verification link (not required to sign in). */
+  emailVerified: boolean;
 }
 
 export interface SessionState {
   authenticated: boolean;
   user: AccountProfile | null;
+}
+
+/** A signed-in device of the account (Settings → الحساب). Never includes the session token or IP address. */
+export interface AccountSession {
+  id: number;
+  /** Browser and OS, e.g. "Chrome على Android". */
+  device: string | null;
+  /** Approximate city / country from the edge network, when known. */
+  location: string | null;
+  createdAt: string;
+  lastSeenAt: string;
+  /** The session making this request. */
+  current: boolean;
 }

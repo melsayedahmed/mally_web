@@ -7,10 +7,12 @@
  *
  * Anti-enumeration: sign-in failures and password-reset requests answer the
  * same way whether or not the email exists (and take similar time).
- * Throttling (per client address and per email) is stored in the database so
- * all serverless instances share it.
+ * Rate limits (per client address, per email, per user — lib/rate-limit.ts)
+ * are stored in the database so all serverless instances share them; blocks
+ * are always temporary. Security-relevant events go to security_events
+ * (lib/security-log.ts) without passwords, tokens or raw addresses.
  */
-import type { AccountProfile, UserRole } from '@pfm/shared';
+import type { AccountProfile, AccountSession, UserRole } from '@pfm/shared';
 import type { Database, Queryable } from '../db/client';
 import { TENANT_ROLE } from '../db/tenant';
 import {
@@ -26,6 +28,8 @@ import { createHash } from 'node:crypto';
 import { today } from '@pfm/shared';
 import type { ClientContext } from '../lib/device';
 import { HttpError } from '../lib/errors';
+import { DEFAULT_RATE_LIMITS, type RateLimits, checkLimit, clearHits, consume, pruneHits, recordHit } from '../lib/rate-limit';
+import { logSecurityEvent } from '../lib/security-log';
 import { notify } from './notifications.service';
 import { generateReminders } from './reminders.service';
 import type { Mailer } from '../lib/mailer';
@@ -37,7 +41,15 @@ export interface AuthDeps {
   appUrl: string;
   /** Pause after a failed sign-in (ms). */
   failureDelayMs?: number;
+  /** Rate limits (defaults: lib/rate-limit.ts). */
+  rateLimits?: RateLimits;
+  /** A session not used for this many days expires (in addition to its 30-day lifetime). */
+  sessionIdleDays?: number;
 }
+
+const limitsOf = (deps: { rateLimits?: RateLimits }) => deps.rateLimits ?? DEFAULT_RATE_LIMITS;
+export const DEFAULT_SESSION_IDLE_DAYS = 14;
+export const EMAIL_VERIFICATION_TTL_HOURS = 48;
 
 interface UserRow {
   id: number;
@@ -52,6 +64,7 @@ interface UserRow {
   display_name: string | null;
   onboarding_step: number;
   onboarding_completed_at: Date | null;
+  email_verified_at: Date | null;
 }
 
 export type ActivityKind = 'account_created' | 'login' | 'password_changed' | 'password_reset' | 'profile_updated';
@@ -75,14 +88,12 @@ const MSG = {
   resetExpired: 'انتهت صلاحية رابط إعادة التعيين. اطلب رابطاً جديداً.',
   wrongCurrent: 'كلمة المرور الحالية غير صحيحة',
   suspended: 'تم إيقاف هذا الحساب. تواصل مع إدارة المنصة.',
-} as const;
-
-/** Limits per window (15 minutes unless noted). */
-const LIMITS = {
-  login: { perClient: 10, perEmail: 20 },
-  register: { perClient: 10 },
-  reset: { perClient: 5, perEmail: 3 },
-  change: { perUser: 10 },
+  verifyInvalid: 'رابط التحقق غير صالح أو تم استخدامه من قبل. اطلب رابطاً جديداً.',
+  verifyExpired: 'انتهت صلاحية رابط التحقق. اطلب رابطاً جديداً.',
+  alreadyVerified: 'تم التحقق من بريدك الإلكتروني بالفعل.',
+  emailUnavailable: 'إرسال البريد الإلكتروني غير مفعّل على هذا الخادم حالياً.',
+  wrongPassword: 'كلمة المرور غير صحيحة',
+  lastAdmin: 'لا يمكن حذف حساب المدير الوحيد للمنصة. عيّن مديراً آخر أولاً.',
 } as const;
 
 export const toProfile = (u: UserRow): AccountProfile => ({
@@ -95,46 +106,27 @@ export const toProfile = (u: UserRow): AccountProfile => ({
   fullName: u.full_name,
   displayName: u.display_name,
   onboarding: { completed: u.onboarding_completed_at !== null, step: u.onboarding_step },
+  emailVerified: u.email_verified_at !== null,
 });
 
 const USER_COLUMNS =
-  'id, email, phone, password_hash, role, status, created_at, password_changed_at, full_name, display_name, onboarding_step, onboarding_completed_at';
-
-// ---------------------------------------------------------------- throttling
-
-async function recentAttempts(q: Queryable, kind: string, client: string): Promise<number> {
-  const { rows } = await q.query<{ n: number }>(
-    `SELECT count(*)::int AS n FROM login_attempts WHERE kind = $1 AND client = $2 AND attempted_at > now() - interval '15 minutes'`,
-    [kind, client],
-  );
-  return rows[0]?.n ?? 0;
-}
-
-async function recordAttempt(q: Queryable, kind: string, client: string) {
-  await q.query('INSERT INTO login_attempts (kind, client) VALUES ($1, $2)', [kind, client]);
-}
-
-async function throttle(q: Queryable, checks: [kind: string, client: string, max: number][]) {
-  await q.query(`DELETE FROM login_attempts WHERE attempted_at < now() - interval '1 day'`);
-  for (const [kind, client, max] of checks) {
-    if ((await recentAttempts(q, kind, client)) >= max) throw new HttpError(429, 'TOO_MANY_ATTEMPTS', MSG.tooMany);
-  }
-}
+  'id, email, phone, password_hash, role, status, created_at, password_changed_at, full_name, display_name, onboarding_step, onboarding_completed_at, email_verified_at';
 
 // ---------------------------------------------------------------- sessions
 
-async function createSession(q: Queryable, userId: number): Promise<string> {
+async function createSession(q: Queryable, userId: number, ctx?: ClientContext): Promise<string> {
   const { token, hash } = newToken();
-  await q.query(`INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + make_interval(secs => $3))`, [
-    hash,
-    userId,
-    SESSION_TTL_SECONDS,
-  ]);
+  await q.query(
+    `INSERT INTO sessions (token_hash, user_id, expires_at, device, location) VALUES ($1, $2, now() + make_interval(secs => $3), $4, $5)`,
+    [hash, userId, SESSION_TTL_SECONDS, ctx?.device?.slice(0, 120) ?? null, ctx?.location?.slice(0, 120) ?? null],
+  );
   return token;
 }
 
 export interface ResolvedSession {
   userId: number;
+  /** Public id of this session (for the sessions list; never the token). */
+  sessionId: number;
   tokenHash: string;
   /** Read from the database on every request — never from the client. */
   role: UserRole;
@@ -147,14 +139,14 @@ export interface ResolvedSession {
  * The user behind a session token, or null when missing, expired or the
  * account is suspended. Refreshes last-seen / last-active at most hourly.
  */
-export async function resolveSession(db: Database, token: string | undefined): Promise<ResolvedSession | null> {
+export async function resolveSession(db: Database, token: string | undefined, idleDays = DEFAULT_SESSION_IDLE_DAYS): Promise<ResolvedSession | null> {
   if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
   const tokenHash = hashToken(token);
-  const { rows } = await db.query<{ user_id: number; role: UserRole; status: string; stale: boolean; email: string; name: string | null }>(
-    `SELECT s.user_id, u.role, u.status, u.email, coalesce(u.full_name, u.display_name) AS name, s.last_seen_at < now() - interval '1 hour' AS stale
+  const { rows } = await db.query<{ session_id: number | string; user_id: number; role: UserRole; status: string; stale: boolean; email: string; name: string | null }>(
+    `SELECT s.id AS session_id, s.user_id, u.role, u.status, u.email, coalesce(u.full_name, u.display_name) AS name, s.last_seen_at < now() - interval '1 hour' AS stale
        FROM sessions s JOIN users u ON u.id = s.user_id
-      WHERE s.token_hash = $1 AND s.expires_at > now()`,
-    [tokenHash],
+      WHERE s.token_hash = $1 AND s.expires_at > now() AND s.last_seen_at > now() - make_interval(days => $2)`,
+    [tokenHash, idleDays],
   );
   const row = rows[0];
   if (!row || row.status !== 'active') return null;
@@ -162,7 +154,7 @@ export async function resolveSession(db: Database, token: string | undefined): P
     await db.query('UPDATE sessions SET last_seen_at = now() WHERE token_hash = $1', [tokenHash]);
     await db.query('UPDATE users SET last_active_at = now() WHERE id = $1', [row.user_id]);
   }
-  return { userId: row.user_id, tokenHash, role: row.role, email: row.email, name: row.name };
+  return { userId: row.user_id, sessionId: Number(row.session_id), tokenHash, role: row.role, email: row.email, name: row.name };
 }
 
 export async function endSession(db: Database, token: string | undefined) {
@@ -172,12 +164,14 @@ export async function endSession(db: Database, token: string | undefined) {
 // ---------------------------------------------------------------- registration & sign-in
 
 export async function register(
-  { db }: AuthDeps,
+  deps: AuthDeps,
   input: { email: string; phone: string; password: string },
   client: string,
+  ctx?: ClientContext,
 ): Promise<{ user: AccountProfile; token: string }> {
-  await throttle(db, [['register', client, LIMITS.register.perClient]]);
-  await recordAttempt(db, 'register', client);
+  const { db } = deps;
+  await pruneHits(db, limitsOf(deps));
+  await consume(db, 'register', client, limitsOf(deps).register);
 
   const taken = await db.query<{ email_taken: boolean; phone_taken: boolean }>(
     `SELECT EXISTS (SELECT 1 FROM users WHERE email = $1) AS email_taken, EXISTS (SELECT 1 FROM users WHERE phone = $2) AS phone_taken`,
@@ -198,8 +192,9 @@ export async function register(
         [input.email, input.phone, passwordHash],
       );
       const user = rows[0]!;
-      const token = await createSession(tx, user.id);
+      const token = await createSession(tx, user.id, ctx);
       await logEvent(tx, user.id, 'account_created');
+      await logSecurityEvent(tx, { kind: 'registered', userId: user.id, client, detail: { device: ctx?.device ?? null } });
       await notify(tx, user.id, {
         category: 'system',
         type: 'welcome',
@@ -224,29 +219,31 @@ export async function register(
 }
 
 export async function login(
-  { db, failureDelayMs = 600 }: AuthDeps,
+  { db, failureDelayMs = 600, rateLimits }: AuthDeps,
   input: { email: string; password: string },
   client: string,
   ctx?: ClientContext,
 ): Promise<{ user: AccountProfile; token: string }> {
-  await throttle(db, [
-    ['login', client, LIMITS.login.perClient],
-    ['login-email', input.email, LIMITS.login.perEmail],
-  ]);
+  const limits = limitsOf({ rateLimits });
+  await pruneHits(db, limits);
+  await checkLimit(db, 'login', client, limits.login);
+  await checkLimit(db, 'loginEmail', input.email, limits.loginEmail);
   const { rows } = await db.query<UserRow>(`SELECT ${USER_COLUMNS} FROM users WHERE email = $1`, [input.email]);
   const user = rows[0];
   const ok = user?.password_hash ? await verifyPassword(input.password, user.password_hash) : await burnPasswordCheck(input.password);
   if (!user || !ok) {
-    await recordAttempt(db, 'login', client);
-    await recordAttempt(db, 'login-email', input.email);
+    await recordHit(db, 'login', client);
+    await recordHit(db, 'loginEmail', input.email);
+    await logSecurityEvent(db, { kind: 'login_failed', userId: user?.id ?? null, subject: user ? null : input.email, client, detail: { device: ctx?.device ?? null } });
     if (failureDelayMs > 0) await new Promise((r) => setTimeout(r, failureDelayMs));
     throw new HttpError(401, 'INVALID_CREDENTIALS', MSG.invalidCredentials);
   }
-  await db.query(`DELETE FROM login_attempts WHERE (kind = 'login' AND client = $1) OR (kind = 'login-email' AND client = $2)`, [client, input.email]);
+  await clearHits(db, 'loginEmail', input.email);
   // Only after the right password, so a suspended state reveals nothing to a guesser.
   if (user.status !== 'active') throw new HttpError(403, 'FORBIDDEN', MSG.suspended);
-  const token = await createSession(db, user.id);
+  const token = await createSession(db, user.id, ctx);
   await db.query('UPDATE users SET last_login_at = now(), last_active_at = now() WHERE id = $1', [user.id]);
+  await logSecurityEvent(db, { kind: 'login_succeeded', userId: user.id, client, detail: { device: ctx?.device ?? null, location: ctx?.location ?? null } });
   await logEvent(db, user.id, 'login');
   // Security notice once per device per day; the device is described, never fingerprinted by IP.
   const fingerprint = createHash('sha256').update(`${ctx?.device ?? ''}|${ctx?.location ?? ''}`).digest('hex').slice(0, 16);
@@ -267,16 +264,17 @@ export async function login(
 // ---------------------------------------------------------------- password reset
 
 /** Always resolves the same way; an email is sent only when the account exists. */
-export async function requestPasswordReset({ db, mailer, appUrl }: AuthDeps, email: string, client: string, log: (err: unknown) => void) {
-  await throttle(db, [
-    ['reset', client, LIMITS.reset.perClient],
-    ['reset-email', email, LIMITS.reset.perEmail],
-  ]);
-  await recordAttempt(db, 'reset', client);
-  await recordAttempt(db, 'reset-email', email);
+export async function requestPasswordReset(deps: AuthDeps, email: string, client: string, log: (err: unknown) => void) {
+  const { db, mailer, appUrl } = deps;
+  const limits = limitsOf(deps);
+  await checkLimit(db, 'reset', client, limits.reset);
+  await checkLimit(db, 'resetEmail', email, limits.resetEmail);
+  await recordHit(db, 'reset', client);
+  await recordHit(db, 'resetEmail', email);
 
   const { rows } = await db.query<{ id: number }>('SELECT id FROM users WHERE email = $1', [email]);
   const user = rows[0];
+  await logSecurityEvent(db, { kind: 'password_reset_requested', userId: user?.id ?? null, subject: user ? null : email, client });
   if (!user) {
     await burnPasswordCheck('reset-timing');
     return;
@@ -330,6 +328,7 @@ export async function resetPassword({ db }: AuthDeps, token: string, password: s
     await tx.query('UPDATE password_resets SET used_at = now() WHERE token_hash = $1', [hashToken(token)]);
     await tx.query('DELETE FROM sessions WHERE user_id = $1', [userId]);
     await logEvent(tx, userId, 'password_reset');
+    await logSecurityEvent(tx, { kind: 'password_reset_completed', userId, detail: { sessionsRevoked: 'all' } });
     await notify(tx, userId, {
       category: 'security',
       type: 'password_reset',
@@ -350,17 +349,18 @@ export async function getProfile(db: Queryable, userId: number): Promise<Account
 
 /** Changes the password and signs out every other session; the current one stays signed in. */
 export async function changePassword(
-  { db }: AuthDeps,
+  deps: AuthDeps,
   userId: number,
   currentSessionHash: string,
   input: { currentPassword: string; password: string },
 ): Promise<AccountProfile> {
+  const { db } = deps;
   const key = `user:${userId}`;
-  await throttle(db, [['change', key, LIMITS.change.perUser]]);
+  await checkLimit(db, 'passwordChange', key, limitsOf(deps).passwordChange);
   const { rows } = await db.query<UserRow>(`SELECT ${USER_COLUMNS} FROM users WHERE id = $1`, [userId]);
   const user = rows[0];
   if (!user?.password_hash || !(await verifyPassword(input.currentPassword, user.password_hash))) {
-    await recordAttempt(db, 'change', key);
+    await recordHit(db, 'passwordChange', key);
     throw new HttpError(400, 'INVALID_PASSWORD', MSG.wrongCurrent, { currentPassword: MSG.wrongCurrent });
   }
   const passwordHash = await hashPassword(input.password);
@@ -372,6 +372,7 @@ export async function changePassword(
     await tx.query('DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2', [userId, currentSessionHash]);
     await tx.query('DELETE FROM password_resets WHERE user_id = $1', [userId]);
     await logEvent(tx, userId, 'password_changed');
+    await logSecurityEvent(tx, { kind: 'password_changed', userId, detail: { otherSessionsRevoked: true } });
     await notify(tx, userId, {
       category: 'security',
       type: 'password_changed',
@@ -412,4 +413,119 @@ export async function updatePhone(db: Database, userId: number, phone: string): 
     }
     throw err;
   }
+}
+
+// ---------------------------------------------------------------- sessions of the signed-in account
+
+
+/** The account's active sessions (never their tokens). */
+export async function listSessions(db: Queryable, userId: number, currentHash: string, idleDays = DEFAULT_SESSION_IDLE_DAYS): Promise<AccountSession[]> {
+  const { rows } = await db.query<{ id: number | string; device: string | null; location: string | null; created_at: Date; last_seen_at: Date; current: boolean }>(
+    `SELECT id, device, location, created_at, last_seen_at, token_hash = $2 AS current FROM sessions
+      WHERE user_id = $1 AND expires_at > now() AND last_seen_at > now() - make_interval(days => $3)
+      ORDER BY (token_hash = $2) DESC, last_seen_at DESC`,
+    [userId, currentHash, idleDays],
+  );
+  return rows.map((r) => ({
+    id: Number(r.id),
+    device: r.device,
+    location: r.location,
+    createdAt: new Date(r.created_at).toISOString(),
+    lastSeenAt: new Date(r.last_seen_at).toISOString(),
+    current: r.current,
+  }));
+}
+
+/** Sign out one of the account's own sessions. Another user's session id simply isn't found. */
+export async function revokeSession(db: Queryable, userId: number, sessionId: number, currentHash: string, client: string): Promise<{ current: boolean }> {
+  const { rows } = await db.query<{ current: boolean }>('DELETE FROM sessions WHERE user_id = $1 AND id = $2 RETURNING token_hash = $3 AS current', [
+    userId,
+    sessionId,
+    currentHash,
+  ]);
+  if (!rows[0]) throw new HttpError(404, 'NOT_FOUND', 'الجلسة غير موجودة');
+  await logSecurityEvent(db, { kind: 'session_revoked', userId, client, detail: { sessionId } });
+  return { current: rows[0].current };
+}
+
+/** Sign out everywhere except this session. */
+export async function revokeOtherSessions(db: Queryable, userId: number, currentHash: string, client: string): Promise<{ revoked: number }> {
+  const { rows } = await db.query('DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2 RETURNING 1', [userId, currentHash]);
+  await logSecurityEvent(db, { kind: 'other_sessions_revoked', userId, client, detail: { revoked: rows.length } });
+  return { revoked: rows.length };
+}
+
+// ---------------------------------------------------------------- email verification
+
+/** Send a verification link for the account's current email (not required to sign in). */
+export async function sendEmailVerification(deps: AuthDeps, userId: number, client: string): Promise<{ sent: true }> {
+  const { db, mailer, appUrl } = deps;
+  if (!mailer.enabled) throw new HttpError(503, 'SERVICE_UNAVAILABLE', MSG.emailUnavailable);
+  const { rows } = await db.query<{ email: string; verified: boolean }>('SELECT email, email_verified_at IS NOT NULL AS verified FROM users WHERE id = $1', [userId]);
+  const user = rows[0];
+  if (!user) throw new HttpError(401, 'UNAUTHORIZED', 'انتهت الجلسة، سجّل الدخول مرة أخرى');
+  if (user.verified) throw new HttpError(409, 'CONFLICT', MSG.alreadyVerified);
+  await consume(db, 'verifyEmailSend', `user:${userId}`, limitsOf(deps).verifyEmailSend);
+  const { token, hash } = newToken();
+  await db.transaction(async (tx) => {
+    // Only the newest link works.
+    await tx.query('DELETE FROM email_verifications WHERE user_id = $1', [userId]);
+    await tx.query(`INSERT INTO email_verifications (token_hash, user_id, email, expires_at) VALUES ($1, $2, $3, now() + make_interval(hours => $4))`, [
+      hash,
+      userId,
+      user.email,
+      EMAIL_VERIFICATION_TTL_HOURS,
+    ]);
+  });
+  // The token travels in the URL fragment, like reset links: never sent to a server log.
+  await mailer.sendEmailVerification({ to: user.email, link: `${appUrl}/verify-email#token=${token}`, expiresInHours: EMAIL_VERIFICATION_TTL_HOURS });
+  await logSecurityEvent(db, { kind: 'email_verification_sent', userId, client });
+  return { sent: true };
+}
+
+/** Confirm an email from its link (works from any device; the email must still be the account's email). */
+export async function verifyEmail({ db }: AuthDeps, token: string, client: string): Promise<{ verified: true }> {
+  return db.transaction(async (tx) => {
+    const { rows } = await tx.query<{ user_id: number; email: string; expired: boolean; used: boolean; current_email: string }>(
+      `SELECT v.user_id, v.email, v.expires_at <= now() AS expired, v.used_at IS NOT NULL AS used, u.email AS current_email
+         FROM email_verifications v JOIN users u ON u.id = v.user_id WHERE v.token_hash = $1 FOR UPDATE OF v`,
+      [hashToken(token)],
+    );
+    const row = rows[0];
+    if (!row || row.used || row.email !== row.current_email) throw new HttpError(400, 'RESET_LINK_INVALID', MSG.verifyInvalid);
+    if (row.expired) throw new HttpError(410, 'RESET_LINK_EXPIRED', MSG.verifyExpired);
+    await tx.query('UPDATE email_verifications SET used_at = now() WHERE token_hash = $1', [hashToken(token)]);
+    await tx.query('UPDATE users SET email_verified_at = coalesce(email_verified_at, now()) WHERE id = $1', [row.user_id]);
+    await logSecurityEvent(tx, { kind: 'email_verified', userId: row.user_id, client });
+    return { verified: true as const };
+  });
+}
+
+// ---------------------------------------------------------------- account deletion
+
+/**
+ * Permanently delete the signed-in account and every record it owns (the
+ * retention policy: a deleted account's financial data is removed, not kept
+ * or reassigned). Requires the current password. Sessions go with the
+ * account. The security log keeps a pseudonymous record of the deletion.
+ */
+export async function deleteAccount(deps: AuthDeps, userId: number, password: string, client: string): Promise<void> {
+  const { db } = deps;
+  const key = `user:${userId}`;
+  await checkLimit(db, 'accountDelete', key, limitsOf(deps).accountDelete);
+  const { rows } = await db.query<UserRow>(`SELECT ${USER_COLUMNS} FROM users WHERE id = $1`, [userId]);
+  const user = rows[0];
+  if (!user?.password_hash || !(await verifyPassword(password, user.password_hash))) {
+    await recordHit(db, 'accountDelete', key);
+    await logSecurityEvent(db, { kind: 'account_delete_failed', userId, client });
+    throw new HttpError(400, 'INVALID_PASSWORD', MSG.wrongPassword, { password: MSG.wrongPassword });
+  }
+  if (user.role === 'admin') {
+    const { rows: admins } = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM users WHERE role = 'admin' AND status = 'active' AND id <> $1", [userId]);
+    if (admins[0]!.n === 0) throw new HttpError(409, 'CONFLICT', MSG.lastAdmin);
+  }
+  await db.transaction(async (tx) => {
+    await logSecurityEvent(tx, { kind: 'account_deleted', userId, subject: user.email, client, detail: { role: user.role } });
+    await tx.query('SELECT delete_user_account($1)', [userId]);
+  });
 }

@@ -22,6 +22,8 @@ interface AuthApi {
   /** Update the cached profile (after a profile or password change). */
   updateUser: (user: AccountProfile) => void;
   logout: () => void;
+  /** The server already ended the session (e.g. the account was deleted): forget everything and go to sign-in. */
+  signedOut: (loginReason?: string) => void;
   loggingOut: boolean;
 }
 
@@ -87,9 +89,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       updateUser: (user) => queryClient.setQueryData(SESSION_KEY, { authenticated: true, user }),
       logout: () => logoutMutation.mutate(),
+      signedOut: (loginReason) => {
+        clearAccountData();
+        queryClient.setQueryData(SESSION_KEY, signedOut);
+        window.setTimeout(() => navigate(loginReason ? `/login?reason=${loginReason}` : '/login', { replace: true }), 0);
+      },
       loggingOut: logoutMutation.isPending,
     }),
-    [session.data, queryClient, clearAccountData, logoutMutation],
+    [session.data, queryClient, clearAccountData, logoutMutation, navigate],
   );
 
   if (session.isPending) return <FullPageSpinner />;

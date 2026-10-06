@@ -41,6 +41,8 @@ export async function createApplication(config: AppConfig, { trustProxy = false 
       emailConfigured: Boolean(config.mail.resendApiKey),
       production: config.production,
       cronSecret: config.cronSecret,
+      rateLimits: config.rateLimits,
+      sessionIdleDays: config.sessionIdleDays,
     });
     return { app, db, migrations };
   } catch (err) {
