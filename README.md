@@ -1,6 +1,6 @@
 # مالي — Personal Finance Management System
 
-Arabic (RTL) personal finance application for EGP. Custom software. It has no Excel dependency.
+personal finance application for EGP. Custom software. It has no Excel dependency.
 
 ## Quick start
 
