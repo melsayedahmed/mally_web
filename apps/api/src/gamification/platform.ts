@@ -15,6 +15,7 @@ import {
   LEAGUES,
   LEVEL_THRESHOLDS,
   type League,
+  LEADERBOARD_VISIBILITIES,
   type LeaderboardVisibility,
   type Rarity,
   addMonths,
@@ -151,7 +152,7 @@ export async function gamificationStats(q: Queryable): Promise<GamificationAdmin
     levels: levels.rows.map((r) => ({ level: r.level, title: stageForLevel(r.level).title, users: r.users })),
     streaks: { active: streaks.rows[0]!.active, averageActive: Number(streaks.rows[0]!.avg ?? 0), longestCurrent: streaks.rows[0]!.longest ?? 0 },
     leagues: LEAGUES.map((l) => ({ league: l, label: LEAGUE_LABELS[l], users: leagues.rows.find((r) => r.league === l)?.users ?? 0 })),
-    participation: (['public', 'anonymous', 'hidden'] as const).map((v) => ({ visibility: v, users: visibility.rows.find((r) => r.v === v)?.users ?? 0 })),
+    participation: LEADERBOARD_VISIBILITIES.map((v) => ({ visibility: v, users: visibility.rows.find((r) => r.v === v)?.users ?? 0 })),
     flags: {
       xpSpikes: spikes.rows.map((r) => ({ userId: r.user_id, email: r.email, xpToday: r.today, avgDaily: r.avg })),
       capHits: caps.rows.map((r) => ({ userId: r.user_id, email: r.email, action: r.action, attempts: r.attempts })),

@@ -1,7 +1,7 @@
 /** Gamification API contract. */
 import { z } from 'zod';
 import { isoDate } from '../validation/primitives';
-import { type ChallengeKind, type League, type LevelInfo, type Rarity, type XpCategory, XP_CATEGORIES, type LeaderboardVisibility } from './catalog';
+import { type ChallengeKind, type League, type LevelInfo, type Rarity, type XpCategory, XP_CATEGORIES, LEADERBOARD_VISIBILITIES, type LeaderboardVisibility } from './catalog';
 
 export interface XpEntry {
   id: number;
@@ -109,7 +109,7 @@ export interface LeaderboardResponse {
 }
 
 export const gamificationSettingsSchema = z.object({
-  leaderboardVisibility: z.enum(['public', 'anonymous', 'hidden'], { error: 'اختيار غير صالح' }),
+  leaderboardVisibility: z.enum(LEADERBOARD_VISIBILITIES, { error: 'اختيار غير صالح' }),
 });
 export type GamificationSettings = z.infer<typeof gamificationSettingsSchema>;
 

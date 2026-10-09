@@ -7,6 +7,7 @@ import {
   LEAGUE_LABELS,
   LEAGUE_RULES,
   LEAGUES,
+  LEADERBOARD_VISIBILITIES,
   type LeaderboardVisibility,
   RARITIES,
   VISIBILITY_LABELS,
@@ -301,9 +302,6 @@ export function Leaderboard() {
             )}
           </ol>
         )}
-        {q.data && q.data.visibility === 'hidden' && (
-          <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500 dark:border-slate-800">أنت مخفي عن الآخرين؛ ترى ترتيبك هنا وحدك.</p>
-        )}
       </Card>
       <div className="flex flex-col gap-4">
         <PrivacyCard current={q.data?.visibility} />
@@ -313,7 +311,7 @@ export function Leaderboard() {
   );
 }
 
-const VIS_ICON: Record<LeaderboardVisibility, typeof UserRound> = { public: UserRound, anonymous: EyeOff, hidden: Lock };
+const VIS_ICON: Record<LeaderboardVisibility, typeof UserRound> = { public: UserRound, anonymous: EyeOff };
 
 export function PrivacyCard({ current }: { current?: LeaderboardVisibility }) {
   const set = useSetVisibility();
@@ -322,7 +320,7 @@ export function PrivacyCard({ current }: { current?: LeaderboardVisibility }) {
     <Card>
       <CardHeader title="خصوصيتي في اللوحة" icon={<ShieldCheck className="size-4" />} />
       <div className="flex flex-col gap-2 p-4" role="radiogroup" aria-label="الظهور في لوحة المتصدرين">
-        {(['public', 'anonymous', 'hidden'] as const).map((v) => {
+        {LEADERBOARD_VISIBILITIES.map((v) => {
           const Icon = VIS_ICON[v];
           return (
             <button
@@ -343,7 +341,7 @@ export function PrivacyCard({ current }: { current?: LeaderboardVisibility }) {
           );
         })}
         <p className="mt-1 text-xs leading-5 text-slate-500">
-          الافتراضي «مجهول». «إظهار اسمي» يعرض اسم العرض من الإعدادات ← الحساب. لا يرى أحد بريدك أو أي رقم مالي — فقط الاسم ونقاط الخبرة والمستوى.
+          الافتراضي «إظهار اسمي»: يُعرض اسم العرض من الإعدادات ← الحساب (أو الاسم الأول). لا يرى أحد بريدك أو أي رقم مالي — فقط الاسم ونقاط الخبرة والمستوى.
         </p>
       </div>
     </Card>

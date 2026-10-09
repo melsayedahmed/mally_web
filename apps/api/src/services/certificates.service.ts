@@ -10,6 +10,14 @@
  * rates per year (terms, like the rate); a variable or floating one records
  * rate changes as the bank announces them — each change re-prices only the
  * returns not yet received, and is refused if it would alter a received one.
+ *
+ * Destinations: a certificate may name the wallet its interest is received in
+ * (return_wallet_id) and the wallet the principal comes back to at maturity
+ * (maturity_wallet_id). Each return not yet received carries its planned
+ * destination; changing the interest wallet moves the returns due on or after
+ * an effective date (today by default) — earlier unreceived ones keep theirs,
+ * and received returns and their income are never touched. Nothing is
+ * credited until the user confirms receipt.
  */
 import {
   CERTIFICATE_RECORDED_RATE_TYPES,
@@ -105,6 +113,8 @@ export async function getOverview(q: Queryable, todayDate: IsoDate = today()): P
       sequence: r.sequence,
       dueDate: r.dueDate,
       expectedAmount: r.amount,
+      destinationWalletId: r.destinationWalletId,
+      destinationWalletName: r.destinationWalletName,
       overdue: r.dueDate < todayDate,
     }))
     .sort((a, b) => (a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : a.returnId - b.returnId));
@@ -150,6 +160,8 @@ export function createCertificate(db: Database, input: CertificateCreate): Promi
     const terms = planTerms(input, rateChanges);
     const figures = certificateFigures(terms);
     if (input.walletId) await requireWallet(tx, input.walletId, figures.issueDate);
+    if (input.returnWalletId) await requireWallet(tx, input.returnWalletId, undefined, 'محفظة استلام العائد');
+    if (input.maturityWalletId) await requireWallet(tx, input.maturityWalletId, undefined, 'محفظة استلام الأصل');
     const id = await repo.insertCertificate(tx, {
       certificate_number: input.certificateNumber,
       bank_name: input.bankName,
@@ -163,10 +175,12 @@ export function createCertificate(db: Database, input: CertificateCreate): Promi
       payout_frequency: input.payoutFrequency,
       start_date: figures.issueDate,
       wallet_id: input.walletId,
+      return_wallet_id: input.returnWalletId,
+      maturity_wallet_id: input.maturityWalletId,
       notes: input.notes,
     });
     await repo.replaceRateChanges(tx, id, rateChanges);
-    await repo.replaceSchedule(tx, id, certificateReturnSchedule(terms));
+    await repo.replaceSchedule(tx, id, certificateReturnSchedule(terms), input.returnWalletId);
     return getCertificate(tx, id);
   });
 }
@@ -234,6 +248,10 @@ export function updateCertificate(db: Database, id: number, patch: CertificateUp
     if (c.redeemedDate && c.redeemedDate < figures.issueDate) {
       throw new FinancialRuleError('INVALID_INPUT', 'تاريخ الاسترداد يسبق تاريخ الإصدار الجديد', { field: 'maturityDate' });
     }
+    const returnWalletId = patch.returnWalletId === undefined ? c.returnWalletId : patch.returnWalletId;
+    const maturityWalletId = patch.maturityWalletId === undefined ? c.maturityWalletId : patch.maturityWalletId;
+    if (returnWalletId && returnWalletId !== c.returnWalletId) await requireWallet(tx, returnWalletId, undefined, 'محفظة استلام العائد');
+    if (maturityWalletId && maturityWalletId !== c.maturityWalletId) await requireWallet(tx, maturityWalletId, undefined, 'محفظة استلام الأصل');
 
     await repo.updateCertificate(tx, id, {
       certificateNumber: patch.certificateNumber,
@@ -248,11 +266,15 @@ export function updateCertificate(db: Database, id: number, patch: CertificateUp
       payoutFrequency: patch.payoutFrequency,
       startDate: figures.issueDate,
       walletId: patch.walletId,
+      returnWalletId: patch.returnWalletId,
+      maturityWalletId: patch.maturityWalletId,
       notes: patch.notes,
     });
     if (termsChanged) {
       await repo.replaceRateChanges(tx, id, rateChanges);
-      await repo.replaceSchedule(tx, id, certificateReturnSchedule(terms));
+      await repo.replaceSchedule(tx, id, certificateReturnSchedule(terms), returnWalletId);
+    } else if (returnWalletId !== c.returnWalletId) {
+      await repo.setReturnDestination(tx, id, returnWalletId, patch.destinationEffectiveDate ?? today());
     }
     return getCertificate(tx, id);
   });
@@ -329,6 +351,42 @@ export function deleteCertificate(db: Database, id: number): Promise<void> {
   });
 }
 
+async function certificateReturnsSource(tx: Queryable): Promise<number> {
+  const { rows } = await tx.query<{ id: number }>('SELECT id FROM income_sources WHERE is_system AND name = $1', [CERTIFICATE_RETURNS_SOURCE_NAME]);
+  if (!rows[0]) throw new FinancialRuleError('INVALID_STATE', `مصدر الدخل "${CERTIFICATE_RETURNS_SOURCE_NAME}" غير موجود`);
+  return rows[0].id;
+}
+
+/**
+ * Record one return as received: income under "عائد شهادات" in the chosen
+ * wallet (else the return's planned destination, else the certificate's),
+ * linked to the return. The return row is locked, so it can't be received twice.
+ */
+async function recordReturn(
+  tx: Queryable,
+  c: repo.CertificateRow,
+  r: repo.ReturnRow,
+  input: { receivedDate: IsoDate; walletId?: number; actualAmount?: string; notes?: string | null },
+): Promise<void> {
+  if (r.status === 'received') throw new FinancialRuleError('INVALID_STATE', 'هذا العائد مسجل كمستلم بالفعل');
+  if (input.receivedDate < c.startDate) {
+    throw new FinancialRuleError('INVALID_INPUT', 'تاريخ الاستلام لا يمكن أن يسبق تاريخ إصدار الشهادة', { field: 'receivedDate' });
+  }
+  const walletId = input.walletId ?? r.destinationWalletId ?? c.returnWalletId;
+  if (!walletId) throw new FinancialRuleError('INVALID_INPUT', 'اختر المحفظة التي استلمت فيها العائد', { field: 'walletId' });
+  await requireWallet(tx, walletId, input.receivedDate);
+  const actual = input.actualAmount ?? r.amount;
+  const income = await insertIncome(tx, {
+    date: input.receivedDate,
+    amount: actual,
+    walletId,
+    incomeSourceId: await certificateReturnsSource(tx),
+    description: `عائد شهادة ${c.certificateNumber} — العائد ${r.sequence}`,
+    notes: input.notes ?? null,
+  });
+  await repo.markReceived(tx, r.id, { actualAmount: actual, receivedDate: input.receivedDate, incomeTransactionId: income.id, notes: input.notes ?? null });
+}
+
 /** Receive a return: creates income under "عائد شهادات" and links it, atomically. */
 export function receiveReturn(db: Database, id: number, returnId: number, input: CertificateReturnReceive): Promise<CertificateDetail> {
   return db.transaction(async (tx) => {
@@ -336,24 +394,7 @@ export function receiveReturn(db: Database, id: number, returnId: number, input:
     if (!c) throw new NotFoundError(NOT_FOUND);
     const r = await repo.getReturn(tx, id, returnId);
     if (!r) throw new NotFoundError('العائد غير موجود');
-    if (r.status === 'received') throw new FinancialRuleError('INVALID_STATE', 'هذا العائد مسجل كمستلم بالفعل');
-    if (input.receivedDate < c.startDate) {
-      throw new FinancialRuleError('INVALID_INPUT', 'تاريخ الاستلام لا يمكن أن يسبق تاريخ إصدار الشهادة', { field: 'receivedDate' });
-    }
-    await requireWallet(tx, input.walletId, input.receivedDate);
-    const { rows } = await tx.query<{ id: number }>('SELECT id FROM income_sources WHERE is_system AND name = $1', [CERTIFICATE_RETURNS_SOURCE_NAME]);
-    if (!rows[0]) throw new FinancialRuleError('INVALID_STATE', `مصدر الدخل "${CERTIFICATE_RETURNS_SOURCE_NAME}" غير موجود`);
-
-    const actual = input.actualAmount ?? r.amount;
-    const income = await insertIncome(tx, {
-      date: input.receivedDate,
-      amount: actual,
-      walletId: input.walletId,
-      incomeSourceId: rows[0].id,
-      description: `عائد شهادة ${c.certificateNumber} — العائد ${r.sequence}`,
-      notes: input.notes,
-    });
-    await repo.markReceived(tx, returnId, { actualAmount: actual, receivedDate: input.receivedDate, incomeTransactionId: income.id, notes: input.notes });
+    await recordReturn(tx, c, r, input);
     return getCertificate(tx, id);
   });
 }
@@ -370,7 +411,12 @@ export function unreceiveReturn(db: Database, id: number, returnId: number): Pro
   });
 }
 
-/** Principal back into a wallet (wallet ledger: certificate_redemption). */
+/**
+ * Maturity payout: the principal back into a wallet (wallet ledger:
+ * certificate_redemption — an asset coming back, never income), optionally
+ * with the final scheduled return (received like any return, so it is never
+ * counted twice) and other proceeds (income), all in one transaction.
+ */
 export function redeemCertificate(db: Database, id: number, input: CertificateRedeem): Promise<CertificateDetail> {
   return db.transaction(async (tx) => {
     const c = await repo.getCertificate(tx, id, true);
@@ -379,17 +425,44 @@ export function redeemCertificate(db: Database, id: number, input: CertificateRe
     if (input.date < c.startDate) {
       throw new FinancialRuleError('INVALID_INPUT', 'تاريخ الاسترداد لا يمكن أن يسبق تاريخ الإصدار', { field: 'date' });
     }
-    await requireWallet(tx, input.walletId, input.date);
-    await repo.updateCertificate(tx, id, { redeemedDate: input.date, redemptionWalletId: input.walletId });
+    const walletId = input.walletId ?? c.maturityWalletId;
+    if (!walletId) throw new FinancialRuleError('INVALID_INPUT', 'اختر المحفظة التي استلمت فيها أصل الشهادة', { field: 'walletId' });
+    await requireWallet(tx, walletId, input.date);
+
+    if (input.finalReturn) {
+      const returns = await repo.listReturns(tx, id);
+      const last = returns.at(-1);
+      if (!last) throw new NotFoundError('العائد غير موجود');
+      if (last.status === 'received') {
+        throw new FinancialRuleError('INVALID_STATE', 'العائد الأخير مسجل كمستلم بالفعل — لا يُسجل مرة أخرى مع الأصل', { field: 'finalReturn' });
+      }
+      await recordReturn(tx, c, (await repo.getReturn(tx, id, last.id))!, { receivedDate: input.date, ...input.finalReturn });
+    }
+
+    let maturityIncomeTransactionId: number | undefined;
+    if (input.otherProceeds) {
+      const income = await insertIncome(tx, {
+        date: input.date,
+        amount: input.otherProceeds,
+        walletId,
+        incomeSourceId: await certificateReturnsSource(tx),
+        description: `متحصلات أخرى عند استحقاق شهادة ${c.certificateNumber}`,
+        notes: null,
+      });
+      maturityIncomeTransactionId = income.id;
+    }
+    await repo.updateCertificate(tx, id, { redeemedDate: input.date, redemptionWalletId: walletId, maturityIncomeTransactionId });
     return getCertificate(tx, id);
   });
 }
 
+/** Undo the principal's redemption and remove any other proceeds recorded with it (a final return stays received; undo it on its own). */
 export function undoRedemption(db: Database, id: number): Promise<CertificateDetail> {
   return db.transaction(async (tx) => {
     const c = await repo.getCertificate(tx, id, true);
     if (!c) throw new NotFoundError(NOT_FOUND);
-    await repo.updateCertificate(tx, id, { redeemedDate: null, redemptionWalletId: null });
+    await repo.updateCertificate(tx, id, { redeemedDate: null, redemptionWalletId: null, maturityIncomeTransactionId: null });
+    if (c.maturityIncomeTransactionId) await tx.query('DELETE FROM income_transactions WHERE id = $1', [c.maturityIncomeTransactionId]);
     return getCertificate(tx, id);
   });
 }

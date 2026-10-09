@@ -3,6 +3,7 @@ import { Button } from '../../components/ui/Button';
 import { MoneyText } from '../../components/ui/Card';
 import { MoneyField, SelectField, TextAreaField, TextField } from '../../components/ui/Field';
 import { Modal } from '../../components/ui/Modal';
+import { cn } from '../../lib/cn';
 import { useMasterList } from '../settings/hooks';
 import { optionLabel, selectableOptions } from '../settings/options';
 import { useEntityForm } from '../settings/useEntityForm';
@@ -20,8 +21,18 @@ const formFooter = (formId: string, busy: boolean, onClose: () => void, label: s
   </>
 );
 
-/** Create / edit a loan or debt. */
-export function SettlementFormModal({ kind, record, onClose }: { kind: SettlementKind; record?: SettlementListItem; onClose: () => void }) {
+/** Create / edit a loan or debt. `defaultWalletId` preselects the wallet (e.g. from the wallet being viewed). */
+export function SettlementFormModal({
+  kind,
+  record,
+  defaultWalletId,
+  onClose,
+}: {
+  kind: SettlementKind;
+  record?: SettlementListItem;
+  defaultWalletId?: number;
+  onClose: () => void;
+}) {
   const cfg = SETTLEMENT_CONFIG[kind];
   const wallets = useMasterList('wallets');
   const { create, update } = useSettlementMutations(kind);
@@ -29,7 +40,9 @@ export function SettlementFormModal({ kind, record, onClose }: { kind: Settlemen
     personName: record?.personName ?? '',
     principal: record?.principal ?? '',
     date: record?.date ?? today(),
-    walletId: record ? String(record.walletId) : '',
+    // New records default to moving money now (the existing behaviour); an existing record keeps its treatment.
+    affectsWallet: record?.affectsWallet ?? true,
+    walletId: record?.walletId ? String(record.walletId) : defaultWalletId ? String(defaultWalletId) : '',
     dueDate: record?.dueDate ?? '',
     notes: record?.notes ?? '',
   });
@@ -38,7 +51,8 @@ export function SettlementFormModal({ kind, record, onClose }: { kind: Settlemen
     [cfg.personField]: f.personName,
     principal: f.principal,
     date: f.date,
-    walletId: f.walletId ? Number(f.walletId) : undefined,
+    ...(record ? {} : { affectsWallet: f.affectsWallet }),
+    walletId: f.affectsWallet && f.walletId ? Number(f.walletId) : undefined,
     dueDate: f.dueDate || null,
     notes: f.notes,
   });
@@ -63,14 +77,47 @@ export function SettlementFormModal({ kind, record, onClose }: { kind: Settlemen
           <MoneyField label="المبلغ" required value={form.principal} onChange={(e) => set('principal', e.target.value)} error={errors.principal} />
           <TextField label={cfg.dateLabel} type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
         </div>
-        <SelectField label={cfg.walletLabel} required value={form.walletId} onChange={(e) => set('walletId', e.target.value)} error={errors.walletId}>
-          <option value="">اختر المحفظة…</option>
-          {selectableOptions(wallets.data, record?.walletId).map((o) => (
-            <option key={o.id} value={o.id}>
-              {optionLabel(o)}
-            </option>
-          ))}
-        </SelectField>
+        {record ? (
+          !record.affectsWallet && (
+            <p className="rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-600 dark:bg-slate-800/50 dark:text-slate-400">
+              مسجل بدون التأثير على المحافظ: لم تُنشأ له حركة في أي محفظة، ولا يتغير ذلك بالتعديل. {cfg.repaymentNoun} يؤثر على المحفظة التي تختارها.
+            </p>
+          )
+        ) : (
+          <fieldset className="flex flex-col gap-2" role="radiogroup" aria-label="التأثير على المحافظ">
+            <legend className="mb-1 text-sm font-medium text-slate-700 dark:text-slate-200">التأثير على المحافظ</legend>
+            {[
+              { value: true, title: 'تسجيل مع التأثير على المحفظة', hint: cfg.withWalletHint },
+              { value: false, title: 'تسجيل فقط — بدون التأثير على المحافظ', hint: cfg.recordOnlyHint },
+            ].map((o) => (
+              <label
+                key={String(o.value)}
+                className={cn(
+                  'flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 transition-colors',
+                  form.affectsWallet === o.value
+                    ? 'border-brand-500 bg-brand-50/70 ring-1 ring-brand-500 dark:bg-brand-500/10'
+                    : 'border-slate-200 hover:border-slate-300 dark:border-slate-700 dark:hover:border-slate-600',
+                )}
+              >
+                <input type="radio" name="affectsWallet" className="mt-1 size-4 accent-brand-600" checked={form.affectsWallet === o.value} onChange={() => set('affectsWallet', o.value)} />
+                <span className="text-[13px] leading-6 text-slate-800 dark:text-slate-100">
+                  {o.title}
+                  <span className="block text-xs leading-5 text-slate-500">{o.hint}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        )}
+        {form.affectsWallet && (
+          <SelectField label={cfg.walletLabel} required value={form.walletId} onChange={(e) => set('walletId', e.target.value)} error={errors.walletId}>
+            <option value="">اختر المحفظة…</option>
+            {selectableOptions(wallets.data, record?.walletId ?? undefined).map((o) => (
+              <option key={o.id} value={o.id}>
+                {optionLabel(o)}
+              </option>
+            ))}
+          </SelectField>
+        )}
         <TextField label={cfg.dueLabel} type="date" value={form.dueDate} onChange={(e) => set('dueDate', e.target.value)} error={errors.dueDate} hint="اختياري" />
         <TextAreaField label="ملاحظات" value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
       </form>
@@ -98,7 +145,7 @@ export function RepaymentFormModal({
     // Default: the full remaining amount, today, back into the original wallet.
     amount: repayment?.amount ?? record.remaining,
     date: repayment?.date ?? (todayDate < record.date ? record.date : todayDate),
-    walletId: String(repayment?.walletId ?? record.walletId),
+    walletId: String(repayment?.walletId ?? record.walletId ?? ''),
     notes: repayment?.notes ?? '',
   });
   const busy = addRepayment.isPending || updateRepayment.isPending;

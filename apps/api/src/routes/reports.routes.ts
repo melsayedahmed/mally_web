@@ -1,21 +1,21 @@
-import { isoDate, periodQuerySchema, yearQuerySchema } from '@pfm/shared';
+import { isoDate, periodQuerySchema, today, yearQuerySchema } from '@pfm/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Database } from '../db/client';
 import { validate } from '../lib/validate';
 import * as dashboard from '../services/dashboard.service';
-import * as payday from '../services/payday.service';
 import * as report from '../services/report.service';
 import * as reporting from '../services/reporting.service';
+import * as salary from '../services/salary.service';
 
 const ledgerQuery = periodQuerySchema.extend({ walletId: z.coerce.number().int().positive().optional() });
 
 const paydayQuery = z.object({ date: isoDate.optional() });
 
 export function reportRoutes(app: FastifyInstance, db: Database) {
-  /** Next payday (day 1 or 16) with its share of expected income and the association deduction. */
+  /** The next salary payment and its plan (deductions, obligations, remaining) — the dashboard summary. */
   app.get('/api/payday', async (req) => ({
-    data: await payday.getPaydayForecast(db, validate(paydayQuery, req.query).date),
+    data: await salary.getPaydaySummary(db, validate(paydayQuery, req.query).date ?? today()),
   }));
 
   /** Full financial dashboard for the selected month/year (KPIs, comparison, calendar, alerts, investments). */

@@ -47,8 +47,14 @@ import { ConfigGate } from './state/config';
 import { PeriodProvider } from './state/period';
 
 const queryClient: QueryClient = new QueryClient({
-  // Any saved change can earn XP or move a challenge: refresh the financial-journey data after every mutation.
-  mutationCache: new MutationCache({ onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['gamification'] }) }),
+  // Any saved change can earn XP or move a challenge, and any recorded transaction can change the salary
+  // plan (received, paid, a recurring occurrence): refresh both after every mutation.
+  mutationCache: new MutationCache({
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['gamification'] });
+      void queryClient.invalidateQueries({ queryKey: ['payday'] });
+    },
+  }),
   defaultOptions: {
     queries: {
       staleTime: 30_000,

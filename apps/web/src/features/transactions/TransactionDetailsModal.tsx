@@ -6,8 +6,9 @@ import { Modal } from '../../components/ui/Modal';
 import { formatDate, formatTimestamp, formatWeekday } from '../../lib/format';
 import { TX_CONFIG, type TxKind, type TxRow, refOf } from './config';
 
-const LINK_TEXT: Record<'association' | 'certificate', string> = {
+const LINK_TEXT: Record<'association' | 'certificate' | 'transfer', string> = {
   association: 'هذا المصروف ناتج عن قسط جمعية ويُدار من شاشة الجمعيات.',
+  transfer: 'هذا المصروف رسوم تحويل ويُدار من شاشة التحويلات: يتغير أو يُحذف مع التحويل.',
   certificate: 'هذا الدخل ناتج عن عائد شهادة بنكية ويُدار من شاشة الشهادات.',
 };
 

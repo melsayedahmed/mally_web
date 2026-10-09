@@ -10,6 +10,7 @@ import {
 import { Button } from '../../components/ui/Button';
 import { MoneyField, SelectField, TextAreaField, TextField } from '../../components/ui/Field';
 import { Modal } from '../../components/ui/Modal';
+import { TransferFeeSection, transferFeeForm, transferFeePayload } from '../wallets/TransferFeeSection';
 import { ColorPicker } from './ColorPicker';
 import { useMasterMutations } from './hooks';
 import { useEntityForm } from './useEntityForm';
@@ -23,12 +24,14 @@ export function WalletFormModal({ wallet, onClose }: { wallet?: WalletListItem; 
     openingDate: wallet?.openingDate ?? today(),
     color: wallet?.color ?? '#0f766e',
     notes: wallet?.notes ?? '',
+    ...transferFeeForm(wallet),
   });
   const busy = create.isPending || update.isPending;
 
+  const prepare = (f: typeof form) => ({ ...f, ...transferFeePayload(f) });
   const onSubmit = wallet
-    ? submit(walletUpdateSchema, (data) => update.mutateAsync({ id: wallet.id, patch: data }), 'تم حفظ المحفظة', onClose)
-    : submit(walletCreateSchema, (data) => create.mutateAsync(data), `تمت إضافة محفظة "${form.name.trim()}"`, onClose);
+    ? submit(walletUpdateSchema, (data) => update.mutateAsync({ id: wallet.id, patch: data }), 'تم حفظ المحفظة', onClose, prepare)
+    : submit(walletCreateSchema, (data) => create.mutateAsync(data), `تمت إضافة محفظة "${form.name.trim()}"`, onClose, prepare);
 
   return (
     <Modal
@@ -84,6 +87,7 @@ export function WalletFormModal({ wallet, onClose }: { wallet?: WalletListItem; 
           />
         </div>
         <ColorPicker value={form.color} onChange={(c) => set('color', c)} />
+        <TransferFeeSection form={form} set={(k, v) => set(k, v as never)} errors={errors} />
         <TextAreaField label="ملاحظات" value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
       </form>
     </Modal>

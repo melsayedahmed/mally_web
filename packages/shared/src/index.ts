@@ -19,5 +19,6 @@ export * from './gamification/catalog';
 export * from './gamification/types';
 export { ADMIN_MIN_CONTRIBUTORS } from './types/admin';
 export * from './recurring';
+export * from './salary';
 export * from './ai';
 export * from './push';

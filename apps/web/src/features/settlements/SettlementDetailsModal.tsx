@@ -111,7 +111,7 @@ export function SettlementDetailsModal({
               <dt className="text-slate-500">{cfg.dateLabel}</dt>
               <dd className="text-end">{formatDate(r.date)}</dd>
               <dt className="text-slate-500">{cfg.walletLabel}</dt>
-              <dd className="text-end">{r.walletName}</dd>
+              <dd className="text-end">{r.walletName ?? <span className="text-xs text-slate-500">مسجل بدون التأثير على المحافظ</span>}</dd>
               <dt className="text-slate-500">{cfg.dueLabel}</dt>
               <dd className="text-end">{r.dueDate ? formatDate(r.dueDate) : '—'}</dd>
               {r.notes && (

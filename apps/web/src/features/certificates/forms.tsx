@@ -89,10 +89,16 @@ export function CertificateFormModal({ certificate, onClose }: { certificate?: C
     durationYears: String(certificate?.durationYears ?? 3),
     payoutFrequency: (certificate?.payoutFrequency ?? 'quarterly') as PayoutFrequency,
     walletId: certificate?.walletId ? String(certificate.walletId) : '',
+    returnWalletId: certificate?.returnWalletId ? String(certificate.returnWalletId) : '',
+    maturityWalletId: certificate?.maturityWalletId ? String(certificate.maturityWalletId) : '',
+    sameDestination: certificate ? certificate.maturityWalletId === certificate.returnWalletId : true,
+    destinationEffectiveDate: today(),
     notes: certificate?.notes ?? '',
   });
   const busy = create.isPending || update.isPending;
   const years = Number(form.durationYears);
+  // Editing: a new interest wallet applies to returns due from the chosen date.
+  const destinationMoved = !!certificate && String(certificate.returnWalletId ?? '') !== form.returnWalletId;
   const later = laterYears(form.decliningRates, years);
   const floating = form.rateType === 'floating';
   const declining = form.rateType === 'declining';
@@ -105,6 +111,10 @@ export function CertificateFormModal({ certificate, onClose }: { certificate?: C
     decliningRates: declining ? later : undefined,
     durationYears: f.durationYears.trim() === '' ? undefined : Number(f.durationYears),
     walletId: f.walletId ? Number(f.walletId) : null,
+    returnWalletId: f.returnWalletId ? Number(f.returnWalletId) : null,
+    maturityWalletId: (f.sameDestination ? f.returnWalletId : f.maturityWalletId) ? Number(f.sameDestination ? f.returnWalletId : f.maturityWalletId) : null,
+    sameDestination: undefined,
+    destinationEffectiveDate: certificate && destinationMoved ? f.destinationEffectiveDate : undefined,
   });
   const onSubmit = certificate
     ? submit(certificateUpdateSchema, (data) => update.mutateAsync({ id: certificate.id, patch: data }), 'تم حفظ الشهادة', onClose, prepare)
@@ -307,6 +317,43 @@ export function CertificateFormModal({ certificate, onClose }: { certificate?: C
           error={errors.walletId}
           keepId={certificate?.walletId ?? undefined}
         />
+        <fieldset className="flex flex-col gap-3 rounded-xl border border-slate-200 p-3 sm:p-4 dark:border-slate-700">
+          <legend className="px-1 text-sm font-semibold text-slate-800 dark:text-slate-100">استلام المدفوعات</legend>
+          <WalletSelect
+            label="محفظة استلام العائد"
+            allowNone="تُختار عند كل استلام"
+            value={form.returnWalletId}
+            onChange={(v) => set('returnWalletId', v)}
+            error={errors.returnWalletId}
+            keepId={certificate?.returnWalletId ?? undefined}
+          />
+          {destinationMoved && (
+            <TextField
+              label="تسري المحفظة الجديدة من تاريخ"
+              type="date"
+              required
+              value={form.destinationEffectiveDate}
+              onChange={(e) => set('destinationEffectiveDate', e.target.value)}
+              error={errors.destinationEffectiveDate}
+              hint="العوائد غير المستلمة المستحقة من هذا التاريخ تنتقل للمحفظة الجديدة؛ الأقدم منها والمستلمة تبقى كما هي، ولا تُنقل أي أموال سابقة."
+            />
+          )}
+          <label className="flex items-center gap-2 text-[13px] text-slate-700 dark:text-slate-300">
+            <input type="checkbox" className="size-4 accent-brand-600" checked={form.sameDestination} onChange={(e) => set('sameDestination', e.target.checked)} />
+            استلام الأصل عند الاستحقاق في نفس المحفظة
+          </label>
+          {!form.sameDestination && (
+            <WalletSelect
+              label="محفظة استلام الأصل عند الاستحقاق"
+              allowNone="تُختار عند الاسترداد"
+              value={form.maturityWalletId}
+              onChange={(v) => set('maturityWalletId', v)}
+              error={errors.maturityWalletId}
+              keepId={certificate?.maturityWalletId ?? undefined}
+            />
+          )}
+          <p className="text-[11px] leading-5 text-slate-500">لا يُضاف أي مبلغ للمحفظة إلا بعد تأكيد الاستلام. الأصل يعود كأصل وليس دخلاً.</p>
+        </fieldset>
         <TextAreaField label="ملاحظات" value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
       </form>
     </Modal>
@@ -374,14 +421,15 @@ export function ReceiveReturnModal({
   ret,
   onClose,
 }: {
-  certificate: { id: number; certificateNumber: string; walletId: number | null };
-  ret: Pick<CertificateReturnItem, 'id' | 'sequence' | 'dueDate' | 'amount'>;
+  certificate: { id: number; certificateNumber: string; walletId: number | null; returnWalletId: number | null };
+  ret: Pick<CertificateReturnItem, 'id' | 'sequence' | 'dueDate' | 'amount' | 'destinationWalletId'>;
   onClose: () => void;
 }) {
   const { receive } = useCertificateMutations();
+  const destination = ret.destinationWalletId ?? certificate.returnWalletId ?? certificate.walletId;
   const { form, set, errors, submit } = useEntityForm({
     receivedDate: today(),
-    walletId: certificate.walletId ? String(certificate.walletId) : '',
+    walletId: destination ? String(destination) : '',
     actualAmount: ret.amount,
     notes: '',
   });
@@ -407,26 +455,42 @@ export function ReceiveReturnModal({
           <MoneyField label="المبلغ الفعلي" required value={form.actualAmount} onChange={(e) => set('actualAmount', e.target.value)} error={errors.actualAmount} />
           <TextField label="تاريخ الاستلام" type="date" required value={form.receivedDate} onChange={(e) => set('receivedDate', e.target.value)} error={errors.receivedDate} />
         </div>
-        <WalletSelect label="المحفظة المستلم فيها" value={form.walletId} onChange={(v) => set('walletId', v)} error={errors.walletId} />
+        <WalletSelect label="المحفظة المستلم فيها" value={form.walletId} onChange={(v) => set('walletId', v)} error={errors.walletId} keepId={destination ?? undefined} />
         <TextAreaField label="ملاحظات" value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
       </form>
     </Modal>
   );
 }
 
-/** Principal returned to a wallet (at maturity or early). */
-export function RedeemModal({ certificate, onClose }: { certificate: CertificateListItem; onClose: () => void }) {
+/**
+ * Maturity payout ("تسجيل استلام أصل الشهادة"): the principal back into a
+ * wallet (not income), optionally with the final return (if still expected)
+ * and other proceeds — recorded together.
+ */
+export function RedeemModal({ certificate, onClose }: { certificate: CertificateListItem & { returns?: CertificateReturnItem[] }; onClose: () => void }) {
   const { redeem } = useCertificateMutations();
+  const last = certificate.returns?.at(-1);
+  const finalPending = last?.status === 'expected';
+  const finalWallet = last?.destinationWalletId ?? certificate.returnWalletId ?? certificate.walletId;
   const { form, set, errors, submit } = useEntityForm({
     date: certificate.maturityDate,
-    walletId: certificate.walletId ? String(certificate.walletId) : '',
+    walletId: String(certificate.maturityWalletId ?? certificate.walletId ?? ''),
+    withFinal: finalPending,
+    finalWalletId: finalWallet ? String(finalWallet) : '',
+    finalAmount: last?.amount ?? '',
+    otherProceeds: '',
   });
   const onSubmit = submit(
     certificateRedeemSchema,
     (data) => redeem.mutateAsync({ id: certificate.id, body: data }),
-    'تم تسجيل استرداد الأصل',
+    'تم تسجيل استلام أصل الشهادة',
     onClose,
-    (f) => ({ ...f, walletId: f.walletId ? Number(f.walletId) : undefined }),
+    (f) => ({
+      date: f.date,
+      walletId: f.walletId ? Number(f.walletId) : undefined,
+      finalReturn: finalPending && f.withFinal ? { walletId: f.finalWalletId ? Number(f.finalWalletId) : undefined, actualAmount: f.finalAmount || undefined } : undefined,
+      otherProceeds: f.otherProceeds.trim() || undefined,
+    }),
   );
   return (
     <Modal
@@ -434,13 +498,32 @@ export function RedeemModal({ certificate, onClose }: { certificate: Certificate
       onClose={onClose}
       busy={redeem.isPending}
       size="sm"
-      title={`استرداد أصل الشهادة ${certificate.certificateNumber}`}
-      description={`يعود الأصل (${formatMoney(certificate.principal)}) إلى المحفظة — لا يُحتسب دخلاً.`}
-      footer={footer('redeem-form', redeem.isPending, onClose, 'استرداد')}
+      title={`تسجيل استلام أصل الشهادة ${certificate.certificateNumber}`}
+      description={`يعود الأصل (${formatMoney(certificate.principal)}) إلى المحفظة كأصل — لا يُحتسب دخلاً.`}
+      footer={footer('redeem-form', redeem.isPending, onClose, 'تسجيل الاستلام')}
     >
       <form id="redeem-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
-        <TextField label="تاريخ الاسترداد" type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
-        <WalletSelect label="المحفظة" value={form.walletId} onChange={(v) => set('walletId', v)} error={errors.walletId} />
+        <TextField label="تاريخ الاستلام" type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
+        <WalletSelect label="محفظة استلام الأصل" value={form.walletId} onChange={(v) => set('walletId', v)} error={errors.walletId} keepId={certificate.maturityWalletId ?? undefined} />
+        {finalPending && last && (
+          <div className="flex flex-col gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+            <label className="flex items-start gap-2 text-[13px] text-slate-700 dark:text-slate-300">
+              <input type="checkbox" className="mt-1 size-4 accent-brand-600" checked={form.withFinal} onChange={(e) => set('withFinal', e.target.checked)} />
+              <span>
+                استلام العائد الأخير ({last.sequence}) أيضاً
+                <span className="block text-xs text-slate-500">المتوقع {formatMoney(last.amount)} — يُسجل دخلاً مرة واحدة فقط.</span>
+              </span>
+            </label>
+            {form.withFinal && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <MoneyField label="المبلغ الفعلي للعائد" value={form.finalAmount} onChange={(e) => set('finalAmount', e.target.value)} error={errors['finalReturn.actualAmount']} />
+                <WalletSelect label="محفظة العائد" value={form.finalWalletId} onChange={(v) => set('finalWalletId', v)} error={errors['finalReturn.walletId'] ?? errors.finalReturn} keepId={finalWallet ?? undefined} />
+              </div>
+            )}
+          </div>
+        )}
+        {last && !finalPending && <p className="text-xs text-slate-500">العائد الأخير مسجل كمستلم بالفعل، فلا يُضاف مرة أخرى.</p>}
+        <MoneyField label="متحصلات أخرى (اختياري)" value={form.otherProceeds} onChange={(e) => set('otherProceeds', e.target.value)} error={errors.otherProceeds} hint="مثل مكافأة الاستحقاق — تُسجل دخلاً تحت «عائد شهادات» في محفظة الأصل" />
       </form>
     </Modal>
   );

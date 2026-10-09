@@ -89,7 +89,16 @@ export function TransfersPage() {
       header: 'المبلغ',
       align: 'end',
       sortValue: (t) => t.amount,
-      render: (t) => <MoneyText value={t.amount} className="font-semibold text-slate-900 dark:text-white" />,
+      render: (t) => (
+        <span className="flex flex-col items-end">
+          <MoneyText value={t.amount} className="font-semibold text-slate-900 dark:text-white" />
+          {Number(t.feeAmount) > 0 && (
+            <span className="text-[11px] text-amber-700 dark:text-amber-400">
+              رسوم <MoneyText value={t.feeAmount} /> · {t.feePayer === 'destination' ? t.toWalletName : t.fromWalletName}
+            </span>
+          )}
+        </span>
+      ),
     },
     {
       key: 'actions',
@@ -109,7 +118,7 @@ export function TransfersPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="flex max-w-2xl items-start gap-2 text-sm leading-6 text-slate-500">
           <Info className="mt-1 size-4 shrink-0 text-brand-600" />
-          التحويل يقلل رصيد المحفظة المحوَّل منها ويزيد رصيد المحفظة المحوَّل إليها بنفس المبلغ. لا يُحتسب دخلاً ولا مصروفاً ولا يغيّر صافي الدخل أو إجمالي أموالك.
+          التحويل يقلل رصيد المحفظة المحوَّل منها ويزيد رصيد المحفظة المحوَّل إليها بنفس المبلغ. لا يُحتسب دخلاً ولا مصروفاً؛ أما رسوم التحويل (إن فعّلتها للمحفظة من إعداداتها) فتُسجل مصروفاً تحت «رسوم التحويل» على المحفظة التي تدفعها.
         </p>
         <Button icon={<Plus className="size-4" />} onClick={() => setForm({})}>
           تحويل جديد

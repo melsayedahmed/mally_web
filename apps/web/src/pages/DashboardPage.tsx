@@ -407,7 +407,7 @@ function ObligationRow({ icon: Icon, title, meta, amount, badge }: { icon: Lucid
 function UpcomingObligations({ data }: { data: DashboardOverview }) {
   const payday = usePayday();
   const obligations = useObligations(data.period);
-  const next = payday.data;
+  const next = payday.data?.next ?? null;
   const items = obligations.data?.items ?? [];
   const nextReturn = data.investments.certificates.nextReturn;
   const overdue = data.investments.certificates.overdueReturns;
@@ -427,13 +427,15 @@ function UpcomingObligations({ data }: { data: DashboardOverview }) {
           {next && (
             <ObligationRow
               icon={CalendarClock}
-              title={`يوم القبض القادم (${next.next.day})`}
+              title="القبض القادم"
               meta={
                 <>
-                  {formatWeekday(next.next.date)} <span className="num">{formatShortDate(next.next.date)}</span> · بعد <span className="num">{next.next.daysUntil}</span> يوم
+                  {formatWeekday(next.expectedDate)} <span className="num">{formatShortDate(next.expectedDate)}</span> ·{' '}
+                  {next.daysUntil === 0 ? 'اليوم' : <>بعد <span className="num">{next.daysUntil}</span> يوم</>}
+                  {next.totals.remainingPlanned !== null && ' · المتبقي بعد الخصومات'}
                 </>
               }
-              amount={next.upcoming.available === null ? <span className="text-xs font-medium text-slate-400">لا يوجد دخل متوقع</span> : <MoneyText value={next.upcoming.available} />}
+              amount={next.totals.remainingPlanned === null ? <span className="text-xs font-medium text-slate-400">لا يوجد مبلغ متوقع</span> : <MoneyText value={next.totals.remainingPlanned} />}
             />
           )}
           {items.map((o) => (

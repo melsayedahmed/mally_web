@@ -80,7 +80,7 @@ export async function findNameConflict(
 // ---------------------------------------------------------------- categories
 
 const CATEGORY_USAGE =
-  '((SELECT count(*) FROM expense_transactions e WHERE e.category_id = c.id) + (SELECT count(*) FROM recurring_transactions r WHERE r.category_id = c.id))::int';
+  '((SELECT count(*) FROM expense_transactions e WHERE e.category_id = c.id) + (SELECT count(*) FROM recurring_transactions r WHERE r.category_id = c.id) + (SELECT count(*) FROM salary_deductions sd WHERE sd.category_id = c.id))::int';
 
 export async function listCategories(
   q: Queryable,
@@ -127,7 +127,11 @@ export async function deleteCategory(q: Queryable, id: number): Promise<void> {
 const WALLET_USAGE = `(
   (SELECT count(*) FROM wallet_movements m WHERE m.wallet_id = w.id) +
   (SELECT count(*) FROM associations a WHERE a.default_wallet_id = w.id) +
-  (SELECT count(*) FROM recurring_transactions r WHERE r.wallet_id = w.id OR r.to_wallet_id = w.id)
+  (SELECT count(*) FROM recurring_transactions r WHERE r.wallet_id = w.id OR r.to_wallet_id = w.id) +
+  (SELECT count(*) FROM bank_certificates c WHERE c.return_wallet_id = w.id OR c.maturity_wallet_id = w.id) +
+  (SELECT count(*) FROM certificate_returns cr WHERE cr.destination_wallet_id = w.id AND cr.status = 'expected') +
+  (SELECT count(*) FROM salary_deductions sd WHERE sd.wallet_id = w.id OR sd.to_wallet_id = w.id) +
+  (SELECT count(*) FROM salary_schedules ss WHERE ss.wallet_id = w.id)
 )::int`;
 
 export async function listWallets(
@@ -175,7 +179,7 @@ export async function earliestMovementDate(q: Queryable, walletId: number): Prom
 // ---------------------------------------------------------------- income sources
 
 const SOURCE_USAGE =
-  '((SELECT count(*) FROM income_transactions t WHERE t.income_source_id = s.id) + (SELECT count(*) FROM recurring_transactions r WHERE r.income_source_id = s.id))::int';
+  '((SELECT count(*) FROM income_transactions t WHERE t.income_source_id = s.id) + (SELECT count(*) FROM recurring_transactions r WHERE r.income_source_id = s.id) + (SELECT count(*) FROM salary_schedules ss WHERE ss.income_source_id = s.id))::int';
 
 export async function listIncomeSources(
   q: Queryable,

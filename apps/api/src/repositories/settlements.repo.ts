@@ -28,8 +28,9 @@ export interface SettlementRow {
   id: number;
   date: string;
   personName: string;
-  walletId: number;
-  walletName: string;
+  affectsWallet: boolean;
+  walletId: number | null;
+  walletName: string | null;
   principal: string;
   settled: string;
   remaining: string;
@@ -43,14 +44,14 @@ export interface SettlementRow {
 }
 
 const select = (s: SettlementSpec) => `
-  SELECT x.id, x.date, x.${s.personColumn} AS person_name, x.wallet_id, w.name AS wallet_name,
+  SELECT x.id, x.date, x.${s.personColumn} AS person_name, x.affects_wallet, x.wallet_id, w.name AS wallet_name,
          x.principal, x.due_date, x.status, x.notes, x.created_at, x.updated_at,
          coalesce(r.settled, 0)::numeric(20,2) AS settled,
          (x.principal - coalesce(r.settled, 0))::numeric(20,2) AS remaining,
          coalesce(r.cnt, 0)::int AS repayments_count,
          r.last_date AS last_repayment_date
     FROM ${s.table} x
-    JOIN wallets w ON w.id = x.wallet_id
+    LEFT JOIN wallets w ON w.id = x.wallet_id
     LEFT JOIN (
       SELECT ${s.fk} AS parent_id, sum(amount) AS settled, count(*) AS cnt, max(date) AS last_date
         FROM ${s.repayments} GROUP BY ${s.fk}
@@ -124,9 +125,9 @@ export async function lockSettlement(
   q: Queryable,
   kind: SettlementKind,
   id: number,
-): Promise<{ id: number; date: string; walletId: number; principal: string; dueDate: string | null } | null> {
+): Promise<{ id: number; date: string; affectsWallet: boolean; walletId: number | null; principal: string; dueDate: string | null } | null> {
   const { rows } = await q.query<Row>(
-    `SELECT id, date, wallet_id, principal, due_date FROM ${SPECS[kind].table} WHERE id = $1 FOR UPDATE`,
+    `SELECT id, date, affects_wallet, wallet_id, principal, due_date FROM ${SPECS[kind].table} WHERE id = $1 FOR UPDATE`,
     [id],
   );
   return rows[0] ? mapRow(rows[0]) : null;

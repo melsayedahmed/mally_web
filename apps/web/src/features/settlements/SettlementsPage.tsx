@@ -130,7 +130,7 @@ export function SettlementsPage({ kind }: { kind: SettlementKind }) {
         </span>
       ),
     },
-    { key: 'wallet', header: 'المحفظة', hideOnMobile: true, render: (r) => r.walletName },
+    { key: 'wallet', header: 'المحفظة', hideOnMobile: true, render: (r) => r.walletName ?? <span className="text-xs text-slate-400">بدون تأثير على المحافظ</span> },
     {
       key: 'principal',
       header: 'المبلغ',

@@ -217,13 +217,22 @@ export async function buildExport(q: Queryable, o: BuildOptions): Promise<Export
     });
   }
   if (want.has('transfers')) {
-    const { rows } = await q.query<{ date: string; amount: string; from: string; to: string; notes: string | null }>(
-      `SELECT t.date, t.amount, f.name AS "from", d.name AS "to", t.notes
+    const { rows } = await q.query<{ date: string; amount: string; from: string; to: string; notes: string | null; feeAmount: string; feePayer: string | null }>(
+      `SELECT t.date, t.amount, f.name AS "from", d.name AS "to", t.notes, t.fee_amount AS "feeAmount",
+              CASE t.fee_payer WHEN 'source' THEN f.name WHEN 'destination' THEN d.name END AS "feePayer"
          FROM wallet_transfers t JOIN wallets f ON f.id = t.from_wallet_id JOIN wallets d ON d.id = t.to_wallet_id
         WHERE ($1::date IS NULL OR t.date >= $1) AND ($2::date IS NULL OR t.date <= $2) ORDER BY t.date, t.id`,
       [r.from, r.to],
     );
-    tables.push({ key: 'transfers', title: 'التحويلات', file: 'transfers', columns: importColumns('transfers', { date: 1, amount: 1.2, from: 1.4, to: 1.4, notes: 2 }), rows, sumColumn: 'amount' });
+    tables.push({
+      key: 'transfers',
+      title: 'التحويلات',
+      file: 'transfers',
+      // Fee columns are informational: an imported transfer is history and is never charged a fee.
+      columns: [...importColumns('transfers', { date: 1, amount: 1.2, from: 1.4, to: 1.4, notes: 2 }), col('feeAmount', 'رسوم التحويل', 'money', 0.9), col('feePayer', 'دفعت الرسوم', 'text', 1.2, 16)],
+      rows,
+      sumColumn: 'amount',
+    });
   }
 
   const goldOverview = want.has('gold') || o.summary ? await gold.getOverview(q) : null;

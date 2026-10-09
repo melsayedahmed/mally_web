@@ -21,6 +21,9 @@ export interface SettlementConfig {
   periodPrincipalLabel: string;
   periodRepaidLabel: string;
   explanation: string;
+  /** Helper text of the two recording choices. */
+  withWalletHint: string;
+  recordOnlyHint: string;
   createSchema: typeof loanCreateSchema | typeof debtCreateSchema;
   updateSchema: typeof loanUpdateSchema | typeof debtUpdateSchema;
 }
@@ -44,6 +47,8 @@ export const SETTLEMENT_CONFIG: Record<SettlementKind, SettlementConfig> = {
     periodRepaidLabel: 'رُدّ إليك هذا الشهر',
     explanation:
       'السلفة مال أعطيته لشخص وسيرده لك: تقلل رصيد المحفظة وتُسجل كمستحق لك، ولا تُحتسب مصروفاً. عند ردها يزيد رصيد المحفظة المستلم فيها ولا يُحتسب ذلك دخلاً.',
+    withWalletHint: 'تدفع المبلغ الآن: يُخصم من المحفظة المختارة مرة واحدة.',
+    recordOnlyHint: 'أعطيت المبلغ من قبل: تُسجل السلفة لمتابعتها فقط دون خصم من أي محفظة. ما يُرد لاحقاً يُضاف للمحفظة التي تختارها.',
     createSchema: loanCreateSchema,
     updateSchema: loanUpdateSchema,
   },
@@ -65,6 +70,8 @@ export const SETTLEMENT_CONFIG: Record<SettlementKind, SettlementConfig> = {
     periodRepaidLabel: 'سددت هذا الشهر',
     explanation:
       'الدين مال اقترضته: يزيد رصيد المحفظة ويُسجل كالتزام عليك، ولا يُحتسب دخلاً. عند السداد يقل رصيد المحفظة والالتزام، ولا يُحتسب السداد مصروفاً استهلاكياً.',
+    withWalletHint: 'تستلم المبلغ الآن: يُضاف إلى المحفظة المختارة مرة واحدة.',
+    recordOnlyHint: 'استلمت المبلغ من قبل (وربما صرفته): يُسجل الدين لمتابعته فقط دون إضافة لأي محفظة. كل سداد لاحق يُخصم من المحفظة التي تختارها.',
     createSchema: debtCreateSchema,
     updateSchema: debtUpdateSchema,
   },

@@ -93,6 +93,9 @@ for (const N of [1_000, 10_000]) {
         `SELECT indexname FROM pg_indexes WHERE tablename IN ('income_transactions', 'expense_transactions') AND indexdef LIKE '%(date)%'`,
       );
       expect(rows.map((r) => r.indexname).sort()).toEqual(['idx_expense_transactions_date', 'idx_income_transactions_date']);
+      // Fresh statistics, as autovacuum keeps them in production (PGlite never analyzes on its own, and an index
+      // created on the empty table during migrations leaves "0 rows" estimates behind).
+      await ctx.rawDb.query('ANALYZE expense_transactions');
       await ctx.db.query('SET enable_seqscan = off');
       const plan = await ctx.db.query<{ 'QUERY PLAN': string }>(
         `EXPLAIN SELECT sum(amount) FROM expense_transactions WHERE date >= '2026-06-01' AND date < '2026-07-01'`,

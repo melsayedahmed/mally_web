@@ -18,11 +18,14 @@ export function TransactionFormModal({
   kind,
   row,
   period,
+  defaultWalletId,
   onClose,
 }: {
   kind: TxKind;
   row?: TxRow;
   period: Period;
+  /** Preselected wallet for a new record (e.g. the wallet being viewed). */
+  defaultWalletId?: number;
   onClose: () => void;
 }) {
   const cfg = TX_CONFIG[kind];
@@ -34,7 +37,7 @@ export function TransactionFormModal({
   const { form, set, errors, submit } = useEntityForm({
     date: row?.date ?? defaultDate(period),
     amount: row?.amount ?? '',
-    walletId: row ? String(row.walletId) : '',
+    walletId: row ? String(row.walletId) : defaultWalletId ? String(defaultWalletId) : '',
     refId: ref ? String(ref.id) : '',
     notes: row?.notes ?? '',
   });

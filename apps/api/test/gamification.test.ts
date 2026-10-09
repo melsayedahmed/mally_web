@@ -271,9 +271,9 @@ describe('leaderboards and leagues', () => {
   }
 
   it('ranks this month by XP earned; names follow each user’s privacy choice; no financial data', async () => {
-    const { b, c } = await seed();
-    await as(b).put('/api/gamification/settings', { leaderboardVisibility: 'public' });
-    // c stays anonymous (the default).
+    const { c } = await seed();
+    // b keeps the default (their name); c chooses to be anonymous.
+    await as(c).put('/api/gamification/settings', { leaderboardVisibility: 'anonymous' });
     const board = (await ctx.get('/api/gamification/leaderboard?scope=all')).body.data;
     expect(board.entries.map((e: { rank: number; name: string; xp: number }) => [e.rank, e.name, e.xp])).toEqual([
       [1, 'سارة', 900],
@@ -285,10 +285,21 @@ describe('leaderboards and leagues', () => {
     expect([...keys].sort()).toEqual(['anonymous', 'isMe', 'league', 'level', 'name', 'rank', 'title', 'xp']);
     expect(JSON.stringify(board)).not.toMatch(/@example\.com|balance|amount|income|expense/);
 
-    // Hidden: gone for everyone else, still visible to themselves.
-    await as(c).put('/api/gamification/settings', { leaderboardVisibility: 'hidden' });
-    expect((await ctx.get('/api/gamification/leaderboard?scope=all')).body.data.entries).toHaveLength(2);
-    expect((await as(c).get('/api/gamification/leaderboard?scope=all')).body.data.me).toMatchObject({ isMe: true, xp: 600 });
+    // The withdrawn "hidden" choice is refused and changes nothing.
+    expect((await as(c).put('/api/gamification/settings', { leaderboardVisibility: 'hidden' })).status).toBe(400);
+    expect((await as(c).get('/api/gamification')).body.data.visibility).toBe('anonymous');
+    expect((await ctx.get('/api/gamification/leaderboard?scope=all')).body.data.entries).toHaveLength(3);
+  });
+
+  it('shows names by default, using the display name (or first name) and never financial data', async () => {
+    const b = await ctx.registerUser('named@example.com', testPhone());
+    await ctx.rawDb.query("UPDATE users SET display_name = 'ليلى' WHERE id = $1", [b.id]);
+    expect((await as(b).get('/api/gamification')).body.data.visibility).toBe('public');
+    await ctx.rawDb.query("INSERT INTO league_memberships (user_id, period, league, xp) VALUES ($1, $2, 'bronze', 50) ON CONFLICT (user_id, period) DO UPDATE SET xp = 50", [b.id, TODAY().slice(0, 7)]);
+    await ctx.post('/api/wallets', { name: 'سري', type: 'cash', openingBalance: '123456.78', openingDate: '2026-01-01' });
+    const board = (await ctx.get('/api/gamification/leaderboard?scope=all')).body.data;
+    expect(board.entries.find((e: { name: string }) => e.name === 'ليلى')).toMatchObject({ anonymous: false, xp: 50 });
+    expect(JSON.stringify(board)).not.toMatch(/123456|named@example\.com/);
   });
 
   it('month end: top of the league promoted (with enough XP), bottom demoted, inactive demoted; runs once', async () => {
@@ -322,10 +333,10 @@ describe('isolation', () => {
     const bdb = databaseForUser(ctx.rawDb, b.id);
     expect((await bdb.query<{ n: number }>('SELECT count(*)::int AS n FROM xp_transactions')).rows[0]!.n).toBe(bs.recentXp.length);
     expect((await bdb.query('SELECT * FROM gamification_profiles WHERE user_id = $1', [ctx.user.id])).rows).toEqual([]);
-    await as(b).put('/api/gamification/settings', { leaderboardVisibility: 'hidden' });
+    await as(b).put('/api/gamification/settings', { leaderboardVisibility: 'anonymous' });
     expect(await totalXp()).toBe(aXp);
     const { rows } = await ctx.rawDb.query<{ leaderboard_visibility: string }>('SELECT leaderboard_visibility FROM gamification_profiles WHERE user_id = $1', [ctx.user.id]);
-    expect(rows[0]!.leaderboard_visibility).toBe('anonymous');
+    expect(rows[0]!.leaderboard_visibility).toBe('public');
   });
 
   it('XP history filters by category and date and pages by cursor', async () => {

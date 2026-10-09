@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { FinancialRuleError } from '../errors';
 import { collectionTurnsProblem, resolveAssociationAmounts } from '../engine/association';
 import { floatingRate } from '../engine/certificate';
+import { type WalletTransferFeeFields, transferFeeRuleProblem, walletTransferFeeRule } from '../engine/transfer-fee';
 import { FinanceDecimal, Money } from '../money';
 import {
   ASSOCIATION_FREQUENCIES,
@@ -15,6 +16,9 @@ import {
   GOLD_KARATS,
   INCOME_SOURCE_TYPES,
   PAYOUT_FREQUENCIES,
+  TRANSFER_FEE_METHODS,
+  TRANSFER_FEE_PAYERS,
+  TRANSFER_FEE_UNIT_ROUNDINGS,
   WALLET_TYPES,
 } from '../enums';
 import {
@@ -121,6 +125,36 @@ export function isValidOpeningBalance(openingBalance: string, type: string): boo
   return type === 'card' || !Money.isValid(openingBalance) || !Money.of(openingBalance).isNegative();
 }
 
+/**
+ * A wallet's transfer-fee settings ("رسوم التحويل"). Disabled, the wallet's
+ * transfers carry no fee; the other values are kept for when it is enabled.
+ */
+const positiveAmount = z.union([positiveMoney, z.literal(''), z.null()]).optional().transform((v) => (v === '' || v === undefined ? null : v));
+const feePercent = z.union([ratePercent, z.literal(''), z.null()]).optional().transform((v) => (v === '' || v === undefined ? null : v));
+const transferFeeFields = {
+  transferFeeEnabled: z.boolean({ error: MSG.invalid }),
+  transferFeeMethod: z.union([choice(TRANSFER_FEE_METHODS), z.literal(''), z.null()]).optional().transform((v) => (v === '' || v === undefined ? null : v)),
+  /** The fee itself (fixed), or a base added to a percentage / per-unit fee. */
+  transferFeeFixed: optionalAmount,
+  transferFeePercent: feePercent,
+  transferFeePerUnit: optionalAmount,
+  transferFeeUnitAmount: positiveAmount,
+  transferFeeUnitRounding: choice(TRANSFER_FEE_UNIT_ROUNDINGS),
+  transferFeeMin: optionalAmount,
+  transferFeeMax: optionalAmount,
+  transferFeePayer: choice(TRANSFER_FEE_PAYERS),
+};
+/** Patch variant: an omitted field stays as stored; '' or null clears it. */
+const patchable = <T extends z.ZodType>(schema: T) =>
+  z.union([schema, z.literal(''), z.null()]).optional().transform((v) => (v === '' ? null : v) as z.output<T> | null | undefined);
+
+/** Same rule the service applies to the stored wallet merged with a patch. */
+function refineTransferFee(w: Partial<Record<keyof typeof transferFeeFields, unknown>>, ctx: z.RefinementCtx) {
+  if (!w.transferFeeEnabled) return;
+  const problem = transferFeeRuleProblem(walletTransferFeeRule(w as unknown as WalletTransferFeeFields));
+  if (problem) ctx.addIssue({ code: 'custom', message: problem.message, path: [problem.field] });
+}
+
 export const walletCreateSchema = z
   .object({
     name: requiredText(60),
@@ -130,8 +164,13 @@ export const walletCreateSchema = z
     color: hexColor.default('#0f766e'),
     status: masterStatus.default('active'),
     notes: optionalText(),
+    ...transferFeeFields,
+    transferFeeEnabled: transferFeeFields.transferFeeEnabled.default(false),
+    transferFeeUnitRounding: transferFeeFields.transferFeeUnitRounding.default('proportional'),
+    transferFeePayer: transferFeeFields.transferFeePayer.default('source'),
   })
-  .refine((w) => isValidOpeningBalance(w.openingBalance, w.type), { error: OPENING_BALANCE_MSG, path: ['openingBalance'] });
+  .refine((w) => isValidOpeningBalance(w.openingBalance, w.type), { error: OPENING_BALANCE_MSG, path: ['openingBalance'] })
+  .superRefine(refineTransferFee);
 export type WalletCreateInput = z.input<typeof walletCreateSchema>;
 export type WalletCreate = z.infer<typeof walletCreateSchema>;
 
@@ -144,6 +183,16 @@ export const walletUpdateSchema = z
     color: hexColor.optional(),
     status: masterStatus.optional(),
     notes: optionalText().optional(),
+    transferFeeEnabled: transferFeeFields.transferFeeEnabled.optional(),
+    transferFeeMethod: patchable(choice(TRANSFER_FEE_METHODS)),
+    transferFeeFixed: patchable(nonNegativeMoney),
+    transferFeePercent: patchable(ratePercent),
+    transferFeePerUnit: patchable(nonNegativeMoney),
+    transferFeeUnitAmount: patchable(positiveMoney),
+    transferFeeUnitRounding: transferFeeFields.transferFeeUnitRounding.optional(),
+    transferFeeMin: patchable(nonNegativeMoney),
+    transferFeeMax: patchable(nonNegativeMoney),
+    transferFeePayer: transferFeeFields.transferFeePayer.optional(),
   })
   // When both are sent the rule is checked here; otherwise the service checks it against the stored wallet.
   .refine((w) => !w.openingBalance || !w.type || isValidOpeningBalance(w.openingBalance, w.type), {
@@ -279,6 +328,8 @@ export const transferCreateSchema = z
     fromWalletId: entityId,
     toWalletId: entityId,
     notes: optionalText(),
+    /** One per transfer the user confirms: a retried request returns the same transfer (and charges no second fee). */
+    requestId: z.uuid({ error: MSG.invalid }).optional(),
   })
   .refine((t) => t.fromWalletId !== t.toWalletId, {
     error: 'لا يمكن التحويل إلى نفس المحفظة',
@@ -328,28 +379,36 @@ export type TransferListQuery = z.infer<typeof transferListQuerySchema>;
 const dueAfterDate = <T extends { date: string; dueDate: string | null }>(v: T) => !v.dueDate || v.dueDate >= v.date;
 const dueAfterMsg = { error: 'تاريخ الاستحقاق لا يمكن أن يسبق تاريخ العملية', path: ['dueDate'] };
 
+/**
+ * Whether recording the loan/debt moves money now: true (default, the
+ * existing behaviour) pays the principal out of / into the chosen wallet;
+ * false only tracks an amount whose money moved before — no wallet, no
+ * wallet transaction. Repayments always move their wallet. Fixed at creation.
+ */
+const settlementCreateShape = {
+  date: isoDate,
+  affectsWallet: z.boolean({ error: MSG.invalid }).default(true),
+  walletId: optionalEntityId,
+  principal: positiveMoney,
+  dueDate: optionalIsoDate,
+  notes: optionalText(),
+};
+// Reported together with the other missing fields (runs even when they fail).
+const walletChosen = (v: { affectsWallet?: boolean; walletId?: number | null }) => v?.affectsWallet === false || !!v?.walletId;
+const walletChosenMsg = { error: 'اختر المحفظة', path: ['walletId'], when: () => true };
+
 export const loanCreateSchema = z
-  .object({
-    date: isoDate,
-    borrowerName: requiredText(80),
-    walletId: entityId,
-    principal: positiveMoney,
-    dueDate: optionalIsoDate,
-    notes: optionalText(),
-  })
-  .refine(dueAfterDate, dueAfterMsg);
+  .object({ ...settlementCreateShape, borrowerName: requiredText(80) })
+  .refine(dueAfterDate, dueAfterMsg)
+  .refine(walletChosen, walletChosenMsg)
+  .transform((v) => ({ ...v, walletId: v.affectsWallet ? v.walletId : null }));
 export type LoanCreate = z.infer<typeof loanCreateSchema>;
 
 export const debtCreateSchema = z
-  .object({
-    date: isoDate,
-    lenderName: requiredText(80),
-    walletId: entityId,
-    principal: positiveMoney,
-    dueDate: optionalIsoDate,
-    notes: optionalText(),
-  })
-  .refine(dueAfterDate, dueAfterMsg);
+  .object({ ...settlementCreateShape, lenderName: requiredText(80) })
+  .refine(dueAfterDate, dueAfterMsg)
+  .refine(walletChosen, walletChosenMsg)
+  .transform((v) => ({ ...v, walletId: v.affectsWallet ? v.walletId : null }));
 export type DebtCreate = z.infer<typeof debtCreateSchema>;
 
 /** Loan repayment received or debt repayment made. */
@@ -736,6 +795,10 @@ export const certificateCreateSchema = z
     bankName: optionalText(80),
     /** Wallet the principal was paid from (optional). */
     walletId: optionalEntityId,
+    /** Where interest payments are received ("محفظة استلام العائد"); optional. */
+    returnWalletId: optionalEntityId,
+    /** Where the principal is received at maturity; optional. */
+    maturityWalletId: optionalEntityId,
     notes: optionalText(),
   })
   // The rates each type needs, reported together with the other missing fields (runs even when they fail).
@@ -790,6 +853,14 @@ export const certificateUpdateSchema = z.object({
   payoutFrequency: payoutFrequency.optional(),
   bankName: optionalText(80).optional(),
   walletId: entityId.nullable().optional(),
+  returnWalletId: entityId.nullable().optional(),
+  maturityWalletId: entityId.nullable().optional(),
+  /**
+   * From when a new interest destination applies (today when not given):
+   * returns not yet received and due on or after it move to the new wallet;
+   * earlier ones keep theirs, and received returns are never changed.
+   */
+  destinationEffectiveDate: isoDate.optional(),
   notes: optionalText().optional(),
 });
 export type CertificateUpdate = z.infer<typeof certificateUpdateSchema>;
@@ -812,7 +883,8 @@ export type CertificateRateChangeCreate = z.infer<typeof certificateRateChangeCr
 /** Record a return as received: it becomes income under "عائد شهادات". */
 export const certificateReturnReceiveSchema = z.object({
   receivedDate: isoDate,
-  walletId: entityId,
+  /** Defaults to the return's planned destination. */
+  walletId: entityId.optional(),
   /** Defaults to the expected return. */
   actualAmount: positiveMoney.optional(),
   notes: optionalText(),
@@ -822,6 +894,17 @@ export type CertificateReturnReceive = z.infer<typeof certificateReturnReceiveSc
 /** Principal returned to a wallet (at maturity or early). */
 export const certificateRedeemSchema = z.object({
   date: isoDate,
-  walletId: entityId,
+  /** Wallet the principal is received in; defaults to the certificate's maturity destination. */
+  walletId: entityId.optional(),
+  /** Also receive the final scheduled return (when it is still expected), in the same step. */
+  finalReturn: z
+    .object({
+      /** Defaults to the return's planned destination. */
+      walletId: entityId.optional(),
+      actualAmount: positiveMoney.optional(),
+    })
+    .optional(),
+  /** Other maturity proceeds (e.g. a bonus): income under "عائد شهادات" in the principal's wallet. */
+  otherProceeds: positiveMoney.optional(),
 });
 export type CertificateRedeem = z.infer<typeof certificateRedeemSchema>;

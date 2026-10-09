@@ -259,9 +259,16 @@ export const LEAGUE_RULES = {
   demoteInactive: true,
 } as const;
 
-export type LeaderboardVisibility = 'public' | 'anonymous' | 'hidden';
+/**
+ * How the user appears on the leaderboard: by display name (the default) or
+ * as "عضو #XXXX". Only name, XP, level and league are ever shown — never any
+ * financial data. (The former "hidden" choice was withdrawn; such users are
+ * anonymous.)
+ */
+export const LEADERBOARD_VISIBILITIES = ['public', 'anonymous'] as const;
+export type LeaderboardVisibility = (typeof LEADERBOARD_VISIBILITIES)[number];
+export const DEFAULT_LEADERBOARD_VISIBILITY: LeaderboardVisibility = 'public';
 export const VISIBILITY_LABELS: Record<LeaderboardVisibility, string> = {
   public: 'إظهار اسمي',
   anonymous: 'الظهور باسم مجهول',
-  hidden: 'إخفائي من لوحة المتصدرين',
 };

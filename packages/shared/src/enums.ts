@@ -251,6 +251,38 @@ export const CERTIFICATE_RETURN_STATUS_LABELS: Record<CertificateReturnStatus, s
   received: 'تم الاستلام',
 };
 
+/**
+ * How a wallet's transfer fee is worked out (the variable part; an optional
+ * fixed fee is added and the result is held between the minimum and maximum):
+ * - fixed: only the fixed fee.
+ * - percentage: amount × percent ÷ 100.
+ * - per_unit: fee per unit × units, e.g. 1 EGP per 1,000 EGP.
+ */
+export const TRANSFER_FEE_METHODS = ['fixed', 'percentage', 'per_unit'] as const;
+export type TransferFeeMethod = (typeof TRANSFER_FEE_METHODS)[number];
+export const TRANSFER_FEE_METHOD_LABELS: Record<TransferFeeMethod, string> = {
+  fixed: 'مبلغ ثابت',
+  percentage: 'نسبة من المبلغ',
+  per_unit: 'مبلغ لكل شريحة',
+};
+/** Counting units of a per-unit fee: in proportion (1,100 = 1.1 units), every started unit (2), or whole units only (1). */
+export const TRANSFER_FEE_UNIT_ROUNDINGS = ['proportional', 'ceiling', 'floor'] as const;
+export type TransferFeeUnitRounding = (typeof TRANSFER_FEE_UNIT_ROUNDINGS)[number];
+export const TRANSFER_FEE_UNIT_ROUNDING_LABELS: Record<TransferFeeUnitRounding, string> = {
+  proportional: 'بالتناسب (1,100 = 1.1 شريحة)',
+  ceiling: 'كل شريحة بدأت تُحسب كاملة (1,100 = 2)',
+  floor: 'الشرائح الكاملة فقط (1,100 = 1)',
+};
+/** Who bears the fee: the source wallet pays it on top, or the destination receives the amount less the fee. */
+export const TRANSFER_FEE_PAYERS = ['source', 'destination'] as const;
+export type TransferFeePayer = (typeof TRANSFER_FEE_PAYERS)[number];
+export const TRANSFER_FEE_PAYER_LABELS: Record<TransferFeePayer, string> = {
+  source: 'المحفظة المحوِّلة (تُخصم فوق المبلغ)',
+  destination: 'المحفظة المستلمة (تستلم المبلغ ناقص الرسوم)',
+};
+/** System expense category that transfer fees are booked under (created on the first fee). */
+export const TRANSFER_FEES_CATEGORY_NAME = 'رسوم التحويل';
+
 /** System expense category that association installment payments are booked under. */
 export const ASSOCIATIONS_CATEGORY_NAME = 'جمعيات';
 /** System income source that received certificate returns are booked under. */

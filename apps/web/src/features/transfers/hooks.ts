@@ -10,10 +10,10 @@ export function useTransfers(query: Record<string, string | number | undefined>)
   });
 }
 
-/** Transfers change two wallet balances (and statements); income/expense totals never move. */
+/** Transfers change two wallet balances (and statements); a fee also adds an expense. */
 export function useTransferMutations() {
   const qc = useQueryClient();
-  const invalidate = () => Promise.all(['transfers', 'wallets', 'dashboard'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+  const invalidate = () => Promise.all(['transfers', 'wallets', 'dashboard', 'expenses', 'budgets', 'reports'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
   return {
     create: useMutation({ mutationFn: (body: unknown) => api.post<TransferListItem>('/transfers', body), onSuccess: invalidate }),
     update: useMutation({

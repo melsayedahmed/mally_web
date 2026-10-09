@@ -6,6 +6,12 @@
  * Debt received:  wallet +principal, liability +principal (not income)
  * Debt repaid:    wallet −amount, liability −amount (not an expense)
  *
+ * A loan or debt can also be recorded without touching a wallet
+ * (affectsWallet = false): the money moved before the user started tracking
+ * it, so only the receivable/liability is recorded — no wallet, no opening
+ * movement. Repayments still move their wallet. The choice is fixed at
+ * creation, so editing never changes a record's accounting treatment.
+ *
  * Status is never set by hand: a record is settled (تم ردها / اتسددت) exactly
  * when its repayments add up to its principal, so balances and status can
  * never disagree. Every multi-row change runs in one transaction and
@@ -41,18 +47,20 @@ import { requireWallet, requireWalletForEdit } from './guards';
 
 export type { SettlementKind };
 
-const LABELS: Record<SettlementKind, { notFound: string; repaymentNotFound: string; dateRule: string; repaymentDateRule: string }> = {
+const LABELS: Record<SettlementKind, { notFound: string; repaymentNotFound: string; dateRule: string; repaymentDateRule: string; noWallet: string }> = {
   loan: {
     notFound: 'السلفة غير موجودة',
     repaymentNotFound: 'عملية الاسترداد غير موجودة',
     dateRule: 'تاريخ السلفة لا يمكن أن يكون بعد أول عملية استرداد',
     repaymentDateRule: 'تاريخ الاسترداد لا يمكن أن يسبق تاريخ السلفة',
+    noWallet: 'هذه السلفة مسجلة بدون التأثير على المحافظ، فلا ترتبط بمحفظة',
   },
   debt: {
     notFound: 'الدين غير موجود',
     repaymentNotFound: 'عملية السداد غير موجودة',
     dateRule: 'تاريخ الدين لا يمكن أن يكون بعد أول عملية سداد',
     repaymentDateRule: 'تاريخ السداد لا يمكن أن يسبق تاريخ الدين',
+    noWallet: 'هذا الدين مسجل بدون التأثير على المحافظ، فلا يرتبط بمحفظة',
   },
 };
 
@@ -130,7 +138,9 @@ export async function getOverview(q: Queryable, kind: SettlementKind, period: Pe
 export interface SettlementInput {
   date: string;
   personName: string;
-  walletId: number;
+  /** Creation only; true when not given. */
+  affectsWallet?: boolean;
+  walletId: number | null;
   principal: string;
   dueDate: string | null;
   notes: string | null;
@@ -138,11 +148,16 @@ export interface SettlementInput {
 
 export function createSettlement(db: Database, kind: SettlementKind, input: SettlementInput): Promise<SettlementDetail> {
   return db.transaction(async (tx) => {
-    await requireWallet(tx, input.walletId, input.date);
+    const affectsWallet = input.affectsWallet ?? true;
+    if (affectsWallet) {
+      if (!input.walletId) throw new FinancialRuleError('INVALID_INPUT', 'اختر المحفظة', { field: 'walletId' });
+      await requireWallet(tx, input.walletId, input.date);
+    }
     const id = await repo.insertSettlement(tx, kind, {
       date: input.date,
       [SPECS[kind].personColumn]: input.personName,
-      wallet_id: input.walletId,
+      affects_wallet: affectsWallet,
+      wallet_id: affectsWallet ? input.walletId : null,
       principal: input.principal,
       due_date: input.dueDate,
       notes: input.notes,
@@ -163,11 +178,17 @@ export function updateSettlement(
     if (!existing) throw new NotFoundError(LABELS[kind].notFound);
 
     const date = patch.date ?? existing.date;
-    const walletId = patch.walletId ?? existing.walletId;
     const principal = patch.principal ?? existing.principal;
     const dueDate = patch.dueDate === undefined ? existing.dueDate : patch.dueDate;
 
-    await requireWalletForEdit(tx, walletId, date, walletId !== existing.walletId);
+    // A record kept off the wallets stays that way: it never gains a wallet (or an opening movement) by editing.
+    if (!existing.affectsWallet && patch.walletId) {
+      throw new FinancialRuleError('INVALID_INPUT', `${LABELS[kind].noWallet}`, { field: 'walletId' });
+    }
+    if (existing.affectsWallet) {
+      const walletId = patch.walletId ?? existing.walletId!;
+      await requireWalletForEdit(tx, walletId, date, walletId !== existing.walletId);
+    }
     if (dueDate && dueDate < date) {
       throw new FinancialRuleError('INVALID_INPUT', 'تاريخ الاستحقاق لا يمكن أن يسبق تاريخ العملية', { field: 'dueDate' });
     }

@@ -142,7 +142,10 @@ describe('existing certificates', () => {
       expect((await db.query('SELECT payout_frequency, principal, annual_rate_percent FROM bank_certificates')).rows).toEqual([
         { payout_frequency: 'quarterly', principal, annual_rate_percent },
       ]);
-      expect((await db.query('SELECT * FROM certificate_returns ORDER BY id')).rows).toEqual(returnsBefore);
+      // Later migrations may add columns (e.g. destination_wallet_id, NULL for existing returns); the data is unchanged.
+      const after = (await db.query<Record<string, unknown>>('SELECT * FROM certificate_returns ORDER BY id')).rows;
+      expect(after.map((r) => r.destination_wallet_id ?? null)).toEqual(after.map(() => null));
+      expect(after.map(({ destination_wallet_id: _, ...r }) => r)).toEqual(returnsBefore);
     } finally {
       await db.close();
     }

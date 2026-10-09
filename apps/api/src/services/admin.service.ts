@@ -333,7 +333,7 @@ const RECORD_FEATURES: [feature: string, from: string][] = [
   ['debts', 'debts'],
   ['budget', 'budgets'],
   ['income_planning', '(SELECT user_id FROM monthly_income_plans UNION ALL SELECT user_id FROM income_plans) x'],
-  ['payday', 'payday_plans'],
+  ['payday', '(SELECT user_id FROM salary_schedules UNION ALL SELECT user_id FROM salary_deductions) x'],
 ];
 /** Features without records of their own: measured by tracked actions. */
 const EVENT_FEATURES = ['dashboard', 'reports', 'wallets', 'settings', 'import_export'];

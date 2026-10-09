@@ -1,11 +1,12 @@
-/** Wallet transfers with both wallet names joined at read time. */
+/** Wallet transfers with both wallet names (and the fee expense) joined at read time. */
 import type { DateBounds, TransferListItem, TransferUpdate } from '@pfm/shared';
 import type { Queryable } from '../db/client';
 import { buildUpdate, likePattern, mapRow, mapRows } from '../lib/rows';
 
 type Row = Record<string, unknown>;
 
-const SELECT = 't.*, fw.name AS from_wallet_name, tw.name AS to_wallet_name';
+const SELECT = `t.*, fw.name AS from_wallet_name, tw.name AS to_wallet_name,
+  (SELECT e.id FROM expense_transactions e WHERE e.transfer_id = t.id) AS fee_expense_id`;
 const FROM = `wallet_transfers t
   JOIN wallets fw ON fw.id = t.from_wallet_id
   JOIN wallets tw ON tw.id = t.to_wallet_id`;
@@ -61,12 +62,72 @@ export async function getTransfer(q: Queryable, id: number, forUpdate = false): 
   return rows[0] ? mapRow<TransferListItem>(rows[0]) : null;
 }
 
-export async function updateTransfer(q: Queryable, id: number, patch: TransferUpdate): Promise<void> {
+export async function updateTransfer(
+  q: Queryable,
+  id: number,
+  patch: TransferUpdate & { feeAmount?: string; feePayer?: string | null; feeRule?: string | null },
+): Promise<void> {
   const stmt = buildUpdate('wallet_transfers', id, { ...patch });
   if (stmt) await q.query(stmt.sql, stmt.params);
 }
 
-/** Hard delete; the audit trigger keeps the deleted row in audit_log. */
+export interface TransferValues {
+  date: string;
+  amount: string;
+  fromWalletId: number;
+  toWalletId: number;
+  notes: string | null;
+  feeAmount: string;
+  feePayer: string | null;
+  feeRule: unknown;
+  requestId: string | null;
+}
+
+/**
+ * Insert a transfer once per request id: a retry (even a concurrent one)
+ * finds the transfer the first request created. Returns its id and whether
+ * this call created it.
+ */
+export async function insertTransferOnce(q: Queryable, v: TransferValues): Promise<{ id: number; created: boolean }> {
+  const { rows } = await q.query<{ id: number }>(
+    `INSERT INTO wallet_transfers (date, amount, from_wallet_id, to_wallet_id, notes, fee_amount, fee_payer, fee_rule, request_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+     ON CONFLICT (user_id, request_id) WHERE request_id IS NOT NULL DO NOTHING
+     RETURNING id`,
+    [v.date, v.amount, v.fromWalletId, v.toWalletId, v.notes, v.feeAmount, v.feePayer, v.feeRule === null ? null : JSON.stringify(v.feeRule), v.requestId],
+  );
+  if (rows[0]) return { id: rows[0].id, created: true };
+  const existing = await findByRequestId(q, v.requestId!);
+  return { id: existing!, created: false };
+}
+
+export async function findByRequestId(q: Queryable, requestId: string): Promise<number | null> {
+  const { rows } = await q.query<{ id: number }>('SELECT id FROM wallet_transfers WHERE request_id = $1', [requestId]);
+  return rows[0]?.id ?? null;
+}
+
+/** The fee expense of a transfer, kept equal to its recorded fee (removed when there is none). */
+export async function syncFeeExpense(
+  q: Queryable,
+  transferId: number,
+  fee: { amount: string; walletId: number; date: string; categoryId: number | null; description: string } | null,
+): Promise<void> {
+  if (!fee) {
+    await q.query('DELETE FROM expense_transactions WHERE transfer_id = $1', [transferId]);
+    return;
+  }
+  const { rows } = await q.query<{ id: number }>(
+    'UPDATE expense_transactions SET amount = $2, wallet_id = $3, date = $4, description = $5 WHERE transfer_id = $1 RETURNING id',
+    [transferId, fee.amount, fee.walletId, fee.date, fee.description],
+  );
+  if (rows[0]) return;
+  await q.query(
+    'INSERT INTO expense_transactions (date, amount, wallet_id, category_id, description, transfer_id) VALUES ($1, $2, $3, $4, $5, $6)',
+    [fee.date, fee.amount, fee.walletId, fee.categoryId, fee.description, transferId],
+  );
+}
+
+/** Hard delete (its fee expense goes with it); the audit trigger keeps the deleted rows in audit_log. */
 export async function deleteTransfer(q: Queryable, id: number): Promise<void> {
   await q.query('DELETE FROM wallet_transfers WHERE id = $1', [id]);
 }

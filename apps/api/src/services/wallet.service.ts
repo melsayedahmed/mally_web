@@ -15,6 +15,8 @@ import {
   type WalletWithBalance,
   computeWalletBalance,
   isValidOpeningBalance,
+  transferFeeRuleProblem,
+  walletTransferFeeRule,
 } from '@pfm/shared';
 import type { Database, Queryable } from '../db/client';
 import { NotFoundError } from '../lib/errors';
@@ -110,6 +112,10 @@ export function updateWallet(db: Database, id: number, patch: WalletUpdate): Pro
         );
       }
     }
+    // The fee rule that results from the patch must be complete when enabled (applies to future transfers only).
+    const merged = { ...existing, ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) } as typeof existing;
+    const feeProblem = transferFeeRuleProblem(walletTransferFeeRule(merged));
+    if (feeProblem) throw new FinancialRuleError('INVALID_INPUT', feeProblem.message, { field: feeProblem.field });
     await ref.updateWallet(tx, id, patch);
     const updated = await getWalletWithBalance(tx, id);
     // Checked on the resulting balance (after any opening-balance change); a refusal rolls back the patch.

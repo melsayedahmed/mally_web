@@ -16,6 +16,7 @@ import type {
   MasterStatus,
   PayoutFrequency,
   SettlementStatus,
+  TransferFeePayer,
   WalletType,
 } from '../enums';
 import type { MoneyString } from '../money';
@@ -24,6 +25,7 @@ import type { AssociationAction, AssociationCurrentPeriod, AssociationTimelineIt
 import type { WalletStatement } from '../engine/statement';
 import type { GoldPortfolioSummary, GoldPurchaseAnalysis, GramsString } from '../engine/gold';
 import type { CertificateFigures, CertificatesSummary } from '../engine/certificate';
+import type { TransferFeeRule, WalletTransferFeeFields } from '../engine/transfer-fee';
 import type { NumberingSystem } from '../money';
 
 export type Timestamp = string;
@@ -62,7 +64,8 @@ export interface ExpenseCategory extends Auditable {
   sortOrder: number;
 }
 
-export interface Wallet extends Auditable {
+/** A wallet, with its own transfer-fee settings (disabled unless set). */
+export interface Wallet extends Auditable, WalletTransferFeeFields {
   name: string;
   type: WalletType;
   openingBalance: MoneyString;
@@ -119,7 +122,7 @@ export interface ExpenseListItem extends ExpenseTransaction {
   walletColor: string;
   categoryName: string;
   categoryColor: string;
-  linkedTo: 'association' | null;
+  linkedTo: 'association' | 'transfer' | null;
 }
 
 export interface TransactionPage<T> {
@@ -135,6 +138,8 @@ export interface TransactionPage<T> {
 export interface TransferListItem extends WalletTransfer {
   fromWalletName: string;
   toWalletName: string;
+  /** The expense recording the fee (null when no fee was charged). */
+  feeExpenseId: number | null;
 }
 
 /** Loan given or debt received, as listed: amounts settled/remaining are derived from repayments. */
@@ -142,8 +147,10 @@ export interface SettlementListItem extends Auditable {
   date: IsoDate;
   /** Borrower (loans) or lender (debts). */
   personName: string;
-  walletId: number;
-  walletName: string;
+  /** False when recorded only (the money moved before): no wallet and no wallet transaction for the principal. */
+  affectsWallet: boolean;
+  walletId: number | null;
+  walletName: string | null;
   principal: MoneyString;
   settled: MoneyString;
   remaining: MoneyString;
@@ -206,10 +213,19 @@ export interface ExpenseTransaction extends Auditable {
 
 export interface WalletTransfer extends Auditable {
   date: IsoDate;
+  /** Moves from the source to the destination; the fee is a separate expense. */
   amount: MoneyString;
   fromWalletId: number;
   toWalletId: number;
   notes: string | null;
+  /** The fee actually charged ("0.00" when none), kept as recorded. */
+  feeAmount: MoneyString;
+  /** Which wallet paid the fee (null when none). */
+  feePayer: TransferFeePayer | null;
+  /** The source wallet's fee rule when the fee was worked out (null when none). */
+  feeRule: TransferFeeRule | null;
+  /** Client key that makes a retried create return the same transfer. */
+  requestId: string | null;
 }
 
 export interface Loan extends Auditable {
@@ -444,8 +460,14 @@ export interface BankCertificate extends Auditable {
   /** EDATE(maturityDate, −durationYears × 12) — kept equal by a database check. */
   startDate: IsoDate;
   walletId: number | null;
+  /** Where interest payments are received by default ("محفظة استلام العائد"); null = chosen at receipt. */
+  returnWalletId: number | null;
+  /** Where the principal is received at maturity; null = chosen at redemption. */
+  maturityWalletId: number | null;
   redeemedDate: IsoDate | null;
   redemptionWalletId: number | null;
+  /** Income recorded at redemption for other maturity proceeds (bonus etc.), if any. */
+  maturityIncomeTransactionId: number | null;
   notes: string | null;
 }
 
@@ -455,6 +477,10 @@ export interface CertificateListItem extends BankCertificate, CertificateFigures
   status: CertificateStatus;
   walletName: string | null;
   redemptionWalletName: string | null;
+  returnWalletName: string | null;
+  maturityWalletName: string | null;
+  /** Amount of the other maturity proceeds, if recorded. */
+  maturityIncomeAmount: MoneyString | null;
   returnsCount: number;
   receivedCount: number;
   /** Σ actual amounts received so far. */
@@ -486,13 +512,17 @@ export interface CertificateReturn extends Auditable {
   status: CertificateReturnStatus;
   receivedDate: IsoDate | null;
   incomeTransactionId: number | null;
+  /** Planned destination of a return not yet received (the received wallet is the income's). */
+  destinationWalletId: number | null;
   notes: string | null;
 }
 
 export interface CertificateReturnItem extends CertificateReturn {
   /** Actual − expected; null until received. */
   difference: MoneyString | null;
+  /** Wallet the return was received in (from its income). */
   walletName: string | null;
+  destinationWalletName: string | null;
 }
 
 export interface CertificateDetail extends CertificateListItem {
@@ -506,6 +536,9 @@ export interface UpcomingCertificateReturn {
   sequence: number;
   dueDate: IsoDate;
   expectedAmount: MoneyString;
+  /** Planned destination wallet (null = chosen at receipt). */
+  destinationWalletId: number | null;
+  destinationWalletName: string | null;
   /** Due date already passed without being received. */
   overdue: boolean;
 }

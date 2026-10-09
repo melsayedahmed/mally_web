@@ -7,6 +7,7 @@ import { useAuth } from '../../state/auth';
 import { ALL_NAV_ITEMS, navGroupOf } from './navigation';
 import { GamificationListener } from '../../features/gamification/GamificationListener';
 import { NotificationBell } from '../../features/notifications/NotificationBell';
+import { QuickActions } from '../../features/quick-actions/QuickActions';
 import { PeriodSelector } from './PeriodSelector';
 import { SidebarContent } from './Sidebar';
 
@@ -115,10 +116,12 @@ export function AppShell() {
             </div>
           </div>
         </header>
-        <main key={location.pathname} className="mx-auto w-full max-w-7xl flex-1 animate-fade-up px-4 pb-10 pt-5 sm:px-6 sm:pt-6 print:max-w-none print:animate-none print:p-0">
+        {/* Bottom padding keeps the end of every page scrollable clear of the quick-action button. */}
+        <main key={location.pathname} className="mx-auto w-full max-w-7xl flex-1 animate-fade-up px-4 pb-28 pt-5 sm:px-6 sm:pt-6 print:max-w-none print:animate-none print:p-0">
           <Outlet />
           <GamificationListener />
         </main>
+        <QuickActions suspended={mobileOpen} />
       </div>
     </div>
   );

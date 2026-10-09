@@ -8,17 +8,25 @@ type Row = Record<string, unknown>;
 export type CertificateRow = BankCertificate & {
   walletName: string | null;
   redemptionWalletName: string | null;
+  returnWalletName: string | null;
+  maturityWalletName: string | null;
+  maturityIncomeAmount: string | null;
 };
 
-export type ReturnRow = CertificateReturn & { walletName: string | null };
+export type ReturnRow = CertificateReturn & { walletName: string | null; destinationWalletName: string | null };
 
 const SELECT = `
   SELECT c.id, c.certificate_number, c.bank_name, c.principal, c.annual_rate_percent, c.rate_type, c.reference_rate_percent, c.rate_margin_percent, c.maturity_date,
          c.duration_years, c.payout_frequency, c.start_date, c.wallet_id, c.redeemed_date, c.redemption_wallet_id, c.notes,
-         c.created_at, c.updated_at, w.name AS wallet_name, rw.name AS redemption_wallet_name
+         c.return_wallet_id, c.maturity_wallet_id, c.maturity_income_transaction_id,
+         c.created_at, c.updated_at, w.name AS wallet_name, rw.name AS redemption_wallet_name,
+         dw.name AS return_wallet_name, mw.name AS maturity_wallet_name, mi.amount AS maturity_income_amount
     FROM bank_certificates c
     LEFT JOIN wallets w ON w.id = c.wallet_id
-    LEFT JOIN wallets rw ON rw.id = c.redemption_wallet_id`;
+    LEFT JOIN wallets rw ON rw.id = c.redemption_wallet_id
+    LEFT JOIN wallets dw ON dw.id = c.return_wallet_id
+    LEFT JOIN wallets mw ON mw.id = c.maturity_wallet_id
+    LEFT JOIN income_transactions mi ON mi.id = c.maturity_income_transaction_id`;
 
 export async function listCertificates(q: Queryable): Promise<CertificateRow[]> {
   const { rows } = await q.query<Row>(`${SELECT} ORDER BY c.maturity_date, c.id`);
@@ -53,24 +61,27 @@ export async function updateCertificate(q: Queryable, id: number, values: Record
   if (stmt) await q.query(stmt.sql, stmt.params);
 }
 
-/** Delete a certificate with its return records and the income they created. */
+/** Delete a certificate with its return records and the income they (and its maturity proceeds) created. */
 export async function deleteCertificate(q: Queryable, id: number): Promise<void> {
   const { rows } = await q.query<{ income_transaction_id: number | null }>(
     'DELETE FROM certificate_returns WHERE certificate_id = $1 RETURNING income_transaction_id',
     [id],
   );
   const incomeIds = rows.flatMap((r) => (r.income_transaction_id ? [r.income_transaction_id] : []));
+  const cert = await q.query<{ maturity_income_transaction_id: number | null }>('DELETE FROM bank_certificates WHERE id = $1 RETURNING maturity_income_transaction_id', [id]);
+  const maturityIncome = cert.rows[0]?.maturity_income_transaction_id;
+  if (maturityIncome) incomeIds.push(maturityIncome);
   if (incomeIds.length) await q.query('DELETE FROM income_transactions WHERE id = ANY($1::int[])', [incomeIds]);
-  await q.query('DELETE FROM bank_certificates WHERE id = $1', [id]);
 }
 
 // ---------------------------------------------------------------- returns
 
 const RETURN_SELECT = `
-  SELECT r.*, w.name AS wallet_name
+  SELECT r.*, w.name AS wallet_name, dw.name AS destination_wallet_name
     FROM certificate_returns r
     LEFT JOIN income_transactions i ON i.id = r.income_transaction_id
-    LEFT JOIN wallets w ON w.id = i.wallet_id`;
+    LEFT JOIN wallets w ON w.id = i.wallet_id
+    LEFT JOIN wallets dw ON dw.id = r.destination_wallet_id`;
 
 export async function listReturns(q: Queryable, certificateId?: number): Promise<ReturnRow[]> {
   const { rows } = await q.query<Row>(
@@ -93,21 +104,33 @@ export async function countReceived(q: Queryable, certificateId: number): Promis
   return rows[0]!.n;
 }
 
-/** Replace the (unreceived) schedule. Only called when no return has been received. */
+/** Replace the (unreceived) schedule, every return planned for `destinationWalletId`. Only called when no return has been received. */
 export async function replaceSchedule(
   q: Queryable,
   certificateId: number,
   schedule: { sequence: number; dueDate: string; expectedAmount: string }[],
+  destinationWalletId: number | null = null,
 ): Promise<void> {
   await q.query('DELETE FROM certificate_returns WHERE certificate_id = $1', [certificateId]);
   for (const s of schedule) {
-    await q.query('INSERT INTO certificate_returns (certificate_id, sequence, due_date, amount) VALUES ($1, $2, $3, $4)', [
+    await q.query('INSERT INTO certificate_returns (certificate_id, sequence, due_date, amount, destination_wallet_id) VALUES ($1, $2, $3, $4, $5)', [
       certificateId,
       s.sequence,
       s.dueDate,
       s.expectedAmount,
+      destinationWalletId,
     ]);
   }
+}
+
+/** Plan returns not yet received and due on or after `fromDate` for a new wallet. Returns how many moved. */
+export async function setReturnDestination(q: Queryable, certificateId: number, walletId: number | null, fromDate: string): Promise<number> {
+  const { rows } = await q.query(
+    `UPDATE certificate_returns SET destination_wallet_id = $2
+      WHERE certificate_id = $1 AND status = 'expected' AND due_date >= $3 RETURNING id`,
+    [certificateId, walletId, fromDate],
+  );
+  return rows.length;
 }
 
 export async function markReceived(

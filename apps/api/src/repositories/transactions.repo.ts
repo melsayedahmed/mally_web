@@ -33,6 +33,7 @@ const INCOME: TxSpec = {
   table: 'income_transactions',
   select: `t.*, w.name AS wallet_name, w.color AS wallet_color, s.name AS income_source_name,
     CASE WHEN EXISTS (SELECT 1 FROM certificate_returns cr WHERE cr.income_transaction_id = t.id)
+           OR EXISTS (SELECT 1 FROM bank_certificates bc WHERE bc.maturity_income_transaction_id = t.id)
          THEN 'certificate' END AS linked_to`,
   from: `income_transactions t
     JOIN wallets w ON w.id = t.wallet_id
@@ -45,8 +46,8 @@ const INCOME: TxSpec = {
 const EXPENSE: TxSpec = {
   table: 'expense_transactions',
   select: `t.*, w.name AS wallet_name, w.color AS wallet_color, c.name AS category_name, c.color AS category_color,
-    CASE WHEN EXISTS (SELECT 1 FROM association_payments ap WHERE ap.expense_transaction_id = t.id)
-         THEN 'association' END AS linked_to`,
+    CASE WHEN EXISTS (SELECT 1 FROM association_payments ap WHERE ap.expense_transaction_id = t.id) THEN 'association'
+         WHEN t.transfer_id IS NOT NULL THEN 'transfer' END AS linked_to`,
   from: `expense_transactions t
     JOIN wallets w ON w.id = t.wallet_id
     JOIN expense_categories c ON c.id = t.category_id`,

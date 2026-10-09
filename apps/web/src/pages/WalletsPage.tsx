@@ -1,7 +1,7 @@
 import { WALLET_TYPE_LABELS, type WalletListItem, totalWalletsBalance } from '@pfm/shared';
 import { ArrowLeftRight, Settings2, Wallet as WalletIcon } from 'lucide-react';
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { Button } from '../components/ui/Button';
 import { Badge, Card, MoneyText } from '../components/ui/Card';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
@@ -17,7 +17,10 @@ import { usePeriod } from '../state/period';
 export function WalletsPage() {
   const { period } = usePeriod();
   const { data, isPending, isError, error, refetch } = useMasterList('wallets');
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  // The chosen wallet lives in the URL (?wallet=ID) so the quick actions can preselect it.
+  const [params, setParams] = useSearchParams();
+  const selectedId = Number(params.get('wallet')) || null;
+  const setSelectedId = (id: number) => setParams({ wallet: String(id) }, { replace: true });
   const [showArchived, setShowArchived] = useState(false);
   const [transferFrom, setTransferFrom] = useState<number | 'new' | null>(null);
 

@@ -134,7 +134,10 @@ function DetailsModal({ id, onClose, onEdit, onDelete }: { id: number; onClose: 
                   إلغاء استرداد الأصل
                 </Button>
               ) : (
-                <Button onClick={() => setRedeeming(true)}>استرداد الأصل</Button>
+                <Button onClick={() => setRedeeming(true)} aria-label="تسجيل استلام أصل الشهادة">
+                  <span className="sm:hidden">استلام الأصل</span>
+                  <span className="hidden sm:inline">تسجيل استلام أصل الشهادة</span>
+                </Button>
               )}
             </>
           )
@@ -194,13 +197,40 @@ function DetailsModal({ id, onClose, onEdit, onDelete }: { id: number; onClose: 
               <dd className="num">{payoutMonthsText(c)}</dd>
               {c.redeemedDate && (
                 <>
-                  <dt className="text-slate-500">استرداد الأصل</dt>
+                  <dt className="text-slate-500">استلام الأصل</dt>
                   <dd>
                     {formatDate(c.redeemedDate)} ← {c.redemptionWalletName}
+                    {c.maturityIncomeAmount && (
+                      <span className="block text-xs text-slate-500">
+                        + متحصلات أخرى <MoneyText value={c.maturityIncomeAmount} />
+                      </span>
+                    )}
                   </dd>
                 </>
               )}
+              <dt className="text-slate-500">محفظة استلام العائد</dt>
+              <dd>{c.returnWalletName ?? <span className="text-slate-400">تُختار عند الاستلام</span>}</dd>
+              <dt className="text-slate-500">محفظة استلام الأصل</dt>
+              <dd>{c.maturityWalletName ?? <span className="text-slate-400">تُختار عند الاسترداد</span>}</dd>
             </dl>
+            {(() => {
+              const next = c.returns.find((r) => r.status === 'expected');
+              if (!next) return null;
+              return (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-100 bg-brand-50/60 p-3 dark:border-brand-900/50 dark:bg-brand-950/30">
+                  <span className="text-sm">
+                    <span className="block text-xs text-slate-500">الدفعة المتوقعة التالية — العائد {next.sequence}</span>
+                    <span className="font-semibold">
+                      <MoneyText value={next.amount} /> · {formatDate(next.dueDate)}
+                    </span>
+                    <span className="block text-xs text-slate-500">إلى {next.destinationWalletName ?? 'محفظة تُختار عند الاستلام'} — متوقع فقط حتى تأكيد الاستلام</span>
+                  </span>
+                  <Button size="sm" onClick={() => setReceiving(next)}>
+                    استلام العائد
+                  </Button>
+                </div>
+              );
+            })()}
             {c.rateType !== 'fixed' && (
               <div className="flex flex-col gap-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -219,7 +249,7 @@ function DetailsModal({ id, onClose, onEdit, onDelete }: { id: number; onClose: 
               </div>
             )}
             <div className="overflow-x-auto rounded-xl border border-slate-100 dark:border-slate-800">
-              <table className="w-full min-w-[620px] text-sm">
+              <table className="w-full min-w-[700px] text-sm">
                 <thead className="bg-slate-50 text-xs text-slate-500 dark:bg-slate-800/50">
                   <tr>
                     <th className="px-3 py-2 text-start font-medium">#</th>
@@ -227,6 +257,7 @@ function DetailsModal({ id, onClose, onEdit, onDelete }: { id: number; onClose: 
                     <th className="px-3 py-2 text-end font-medium">المتوقع</th>
                     <th className="px-3 py-2 text-end font-medium">الفعلي</th>
                     <th className="px-3 py-2 text-end font-medium">الفرق</th>
+                    <th className="px-3 py-2 text-start font-medium">المحفظة</th>
                     <th className="px-3 py-2 text-start font-medium">الاستلام</th>
                     <th className="px-3 py-2 text-start font-medium">الحالة</th>
                     <th className="px-3 py-2" />
@@ -242,7 +273,21 @@ function DetailsModal({ id, onClose, onEdit, onDelete }: { id: number; onClose: 
                       </td>
                       <td className="px-3 py-2 text-end">{r.actualAmount ? <MoneyText value={r.actualAmount} className="font-semibold" /> : '—'}</td>
                       <td className="px-3 py-2 text-end">{r.difference ? <MoneyText value={r.difference} signed colored /> : '—'}</td>
-                      <td className="px-3 py-2 text-xs text-slate-500">{r.receivedDate ? `${formatShortDate(r.receivedDate)} · ${r.walletName ?? ''}` : '—'}</td>
+                      <td className="px-3 py-2 text-xs">
+                        {r.status === 'received' ? r.walletName : <span className="text-slate-400">{r.destinationWalletName ?? '—'}</span>}
+                      </td>
+                      <td className="px-3 py-2 text-xs text-slate-500">
+                        {r.receivedDate ? (
+                          <>
+                            {formatShortDate(r.receivedDate)}
+                            <span className="num block text-[10px] text-slate-400" title="رقم معاملة الدخل">
+                              مرجع #{r.incomeTransactionId}
+                            </span>
+                          </>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
                       <td className="px-3 py-2">
                         <StatusBadge domain="certificateReturn" value={r.status} />
                       </td>
@@ -285,7 +330,10 @@ export function CertificatesPage() {
   // A reminder link (/certificates?certificate=12) opens that certificate directly.
   const [searchParams] = useSearchParams();
   const [detailsId, setDetailsId] = useState<number | null>(() => Number(searchParams.get('certificate')) || null);
-  const [receiving, setReceiving] = useState<{ certificate: CertificateListItem; ret: { id: number; sequence: number; dueDate: string; amount: string } } | null>(null);
+  const [receiving, setReceiving] = useState<{
+    certificate: CertificateListItem;
+    ret: { id: number; sequence: number; dueDate: string; amount: string; destinationWalletId: number | null };
+  } | null>(null);
   const [toDelete, setToDelete] = useState<CertificateListItem | null>(null);
 
   if (q.isPending) {
@@ -469,6 +517,7 @@ export function CertificatesPage() {
                     <span className="min-w-0 flex-1">
                       <span className="block font-medium text-slate-800 dark:text-slate-100">
                         {r.certificateNumber} · العائد {r.sequence}
+                        {r.destinationWalletName && <span className="ms-1 text-xs font-normal text-slate-500">← {r.destinationWalletName}</span>}
                       </span>
                       <span className="flex items-center gap-1.5 text-xs text-slate-500">
                         {formatShortDate(r.dueDate)}
@@ -476,7 +525,7 @@ export function CertificatesPage() {
                       </span>
                     </span>
                     <MoneyText value={r.expectedAmount} className="font-semibold" />
-                    <Button size="sm" variant="secondary" onClick={() => setReceiving({ certificate: cert, ret: { id: r.returnId, sequence: r.sequence, dueDate: r.dueDate, amount: r.expectedAmount } })}>
+                    <Button size="sm" variant="secondary" onClick={() => setReceiving({ certificate: cert, ret: { id: r.returnId, sequence: r.sequence, dueDate: r.dueDate, amount: r.expectedAmount, destinationWalletId: r.destinationWalletId } })}>
                       استلام
                     </Button>
                   </li>

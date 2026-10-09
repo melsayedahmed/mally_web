@@ -27,6 +27,9 @@ function assertEditable(row: ExpenseListItem): void {
   if (row.linkedTo === 'association') {
     throw new FinancialRuleError('LINKED_RECORD', 'هذا المصروف ناتج عن قسط جمعية ويُدار من شاشة الجمعيات');
   }
+  if (row.linkedTo === 'transfer') {
+    throw new FinancialRuleError('LINKED_RECORD', 'هذا المصروف رسوم تحويل ويُدار من شاشة التحويلات (يتغير أو يُحذف مع التحويل)');
+  }
 }
 
 export function listExpenses(q: Queryable, query: ExpenseListQuery) {
