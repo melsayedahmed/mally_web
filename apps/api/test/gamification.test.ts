@@ -1,5 +1,8 @@
 import { todayIn } from '@pfm/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { openDatabase } from '../src/db/client';
+import { runMigrations } from '../src/db/migrate';
+import { migrations } from '../src/db/migrations';
 import { databaseForUser } from '../src/db/tenant';
 import { evaluate, weekStart } from '../src/gamification/engine';
 import { finalizeLeagues } from '../src/gamification/platform';
@@ -270,25 +273,42 @@ describe('leaderboards and leagues', () => {
     return { b, c };
   }
 
-  it('ranks this month by XP earned; names follow each user’s privacy choice; no financial data', async () => {
+  it('ranks this month by XP earned, everyone by name; no financial data', async () => {
     const { c } = await seed();
-    // b keeps the default (their name); c chooses to be anonymous.
-    await as(c).put('/api/gamification/settings', { leaderboardVisibility: 'anonymous' });
     const board = (await ctx.get('/api/gamification/leaderboard?scope=all')).body.data;
-    expect(board.entries.map((e: { rank: number; name: string; xp: number }) => [e.rank, e.name, e.xp])).toEqual([
-      [1, 'سارة', 900],
-      [2, expect.stringMatching(/^عضو #[0-9A-F]{4}$/), 600],
-      [3, 'أحمد', 300],
+    expect(board.entries.map((e: { rank: number; name: string; xp: number; anonymous: boolean }) => [e.rank, e.name, e.xp, e.anonymous])).toEqual([
+      [1, 'سارة', 900, false],
+      [2, 'محمد', 600, false],
+      [3, 'أحمد', 300, false],
     ]);
     expect(board.me).toMatchObject({ rank: 3, isMe: true });
     const keys = new Set(board.entries.flatMap((e: object) => Object.keys(e)));
     expect([...keys].sort()).toEqual(['anonymous', 'isMe', 'league', 'level', 'name', 'rank', 'title', 'xp']);
-    expect(JSON.stringify(board)).not.toMatch(/@example\.com|balance|amount|income|expense/);
+    // Even with financial records, the board carries none of them.
+    await ctx.post('/api/expenses', { date: TODAY(), amount: '4321.09', walletId, categoryId, description: 'سري جداً' });
+    const after = (await ctx.get('/api/gamification/leaderboard?scope=all')).body.data;
+    expect(JSON.stringify(after)).not.toMatch(/@example\.com|balance|amount|income|expense|4321|سري|البنك/);
 
-    // The withdrawn "hidden" choice is refused and changes nothing.
-    expect((await as(c).put('/api/gamification/settings', { leaderboardVisibility: 'hidden' })).status).toBe(400);
-    expect((await as(c).get('/api/gamification')).body.data.visibility).toBe('anonymous');
-    expect((await ctx.get('/api/gamification/leaderboard?scope=all')).body.data.entries).toHaveLength(3);
+    // The withdrawn "anonymous" and "hidden" choices are refused and change nothing.
+    for (const v of ['anonymous', 'hidden']) {
+      expect((await as(c).put('/api/gamification/settings', { leaderboardVisibility: v })).status).toBe(400);
+    }
+    expect((await as(c).get('/api/gamification')).body.data.visibility).toBe('public');
+    expect((await ctx.get('/api/gamification/leaderboard?scope=all')).body.data.entries[1].name).toBe('محمد');
+    // The database itself only stores "public".
+    await expect(ctx.rawDb.query("UPDATE gamification_profiles SET leaderboard_visibility = 'anonymous' WHERE user_id = $1", [c.id])).rejects.toThrow();
+  });
+
+  it('name fallback: display name, else the first word of the full name, else a member number', async () => {
+    const { b, c } = await seed();
+    await ctx.rawDb.query("UPDATE users SET display_name = NULL, full_name = '  منى   علي  ' WHERE id = $1", [b.id]);
+    await ctx.rawDb.query("UPDATE users SET display_name = '   ', full_name = NULL WHERE id = $1", [c.id]);
+    const board = (await ctx.get('/api/gamification/leaderboard?scope=all')).body.data;
+    expect(board.entries.map((e: { name: string; anonymous: boolean }) => [e.name, e.anonymous])).toEqual([
+      ['منى', false],
+      [expect.stringMatching(/^عضو #[0-9A-F]{4}$/), true],
+      ['أحمد', false],
+    ]);
   });
 
   it('shows names by default, using the display name (or first name) and never financial data', async () => {
@@ -319,6 +339,72 @@ describe('leaderboards and leagues', () => {
   });
 });
 
+describe('existing users (migration 0032)', () => {
+  it('legacy anonymous / hidden profiles appear by name; nothing else changes; safe to run again', async () => {
+    const db = await openDatabase();
+    try {
+      await runMigrations(db, migrations.filter((m) => m.id < '0032'));
+      const month = TODAY().slice(0, 7);
+      const users = (
+        await db.query<{ id: number }>(
+          `INSERT INTO users (email, display_name, full_name) VALUES
+             ('old.anon@example.com', 'كريم', 'كريم حسن'),
+             ('old.first@example.com', NULL, 'هالة محمود'),
+             ('old.public@example.com', 'نور', NULL),
+             ('old.noname@example.com', NULL, NULL)
+           RETURNING id`,
+        )
+      ).rows.map((r) => r.id);
+      // Profiles from before 0030 were stored as 'anonymous' (the old default).
+      for (const [i, id] of users.entries()) {
+        await db.query(
+          `INSERT INTO gamification_profiles (user_id, leaderboard_visibility, total_xp, league, streak_current, streak_best, level_seen)
+           VALUES ($1, $2, $3, 'silver', $4, $5, 2)`,
+          [id, i === 2 ? 'public' : 'anonymous', 100 * (i + 1), i, i + 3],
+        );
+        await db.query("INSERT INTO league_memberships (user_id, period, league, xp) VALUES ($1, $2, 'silver', $3)", [id, month, 10 * (i + 1)]);
+      }
+      const others = async () =>
+        (await db.query<Record<string, unknown>>('SELECT * FROM gamification_profiles ORDER BY user_id')).rows.map(({ leaderboard_visibility: _v, updated_at: _u, ...rest }) => rest);
+      const userRows = async () => (await db.query('SELECT id, email, display_name, full_name, status FROM users ORDER BY id')).rows;
+      const [profilesBefore, usersBefore] = [await others(), await userRows()];
+
+      await runMigrations(db);
+      expect((await db.query('SELECT leaderboard_visibility AS v FROM gamification_profiles ORDER BY user_id')).rows).toEqual(users.map(() => ({ v: 'public' })));
+      expect(await others()).toEqual(profilesBefore);
+      expect(await userRows()).toEqual(usersBefore);
+
+      const board = (await databaseForUser(db, users[0]!).query<{ name: string; anonymous: boolean; xp: number }>('SELECT name, anonymous, xp FROM leaderboard($1, NULL, 20)', [month])).rows;
+      expect(board.map((r) => [r.name, r.anonymous])).toEqual([
+        [expect.stringMatching(/^عضو #[0-9A-F]{4}$/), true], // no name saved at all
+        ['نور', false],
+        ['هالة', false], // first word of the full name
+        ['كريم', false],
+      ]);
+
+      // Idempotent: running the migration's SQL again changes nothing.
+      await db.exec(migrations.find((m) => m.id === '0032_leaderboard_names')!.sql);
+      expect(await others()).toEqual(profilesBefore);
+      expect((await db.query("SELECT count(*)::int AS n FROM gamification_profiles WHERE leaderboard_visibility = 'public'")).rows[0]).toEqual({ n: 4 });
+
+      // A new profile (also one created on demand, with no preference given) shows the name.
+      const fresh = (await db.query<{ id: number }>(`INSERT INTO users (email, display_name) VALUES ('fresh.g@example.com', 'جديد') RETURNING id`)).rows[0]!.id;
+      await db.query('INSERT INTO gamification_profiles (user_id) VALUES ($1)', [fresh]);
+      expect((await db.query('SELECT leaderboard_visibility FROM gamification_profiles WHERE user_id = $1', [fresh])).rows[0]).toEqual({ leaderboard_visibility: 'public' });
+      await expect(db.query('UPDATE gamification_profiles SET leaderboard_visibility = NULL WHERE user_id = $1', [fresh])).rejects.toThrow();
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('a new user’s profile shows their name by default', async () => {
+    const n = await ctx.registerUser('brand.new@example.com', testPhone());
+    expect((await as(n).get('/api/gamification')).body.data.visibility).toBe('public');
+    const { rows } = await ctx.rawDb.query<{ leaderboard_visibility: string }>('SELECT leaderboard_visibility FROM gamification_profiles WHERE user_id = $1', [n.id]);
+    expect(rows[0]?.leaderboard_visibility ?? 'public').toBe('public');
+  });
+});
+
 describe('isolation', () => {
   it("user B never sees or changes user A's gamification data", async () => {
     await ctx.post('/api/onboarding/complete', {});
@@ -333,7 +419,7 @@ describe('isolation', () => {
     const bdb = databaseForUser(ctx.rawDb, b.id);
     expect((await bdb.query<{ n: number }>('SELECT count(*)::int AS n FROM xp_transactions')).rows[0]!.n).toBe(bs.recentXp.length);
     expect((await bdb.query('SELECT * FROM gamification_profiles WHERE user_id = $1', [ctx.user.id])).rows).toEqual([]);
-    await as(b).put('/api/gamification/settings', { leaderboardVisibility: 'anonymous' });
+    await as(b).put('/api/gamification/settings', { leaderboardVisibility: 'public' });
     expect(await totalXp()).toBe(aXp);
     const { rows } = await ctx.rawDb.query<{ leaderboard_visibility: string }>('SELECT leaderboard_visibility FROM gamification_profiles WHERE user_id = $1', [ctx.user.id]);
     expect(rows[0]!.leaderboard_visibility).toBe('public');

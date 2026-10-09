@@ -7,25 +7,22 @@ import {
   LEAGUE_LABELS,
   LEAGUE_RULES,
   LEAGUES,
-  LEADERBOARD_VISIBILITIES,
-  type LeaderboardVisibility,
   RARITIES,
-  VISIBILITY_LABELS,
   XP_CATEGORIES,
   XP_CATEGORY_LABELS,
   type XpCategory,
 } from '@pfm/shared';
-import { CheckCircle2, EyeOff, Lock, ShieldCheck, Sparkles, UserRound, Users } from 'lucide-react';
+import { CheckCircle2, Lock, ShieldCheck, Sparkles, UserRound, Users } from 'lucide-react';
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { Button } from '../../components/ui/Button';
 import { Card, CardHeader } from '../../components/ui/Card';
 import { TextField } from '../../components/ui/Field';
 import { filterControl, segment, segmented } from '../../components/ui/Filters';
 import { EmptyState, ErrorState, Skeleton } from '../../components/ui/States';
-import { useToast } from '../../components/ui/Toast';
 import { cn } from '../../lib/cn';
 import { formatShortDate } from '../../lib/format';
-import { type XpFilters, useLeaderboard, useSetVisibility, useXpHistory } from './hooks';
+import { type XpFilters, useLeaderboard, useXpHistory } from './hooks';
 import { LeagueBadge, LevelRing, Progress, RARITY_STYLE, RarityChip, StreakPill, iconOf, n } from './ui';
 
 // ---------------------------------------------------------------- profile header
@@ -278,7 +275,7 @@ export function Leaderboard() {
               <li key={`${e.rank}-${e.name}`} className={cn('flex items-center gap-3 px-5 py-2.5', e.isMe && 'bg-brand-50/70 dark:bg-brand-500/[0.07]')}>
                 <span className="w-8 text-center text-sm font-extrabold tabular-nums text-slate-500">{MEDALS[e.rank - 1] ?? `#${e.rank}`}</span>
                 <span className={cn('grid size-8 shrink-0 place-items-center rounded-full text-xs font-bold', e.anonymous ? 'bg-slate-100 text-slate-400 dark:bg-slate-800' : 'bg-brand-100 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300')}>
-                  {e.anonymous ? <EyeOff className="size-3.5" aria-hidden /> : e.name.slice(0, 1)}
+                  {e.anonymous ? <UserRound className="size-3.5" aria-hidden /> : e.name.slice(0, 1)}
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold text-slate-800 dark:text-slate-100">
@@ -304,45 +301,31 @@ export function Leaderboard() {
         )}
       </Card>
       <div className="flex flex-col gap-4">
-        <PrivacyCard current={q.data?.visibility} />
+        <PrivacyCard />
         <LeagueRulesCard />
       </div>
     </div>
   );
 }
 
-const VIS_ICON: Record<LeaderboardVisibility, typeof UserRound> = { public: UserRound, anonymous: EyeOff };
-
-export function PrivacyCard({ current }: { current?: LeaderboardVisibility }) {
-  const set = useSetVisibility();
-  const toast = useToast();
+/** How the user appears on the leaderboard: by name, never with any financial figure. */
+export function PrivacyCard() {
   return (
     <Card>
-      <CardHeader title="خصوصيتي في اللوحة" icon={<ShieldCheck className="size-4" />} />
-      <div className="flex flex-col gap-2 p-4" role="radiogroup" aria-label="الظهور في لوحة المتصدرين">
-        {LEADERBOARD_VISIBILITIES.map((v) => {
-          const Icon = VIS_ICON[v];
-          return (
-            <button
-              key={v}
-              type="button"
-              role="radio"
-              aria-checked={current === v}
-              disabled={set.isPending}
-              onClick={() => set.mutate(v, { onSuccess: () => toast.success('تم حفظ إعداد الخصوصية') })}
-              className={cn(
-                'flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-start text-[13px] font-semibold transition',
-                current === v ? 'border-brand-500 bg-brand-50 text-brand-800 ring-1 ring-brand-500 dark:bg-brand-500/10 dark:text-brand-200' : 'border-slate-200 text-slate-700 hover:border-slate-300 dark:border-slate-700 dark:text-slate-300',
-              )}
-            >
-              <Icon className="size-4 shrink-0" aria-hidden />
-              {VISIBILITY_LABELS[v]}
-            </button>
-          );
-        })}
-        <p className="mt-1 text-xs leading-5 text-slate-500">
-          الافتراضي «إظهار اسمي»: يُعرض اسم العرض من الإعدادات ← الحساب (أو الاسم الأول). لا يرى أحد بريدك أو أي رقم مالي — فقط الاسم ونقاط الخبرة والمستوى.
+      <CardHeader title="اسمك في اللوحة" icon={<ShieldCheck className="size-4" />} />
+      <div className="flex flex-col gap-2 p-4 text-xs leading-5 text-slate-600 dark:text-slate-400">
+        <p className="flex items-start gap-2 text-[13px] font-semibold text-slate-800 dark:text-slate-100">
+          <UserRound className="mt-0.5 size-4 shrink-0 text-brand-600" aria-hidden />
+          يظهر الجميع في لوحة المتصدرين بأسمائهم.
         </p>
+        <p>
+          يُعرض اسم العرض من{' '}
+          <Link to="/settings" className="font-semibold text-brand-700 hover:underline dark:text-brand-300">
+            الإعدادات ← الحساب
+          </Link>
+          ، أو الاسم الأول إن لم يكن لديك اسم عرض.
+        </p>
+        <p>لا يرى أحد بريدك أو محافظك أو أي رقم مالي — فقط الاسم ونقاط الخبرة والمستوى والدوري.</p>
       </div>
     </Card>
   );

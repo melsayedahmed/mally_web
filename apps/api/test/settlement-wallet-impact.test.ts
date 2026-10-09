@@ -126,7 +126,8 @@ describe('existing data', () => {
       for (const [u, v] of [[users[0], 'hidden'], [users[1], 'anonymous'], [users[2], 'public']] as const) {
         await db.query('INSERT INTO gamification_profiles (user_id, leaderboard_visibility, total_xp) VALUES ($1, $2, 42)', [u, v]);
       }
-      await runMigrations(db);
+      // Up to 0031 (0032 later shows everyone by name — tested in gamification.test.ts).
+      await runMigrations(db, migrations.filter((m) => m.id < '0032'));
       expect((await db.query('SELECT kind, wallet_id, amount FROM wallet_movements ORDER BY kind')).rows).toEqual(before);
       expect((await db.query('SELECT affects_wallet FROM debts UNION ALL SELECT affects_wallet FROM loans')).rows).toEqual([{ affects_wallet: true }, { affects_wallet: true }]);
       expect((await db.query('SELECT leaderboard_visibility AS v, total_xp FROM gamification_profiles ORDER BY user_id')).rows).toEqual([

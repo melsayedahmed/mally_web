@@ -1,4 +1,4 @@
-import type { GamificationSummary, LeaderboardResponse, LeaderboardVisibility, XpCategory, XpPage } from '@pfm/shared';
+import type { GamificationSummary, LeaderboardResponse, XpCategory, XpPage } from '@pfm/shared';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 
@@ -35,14 +35,6 @@ export const useXpHistory = (f: XpFilters) =>
 
 export const useLeaderboard = (scope: 'all' | 'league') =>
   useQuery({ queryKey: gamificationKeys.leaderboard(scope), queryFn: () => api.get<LeaderboardResponse>('/gamification/leaderboard', { scope }) });
-
-export function useSetVisibility() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (leaderboardVisibility: LeaderboardVisibility) => api.put('/gamification/settings', { leaderboardVisibility }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: gamificationKeys.all }),
-  });
-}
 
 export function useAckLevelUp() {
   const qc = useQueryClient();

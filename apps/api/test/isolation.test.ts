@@ -113,7 +113,7 @@ async function seed(u: TestUser, tag: string, marker: string): Promise<Records> 
   const prefs = (await c.get('/api/notifications/preferences')).body.data;
   const { channels: _c, ...p } = prefs;
   await ok(c.put('/api/notifications/preferences', { ...p, inAppFinancial: tag !== 'A' }), 'prefs');
-  await ok(c.put('/api/gamification/settings', { leaderboardVisibility: tag === 'A' ? 'public' : 'anonymous' }), 'gamification settings');
+  await ok(c.put('/api/gamification/settings', { leaderboardVisibility: 'public' }), 'gamification settings');
   const notification = (await c.get('/api/notifications?limit=50')).body.data.items[0].id;
   const file = Buffer.from(`\uFEFFالتاريخ,المبلغ,التصنيف,المحفظة\r\n2026-09-10,77,${tag}-تصنيف,${tag}-محفظة`);
   const analysis = (await ctx.app.inject({ method: 'POST', url: '/api/imports/analyze?fileName=x.csv', payload: file, headers: { cookie: u.cookie, 'content-type': 'application/octet-stream' } })).json().data;
@@ -362,7 +362,7 @@ describe('API: one account can never read, change, delete or reference another a
     await c.put(`/api/budgets/${a.category}`, { year: 2026, month: 9, scope: 'month', amount: null });
     await c.put('/api/income-plans/2026/9', { expectedAmount: null });
     await c.patch('/api/settings', { paydayDay: 28 });
-    await c.put('/api/gamification/settings', { leaderboardVisibility: 'anonymous' });
+    await c.put('/api/gamification/settings', { leaderboardVisibility: 'public' });
     await c.post('/api/notifications/read-all', {});
     await c.post(`/api/imports/${a.importBatch}/undo`, {});
     await c.patch(`/api/categories/${a.category}`, { status: 'archived' });
