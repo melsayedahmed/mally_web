@@ -25,7 +25,8 @@ import { migration as m0024 } from './0024_notification_email';
 import { migration as m0025 } from './0025_association_frequency';
 import { migration as m0026 } from './0026_association_turns';
 import { migration as m0027 } from './0027_certificate_payout_frequency';
+import { migration as m0028 } from './0028_certificate_rate_types';
 import type { Migration } from './types';
 
 /** Ordered list of all migrations. Append only. */
-export const migrations: readonly Migration[] = [m0001, m0002, m0003, m0004, m0005, m0006, m0007, m0008, m0009, m0010, m0011, m0012, m0013, m0014, m0015, m0016, m0017, m0018, m0019, m0020, m0021, m0022, m0023, m0024, m0025, m0026, m0027];
+export const migrations: readonly Migration[] = [m0001, m0002, m0003, m0004, m0005, m0006, m0007, m0008, m0009, m0010, m0011, m0012, m0013, m0014, m0015, m0016, m0017, m0018, m0019, m0020, m0021, m0022, m0023, m0024, m0025, m0026, m0027, m0028];

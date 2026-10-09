@@ -1,5 +1,5 @@
-/** Bank certificates and their return records (one per payout). */
-import type { BankCertificate, CertificateReturn } from '@pfm/shared';
+/** Bank certificates, their return records (one per payout) and rate changes. */
+import type { BankCertificate, CertificateRateChange, CertificateReturn } from '@pfm/shared';
 import type { Queryable } from '../db/client';
 import { buildUpdate, mapRow, mapRows } from '../lib/rows';
 
@@ -13,7 +13,7 @@ export type CertificateRow = BankCertificate & {
 export type ReturnRow = CertificateReturn & { walletName: string | null };
 
 const SELECT = `
-  SELECT c.id, c.certificate_number, c.bank_name, c.principal, c.annual_rate_percent, c.maturity_date,
+  SELECT c.id, c.certificate_number, c.bank_name, c.principal, c.annual_rate_percent, c.rate_type, c.reference_rate_percent, c.rate_margin_percent, c.maturity_date,
          c.duration_years, c.payout_frequency, c.start_date, c.wallet_id, c.redeemed_date, c.redemption_wallet_id, c.notes,
          c.created_at, c.updated_at, w.name AS wallet_name, rw.name AS redemption_wallet_name
     FROM bank_certificates c
@@ -130,4 +130,47 @@ export async function markExpected(q: Queryable, id: number): Promise<void> {
       WHERE id = $1`,
     [id],
   );
+}
+
+/** Re-price a return that is still expected (after a rate change). */
+export async function updateExpectedAmount(q: Queryable, id: number, amount: string): Promise<void> {
+  await q.query(`UPDATE certificate_returns SET amount = $1 WHERE id = $2 AND status = 'expected'`, [amount, id]);
+}
+
+// ---------------------------------------------------------------- rate changes
+
+export async function listRateChanges(q: Queryable, certificateId?: number): Promise<CertificateRateChange[]> {
+  const { rows } = await q.query<Row>(
+    `SELECT id, certificate_id, effective_date, rate_percent, reference_rate_percent, notes, created_at
+       FROM certificate_rate_changes
+      WHERE ($1::int IS NULL OR certificate_id = $1)
+      ORDER BY certificate_id, effective_date`,
+    [certificateId ?? null],
+  );
+  return mapRows<CertificateRateChange>(rows);
+}
+
+export interface RateChangeValues {
+  effectiveDate: string;
+  ratePercent: string;
+  referenceRatePercent?: string | null;
+  notes?: string | null;
+}
+
+export async function insertRateChange(q: Queryable, certificateId: number, c: RateChangeValues): Promise<void> {
+  await q.query(
+    'INSERT INTO certificate_rate_changes (certificate_id, effective_date, rate_percent, reference_rate_percent, notes) VALUES ($1, $2, $3, $4, $5)',
+    [certificateId, c.effectiveDate, c.ratePercent, c.referenceRatePercent ?? null, c.notes ?? null],
+  );
+}
+
+/** Replace all rate changes (terms edited before any return was received). */
+export async function replaceRateChanges(q: Queryable, certificateId: number, changes: RateChangeValues[]): Promise<void> {
+  await q.query('DELETE FROM certificate_rate_changes WHERE certificate_id = $1', [certificateId]);
+  for (const c of changes) await insertRateChange(q, certificateId, c);
+}
+
+export async function deleteRateChange(q: Queryable, certificateId: number, id: number): Promise<boolean> {
+  const { rows } = await q.query('DELETE FROM certificate_rate_changes WHERE id = $1 AND certificate_id = $2 RETURNING id', [id, certificateId]);
+  return rows.length > 0;
 }

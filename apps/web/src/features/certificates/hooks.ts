@@ -40,5 +40,13 @@ export function useCertificateMutations() {
       onSuccess: invalidate,
     }),
     unredeem: useMutation({ mutationFn: (id: number) => api.delete(`/certificates/${id}/redeem`), onSuccess: invalidate }),
+    addRateChange: useMutation({
+      mutationFn: ({ id, body }: { id: number; body: unknown }) => api.post<CertificateDetail>(`/certificates/${id}/rate-changes`, body),
+      onSuccess: invalidate,
+    }),
+    removeRateChange: useMutation({
+      mutationFn: ({ id, changeId }: { id: number; changeId: number }) => api.delete(`/certificates/${id}/rate-changes/${changeId}`),
+      onSuccess: invalidate,
+    }),
   };
 }

@@ -1,4 +1,14 @@
-import { type CertificateListItem, type CertificateReturnItem, Money, PAYOUT_FREQUENCY_LABELS, certificateReturnLabel, formatMoney } from '@pfm/shared';
+import {
+  CERTIFICATE_RATE_TYPE_LABELS,
+  CERTIFICATE_RECORDED_RATE_TYPES,
+  type CertificateDetail,
+  type CertificateListItem,
+  type CertificateReturnItem,
+  Money,
+  PAYOUT_FREQUENCY_LABELS,
+  certificateReturnLabel,
+  formatMoney,
+} from '@pfm/shared';
 import { CalendarClock, Info, Landmark, Pencil, Plus, Trash2, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
@@ -9,7 +19,7 @@ import { type Column, DataTable } from '../components/ui/DataTable';
 import { Modal } from '../components/ui/Modal';
 import { EmptyState, ErrorState, Skeleton, Spinner } from '../components/ui/States';
 import { useToast } from '../components/ui/Toast';
-import { CertificateFormModal, ReceiveReturnModal, RedeemModal } from '../features/certificates/forms';
+import { CertificateFormModal, RateChangeModal, ReceiveReturnModal, RedeemModal } from '../features/certificates/forms';
 import { useCertificate, useCertificateMutations, useCertificates } from '../features/certificates/hooks';
 import { StatusBadge } from '../features/settings/components';
 import { StatTile } from '../features/transactions/charts';
@@ -30,12 +40,68 @@ function payoutMonthsText(c: CertificateListItem) {
   return c.returnMonths.join(' · ');
 }
 
+/** The rate from issue, then each change: when it applies and at what rate. */
+function RateTimeline({ c, onRemove }: { c: CertificateDetail; onRemove: (changeId: number) => void }) {
+  const recorded = CERTIFICATE_RECORDED_RATE_TYPES.includes(c.rateType);
+  const floating = c.rateType === 'floating';
+  const rows = [
+    { id: 0, from: c.issueDate, rate: c.annualRatePercent, reference: c.referenceRatePercent, notes: c.rateType === 'declining' ? 'السنة 1' : 'عند الإصدار' },
+    ...c.rateChanges.map((x, i) => ({
+      id: x.id,
+      from: x.effectiveDate,
+      rate: x.ratePercent,
+      reference: x.referenceRatePercent,
+      notes: c.rateType === 'declining' ? `السنة ${i + 2}` : (x.notes ?? ''),
+    })),
+  ];
+  return (
+    <div className="overflow-x-auto rounded-xl border border-slate-100 dark:border-slate-800">
+      <table className="w-full min-w-[420px] text-sm">
+        <thead className="bg-slate-50 text-xs text-slate-500 dark:bg-slate-800/50">
+          <tr>
+            <th className="px-3 py-2 text-start font-medium">يسري من</th>
+            {floating && <th className="px-3 py-2 text-end font-medium">السعر المرجعي</th>}
+            <th className="px-3 py-2 text-end font-medium">العائد السنوي</th>
+            <th className="px-3 py-2 text-start font-medium" />
+            {recorded && <th className="px-3 py-2" />}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.id} className="border-t border-slate-100 dark:border-slate-800">
+              <td className="num px-3 py-2">{formatShortDate(r.from)}</td>
+              {floating && <td className="num px-3 py-2 text-end">{r.reference ? `${trimDecimal(r.reference)}%` : '—'}</td>}
+              <td className="num px-3 py-2 text-end font-semibold">{trimDecimal(r.rate)}%</td>
+              <td className="px-3 py-2 text-xs text-slate-500">{r.notes}</td>
+              {recorded && (
+                <td className="px-3 py-2 text-end">
+                  {r.id !== 0 && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      aria-label="حذف التغيير"
+                      title="حذف التغيير (يُعاد حساب العوائد غير المستلمة)"
+                      icon={<Trash2 className="size-4" />}
+                      onClick={() => onRemove(r.id)}
+                    />
+                  )}
+                </td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function DetailsModal({ id, onClose, onEdit, onDelete }: { id: number; onClose: () => void; onEdit: (c: CertificateListItem) => void; onDelete: (c: CertificateListItem) => void }) {
   const q = useCertificate(id);
   const toast = useToast();
-  const { unreceive, unredeem } = useCertificateMutations();
+  const { unreceive, unredeem, removeRateChange } = useCertificateMutations();
   const [receiving, setReceiving] = useState<CertificateReturnItem | null>(null);
   const [redeeming, setRedeeming] = useState(false);
+  const [changingRate, setChangingRate] = useState(false);
   const c = q.data;
 
   const run = async (fn: () => Promise<unknown>, ok: string) => {
@@ -94,8 +160,22 @@ function DetailsModal({ id, onClose, onEdit, onDelete }: { id: number; onClose: 
               ))}
             </div>
             <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
-              <dt className="text-slate-500">العائد السنوي</dt>
-              <dd className="num">{trimDecimal(c.annualRatePercent)}%</dd>
+              <dt className="text-slate-500">نوع العائد</dt>
+              <dd>{CERTIFICATE_RATE_TYPE_LABELS[c.rateType]}</dd>
+              <dt className="text-slate-500">{c.rateType === 'fixed' ? 'العائد السنوي' : 'العائد الحالي'}</dt>
+              <dd className="num">{trimDecimal(c.currentRatePercent)}%</dd>
+              {c.rateType !== 'fixed' && (
+                <>
+                  <dt className="text-slate-500">متوسط العائد على المدة</dt>
+                  <dd className="num">{trimDecimal(c.averageRatePercent)}%</dd>
+                </>
+              )}
+              {c.rateType === 'floating' && (
+                <>
+                  <dt className="text-slate-500">الهامش فوق السعر المرجعي</dt>
+                  <dd className="num">{trimDecimal(c.rateMarginPercent!)}%</dd>
+                </>
+              )}
               <dt className="text-slate-500">المدة</dt>
               <dd>{c.durationYears} سنة</dd>
               <dt className="text-slate-500">الإصدار</dt>
@@ -121,6 +201,23 @@ function DetailsModal({ id, onClose, onEdit, onDelete }: { id: number; onClose: 
                 </>
               )}
             </dl>
+            {c.rateType !== 'fixed' && (
+              <div className="flex flex-col gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs leading-5 text-slate-500">
+                    {c.rateType === 'declining'
+                      ? 'نسبة كل سنة محددة مسبقاً؛ تُعدل من «تعديل» قبل استلام أي عائد.'
+                      : 'كل تغيير يسري من أول شهر عائد يبدأ في تاريخه أو بعده. العوائد المتوقعة بعد آخر تغيير محسوبة على آخر نسبة معروفة.'}
+                  </p>
+                  {CERTIFICATE_RECORDED_RATE_TYPES.includes(c.rateType) && (
+                    <Button size="sm" variant="secondary" icon={<Plus className="size-4" />} onClick={() => setChangingRate(true)}>
+                      تسجيل تغيير في النسبة
+                    </Button>
+                  )}
+                </div>
+                <RateTimeline c={c} onRemove={(changeId) => run(() => removeRateChange.mutateAsync({ id: c.id, changeId }), 'تم حذف التغيير وإعادة حساب العوائد')} />
+              </div>
+            )}
             <div className="overflow-x-auto rounded-xl border border-slate-100 dark:border-slate-800">
               <table className="w-full min-w-[620px] text-sm">
                 <thead className="bg-slate-50 text-xs text-slate-500 dark:bg-slate-800/50">
@@ -175,6 +272,7 @@ function DetailsModal({ id, onClose, onEdit, onDelete }: { id: number; onClose: 
       </Modal>
       {receiving && c && <ReceiveReturnModal certificate={c} ret={receiving} onClose={() => setReceiving(null)} />}
       {redeeming && c && <RedeemModal certificate={c} onClose={() => setRedeeming(false)} />}
+      {changingRate && c && <RateChangeModal certificate={c} onClose={() => setChangingRate(false)} />}
     </>
   );
 }
@@ -231,7 +329,7 @@ export function CertificatesPage() {
         <span className="flex flex-col">
           <span className="font-medium text-slate-800 dark:text-slate-100">{c.certificateNumber}</span>
           <span className="text-[11px] text-slate-400">
-            {c.bankName ?? '—'} · {trimDecimal(c.annualRatePercent)}% · {c.durationYears} سنة
+            {c.bankName ?? '—'} · {trimDecimal(c.currentRatePercent)}%{c.rateType === 'fixed' ? '' : ` ${CERTIFICATE_RATE_TYPE_LABELS[c.rateType].replace('عائد ', '')}`} · {c.durationYears} سنة
           </span>
         </span>
       ),
@@ -294,7 +392,7 @@ export function CertificatesPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="flex max-w-3xl items-start gap-2 text-sm leading-6 text-slate-500">
           <Info className="mt-1 size-4 shrink-0 text-brand-600" />
-          الشهادة أصل استثماري. يُصرف العائد حسب دورية الشهادة (شهري، ربع سنوي، نصف سنوي، سنوي، أو في نهاية المدة): عائد كل صرفة = الأصل × العائد السنوي × أشهر الصرفة ÷ 12، ويُسجل دخلاً تحت «عائد شهادات» فقط عند استلامه فعلياً.
+          الشهادة أصل استثماري. يُصرف العائد حسب دورية الشهادة (شهري، ربع سنوي، نصف سنوي، سنوي، أو في نهاية المدة): عائد كل صرفة = الأصل × العائد السنوي × أشهر الصرفة ÷ 12، ويُسجل دخلاً تحت «عائد شهادات» فقط عند استلامه فعلياً. العائد ثابت أو متغير أو مرتبط بسعر المركزي أو متناقص؛ عند تغير النسبة يُعاد حساب العوائد التي لم تُستلم فقط.
         </p>
         <Button icon={<Plus className="size-4" />} onClick={() => setForm({})}>
           شهادة جديدة

@@ -5,10 +5,12 @@
 import { z } from 'zod';
 import { FinancialRuleError } from '../errors';
 import { collectionTurnsProblem, resolveAssociationAmounts } from '../engine/association';
+import { floatingRate } from '../engine/certificate';
 import { FinanceDecimal, Money } from '../money';
 import {
   ASSOCIATION_FREQUENCIES,
   CATEGORY_KINDS,
+  CERTIFICATE_RATE_TYPES,
   MASTER_STATUSES,
   GOLD_KARATS,
   INCOME_SOURCE_TYPES,
@@ -696,31 +698,93 @@ const durationYears = z
 
 const payoutFrequency = z.enum(PAYOUT_FREQUENCIES, { error: 'اختر دورية صرف العائد: شهري أو ربع سنوي أو نصف سنوي أو سنوي أو في نهاية المدة' });
 
+const rateType = z.enum(CERTIFICATE_RATE_TYPES, { error: 'اختر نوع العائد: ثابت أو متغير أو مرتبط بسعر المركزي أو متناقص' });
+
+/** A floating certificate's margin over its reference rate, in percent; may be negative (e.g. −0.5). */
+const rateMarginPercent = z
+  .union([z.string(), z.number()], { error: (i) => (i.input === undefined ? MSG.required : MSG.invalid) })
+  .transform((v) => String(v).trim())
+  .refine((v) => /^-?\d{1,2}(\.\d{1,4})?$/.test(v), { error: 'الهامش نسبة بين −99 و 99 بحد أقصى 4 منازل عشرية' });
+
+/** Rates of years 2 … N of a declining certificate (year 1 is annualRatePercent). */
+const decliningRates = z.array(ratePercent, { error: MSG.invalid }).max(29);
+
 /**
  * A bank certificate. Issue date, returns, status and days remaining are
  * derived from these inputs (engine/certificate.ts).
+ *
+ * By rate type:
+ * - fixed / variable: annualRatePercent is the rate at issue.
+ * - floating: referenceRatePercent + rateMarginPercent; the rate at issue is their sum.
+ * - declining: annualRatePercent is year 1, decliningRates are years 2 … N.
  */
-export const certificateCreateSchema = z.object({
-  certificateNumber: requiredText(60),
-  principal: positiveMoney,
-  /** Annual return rate in percent (e.g. 27 for 27%). */
-  annualRatePercent: ratePercent,
-  maturityDate: isoDate,
-  durationYears,
-  /** How often the bank pays the return; quarterly when not given. */
-  payoutFrequency: payoutFrequency.default('quarterly'),
-  bankName: optionalText(80),
-  /** Wallet the principal was paid from (optional). */
-  walletId: optionalEntityId,
-  notes: optionalText(),
-});
+export const certificateCreateSchema = z
+  .object({
+    certificateNumber: requiredText(60),
+    principal: positiveMoney,
+    /** How the rate behaves over the term; fixed when not given. */
+    rateType: rateType.default('fixed'),
+    /** Annual return rate in percent (e.g. 27 for 27%); worked out for a floating certificate. */
+    annualRatePercent: ratePercent.optional(),
+    referenceRatePercent: ratePercent.optional(),
+    rateMarginPercent: rateMarginPercent.optional(),
+    decliningRates: decliningRates.optional(),
+    maturityDate: isoDate,
+    durationYears,
+    /** How often the bank pays the return; quarterly when not given. */
+    payoutFrequency: payoutFrequency.default('quarterly'),
+    bankName: optionalText(80),
+    /** Wallet the principal was paid from (optional). */
+    walletId: optionalEntityId,
+    notes: optionalText(),
+  })
+  // The rates each type needs, reported together with the other missing fields (runs even when they fail).
+  .superRefine(
+    (v, ctx) => {
+      const required = (path: string) => ctx.addIssue({ code: 'custom', message: MSG.required, path: [path] });
+      if (v?.rateType === 'floating') {
+        if (v.referenceRatePercent === undefined) required('referenceRatePercent');
+        if (v.rateMarginPercent === undefined) required('rateMarginPercent');
+      } else if (v?.annualRatePercent === undefined) required('annualRatePercent');
+      if (v?.rateType === 'declining' && !v.decliningRates?.length) {
+        ctx.addIssue({ code: 'custom', message: 'أدخل عائد كل سنة بعد السنة الأولى', path: ['decliningRates'] });
+      }
+    },
+    { when: () => true },
+  )
+  .transform((v, ctx) => {
+    const floating = v.rateType === 'floating';
+    try {
+      return {
+        ...v,
+        annualRatePercent: floating ? floatingRate(v.referenceRatePercent!, v.rateMarginPercent!) : v.annualRatePercent!,
+        referenceRatePercent: floating ? v.referenceRatePercent! : null,
+        rateMarginPercent: floating ? v.rateMarginPercent! : null,
+        decliningRates: v.rateType === 'declining' ? v.decliningRates! : [],
+      };
+    } catch (err) {
+      if (!(err instanceof FinancialRuleError)) throw err;
+      ctx.addIssue({ code: 'custom', message: err.message, path: [String(err.details?.field ?? 'rateMarginPercent')] });
+      return z.NEVER;
+    }
+  });
 export type CertificateCreateInput = z.input<typeof certificateCreateSchema>;
 export type CertificateCreate = z.infer<typeof certificateCreateSchema>;
 
+/**
+ * Omitted fields keep their value. The rate type and its rates are terms:
+ * they change only while no return has been received. For a floating
+ * certificate the rate comes from referenceRatePercent + rateMarginPercent
+ * (annualRatePercent is ignored).
+ */
 export const certificateUpdateSchema = z.object({
   certificateNumber: requiredText(60).optional(),
   principal: positiveMoney.optional(),
+  rateType: rateType.optional(),
   annualRatePercent: ratePercent.optional(),
+  referenceRatePercent: ratePercent.optional(),
+  rateMarginPercent: rateMarginPercent.optional(),
+  decliningRates: decliningRates.optional(),
   maturityDate: isoDate.optional(),
   durationYears: durationYears.optional(),
   payoutFrequency: payoutFrequency.optional(),
@@ -729,6 +793,21 @@ export const certificateUpdateSchema = z.object({
   notes: optionalText().optional(),
 });
 export type CertificateUpdate = z.infer<typeof certificateUpdateSchema>;
+
+/**
+ * A rate change of a variable certificate (the new ratePercent) or a floating
+ * one (the new referenceRatePercent; the margin is added). It applies from the
+ * first monthly accrual period starting on or after effectiveDate.
+ */
+export const certificateRateChangeCreateSchema = z
+  .object({
+    effectiveDate: isoDate,
+    ratePercent: ratePercent.optional(),
+    referenceRatePercent: ratePercent.optional(),
+    notes: optionalText(200),
+  })
+  .refine((v) => v.ratePercent !== undefined || v.referenceRatePercent !== undefined, { error: 'أدخل النسبة الجديدة', path: ['ratePercent'] });
+export type CertificateRateChangeCreate = z.infer<typeof certificateRateChangeCreateSchema>;
 
 /** Record a return as received: it becomes income under "عائد شهادات". */
 export const certificateReturnReceiveSchema = z.object({

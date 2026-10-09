@@ -208,6 +208,31 @@ export const PAYOUT_FREQUENCY_MONTHS: Record<PayoutFrequency, number | null> = {
   at_maturity: null,
 };
 
+/**
+ * How a certificate's interest rate behaves over its term:
+ * - fixed: one rate from issue to maturity.
+ * - variable: the bank changes the rate; each change is recorded when announced.
+ * - floating: the rate follows a reference rate (e.g. the Central Bank's) plus a
+ *   fixed margin; each change records the new reference rate.
+ * - declining: a preset rate for each year, every year lower than the one before.
+ */
+export const CERTIFICATE_RATE_TYPES = ['fixed', 'variable', 'floating', 'declining'] as const;
+export type CertificateRateType = (typeof CERTIFICATE_RATE_TYPES)[number];
+export const CERTIFICATE_RATE_TYPE_LABELS: Record<CertificateRateType, string> = {
+  fixed: 'عائد ثابت',
+  variable: 'عائد متغير',
+  floating: 'عائد مرتبط بسعر المركزي',
+  declining: 'عائد متناقص',
+};
+export const CERTIFICATE_RATE_TYPE_HINTS: Record<CertificateRateType, string> = {
+  fixed: 'نفس النسبة طوال مدة الشهادة',
+  variable: 'يغيّرها البنك؛ سجّل كل تغيير عند إعلانه ويُعاد حساب العوائد القادمة',
+  floating: 'سعر مرجعي (مثل سعر الإيداع لدى البنك المركزي) + هامش ثابت',
+  declining: 'نسبة محددة لكل سنة، تقل كل سنة عن السابقة',
+};
+/** Rate types whose rate changes are recorded during the term (not preset). */
+export const CERTIFICATE_RECORDED_RATE_TYPES: readonly CertificateRateType[] = ['variable', 'floating'];
+
 /** Certificate status, derived from days remaining until maturity. */
 export const CERTIFICATE_STATUSES = ['active', 'near_maturity', 'matured'] as const;
 export type CertificateStatus = (typeof CERTIFICATE_STATUSES)[number];

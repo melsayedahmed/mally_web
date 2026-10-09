@@ -221,6 +221,13 @@ A record belongs to a period when `YEAR(date) = year AND MONTH(date) = month`. S
   - days remaining = maturity − `today()`
   - status: ≤0 مستحقة, ≤90 قريبة الاستحقاق, otherwise نشطة
 - **Return dates:** counted back from maturity in steps of the payout months, EDATE(maturity, −step × k), so the last return is always on the maturity date (a 29 Feb maturity stays on the 29th in leap years). Quarterly returns fall in the issue month, +3, +6 and +9; an at-maturity certificate has one return, on maturity. The frequency cannot change once a return has been received.
+- **Rate types** (`rate_type`, fixed by default; every certificate created before rate types is fixed with unchanged figures):
+  - **fixed:** one rate for the whole term (the formulas above).
+  - **variable:** the rate at issue, then changes recorded as the bank announces them (`POST /api/certificates/:id/rate-changes` with `effectiveDate`, `ratePercent`; `DELETE …/rate-changes/:changeId`).
+  - **floating:** reference rate (e.g. the Central Bank's) + a fixed margin, which may be negative; the rate is their sum (a DB check keeps it so). Changes record the new `referenceRatePercent` and the margin is added.
+  - **declining:** year 1 is the annual rate and `decliningRates` are years 2 … N, each lower than the one before; each applies from its anniversary (counted back from maturity). They are terms, edited with the certificate.
+  - **Accrual with changing rates:** the term is split into monthly periods counted back from maturity; each month earns principal × (rate in effect on its first day) ÷ 1200, so a change applies from the first month starting on or after its effective date. A payout is the sum of its months, rounded cumulatively to piasters like fixed payments. Expected returns after the last known change assume that rate continues. With no change the fixed calculation is used unchanged.
+  - **History is kept:** recording or removing a change re-prices only returns not yet received, and is refused if it would alter a received one. Rate type, margin and declining years lock once a return is received, like the other terms. Per-payout and one-year returns are shown at the current rate; totals cover the whole term; the average rate over the term is shown for non-fixed certificates.
 - **Receiving a return** records the actual amount and its difference, and creates income under **عائد شهادات** in the same transaction. Undoing it removes the income.
 - **Principal:** funding and redemption move it between wallets as an asset (never income or expense).
 

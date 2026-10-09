@@ -1,5 +1,6 @@
 import {
   certificateCreateSchema,
+  certificateRateChangeCreateSchema,
   certificateRedeemSchema,
   certificateReturnReceiveSchema,
   certificateUpdateSchema,
@@ -12,6 +13,7 @@ import { validate } from '../lib/validate';
 import * as certificates from '../services/certificates.service';
 
 const returnParams = z.object({ id: z.coerce.number().int().positive(), returnId: z.coerce.number().int().positive() });
+const rateChangeParams = z.object({ id: z.coerce.number().int().positive(), changeId: z.coerce.number().int().positive() });
 
 export function certificateRoutes(app: FastifyInstance, db: Database) {
   /** All certificates with derived figures/status, summary and upcoming returns. */
@@ -39,6 +41,16 @@ export function certificateRoutes(app: FastifyInstance, db: Database) {
   app.delete('/api/certificates/:id/returns/:returnId/receive', async (req) => {
     const { id, returnId } = validate(returnParams, req.params);
     return { data: await certificates.unreceiveReturn(db, id, returnId) };
+  });
+
+  /** Rate changes of a variable or floating certificate: the returns not yet received are re-priced. */
+  app.post('/api/certificates/:id/rate-changes', async (req) => {
+    const { id } = validate(idParamSchema, req.params);
+    return { data: await certificates.addRateChange(db, id, validate(certificateRateChangeCreateSchema, req.body)) };
+  });
+  app.delete('/api/certificates/:id/rate-changes/:changeId', async (req) => {
+    const { id, changeId } = validate(rateChangeParams, req.params);
+    return { data: await certificates.removeRateChange(db, id, changeId) };
   });
 
   /** Principal returned to a wallet / undo. */

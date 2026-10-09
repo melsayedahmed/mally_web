@@ -1,16 +1,24 @@
 import {
+  CERTIFICATE_RATE_TYPES,
+  CERTIFICATE_RATE_TYPE_HINTS,
+  CERTIFICATE_RATE_TYPE_LABELS,
   type CertificateListItem,
+  type CertificatePlanTerms,
+  type CertificateRateType,
   type CertificateReturnItem,
   PAYOUT_FREQUENCIES,
   PAYOUT_FREQUENCY_LABELS,
   type PayoutFrequency,
   certificateCreateSchema,
   certificateFigures,
+  certificateRateChangeCreateSchema,
   certificateReturnLabel,
   certificateReturnSchedule,
   certificateRedeemSchema,
   certificateReturnReceiveSchema,
   certificateUpdateSchema,
+  decliningRateChanges,
+  floatingRate,
   formatMoney,
   today,
 } from '@pfm/shared';
@@ -52,13 +60,31 @@ function WalletSelect({ label, value, onChange, error, keepId, allowNone }: { la
 /** How often a payout comes, by months between payouts. */
 const EVERY: Record<number, string> = { 1: 'كل شهر', 3: 'كل 3 أشهر', 6: 'كل 6 أشهر', 12: 'كل سنة' };
 
+/** A percent input (LTR digits). */
+function RateField(props: { label: string; value: string; onChange: (v: string) => void; error?: string; hint?: string; placeholder?: string; required?: boolean; disabled?: boolean }) {
+  const { onChange, ...rest } = props;
+  return <TextField dir="ltr" inputMode="decimal" {...rest} onChange={(e) => onChange(e.target.value)} />;
+}
+
+const blank = (v: string) => (v.trim() === '' ? undefined : v);
+
+/** Years 2 … N of a declining certificate, resized to the duration. */
+function laterYears(rates: string[], durationYears: number): string[] {
+  const n = Number.isInteger(durationYears) && durationYears > 1 && durationYears <= 30 ? durationYears - 1 : 0;
+  return Array.from({ length: n }, (_, i) => rates[i] ?? '');
+}
+
 export function CertificateFormModal({ certificate, onClose }: { certificate?: CertificateListItem; onClose: () => void }) {
   const { create, update } = useCertificateMutations();
   const { form, set, errors, submit } = useEntityForm({
     certificateNumber: certificate?.certificateNumber ?? '',
     bankName: certificate?.bankName ?? '',
     principal: certificate?.principal ?? '',
+    rateType: (certificate?.rateType ?? 'fixed') as CertificateRateType,
     annualRatePercent: certificate ? trimDecimal(certificate.annualRatePercent) : '',
+    referenceRatePercent: certificate?.referenceRatePercent ? trimDecimal(certificate.referenceRatePercent) : '',
+    rateMarginPercent: certificate?.rateMarginPercent ? trimDecimal(certificate.rateMarginPercent) : '',
+    decliningRates: certificate?.rateType === 'declining' ? certificate.rateChanges.map((c) => trimDecimal(c.ratePercent)) : ([] as string[]),
     maturityDate: certificate?.maturityDate ?? '',
     durationYears: String(certificate?.durationYears ?? 3),
     payoutFrequency: (certificate?.payoutFrequency ?? 'quarterly') as PayoutFrequency,
@@ -66,8 +92,17 @@ export function CertificateFormModal({ certificate, onClose }: { certificate?: C
     notes: certificate?.notes ?? '',
   });
   const busy = create.isPending || update.isPending;
+  const years = Number(form.durationYears);
+  const later = laterYears(form.decliningRates, years);
+  const floating = form.rateType === 'floating';
+  const declining = form.rateType === 'declining';
+  // Only the rates the chosen type uses are sent.
   const prepare = (f: typeof form) => ({
     ...f,
+    annualRatePercent: floating ? undefined : blank(f.annualRatePercent),
+    referenceRatePercent: floating ? blank(f.referenceRatePercent) : undefined,
+    rateMarginPercent: floating ? blank(f.rateMarginPercent) : undefined,
+    decliningRates: declining ? later : undefined,
     durationYears: f.durationYears.trim() === '' ? undefined : Number(f.durationYears),
     walletId: f.walletId ? Number(f.walletId) : null,
   });
@@ -78,26 +113,34 @@ export function CertificateFormModal({ certificate, onClose }: { certificate?: C
   const termsLocked = !!certificate && certificate.receivedCount > 0;
   let preview: ReturnType<typeof certificateFigures> | null = null;
   let firstPayout: string | null = null;
+  let rateError: string | null = null;
   try {
-    if (form.principal && form.annualRatePercent && form.maturityDate) {
-      preview = certificateFigures({
+    const rate = floating ? (form.referenceRatePercent && form.rateMarginPercent ? floatingRate(form.referenceRatePercent, form.rateMarginPercent) : '') : form.annualRatePercent;
+    if (form.principal && rate && form.maturityDate) {
+      // Recorded changes of a variable/floating certificate stay as they are while editing it.
+      const recorded = certificate && certificate.rateType === form.rateType && !declining ? certificate.rateChanges : [];
+      const terms: CertificatePlanTerms = {
         principal: form.principal,
-        annualRatePercent: form.annualRatePercent,
+        annualRatePercent: rate,
         maturityDate: form.maturityDate,
-        durationYears: Number(form.durationYears),
+        durationYears: years,
         payoutFrequency: form.payoutFrequency,
-      });
-      firstPayout =
-        certificateReturnSchedule({
-          principal: form.principal,
-          annualRatePercent: form.annualRatePercent,
-          maturityDate: form.maturityDate,
-          durationYears: Number(form.durationYears),
-          payoutFrequency: form.payoutFrequency,
-        })[0]?.dueDate ?? null;
+        rateType: form.rateType,
+        rateChanges: declining
+          ? later.every((r) => r.trim())
+            ? decliningRateChanges(form.maturityDate, years, later)
+            : []
+          : recorded.map((c) => ({ effectiveDate: c.effectiveDate, ratePercent: floating && c.referenceRatePercent ? floatingRate(c.referenceRatePercent, form.rateMarginPercent) : c.ratePercent })),
+      };
+      if (!declining || terms.rateChanges!.length) {
+        preview = certificateFigures(terms);
+        firstPayout = certificateReturnSchedule(terms)[0]?.dueDate ?? null;
+      }
     }
-  } catch {
+  } catch (err) {
     preview = null;
+    // Rate rules (declining order, floating sum) are shown as they are typed.
+    if (err instanceof Error && (declining || floating)) rateError = err.message;
   }
 
   return (
@@ -115,19 +158,7 @@ export function CertificateFormModal({ certificate, onClose }: { certificate?: C
           <TextField label="رقم الشهادة" required maxLength={60} value={form.certificateNumber} onChange={(e) => set('certificateNumber', e.target.value)} error={errors.certificateNumber} />
           <TextField label="البنك" maxLength={80} value={form.bankName} onChange={(e) => set('bankName', e.target.value)} error={errors.bankName} />
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <MoneyField label="الأصل" required value={form.principal} onChange={(e) => set('principal', e.target.value)} error={errors.principal} />
-          <TextField
-            label="العائد السنوي (%)"
-            required
-            dir="ltr"
-            inputMode="decimal"
-            placeholder="27"
-            value={form.annualRatePercent}
-            onChange={(e) => set('annualRatePercent', e.target.value)}
-            error={errors.annualRatePercent}
-          />
-        </div>
+        <MoneyField label="الأصل" required value={form.principal} onChange={(e) => set('principal', e.target.value)} error={errors.principal} />
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField label="تاريخ الاستحقاق" type="date" required value={form.maturityDate} onChange={(e) => set('maturityDate', e.target.value)} error={errors.maturityDate} />
           <TextField
@@ -141,6 +172,79 @@ export function CertificateFormModal({ certificate, onClose }: { certificate?: C
             error={errors.durationYears}
           />
         </div>
+        <SelectField
+          label="نوع العائد"
+          required
+          value={form.rateType}
+          onChange={(e) => set('rateType', e.target.value as CertificateRateType)}
+          error={errors.rateType}
+          disabled={termsLocked}
+          hint={termsLocked ? 'لا يتغير بعد استلام عوائد من الشهادة' : CERTIFICATE_RATE_TYPE_HINTS[form.rateType]}
+        >
+          {CERTIFICATE_RATE_TYPES.map((t) => (
+            <option key={t} value={t}>
+              {CERTIFICATE_RATE_TYPE_LABELS[t]}
+            </option>
+          ))}
+        </SelectField>
+        {floating ? (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <RateField
+              label="السعر المرجعي عند الإصدار (%)"
+              required
+              placeholder="22"
+              value={form.referenceRatePercent}
+              onChange={(v) => set('referenceRatePercent', v)}
+              error={errors.referenceRatePercent}
+              hint="مثل سعر الإيداع لليلة واحدة لدى البنك المركزي"
+            />
+            <RateField
+              label="الهامش (%)"
+              required
+              placeholder="1.5"
+              value={form.rateMarginPercent}
+              onChange={(v) => set('rateMarginPercent', v)}
+              error={errors.rateMarginPercent ?? rateError ?? undefined}
+              hint={
+                form.referenceRatePercent && form.rateMarginPercent && !rateError
+                  ? `العائد = ${trimDecimal(floatingRate(form.referenceRatePercent, form.rateMarginPercent))}%`
+                  : 'يُضاف للسعر المرجعي، ويمكن أن يكون سالباً'
+              }
+            />
+          </div>
+        ) : (
+          <RateField
+            label={declining ? 'عائد السنة الأولى (%)' : form.rateType === 'variable' ? 'العائد السنوي عند الإصدار (%)' : 'العائد السنوي (%)'}
+            required
+            placeholder="27"
+            value={form.annualRatePercent}
+            onChange={(v) => set('annualRatePercent', v)}
+            error={errors.annualRatePercent}
+            hint={form.rateType === 'variable' ? 'تُسجل التغييرات لاحقاً من تفاصيل الشهادة' : undefined}
+          />
+        )}
+        {declining && (
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-1 text-sm font-medium text-slate-700 dark:text-slate-200">عائد السنوات التالية (%)</legend>
+            {later.length === 0 ? (
+              <p className="text-xs text-amber-600">العائد المتناقص لشهادة مدتها سنتان على الأقل.</p>
+            ) : (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {later.map((r, i) => (
+                  <RateField
+                    key={i}
+                    label={`السنة ${i + 2}`}
+                    required
+                    value={r}
+                    onChange={(v) => set('decliningRates', later.map((x, j) => (j === i ? v : x)))}
+                    error={errors[`decliningRates.${i}`]}
+                  />
+                ))}
+              </div>
+            )}
+            {(errors.decliningRates || rateError) && <p className="text-xs text-rose-600">{errors.decliningRates || rateError}</p>}
+          </fieldset>
+        )}
         <SelectField
           label="دورية صرف العائد"
           required
@@ -164,7 +268,7 @@ export function CertificateFormModal({ certificate, onClose }: { certificate?: C
               <dd className="text-sm font-semibold">{formatDate(preview.issueDate)}</dd>
             </div>
             {[
-              { l: certificateReturnLabel(preview.payoutFrequency), v: preview.periodicReturn },
+              { l: certificateReturnLabel(preview.payoutFrequency) + (form.rateType === 'fixed' ? '' : ' (أول صرفة)'), v: preview.periodicReturn },
               { l: 'إجمالي العائد', v: preview.totalReturn },
               { l: 'الإجمالي عند الاستحقاق', v: preview.totalReceived },
             ].map((x) => (
@@ -185,6 +289,13 @@ export function CertificateFormModal({ certificate, onClose }: { certificate?: C
                   الاستحقاق.
                 </>
               )}
+              {declining && (
+                <>
+                  {' '}
+                  متوسط العائد على المدة <span className="num">{trimDecimal(preview.averageRatePercent)}%</span>.
+                </>
+              )}
+              {(form.rateType === 'variable' || floating) && <> الإجمالي محسوب على آخر نسبة معروفة، ويُعاد حسابه مع كل تغيير.</>}
             </p>
           </div>
         )}
@@ -197,6 +308,61 @@ export function CertificateFormModal({ certificate, onClose }: { certificate?: C
           keepId={certificate?.walletId ?? undefined}
         />
         <TextAreaField label="ملاحظات" value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
+      </form>
+    </Modal>
+  );
+}
+
+/** Record a rate change of a variable (new rate) or floating (new reference rate) certificate. */
+export function RateChangeModal({ certificate, onClose }: { certificate: CertificateListItem; onClose: () => void }) {
+  const { addRateChange } = useCertificateMutations();
+  const floating = certificate.rateType === 'floating';
+  const { form, set, errors, submit } = useEntityForm({ effectiveDate: today(), rate: '', notes: '' });
+  const onSubmit = submit(
+    certificateRateChangeCreateSchema,
+    (data) => addRateChange.mutateAsync({ id: certificate.id, body: data }),
+    'تم تسجيل النسبة الجديدة وإعادة حساب العوائد القادمة',
+    onClose,
+    (f) => ({ effectiveDate: f.effectiveDate, notes: f.notes, [floating ? 'referenceRatePercent' : 'ratePercent']: blank(f.rate) }),
+  );
+  let applied: string | null = null;
+  try {
+    if (floating && form.rate) applied = floatingRate(form.rate, certificate.rateMarginPercent!);
+  } catch {
+    applied = null;
+  }
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      busy={addRateChange.isPending}
+      size="sm"
+      title={`تغيير نسبة العائد — شهادة ${certificate.certificateNumber}`}
+      description="تُطبق النسبة من أول شهر عائد يبدأ في تاريخ السريان أو بعده، ويُعاد حساب العوائد التي لم تُستلم فقط."
+      footer={footer('rate-change-form', addRateChange.isPending, onClose, 'تسجيل')}
+    >
+      <form id="rate-change-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <TextField
+            label="تاريخ السريان"
+            type="date"
+            required
+            min={certificate.issueDate}
+            max={certificate.maturityDate}
+            value={form.effectiveDate}
+            onChange={(e) => set('effectiveDate', e.target.value)}
+            error={errors.effectiveDate}
+          />
+          <RateField
+            label={floating ? 'السعر المرجعي الجديد (%)' : 'النسبة الجديدة (%)'}
+            required
+            value={form.rate}
+            onChange={(v) => set('rate', v)}
+            error={errors.ratePercent ?? errors.referenceRatePercent}
+            hint={floating ? (applied ? `العائد = ${trimDecimal(applied)}% (الهامش ${trimDecimal(certificate.rateMarginPercent!)}%)` : `يُضاف الهامش ${trimDecimal(certificate.rateMarginPercent!)}%`) : undefined}
+          />
+        </div>
+        <TextAreaField label="ملاحظات" maxLength={200} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
       </form>
     </Modal>
   );

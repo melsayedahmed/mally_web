@@ -7,7 +7,15 @@
  */
 import { FinancialRuleError } from '../errors';
 import { type IsoDate, addMonths, daysBetween, wholeMonthsBetween } from '../dates';
-import { CERTIFICATE_NEAR_MATURITY_DAYS, type CertificateStatus, PAYOUT_FREQUENCY_LABELS, PAYOUT_FREQUENCY_MONTHS, type PayoutFrequency } from '../enums';
+import {
+  CERTIFICATE_NEAR_MATURITY_DAYS,
+  CERTIFICATE_RATE_TYPES,
+  type CertificateRateType,
+  type CertificateStatus,
+  PAYOUT_FREQUENCY_LABELS,
+  PAYOUT_FREQUENCY_MONTHS,
+  type PayoutFrequency,
+} from '../enums';
 import type Decimal from 'decimal.js';
 import { FinanceDecimal, Money, type MoneyInput, type MoneyString } from '../money';
 
@@ -120,8 +128,26 @@ export function summarizeCertificate(
 //
 // Certificates created before the frequency was chosen are quarterly
 // (`payoutFrequency` defaults to 'quarterly'), with the same amounts as before.
+//
+// Rates that change over the term (variable, floating, declining):
+//   The term is split into monthly accrual periods counted back from maturity
+//   (the first starts on the issue date). Each month earns
+//   Principal × (annual rate in effect on the month's first day) ÷ 1200, so a
+//   rate change applies from the first month starting on or after its
+//   effective date. A payout is the sum of its months; payments are rounded
+//   cumulatively to piasters exactly as above. With no rate change this is the
+//   fixed-rate calculation, which is used unchanged.
+//   Expected returns after the last known change assume that rate continues.
 
 export const DEFAULT_PAYOUT_FREQUENCY: PayoutFrequency = 'quarterly';
+export const DEFAULT_RATE_TYPE: CertificateRateType = 'fixed';
+
+export interface CertificateRateChangeTerms {
+  /** First day the new rate is in effect (after issue, before maturity). */
+  effectiveDate: IsoDate;
+  /** Annual rate in percent applied from that date. */
+  ratePercent: RatePercentString;
+}
 
 export interface CertificatePlanTerms {
   principal: MoneyInput;
@@ -131,7 +157,13 @@ export interface CertificatePlanTerms {
   durationYears: number;
   /** How often the return is paid; quarterly when not given. */
   payoutFrequency?: PayoutFrequency;
+  /** How the rate behaves over the term; fixed when not given. `annualRatePercent` is the rate at issue. */
+  rateType?: CertificateRateType;
+  /** Rate changes after issue (none for a fixed certificate). */
+  rateChanges?: readonly CertificateRateChangeTerms[];
 }
+
+const validRate = (r: string) => RATE_PATTERN.test(String(r)) && new FinanceDecimal(r).gt(0) && new FinanceDecimal(r).lte(100);
 
 function assertPlanTerms(t: CertificatePlanTerms): void {
   if (!Money.of(t.principal).isPositive()) throw new FinancialRuleError('INVALID_INPUT', 'أصل الشهادة يجب أن يكون أكبر من صفر', { field: 'principal' });
@@ -144,6 +176,77 @@ function assertPlanTerms(t: CertificatePlanTerms): void {
   if (t.payoutFrequency !== undefined && !(t.payoutFrequency in PAYOUT_FREQUENCY_MONTHS)) {
     throw new FinancialRuleError('INVALID_INPUT', 'دورية صرف العائد غير صالحة', { field: 'payoutFrequency' });
   }
+  if (t.rateType !== undefined && !CERTIFICATE_RATE_TYPES.includes(t.rateType)) {
+    throw new FinancialRuleError('INVALID_INPUT', 'نوع العائد غير صالح', { field: 'rateType' });
+  }
+}
+
+/** The rate changes, checked against the terms and sorted by date. */
+function validRateChanges(t: CertificatePlanTerms, issueDate: IsoDate): CertificateRateChangeTerms[] {
+  const rateType = t.rateType ?? DEFAULT_RATE_TYPE;
+  const changes = [...(t.rateChanges ?? [])].sort((a, b) => (a.effectiveDate < b.effectiveDate ? -1 : a.effectiveDate > b.effectiveDate ? 1 : 0));
+  if (rateType === 'fixed' && changes.length) {
+    throw new FinancialRuleError('INVALID_INPUT', 'الشهادة ذات العائد الثابت لا تقبل تغيير النسبة', { field: 'rateType' });
+  }
+  if (rateType === 'declining' && !changes.length) {
+    throw new FinancialRuleError('INVALID_INPUT', 'حدد عائد كل سنة للشهادة ذات العائد المتناقص', { field: 'decliningRates' });
+  }
+  changes.forEach((c, i) => {
+    if (!validRate(c.ratePercent)) throw new FinancialRuleError('INVALID_INPUT', 'نسبة العائد غير صالحة', { field: 'ratePercent' });
+    if (c.effectiveDate <= issueDate || c.effectiveDate >= t.maturityDate) {
+      throw new FinancialRuleError('INVALID_INPUT', 'تاريخ سريان النسبة يجب أن يكون بعد تاريخ الإصدار وقبل تاريخ الاستحقاق', { field: 'effectiveDate' });
+    }
+    if (i > 0 && changes[i - 1]!.effectiveDate === c.effectiveDate) {
+      throw new FinancialRuleError('DUPLICATE', 'يوجد تغيير آخر للنسبة بنفس التاريخ', { field: 'effectiveDate' });
+    }
+  });
+  if (rateType === 'declining') {
+    let previous = new FinanceDecimal(t.annualRatePercent);
+    for (const c of changes) {
+      if (!new FinanceDecimal(c.ratePercent).lt(previous)) {
+        throw new FinancialRuleError('INVALID_INPUT', 'في العائد المتناقص كل نسبة يجب أن تكون أقل من نسبة السنة السابقة', { field: 'decliningRates' });
+      }
+      previous = new FinanceDecimal(c.ratePercent);
+    }
+  }
+  return changes;
+}
+
+/** The annual rate in effect on a date: the latest change on or before it, else the rate at issue. */
+export function certificateRateOn(t: Pick<CertificatePlanTerms, 'annualRatePercent' | 'rateChanges'>, date: IsoDate): RatePercentString {
+  let rate = t.annualRatePercent;
+  let latest = '';
+  for (const c of t.rateChanges ?? []) {
+    if (c.effectiveDate <= date && c.effectiveDate > latest) {
+      latest = c.effectiveDate;
+      rate = c.ratePercent;
+    }
+  }
+  return rate;
+}
+
+/**
+ * Rate changes of a declining certificate from the rates of years 2 … N
+ * (year 1 is `annualRatePercent`): each applies from the anniversary that
+ * starts its year, counted back from maturity like the payout dates.
+ */
+export function decliningRateChanges(maturityDate: IsoDate, durationYears: number, laterYearRates: readonly RatePercentString[]): CertificateRateChangeTerms[] {
+  if (durationYears < 2) {
+    throw new FinancialRuleError('INVALID_INPUT', 'الشهادة ذات العائد المتناقص مدتها سنتان على الأقل', { field: 'durationYears' });
+  }
+  if (laterYearRates.length !== durationYears - 1) {
+    throw new FinancialRuleError('INVALID_INPUT', `أدخل عائد كل سنة من السنة الثانية حتى السنة ${durationYears}`, { field: 'decliningRates' });
+  }
+  return laterYearRates.map((ratePercent, i) => ({ effectiveDate: addMonths(maturityDate, -12 * (durationYears - 1 - i)), ratePercent }));
+}
+
+/** Reference rate + margin: the rate of a floating certificate. */
+export function floatingRate(referenceRatePercent: RatePercentString, marginPercent: RatePercentString): RatePercentString {
+  const rate = new FinanceDecimal(referenceRatePercent).plus(marginPercent);
+  if (rate.lte(0) || rate.gt(100)) {
+    throw new FinancialRuleError('INVALID_INPUT', 'السعر المرجعي + الهامش يجب أن يكون أكبر من صفر ولا يتجاوز 100%', { field: 'rateMarginPercent' });
+  }
+  return rate.toFixed();
 }
 
 /** EDATE(maturity, −years × 12). Month-end dates clamp like Excel. */
@@ -184,13 +287,18 @@ export function annualReturn(principal: MoneyInput, annualRatePercent: RatePerce
 export interface CertificateFigures {
   issueDate: IsoDate;
   payoutFrequency: PayoutFrequency;
+  rateType: CertificateRateType;
+  /** Annual rate in effect on the figures' date (today for a saved certificate). */
+  currentRatePercent: RatePercentString;
+  /** Average annual rate over the whole term (the rate itself when it never changes). */
+  averageRatePercent: RatePercentString;
   /** Months between payouts (the whole term when paid at maturity). */
   payoutMonths: number;
   /** Number of payouts from issue to maturity. */
   payoutsCount: number;
-  /** Exact return of one payout (may have more than 2 decimals, e.g. "159.375"). */
+  /** Exact return of one payout at the current rate (may have more than 2 decimals, e.g. "159.375"). */
   periodicReturn: string;
-  /** Exact return of one year (principal × rate), for comparing frequencies. */
+  /** Exact return of one year at the current rate (principal × rate), for comparing frequencies. */
   annualReturn: string;
   /** Return per payout × payouts. */
   totalReturn: MoneyString;
@@ -202,26 +310,66 @@ export interface CertificateFigures {
   returnMonths: number[];
 }
 
-export function certificateFigures(t: CertificatePlanTerms): CertificateFigures {
+interface Accrual {
+  issueDate: IsoDate;
+  changes: CertificateRateChangeTerms[];
+  payoutMonths: number;
+  payoutsCount: number;
+  /** Exact return from issue to the end of payout k (k = 0 … payoutsCount). */
+  cumulative: (k: number) => Decimal;
+  /** Σ annual rates over the term's months. */
+  rateMonths: Decimal;
+  /** Smallest exact payout. */
+  minPayout: Decimal;
+}
+
+function accrual(t: CertificatePlanTerms): Accrual {
   assertPlanTerms(t);
-  const payoutFrequency = t.payoutFrequency ?? DEFAULT_PAYOUT_FREQUENCY;
-  const payoutMonths = payoutStepMonths(payoutFrequency, t.durationYears);
-  const p = exactReturnFor(t.principal, t.annualRatePercent, payoutMonths);
-  if (p.lt('0.01')) throw new FinancialRuleError('INVALID_INPUT', 'عائد الصرفة الواحدة أقل من قرش واحد', { field: 'principal' });
-  const payoutsCount = (12 * t.durationYears) / payoutMonths;
-  const total = Money.fromDecimal(p.times(payoutsCount));
   const issueDate = certificateIssueDate(t.maturityDate, t.durationYears);
+  const changes = validRateChanges(t, issueDate);
+  const payoutMonths = payoutStepMonths(t.payoutFrequency ?? DEFAULT_PAYOUT_FREQUENCY, t.durationYears);
+  const termMonths = 12 * t.durationYears;
+  const payoutsCount = termMonths / payoutMonths;
+  if (!changes.length) {
+    const p = exactReturnFor(t.principal, t.annualRatePercent, payoutMonths);
+    return { issueDate, changes, payoutMonths, payoutsCount, cumulative: (k) => p.times(k), rateMonths: new FinanceDecimal(t.annualRatePercent).times(termMonths), minPayout: p };
+  }
+  // prefix[j] = Σ annual rates of months 0 … j − 1; month j starts j months after issue, counted back from maturity.
+  const rateTerms = { annualRatePercent: t.annualRatePercent, rateChanges: changes };
+  const prefix: Decimal[] = [new FinanceDecimal(0)];
+  for (let j = 0; j < termMonths; j++) prefix.push(prefix[j]!.plus(certificateRateOn(rateTerms, addMonths(t.maturityDate, j - termMonths))));
+  const principal = Money.of(t.principal).toDecimal();
+  const cumulative = (k: number) => principal.times(prefix[k * payoutMonths]!).dividedBy(1200);
+  let minPayout = cumulative(1);
+  for (let k = 1; k < payoutsCount; k++) minPayout = FinanceDecimal.min(minPayout, cumulative(k + 1).minus(cumulative(k)));
+  return { issueDate, changes, payoutMonths, payoutsCount, cumulative, rateMonths: prefix[termMonths]!, minPayout };
+}
+
+/**
+ * The certificate's figures. `asOf` picks the rate the per-payout and
+ * one-year returns are shown at (the rate at issue when not given); totals
+ * always cover the whole term.
+ */
+export function certificateFigures(t: CertificatePlanTerms, asOf?: IsoDate): CertificateFigures {
+  const a = accrual(t);
+  if (a.minPayout.lt('0.01')) throw new FinancialRuleError('INVALID_INPUT', 'عائد الصرفة الواحدة أقل من قرش واحد', { field: 'principal' });
+  const payoutFrequency = t.payoutFrequency ?? DEFAULT_PAYOUT_FREQUENCY;
+  const currentRatePercent = certificateRateOn({ annualRatePercent: t.annualRatePercent, rateChanges: a.changes }, asOf ?? a.issueDate);
+  const total = Money.fromDecimal(a.cumulative(a.payoutsCount));
   return {
-    issueDate,
+    issueDate: a.issueDate,
     payoutFrequency,
-    payoutMonths,
-    payoutsCount,
-    periodicReturn: exactAmountString(p),
-    annualReturn: annualReturn(t.principal, t.annualRatePercent),
+    rateType: t.rateType ?? DEFAULT_RATE_TYPE,
+    currentRatePercent,
+    averageRatePercent: a.rateMonths.dividedBy(12 * t.durationYears).toDecimalPlaces(4).toFixed(),
+    payoutMonths: a.payoutMonths,
+    payoutsCount: a.payoutsCount,
+    periodicReturn: exactAmountString(exactReturnFor(t.principal, currentRatePercent, a.payoutMonths)),
+    annualReturn: annualReturn(t.principal, currentRatePercent),
     totalReturn: total.toString(),
     maturityPrincipal: Money.of(t.principal).toString(),
     totalReceived: total.plus(t.principal).toString(),
-    returnMonths: certificateReturnMonths(issueDate, payoutFrequency),
+    returnMonths: certificateReturnMonths(a.issueDate, payoutFrequency),
   };
 }
 
@@ -249,14 +397,14 @@ export interface CertificateReturnPlanEntry {
  * (clamped), and counting forward from it would end on 02-28.
  */
 export function certificateReturnSchedule(t: CertificatePlanTerms): CertificateReturnPlanEntry[] {
-  const f = certificateFigures(t); // validates the terms
-  const p = exactReturnFor(t.principal, t.annualRatePercent, f.payoutMonths);
-  // Payment k = round(p × k) − round(p × (k − 1)): each in piasters, and the
-  // payments always add up to the exact total return.
-  const cumulative = (k: number) => Money.fromDecimal(p.times(k));
-  return Array.from({ length: f.payoutsCount }, (_, i) => ({
+  certificateFigures(t); // validates the terms
+  const a = accrual(t);
+  // Payment k = round(C(k)) − round(C(k − 1)) of the exact cumulative return C:
+  // each in piasters, and the payments always add up to the exact total return.
+  const cumulative = (k: number) => Money.fromDecimal(a.cumulative(k));
+  return Array.from({ length: a.payoutsCount }, (_, i) => ({
     sequence: i + 1,
-    dueDate: addMonths(t.maturityDate, -f.payoutMonths * (f.payoutsCount - 1 - i)),
+    dueDate: addMonths(t.maturityDate, -a.payoutMonths * (a.payoutsCount - 1 - i)),
     expectedAmount: cumulative(i + 1).minus(cumulative(i)).toString(),
   }));
 }

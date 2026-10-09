@@ -14,6 +14,7 @@
  */
 import {
   CATEGORY_KIND_LABELS,
+  CERTIFICATE_RATE_TYPE_LABELS,
   CERTIFICATE_STATUS_LABELS,
   PAYOUT_FREQUENCY_LABELS,
   DATASETS,
@@ -264,6 +265,8 @@ export async function buildExport(q: Queryable, o: BuildOptions): Promise<Export
       file: 'certificates',
       columns: [
         ...importColumns('certificates', { certificateNumber: 1.1, bankName: 1.3, principal: 1.2, annualRatePercent: 0.8, maturityDate: 1.1 }),
+        col('rateType', 'نوع العائد', 'text', 1, 22),
+        col('currentRatePercent', 'العائد الحالي %', 'percent', 0.8),
         col('issueDate', 'تاريخ الإصدار', 'date'),
         col('status', 'الحالة', 'text', 0.9, 14),
         col('daysRemaining', 'الأيام المتبقية', 'int'),
@@ -282,6 +285,8 @@ export async function buildExport(q: Queryable, o: BuildOptions): Promise<Export
           maturityDate: c.maturityDate,
           durationYears: c.durationYears,
           payoutFrequency: PAYOUT_FREQUENCY_LABELS[c.payoutFrequency],
+          rateType: CERTIFICATE_RATE_TYPE_LABELS[c.rateType],
+          currentRatePercent: c.currentRatePercent,
           wallet: c.walletName,
           notes: c.notes,
           issueDate: c.issueDate,

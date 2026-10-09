@@ -7,6 +7,7 @@ import type {
   AssociationFrequency,
   AssociationStatus,
   CategoryKind,
+  CertificateRateType,
   CertificateReturnStatus,
   CertificateStatus,
   GoldKarat,
@@ -429,7 +430,13 @@ export interface BankCertificate extends Auditable {
   certificateNumber: string;
   bankName: string | null;
   principal: MoneyString;
+  /** Annual rate at issue (year 1 when declining; reference + margin when floating). */
   annualRatePercent: string;
+  /** How the rate behaves over the term; fixed for certificates created before it was chosen. */
+  rateType: CertificateRateType;
+  /** Floating only: the reference rate at issue and the margin added to it. */
+  referenceRatePercent: string | null;
+  rateMarginPercent: string | null;
   maturityDate: IsoDate;
   durationYears: number;
   /** How often the return is paid (monthly … at maturity); quarterly for certificates created before it was chosen. */
@@ -453,6 +460,20 @@ export interface CertificateListItem extends BankCertificate, CertificateFigures
   /** Σ actual amounts received so far. */
   receivedTotal: MoneyString;
   nextReturn: { sequence: number; dueDate: IsoDate; expectedAmount: MoneyString } | null;
+  /** Rate changes after issue, by date (preset years of a declining certificate, or recorded changes). */
+  rateChanges: CertificateRateChange[];
+}
+
+export interface CertificateRateChange {
+  id: number;
+  certificateId: number;
+  effectiveDate: IsoDate;
+  /** Annual rate applied from effectiveDate. */
+  ratePercent: string;
+  /** Floating only: the reference rate the change came from. */
+  referenceRatePercent: string | null;
+  notes: string | null;
+  createdAt: Timestamp;
 }
 
 export interface CertificateReturn extends Auditable {
