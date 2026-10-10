@@ -21,6 +21,7 @@ import { deliverEmails } from '../services/email-delivery.service';
 import type { Mailer } from '../lib/mailer';
 import { processAllDue } from '../services/recurring.service';
 import type { VapidConfig } from '../lib/web-push';
+import { creditCardReminders } from '../services/credit-card.service';
 import { generateReminders } from '../services/reminders.service';
 import { finalizeLeagues, gamificationStats } from '../gamification/platform';
 
@@ -180,6 +181,10 @@ export function adminRoutes(
     if (!cronAuthorized(req.headers.authorization)) return reply.status(404).send(notFound);
     await admin.snapshotWealth(db);
     const reminders = await generateReminders(db, today());
+    const cardReminders = await creditCardReminders(db, today()).catch((err: unknown) => {
+      req.log.error({ err }, 'Credit card reminders failed');
+      return null;
+    });
     const leagues = await finalizeLeagues(db, today());
     const recurringRun = await processAllDue(db, today(), (userId, err) => req.log.error({ err, userId }, 'Recurring transactions failed for an account'));
     // Last: wake devices of accounts with new unread notifications (reminders and schedules above included).
@@ -188,7 +193,7 @@ export function adminRoutes(
       return null;
     });
     const email = await sendEmails(req, 1_000);
-    return { data: { snapshot: true, reminders, leagues, recurring: recurringRun, push, email } };
+    return { data: { snapshot: true, reminders, cardReminders, leagues, recurring: recurringRun, push, email } };
   });
 
   /** Older cron path (wealth snapshot only). */

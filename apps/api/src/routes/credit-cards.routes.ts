@@ -1,0 +1,64 @@
+import {
+  creditCardCreateSchema,
+  creditCardPurchaseSchema,
+  creditCardQuerySchema,
+  creditCardRepaymentSchema,
+  creditCardStatusSchema,
+  creditCardUpdateSchema,
+  idParamSchema,
+  today,
+} from '@pfm/shared';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { z } from 'zod';
+import type { Database } from '../db/client';
+import { validate } from '../lib/validate';
+import * as cards from '../services/credit-card.service';
+
+const childParams = (name: string) => z.object({ id: idParamSchema.shape.id, [name]: idParamSchema.shape.id });
+
+/**
+ * Credit cards (all in the signed-in user's scope; every card, purchase,
+ * statement and repayment is looked up through Row Level Security, so
+ * another account's ids are simply not found). `?date=` sets "today" for
+ * due-date statuses; it never changes what is recorded.
+ */
+export function creditCardRoutes(app: FastifyInstance, db: Database) {
+  const todayOf = (req: FastifyRequest) => validate(creditCardQuerySchema, req.query).date ?? today();
+
+  app.get('/api/credit-cards', async (req) => ({ data: await cards.getOverview(db, todayOf(req)) }));
+  app.post('/api/credit-cards', async (req, reply) =>
+    reply.status(201).send({ data: await cards.createCard(db, validate(creditCardCreateSchema, req.body), todayOf(req)) }),
+  );
+  app.get('/api/credit-cards/:id', async (req) => ({ data: await cards.getCard(db, validate(idParamSchema, req.params).id, todayOf(req)) }));
+  app.put('/api/credit-cards/:id', async (req) => ({
+    data: await cards.updateCard(db, validate(idParamSchema, req.params).id, validate(creditCardUpdateSchema, req.body), todayOf(req)),
+  }));
+  app.post('/api/credit-cards/:id/status', async (req) => ({
+    data: await cards.setCardStatus(db, validate(idParamSchema, req.params).id, validate(creditCardStatusSchema, req.body).status, todayOf(req)),
+  }));
+  app.delete('/api/credit-cards/:id', async (req, reply) => {
+    await cards.deleteCard(db, validate(idParamSchema, req.params).id);
+    return reply.status(204).send();
+  });
+
+  app.post('/api/credit-cards/:id/purchases', async (req, reply) =>
+    reply.status(201).send({ data: await cards.addPurchase(db, validate(idParamSchema, req.params).id, validate(creditCardPurchaseSchema, req.body), todayOf(req)) }),
+  );
+  app.delete('/api/credit-cards/:id/purchases/:expenseId', async (req) => {
+    const p = validate(childParams('expenseId'), req.params) as { id: number; expenseId: number };
+    return { data: await cards.deletePurchase(db, p.id, p.expenseId, todayOf(req)) };
+  });
+
+  app.post('/api/credit-cards/:id/repayments', async (req, reply) =>
+    reply.status(201).send({ data: await cards.addRepayment(db, validate(idParamSchema, req.params).id, validate(creditCardRepaymentSchema, req.body), todayOf(req)) }),
+  );
+  app.delete('/api/credit-cards/:id/repayments/:transferId', async (req) => {
+    const p = validate(childParams('transferId'), req.params) as { id: number; transferId: number };
+    return { data: await cards.deleteRepayment(db, p.id, p.transferId, todayOf(req)) };
+  });
+
+  app.get('/api/credit-cards/:id/statements/:statementId', async (req) => {
+    const p = validate(childParams('statementId'), req.params) as { id: number; statementId: number };
+    return { data: await cards.getStatement(db, p.id, p.statementId, todayOf(req)) };
+  });
+}

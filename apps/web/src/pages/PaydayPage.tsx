@@ -29,6 +29,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleDollarSign,
+  CreditCard,
   Info,
   Link2,
   Pencil,
@@ -207,7 +208,7 @@ function PaymentTab({ p, selected, onSelect }: { p: SalaryPaymentPlan; selected:
 
 function LineRow({ line, actions }: { line: SalaryPlanLine; actions?: ReactNode }) {
   const s = LINE_STATUS[line.status];
-  const Icon = line.source === 'association' ? Users : line.recurringKind === 'transfer' ? ArrowLeftRight : line.recurringId !== null ? Repeat : CircleDollarSign;
+  const Icon = line.source === 'credit_card' ? CreditCard : line.source === 'association' ? Users : line.recurringKind === 'transfer' ? ArrowLeftRight : line.recurringId !== null ? Repeat : CircleDollarSign;
   return (
     <li className={cn('flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:flex-nowrap', line.status === 'skipped' && 'opacity-60')}>
       <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
@@ -298,6 +299,13 @@ function PaymentDetail({
       return (
         <Link to={`/recurring-transactions?id=${line.recurringId}`} className="whitespace-nowrap text-xs font-semibold text-brand-700 hover:underline dark:text-brand-300">
           المعاملة المتكررة
+        </Link>
+      );
+    }
+    if (line.source === 'credit_card') {
+      return (
+        <Link to={`/credit-cards/${line.cardId}`} className="whitespace-nowrap text-xs font-semibold text-brand-700 hover:underline dark:text-brand-300">
+          البطاقة
         </Link>
       );
     }

@@ -22,6 +22,8 @@ import { OnboardingPage } from './pages/OnboardingPage';
 import { IncomePage } from './pages/IncomePage';
 import { IncomePlanningPage } from './pages/IncomePlanningPage';
 import { MonthlyReportPage } from './pages/MonthlyReportPage';
+import { CreditCardDetailPage } from './pages/CreditCardDetailPage';
+import { CreditCardsPage } from './pages/CreditCardsPage';
 import { PaydayPage } from './pages/PaydayPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { TransfersPage } from './pages/TransfersPage';
@@ -128,6 +130,8 @@ export function App() {
                 <Route path="recurring-transactions" element={<RecurringTransactionsPage />} />
                 <Route path="loans" element={<SettlementsPage key="loan" kind="loan" />} />
                 <Route path="debts" element={<SettlementsPage key="debt" kind="debt" />} />
+                <Route path="credit-cards" element={<CreditCardsPage />} />
+                <Route path="credit-cards/:id" element={<CreditCardDetailPage />} />
                 {/* Platform administration (role checked again by the API on every request). */}
                 <Route path="admin" element={<RequireAdmin forbidden={<AdminForbidden />} />}>
                   <Route index element={<AdminOverviewPage />} />

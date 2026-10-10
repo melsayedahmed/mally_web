@@ -1,0 +1,335 @@
+import { CREDIT_CARD_REPAYMENT_MODE_LABELS, type CreditCardDetail, Money, formatMoney } from '@pfm/shared';
+import { ArrowRight, Archive, Lock, Pause, Pencil, Play, ReceiptText, ShoppingBag, Trash2, Wallet } from 'lucide-react';
+import { type ReactNode, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { Button } from '../components/ui/Button';
+import { Badge, Card, CardHeader, MoneyText } from '../components/ui/Card';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
+import { Modal } from '../components/ui/Modal';
+import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
+import { useToast } from '../components/ui/Toast';
+import { CardFormModal, PurchaseModal, RepaymentModal } from '../features/credit-cards/forms';
+import { useCardMutations, useCardStatement, useCreditCard } from '../features/credit-cards/hooks';
+import { CARD_STATUS, CardFace, DUE_STATUS, UtilizationBar, daysText } from '../features/credit-cards/ui';
+import { ApiError } from '../lib/api';
+import { cn } from '../lib/cn';
+import { formatDate, formatShortDate } from '../lib/format';
+
+const errorText = (e: unknown) => (e instanceof ApiError ? e.message : 'حدث خطأ غير متوقع');
+
+function Figure({ label, value, hint, tone }: { label: string; value: ReactNode; hint?: ReactNode; tone?: 'danger' | 'good' }) {
+  return (
+    <div className="min-w-0 rounded-xl bg-slate-50 px-3.5 py-3 dark:bg-slate-800/50">
+      <dt className="truncate text-xs text-slate-500">{label}</dt>
+      <dd className={cn('mt-1 truncate text-base font-bold', tone === 'danger' ? 'text-rose-600 dark:text-rose-400' : tone === 'good' ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-900 dark:text-white')}>{value}</dd>
+      {hint && <dd className="mt-0.5 truncate text-[11px] text-slate-400">{hint}</dd>}
+    </div>
+  );
+}
+
+function StatementModal({ cardId, statementId, onClose }: { cardId: number; statementId: number; onClose: () => void }) {
+  const q = useCardStatement(cardId, statementId);
+  const s = q.data;
+  return (
+    <Modal open onClose={onClose} title="كشف الحساب" description={s ? `من ${formatDate(s.periodStart)} إلى ${formatDate(s.periodEnd)} — مغلق ولا تتغير أرقامه` : undefined}>
+      {!s ? (
+        <Skeleton className="h-40" />
+      ) : (
+        <div className="flex flex-col gap-4">
+          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <Figure label="رصيد الكشف" value={<MoneyText value={s.balance} />} />
+            <Figure label="موعد السداد" value={<span className="num">{formatShortDate(s.dueDate)}</span>} />
+            <Figure label="الحد الأدنى" value={s.minimumPayment ? <MoneyText value={s.minimumPayment} /> : '—'} />
+            <Figure label="المدفوع" value={<MoneyText value={s.paid} />} tone="good" />
+            <Figure label="المتبقي" value={<MoneyText value={s.remaining} />} tone={Money.of(s.remaining).isPositive() ? 'danger' : undefined} />
+            <Figure label="الحالة" value={<Badge tone={DUE_STATUS[s.status].tone}>{DUE_STATUS[s.status].label}</Badge>} />
+          </dl>
+          <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-700">
+            {s.items.map((i) => (
+              <li key={`${i.movementKind}-${i.sourceId}`} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                <span className="min-w-0">
+                  <span className="block truncate font-medium text-slate-800 dark:text-slate-100">{i.description ?? i.categoryName ?? 'عملية'}</span>
+                  <span className="text-xs text-slate-500">
+                    <span className="num">{formatShortDate(i.date)}</span>
+                    {i.categoryName && <> · {i.categoryName}</>}
+                  </span>
+                </span>
+                <MoneyText value={i.amount} className="font-semibold" />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+type Dialog = 'edit' | 'purchase' | 'repay' | 'archive' | 'delete' | { statement: number } | { removePurchase: number } | { removeRepayment: number };
+
+function Body({ d }: { d: CreditCardDetail }) {
+  const toast = useToast();
+  const navigate = useNavigate();
+  const m = useCardMutations();
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const f = d.figures;
+  const close = () => setDialog(null);
+  const fail = (e: unknown) => toast.error(errorText(e));
+  const s = CARD_STATUS[f.status];
+
+  return (
+    <div className="flex flex-col gap-6">
+      <Link to="/credit-cards" className="inline-flex items-center gap-1 self-start text-sm font-semibold text-brand-700 hover:underline dark:text-brand-300">
+        <ArrowRight className="size-4" aria-hidden /> كل البطاقات
+      </Link>
+
+      <div className="grid gap-4 lg:grid-cols-[22rem_minmax(0,1fr)]">
+        <div className="flex flex-col gap-3">
+          <CardFace card={d} />
+          <div className="flex flex-wrap gap-2">
+            {d.status === 'active' && (
+              <Button size="sm" variant="secondary" icon={<ShoppingBag className="size-4" />} onClick={() => setDialog('purchase')}>
+                شراء
+              </Button>
+            )}
+            {d.status !== 'archived' && Money.of(f.outstanding).isPositive() && (
+              <Button size="sm" variant="success" icon={<Wallet className="size-4" />} onClick={() => setDialog('repay')}>
+                سداد
+              </Button>
+            )}
+            {d.status !== 'archived' && (
+              <Button size="sm" variant="ghost" icon={<Pencil className="size-4" />} onClick={() => setDialog('edit')}>
+                الإعدادات
+              </Button>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-2 text-xs">
+            {d.status === 'active' && (
+              <Button size="sm" variant="ghost" icon={<Pause className="size-4" />} loading={m.setStatus.isPending} onClick={() => m.setStatus.mutate({ id: d.id, status: 'disabled' }, { onSuccess: () => toast.success('تم إيقاف البطاقة مؤقتاً'), onError: fail })}>
+                إيقاف مؤقت
+              </Button>
+            )}
+            {d.status !== 'active' && (
+              <Button size="sm" variant="ghost" icon={<Play className="size-4" />} loading={m.setStatus.isPending} onClick={() => m.setStatus.mutate({ id: d.id, status: 'active' }, { onSuccess: () => toast.success('تم تفعيل البطاقة'), onError: fail })}>
+                تفعيل
+              </Button>
+            )}
+            {d.status !== 'archived' && (
+              <Button size="sm" variant="ghost" icon={<Archive className="size-4" />} onClick={() => setDialog('archive')}>
+                أرشفة
+              </Button>
+            )}
+            {d.charges.length === 0 && d.credits.length === 0 && (
+              <Button size="sm" variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => setDialog('delete')}>
+                حذف
+              </Button>
+            )}
+          </div>
+        </div>
+
+        <Card className="p-4 sm:p-5">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              {d.status === 'active' ? <Badge tone={s.tone}>{s.label}</Badge> : <Badge tone="neutral">{d.status === 'archived' ? 'مؤرشفة' : 'موقوفة مؤقتاً'}</Badge>}
+              <span className="text-xs text-slate-500">{CREDIT_CARD_REPAYMENT_MODE_LABELS[d.repaymentMode]} (قاعدة حددتها أنت)</span>
+            </div>
+            {d.utilizationAlert !== null && <Badge tone="warning">{`تجاوزت ${d.utilizationAlert}% من الحد`}</Badge>}
+          </div>
+          <div className="mb-4">
+            <div className="mb-1 flex justify-between text-xs text-slate-500">
+              <span>نسبة الاستخدام</span>
+              <span className="num">{f.utilizationPercent ?? '0.00'}%</span>
+            </div>
+            <UtilizationBar card={d} className="h-2.5" />
+          </div>
+          <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4">
+            <Figure label="الحد الائتماني" value={<MoneyText value={d.creditLimit} />} />
+            <Figure label="المستحق الكلي (دين)" value={<MoneyText value={f.outstanding} />} hint={Money.of(f.creditBalance).isPositive() ? `رصيد دائن ${formatMoney(f.creditBalance)}` : undefined} />
+            <Figure label="المتاح للاستخدام" value={<MoneyText value={f.available} />} tone="good" hint={Money.of(f.overLimit).isPositive() ? `متجاوز للحد ${formatMoney(f.overLimit)}` : undefined} />
+            <Figure label="متأخر" value={<MoneyText value={f.overdue} />} tone={Money.of(f.overdue).isPositive() ? 'danger' : undefined} />
+            <Figure label="مستحق اليوم" value={<MoneyText value={f.dueToday} />} />
+            <Figure label="مستحق خلال 7 أيام" value={<MoneyText value={f.dueSoon} />} />
+            <Figure
+              label="السداد القادم"
+              value={f.nextDue ? <MoneyText value={f.nextDue.amount} /> : '—'}
+              hint={f.nextDue ? <span className="num">{formatShortDate(f.nextDue.date)}</span> : undefined}
+            />
+            <Figure label="المدفوع حتى الآن" value={<MoneyText value={d.paidTotal} />} />
+            {d.repaymentMode === 'statement' && (
+              <>
+                <Figure label="رصيد آخر كشف" value={d.currentStatement ? <MoneyText value={d.currentStatement.balance} /> : '—'} hint={d.currentStatement ? `المتبقي ${formatMoney(d.currentStatement.remaining)}` : undefined} />
+                <Figure label="الحد الأدنى للكشف" value={d.currentStatement?.minimumPayment ? <MoneyText value={d.currentStatement.minimumPayment} /> : '—'} />
+                <Figure label="مشتريات لم تُفوتر" value={<MoneyText value={f.unbilled} />} hint="تظهر في الكشف القادم" />
+              </>
+            )}
+          </dl>
+        </Card>
+      </div>
+
+      <div className="grid gap-4 xl:grid-cols-2">
+        <Card>
+          <CardHeader title="جدول السداد" subtitle="المدفوعات تُخصم من الأقدم استحقاقاً أولاً" />
+          {d.obligations.filter((o) => Money.of(o.remaining).isPositive() || o.status === 'paid').length === 0 ? (
+            <EmptyState compact icon={<ReceiptText />} title="لا مستحقات" />
+          ) : (
+            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+              {d.obligations.map((o) => (
+                <li key={o.key} className={cn('flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm', o.status === 'paid' && 'opacity-60')}>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold text-slate-800 dark:text-slate-100">
+                      {o.kind === 'statement' ? 'كشف' : o.kind === 'unbilled' ? 'كشف قادم (تقديري)' : o.kind === 'opening' ? 'الرصيد السابق' : 'مشتريات'}{' '}
+                      <span className="num text-xs font-normal text-slate-500">{o.kind === 'purchase' ? formatShortDate(o.label) : o.kind !== 'opening' ? formatShortDate(o.label) : ''}</span>
+                    </span>
+                    <span className="text-xs text-slate-500">
+                      مستحق <span className="num">{formatShortDate(o.dueDate)}</span> · {daysText(o.daysUntil)}
+                    </span>
+                  </span>
+                  <Badge tone={DUE_STATUS[o.status].tone}>{DUE_STATUS[o.status].label}</Badge>
+                  <span className="text-end">
+                    <MoneyText value={o.remaining} className="font-bold" />
+                    {Money.of(o.paid).isPositive() && <span className="block text-[11px] text-slate-400">من {formatMoney(o.amount)}</span>}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+
+        {d.repaymentMode === 'statement' && (
+          <Card>
+            <CardHeader title="كشوف الحساب" subtitle="الكشوف المغلقة تحتفظ بأرقامها ومواعيدها" />
+            {d.statements.length === 0 ? (
+              <EmptyState compact icon={<ReceiptText />} title="لا كشوف مغلقة بعد" description="يُغلق الكشف تلقائياً بعد يوم الإغلاق." />
+            ) : (
+              <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                {d.statements.map((st) => (
+                  <li key={st.id}>
+                    <button type="button" className="flex w-full items-center gap-3 px-4 py-3 text-start text-sm hover:bg-slate-50 dark:hover:bg-slate-800/50" onClick={() => setDialog({ statement: st.id })}>
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-semibold text-slate-800 dark:text-slate-100">
+                          <span className="num">{formatShortDate(st.periodStart)}</span> — <span className="num">{formatShortDate(st.periodEnd)}</span>
+                        </span>
+                        <span className="text-xs text-slate-500">
+                          {st.charges} عملية · السداد <span className="num">{formatShortDate(st.dueDate)}</span>
+                        </span>
+                      </span>
+                      <Badge tone={DUE_STATUS[st.status].tone}>{DUE_STATUS[st.status].label}</Badge>
+                      <MoneyText value={st.balance} className="font-bold" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        )}
+
+        <Card>
+          <CardHeader title="المشتريات والعمليات" subtitle="تُسجَّل مصروفاً مرة واحدة" />
+          {d.charges.length === 0 ? (
+            <EmptyState compact icon={<ShoppingBag />} title="لا مشتريات بعد" />
+          ) : (
+            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+              {d.charges.map((c) => (
+                <li key={`${c.movementKind}-${c.sourceId}`} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium text-slate-800 dark:text-slate-100">{c.description ?? c.categoryName ?? (c.movementKind === 'transfer_out' ? 'سحب / تحويل من البطاقة' : 'عملية')}</span>
+                    <span className="text-xs text-slate-500">
+                      <span className="num">{formatShortDate(c.date)}</span>
+                      {c.categoryName && <> · {c.categoryName}</>}
+                      {c.dueDate && (
+                        <>
+                          {' '}· السداد <span className="num">{formatShortDate(c.dueDate)}</span>
+                        </>
+                      )}
+                    </span>
+                  </span>
+                  <MoneyText value={c.amount} className="font-semibold" />
+                  {c.locked ? (
+                    <Lock className="size-4 text-slate-400" aria-label="ضمن كشف مغلق" />
+                  ) : (
+                    c.isPurchase && <Button size="icon-sm" variant="ghost" aria-label="حذف الشراء" icon={<Trash2 className="size-4" />} onClick={() => setDialog({ removePurchase: c.sourceId })} />
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+
+        <Card>
+          <CardHeader title="المدفوعات" subtitle="سداد من محافظك (ليس مصروفاً)" />
+          {d.credits.length === 0 ? (
+            <EmptyState compact icon={<Wallet />} title="لا مدفوعات بعد" />
+          ) : (
+            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+              {d.credits.map((c) => (
+                <li key={`${c.movementKind}-${c.sourceId}`} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium text-slate-800 dark:text-slate-100">{c.isRepayment ? `سداد من ${c.fromWalletName ?? 'محفظة'}` : (c.description ?? 'استرداد')}</span>
+                    <span className="num text-xs text-slate-500">{formatShortDate(c.date)}</span>
+                  </span>
+                  <MoneyText value={c.amount} className="font-semibold text-emerald-700 dark:text-emerald-400" />
+                  {c.isRepayment && <Button size="icon-sm" variant="ghost" aria-label="حذف السداد" icon={<Trash2 className="size-4" />} onClick={() => setDialog({ removeRepayment: c.sourceId })} />}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
+
+      {dialog === 'edit' && <CardFormModal card={d} onClose={close} />}
+      {dialog === 'purchase' && <PurchaseModal cards={[d]} defaultCardId={d.id} onClose={close} />}
+      {dialog === 'repay' && <RepaymentModal card={d} onClose={close} />}
+      {typeof dialog === 'object' && dialog !== null && 'statement' in dialog && <StatementModal cardId={d.id} statementId={dialog.statement} onClose={close} />}
+      <ConfirmDialog
+        open={dialog === 'archive'}
+        title="أرشفة البطاقة"
+        message="تبقى كل عملياتها وكشوفها في السجل، ولا يمكن تسجيل مشتريات جديدة عليها. متاحة فقط عندما لا يكون عليها مبلغ مستحق."
+        confirmLabel="أرشفة"
+        busy={m.setStatus.isPending}
+        onCancel={close}
+        onConfirm={() => m.setStatus.mutate({ id: d.id, status: 'archived' }, { onSuccess: () => toast.success('تمت أرشفة البطاقة'), onError: fail, onSettled: close })}
+      />
+      <ConfirmDialog
+        open={dialog === 'delete'}
+        title="حذف البطاقة"
+        message="لا توجد عمليات على البطاقة، سيتم حذفها نهائياً."
+        confirmLabel="حذف"
+        busy={m.remove.isPending}
+        onCancel={close}
+        onConfirm={() => m.remove.mutate(d.id, { onSuccess: () => { toast.success('تم حذف البطاقة'); navigate('/credit-cards'); }, onError: fail, onSettled: close })}
+      />
+      <ConfirmDialog
+        open={typeof dialog === 'object' && dialog !== null && 'removePurchase' in dialog}
+        title="حذف الشراء"
+        message="سيُحذف المصروف المرتبط ويقل المستحق على البطاقة بنفس المبلغ."
+        confirmLabel="حذف"
+        busy={m.removePurchase.isPending}
+        onCancel={close}
+        onConfirm={() =>
+          typeof dialog === 'object' && dialog && 'removePurchase' in dialog &&
+          m.removePurchase.mutate({ id: d.id, expenseId: dialog.removePurchase }, { onSuccess: () => toast.success('تم حذف الشراء'), onError: fail, onSettled: close })
+        }
+      />
+      <ConfirmDialog
+        open={typeof dialog === 'object' && dialog !== null && 'removeRepayment' in dialog}
+        title="حذف السداد"
+        message="سيُحذف التحويل: يعود المبلغ إلى المحفظة ويزيد المستحق على البطاقة."
+        confirmLabel="حذف"
+        busy={m.removeRepayment.isPending}
+        onCancel={close}
+        onConfirm={() =>
+          typeof dialog === 'object' && dialog && 'removeRepayment' in dialog &&
+          m.removeRepayment.mutate({ id: d.id, transferId: dialog.removeRepayment }, { onSuccess: () => toast.success('تم حذف السداد'), onError: fail, onSettled: close })
+        }
+      />
+    </div>
+  );
+}
+
+/** /credit-cards/:id — one card: figures, payment schedule, statements, purchases and repayments. */
+export function CreditCardDetailPage() {
+  const id = Number(useParams().id);
+  const q = useCreditCard(id);
+  if (q.isPending) return <Skeleton className="h-96" />;
+  if (q.isError) return <Card><ErrorState message={errorText(q.error)} onRetry={() => q.refetch()} /></Card>;
+  return <Body d={q.data} />;
+}

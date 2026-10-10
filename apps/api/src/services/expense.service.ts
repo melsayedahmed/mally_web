@@ -21,6 +21,7 @@ import type { Database, Queryable } from '../db/client';
 import { NotFoundError } from '../lib/errors';
 import { insertExpense } from '../repositories/ledger.repo';
 import * as repo from '../repositories/transactions.repo';
+import { assertNotOnClosedStatement } from './credit-card-guards';
 import { requireCategory, requireWallet, requireWalletForEdit } from './guards';
 
 function assertEditable(row: ExpenseListItem): void {
@@ -65,6 +66,7 @@ export function updateExpense(db: Database, id: number, patch: ExpenseUpdate): P
     const existing = await repo.getExpense(tx, id, true);
     if (!existing) throw new NotFoundError('المصروف غير موجود');
     assertEditable(existing);
+    await assertNotOnClosedStatement(tx, 'expense', id);
 
     const walletId = patch.walletId ?? existing.walletId;
     const date = patch.date ?? existing.date;
@@ -83,6 +85,7 @@ export function deleteExpense(db: Database, id: number): Promise<void> {
     const existing = await repo.getExpense(tx, id, true);
     if (!existing) throw new NotFoundError('المصروف غير موجود');
     assertEditable(existing);
+    await assertNotOnClosedStatement(tx, 'expense', id);
     await repo.deleteExpense(tx, id);
   });
 }

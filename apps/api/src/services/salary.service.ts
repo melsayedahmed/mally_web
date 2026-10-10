@@ -64,6 +64,7 @@ import {
 import type { Database, Queryable } from '../db/client';
 import { NotFoundError } from '../lib/errors';
 import { getMonthlyObligations } from './associations.service';
+import { allCardDues } from './credit-card.service';
 import { createExpense, deleteExpense } from './expense.service';
 import { requireCategory, requireIncomeSource, requireWallet } from './guards';
 import { createIncome, getIncome } from './income.service';
@@ -453,6 +454,7 @@ async function planBetween(q: Queryable, schedule: SalarySchedule, deductions: S
     recurringBetween(q, start, end),
     schedule.associationTiming === 'none' ? Promise.resolve([]) : Promise.all(months.map((m) => getMonthlyObligations(q, m))),
   ]);
+  const cardDues = (await allCardDues(q, today)).filter((d) => d.dueDate >= start && d.dueDate <= end);
 
   const monthlyIncome: Record<string, MoneyString> = {};
   for (const p of plans.rows) monthlyIncome[`${p.year}-${String(p.month).padStart(2, '0')}`] = p.expected_amount;
@@ -520,6 +522,7 @@ async function planBetween(q: Queryable, schedule: SalarySchedule, deductions: S
       ),
     ),
     associations: installments,
+    cardDues: cardDues.map((d) => ({ cardId: d.cardId, cardName: d.cardName, dueDate: d.dueDate, amount: d.amount, remaining: d.remaining, projected: d.kind === 'unbilled' })),
   });
 }
 

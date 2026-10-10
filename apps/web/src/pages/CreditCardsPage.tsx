@@ -1,0 +1,227 @@
+import { type CreditCardDue, type CreditCardSummary, Money, formatMoney } from '@pfm/shared';
+import { CalendarClock, CreditCard, Eye, Plus, ShoppingBag, Wallet } from 'lucide-react';
+import { useState } from 'react';
+import { Link } from 'react-router';
+import { Button, buttonClass } from '../components/ui/Button';
+import { Badge, Card, CardHeader, MoneyText } from '../components/ui/Card';
+import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
+import { CardFormModal, PurchaseModal, RepaymentModal } from '../features/credit-cards/forms';
+import { useCreditCards } from '../features/credit-cards/hooks';
+import { CARD_STATUS, CardFace, DUE_STATUS, UtilizationBar, daysText } from '../features/credit-cards/ui';
+import { ApiError } from '../lib/api';
+import { formatShortDate, formatWeekday } from '../lib/format';
+
+function Total({ label, value, tone }: { label: string; value: string; tone?: 'danger' | 'muted' }) {
+  return (
+    <div className="min-w-0 rounded-xl bg-white/80 px-3.5 py-3 ring-1 ring-inset ring-slate-200/70 dark:bg-slate-900/60 dark:ring-slate-700/60">
+      <p className="truncate text-xs text-slate-500">{label}</p>
+      <MoneyText value={value} className={tone === 'danger' && Money.of(value).isPositive() ? 'mt-1 text-lg font-bold text-rose-600 dark:text-rose-400' : 'mt-1 text-lg font-bold text-slate-900 dark:text-white'} />
+    </div>
+  );
+}
+
+function CardTile({ c, onPurchase, onRepay }: { c: CreditCardSummary; onPurchase: () => void; onRepay: () => void }) {
+  const f = c.figures;
+  const s = CARD_STATUS[f.status];
+  return (
+    <Card className="flex flex-col gap-4 p-4">
+      <Link to={`/credit-cards/${c.id}`} className="rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60" aria-label={`تفاصيل ${c.name}`}>
+        <CardFace card={c} compact />
+      </Link>
+      <div className="flex items-center justify-between gap-2">
+        {c.status === 'active' ? <Badge tone={s.tone}>{s.label}</Badge> : <Badge tone="neutral">{c.status === 'archived' ? 'مؤرشفة' : 'موقوفة مؤقتاً'}</Badge>}
+        <span className="text-xs text-slate-500">{c.repaymentMode === 'statement' ? `كشف يوم ${c.statementClosingDay}` : `السداد بعد ${c.repaymentDays} يوماً`}</span>
+      </div>
+      <dl className="grid grid-cols-2 gap-3 text-sm">
+        <div>
+          <dt className="text-xs text-slate-500">المستحق (دين)</dt>
+          <dd className="font-bold text-slate-900 dark:text-white">
+            <MoneyText value={f.outstanding} />
+          </dd>
+        </div>
+        <div>
+          <dt className="text-xs text-slate-500">المتاح للاستخدام</dt>
+          <dd className="font-bold text-emerald-700 dark:text-emerald-400">
+            <MoneyText value={f.available} />
+          </dd>
+        </div>
+      </dl>
+      <div>
+        <div className="mb-1 flex justify-between text-xs text-slate-500">
+          <span>نسبة الاستخدام</span>
+          <span className="num">{f.utilizationPercent ?? '0.00'}% من {formatMoney(c.creditLimit)}</span>
+        </div>
+        <UtilizationBar card={c} />
+      </div>
+      <div className="rounded-xl bg-slate-50 px-3 py-2 text-xs dark:bg-slate-800/60">
+        {f.nextDue ? (
+          <span className="flex flex-wrap justify-between gap-1">
+            <span className="text-slate-500">
+              السداد القادم <span className="num font-semibold text-slate-700 dark:text-slate-200">{formatShortDate(f.nextDue.date)}</span>
+            </span>
+            <MoneyText value={f.nextDue.amount} className="font-semibold" />
+          </span>
+        ) : (
+          <span className="text-slate-500">لا مستحقات قادمة</span>
+        )}
+        {Money.of(f.overdue).isPositive() && (
+          <span className="mt-1 flex justify-between font-semibold text-rose-600 dark:text-rose-400">
+            متأخر <MoneyText value={f.overdue} />
+          </span>
+        )}
+      </div>
+      <div className="mt-auto flex flex-wrap gap-2">
+        {c.status === 'active' && (
+          <Button size="sm" variant="secondary" icon={<ShoppingBag className="size-4" />} onClick={onPurchase}>
+            شراء
+          </Button>
+        )}
+        {c.status !== 'archived' && Money.of(f.outstanding).isPositive() && (
+          <Button size="sm" variant="success" icon={<Wallet className="size-4" />} onClick={onRepay}>
+            سداد
+          </Button>
+        )}
+        <Link to={`/credit-cards/${c.id}`} className={buttonClass('ghost', 'sm', 'ms-auto')}>
+          <Eye className="size-4" aria-hidden /> التفاصيل
+        </Link>
+      </div>
+    </Card>
+  );
+}
+
+function Calendar({ items }: { items: CreditCardDue[] }) {
+  if (!items.length) return <EmptyState compact icon={<CalendarClock />} title="لا مدفوعات قادمة خلال 60 يوماً" />;
+  const byDate = new Map<string, CreditCardDue[]>();
+  for (const d of items) byDate.set(d.dueDate, [...(byDate.get(d.dueDate) ?? []), d]);
+  return (
+    <ol className="divide-y divide-slate-100 dark:divide-slate-800">
+      {[...byDate.entries()].map(([date, list]) => (
+        <li key={date} className="px-4 py-3">
+          <div className="mb-1.5 flex items-center justify-between gap-2 text-xs text-slate-500">
+            <span>
+              {formatWeekday(date)} <span className="num font-semibold text-slate-700 dark:text-slate-200">{formatShortDate(date)}</span> · {daysText(list[0]!.daysUntil)}
+            </span>
+            {list.length > 1 && (
+              <span>
+                الإجمالي <MoneyText value={Money.sum(list.map((d) => d.remaining)).toString()} className="font-bold text-slate-800 dark:text-slate-100" />
+              </span>
+            )}
+          </div>
+          <ul className="flex flex-col gap-1.5">
+            {list.map((d) => (
+              <li key={`${d.cardId}-${d.kind}`} className="flex items-center gap-2 text-sm">
+                <CreditCard className="size-4 shrink-0 text-slate-400" aria-hidden />
+                <Link to={`/credit-cards/${d.cardId}`} className="min-w-0 flex-1 truncate font-semibold text-slate-800 hover:underline dark:text-slate-100">
+                  {d.cardName}
+                  {d.kind === 'unbilled' && <span className="ms-1 text-xs font-normal text-slate-400">(كشف لم يُغلق — تقديري)</span>}
+                </Link>
+                <Badge tone={DUE_STATUS[d.status].tone}>{DUE_STATUS[d.status].label}</Badge>
+                <MoneyText value={d.remaining} className="font-bold" />
+              </li>
+            ))}
+          </ul>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+type Dialog = { type: 'add' } | { type: 'purchase'; cardId?: number } | { type: 'repay'; card: CreditCardSummary };
+
+/** /credit-cards — every card of the signed-in user, combined totals and the payment calendar. */
+export function CreditCardsPage() {
+  const q = useCreditCards();
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  if (q.isPending) {
+    return (
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {[0, 1, 2].map((i) => (
+          <Skeleton key={i} className="h-80" />
+        ))}
+      </div>
+    );
+  }
+  if (q.isError) return <Card><ErrorState message={q.error instanceof ApiError ? q.error.message : 'تعذر تحميل البطاقات'} onRetry={() => q.refetch()} /></Card>;
+  const { cards, totals, calendar } = q.data;
+  const live = cards.filter((c) => c.status !== 'archived');
+  const archived = cards.filter((c) => c.status === 'archived');
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="max-w-2xl text-sm leading-6 text-slate-500">
+          كل بطاقة مستقلة بحدها وإعداداتها ومشترياتها وسدادها. المشتريات تُسجَّل مصروفاً على البطاقة دون خصم من محافظك، والسداد ينقل المال من محفظتك إلى البطاقة دون مصروف جديد.
+        </p>
+        <div className="flex gap-2">
+          {live.some((c) => c.status === 'active') && (
+            <Button variant="secondary" icon={<ShoppingBag className="size-4" />} onClick={() => setDialog({ type: 'purchase' })}>
+              تسجيل شراء
+            </Button>
+          )}
+          <Button icon={<Plus className="size-4" />} onClick={() => setDialog({ type: 'add' })}>
+            إضافة بطاقة
+          </Button>
+        </div>
+      </div>
+
+      {cards.length === 0 ? (
+        <Card>
+          <EmptyState
+            icon={<CreditCard />}
+            title="لا توجد بطاقات ائتمان بعد"
+            description="أضف بطاقاتك (بدون رقم البطاقة الكامل) لتتابع حدودها ومشترياتها ومواعيد سدادها."
+            action={
+              <Button icon={<Plus className="size-4" />} onClick={() => setDialog({ type: 'add' })}>
+                إضافة بطاقة
+              </Button>
+            }
+          />
+        </Card>
+      ) : (
+        <>
+          <Card className="p-4 sm:p-5">
+            <p className="mb-3 text-xs font-semibold text-slate-500">مجموع كل البطاقات ({totals.cards}) — الحد المتاح ليس مالاً تملكه</p>
+            <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-5">
+              <Total label="إجمالي الحدود" value={totals.limit} />
+              <Total label="إجمالي المستحق (دين)" value={totals.outstanding} />
+              <Total label="إجمالي المتاح" value={totals.available} />
+              <Total label="مستحق الآن" value={totals.dueNow} tone="danger" />
+              <Total label="متأخر" value={totals.overdue} tone="danger" />
+            </div>
+          </Card>
+
+          <div className="grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+            <div className="grid content-start gap-4 md:grid-cols-2">
+              {live.map((c) => (
+                <CardTile key={c.id} c={c} onPurchase={() => setDialog({ type: 'purchase', cardId: c.id })} onRepay={() => setDialog({ type: 'repay', card: c })} />
+              ))}
+            </div>
+            <Card className="self-start">
+              <CardHeader title="مواعيد السداد" subtitle="القادمة والمتأخرة لكل بطاقة" icon={<CalendarClock className="size-4" />} />
+              <Calendar items={calendar} />
+            </Card>
+          </div>
+
+          {archived.length > 0 && (
+            <section aria-label="البطاقات المؤرشفة">
+              <h3 className="mb-2 text-sm font-bold text-slate-600 dark:text-slate-300">المؤرشفة</h3>
+              <ul className="flex flex-wrap gap-2">
+                {archived.map((c) => (
+                  <li key={c.id}>
+                    <Link to={`/credit-cards/${c.id}`} className={buttonClass('secondary', 'sm')}>
+                      {c.name}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </>
+      )}
+
+      {dialog?.type === 'add' && <CardFormModal onClose={() => setDialog(null)} />}
+      {dialog?.type === 'purchase' && <PurchaseModal cards={cards} defaultCardId={dialog.cardId} onClose={() => setDialog(null)} />}
+      {dialog?.type === 'repay' && <RepaymentModal card={dialog.card} onClose={() => setDialog(null)} />}
+    </div>
+  );
+}

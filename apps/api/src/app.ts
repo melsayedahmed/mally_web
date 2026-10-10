@@ -18,6 +18,7 @@ import { onEvent } from './gamification/engine';
 import { gamificationRoutes } from './routes/gamification.routes';
 import { recurringRoutes } from './routes/recurring.routes';
 import { salaryRoutes } from './routes/salary.routes';
+import { creditCardRoutes } from './routes/credit-cards.routes';
 import { aiRoutes } from './routes/ai.routes';
 import { pushRoutes } from './routes/push.routes';
 import type { VapidConfig } from './lib/web-push';
@@ -293,6 +294,7 @@ export async function buildApp({
   gamificationRoutes(app, tenantDb);
   recurringRoutes(app, tenantDb);
   salaryRoutes(app, tenantDb);
+  creditCardRoutes(app, tenantDb);
   aiRoutes(app, { db, provider: aiProvider, limits: aiLimits, rateLimits }, tenantDb);
   pushRoutes(app, tenantDb, db, vapid);
   return app;

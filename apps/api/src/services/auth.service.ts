@@ -32,6 +32,7 @@ import { DEFAULT_RATE_LIMITS, type RateLimits, checkLimit, clearHits, consume, p
 import { logSecurityEvent } from '../lib/security-log';
 import { notify } from './notifications.service';
 import { processDueForUser } from './recurring.service';
+import { creditCardReminders } from './credit-card.service';
 import { generateReminders } from './reminders.service';
 import type { Mailer } from '../lib/mailer';
 
@@ -263,6 +264,7 @@ export async function login(
   // A schedule problem must never block signing in.
   await processDueForUser(db, user.id, today()).catch(() => undefined);
   await generateReminders(db, today(), user.id);
+  await creditCardReminders(db, today(), user.id).catch(() => undefined);
   return { user: toProfile(user), token };
 }
 

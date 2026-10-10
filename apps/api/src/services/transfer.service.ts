@@ -30,6 +30,7 @@ import {
   walletTransferFeeRule,
 } from '@pfm/shared';
 import type { Database, Queryable } from '../db/client';
+import { assertNotOnClosedStatement } from './credit-card-guards';
 import { NotFoundError } from '../lib/errors';
 import { findNameConflict, getSystemCategory } from '../repositories/reference.repo';
 import * as repo from '../repositories/transfers.repo';
@@ -128,10 +129,18 @@ export function createTransfer(db: Database, input: TransferCreate): Promise<Tra
   });
 }
 
+/** A transfer out of a card (or its fee) billed on a closed card statement is history. */
+async function assertNotBilled(q: Queryable, id: number): Promise<void> {
+  await assertNotOnClosedStatement(q, 'transfer_out', id);
+  const { rows } = await q.query<{ id: number }>('SELECT id FROM expense_transactions WHERE transfer_id = $1', [id]);
+  for (const r of rows) await assertNotOnClosedStatement(q, 'expense', r.id);
+}
+
 export function updateTransfer(db: Database, id: number, patch: TransferUpdate): Promise<TransferListItem> {
   return db.transaction(async (tx) => {
     const existing = await repo.getTransfer(tx, id, true);
     if (!existing) throw new NotFoundError('التحويل غير موجود');
+    await assertNotBilled(tx, id);
     const fromId = patch.fromWalletId ?? existing.fromWalletId;
     const toId = patch.toWalletId ?? existing.toWalletId;
     const date = patch.date ?? existing.date;
@@ -157,6 +166,7 @@ export function updateTransfer(db: Database, id: number, patch: TransferUpdate):
 export function deleteTransfer(db: Database, id: number): Promise<void> {
   return db.transaction(async (tx) => {
     if (!(await repo.getTransfer(tx, id, true))) throw new NotFoundError('التحويل غير موجود');
+    await assertNotBilled(tx, id);
     await repo.deleteTransfer(tx, id);
   });
 }

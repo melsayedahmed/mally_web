@@ -131,7 +131,8 @@ const WALLET_USAGE = `(
   (SELECT count(*) FROM bank_certificates c WHERE c.return_wallet_id = w.id OR c.maturity_wallet_id = w.id) +
   (SELECT count(*) FROM certificate_returns cr WHERE cr.destination_wallet_id = w.id AND cr.status = 'expected') +
   (SELECT count(*) FROM salary_deductions sd WHERE sd.wallet_id = w.id OR sd.to_wallet_id = w.id) +
-  (SELECT count(*) FROM salary_schedules ss WHERE ss.wallet_id = w.id)
+  (SELECT count(*) FROM salary_schedules ss WHERE ss.wallet_id = w.id) +
+  (SELECT count(*) FROM credit_cards cc WHERE cc.wallet_id = w.id)
 )::int`;
 
 export async function listWallets(

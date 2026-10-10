@@ -1,0 +1,421 @@
+import {
+  CREDIT_CARD_REMINDER_LABELS,
+  CREDIT_CARD_REMINDER_STAGES,
+  type CreditCardDetail,
+  type CreditCardDueRule,
+  type CreditCardMinPaymentType,
+  type CreditCardOverLimitPolicy,
+  type CreditCardRepaymentMode,
+  type CreditCardSummary,
+  creditCardCreateSchema,
+  creditCardPurchaseSchema,
+  creditCardRepaymentSchema,
+  creditCardUpdateSchema,
+  formatMoney,
+  isValidIsoDate,
+  purchaseDueDate,
+  statementCycleFor,
+  statementDueDate,
+  today,
+} from '@pfm/shared';
+import { Info } from 'lucide-react';
+import { type ReactNode, useState } from 'react';
+import { Button } from '../../components/ui/Button';
+import { MoneyField, SelectField, TextAreaField, TextField } from '../../components/ui/Field';
+import { Modal } from '../../components/ui/Modal';
+import { cn } from '../../lib/cn';
+import { formatDate } from '../../lib/format';
+import { Segmented } from '../payday/forms';
+import { useMasterList } from '../settings/hooks';
+import { optionLabel, selectableOptions } from '../settings/options';
+import { useEntityForm } from '../settings/useEntityForm';
+import { useCardMutations } from './hooks';
+
+const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
+const newRequestId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : undefined);
+
+function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-3 border-t border-slate-100 pt-4 first:border-0 first:pt-0 dark:border-slate-800">
+      <div>
+        <h3 className="text-[13px] font-bold text-slate-800 dark:text-slate-100">{title}</h3>
+        {hint && <p className="mt-0.5 text-xs leading-5 text-slate-500">{hint}</p>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+const str = (v: number | null | undefined) => (v === null || v === undefined ? '' : String(v));
+const num = (v: string) => (v === '' ? null : Number(v));
+
+// ---------------------------------------------------------------- card settings
+
+export function CardFormModal({ card, onClose, onSaved }: { card?: CreditCardSummary; onClose: () => void; onSaved?: (c: CreditCardDetail) => void }) {
+  const { create, update } = useCardMutations();
+  const { form, set, errors, submit } = useEntityForm({
+    name: card?.name ?? '',
+    issuer: card?.issuer ?? '',
+    lastFour: card?.lastFour ?? '',
+    creditLimit: card?.creditLimit ?? '',
+    repaymentMode: (card?.repaymentMode ?? 'purchase_days') as CreditCardRepaymentMode,
+    repaymentDays: str(card?.repaymentDays ?? 55),
+    purchaseDayCounts: card?.purchaseDayCounts ?? false,
+    statementClosingDay: str(card?.statementClosingDay ?? 20),
+    dueRule: (card?.dueRule ?? 'days_after_close') as CreditCardDueRule,
+    paymentDueDays: str(card?.paymentDueDays ?? 15),
+    paymentDueDay: str(card?.paymentDueDay ?? 5),
+    minPaymentType: (card?.minPaymentType ?? 'none') as CreditCardMinPaymentType,
+    minPaymentValue: card?.minPaymentValue ?? '',
+    reminderDays: card?.reminderDays ?? [3, 1, 0, -1],
+    utilizationThresholds: (card?.utilizationThresholds ?? [70, 85, 95]).join('، '),
+    overLimitPolicy: (card?.overLimitPolicy ?? 'block') as CreditCardOverLimitPolicy,
+    notes: card?.notes ?? '',
+    initialBalance: '',
+    initialDueDate: '',
+    openingDate: today(),
+  });
+  const busy = create.isPending || update.isPending;
+  const prepare = (f: typeof form) => ({
+    name: f.name,
+    issuer: f.issuer,
+    lastFour: f.lastFour,
+    creditLimit: f.creditLimit,
+    repaymentMode: f.repaymentMode,
+    repaymentDays: num(f.repaymentDays),
+    purchaseDayCounts: f.purchaseDayCounts,
+    statementClosingDay: num(f.statementClosingDay),
+    dueRule: f.dueRule,
+    paymentDueDays: num(f.paymentDueDays),
+    paymentDueDay: num(f.paymentDueDay),
+    minPaymentType: f.minPaymentType,
+    minPaymentValue: f.minPaymentValue,
+    reminderDays: f.reminderDays,
+    utilizationThresholds: f.utilizationThresholds
+      .split(/[,،\s]+/)
+      .filter(Boolean)
+      .map(Number),
+    overLimitPolicy: f.overLimitPolicy,
+    notes: f.notes,
+    ...(card ? {} : { initialBalance: f.initialBalance || '0', initialDueDate: f.initialDueDate || null, openingDate: f.openingDate }),
+  });
+  const done = (c: unknown) => {
+    onSaved?.(c as CreditCardDetail);
+    onClose();
+  };
+  const onSubmit = card
+    ? submit(creditCardUpdateSchema, async (data) => done(await update.mutateAsync({ id: card.id, body: data })), 'تم حفظ إعدادات البطاقة', () => undefined, prepare)
+    : submit(creditCardCreateSchema, async (data) => done(await create.mutateAsync(data)), 'تمت إضافة البطاقة', () => undefined, prepare);
+
+  // Live example of the configured rule (user-configured, not the bank's official policy).
+  const example = (() => {
+    const d = today();
+    if (form.repaymentMode === 'purchase_days') {
+      const n = Number(form.repaymentDays);
+      return Number.isInteger(n) && n >= 1 && n <= 120 ? `مشتريات اليوم (${formatDate(d)}) تُستحق في ${formatDate(purchaseDueDate(d, n, form.purchaseDayCounts))}` : null;
+    }
+    const closing = Number(form.statementClosingDay);
+    if (!Number.isInteger(closing) || closing < 1 || closing > 31) return null;
+    const cycle = statementCycleFor(d, closing);
+    const due =
+      form.dueRule === 'days_after_close'
+        ? Number(form.paymentDueDays) >= 1 && statementDueDate(cycle.end, 'days_after_close', Number(form.paymentDueDays), null)
+        : Number(form.paymentDueDay) >= 1 && statementDueDate(cycle.end, 'fixed_day', null, Number(form.paymentDueDay));
+    return due ? `الكشف الحالي يُغلق ${formatDate(cycle.end)} ويُستحق ${formatDate(due)}` : null;
+  })();
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      busy={busy}
+      variant="drawer"
+      title={card ? `إعدادات ${card.name}` : 'بطاقة ائتمان جديدة'}
+      description="إعدادات كل بطاقة مستقلة تماماً عن غيرها. لا تُدخل رقم البطاقة كاملاً أو الرقم السري أو CVV."
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={busy}>
+            إلغاء
+          </Button>
+          <Button type="submit" form="credit-card-form" loading={busy}>
+            {card ? 'حفظ' : 'إضافة البطاقة'}
+          </Button>
+        </>
+      }
+    >
+      <form id="credit-card-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-5">
+        <Section title="البطاقة">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <TextField label="اسم البطاقة" required maxLength={60} value={form.name} onChange={(e) => set('name', e.target.value)} error={errors.name} placeholder="مثال: فيزا البنك الأهلي" />
+            <TextField label="البنك المُصدر" maxLength={60} value={form.issuer} onChange={(e) => set('issuer', e.target.value)} error={errors.issuer} />
+            <MoneyField label="الحد الائتماني" required value={form.creditLimit} onChange={(e) => set('creditLimit', e.target.value)} error={errors.creditLimit} />
+            <TextField
+              label="آخر 4 أرقام (اختياري)"
+              inputMode="numeric"
+              maxLength={4}
+              dir="ltr"
+              value={form.lastFour}
+              onChange={(e) => set('lastFour', e.target.value.replace(/\D/g, ''))}
+              error={errors.lastFour}
+              hint="للتمييز فقط."
+            />
+          </div>
+        </Section>
+
+        <Section title="طريقة حساب موعد السداد" hint="قاعدة تحددها أنت لهذه البطاقة — وليست سياسة البنك الرسمية. راجع اتفاقية بطاقتك.">
+          <Segmented
+            label="طريقة السداد"
+            value={form.repaymentMode}
+            onChange={(v) => set('repaymentMode', v)}
+            options={[
+              { value: 'purchase_days', label: 'بعد عدد أيام من كل شراء' },
+              { value: 'statement', label: 'كشف شهري وموعد سداد' },
+            ]}
+          />
+          {errors.repaymentMode && <p className="text-xs text-rose-600">{errors.repaymentMode}</p>}
+          {form.repaymentMode === 'purchase_days' ? (
+            <div className="flex flex-col gap-3">
+              <TextField label="عدد أيام السداد" required inputMode="numeric" value={form.repaymentDays} onChange={(e) => set('repaymentDays', e.target.value)} error={errors.repaymentDays} hint="مثال: 55 يوماً بعد الشراء." />
+              <label className="flex items-start gap-2 text-sm text-slate-700 dark:text-slate-200">
+                <input type="checkbox" className="mt-1 size-4 accent-brand-600" checked={form.purchaseDayCounts} onChange={(e) => set('purchaseDayCounts', e.target.checked)} />
+                <span>
+                  يوم الشراء هو اليوم الأول
+                  <span className="block text-xs text-slate-500">بدونها يبدأ العد من اليوم التالي للشراء.</span>
+                </span>
+              </label>
+            </div>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <SelectField label="يوم إغلاق الكشف" required value={form.statementClosingDay} onChange={(e) => set('statementClosingDay', e.target.value)} error={errors.statementClosingDay} hint="لو الشهر أقصر يُغلق في آخر يوم منه.">
+                {DAYS.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </SelectField>
+              <SelectField label="موعد السداد" value={form.dueRule} onChange={(e) => set('dueRule', e.target.value as CreditCardDueRule)}>
+                <option value="days_after_close">بعد عدد أيام من الإغلاق</option>
+                <option value="fixed_day">يوم ثابت بعد الإغلاق</option>
+              </SelectField>
+              {form.dueRule === 'days_after_close' ? (
+                <TextField label="أيام بعد الإغلاق" required inputMode="numeric" value={form.paymentDueDays} onChange={(e) => set('paymentDueDays', e.target.value)} error={errors.paymentDueDays} />
+              ) : (
+                <SelectField label="يوم السداد" required value={form.paymentDueDay} onChange={(e) => set('paymentDueDay', e.target.value)} error={errors.paymentDueDay}>
+                  {DAYS.map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </SelectField>
+              )}
+            </div>
+          )}
+          {example && (
+            <p className="flex items-start gap-2 rounded-xl bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
+              <Info className="mt-0.5 size-3.5 shrink-0 text-brand-600" aria-hidden /> {example}
+            </p>
+          )}
+          {card && <p className="text-xs text-slate-500">تغيير القواعد يطبق على المشتريات والكشوف الجديدة فقط؛ المسجلة تحتفظ بمواعيدها.</p>}
+        </Section>
+
+        <Section title="الحد الأدنى والتنبيهات">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <SelectField label="الحد الأدنى للسداد" value={form.minPaymentType} onChange={(e) => set('minPaymentType', e.target.value as CreditCardMinPaymentType)}>
+              <option value="none">بدون</option>
+              <option value="fixed">مبلغ ثابت</option>
+              <option value="percent">نسبة من الكشف</option>
+            </SelectField>
+            {form.minPaymentType !== 'none' &&
+              (form.minPaymentType === 'fixed' ? (
+                <MoneyField label="المبلغ" required value={form.minPaymentValue} onChange={(e) => set('minPaymentValue', e.target.value)} error={errors.minPaymentValue} />
+              ) : (
+                <TextField label="النسبة %" required inputMode="decimal" value={form.minPaymentValue} onChange={(e) => set('minPaymentValue', e.target.value)} error={errors.minPaymentValue} />
+              ))}
+          </div>
+          <fieldset className="flex flex-col gap-1.5">
+            <legend className="mb-1 text-[13px] font-semibold text-slate-700 dark:text-slate-300">تذكيرات السداد</legend>
+            <div className="flex flex-wrap gap-1.5">
+              {CREDIT_CARD_REMINDER_STAGES.map((d) => {
+                const on = form.reminderDays.includes(d);
+                return (
+                  <button
+                    key={d}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => set('reminderDays', on ? form.reminderDays.filter((x) => x !== d) : [...form.reminderDays, d])}
+                    className={cn(
+                      'h-8 rounded-full px-3 text-xs font-semibold ring-1 ring-inset',
+                      on ? 'bg-brand-50 text-brand-700 ring-brand-300 dark:bg-brand-500/15 dark:text-brand-300 dark:ring-brand-500/40' : 'text-slate-600 ring-slate-200 dark:text-slate-300 dark:ring-slate-700',
+                    )}
+                  >
+                    {CREDIT_CARD_REMINDER_LABELS[d]}
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <TextField label="تنبيه نسبة الاستخدام %" value={form.utilizationThresholds} onChange={(e) => set('utilizationThresholds', e.target.value)} error={errors.utilizationThresholds} hint="مثال: 70، 85، 95" />
+            <SelectField label="عند تجاوز الحد" value={form.overLimitPolicy} onChange={(e) => set('overLimitPolicy', e.target.value as CreditCardOverLimitPolicy)}>
+              <option value="block">رفض الشراء</option>
+              <option value="warn">السماح مع تحذير</option>
+            </SelectField>
+          </div>
+        </Section>
+
+        {!card && (
+          <Section title="بداية المتابعة" hint="لو عليها مبلغ مستحق الآن سجّله هنا (بدون تفاصيل المشتريات السابقة).">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <TextField label="تاريخ بدء المتابعة" type="date" required value={form.openingDate} onChange={(e) => set('openingDate', e.target.value)} error={errors.openingDate} />
+              <MoneyField label="المستحق حالياً" value={form.initialBalance} onChange={(e) => set('initialBalance', e.target.value)} error={errors.initialBalance} />
+              <TextField label="موعد سداده" type="date" value={form.initialDueDate} onChange={(e) => set('initialDueDate', e.target.value)} error={errors.initialDueDate} />
+            </div>
+          </Section>
+        )}
+        <TextAreaField label="ملاحظات" rows={2} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
+      </form>
+    </Modal>
+  );
+}
+
+// ---------------------------------------------------------------- purchase
+
+export function PurchaseModal({ cards, defaultCardId, onClose }: { cards: CreditCardSummary[]; defaultCardId?: number; onClose: () => void }) {
+  const categories = useMasterList('categories');
+  const { purchase } = useCardMutations();
+  const usable = cards.filter((c) => c.status === 'active');
+  const [requestId] = useState(newRequestId);
+  const { form, set, errors, submit } = useEntityForm({
+    cardId: String(defaultCardId ?? usable[0]?.id ?? ''),
+    date: today(),
+    amount: '',
+    categoryId: '',
+    description: '',
+    notes: '',
+  });
+  const card = cards.find((c) => String(c.id) === form.cardId);
+  const onSubmit = submit(
+    creditCardPurchaseSchema,
+    (data) => purchase.mutateAsync({ id: Number(form.cardId), body: data }),
+    'تم تسجيل المشتريات على البطاقة',
+    onClose,
+    (f) => ({ date: f.date, amount: f.amount, categoryId: f.categoryId ? Number(f.categoryId) : undefined, description: f.description, notes: f.notes, requestId }),
+  );
+  const due =
+    card && isValidIsoDate(form.date)
+      ? card.repaymentMode === 'purchase_days' && card.repaymentDays
+        ? purchaseDueDate(form.date, card.repaymentDays, card.purchaseDayCounts)
+        : card.statementClosingDay && card.dueRule
+          ? statementDueDate(statementCycleFor(form.date, card.statementClosingDay).end, card.dueRule, card.paymentDueDays, card.paymentDueDay)
+          : null
+      : null;
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      busy={purchase.isPending}
+      title="شراء ببطاقة ائتمان"
+      description="يُسجَّل مصروفاً على البطاقة ويزيد المستحق عليها — لا يُخصم شيء من محافظك الآن."
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={purchase.isPending}>
+            إلغاء
+          </Button>
+          <Button type="submit" form="card-purchase-form" loading={purchase.isPending} disabled={!usable.length}>
+            تسجيل الشراء
+          </Button>
+        </>
+      }
+    >
+      <form id="card-purchase-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
+        <SelectField label="البطاقة" required value={form.cardId} onChange={(e) => set('cardId', e.target.value)}>
+          {usable.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name} — المتاح {formatMoney(c.figures.available)}
+            </option>
+          ))}
+        </SelectField>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <MoneyField label="المبلغ" required value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} />
+          <TextField label="تاريخ الشراء" type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
+        </div>
+        <SelectField label="التصنيف" required value={form.categoryId} onChange={(e) => set('categoryId', e.target.value)} error={errors.categoryId}>
+          <option value="">اختر التصنيف…</option>
+          {selectableOptions(categories.data).map((o) => (
+            <option key={o.id} value={o.id}>
+              {optionLabel(o)}
+            </option>
+          ))}
+        </SelectField>
+        <TextField label="الوصف" maxLength={200} value={form.description} onChange={(e) => set('description', e.target.value)} error={errors.description} />
+        {due && <p className="rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">موعد سداد هذا الشراء: {formatDate(due)}</p>}
+      </form>
+    </Modal>
+  );
+}
+
+// ---------------------------------------------------------------- repayment
+
+export function RepaymentModal({ card, onClose }: { card: CreditCardSummary; onClose: () => void }) {
+  const wallets = useMasterList('wallets');
+  const { repay } = useCardMutations();
+  const [requestId] = useState(newRequestId);
+  const suggested = Number(card.figures.overdue) + Number(card.figures.dueToday) > 0 ? (Number(card.figures.overdue) + Number(card.figures.dueToday)).toFixed(2) : card.figures.nextDue?.amount ?? card.figures.outstanding;
+  const { form, set, errors, submit } = useEntityForm({ fromWalletId: '', date: today(), amount: suggested === '0.00' ? '' : suggested, notes: '' });
+  const onSubmit = submit(
+    creditCardRepaymentSchema,
+    (data) => repay.mutateAsync({ id: card.id, body: data }),
+    'تم تسجيل السداد',
+    onClose,
+    (f) => ({ fromWalletId: f.fromWalletId ? Number(f.fromWalletId) : undefined, date: f.date, amount: f.amount, notes: f.notes, requestId }),
+  );
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      busy={repay.isPending}
+      title={`سداد ${card.name}`}
+      description="يُخصم المبلغ من المحفظة المختارة ويقل المستحق على البطاقة بنفس المبلغ — دون تسجيل مصروف جديد."
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={repay.isPending}>
+            إلغاء
+          </Button>
+          <Button type="submit" form="card-repay-form" variant="success" loading={repay.isPending}>
+            تأكيد السداد
+          </Button>
+        </>
+      }
+    >
+      <form id="card-repay-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
+        <dl className="grid grid-cols-3 gap-2 rounded-xl bg-slate-50 p-3 text-xs dark:bg-slate-800/60">
+          {[
+            ['المستحق الكلي', card.figures.outstanding],
+            ['متأخر', card.figures.overdue],
+            ['القادم', card.figures.nextDue?.amount ?? '0.00'],
+          ].map(([l, v]) => (
+            <div key={l}>
+              <dt className="text-slate-500">{l}</dt>
+              <dd className="font-bold text-slate-800 dark:text-slate-100">{formatMoney(v!)}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <MoneyField label="مبلغ السداد" required value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} hint="يُخصم من الأقدم استحقاقاً أولاً." />
+          <TextField label="تاريخ السداد" type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
+        </div>
+        <SelectField label="من محفظة" required value={form.fromWalletId} onChange={(e) => set('fromWalletId', e.target.value)} error={errors.fromWalletId}>
+          <option value="">اختر المحفظة…</option>
+          {selectableOptions(wallets.data)
+            .filter((w) => w.id !== card.walletId)
+            .map((o) => (
+              <option key={o.id} value={o.id}>
+                {optionLabel(o)}
+              </option>
+            ))}
+        </SelectField>
+        <TextAreaField label="ملاحظات" rows={2} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
+      </form>
+    </Modal>
+  );
+}

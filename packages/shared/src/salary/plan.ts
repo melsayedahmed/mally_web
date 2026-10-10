@@ -174,6 +174,17 @@ export interface SalaryAssociationInstallment {
   paid: boolean;
 }
 
+/** A credit card payment (from the cards module): a projection until a repayment is recorded. */
+export interface SalaryCardDue {
+  cardId: number;
+  cardName: string;
+  dueDate: IsoDate;
+  amount: MoneyString;
+  remaining: MoneyString;
+  /** A statement not closed yet (its amount can still grow). */
+  projected: boolean;
+}
+
 export interface SalaryPlanInput {
   schedule: SalarySchedule;
   today: IsoDate;
@@ -189,6 +200,8 @@ export interface SalaryPlanInput {
   deductionPayments: SalaryDeductionPayment[];
   recurring: SalaryRecurringOccurrence[];
   associations: SalaryAssociationInstallment[];
+  /** Credit card payments due (optional). */
+  cardDues?: SalaryCardDue[];
 }
 
 /** The window of data a plan for [from, to] needs: the months around it (neighbouring payments, whole months). */
@@ -207,7 +220,7 @@ export type SalaryLineStatus = 'planned' | 'paid' | 'awaiting_confirmation' | 's
 
 export interface SalaryPlanLine {
   key: string;
-  source: 'deduction' | 'recurring' | 'association';
+  source: 'deduction' | 'recurring' | 'association' | 'credit_card';
   name: string;
   /** Secondary text: the linked recurring transaction, the category, the installment… */
   detail: string | null;
@@ -232,6 +245,7 @@ export interface SalaryPlanLine {
   transaction: { type: Exclude<SalaryTransactionType, 'income'>; id: number } | null;
   associationId: number | null;
   installmentNumber: number | null;
+  cardId: number | null;
   /** An unlinked deduction this recurring obligation may duplicate. */
   duplicateOf: string | null;
 }
@@ -420,6 +434,7 @@ const blankLine = (key: string, source: SalaryPlanLine['source'], name: string, 
   transaction: null,
   associationId: null,
   installmentNumber: null,
+  cardId: null,
   duplicateOf: null,
 });
 
@@ -535,6 +550,20 @@ export function buildSalaryPlan(input: SalaryPlanInput): SalaryPaymentPlan[] {
         status: a.paid ? 'paid' : 'planned',
         associationId: a.associationId,
         installmentNumber: a.installmentNumber,
+      });
+    }
+
+    // ---- credit card payments due in the period (projections: nothing is paid until a repayment is recorded)
+    for (const d of input.cardDues ?? []) {
+      if (!inPeriod(d.dueDate)) continue;
+      const paidInFull = !Money.of(d.remaining).isPositive();
+      obligationLines.push({
+        ...blankLine(`c:${d.cardId}:${d.dueDate}`, 'credit_card', `بطاقة ${d.cardName}`, d.dueDate, p),
+        detail: d.projected ? 'كشف لم يُغلق بعد — المبلغ تقديري' : Money.of(d.remaining).lt(d.amount) && !paidInFull ? `متبقٍ من ${Money.of(d.amount).toString()}` : 'سداد البطاقة',
+        amount: paidInFull ? Money.of(d.amount).toString() : Money.of(d.remaining).toString(),
+        paidAmount: paidInFull ? Money.of(d.amount).toString() : null,
+        status: paidInFull ? 'paid' : 'planned',
+        cardId: d.cardId,
       });
     }
 

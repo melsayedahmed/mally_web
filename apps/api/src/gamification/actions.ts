@@ -68,6 +68,10 @@ const RULES: Record<string, RouteRule> = {
   'GET /api/debts': { feature: 'debts_review' },
   'POST /api/gamification/reviews/monthly': { feature: 'monthly_review' },
   'PUT /api/gamification/goals': { feature: 'planning' },
+  // Credit cards: a purchase is tracking, a repayment is settling (the expense / transfer behind them earn nothing extra).
+  'POST /api/credit-cards': { feature: 'accounts' },
+  'POST /api/credit-cards/:id/purchases': { feature: 'transactions' },
+  'POST /api/credit-cards/:id/repayments': { feature: 'settlements' },
 };
 
 /** The gamification event for a finished request, or null. */

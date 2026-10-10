@@ -7,6 +7,7 @@ import {
   CalendarDays,
   ChartColumn,
   ChartLine,
+  CreditCard,
   CircleHelp,
   FileSpreadsheet,
   Coins,
@@ -73,6 +74,7 @@ export const NAVIGATION: NavGroup[] = [
     items: [
       { path: '/loans', label: 'السلف', icon: HandCoins, description: 'الأموال التي أقرضتها للآخرين ومتابعة استردادها.', usesPeriod: true, ready: true },
       { path: '/debts', label: 'الديون', icon: Landmark, description: 'الأموال المقترضة ومتابعة سدادها.', usesPeriod: true, ready: true },
+      { path: '/credit-cards', label: 'بطاقات الائتمان', icon: CreditCard, description: 'حدود البطاقات ومشترياتها وكشوفها ومواعيد سدادها.', ready: true },
       { path: '/associations', label: 'الجمعيات', icon: Users, description: 'الجمعيات وأقساطها ودورك في القبض.', usesPeriod: true, ready: true },
     ],
   },

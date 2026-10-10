@@ -22,6 +22,7 @@ import type { Database, Queryable } from '../db/client';
 import { NotFoundError } from '../lib/errors';
 import { movementTotals, walletMovementsDetailed } from '../repositories/ledger.repo';
 import * as ref from '../repositories/reference.repo';
+import { cardOfWallet } from './credit-card-guards';
 import { assertDeletable, assertNameAvailable } from './master-data.service';
 
 /**
@@ -90,6 +91,10 @@ export function updateWallet(db: Database, id: number, patch: WalletUpdate): Pro
   return db.transaction(async (tx) => {
     const existing = await ref.getWallet(tx, id);
     if (!existing) throw new NotFoundError('المحفظة غير موجودة');
+    const card = await cardOfWallet(tx, id);
+    if (card && ((patch.type !== undefined && patch.type !== 'card') || (patch.status !== undefined && patch.status !== existing.status) || (patch.name !== undefined && patch.name !== existing.name))) {
+      throw new FinancialRuleError('LINKED_RECORD', `هذه محفظة البطاقة الائتمانية «${card.name}» — عدّل الاسم أو الحالة من صفحة البطاقات`);
+    }
 
     const name = patch.name ?? existing.name;
     if (name !== existing.name) await assertNameAvailable(tx, 'wallets', name, { excludeId: id, effectiveStatus: 'active' });
