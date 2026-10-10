@@ -3,13 +3,16 @@ import { type League, type LevelInfo, RARITY_LABELS, type Rarity } from '@pfm/sh
 import {
   Banknote,
   Brain,
+  ClipboardCheck,
   Coins,
+  Compass,
   Crown,
   Flame,
   Gem,
   Landmark,
   LayoutGrid,
   type LucideIcon,
+  PiggyBank,
   ScrollText,
   Shield,
   Sprout,
@@ -33,6 +36,10 @@ export const ICONS: Record<string, LucideIcon> = {
   scroll: ScrollText,
   flame: Flame,
   trophy: Trophy,
+  piggy: PiggyBank,
+  shield: Shield,
+  clipboard: ClipboardCheck,
+  compass: Compass,
 };
 export const iconOf = (key: string): LucideIcon => ICONS[key] ?? Trophy;
 

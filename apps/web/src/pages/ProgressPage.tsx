@@ -4,7 +4,8 @@ import { Card } from '../components/ui/Card';
 import { segment, segmented } from '../components/ui/Filters';
 import { ErrorState, Skeleton } from '../components/ui/States';
 import { useGamification } from '../features/gamification/hooks';
-import { AchievementCard, Achievements, ChallengeCard, Challenges, HowToEarn, Journey, Leaderboard, ProfileHeader, XpHistory } from '../features/gamification/sections';
+import { ChallengeCard, ChallengesCenter } from '../features/gamification/challenges';
+import { AchievementCard, Achievements, HowToEarn, Journey, Leaderboard, ProfileHeader, XpHistory } from '../features/gamification/sections';
 import { n } from '../features/gamification/ui';
 
 const TABS = [
@@ -33,6 +34,7 @@ export function ProgressPage() {
   if (q.isError) return <Card><ErrorState message="تعذر تحميل رحلتك المالية" onRetry={() => q.refetch()} /></Card>;
   const s = q.data;
   const active = s.challenges.filter((c) => !c.completed && c.kind !== 'once').slice(0, 3);
+  const locked = s.lockedChallenges.length;
   const nextAchievements = s.achievements.filter((a) => !a.unlockedAt).sort((x, y) => y.progress / y.target - x.progress / x.target).slice(0, 3);
 
   return (
@@ -59,7 +61,12 @@ export function ProgressPage() {
           <Journey level={s.level.level} />
           {active.length > 0 && (
             <section className="flex flex-col gap-2" aria-label="تحديات جارية">
-              <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">تحديات جارية</h3>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">تحديات جارية</h3>
+                <button type="button" className="text-xs font-semibold text-brand-700 hover:underline dark:text-brand-300" onClick={() => setParams({ tab: 'challenges' }, { replace: true })}>
+                  كل التحديات{locked > 0 ? ` · ${locked} مقفل` : ''}
+                </button>
+              </div>
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {active.map((c) => (
                   <ChallengeCard key={c.key} c={c} />
@@ -96,7 +103,7 @@ export function ProgressPage() {
           </div>
         </>
       )}
-      {tab === 'challenges' && <Challenges items={s.challenges} />}
+      {tab === 'challenges' && <ChallengesCenter s={s} />}
       {tab === 'achievements' && <Achievements items={s.achievements} />}
       {tab === 'leaderboard' && <Leaderboard />}
       {tab === 'history' && <XpHistory />}

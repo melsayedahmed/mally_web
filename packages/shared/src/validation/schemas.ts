@@ -164,6 +164,8 @@ export const walletCreateSchema = z
     color: hexColor.default('#0f766e'),
     status: masterStatus.default('active'),
     notes: optionalText(),
+    /** Holds savings: money added to it counts toward savings challenges. */
+    isSavings: z.boolean().default(false),
     ...transferFeeFields,
     transferFeeEnabled: transferFeeFields.transferFeeEnabled.default(false),
     transferFeeUnitRounding: transferFeeFields.transferFeeUnitRounding.default('proportional'),
@@ -183,6 +185,7 @@ export const walletUpdateSchema = z
     color: hexColor.optional(),
     status: masterStatus.optional(),
     notes: optionalText().optional(),
+    isSavings: z.boolean().optional(),
     transferFeeEnabled: transferFeeFields.transferFeeEnabled.optional(),
     transferFeeMethod: patchable(choice(TRANSFER_FEE_METHODS)),
     transferFeeFixed: patchable(nonNegativeMoney),

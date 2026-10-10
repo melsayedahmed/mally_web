@@ -3,9 +3,11 @@
  * levels, achievements, challenge completion or league data from the
  * client: they are computed on the server and written only by the database
  * functions of migration 0018. The only user-chosen values are the
- * leaderboard visibility and acknowledging the level-up screen.
+ * leaderboard visibility, acknowledging the level-up screen, the user's own
+ * savings targets and completing a monthly review — none of which grants
+ * anything by itself: challenges judge them against the user's records.
  */
-import { gamificationSettingsSchema, leaderboardQuerySchema, xpHistoryQuerySchema } from '@pfm/shared';
+import { gamificationSettingsSchema, leaderboardQuerySchema, monthlyReviewSchema, savingsGoalsSchema, xpHistoryQuerySchema } from '@pfm/shared';
 import type { FastifyInstance } from 'fastify';
 import type { Database } from '../db/client';
 import * as engine from '../gamification/engine';
@@ -27,6 +29,17 @@ export function gamificationRoutes(app: FastifyInstance, db: Database) {
     await engine.setVisibility(db, leaderboardVisibility);
     return { data: { leaderboardVisibility } };
   });
+
+  /** The user's savings targets (monthly target, emergency fund); returns the updated goals. */
+  app.put('/api/gamification/goals', async (req) => {
+    await engine.setSavingsGoals(db, validate(savingsGoalsSchema, req.body));
+    return { data: (await engine.evaluate(db)).goals };
+  });
+
+  /** Complete the review of this month or last month (the monthly review challenge counts it). */
+  app.post('/api/gamification/reviews/monthly', async (req) => ({
+    data: await engine.completeMonthlyReview(db, validate(monthlyReviewSchema, req.body)),
+  }));
 
   app.post('/api/gamification/level-up/seen', async () => {
     await engine.acknowledgeLevel(db);

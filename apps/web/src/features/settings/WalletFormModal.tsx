@@ -24,6 +24,7 @@ export function WalletFormModal({ wallet, onClose }: { wallet?: WalletListItem; 
     openingDate: wallet?.openingDate ?? today(),
     color: wallet?.color ?? '#0f766e',
     notes: wallet?.notes ?? '',
+    isSavings: wallet?.isSavings ?? false,
     ...transferFeeForm(wallet),
   });
   const busy = create.isPending || update.isPending;
@@ -87,6 +88,15 @@ export function WalletFormModal({ wallet, onClose }: { wallet?: WalletListItem; 
           />
         </div>
         <ColorPicker value={form.color} onChange={(c) => set('color', c)} />
+        <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700">
+          <input type="checkbox" className="mt-0.5 size-4 accent-brand-600" checked={form.isSavings} onChange={(e) => set('isSavings', e.target.checked)} />
+          <span>
+            <span className="block font-semibold text-slate-800 dark:text-slate-100">محفظة ادخار</span>
+            <span className="block text-xs leading-5 text-slate-500">
+              ما تضيفه إليها (تحويل من محفظة أخرى أو دخل فيها) يُحسب ادخاراً في تحديات رحلتك المالية. التحويل بين محفظتي ادخار لا يُحسب ادخاراً جديداً.
+            </span>
+          </span>
+        </label>
         <TransferFeeSection form={form} set={(k, v) => set(k, v as never)} errors={errors} />
         <TextAreaField label="ملاحظات" value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
       </form>

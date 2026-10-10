@@ -454,13 +454,13 @@ describe('admin analytics', () => {
 });
 
 describe('configuration', () => {
-  it('every challenge and available achievement has an enabled reward rule in xp_rules', async () => {
+  it('every challenge and achievement has an enabled reward rule in xp_rules', async () => {
     const { ACHIEVEMENTS, CHALLENGES } = await import('@pfm/shared');
     const { rows } = await ctx.rawDb.query<{ action: string; enabled: boolean }>('SELECT action, enabled FROM xp_rules');
     const enabled = new Set(rows.filter((r) => r.enabled).map((r) => r.action));
     for (const c of CHALLENGES) expect(enabled.has(`challenge_${c.key}`), c.key).toBe(true);
-    for (const a of ACHIEVEMENTS.filter((x) => x.available !== false)) expect(enabled.has(`achievement_${a.key}`), a.key).toBe(true);
-    // Rules for features that don't exist yet stay disabled until they do.
-    expect(rows.filter((r) => !r.enabled).map((r) => r.action).sort()).toEqual(['achievement_goal_crusher', 'goal_created', 'goal_milestone']);
+    for (const a of ACHIEVEMENTS) expect(enabled.has(`achievement_${a.key}`), a.key).toBe(true);
+    // Rules for features that don't exist yet stay disabled until they do (goal_crusher is reached through the emergency fund).
+    expect(rows.filter((r) => !r.enabled).map((r) => r.action).sort()).toEqual(['goal_created', 'goal_milestone']);
   });
 });

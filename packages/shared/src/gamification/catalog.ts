@@ -144,6 +144,12 @@ export const RARITY_LABELS: Record<Rarity, string> = { common: 'شائع', uncom
  * challenges are "metric ≥ target".
  */
 export type GamificationMetric =
+  | 'savingsContributionDays'
+  | 'emergencyPercent'
+  | 'budgetMonthsRun'
+  | 'debtsCleared'
+  | 'monthlyReviews'
+  | 'longTermChallenges'
   | 'records'
   | 'transactions'
   | 'budgets'
@@ -156,8 +162,7 @@ export type GamificationMetric =
   | 'positiveMonthsRun'
   | 'toolsUsed'
   | 'challengesCompleted'
-  | 'assetSetup'
-  | 'goalsCompleted';
+  | 'assetSetup';
 
 export interface AchievementDef {
   key: string;
@@ -165,13 +170,23 @@ export interface AchievementDef {
   description: string;
   /** Icon key (rendered by the web app). */
   icon: string;
-  category: 'tracking' | 'planning' | 'investing' | 'consistency' | 'mastery';
+  category: AchievementCategory;
   rarity: Rarity;
   metric: GamificationMetric;
   target: number;
-  /** false: needs a feature the app doesn't have yet (kept for when it exists). */
-  available?: boolean;
 }
+
+export const ACHIEVEMENT_CATEGORIES = ['tracking', 'savings', 'planning', 'consistency', 'debt', 'investing', 'mastery'] as const;
+export type AchievementCategory = (typeof ACHIEVEMENT_CATEGORIES)[number];
+export const ACHIEVEMENT_CATEGORY_LABELS: Record<AchievementCategory, string> = {
+  tracking: 'التسجيل',
+  savings: 'الادخار',
+  planning: 'التخطيط والميزانية',
+  consistency: 'الاستمرارية',
+  debt: 'إدارة الديون',
+  investing: 'الاستثمار',
+  mastery: 'محطات الرحلة',
+};
 
 export const ACHIEVEMENTS: AchievementDef[] = [
   { key: 'first_step', name: 'الخطوة الأولى', description: 'سجّل أول عملية مالية.', icon: 'sprout', category: 'tracking', rarity: 'common', metric: 'records', target: 1 },
@@ -186,16 +201,63 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { key: 'goal_setter', name: 'واضع الأهداف', description: 'وصلت إلى المستوى 10.', icon: 'target', category: 'mastery', rarity: 'rare', metric: 'level', target: 10 },
   { key: 'challenger', name: 'متحدٍّ', description: 'أكمل 10 تحديات.', icon: 'trophy', category: 'consistency', rarity: 'rare', metric: 'challengesCompleted', target: 10 },
   { key: 'financial_master', name: 'الخبير المالي', description: 'حافظ على نشاطك المالي 100 يوم متتالٍ.', icon: 'crown', category: 'mastery', rarity: 'legendary', metric: 'bestStreak', target: 100 },
-  { key: 'goal_crusher', name: 'محقّق الأهداف', description: 'حقّق أول هدف مالي.', icon: 'target', category: 'planning', rarity: 'rare', metric: 'goalsCompleted', target: 1, available: false },
+  { key: 'goal_crusher', name: 'محقّق الأهداف', description: 'أكمل هدف صندوق الطوارئ (100% من المبلغ الذي حددته).', icon: 'target', category: 'savings', rarity: 'epic', metric: 'emergencyPercent', target: 100 },
+  { key: 'savings_beginner', name: 'بداية الادخار', description: 'أضف مالاً إلى محفظة ادخار لأول مرة.', icon: 'piggy', category: 'savings', rarity: 'common', metric: 'savingsContributionDays', target: 1 },
+  { key: 'budget_master', name: 'سيد الميزانية', description: 'التزم بكل ميزانياتك 3 أشهر مكتملة متتالية.', icon: 'shield', category: 'planning', rarity: 'epic', metric: 'budgetMonthsRun', target: 3 },
+  { key: 'debt_fighter', name: 'محارب الديون', description: 'سدّد ديناً بالكامل عبر دفعات مسجلة.', icon: 'landmark', category: 'debt', rarity: 'rare', metric: 'debtsCleared', target: 1 },
+  { key: 'financial_reviewer', name: 'المراجع المالي', description: 'أكمل 3 مراجعات شهرية لأموالك.', icon: 'clipboard', category: 'planning', rarity: 'rare', metric: 'monthlyReviews', target: 3 },
+  { key: 'journey_explorer', name: 'مستكشف الرحلة', description: 'أكمل 5 تحديات طويلة المدى.', icon: 'compass', category: 'mastery', rarity: 'uncommon', metric: 'longTermChallenges', target: 5 },
 ];
 
 // ---------------------------------------------------------------- challenges
 
 export type ChallengeKind = 'daily' | 'weekly' | 'monthly' | 'once';
-export const CHALLENGE_KIND_LABELS: Record<ChallengeKind, string> = { daily: 'يومي', weekly: 'أسبوعي', monthly: 'شهري', once: 'مرة واحدة' };
+export const CHALLENGE_KIND_LABELS: Record<ChallengeKind, string> = { daily: 'يومي', weekly: 'أسبوعي', monthly: 'شهري', once: 'طويل المدى' };
 
-/** Metrics measured inside the challenge's own period (day / week / month). */
+export const CHALLENGE_CATEGORIES = ['savings', 'spending', 'consistency', 'debt', 'planning'] as const;
+export type ChallengeCategory = (typeof CHALLENGE_CATEGORIES)[number];
+export const CHALLENGE_CATEGORY_LABELS: Record<ChallengeCategory, string> = {
+  savings: 'الادخار',
+  spending: 'المصروفات',
+  consistency: 'الاستمرارية',
+  debt: 'الديون',
+  planning: 'التخطيط',
+};
+
+export const CHALLENGE_DIFFICULTIES = ['easy', 'medium', 'hard'] as const;
+export type ChallengeDifficulty = (typeof CHALLENGE_DIFFICULTIES)[number];
+export const CHALLENGE_DIFFICULTY_LABELS: Record<ChallengeDifficulty, string> = { easy: 'سهل', medium: 'متوسط', hard: 'صعب' };
+
+/**
+ * What a challenge needs before it is offered. A challenge that can't apply
+ * to the user is shown as locked with this explanation, never assigned.
+ */
+export type ChallengeRequirement = 'savingsWallet' | 'monthlySavingsTarget' | 'emergencyFund' | 'debts' | 'openDebts' | 'budgets';
+export const CHALLENGE_REQUIREMENT_LABELS: Record<ChallengeRequirement, string> = {
+  savingsWallet: 'يتاح عندما تحدد محفظة ادخار (المحافظ ← تعديل المحفظة).',
+  monthlySavingsTarget: 'يتاح عندما تحدد هدف ادخار شهري.',
+  emergencyFund: 'يتاح عندما تحدد مبلغ صندوق الطوارئ.',
+  debts: 'يتاح عندما يكون لديك دين مسجّل.',
+  openDebts: 'يتاح عندما يكون لديك دين لم يُسدَّد بالكامل.',
+  budgets: 'يتاح عندما تحدد ميزانية لتصنيف واحد على الأقل.',
+};
+
+/**
+ * Metrics measured inside the challenge's own period (day / week / month),
+ * or over all time for long-term challenges. Every one is computed by the
+ * server from the user's own records, never reported by the client.
+ */
 export type ChallengeMetric =
+  | 'expensesLogged'
+  | 'featureDays'
+  | 'savingsDays'
+  | 'reviews'
+  | 'activeDays'
+  | 'hasSalarySchedule'
+  | 'emergencyPercent'
+  | 'verifiedRepayments'
+  | 'savingsVsTarget'
+  | 'withinBudget'
   | 'transactionsLogged'
   | 'expenseDays'
   | 'transactionDays'
@@ -215,13 +277,32 @@ export interface ChallengeDef {
   unit: string;
   /** Judged on the completed period (e.g. a month's savings rate is final only when the month ends). */
   settlesAfterPeriod?: boolean;
+  category: ChallengeCategory;
+  difficulty: ChallengeDifficulty;
+  /**
+   * Daily / weekly challenges: 'core' ones are assigned every period; one
+   * 'rotating' challenge per period is picked from the eligible pool
+   * (deterministically per user and period, then stored for the period).
+   */
+  rotation?: 'core' | 'rotating';
+  requires?: ChallengeRequirement;
+  /** featureDays: the activity feature counted (see gamification/actions on the API). */
+  feature?: string;
 }
 
 export const CHALLENGES: ChallengeDef[] = [
-  { key: 'daily_log', kind: 'daily', title: 'سجّل يومك', description: 'سجّل معاملة واحدة على الأقل اليوم.', metric: 'transactionsLogged', target: 1, unit: 'معاملة' },
-  { key: 'track_week', kind: 'weekly', title: 'تابع أسبوعك', description: 'سجّل مصروفاتك في 7 أيام مختلفة هذا الأسبوع.', metric: 'expenseDays', target: 7, unit: 'يوم' },
-  { key: 'budget_review', kind: 'weekly', title: 'راجع ميزانيتك', description: 'افتح صفحة الميزانية وراجع صرفك هذا الأسبوع.', metric: 'budgetReviewDays', target: 1, unit: 'مراجعة' },
-  { key: 'consistent_month', kind: 'monthly', title: 'شهر منتظم', description: 'سجّل معاملاتك في 15 يوماً مختلفاً هذا الشهر.', metric: 'transactionDays', target: 15, unit: 'يوم' },
+  // ---- daily
+  { key: 'daily_log', kind: 'daily', title: 'سجّل يومك', description: 'سجّل معاملة واحدة على الأقل اليوم.', metric: 'transactionsLogged', target: 1, unit: 'معاملة', category: 'consistency', difficulty: 'easy', rotation: 'core' },
+  { key: 'daily_expense', kind: 'daily', title: 'لا تنسَ مصروفاً', description: 'سجّل مصروفات اليوم، حتى الصغيرة منها.', metric: 'expensesLogged', target: 1, unit: 'مصروف', category: 'spending', difficulty: 'easy', rotation: 'rotating' },
+  { key: 'daily_obligations', kind: 'daily', title: 'راجع التزاماتك القادمة', description: 'افتح تخطيط يوم القبض وراجع ما هو مستحق قبل القبض التالي.', metric: 'featureDays', feature: 'payday_review', target: 1, unit: 'مراجعة', category: 'planning', difficulty: 'easy', rotation: 'rotating' },
+  // ---- weekly
+  { key: 'track_week', kind: 'weekly', title: 'تابع أسبوعك', description: 'سجّل مصروفاتك في 7 أيام مختلفة هذا الأسبوع.', metric: 'expenseDays', target: 7, unit: 'يوم', category: 'spending', difficulty: 'hard', rotation: 'core' },
+  { key: 'budget_review', kind: 'weekly', title: 'راجع ميزانيتك', description: 'افتح صفحة الميزانية وراجع صرفك هذا الأسبوع.', metric: 'budgetReviewDays', target: 1, unit: 'مراجعة', category: 'planning', difficulty: 'easy', rotation: 'core' },
+  { key: 'weekly_recurring_review', kind: 'weekly', title: 'راجع اشتراكاتك', description: 'افتح المعاملات المتكررة وتأكد من الاشتراكات والمدفوعات القادمة.', metric: 'featureDays', feature: 'recurring_review', target: 1, unit: 'مراجعة', category: 'planning', difficulty: 'easy', rotation: 'rotating' },
+  { key: 'weekly_spending_review', kind: 'weekly', title: 'راجع تقاريرك', description: 'افتح التقرير السنوي أو صدّر تقرير الشهر وراجع صرفك.', metric: 'featureDays', feature: 'report', target: 1, unit: 'مراجعة', category: 'spending', difficulty: 'easy', rotation: 'rotating' },
+  { key: 'weekly_saving', kind: 'weekly', title: 'ادّخر هذا الأسبوع', description: 'أضف مالاً إلى محفظة ادخار (تحويل من محفظة أخرى أو دخل فيها) مرة على الأقل.', metric: 'savingsDays', target: 1, unit: 'إيداع', category: 'savings', difficulty: 'medium', rotation: 'rotating', requires: 'savingsWallet' },
+  // ---- monthly
+  { key: 'consistent_month', kind: 'monthly', title: 'شهر منتظم', description: 'سجّل معاملاتك في 15 يوماً مختلفاً هذا الشهر.', metric: 'transactionDays', target: 15, unit: 'يوم', category: 'consistency', difficulty: 'hard' },
   {
     key: 'savings_discipline',
     kind: 'monthly',
@@ -231,10 +312,50 @@ export const CHALLENGES: ChallengeDef[] = [
     target: 10,
     unit: '%',
     settlesAfterPeriod: true,
+    category: 'savings',
+    difficulty: 'hard',
   },
-  { key: 'first_budget', kind: 'once', title: 'ابنِ أول ميزانية', description: 'حدّد ميزانية شهرية لأحد التصنيفات.', metric: 'hasBudget', target: 1, unit: 'ميزانية' },
-  { key: 'organize_assets', kind: 'once', title: 'نظّم أصولك', description: 'أضف حساباً بنكياً وسجّل استثماراً (ذهب أو شهادة).', metric: 'assetSetup', target: 2, unit: 'خطوة' },
-  { key: 'plan_income', kind: 'once', title: 'خطّط لدخلك', description: 'حدّد الدخل المتوقع لشهر واحد على الأقل.', metric: 'hasIncomePlan', target: 1, unit: 'خطة' },
+  { key: 'monthly_review', kind: 'monthly', title: 'المراجعة الشهرية', description: 'أنهِ مراجعة شهر من التقرير الشهري (زر «أنهيت مراجعة الشهر»).', metric: 'reviews', target: 1, unit: 'مراجعة', category: 'planning', difficulty: 'medium' },
+  { key: 'planner_pro', kind: 'monthly', title: 'المخطّط المحترف', description: 'حدّث تخطيط يوم القبض هذا الشهر: الجدول أو الخصومات أو تأكيد استلام أو دفع.', metric: 'featureDays', feature: 'payday', target: 1, unit: 'تحديث', category: 'planning', difficulty: 'easy' },
+  { key: 'debt_review', kind: 'monthly', title: 'راجع ديونك', description: 'افتح صفحة الديون وراجع ما تبقى منها.', metric: 'featureDays', feature: 'debts_review', target: 1, unit: 'مراجعة', category: 'debt', difficulty: 'easy', requires: 'openDebts' },
+  {
+    key: 'budget_guardian',
+    kind: 'monthly',
+    title: 'حارس الميزانية',
+    description: 'لا تتجاوز أي ميزانية حددتها هذا الشهر. يُحتسب عند انتهاء الشهر من مصروفاتك الفعلية.',
+    metric: 'withinBudget',
+    target: 1,
+    unit: 'شهر',
+    settlesAfterPeriod: true,
+    category: 'spending',
+    difficulty: 'hard',
+    requires: 'budgets',
+  },
+  {
+    key: 'monthly_saver',
+    kind: 'monthly',
+    title: 'المدّخر الشهري',
+    description: 'أضف إلى محافظ الادخار هذا الشهر صافي مبلغ لا يقل عن هدفك الشهري. يُحتسب عند انتهاء الشهر.',
+    metric: 'savingsVsTarget',
+    target: 100,
+    unit: '%',
+    settlesAfterPeriod: true,
+    category: 'savings',
+    difficulty: 'hard',
+    requires: 'monthlySavingsTarget',
+  },
+  // ---- long-term
+  { key: 'first_budget', kind: 'once', title: 'ابنِ أول ميزانية', description: 'حدّد ميزانية شهرية لأحد التصنيفات.', metric: 'hasBudget', target: 1, unit: 'ميزانية', category: 'planning', difficulty: 'easy' },
+  { key: 'organize_assets', kind: 'once', title: 'نظّم أصولك', description: 'أضف حساباً بنكياً وسجّل استثماراً (ذهب أو شهادة).', metric: 'assetSetup', target: 2, unit: 'خطوة', category: 'planning', difficulty: 'medium' },
+  { key: 'plan_income', kind: 'once', title: 'خطّط لدخلك', description: 'حدّد الدخل المتوقع لشهر واحد على الأقل.', metric: 'hasIncomePlan', target: 1, unit: 'خطة', category: 'planning', difficulty: 'easy' },
+  { key: 'first_week', kind: 'once', title: 'أسبوعك الأول', description: 'سجّل نشاطاً مالياً في 7 أيام مختلفة (ليس بالضرورة متتالية).', metric: 'activeDays', target: 7, unit: 'يوم', category: 'consistency', difficulty: 'easy' },
+  { key: 'setup_payday', kind: 'once', title: 'اضبط يوم القبض', description: 'احفظ جدول مرتبك في تخطيط يوم القبض.', metric: 'hasSalarySchedule', target: 1, unit: 'جدول', category: 'planning', difficulty: 'easy' },
+  { key: 'first_savings', kind: 'once', title: 'الخطوة الأولى للادخار', description: 'أضف مالاً إلى محفظة ادخار لأول مرة.', metric: 'savingsDays', target: 1, unit: 'إيداع', category: 'savings', difficulty: 'easy', requires: 'savingsWallet' },
+  { key: 'savings_consistency', kind: 'once', title: 'الاستمرار سر النجاح', description: 'أضف مالاً إلى محافظ الادخار في 7 أيام مختلفة.', metric: 'savingsDays', target: 7, unit: 'يوم', category: 'savings', difficulty: 'medium', requires: 'savingsWallet' },
+  { key: 'emergency_25', kind: 'once', title: 'صندوق الطوارئ 25%', description: 'ادّخر ربع مبلغ صندوق الطوارئ الذي حددته.', metric: 'emergencyPercent', target: 25, unit: '%', category: 'savings', difficulty: 'medium', requires: 'emergencyFund' },
+  { key: 'emergency_50', kind: 'once', title: 'صندوق الطوارئ 50%', description: 'ادّخر نصف مبلغ صندوق الطوارئ.', metric: 'emergencyPercent', target: 50, unit: '%', category: 'savings', difficulty: 'hard', requires: 'emergencyFund' },
+  { key: 'emergency_75', kind: 'once', title: 'صندوق الطوارئ 75%', description: 'ادّخر ثلاثة أرباع مبلغ صندوق الطوارئ.', metric: 'emergencyPercent', target: 75, unit: '%', category: 'savings', difficulty: 'hard', requires: 'emergencyFund' },
+  { key: 'first_repayment', kind: 'once', title: 'أول سداد', description: 'سجّل دفعة سداد لدين سجّلته في يوم سابق.', metric: 'verifiedRepayments', target: 1, unit: 'دفعة', category: 'debt', difficulty: 'medium', requires: 'debts' },
 ];
 
 // ---------------------------------------------------------------- leagues

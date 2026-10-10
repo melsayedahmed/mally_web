@@ -1,7 +1,7 @@
 import {
+  ACHIEVEMENT_CATEGORIES,
+  ACHIEVEMENT_CATEGORY_LABELS,
   type AchievementState,
-  CHALLENGE_KIND_LABELS,
-  type ChallengeState,
   type GamificationSummary,
   JOURNEY_STAGES,
   LEAGUE_LABELS,
@@ -12,7 +12,7 @@ import {
   XP_CATEGORY_LABELS,
   type XpCategory,
 } from '@pfm/shared';
-import { CheckCircle2, Lock, ShieldCheck, Sparkles, UserRound, Users } from 'lucide-react';
+import { Lock, ShieldCheck, Sparkles, UserRound, Users } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { Button } from '../../components/ui/Button';
@@ -106,73 +106,23 @@ export function Journey({ level }: { level: number }) {
   );
 }
 
-// ---------------------------------------------------------------- challenges
-
-export function ChallengeCard({ c }: { c: ChallengeState }) {
-  const pct = (c.progress / c.target) * 100;
-  const left =
-    c.completed || c.daysLeft === null ? null : c.kind === 'daily' ? 'ينتهي اليوم' : c.daysLeft === 0 ? 'آخر يوم' : `متبقٍ ${c.daysLeft} ${c.daysLeft === 1 ? 'يوم' : c.daysLeft === 2 ? 'يومان' : 'أيام'}`;
-  return (
-    <div className={cn('flex flex-col gap-3 rounded-2xl border p-4 transition', c.completed ? 'border-brand-200 bg-brand-50/50 dark:border-brand-500/20 dark:bg-brand-500/[0.05]' : 'border-slate-200/80 bg-white dark:border-slate-800 dark:bg-slate-900')}>
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-[11px] font-bold text-slate-500">تحدٍّ {CHALLENGE_KIND_LABELS[c.kind]}</p>
-          <p className="text-[15px] font-bold text-slate-900 dark:text-white">{c.title}</p>
-        </div>
-        <span className="shrink-0 rounded-full bg-brand-50 px-2 py-0.5 text-xs font-bold text-brand-700 ring-1 ring-inset ring-brand-200 dark:bg-brand-500/10 dark:text-brand-300 dark:ring-brand-500/30">+{n(c.xp)}</span>
-      </div>
-      <p className="text-[13px] leading-6 text-slate-600 dark:text-slate-400">{c.description}</p>
-      <div>
-        <Progress value={pct} tone={c.completed ? 'brand' : 'amber'} label={c.title} />
-        <div className="mt-1.5 flex items-center justify-between text-xs text-slate-500">
-          <span className="tabular-nums">
-            {c.completed ? (
-              <span className="inline-flex items-center gap-1 font-bold text-brand-700 dark:text-brand-400">
-                <CheckCircle2 className="size-3.5" aria-hidden /> مكتمل
-              </span>
-            ) : (
-              `${n(c.progress)} / ${n(c.target)} ${c.unit}`
-            )}
-          </span>
-          {left && <span>{left}</span>}
-        </div>
-        {c.settlesAfterPeriod && !c.completed && <p className="mt-1 text-[11px] text-slate-500">يُحتسب عند نهاية الشهر من دخلك ومصروفاتك الفعلية.</p>}
-      </div>
-    </div>
-  );
-}
-
-export function Challenges({ items }: { items: ChallengeState[] }) {
-  const groups: ChallengeState['kind'][] = ['daily', 'weekly', 'monthly', 'once'];
-  return (
-    <div className="flex flex-col gap-5">
-      {groups.map((k) => {
-        const list = items.filter((c) => c.kind === k);
-        if (!list.length) return null;
-        return (
-          <section key={k} aria-label={`تحديات ${CHALLENGE_KIND_LABELS[k]}`}>
-            <h3 className="mb-2 text-sm font-bold text-slate-800 dark:text-slate-200">{k === 'once' ? 'تحديات البداية' : `تحديات ${k === 'daily' ? 'اليوم' : k === 'weekly' ? 'الأسبوع' : 'الشهر'}`}</h3>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-              {list.map((c) => (
-                <ChallengeCard key={c.key} c={c} />
-              ))}
-            </div>
-          </section>
-        );
-      })}
-      <p className="text-xs text-slate-500">التقدم يُحسب تلقائياً من نشاطك الفعلي في التطبيق، ولا يمكن إكمال تحدٍّ يدوياً.</p>
-    </div>
-  );
-}
-
 // ---------------------------------------------------------------- achievements
 
 export function AchievementCard({ a }: { a: AchievementState }) {
   const Icon = iconOf(a.icon);
   const open = a.unlockedAt !== null;
   const style = RARITY_STYLE[a.rarity];
+  // Unlocked moments ago: a short celebration (skipped with reduced motion).
+  const justUnlocked = open && Date.now() - Date.parse(a.unlockedAt!) < 120_000;
   return (
-    <div className={cn('flex gap-3 rounded-2xl border bg-white p-4 dark:bg-slate-900', open ? `border-transparent ring-1 ${style.ring}` : 'border-slate-200/80 dark:border-slate-800')}>
+    <div
+      aria-label={`${a.name}${open ? '' : ' (مقفل)'}`}
+      className={cn(
+        'flex gap-3 rounded-2xl border bg-white p-4 dark:bg-slate-900',
+        open ? `border-transparent ring-1 ${style.ring}` : 'border-slate-200/80 dark:border-slate-800',
+        justUnlocked && 'motion-safe:animate-pop-in',
+      )}
+    >
       <span className={cn('grid size-12 shrink-0 place-items-center rounded-xl', open ? style.icon : 'bg-slate-100 text-slate-300 dark:bg-slate-800 dark:text-slate-600')}>
         {open ? <Icon className="size-6" aria-hidden /> : <Lock className="size-5" aria-hidden />}
       </span>
@@ -190,7 +140,7 @@ export function AchievementCard({ a }: { a: AchievementState }) {
           <div className="mt-2">
             <Progress value={(a.progress / a.target) * 100} tone="muted" className="h-1.5" label={a.name} />
             <p className="mt-1 text-[11px] tabular-nums text-slate-500">
-              {n(a.progress)} / {n(a.target)} · +{n(a.xp)} نقطة
+              مقفل · {n(a.progress)} / {n(a.target)} · +{n(a.xp)} نقطة عند الفتح
             </p>
           </div>
         )}
@@ -226,11 +176,27 @@ export function Achievements({ items }: { items: AchievementState[] }) {
           ))}
         </p>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {list.map((a) => (
-          <AchievementCard key={a.key} a={a} />
-        ))}
-      </div>
+      {ACHIEVEMENT_CATEGORIES.map((cat) => {
+        const group = list.filter((a) => a.category === cat);
+        if (!group.length) return null;
+        const open = items.filter((a) => a.category === cat && a.unlockedAt).length;
+        const total = items.filter((a) => a.category === cat).length;
+        return (
+          <section key={cat} aria-label={ACHIEVEMENT_CATEGORY_LABELS[cat]} className="flex flex-col gap-2">
+            <h3 className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-slate-200">
+              {ACHIEVEMENT_CATEGORY_LABELS[cat]}
+              <span className="text-xs font-semibold tabular-nums text-slate-400">
+                {open}/{total}
+              </span>
+            </h3>
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {group.map((a) => (
+                <AchievementCard key={a.key} a={a} />
+              ))}
+            </div>
+          </section>
+        );
+      })}
     </div>
   );
 }

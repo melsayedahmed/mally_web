@@ -1,15 +1,17 @@
-import type { MonthlyReport } from '@pfm/shared';
-import { Download, Printer } from 'lucide-react';
+import { type MonthlyReport, type Period, addMonths, today } from '@pfm/shared';
+import { CalendarCheck2, Download, Printer } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Button } from '../components/ui/Button';
 import { Card, CardHeader, MoneyText } from '../components/ui/Card';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
 import { BudgetStatusBadge, UsageBar } from '../features/budget/BudgetStatusBadge';
 import { monthlyReportCsvUrl, useMonthlyReport } from '../features/reports/hooks';
+import { useCompleteMonthlyReview, useGamification } from '../features/gamification/hooks';
 import { StatTile } from '../features/transactions/charts';
 import { ApiError } from '../lib/api';
 import { cn } from '../lib/cn';
 import { formatDate } from '../lib/format';
+import { useToast } from '../components/ui/Toast';
 import { usePeriod } from '../state/period';
 
 /** One labelled figure in a report section. */
@@ -165,6 +167,38 @@ function ReportBody({ r }: { r: MonthlyReport }) {
  * dashboard overview, so the report always matches the dashboard. Exports:
  * CSV (Excel-compatible, same values) and print / save as PDF.
  */
+/** "I finished reviewing this month" — for this month or last month (the monthly review challenge counts it). */
+function ReviewButton({ period }: { period: Period }) {
+  const toast = useToast();
+  const g = useGamification();
+  const review = useCompleteMonthlyReview();
+  const key = `${period.year}-${String(period.month).padStart(2, '0')}`;
+  const month = today().slice(0, 7);
+  if (key !== month && key !== addMonths(`${month}-01`, -1).slice(0, 7)) return null;
+  if (g.data?.reviewedMonths.includes(key)) {
+    return (
+      <span className="inline-flex h-10 items-center gap-1.5 px-2 text-sm font-semibold text-brand-700 dark:text-brand-400">
+        <CalendarCheck2 className="size-4" aria-hidden /> تمت مراجعة الشهر
+      </span>
+    );
+  }
+  return (
+    <Button
+      icon={<CalendarCheck2 className="size-4" />}
+      loading={review.isPending}
+      disabled={!g.data}
+      onClick={() =>
+        review.mutate(period, {
+          onSuccess: () => toast.success('أحسنت! تم تسجيل مراجعة الشهر'),
+          onError: (e) => toast.error(e instanceof ApiError ? e.message : 'تعذر الحفظ'),
+        })
+      }
+    >
+      أنهيت مراجعة الشهر
+    </Button>
+  );
+}
+
 export function MonthlyReportPage() {
   const { period } = usePeriod();
   const report = useMonthlyReport(period);
@@ -181,7 +215,8 @@ export function MonthlyReportPage() {
             </p>
           )}
         </div>
-        <div className="flex gap-2 print:hidden">
+        <div className="flex flex-wrap gap-2 print:hidden">
+          <ReviewButton period={period} />
           <a
             href={monthlyReportCsvUrl(period)}
             download

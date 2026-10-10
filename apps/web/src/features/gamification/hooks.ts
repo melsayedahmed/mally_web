@@ -1,4 +1,4 @@
-import type { GamificationSummary, LeaderboardResponse, XpCategory, XpPage } from '@pfm/shared';
+import type { GamificationSummary, LeaderboardResponse, SavingsGoalsState, XpCategory, XpPage } from '@pfm/shared';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 
@@ -41,5 +41,23 @@ export function useAckLevelUp() {
   return useMutation({
     mutationFn: () => api.post('/gamification/level-up/seen', {}),
     onSuccess: () => qc.invalidateQueries({ queryKey: gamificationKeys.summary }),
+  });
+}
+
+/** The user's savings targets for challenges. */
+export function useSaveSavingsGoals() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { monthlySavingsTarget: string | null; emergencyFundTarget: string | null }) => api.put<SavingsGoalsState>('/gamification/goals', body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: gamificationKeys.all }),
+  });
+}
+
+/** Complete the review of a month (this month or last month). */
+export function useCompleteMonthlyReview() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (period: { year: number; month: number }) => api.post<{ period: string; reviewedAt: string }>('/gamification/reviews/monthly', period),
+    onSuccess: () => qc.invalidateQueries({ queryKey: gamificationKeys.all }),
   });
 }

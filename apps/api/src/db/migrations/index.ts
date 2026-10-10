@@ -30,7 +30,8 @@ import { migration as m0029 } from './0029_transfer_fees_certificate_destination
 import { migration as m0030 } from './0030_settlement_wallet_impact_leaderboard_default';
 import { migration as m0031 } from './0031_salary_planner';
 import { migration as m0032 } from './0032_leaderboard_names';
+import { migration as m0033 } from './0033_challenges_savings_reviews';
 import type { Migration } from './types';
 
 /** Ordered list of all migrations. Append only. */
-export const migrations: readonly Migration[] = [m0001, m0002, m0003, m0004, m0005, m0006, m0007, m0008, m0009, m0010, m0011, m0012, m0013, m0014, m0015, m0016, m0017, m0018, m0019, m0020, m0021, m0022, m0023, m0024, m0025, m0026, m0027, m0028, m0029, m0030, m0031, m0032];
+export const migrations: readonly Migration[] = [m0001, m0002, m0003, m0004, m0005, m0006, m0007, m0008, m0009, m0010, m0011, m0012, m0013, m0014, m0015, m0016, m0017, m0018, m0019, m0020, m0021, m0022, m0023, m0024, m0025, m0026, m0027, m0028, m0029, m0030, m0031, m0032, m0033];

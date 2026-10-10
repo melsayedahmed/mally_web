@@ -1,7 +1,7 @@
 /** Gamification API contract. */
 import { z } from 'zod';
-import { isoDate } from '../validation/primitives';
-import { type ChallengeKind, type League, type LevelInfo, type Rarity, type XpCategory, XP_CATEGORIES, LEADERBOARD_VISIBILITIES, type LeaderboardVisibility } from './catalog';
+import { isoDate, month, nonNegativeMoney, year } from '../validation/primitives';
+import { type AchievementCategory, type ChallengeCategory, type ChallengeDifficulty, type ChallengeKind, type League, type LevelInfo, type Rarity, type XpCategory, XP_CATEGORIES, LEADERBOARD_VISIBILITIES, type LeaderboardVisibility } from './catalog';
 
 export interface XpEntry {
   id: number;
@@ -46,6 +46,10 @@ export interface ChallengeState {
   kind: ChallengeKind;
   title: string;
   description: string;
+  category: ChallengeCategory;
+  difficulty: ChallengeDifficulty;
+  /** First day of the challenge's period (null for long-term challenges). */
+  startsOn: string | null;
   progress: number;
   target: number;
   unit: string;
@@ -63,7 +67,7 @@ export interface AchievementState {
   name: string;
   description: string;
   icon: string;
-  category: string;
+  category: AchievementCategory;
   rarity: Rarity;
   xp: number;
   progress: number;
@@ -71,6 +75,50 @@ export interface AchievementState {
   unlockedAt: string | null;
   /** Share of active users who have it (0–100), for rarity context. */
   unlockedPercent: number | null;
+}
+
+/** A challenge the user can't take yet, and why. */
+export interface LockedChallenge {
+  key: string;
+  kind: ChallengeKind;
+  title: string;
+  description: string;
+  category: ChallengeCategory;
+  difficulty: ChallengeDifficulty;
+  xp: number;
+  reason: string;
+}
+
+/** A past period's challenge: completed, or ended without being completed. */
+export interface ChallengeHistoryEntry {
+  key: string;
+  kind: ChallengeKind;
+  title: string;
+  category: ChallengeCategory;
+  periodKey: string;
+  status: 'completed' | 'expired';
+  completedAt: string | null;
+  progress: number;
+  target: number;
+  xp: number;
+}
+
+/**
+ * The user's own savings targets for challenges (private: shown only to the
+ * user, never on the leaderboard). Savings = money added to wallets marked as
+ * savings wallets, net of what left them to other wallets or as expenses;
+ * moving money between two savings wallets is not new saving.
+ */
+export interface SavingsGoalsState {
+  savingsWallets: number;
+  monthlySavingsTarget: string | null;
+  /** A changed monthly target applies from this month ("YYYY-MM"). */
+  monthlyTargetNext: { amount: string | null; from: string } | null;
+  savedThisMonth: string;
+  emergencyFundTarget: string | null;
+  emergencySaved: string;
+  emergencyPercent: number | null;
+  emergencyStartedAt: string | null;
 }
 
 export interface GamificationSummary {
@@ -82,7 +130,12 @@ export interface GamificationSummary {
   pendingLevelUp: { level: number; title: string; previousLevel: number; xpSinceLevelSeen: number } | null;
   recentXp: XpEntry[];
   challenges: ChallengeState[];
+  lockedChallenges: LockedChallenge[];
+  challengeHistory: ChallengeHistoryEntry[];
   achievements: AchievementState[];
+  goals: SavingsGoalsState;
+  /** Months ("YYYY-MM") whose monthly review the user completed (last 12 months). */
+  reviewedMonths: string[];
   rules: { action: string; label: string; xp: number; category: XpCategory; scope: string; monthlyCap: number | null; dailyCap: number | null }[];
 }
 
@@ -112,6 +165,26 @@ export const gamificationSettingsSchema = z.object({
   leaderboardVisibility: z.enum(LEADERBOARD_VISIBILITIES, { error: 'اختيار غير صالح' }),
 });
 export type GamificationSettings = z.infer<typeof gamificationSettingsSchema>;
+
+/** Minimums keep targets meaningful (a tiny target would make the challenge trivial). */
+export const SAVINGS_TARGET_LIMITS = { monthlyMin: '100.00', emergencyMin: '1000.00' } as const;
+
+const targetAmount = (min: string, message: string) =>
+  z
+    .union([nonNegativeMoney, z.literal(''), z.null()])
+    .transform((v) => (v === '' ? null : v))
+    .refine((v) => v === null || Number(v) >= Number(min), { error: message });
+
+export const savingsGoalsSchema = z
+  .object({
+    monthlySavingsTarget: targetAmount(SAVINGS_TARGET_LIMITS.monthlyMin, 'الهدف الشهري لا يقل عن 100 ج.م'),
+    emergencyFundTarget: targetAmount(SAVINGS_TARGET_LIMITS.emergencyMin, 'صندوق الطوارئ لا يقل عن 1,000 ج.م'),
+  })
+  .strict();
+export type SavingsGoalsInput = z.output<typeof savingsGoalsSchema>;
+
+/** Completing the review of a month (the current one or one of the last 12). */
+export const monthlyReviewSchema = z.object({ year, month }).strict();
 
 export const xpHistoryQuerySchema = z
   .object({

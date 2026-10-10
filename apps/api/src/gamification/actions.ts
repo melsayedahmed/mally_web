@@ -56,6 +56,18 @@ const RULES: Record<string, RouteRule> = {
   'GET /api/reports/monthly/export.csv': { action: 'report_reviewed', feature: 'report' },
   'GET /api/exports': { action: 'data_exported', feature: 'report' },
   'POST /api/imports': { action: 'import_completed', feature: 'transactions', when: (d) => Number(d.imported) > 0 },
+  // Planning and reviewing (challenges count the days of each feature; no XP of their own).
+  'GET /api/salary/plan': { feature: 'payday_review' },
+  'PUT /api/salary/schedule': { feature: 'payday' },
+  'POST /api/salary/deductions': { feature: 'payday' },
+  'PUT /api/salary/deductions/:id': { feature: 'payday' },
+  'POST /api/salary/deductions/:id/pay': { feature: 'payday' },
+  'PUT /api/salary/payments/:date': { feature: 'payday' },
+  'POST /api/salary/payments/:date/receive': { feature: 'payday' },
+  'GET /api/recurring-transactions': { feature: 'recurring_review' },
+  'GET /api/debts': { feature: 'debts_review' },
+  'POST /api/gamification/reviews/monthly': { feature: 'monthly_review' },
+  'PUT /api/gamification/goals': { feature: 'planning' },
 };
 
 /** The gamification event for a finished request, or null. */

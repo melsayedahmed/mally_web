@@ -73,6 +73,8 @@ export interface Wallet extends Auditable, WalletTransferFeeFields {
   color: string;
   status: MasterStatus;
   notes: string | null;
+  /** A savings wallet (counts toward savings challenges). */
+  isSavings: boolean;
 }
 
 export interface WalletWithBalance extends Wallet {

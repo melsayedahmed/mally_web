@@ -17,15 +17,22 @@ import {
   ACHIEVEMENTS,
   type AchievementState,
   CHALLENGES,
+  CHALLENGE_REQUIREMENT_LABELS,
   type ChallengeDef,
+  type ChallengeHistoryEntry,
+  type ChallengeRequirement,
   type ChallengeState,
+  FinancialRuleError,
   type GamificationMetric,
   type GamificationSummary,
   LEAGUE_LABELS,
   type League,
   type LeaderboardResponse,
   type LeaderboardVisibility,
+  type LockedChallenge,
   Money,
+  type SavingsGoalsInput,
+  type SavingsGoalsState,
   STREAK_MILESTONES,
   type XpCategory,
   type XpEntry,
@@ -41,6 +48,7 @@ import {
 } from '@pfm/shared';
 import type { Queryable } from '../db/client';
 import type { GamificationEvent } from './actions';
+import { budgetMonth, budgetMonthsRun, featureDays, monthlyTargetFor, percentOf, recordMetrics, savingsMetrics, savingsTargets } from './metrics';
 
 // ---------------------------------------------------------------- dates
 
@@ -202,77 +210,224 @@ function positiveMonthsRun(totals: Map<string, { income: string; expenses: strin
 
 interface Evaluation {
   challenges: ChallengeState[];
+  locked: LockedChallenge[];
+  history: ChallengeHistoryEntry[];
   achievements: AchievementState[];
+  goals: SavingsGoalsState;
 }
 
-function periodOfChallenge(c: ChallengeDef, day: string): { key: string; endsOn: string | null } {
+interface Period {
+  key: string;
+  startsOn: string | null;
+  endsOn: string | null;
+}
+
+function periodOfChallenge(c: Pick<ChallengeDef, 'kind'>, day: string): Period {
   switch (c.kind) {
     case 'daily':
-      return { key: day, endsOn: day };
+      return { key: day, startsOn: day, endsOn: day };
     case 'weekly':
-      return { key: weekStart(day), endsOn: plusDays(weekStart(day), 6) };
+      return { key: weekStart(day), startsOn: weekStart(day), endsOn: plusDays(weekStart(day), 6) };
     case 'monthly':
-      return { key: monthOf(day), endsOn: plusDays(addMonths(monthStart(day), 1), -1) };
+      return { key: monthOf(day), startsOn: monthStart(day), endsOn: plusDays(addMonths(monthStart(day), 1), -1) };
     default:
-      return { key: 'once', endsOn: null };
+      return { key: 'once', startsOn: null, endsOn: null };
   }
 }
 
+/** A stable pick from `items` for one user and period (FNV-1a of the seed). */
+function pick<T>(items: T[], seed: string): T {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return items[h % items.length]!;
+}
+
+interface ChallengeRow {
+  challenge: string;
+  period_key: string;
+  progress: number;
+  target: number;
+  completed_at: Date | null;
+  updated_at: Date;
+}
+
+const toPeriod = (month: string): { year: number; month: number } => ({ year: Number(month.slice(0, 4)), month: Number(month.slice(5, 7)) });
+
+/**
+ * Evaluate the user's challenges and achievements from their records and
+ * grant what is due — idempotently: progress is stored per challenge and
+ * period, XP goes through award_xp() (one ledger row per dedupe key) and
+ * achievements through unlock_achievement() (once). Safe to run on every
+ * request and to retry.
+ *
+ * Assignment: every period gets the eligible core challenges plus one
+ * rotating challenge, picked from the eligible pool by a hash of the user and
+ * period and stored (as its progress row) the first time it is evaluated, so
+ * refreshing or signing in again never changes or duplicates it. Monthly and
+ * long-term challenges are assigned when eligible. A challenge whose
+ * requirement the user doesn't meet is listed as locked, with the reason.
+ *
+ * Completion is final: a reward is never taken back (the XP ledger is
+ * append-only). Challenges that depend on amounts (savings, budgets) are
+ * judged only on a completed month, so later edits within the month can't
+ * leave a false completion; each period and milestone pays once.
+ */
 export async function evaluate(q: Queryable, day: string = today()): Promise<Evaluation> {
-  const [c, rules, unlockedRows, prof] = await Promise.all([
+  const week = weekStart(day);
+  const month = monthOf(day);
+  const prevMonth = addMonths(monthStart(day), -1).slice(0, 7);
+  const [c, x, feats, rules, unlockedRows, prof, targets, rowsBefore, uid] = await Promise.all([
     counts(q, day),
+    recordMetrics(q, day),
+    featureDays(q, day, week, monthStart(day)),
     xpRules(q),
     q.query<{ achievement: string; unlocked_at: Date }>('SELECT achievement, unlocked_at FROM user_achievements'),
     profile(q),
+    savingsTargets(q),
+    q.query<ChallengeRow>('SELECT challenge, period_key, progress, target, completed_at, updated_at FROM user_challenges'),
+    q.query<{ id: number }>('SELECT app_user_id() AS id'),
   ]);
   await award(q, 'onboarding_completed');
+  const [months, sv] = await Promise.all([monthTotals(q, day), savingsMetrics(q, prevMonth, targets.emergencyStartedAt)]);
   const unlocked = new Map(unlockedRows.rows.map((r) => [r.achievement, new Date(r.unlocked_at).toISOString()]));
-  const needsMonths = !unlocked.has('wealth_builder') || CHALLENGES.some((ch) => ch.metric === 'savingsRatePercent');
-  const months = needsMonths ? await monthTotals(q, day) : new Map();
   const xpOf = (action: string) => rules.get(action)?.xp ?? 0;
+  const row = (key: string, period: string) => rowsBefore.rows.find((r) => r.challenge === key && r.period_key === period);
+  const completedAt = (key: string, period: string) => {
+    const r = row(key, period);
+    return r?.completed_at ? new Date(r.completed_at).toISOString() : null;
+  };
 
-  // ---------------- challenges
-  const challengeMetric = (ch: ChallengeDef): number => {
+  // ---------------- what applies to this user
+  const emergencyPercent = percentOf(sv.emergencySaved, targets.emergencyTarget);
+  const eligible: Record<ChallengeRequirement, boolean> = {
+    savingsWallet: sv.wallets > 0,
+    monthlySavingsTarget: monthlyTargetFor(targets, month) !== null || monthlyTargetFor(targets, prevMonth) !== null,
+    emergencyFund: targets.emergencyTarget !== null,
+    debts: x.debts > 0,
+    openDebts: x.open_debts > 0,
+    budgets: c.budgets > 0,
+  };
+  const isEligible = (ch: ChallengeDef) => !ch.requires || eligible[ch.requires];
+
+  const assigned: ChallengeDef[] = [];
+  const locked: LockedChallenge[] = [];
+  const newRotations: ChallengeDef[] = [];
+  const lock = (ch: ChallengeDef) =>
+    locked.push({
+      key: ch.key,
+      kind: ch.kind,
+      title: ch.title,
+      description: ch.description,
+      category: ch.category,
+      difficulty: ch.difficulty,
+      xp: xpOf(`challenge_${ch.key}`),
+      reason: CHALLENGE_REQUIREMENT_LABELS[ch.requires!],
+    });
+  for (const kind of ['daily', 'weekly', 'monthly', 'once'] as const) {
+    const defs = CHALLENGES.filter((ch) => ch.kind === kind);
+    for (const ch of defs) {
+      if (ch.rotation === 'rotating') continue;
+      if (isEligible(ch) || row(ch.key, periodOfChallenge(ch, day).key)) assigned.push(ch);
+      else lock(ch);
+    }
+    const pool = defs.filter((ch) => ch.rotation === 'rotating');
+    if (!pool.length) continue;
+    const period = periodOfChallenge({ kind }, day).key;
+    const kept = pool.find((ch) => row(ch.key, period));
+    const eligiblePool = pool.filter(isEligible);
+    const chosen = kept ?? (eligiblePool.length ? pick(eligiblePool, `${uid.rows[0]!.id}:${kind}:${period}`) : null);
+    if (chosen) {
+      assigned.push(chosen);
+      if (!kept) newRotations.push(chosen);
+    }
+    for (const ch of pool) if (!isEligible(ch) && ch !== chosen) lock(ch);
+  }
+
+  // ---------------- progress
+  const feature = (ch: ChallengeDef) => {
+    const f = feats.get(ch.feature ?? '');
+    return ch.kind === 'daily' ? (f?.today ?? 0) : ch.kind === 'weekly' ? (f?.week ?? 0) : (f?.month ?? 0);
+  };
+  const progressOf = (ch: ChallengeDef): number => {
     switch (ch.metric) {
       case 'transactionsLogged':
         return c.tx_today;
+      case 'expensesLogged':
+        return x.expenses_today;
       case 'expenseDays':
         return c.expense_days_week;
       case 'budgetReviewDays':
         return c.budget_days_week;
       case 'transactionDays':
         return c.tx_days_month;
-      case 'savingsRatePercent':
-        return savingsRate(months.get(monthOf(day))) ?? 0;
+      case 'featureDays':
+        return feature(ch);
+      case 'savingsDays':
+        return ch.kind === 'weekly' ? sv.contributionDays.filter((d) => d >= week && d <= plusDays(week, 6)).length : sv.contributionDays.length;
+      case 'reviews':
+        return x.reviews_month;
+      case 'activeDays':
+        return x.active_days;
+      case 'hasSalarySchedule':
+        return x.has_salary_schedule ? 1 : 0;
+      case 'emergencyPercent':
+        return emergencyPercent ?? 0;
+      case 'verifiedRepayments':
+        return x.verified_repayments;
       case 'hasBudget':
         return c.budgets > 0 ? 1 : 0;
       case 'assetSetup':
         return (c.bank_wallets > 0 ? 1 : 0) + (c.gold + c.certificates > 0 ? 1 : 0);
       case 'hasIncomePlan':
         return c.income_plans > 0 ? 1 : 0;
+      // Judged on a whole month (see settle below); this is the month so far.
+      case 'savingsRatePercent':
+        return savingsRate(months.get(month)) ?? 0;
+      case 'savingsVsTarget':
+        return percentOf(sv.netByMonth.get(month) ?? '0', monthlyTargetFor(targets, month)) ?? 0;
+      case 'withinBudget':
+        return 0;
     }
   };
-  const done = await q.query<{ challenge: string; period_key: string; completed_at: Date }>(
-    'SELECT challenge, period_key, completed_at FROM user_challenges WHERE completed_at IS NOT NULL',
-  );
-  const completedAt = (key: string, period: string) => {
-    const r = done.rows.find((x) => x.challenge === key && x.period_key === period);
-    return r ? new Date(r.completed_at).toISOString() : null;
+  /** A completed month's result for a challenge judged after its period; null when it didn't apply that month. */
+  const settle = async (ch: ChallengeDef, m: string): Promise<{ value: number; detail: string } | null> => {
+    if (ch.metric === 'savingsRatePercent') {
+      const rate = savingsRate(months.get(m));
+      return rate === null ? null : { value: rate, detail: `ادّخرت ${rate}% من دخلك في ${periodText(m)}` };
+    }
+    if (ch.metric === 'savingsVsTarget') {
+      const target = monthlyTargetFor(targets, m);
+      const pct = percentOf(sv.netByMonth.get(m) ?? '0', target);
+      return pct === null ? null : { value: pct, detail: `حققت هدف الادخار في ${periodText(m)}` };
+    }
+    if (ch.metric === 'withinBudget') {
+      if (c.budgets === 0) return null;
+      const b = await budgetMonth(q, toPeriod(m));
+      return b.budgeted ? { value: b.withinAll ? 1 : 0, detail: `التزمت بكل ميزانياتك في ${periodText(m)}` } : null;
+    }
+    return null;
   };
+  // Shown for the current month of a budget challenge: on track until a budget is exceeded.
+  const budgetNow = eligible.budgets && assigned.some((ch) => ch.metric === 'withinBudget') ? await budgetMonth(q, toPeriod(month)) : null;
 
   const challenges: ChallengeState[] = [];
-  for (const ch of CHALLENGES) {
+  for (const ch of assigned) {
     const period = periodOfChallenge(ch, day);
-    const progress = challengeMetric(ch);
+    let progress = progressOf(ch);
+    if (ch.metric === 'withinBudget') progress = budgetNow?.withinAll ? 1 : 0;
     let completed = completedAt(ch.key, period.key);
     if (ch.settlesAfterPeriod) {
       // The month that just ended is judged now; the current month only shows progress.
-      const prev = addMonths(monthStart(day), -1).slice(0, 7);
-      const prevRate = savingsRate(months.get(prev));
-      if (prevRate !== null && prevRate >= ch.target && !completedAt(ch.key, prev)) {
-        await q.query('SELECT save_challenge_progress($1, $2, $3, $4)', [ch.key, prev, prevRate, ch.target]);
-        const xp = await award(q, `challenge_${ch.key}`, { period: prev });
-        if (xp > 0) await notifyProgress(q, 'challenge_completed', `🏁 أكملت تحدي «${ch.title}»`, `ادّخرت ${prevRate}% من دخلك في ${prev} وربحت ${xp} نقطة خبرة.`, `challenge:${ch.key}:${prev}`);
+      if (!completedAt(ch.key, prevMonth)) {
+        const result = await settle(ch, prevMonth);
+        if (result && result.value >= ch.target) {
+          await q.query('SELECT save_challenge_progress($1, $2, $3, $4)', [ch.key, prevMonth, result.value, ch.target]);
+          const xp = await award(q, `challenge_${ch.key}`, { period: prevMonth });
+          if (xp > 0) await notifyProgress(q, 'challenge_completed', `🏁 أكملت تحدي «${ch.title}»`, `${result.detail} وربحت ${xp} نقطة خبرة.`, `challenge:${ch.key}:${prevMonth}`);
+        }
       }
     } else if (!completed) {
       const nowDone = (await q.query<{ done: boolean }>('SELECT save_challenge_progress($1, $2, $3, $4) AS done', [ch.key, period.key, progress, ch.target])).rows[0]!.done;
@@ -289,6 +444,9 @@ export async function evaluate(q: Queryable, day: string = today()): Promise<Eva
       kind: ch.kind,
       title: ch.title,
       description: ch.description,
+      category: ch.category,
+      difficulty: ch.difficulty,
+      startsOn: period.startsOn,
       progress: Math.min(progress, ch.target),
       target: ch.target,
       unit: ch.unit,
@@ -301,9 +459,19 @@ export async function evaluate(q: Queryable, day: string = today()): Promise<Eva
       settlesAfterPeriod: ch.settlesAfterPeriod ?? false,
     });
   }
+  // One notice a week when the week's challenges are new (never per day: no spam).
+  const newWeekly = newRotations.find((ch) => ch.kind === 'weekly');
+  if (newWeekly) {
+    await notifyProgress(q, 'challenge_new', '🎯 تحديات أسبوع جديد', `تحدي هذا الأسبوع: «${newWeekly.title}» — ${xpOf(`challenge_${newWeekly.key}`)} نقطة خبرة.`, `challenge-new:weekly:${week}`, '/progress?tab=challenges');
+  }
 
   // ---------------- achievements (after challenges: some depend on them)
+  const after = await q.query<{ completed: number; long_term: number }>(
+    `SELECT count(*) FILTER (WHERE completed_at IS NOT NULL)::int AS completed,
+            count(*) FILTER (WHERE completed_at IS NOT NULL AND period_key = 'once')::int AS long_term FROM user_challenges`,
+  );
   const level = levelInfo((await profile(q)).total_xp).level;
+  const budgetRun = !unlocked.has('budget_master') && eligible.budgets ? await budgetMonthsRun(q, monthStart(day), 3) : 0;
   const metric = (m: GamificationMetric): number => {
     switch (m) {
       case 'records':
@@ -329,16 +497,25 @@ export async function evaluate(q: Queryable, day: string = today()): Promise<Eva
       case 'toolsUsed':
         return (c.budgets > 0 ? 1 : 0) + (c.income_plans > 0 ? 1 : 0) + (c.reports_reviewed > 0 ? 1 : 0);
       case 'challengesCompleted':
-        return c.challenges_completed + challenges.filter((x) => x.completed && !done.rows.some((d) => d.challenge === x.key && d.period_key === x.periodKey)).length;
+        return after.rows[0]!.completed;
       case 'assetSetup':
         return (c.bank_wallets > 0 ? 1 : 0) + (c.gold + c.certificates > 0 ? 1 : 0);
-      case 'goalsCompleted':
-        return 0;
+      case 'savingsContributionDays':
+        return sv.contributionDays.length;
+      case 'emergencyPercent':
+        return emergencyPercent ?? 0;
+      case 'budgetMonthsRun':
+        return budgetRun;
+      case 'debtsCleared':
+        return x.debts_cleared;
+      case 'monthlyReviews':
+        return x.review_months;
+      case 'longTermChallenges':
+        return after.rows[0]!.long_term;
     }
   };
   const achievements: AchievementState[] = [];
   for (const a of ACHIEVEMENTS) {
-    if (a.available === false) continue;
     const value = metric(a.metric);
     let at = unlocked.get(a.key) ?? null;
     if (!at && value >= a.target) {
@@ -362,7 +539,105 @@ export async function evaluate(q: Queryable, day: string = today()): Promise<Eva
       unlockedPercent: null,
     });
   }
-  return { challenges, achievements };
+
+  // ---------------- history: past periods, completed or ended without completion (newest first)
+  const current = new Set(challenges.map((ch) => `${ch.key}|${ch.periodKey}`));
+  const defs = new Map(CHALLENGES.map((ch) => [ch.key, ch]));
+  const { rows: past } = await q.query<ChallengeRow>(
+    `SELECT challenge, period_key, progress, target, completed_at, updated_at FROM user_challenges
+      ORDER BY coalesce(completed_at, updated_at) DESC LIMIT 60`,
+  );
+  const history: ChallengeHistoryEntry[] = [];
+  for (const r of past) {
+    const ch = defs.get(r.challenge);
+    if (!ch || current.has(`${r.challenge}|${r.period_key}`)) continue;
+    if (ch.kind === 'once' && !r.completed_at) continue;
+    history.push({
+      key: ch.key,
+      kind: ch.kind,
+      title: ch.title,
+      category: ch.category,
+      periodKey: r.period_key,
+      status: r.completed_at ? 'completed' : 'expired',
+      completedAt: r.completed_at ? new Date(r.completed_at).toISOString() : null,
+      progress: Math.min(r.progress, r.target),
+      target: r.target,
+      xp: xpOf(`challenge_${ch.key}`),
+    });
+    if (history.length >= 30) break;
+  }
+
+  const nextMonth = addMonths(monthStart(day), 1).slice(0, 7);
+  const pending = targets.monthly.find((r) => r.period === nextMonth);
+  return {
+    challenges,
+    locked,
+    history,
+    achievements,
+    goals: {
+      savingsWallets: sv.wallets,
+      monthlySavingsTarget: monthlyTargetFor(targets, month),
+      monthlyTargetNext: pending && pending.amount !== monthlyTargetFor(targets, month) ? { amount: pending.amount, from: nextMonth } : null,
+      savedThisMonth: sv.netByMonth.get(month) ?? '0.00',
+      emergencyFundTarget: targets.emergencyTarget,
+      emergencySaved: sv.emergencySaved,
+      emergencyPercent,
+      emergencyStartedAt: targets.emergencyStartedAt,
+    },
+  };
+}
+
+// ---------------------------------------------------------------- savings targets and monthly reviews
+
+/**
+ * Save the user's savings targets. A first monthly target applies from this
+ * month; once a target is in force, a change applies from next month (so a
+ * month's target can't be lowered to win it). The emergency fund counts
+ * savings added after it is first set; changing its amount keeps that start.
+ */
+export async function setSavingsGoals(q: Queryable, input: SavingsGoalsInput, day: string = today()): Promise<void> {
+  const month = monthOf(day);
+  const nextMonth = addMonths(monthStart(day), 1).slice(0, 7);
+  const targets = await savingsTargets(q);
+  const current = monthlyTargetFor(targets, month);
+  const wanted = input.monthlySavingsTarget;
+  if (wanted === current) {
+    await q.query('DELETE FROM savings_monthly_targets WHERE period > $1', [month]);
+  } else {
+    const from = current === null ? month : nextMonth;
+    await q.query('DELETE FROM savings_monthly_targets WHERE period > $1', [from]);
+    await q.query(
+      `INSERT INTO savings_monthly_targets (period, amount) VALUES ($1, $2)
+       ON CONFLICT (user_id, period) DO UPDATE SET amount = EXCLUDED.amount`,
+      [from, wanted],
+    );
+  }
+  await q.query(
+    `INSERT INTO savings_goals (emergency_fund_target, emergency_started_at) VALUES ($1, CASE WHEN $1::numeric IS NULL THEN NULL ELSE now() END)
+     ON CONFLICT (user_id) DO UPDATE
+       SET emergency_fund_target = EXCLUDED.emergency_fund_target,
+           emergency_started_at = CASE WHEN EXCLUDED.emergency_fund_target IS NULL THEN NULL
+                                       ELSE coalesce(savings_goals.emergency_started_at, now()) END`,
+    [input.emergencyFundTarget],
+  );
+}
+
+/** Complete the monthly review of this month or last month (once per month). */
+export async function completeMonthlyReview(q: Queryable, period: { year: number; month: number }, day: string = today()): Promise<{ period: string; reviewedAt: string }> {
+  const key = `${period.year}-${String(period.month).padStart(2, '0')}`;
+  const month = monthOf(day);
+  const prev = addMonths(monthStart(day), -1).slice(0, 7);
+  if (key !== month && key !== prev) {
+    throw new FinancialRuleError('INVALID_INPUT', 'يمكن إنهاء مراجعة الشهر الحالي أو الشهر السابق فقط', { field: 'month' });
+  }
+  await q.query('INSERT INTO financial_reviews (period) VALUES ($1) ON CONFLICT (user_id, period) DO NOTHING', [key]);
+  const { rows } = await q.query<{ reviewed_at: Date }>('SELECT reviewed_at FROM financial_reviews WHERE period = $1', [key]);
+  return { period: key, reviewedAt: new Date(rows[0]!.reviewed_at).toISOString() };
+}
+
+async function reviewedMonths(q: Queryable, day: string): Promise<string[]> {
+  const { rows } = await q.query<{ period: string }>('SELECT period FROM financial_reviews WHERE period >= $1 ORDER BY period', [addMonths(monthStart(day), -11).slice(0, 7)]);
+  return rows.map((r) => r.period);
 }
 
 // ---------------------------------------------------------------- reads
@@ -453,11 +728,12 @@ export async function summary(q: Queryable, day: string = today()): Promise<Gami
   await award(q, 'daily_visit');
   const ev = await evaluate(q, day);
   await levelNotice(q, before.total_xp);
-  const [prof, recent, rules, board] = await Promise.all([
+  const [prof, recent, rules, board, reviewed] = await Promise.all([
     profile(q),
     q.query<XpRow>('SELECT id::int AS id, action, category, xp, day, created_at FROM xp_transactions ORDER BY id DESC LIMIT 6'),
     xpRules(q),
     leaderboard(q, 'league', monthOf(day)),
+    reviewedMonths(q, day),
   ]);
   const level = levelInfo(prof.total_xp);
   const activeToday = prof.streak_last_day === day;
@@ -492,7 +768,11 @@ export async function summary(q: Queryable, day: string = today()): Promise<Gami
         : null,
     recentXp: recent.rows.map(toEntry),
     challenges: ev.challenges,
+    lockedChallenges: ev.locked,
+    challengeHistory: ev.history,
     achievements: ev.achievements,
+    goals: ev.goals,
+    reviewedMonths: reviewed,
     rules: [...rules.values()]
       .filter((r) => !r.action.startsWith('challenge_') && !r.action.startsWith('achievement_'))
       .map((r) => ({ action: r.action, label: xpActionLabel(r.action), xp: r.xp, category: r.category, scope: r.scope, dailyCap: r.daily_cap, monthlyCap: r.monthly_cap })),
