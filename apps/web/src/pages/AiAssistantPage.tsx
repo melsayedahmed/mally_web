@@ -1,6 +1,7 @@
 import {
   AI_LIMITS,
   AI_SUGGESTED_PROMPTS,
+  type AiAction,
   type AiAnswer,
   type AiConversation,
   type AiConversationDetail,
@@ -8,8 +9,8 @@ import {
   type AiStatus,
   type FinancialSnapshot,
 } from '@pfm/shared';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bot, ChevronDown, Loader2, MessageSquarePlus, Send, ShieldCheck, Sparkles, Trash2, UserRound } from 'lucide-react';
+import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { AlertTriangle, ArrowLeft, Bot, Check, ChevronDown, Loader2, MessageSquarePlus, Send, ShieldCheck, Sparkles, Trash2, UserRound, X } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Button } from '../components/ui/Button';
 import { Card, CardHeader, MoneyText } from '../components/ui/Card';
@@ -18,9 +19,162 @@ import { ErrorState, Skeleton } from '../components/ui/States';
 import { useToast } from '../components/ui/Toast';
 import { ApiError, api } from '../lib/api';
 import { cn } from '../lib/cn';
+import { formatShortDate } from '../lib/format';
 
 const KEY = 'ai';
 const errorText = (err: unknown) => (err instanceof ApiError ? err.message : 'حدث خطأ غير متوقع، حاول مرة أخرى');
+
+/** Examples of commands, shown when the provider can prepare operations. */
+const ACTION_PROMPTS = ['سجل مصروف 150 جنيه أكل من الكاش', 'حول 500 جنيه من الكاش إلى إنستاباي', 'أنا صرفت كام على الأكل الشهر ده؟'] as const;
+
+/** An operation the assistant ran may have changed any balance or list: refresh everything but the chat itself. */
+const refreshAppData = (qc: QueryClient) => qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== KEY });
+
+const ACTION_STATUS: Record<AiAction['status'], { label: string; className: string }> = {
+  pending: { label: 'بانتظار تأكيدك', className: 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300' },
+  executed: { label: 'تم التنفيذ', className: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300' },
+  cancelled: { label: 'أُلغيت', className: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' },
+  failed: { label: 'لم تُنفَّذ', className: 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300' },
+  expired: { label: 'انتهت صلاحيتها', className: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' },
+};
+
+/**
+ * A prepared operation: what it will do, worked out by the server from your own records.
+ * Nothing runs until you confirm (or it already ran under your direct-execution setting).
+ */
+function ActionCard({ action, conversationId }: { action: AiAction; conversationId: number | null }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const p = action.preview;
+  const decide = useMutation({
+    mutationFn: (verb: 'confirm' | 'cancel') => api.post<{ action: AiAction }>(`/ai/actions/${action.id}/${verb}`, {}),
+    onSuccess: async (res, verb) => {
+      if (verb === 'confirm' && res.action.status === 'executed') toast.success('تم تنفيذ العملية');
+      if (verb === 'confirm' && res.action.status === 'failed') toast.error(res.action.error ?? 'لم تُنفَّذ العملية');
+      await Promise.all([qc.invalidateQueries({ queryKey: [KEY, 'conversation', conversationId] }), refreshAppData(qc)]);
+    },
+    onError: async (err) => {
+      toast.error(errorText(err));
+      await qc.invalidateQueries({ queryKey: [KEY, 'conversation', conversationId] });
+    },
+  });
+  const status = ACTION_STATUS[action.status];
+  return (
+    <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-[13px] leading-6 dark:border-slate-700 dark:bg-slate-800/40" data-testid="ai-action">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <span className="font-bold text-slate-900 dark:text-white">{p.title}</span>
+        <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-semibold', status.className)}>
+          {action.auto && action.status === 'executed' ? 'نُفذت مباشرة' : status.label}
+        </span>
+      </div>
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
+        <dt className="text-slate-500">المبلغ</dt>
+        <dd className="text-end font-semibold">
+          <MoneyText value={p.amount} />
+        </dd>
+        <dt className="text-slate-500">التاريخ</dt>
+        <dd className="num text-end">{formatShortDate(p.date)}</dd>
+        {p.rows.map((r) => (
+          <div key={r.label} className="contents">
+            <dt className="text-slate-500">{r.label}</dt>
+            <dd className="min-w-0 break-words text-end">{r.money ? <MoneyText value={r.value} /> : r.value}</dd>
+          </div>
+        ))}
+        {p.fee && (
+          <>
+            <dt className="text-slate-500">الرسوم</dt>
+            <dd className="text-end">
+              <MoneyText value={p.fee} />
+            </dd>
+          </>
+        )}
+        {p.total && (
+          <>
+            <dt className="text-slate-500">إجمالي الخصم</dt>
+            <dd className="text-end font-semibold">
+              <MoneyText value={p.total} />
+            </dd>
+          </>
+        )}
+      </dl>
+      {p.impacts.length > 0 && (
+        <ul className="mt-2 space-y-1 border-t border-slate-200 pt-2 dark:border-slate-700">
+          {p.impacts.map((i) => (
+            <li key={i.label} className="flex flex-wrap items-center justify-between gap-x-2">
+              <span className="text-slate-500">{i.label}</span>
+              <span className="flex items-center gap-1.5">
+                <MoneyText value={i.before} className="text-slate-400" />
+                <ArrowLeft className="size-3 text-slate-400" aria-label="يصبح" />
+                <MoneyText value={i.after} colored={i.after.startsWith('-')} className="font-semibold" />
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {p.warnings.length > 0 && action.status === 'pending' && (
+        <ul className="mt-2 space-y-1">
+          {p.warnings.map((w) => (
+            <li key={w} className="flex items-start gap-1.5 text-amber-800 dark:text-amber-300">
+              <AlertTriangle className="mt-1 size-3.5 shrink-0" aria-hidden />
+              {w}
+            </li>
+          ))}
+        </ul>
+      )}
+      {action.status === 'failed' && action.error && <p className="mt-2 text-rose-700 dark:text-rose-300">{action.error}</p>}
+      {action.status === 'pending' && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button size="sm" icon={<Check className="size-4" />} loading={decide.isPending && decide.variables === 'confirm'} disabled={decide.isPending} onClick={() => decide.mutate('confirm')}>
+            تأكيد التنفيذ
+          </Button>
+          <Button size="sm" variant="secondary" icon={<X className="size-4" />} loading={decide.isPending && decide.variables === 'cancel'} disabled={decide.isPending} onClick={() => decide.mutate('cancel')}>
+            إلغاء
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Direct execution of complete, low-risk commands — off unless the user turns it on. */
+function DirectExecutionToggle({ status }: { status: AiStatus }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  // Shown at once; saved on the server, and put back if saving fails.
+  const [on, setOn] = useState(status.directExecution);
+  const save = useMutation({
+    mutationFn: (value: boolean) => api.put<AiStatus>('/ai/settings', { directExecution: value }),
+    onSuccess: (s) => {
+      qc.setQueryData([KEY, 'status'], s);
+      setOn(s.directExecution);
+      toast.success(s.directExecution ? 'سيُنفَّذ المصروف والدخل والشراء بالبطاقة مباشرة عند اكتمال الأمر' : 'كل عملية ستنتظر تأكيدك');
+    },
+    onError: (err) => {
+      setOn(status.directExecution);
+      toast.error(errorText(err));
+    },
+  });
+  return (
+    <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-white p-3 text-sm dark:border-slate-700 dark:bg-slate-900">
+      <input
+        type="checkbox"
+        className="mt-0.5 size-4 shrink-0 accent-brand-600"
+        checked={on}
+        disabled={save.isPending}
+        onChange={(e) => {
+          setOn(e.target.checked);
+          save.mutate(e.target.checked);
+        }}
+      />
+      <span>
+        <span className="block font-semibold text-slate-800 dark:text-slate-100">تنفيذ مباشر للعمليات البسيطة</span>
+        <span className="block text-xs leading-5 text-slate-500">
+          المصروف والدخل والشراء بالبطاقة تُنفَّذ فوراً عندما يكون الأمر كاملاً وواضحاً. التحويلات والديون والسلف وسداد البطاقات تنتظر تأكيدك دائماً.
+        </span>
+      </span>
+    </label>
+  );
+}
 
 /** The figures the assistant works from — exactly what the server calculated. */
 function SnapshotPanel() {
@@ -87,16 +241,17 @@ function ConsentCard({ status, onAccepted }: { status: AiStatus; onAccepted: (s:
             <p className="mb-1 font-semibold text-slate-800 dark:text-slate-100">ما يُرسَل</p>
             <ul className="list-disc ps-5 text-[13px]">
               <li>إجماليات الدخل والمصروفات لآخر 12 شهراً</li>
-              <li>أسماء تصنيفاتك ومصادر دخلك ومحافظك وأرصدتها</li>
+              <li>أسماء تصنيفاتك ومصادر دخلك ومحافظك وبطاقاتك وأرصدتها</li>
               <li>الميزانية والمعاملات المتكررة وإجمالي السلف والديون</li>
-              <li>سؤالك وآخر رسائل المحادثة</li>
+              <li>سؤالك وآخر رسائل المحادثة (ومنها أوامر العمليات التي تكتبها)</li>
             </ul>
           </div>
           <div className="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
             <p className="mb-1 font-semibold text-slate-800 dark:text-slate-100">ما لا يُرسَل أبداً</p>
             <ul className="list-disc ps-5 text-[13px]">
               <li>بريدك الإلكتروني ورقم موبايلك وكلمة المرور</li>
-              <li>الملاحظات والأوصاف والعمليات الفردية</li>
+              <li>الملاحظات والأوصاف والعمليات الفردية المسجلة</li>
+              <li>أسماء الأشخاص في ديونك وسلفك</li>
               <li>أي بيانات لمستخدمين آخرين</li>
             </ul>
           </div>
@@ -112,7 +267,7 @@ function ConsentCard({ status, onAccepted }: { status: AiStatus; onAccepted: (s:
   );
 }
 
-function Bubble({ message }: { message: Pick<AiMessage, 'role' | 'content'> }) {
+function Bubble({ message, conversationId, onChoose, choosing }: { message: Pick<AiMessage, 'role' | 'content' | 'meta'>; conversationId?: number | null; onChoose?: (text: string) => void; choosing?: boolean }) {
   const mine = message.role === 'user';
   return (
     <div className="flex gap-2.5">
@@ -134,6 +289,22 @@ function Bubble({ message }: { message: Pick<AiMessage, 'role' | 'content'> }) {
       >
         <span className="sr-only">{mine ? 'أنت: ' : 'المساعد: '}</span>
         {message.content}
+        {message.meta?.type === 'action' && <ActionCard action={message.meta.action} conversationId={conversationId ?? null} />}
+        {message.meta?.type === 'clarify' && onChoose && (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {message.meta.options.map((o) => (
+              <button
+                key={o}
+                type="button"
+                disabled={choosing}
+                onClick={() => onChoose(`${message.meta?.type === 'clarify' ? message.meta.label : ''}: ${o}`)}
+                className="rounded-full border border-brand-300 bg-brand-50 px-3 py-1 text-[13px] text-brand-800 transition-colors hover:bg-brand-100 disabled:opacity-50 dark:border-brand-500/40 dark:bg-brand-500/10 dark:text-brand-300"
+              >
+                {o}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -156,12 +327,19 @@ function Chat({ status }: { status: AiStatus }) {
   });
 
   const askMutation = useMutation({
-    mutationFn: (q: string) => api.post<AiAnswer>('/ai/ask', { question: q, conversationId }),
+    // One request id per question: a retried request returns the same answer (never a second operation).
+    mutationFn: (q: string) => api.post<AiAnswer>('/ai/ask', { question: q, conversationId, requestId: crypto.randomUUID() }),
     onMutate: (q) => setOptimistic(q),
     onSuccess: async (res) => {
       setQuestion('');
       setConversationId(res.conversationId);
-      await Promise.all([qc.invalidateQueries({ queryKey: [KEY, 'conversation', res.conversationId] }), qc.invalidateQueries({ queryKey: [KEY, 'conversations'] }), qc.invalidateQueries({ queryKey: [KEY, 'status'] })]);
+      const ran = res.answer.meta?.type === 'action' && res.answer.meta.action.status === 'executed';
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: [KEY, 'conversation', res.conversationId] }),
+        qc.invalidateQueries({ queryKey: [KEY, 'conversations'] }),
+        qc.invalidateQueries({ queryKey: [KEY, 'status'] }),
+        ran ? refreshAppData(qc) : Promise.resolve(),
+      ]);
     },
     onError: (err) => toast.error(errorText(err)),
     onSettled: () => setOptimistic(null),
@@ -231,10 +409,12 @@ function Chat({ status }: { status: AiStatus }) {
               </span>
               <div>
                 <p className="font-bold text-slate-900 dark:text-white">اسأل عن أموالك</p>
-                <p className="mt-1 text-sm text-slate-500">يجيب من أرقامك المسجلة في التطبيق فقط.</p>
+                <p className="mt-1 text-sm text-slate-500">
+                  {status.actionsAvailable ? 'يجيب من أرقامك المسجلة، ويجهّز العمليات التي تطلبها لتراجعها وتؤكدها.' : 'يجيب من أرقامك المسجلة في التطبيق فقط.'}
+                </p>
               </div>
               <div className="flex max-w-xl flex-wrap justify-center gap-2">
-                {AI_SUGGESTED_PROMPTS.map((p) => (
+                {[...(status.actionsAvailable ? ACTION_PROMPTS : []), ...AI_SUGGESTED_PROMPTS].map((p) => (
                   <button
                     key={p}
                     type="button"
@@ -250,8 +430,8 @@ function Chat({ status }: { status: AiStatus }) {
           ) : (
             <>
               {conversationId !== null && detail.isPending && <Skeleton className="h-20 w-full" />}
-              {messages.map((m) => (
-                <Bubble key={m.id} message={m} />
+              {messages.map((m, i) => (
+                <Bubble key={m.id} message={m} conversationId={conversationId} onChoose={i === messages.length - 1 ? send : undefined} choosing={askMutation.isPending} />
               ))}
               {optimistic && (
                 <>
@@ -279,7 +459,7 @@ function Chat({ status }: { status: AiStatus }) {
                   send(question);
                 }
               }}
-              placeholder="اكتب سؤالك… مثال: إزاي أقلل مصاريف الأكل؟"
+              placeholder={status.actionsAvailable ? 'اكتب سؤالك أو أمراً… مثال: سجل مصروف 150 جنيه أكل من الكاش' : 'اكتب سؤالك… مثال: إزاي أقلل مصاريف الأكل؟'}
               className="min-h-11 flex-1 resize-none rounded-xl border border-slate-200 bg-white px-3 py-2 text-base text-slate-900 sm:text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
             />
             <Button type="submit" icon={<Send className="size-4 rtl:-scale-x-100" />} loading={askMutation.isPending} disabled={question.trim().length < 2 || over} aria-label="إرسال">
@@ -345,6 +525,7 @@ export function AiAssistantPage() {
         <ConsentCard status={s} onAccepted={(next) => qc.setQueryData([KEY, 'status'], next)} />
       ) : (
         <>
+          {s.actionsAvailable && <DirectExecutionToggle status={s} />}
           <Chat status={s} />
           <p className="text-center text-xs text-slate-500">
             الإجابات للمساعدة فقط وليست استشارة مالية مرخّصة · يُرسَل ملخص أرقامك إلى مزود الذكاء الاصطناعي مع كل سؤال ·{' '}

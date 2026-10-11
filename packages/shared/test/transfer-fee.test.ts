@@ -3,7 +3,7 @@
  * fixed base, minimum and maximum, how units are counted, and who pays.
  */
 import { describe, expect, it } from 'vitest';
-import { type TransferFeeRule, quoteTransferFee, transferFeeRuleProblem, walletCreateSchema } from '../src';
+import { type TransferFeeRule, quoteTransferFee, transferCreateSchema, transferFeeRuleProblem, transferUpdateSchema, walletCreateSchema } from '../src';
 
 const rule = (r: Partial<TransferFeeRule>): TransferFeeRule => ({
   enabled: true,
@@ -101,5 +101,46 @@ describe('validation', () => {
     expect(bad.success ? [] : bad.error.issues.map((i) => i.path.join('.'))).toEqual(['transferFeeUnitAmount']);
     const ok = walletCreateSchema.safeParse({ ...base, transferFeeEnabled: true, transferFeeMethod: 'per_unit', transferFeePerUnit: '1', transferFeeUnitAmount: '1000', transferFeeMin: '0.5', transferFeeMax: '20', transferFeeFixed: '' });
     expect(ok.success && ok.data).toMatchObject({ transferFeeUnitAmount: '1000.00', transferFeeFixed: null, transferFeeMin: '0.50' });
+  });
+});
+
+describe('the per-operation choice ("تطبيق رسوم التحويل")', () => {
+  it('applied: 2,000 under 1 per 1,000 → fee 2, the source pays 2,002, the destination gets 2,000', () => {
+    expect(quoteTransferFee(instapay, '2000')).toMatchObject({ enabled: true, waived: false, fee: '2.00', sourceDebit: '2002.00', destinationCredit: '2000.00' });
+    expect(quoteTransferFee(instapay, '2000', true)).toEqual(quoteTransferFee(instapay, '2000'));
+  });
+
+  it('skipped: no fee, 2,000 leaves and 2,000 arrives; the rule object is left as it was', () => {
+    const before = JSON.stringify(instapay);
+    expect(quoteTransferFee(instapay, '2000', false)).toMatchObject({ enabled: false, waived: true, fee: '0.00', calculatedFee: '0.00', limit: null, sourceDebit: '2000.00', destinationCredit: '2000.00' });
+    expect(JSON.stringify(instapay)).toBe(before);
+  });
+
+  it('skipping never trips on the rule, even an incomplete one; a wallet without fees is never "waived"', () => {
+    expect(quoteTransferFee(rule({ method: 'fixed' }), '100', false).fee).toBe('0.00');
+    expect(quoteTransferFee({ ...instapay, enabled: false }, '2000', false)).toMatchObject({ waived: false, fee: '0.00' });
+    expect(quoteTransferFee(null, '2000', false)).toMatchObject({ waived: false, fee: '0.00' });
+  });
+
+  it('the minimum and maximum hold when applied, and skipping always means zero', () => {
+    const bounded = rule({ method: 'percentage', percent: '0.5', minFee: '3', maxFee: '5' });
+    expect(quoteTransferFee(bounded, '200')).toMatchObject({ calculatedFee: '1.00', fee: '3.00', limit: 'min' });
+    expect(quoteTransferFee(bounded, '2000')).toMatchObject({ calculatedFee: '10.00', fee: '5.00', limit: 'max' });
+    expect(quoteTransferFee(bounded, '200', false).fee).toBe('0.00');
+    expect(quoteTransferFee(bounded, '2000', false).fee).toBe('0.00');
+  });
+
+  it('a destination-paid fee that would swallow the amount is refused only when applied', () => {
+    const big = rule({ method: 'fixed', fixedFee: '50', payer: 'destination' });
+    expect(() => quoteTransferFee(big, '40')).toThrow(/لا تقل عن مبلغ التحويل/);
+    expect(quoteTransferFee(big, '40', false)).toMatchObject({ fee: '0.00', destinationCredit: '40.00' });
+  });
+
+  it('the transfer schemas accept the choice as a boolean only; omitted stays undefined (the server defaults it on)', () => {
+    const base = { date: '2026-10-05', amount: '2000', fromWalletId: 1, toWalletId: 2 };
+    expect(transferCreateSchema.parse(base).applyFee).toBeUndefined();
+    expect(transferCreateSchema.parse({ ...base, applyFee: false }).applyFee).toBe(false);
+    expect(transferCreateSchema.safeParse({ ...base, applyFee: 'false' }).success).toBe(false);
+    expect(transferUpdateSchema.parse({ applyFee: true })).toEqual({ applyFee: true });
   });
 });

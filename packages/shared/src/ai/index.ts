@@ -8,6 +8,9 @@
  */
 import { z } from 'zod';
 import type { IsoDate } from '../dates';
+import type { AiMessageMeta } from './actions';
+
+export * from './actions';
 
 export const AI_LIMITS = {
   maxQuestionChars: 2000,
@@ -30,6 +33,8 @@ export const aiAskSchema = z
       .max(AI_LIMITS.maxQuestionChars, `السؤال طويل جداً (${AI_LIMITS.maxQuestionChars} حرف كحد أقصى)`)
       .refine((v) => !CONTROL.test(v), 'السؤال يحتوي على رموز غير مسموحة'),
     conversationId: z.number().int().positive().nullish(),
+    /** One per question sent: a retried request returns the first answer (and never prepares or runs an operation twice). */
+    requestId: z.uuid({ error: 'قيمة غير صالحة' }).optional(),
   })
   .strict();
 export type AiAskInput = z.infer<typeof aiAskSchema>;
@@ -106,6 +111,10 @@ export interface AiStatus {
   model: string | null;
   limits: { perMinute: number; perDay: number; dailyTokens: number; maxQuestionChars: number };
   usageToday: { questions: number; tokens: number };
+  /** The provider can prepare financial operations (Gemini function calling). */
+  actionsAvailable: boolean;
+  /** The account lets complete, low-risk commands run without a confirmation (off unless turned on). */
+  directExecution: boolean;
 }
 
 export interface AiConversation {
@@ -121,6 +130,8 @@ export interface AiMessage {
   role: 'user' | 'assistant';
   content: string;
   createdAt: string;
+  /** A follow-up question with choices, or a prepared / executed operation. */
+  meta?: AiMessageMeta | null;
 }
 
 export interface AiConversationDetail extends AiConversation {

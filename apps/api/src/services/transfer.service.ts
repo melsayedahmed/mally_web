@@ -13,11 +13,20 @@
  * with the same requestId returns the first transfer and charges nothing
  * again. Editing the amount or the source wallet works the fee out again with
  * the source wallet's current settings; other edits keep the recorded fee.
+ *
+ * applyFee ("تطبيق رسوم التحويل", default true): false makes this one
+ * transfer without the fee — zero fee, no fee expense — and never touches the
+ * wallet's settings. The fee is always worked out here, never taken from the
+ * client. When the source pays a fee it must cover everything that leaves
+ * it (amount + fee); a card's ledger draws on its credit line instead.
+ * Transfers without a fee keep the long-standing rule: a wallet may go
+ * below zero (history entered out of order).
  */
 import {
   FinancialRuleError,
   Money,
   TRANSFER_FEES_CATEGORY_NAME,
+  type TransferFeeQuote,
   type TransferCreate,
   type TransferFeePayer,
   type TransferFeeRule,
@@ -25,6 +34,9 @@ import {
   type TransferListQuery,
   type TransferUpdate,
   type Wallet,
+  type WalletMovementTotals,
+  computeWalletBalance,
+  formatMoney,
   quoteTransferFee,
   resolveDateFilter,
   walletTransferFeeRule,
@@ -32,6 +44,7 @@ import {
 import type { Database, Queryable } from '../db/client';
 import { assertNotOnClosedStatement } from './credit-card-guards';
 import { NotFoundError } from '../lib/errors';
+import { movementTotals } from '../repositories/ledger.repo';
 import { findNameConflict, getSystemCategory } from '../repositories/reference.repo';
 import * as repo from '../repositories/transfers.repo';
 import { requireWallet, requireWalletForEdit } from './guards';
@@ -59,9 +72,10 @@ export async function getTransfer(q: Queryable, id: number): Promise<TransferLis
 
 /**
  * The "رسوم التحويل" expense category: the system one, else a category the
- * user already has with that name, else a new system category.
+ * user already has with that name, else a new system category. Fees on
+ * expenses are booked under it too.
  */
-async function transferFeesCategory(q: Queryable): Promise<number> {
+export async function transferFeesCategory(q: Queryable): Promise<number> {
   const system = await getSystemCategory(q, TRANSFER_FEES_CATEGORY_NAME);
   if (system) return system.id;
   const existing = await findNameConflict(q, 'expense_categories', TRANSFER_FEES_CATEGORY_NAME, { includeArchived: false });
@@ -79,10 +93,35 @@ interface AppliedFee {
   rule: TransferFeeRule | null;
 }
 
-function feeFor(source: Wallet, amount: string): AppliedFee {
+function feeFor(source: Wallet, amount: string, apply: boolean): AppliedFee {
   const rule = walletTransferFeeRule(source);
-  const quote = quoteTransferFee(rule, amount);
+  const quote: TransferFeeQuote = quoteTransferFee(rule, amount, apply);
   return Money.of(quote.fee).isPositive() ? { amount: quote.fee, payer: quote.payer, rule } : { amount: '0.00', payer: null, rule: null };
+}
+
+/** What leaves the source wallet: the amount, plus the fee when the source pays it. */
+function sourceDebit(amount: string, fee: AppliedFee): Money {
+  return fee.payer === 'source' ? Money.of(amount).plus(fee.amount) : Money.of(amount);
+}
+
+/**
+ * A source paying a fee must hold everything that leaves it (amount + fee).
+ * `released` is what the transfer being edited already takes out of this
+ * wallet (it comes back before the new figures apply). A card's ledger
+ * spends its credit line.
+ */
+async function assertCovers(q: Queryable, from: Wallet, debit: Money, released: Money = Money.zero()): Promise<void> {
+  if (from.type === 'card') return;
+  const totals: WalletMovementTotals = {};
+  for (const t of await movementTotals(q, { walletId: from.id })) totals[t.kind] = t.total;
+  const available = Money.of(computeWalletBalance(from.openingBalance, totals).balance).plus(released);
+  if (available.compare(debit) < 0) {
+    throw new FinancialRuleError(
+      'INSUFFICIENT_FUNDS',
+      `رصيد «${from.name}» (${formatMoney(available.toString())}) لا يكفي لخصم ${formatMoney(debit.toString())} (مبلغ التحويل + الرسوم)`,
+      { field: 'amount', walletId: from.id, available: available.toString(), required: debit.toString() },
+    );
+  }
 }
 
 /** Keep the linked fee expense equal to the transfer's recorded fee. */
@@ -102,7 +141,8 @@ async function syncFee(
   });
 }
 
-export function createTransfer(db: Database, input: TransferCreate): Promise<TransferListItem> {
+/** `history`: an imported past transfer — recorded as it was, with no funds check (as the bulk import). */
+export function createTransfer(db: Database, input: TransferCreate, { history = false }: { history?: boolean } = {}): Promise<TransferListItem> {
   return db.transaction(async (tx) => {
     if (input.fromWalletId === input.toWalletId) throw SAME_WALLET();
     // A retry of a request already recorded returns that transfer as it is.
@@ -112,7 +152,9 @@ export function createTransfer(db: Database, input: TransferCreate): Promise<Tra
     }
     const from = await requireWallet(tx, input.fromWalletId, input.date, 'المحفظة المحوَّل منها');
     const to = await requireWallet(tx, input.toWalletId, input.date, 'المحفظة المحوَّل إليها');
-    const fee = feeFor(from, input.amount);
+    const applyFee = input.applyFee ?? true;
+    const fee = feeFor(from, input.amount, applyFee);
+    if (!history && fee.payer === 'source') await assertCovers(tx, from, sourceDebit(input.amount, fee));
     const { id, created } = await repo.insertTransferOnce(tx, {
       date: input.date,
       amount: input.amount,
@@ -122,6 +164,7 @@ export function createTransfer(db: Database, input: TransferCreate): Promise<Tra
       feeAmount: fee.amount,
       feePayer: fee.payer,
       feeRule: fee.rule,
+      applyFee,
       requestId: input.requestId ?? null,
     });
     if (created) await syncFee(tx, id, { ...input, fromName: from.name, toName: to.name }, fee);
@@ -149,13 +192,25 @@ export function updateTransfer(db: Database, id: number, patch: TransferUpdate):
     const from = await requireWalletForEdit(tx, fromId, date, fromId !== existing.fromWalletId);
     const to = await requireWalletForEdit(tx, toId, date, toId !== existing.toWalletId);
 
-    const refigure = fromId !== existing.fromWalletId || !Money.of(amount).eq(existing.amount);
-    const fee: AppliedFee = refigure ? feeFor(from, amount) : { amount: existing.feeAmount, payer: existing.feePayer, rule: existing.feeRule };
+    const applyFee = patch.applyFee ?? existing.applyFee;
+    const refigure = fromId !== existing.fromWalletId || !Money.of(amount).eq(existing.amount) || applyFee !== existing.applyFee;
+    const recorded: AppliedFee = { amount: existing.feeAmount, payer: existing.feePayer, rule: existing.feeRule };
+    const fee: AppliedFee = refigure ? feeFor(from, amount, applyFee) : recorded;
     if (fee.payer === 'destination' && Money.of(fee.amount).compare(amount) >= 0) {
       throw new FinancialRuleError('INVALID_INPUT', 'الرسوم المسجلة لا تقل عن مبلغ التحويل', { field: 'amount' });
     }
+    // Only a larger take from the source needs the money: correcting an old transfer never does.
+    const before = existing.fromWalletId === fromId ? sourceDebit(existing.amount, recorded) : Money.zero();
+    const debit = sourceDebit(amount, fee);
+    if (fee.payer === 'source' && debit.compare(before) > 0) {
+      // The old transfer comes off first: it gave back its take (same source) or its credit (old destination).
+      const received = Money.of(existing.amount).minus(existing.feePayer === 'destination' ? existing.feeAmount : '0');
+      const released = existing.fromWalletId === fromId ? before : existing.toWalletId === fromId ? received.negated() : Money.zero();
+      await assertCovers(tx, from, debit, released);
+    }
     await repo.updateTransfer(tx, id, {
       ...patch,
+      applyFee,
       ...(refigure ? { feeAmount: fee.amount, feePayer: fee.payer, feeRule: fee.rule === null ? null : JSON.stringify(fee.rule) } : {}),
     });
     await syncFee(tx, id, { date, fromWalletId: fromId, toWalletId: toId, fromName: from.name, toName: to.name }, fee);

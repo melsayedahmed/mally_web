@@ -124,7 +124,20 @@ export interface ExpenseListItem extends ExpenseTransaction {
   walletColor: string;
   categoryName: string;
   categoryColor: string;
-  linkedTo: 'association' | 'transfer' | null;
+  linkedTo: 'association' | 'transfer' | 'expense_fee' | null;
+  /** The fee row of this expense (null when no fee was charged). */
+  feeExpenseId: number | null;
+  /** On a fee row: the amount of the expense it belongs to. */
+  parentAmount: MoneyString | null;
+  /**
+   * A transfer fee row: the transfer it belongs to. `amount` stays the fee —
+   * the only part that is spending (budgets, reports and totals count it
+   * once); the principal is still the user's money, in the other wallet.
+   */
+  transferAmount: MoneyString | null;
+  transferFeePayer: TransferFeePayer | null;
+  /** Total that left the paying wallet for the operation: transfer + fee (source pays), else null. */
+  outgoingTotal: MoneyString | null;
 }
 
 export interface TransactionPage<T> {
@@ -211,6 +224,16 @@ export interface ExpenseTransaction extends Auditable {
   categoryId: number;
   description: string | null;
   notes: string | null;
+  /** Whether the wallet's fee was applied to this expense ("تطبيق رسوم العملية"). */
+  applyFee: boolean;
+  /** The fee charged with this expense ("0.00" when none), kept as recorded; booked as its own linked expense. */
+  feeAmount: MoneyString;
+  /** The wallet's fee rule when the fee was worked out (null when none). */
+  feeRule: TransferFeeRule | null;
+  /** On a fee row: the expense this fee belongs to. */
+  feeForExpenseId: number | null;
+  /** Client key that makes a retried create return the same expense. */
+  requestId: string | null;
 }
 
 export interface WalletTransfer extends Auditable {
@@ -224,6 +247,8 @@ export interface WalletTransfer extends Auditable {
   feeAmount: MoneyString;
   /** Which wallet paid the fee (null when none). */
   feePayer: TransferFeePayer | null;
+  /** Whether this operation applied the wallet's fee ("تطبيق رسوم التحويل"); false = made without it. */
+  applyFee: boolean;
   /** The source wallet's fee rule when the fee was worked out (null when none). */
   feeRule: TransferFeeRule | null;
   /** Client key that makes a retried create return the same transfer. */
@@ -562,6 +587,15 @@ export interface WalletStatementLine {
   counterpart: string | null;
   notes: string | null;
   createdAt: Timestamp;
+  /**
+   * Transfer rows only: the fee recorded with the transfer and who paid it
+   * (the fee itself is its own expense row). A source-paid fee makes the total
+   * leaving the wallet amount + fee.
+   */
+  transferFee?: MoneyString | null;
+  transferFeePayer?: TransferFeePayer | null;
+  /** Expense rows: the fee charged with the expense (its own expense row); the wallet loses amount + fee. */
+  expenseFee?: MoneyString | null;
 }
 
 export interface WalletStatementResponse {

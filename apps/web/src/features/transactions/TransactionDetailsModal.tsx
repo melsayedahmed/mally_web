@@ -1,3 +1,4 @@
+import { Money } from '@pfm/shared';
 import { Lock, Pencil, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Button } from '../../components/ui/Button';
@@ -6,7 +7,8 @@ import { Modal } from '../../components/ui/Modal';
 import { formatDate, formatTimestamp, formatWeekday } from '../../lib/format';
 import { TX_CONFIG, type TxKind, type TxRow, refOf } from './config';
 
-const LINK_TEXT: Record<'association' | 'certificate' | 'transfer', string> = {
+const LINK_TEXT: Record<'association' | 'certificate' | 'transfer' | 'expense_fee', string> = {
+  expense_fee: 'هذه رسوم عملية على مصروف وتُدار مع المصروف الأصلي: تتغير أو تُحذف معه.',
   association: 'هذا المصروف ناتج عن قسط جمعية ويُدار من شاشة الجمعيات.',
   transfer: 'هذا المصروف رسوم تحويل ويُدار من شاشة التحويلات: يتغير أو يُحذف مع التحويل.',
   certificate: 'هذا الدخل ناتج عن عائد شهادة بنكية ويُدار من شاشة الشهادات.',
@@ -36,6 +38,10 @@ export function TransactionDetailsModal({
 }) {
   const cfg = TX_CONFIG[kind];
   const ref = refOf(row);
+  // A transfer fee: the operation it belongs to (transfer + fee); only the fee is an expense.
+  const fee = 'transferAmount' in row && row.transferAmount !== null ? row : null;
+  // An expense with its fee (the fee is its own linked expense row).
+  const withFee = 'feeAmount' in row && Money.of(row.feeAmount).isPositive() ? row : null;
   return (
     <Modal
       open
@@ -56,11 +62,46 @@ export function TransactionDetailsModal({
       }
     >
       <div className="mb-2 rounded-xl bg-slate-50 px-4 py-4 text-center dark:bg-slate-800/50">
-        <MoneyText value={row.amount} className="text-2xl font-bold text-slate-900 dark:text-white" />
+        <MoneyText value={fee?.outgoingTotal ?? row.amount} className="text-2xl font-bold text-slate-900 dark:text-white" />
+        {fee?.outgoingTotal && <p className="mt-0.5 text-xs text-slate-500">إجمالي ما خرج من المحفظة</p>}
+        {withFee && <p className="mt-0.5 text-xs text-slate-500">مبلغ المصروف (بدون الرسوم)</p>}
+        {'linkedTo' in row && row.linkedTo === 'expense_fee' && 'parentAmount' in row && row.parentAmount && (
+          <p className="mt-0.5 text-xs text-slate-500">
+            رسوم على مصروف <MoneyText value={row.parentAmount} />
+          </p>
+        )}
         <p className="mt-1 text-xs text-slate-500">
           {formatWeekday(row.date)} · {formatDate(row.date)}
         </p>
       </div>
+      {withFee && (
+        <dl className="mb-2 divide-y divide-slate-100 rounded-xl border border-slate-100 px-3 dark:divide-slate-800 dark:border-slate-800">
+          <Row label="مبلغ المصروف">
+            <MoneyText value={withFee.amount} />
+          </Row>
+          <Row label="رسوم العملية (مصروف منفصل)">
+            <MoneyText value={withFee.feeAmount} className="font-semibold" />
+          </Row>
+          <Row label="إجمالي الخصم من المحفظة">
+            <MoneyText value={Money.of(withFee.amount).plus(withFee.feeAmount).toString()} className="font-semibold" />
+          </Row>
+        </dl>
+      )}
+      {fee && (
+        <dl className="mb-2 divide-y divide-slate-100 rounded-xl border border-slate-100 px-3 dark:divide-slate-800 dark:border-slate-800">
+          <Row label="مبلغ التحويل">
+            <MoneyText value={fee.transferAmount!} />
+          </Row>
+          <Row label="رسوم التحويل (المصروف المحتسب)">
+            <MoneyText value={row.amount} className="font-semibold" />
+          </Row>
+          {fee.outgoingTotal && (
+            <Row label="إجمالي الخارج">
+              <MoneyText value={fee.outgoingTotal} className="font-semibold" />
+            </Row>
+          )}
+        </dl>
+      )}
       <dl className="divide-y divide-slate-100 dark:divide-slate-800">
         <Row label={cfg.refLabel}>
           <span className="inline-flex items-center gap-2">

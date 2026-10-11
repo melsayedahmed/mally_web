@@ -65,7 +65,7 @@ export async function getTransfer(q: Queryable, id: number, forUpdate = false): 
 export async function updateTransfer(
   q: Queryable,
   id: number,
-  patch: TransferUpdate & { feeAmount?: string; feePayer?: string | null; feeRule?: string | null },
+  patch: TransferUpdate & { feeAmount?: string; feePayer?: string | null; feeRule?: string | null; applyFee?: boolean },
 ): Promise<void> {
   const stmt = buildUpdate('wallet_transfers', id, { ...patch });
   if (stmt) await q.query(stmt.sql, stmt.params);
@@ -80,6 +80,7 @@ export interface TransferValues {
   feeAmount: string;
   feePayer: string | null;
   feeRule: unknown;
+  applyFee: boolean;
   requestId: string | null;
 }
 
@@ -90,11 +91,11 @@ export interface TransferValues {
  */
 export async function insertTransferOnce(q: Queryable, v: TransferValues): Promise<{ id: number; created: boolean }> {
   const { rows } = await q.query<{ id: number }>(
-    `INSERT INTO wallet_transfers (date, amount, from_wallet_id, to_wallet_id, notes, fee_amount, fee_payer, fee_rule, request_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+    `INSERT INTO wallet_transfers (date, amount, from_wallet_id, to_wallet_id, notes, fee_amount, fee_payer, fee_rule, apply_fee, request_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
      ON CONFLICT (user_id, request_id) WHERE request_id IS NOT NULL DO NOTHING
      RETURNING id`,
-    [v.date, v.amount, v.fromWalletId, v.toWalletId, v.notes, v.feeAmount, v.feePayer, v.feeRule === null ? null : JSON.stringify(v.feeRule), v.requestId],
+    [v.date, v.amount, v.fromWalletId, v.toWalletId, v.notes, v.feeAmount, v.feePayer, v.feeRule === null ? null : JSON.stringify(v.feeRule), v.applyFee, v.requestId],
   );
   if (rows[0]) return { id: rows[0].id, created: true };
   const existing = await findByRequestId(q, v.requestId!);

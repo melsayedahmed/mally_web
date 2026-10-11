@@ -1,4 +1,4 @@
-import { type Period, WALLET_MOVEMENT_LABELS, type WalletStatementResponse } from '@pfm/shared';
+import { Money, type Period, WALLET_MOVEMENT_LABELS, type WalletStatementResponse } from '@pfm/shared';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Card, CardHeader, MoneyText } from '../../components/ui/Card';
 import { EmptyState, ErrorState, Skeleton } from '../../components/ui/States';
@@ -73,6 +73,21 @@ export function WalletStatement({ walletId, period }: { walletId: number; period
                       {e.counterpart && <span className="font-normal text-slate-500"> · {e.counterpart}</span>}
                     </p>
                     {e.notes && <p className="line-clamp-1 text-xs text-slate-400">{e.notes}</p>}
+                    {e.transferFee && e.kind === 'transfer_out' && e.transferFeePayer === 'source' && (
+                      <p className="text-xs text-amber-700 dark:text-amber-400">
+                        + رسوم <MoneyText value={e.transferFee} /> (مصروف منفصل) · إجمالي الخارج <MoneyText value={Money.of(e.amount).plus(e.transferFee).toString()} className="font-semibold" />
+                      </p>
+                    )}
+                    {e.expenseFee && e.kind === 'expense' && (
+                      <p className="text-xs text-amber-700 dark:text-amber-400">
+                        + رسوم <MoneyText value={e.expenseFee} /> (مصروف منفصل) · إجمالي الخصم <MoneyText value={Money.of(e.amount).plus(e.expenseFee).toString()} className="font-semibold" />
+                      </p>
+                    )}
+                    {e.transferFee && e.kind === 'transfer_in' && e.transferFeePayer === 'destination' && (
+                      <p className="text-xs text-amber-700 dark:text-amber-400">
+                        − رسوم <MoneyText value={e.transferFee} /> (مصروف منفصل) · صافي الوارد <MoneyText value={Money.of(e.amount).minus(e.transferFee).toString()} className="font-semibold" />
+                      </p>
+                    )}
                   </td>
                   <td className="px-4 py-2.5 text-end">
                     <MoneyText value={e.signedAmount} signed colored className="font-medium" />

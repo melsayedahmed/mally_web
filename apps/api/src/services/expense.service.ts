@@ -3,10 +3,28 @@
  * toward monthly/annual spending, category actuals, budget usage, daily
  * spending, the dashboard and reports — all derived at read time, so every
  * create / edit / delete is reflected immediately.
+ *
+ * Fees ("تطبيق رسوم العملية"): an expense paid from a wallet that has a fee
+ * rule (the wallet's transfer-fee settings) carries that fee when asked for
+ * (applyFee). The server works it out with engine/transfer-fee.ts — never
+ * from a client figure — and records it on the expense (applied, amount,
+ * rule) plus one linked expense under "رسوم التحويل" on the same wallet, in
+ * the same transaction: the wallet loses amount + fee, and spending counts
+ * the expense and the fee once each. Skipping the fee leaves the wallet's
+ * settings alone. A retried create with the same requestId returns the first
+ * expense. Editing the amount, the wallet or the choice works the fee out
+ * again with the wallet's current rule; other edits keep the recorded fee.
+ * Expenses created elsewhere (imports, recurring, cards, salary,
+ * associations) never ask for a fee.
  */
 import {
   type ExpenseCreate,
   type ExpenseListItem,
+  Money,
+  type TransferFeeRule,
+  type Wallet,
+  quoteTransferFee,
+  walletTransferFeeRule,
   type ExpenseListQuery,
   type ExpenseSummary,
   type ExpenseUpdate,
@@ -19,10 +37,10 @@ import {
 } from '@pfm/shared';
 import type { Database, Queryable } from '../db/client';
 import { NotFoundError } from '../lib/errors';
-import { insertExpense } from '../repositories/ledger.repo';
 import * as repo from '../repositories/transactions.repo';
 import { assertNotOnClosedStatement } from './credit-card-guards';
 import { requireCategory, requireWallet, requireWalletForEdit } from './guards';
+import { transferFeesCategory } from './transfer.service';
 
 function assertEditable(row: ExpenseListItem): void {
   if (row.linkedTo === 'association') {
@@ -31,6 +49,42 @@ function assertEditable(row: ExpenseListItem): void {
   if (row.linkedTo === 'transfer') {
     throw new FinancialRuleError('LINKED_RECORD', 'هذا المصروف رسوم تحويل ويُدار من شاشة التحويلات (يتغير أو يُحذف مع التحويل)');
   }
+  if (row.linkedTo === 'expense_fee') {
+    throw new FinancialRuleError('LINKED_RECORD', 'هذه رسوم عملية على مصروف وتُدار مع المصروف الأصلي (تتغير أو تُحذف معه)');
+  }
+}
+
+interface ExpenseFee {
+  amount: string;
+  rule: TransferFeeRule | null;
+}
+
+const NO_FEE: ExpenseFee = { amount: '0.00', rule: null };
+
+/** The wallet's fee on an expense of `amount` — paid by that wallet itself — or none when skipped or not set. */
+function expenseFeeFor(wallet: Wallet, amount: string, apply: boolean): ExpenseFee {
+  if (!apply) return NO_FEE;
+  const rule: TransferFeeRule = { ...walletTransferFeeRule(wallet), payer: 'source' };
+  const quote = quoteTransferFee(rule, amount);
+  return Money.of(quote.fee).isPositive() ? { amount: quote.fee, rule } : NO_FEE;
+}
+
+/** Keep the fee row equal to the expense's recorded fee (same wallet and date). */
+async function syncFee(q: Queryable, id: number, e: { walletId: number; date: string; label: string }, fee: ExpenseFee): Promise<void> {
+  if (!Money.of(fee.amount).isPositive()) return repo.syncExpenseFeeRow(q, id, null);
+  await repo.syncExpenseFeeRow(q, id, {
+    amount: fee.amount,
+    walletId: e.walletId,
+    date: e.date,
+    categoryId: await transferFeesCategory(q),
+    description: `رسوم عملية — ${e.label}`,
+  });
+}
+
+/** An expense (or its fee) billed on a closed card statement is history. */
+async function assertNotBilled(q: Queryable, row: ExpenseListItem): Promise<void> {
+  await assertNotOnClosedStatement(q, 'expense', row.id);
+  if (row.feeExpenseId) await assertNotOnClosedStatement(q, 'expense', row.feeExpenseId);
 }
 
 export function listExpenses(q: Queryable, query: ExpenseListQuery) {
@@ -54,10 +108,29 @@ export async function getExpense(q: Queryable, id: number): Promise<ExpenseListI
 
 export function createExpense(db: Database, input: ExpenseCreate): Promise<ExpenseListItem> {
   return db.transaction(async (tx) => {
-    await requireWallet(tx, input.walletId, input.date);
-    await requireCategory(tx, input.categoryId);
-    const created = await insertExpense(tx, input);
-    return getExpense(tx, created.id);
+    // A retry of a request already recorded returns that expense as it is.
+    if (input.requestId) {
+      const existing = await repo.findExpenseByRequestId(tx, input.requestId);
+      if (existing) return getExpense(tx, existing);
+    }
+    const wallet = await requireWallet(tx, input.walletId, input.date);
+    const category = await requireCategory(tx, input.categoryId);
+    const applyFee = input.applyFee ?? false;
+    const fee = expenseFeeFor(wallet, input.amount, applyFee);
+    const { id, created } = await repo.insertExpenseOnce(tx, {
+      date: input.date,
+      amount: input.amount,
+      walletId: input.walletId,
+      categoryId: input.categoryId,
+      description: input.description ?? null,
+      notes: input.notes ?? null,
+      applyFee,
+      feeAmount: fee.amount,
+      feeRule: fee.rule,
+      requestId: input.requestId ?? null,
+    });
+    if (created) await syncFee(tx, id, { walletId: input.walletId, date: input.date, label: input.description || category.name }, fee);
+    return getExpense(tx, id);
   });
 }
 
@@ -66,16 +139,26 @@ export function updateExpense(db: Database, id: number, patch: ExpenseUpdate): P
     const existing = await repo.getExpense(tx, id, true);
     if (!existing) throw new NotFoundError('المصروف غير موجود');
     assertEditable(existing);
-    await assertNotOnClosedStatement(tx, 'expense', id);
+    await assertNotBilled(tx, existing);
 
     const walletId = patch.walletId ?? existing.walletId;
     const date = patch.date ?? existing.date;
-    await requireWalletForEdit(tx, walletId, date, walletId !== existing.walletId);
+    const amount = patch.amount ?? existing.amount;
+    const wallet = await requireWalletForEdit(tx, walletId, date, walletId !== existing.walletId);
     if (patch.categoryId !== undefined && patch.categoryId !== existing.categoryId) {
       await requireCategory(tx, patch.categoryId);
     }
 
-    await repo.updateExpense(tx, id, patch);
+    const applyFee = patch.applyFee ?? existing.applyFee;
+    const refigure = walletId !== existing.walletId || !Money.of(amount).eq(existing.amount) || applyFee !== existing.applyFee;
+    const fee: ExpenseFee = refigure ? expenseFeeFor(wallet, amount, applyFee) : { amount: existing.feeAmount, rule: existing.feeRule };
+    await repo.updateExpense(tx, id, {
+      ...patch,
+      applyFee,
+      ...(refigure ? { feeAmount: fee.amount, feeRule: fee.rule === null ? null : JSON.stringify(fee.rule) } : {}),
+    });
+    const updated = await getExpense(tx, id);
+    await syncFee(tx, id, { walletId, date, label: updated.description || updated.categoryName }, fee);
     return getExpense(tx, id);
   });
 }
@@ -85,7 +168,8 @@ export function deleteExpense(db: Database, id: number): Promise<void> {
     const existing = await repo.getExpense(tx, id, true);
     if (!existing) throw new NotFoundError('المصروف غير موجود');
     assertEditable(existing);
-    await assertNotOnClosedStatement(tx, 'expense', id);
+    await assertNotBilled(tx, existing);
+    // Its fee row goes with it (fee_for_expense_id cascades).
     await repo.deleteExpense(tx, id);
   });
 }

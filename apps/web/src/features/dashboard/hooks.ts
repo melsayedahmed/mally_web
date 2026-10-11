@@ -37,6 +37,11 @@ export interface LedgerEntry {
   amount: string;
   description: string | null;
   createdAt: string;
+  /** Transfer rows: the fee recorded with the transfer (its own expense row) and who paid it. */
+  transferFee: string | null;
+  transferFeePayer: 'source' | 'destination' | null;
+  /** Expense rows: the fee charged with the expense (its own expense row). */
+  expenseFee: string | null;
 }
 
 /** Every wallet movement of the selected month, newest first (recent activity). */

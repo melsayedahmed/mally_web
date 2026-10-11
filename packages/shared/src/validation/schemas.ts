@@ -244,6 +244,14 @@ export const expenseCreateSchema = z.object({
   categoryId: entityId,
   description: optionalText(200),
   notes: optionalText(),
+  /**
+   * Apply the wallet's fee to this expense ("تطبيق رسوم العملية"). Only when
+   * asked for (omitted = no fee: imports, recurring, cards… are unchanged).
+   * The fee itself is always worked out by the server.
+   */
+  applyFee: z.boolean({ error: MSG.invalid }).optional(),
+  /** One per expense the user confirms: a retried request returns the same expense (and charges no second fee). */
+  requestId: z.uuid({ error: MSG.invalid }).optional(),
 });
 export type ExpenseCreate = z.infer<typeof expenseCreateSchema>;
 
@@ -265,6 +273,8 @@ export const expenseUpdateSchema = z.object({
   categoryId: entityId.optional(),
   description: optionalText(200).optional(),
   notes: optionalText().optional(),
+  /** Turn the wallet's fee on or off for this expense (on works it out with the wallet's current rule). */
+  applyFee: z.boolean({ error: MSG.invalid }).optional(),
 });
 export type ExpenseUpdate = z.infer<typeof expenseUpdateSchema>;
 
@@ -333,6 +343,12 @@ export const transferCreateSchema = z
     notes: optionalText(),
     /** One per transfer the user confirms: a retried request returns the same transfer (and charges no second fee). */
     requestId: z.uuid({ error: MSG.invalid }).optional(),
+    /**
+     * Apply the source wallet's transfer fee to this operation ("تطبيق رسوم
+     * التحويل"). Omitted = true; false skips the fee for this transfer only.
+     * The fee itself is always worked out by the server.
+     */
+    applyFee: z.boolean({ error: MSG.invalid }).optional(),
   })
   .refine((t) => t.fromWalletId !== t.toWalletId, {
     error: 'لا يمكن التحويل إلى نفس المحفظة',
@@ -347,6 +363,8 @@ export const transferUpdateSchema = z
     fromWalletId: entityId.optional(),
     toWalletId: entityId.optional(),
     notes: optionalText().optional(),
+    /** Turn the fee on or off for this transfer (on works it out with the source wallet's current rule). */
+    applyFee: z.boolean({ error: MSG.invalid }).optional(),
   })
   // Checked here when both are sent; the service checks the merged record otherwise.
   .refine((t) => t.fromWalletId === undefined || t.fromWalletId !== t.toWalletId, {

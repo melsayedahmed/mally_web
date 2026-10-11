@@ -14,7 +14,8 @@
  *
  * The payer decides who bears it: the source wallet pays amount + fee, or the
  * destination receives amount − fee. Either way the fee is an expense of the
- * paying wallet; the transfer itself moves exactly `amount`.
+ * paying wallet; the transfer itself moves exactly `amount`. One transfer can
+ * be made without the fee (apply = false) without changing the wallet's rule.
  */
 import type Decimal from 'decimal.js';
 import { FinancialRuleError } from '../errors';
@@ -102,8 +103,10 @@ export function transferFeeRuleProblem(rule: TransferFeeRule): { field: keyof Wa
 
 export interface TransferFeeQuote {
   amount: MoneyString;
-  /** False when the wallet charges no fee. */
+  /** False when no fee is charged: the wallet has none, or this operation skips it. */
   enabled: boolean;
+  /** True when the wallet has a fee but this one operation was made without it. */
+  waived: boolean;
   method: TransferFeeMethod | null;
   /** Units counted by a per-unit fee (after rounding), else null. */
   units: string | null;
@@ -127,13 +130,18 @@ function unitsOf(amount: Decimal, rule: TransferFeeRule): Decimal {
   return units;
 }
 
-/** The fee for one transfer of `amount` under `rule` (none when the rule is missing or disabled). */
-export function quoteTransferFee(rule: TransferFeeRule | null, amount: MoneyInput): TransferFeeQuote {
+/**
+ * The fee for one transfer of `amount` under `rule` (none when the rule is
+ * missing or disabled). `apply: false` skips the fee for this operation only:
+ * the rule itself is not looked at, and nothing is charged.
+ */
+export function quoteTransferFee(rule: TransferFeeRule | null, amount: MoneyInput, apply = true): TransferFeeQuote {
   const value = Money.of(amount);
   if (!value.isPositive()) throw new FinancialRuleError('INVALID_INPUT', 'مبلغ التحويل يجب أن يكون أكبر من صفر', { field: 'amount' });
   const none: TransferFeeQuote = {
     amount: value.toString(),
     enabled: false,
+    waived: false,
     method: null,
     units: null,
     calculatedFee: '0.00',
@@ -144,6 +152,7 @@ export function quoteTransferFee(rule: TransferFeeRule | null, amount: MoneyInpu
     destinationCredit: value.toString(),
   };
   if (!rule?.enabled) return none;
+  if (!apply) return { ...none, waived: true };
   const problem = transferFeeRuleProblem(rule);
   if (problem) throw new FinancialRuleError('INVALID_INPUT', `إعداد رسوم التحويل غير مكتمل: ${problem.message}`, { field: problem.field });
 

@@ -1,4 +1,4 @@
-import { type TransferListItem, formatMoney, periodLabel } from '@pfm/shared';
+import { Money, type TransferListItem, formatMoney, periodLabel } from '@pfm/shared';
 import { ArrowLeft, ArrowLeftRight, Info, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '../components/ui/Button';
@@ -92,11 +92,17 @@ export function TransfersPage() {
       render: (t) => (
         <span className="flex flex-col items-end">
           <MoneyText value={t.amount} className="font-semibold text-slate-900 dark:text-white" />
-          {Number(t.feeAmount) > 0 && (
+          {Money.of(t.feeAmount).isPositive() && t.feePayer === 'source' && (
             <span className="text-[11px] text-amber-700 dark:text-amber-400">
-              رسوم <MoneyText value={t.feeAmount} /> · {t.feePayer === 'destination' ? t.toWalletName : t.fromWalletName}
+              + رسوم <MoneyText value={t.feeAmount} /> · خُصم <MoneyText value={Money.of(t.amount).plus(t.feeAmount).toString()} />
             </span>
           )}
+          {Money.of(t.feeAmount).isPositive() && t.feePayer === 'destination' && (
+            <span className="text-[11px] text-amber-700 dark:text-amber-400">
+              − رسوم <MoneyText value={t.feeAmount} /> · وصل <MoneyText value={Money.of(t.amount).minus(t.feeAmount).toString()} />
+            </span>
+          )}
+          {!t.applyFee && <span className="text-[11px] text-slate-400">بدون رسوم</span>}
         </span>
       ),
     },

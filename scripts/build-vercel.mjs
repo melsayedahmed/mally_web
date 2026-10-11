@@ -46,9 +46,11 @@ await build({
 });
 // Fonts for the PDF report (the bundled code looks for ./fonts next to index.mjs).
 cpSync(join(root, 'apps', 'api', 'assets', 'fonts'), join(fn, 'fonts'), { recursive: true });
+// 60 s (the most every Vercel plan allows): an AI question can take up to three provider
+// rounds, each bounded by AI_TIMEOUT_MS (15 s recommended on Vercel).
 writeFileSync(
   join(fn, '.vc-config.json'),
-  JSON.stringify({ runtime: 'nodejs22.x', handler: 'index.mjs', launcherType: 'Nodejs', shouldAddHelpers: false, maxDuration: 30 }, null, 2),
+  JSON.stringify({ runtime: 'nodejs22.x', handler: 'index.mjs', launcherType: 'Nodejs', shouldAddHelpers: false, maxDuration: 60 }, null, 2),
 );
 
 // 3. Routing. Security headers apply to every response; hashed assets are immutable.

@@ -1,4 +1,4 @@
-import { formatMoney, periodLabel } from '@pfm/shared';
+import { Money, formatMoney, periodLabel } from '@pfm/shared';
 import { Lock, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '../../components/ui/Button';
@@ -28,6 +28,53 @@ import { TransactionFormModal } from './TransactionFormModal';
 
 const PAGE_SIZE = 15;
 const control = filterControl;
+
+const isTransferFee = (r: TxRow): r is Extract<TxRow, { transferAmount: unknown }> => 'transferAmount' in r && r.transferAmount !== null;
+
+/**
+ * A transfer fee shows the whole operation — what left the wallet (transfer +
+ * fee) — with the breakdown; only the fee is spending and only it is summed.
+ */
+function AmountCell({ row: r }: { row: TxRow }) {
+  // An expense with its fee: the expense stays its own amount; the fee is its own row (counted once).
+  if ('feeAmount' in r && Money.of(r.feeAmount).isPositive()) {
+    return (
+      <span className="flex flex-col items-end">
+        <MoneyText value={r.amount} className="font-semibold text-slate-900 dark:text-white" />
+        <span className="whitespace-nowrap text-[11px] text-amber-700 dark:text-amber-400">
+          + رسوم <MoneyText value={r.feeAmount} /> · الخصم <MoneyText value={Money.of(r.amount).plus(r.feeAmount).toString()} />
+        </span>
+      </span>
+    );
+  }
+  if ('parentAmount' in r && r.linkedTo === 'expense_fee' && r.parentAmount) {
+    return (
+      <span className="flex flex-col items-end">
+        <MoneyText value={r.amount} className="font-semibold text-slate-900 dark:text-white" />
+        <span className="whitespace-nowrap text-[11px] text-slate-500">
+          رسوم على مصروف <MoneyText value={r.parentAmount} />
+        </span>
+      </span>
+    );
+  }
+  if (!isTransferFee(r)) return <MoneyText value={r.amount} className="font-semibold text-slate-900 dark:text-white" />;
+  return (
+    <span className="flex flex-col items-end">
+      <MoneyText value={r.outgoingTotal ?? r.amount} className="font-semibold text-slate-900 dark:text-white" />
+      <span className="whitespace-nowrap text-[11px] text-slate-500">
+        {r.outgoingTotal ? (
+          <>
+            تحويل <MoneyText value={r.transferAmount!} /> + رسوم <MoneyText value={r.amount} />
+          </>
+        ) : (
+          <>
+            رسوم من تحويل <MoneyText value={r.transferAmount!} />
+          </>
+        )}
+      </span>
+    </span>
+  );
+}
 
 /**
  * `lockPeriod` pins the list to the selected month/year (Current Month page):
@@ -134,7 +181,7 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
       header: 'المبلغ',
       align: 'end',
       sortValue: (r) => r.amount,
-      render: (r) => <MoneyText value={r.amount} className="font-semibold text-slate-900 dark:text-white" />,
+      render: (r) => <AmountCell row={r} />,
     },
     {
       key: 'actions',
@@ -197,6 +244,7 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
               {scopeLabel} · <span className="num">{list.data.total}</span> عملية
             </span>
             <span>
+              {list.data.items.some(isTransferFee) && <span className="me-2 text-slate-400">رسوم التحويل تُحتسب في الإجمالي بقيمة الرسوم فقط ·</span>}
               الإجمالي: <MoneyText value={list.data.totalAmount} className="font-semibold text-slate-800 dark:text-slate-100" />
             </span>
           </div>

@@ -1,4 +1,4 @@
-import { aiAskSchema, aiConsentSchema, idParamSchema, today } from '@pfm/shared';
+import { aiAskSchema, aiConsentSchema, aiSettingsSchema, idParamSchema, today } from '@pfm/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { buildSnapshot } from '../ai/snapshot';
 import type { Database } from '../db/client';
@@ -27,6 +27,25 @@ export function aiRoutes(app: FastifyInstance, deps: ai.AiDeps, tenantDb: Databa
     await ai.setConsent(deps.db, userId(req), false);
     return { data: await ai.getStatus(deps, userId(req)) };
   });
+
+  /** Direct execution of complete, low-risk commands — the account's own choice (off by default). */
+  app.put('/api/ai/settings', ACCOUNT, async (req) => {
+    const input = validate(aiSettingsSchema, req.body);
+    await ai.setDirectExecution(deps.db, userId(req), input.directExecution);
+    return { data: await ai.getStatus(deps, userId(req)) };
+  });
+
+  /**
+   * Confirm or cancel an operation the assistant prepared. Each runs in its
+   * own committed transaction (user scope) before the reply is sent, so a
+   * success is reported only once it is in the database.
+   */
+  app.post('/api/ai/actions/:id/confirm', ACCOUNT, async (req) => ({
+    data: await ai.confirmAction(deps.db, userId(req), validate(idParamSchema, req.params).id, today()),
+  }));
+  app.post('/api/ai/actions/:id/cancel', ACCOUNT, async (req) => ({
+    data: await ai.cancelAction(deps.db, userId(req), validate(idParamSchema, req.params).id),
+  }));
 
   /** Ask a question. Rate limited per account (per minute and per day). */
   app.post('/api/ai/ask', { config: { tenant: false, rateLimit: ['aiMinute', 'aiDay'] }, bodyLimit: 16 * 1024 }, async (req) => ({

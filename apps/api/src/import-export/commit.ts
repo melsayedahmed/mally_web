@@ -78,8 +78,8 @@ async function insertBulk(q: Queryable, kind: 'income' | 'expense' | 'transfer',
     } else {
       const rs = part as Extract<Prepared, { kind: 'transfer' }>[];
       await q.query(
-        `INSERT INTO wallet_transfers (date, amount, from_wallet_id, to_wallet_id, notes)
-         SELECT * FROM unnest($1::date[], $2::numeric[], $3::int[], $4::int[], $5::text[])`,
+        `INSERT INTO wallet_transfers (date, amount, from_wallet_id, to_wallet_id, notes, apply_fee)
+         SELECT *, false FROM unnest($1::date[], $2::numeric[], $3::int[], $4::int[], $5::text[])`,
         [rs.map((r) => r.input.date), rs.map((r) => r.input.amount), rs.map((r) => r.input.fromWalletId), rs.map((r) => r.input.toWalletId), rs.map((r) => r.input.notes)],
       );
     }
@@ -96,7 +96,8 @@ async function insertOne(db: Database, r: Prepared): Promise<void> {
       await expenses.createExpense(db, r.input);
       return;
     case 'transfer':
-      await transfers.createTransfer(db, r.input);
+      // Imported transfers are history: never charged the wallet's current fee (as in the bulk path).
+      await transfers.createTransfer(db, { ...r.input, applyFee: false }, { history: true });
       return;
     case 'gold':
       await gold.createPurchase(db, r.input);

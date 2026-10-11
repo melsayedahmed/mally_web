@@ -111,6 +111,11 @@ export interface LedgerEntry {
   amount: string;
   description: string | null;
   createdAt: string;
+  /** Transfer rows: the fee recorded with the transfer and who paid it. */
+  transferFee: string | null;
+  transferFeePayer: 'source' | 'destination' | null;
+  /** Expense rows: the fee charged with the expense (its own expense row). */
+  expenseFee: string | null;
 }
 
 /** Every wallet movement in a date range (the "current month transactions" feed). */
@@ -120,9 +125,13 @@ export async function listLedger(
   { walletId, limit = 500 }: { walletId?: number; limit?: number } = {},
 ): Promise<LedgerEntry[]> {
   const { rows } = await q.query<Row>(
-    `SELECT m.kind, m.source_id, m.wallet_id, w.name AS wallet_name, m.date, m.amount, m.description, m.created_at
+    `SELECT m.kind, m.source_id, m.wallet_id, w.name AS wallet_name, m.date, m.amount, m.description, m.created_at,
+            CASE WHEN t.fee_amount > 0 THEN t.fee_amount END AS transfer_fee, t.fee_payer AS transfer_fee_payer,
+            CASE WHEN e.fee_amount > 0 THEN e.fee_amount END AS expense_fee
        FROM wallet_movements m
        JOIN wallets w ON w.id = m.wallet_id
+       LEFT JOIN wallet_transfers t ON m.kind IN ('transfer_in', 'transfer_out') AND t.id = m.source_id
+       LEFT JOIN expense_transactions e ON m.kind = 'expense' AND e.id = m.source_id
       WHERE m.date >= $1 AND m.date < $2
         AND ($3::int IS NULL OR m.wallet_id = $3)
       ORDER BY m.date DESC, m.created_at DESC
@@ -141,6 +150,11 @@ export interface WalletStatementRow {
   counterpart: string | null;
   notes: string | null;
   createdAt: string;
+  /** Transfer rows: the fee recorded with the transfer and who paid it. */
+  transferFee: string | null;
+  transferFeePayer: 'source' | 'destination' | null;
+  /** Expense rows: the fee charged with the expense (its own expense row). */
+  expenseFee: string | null;
 }
 
 /** Every movement of one wallet in chronological (then recording) order, with display context. */
@@ -156,7 +170,9 @@ export async function walletMovementsDetailed(q: Queryable, walletId: number): P
               WHEN 'debt_repayment' THEN d2.lender_name
               ELSE m.description
             END AS counterpart,
-            COALESCE(i.notes, e.notes, e.description, t.notes, l.notes, lr.notes, d.notes, dr.notes, ap.notes) AS notes
+            COALESCE(i.notes, e.notes, e.description, t.notes, l.notes, lr.notes, d.notes, dr.notes, ap.notes) AS notes,
+            CASE WHEN t.fee_amount > 0 THEN t.fee_amount END AS transfer_fee, t.fee_payer AS transfer_fee_payer,
+            CASE WHEN e.fee_amount > 0 THEN e.fee_amount END AS expense_fee
        FROM wallet_movements m
        LEFT JOIN income_transactions i ON m.kind = 'income' AND i.id = m.source_id
        LEFT JOIN income_sources s ON s.id = i.income_source_id

@@ -372,6 +372,16 @@ function RecentActivity({ entries, loading }: { entries: LedgerEntry[] | undefin
                   <p className="text-xs text-slate-500">
                     {e.walletName} · <span className="num">{formatShortDate(e.date)}</span>
                   </p>
+                  {e.expenseFee && e.kind === 'expense' && (
+                    <p className="text-xs text-amber-700 dark:text-amber-400">
+                      + رسوم <MoneyText value={e.expenseFee} /> · إجمالي الخصم <MoneyText value={Money.of(e.amount).plus(e.expenseFee).toString()} className="font-semibold" />
+                    </p>
+                  )}
+                  {e.transferFee && e.kind === 'transfer_out' && e.transferFeePayer === 'source' && (
+                    <p className="text-xs text-amber-700 dark:text-amber-400">
+                      + رسوم <MoneyText value={e.transferFee} /> · إجمالي الخارج <MoneyText value={Money.of(e.amount).plus(e.transferFee).toString()} className="font-semibold" />
+                    </p>
+                  )}
                 </div>
                 <MoneyText
                   value={inflow ? e.amount : Money.of(e.amount).negated().toString()}

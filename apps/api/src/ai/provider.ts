@@ -4,9 +4,12 @@
  * Provider errors are mapped to short Arabic messages — a provider's raw
  * response body is never passed to the client.
  *
- * Supported: Anthropic (Messages API) and any OpenAI-compatible chat
- * completions endpoint. Without configuration there is no provider and the
- * assistant reports that it is unavailable (it never invents answers).
+ * Supported: Anthropic (Messages API), any OpenAI-compatible chat
+ * completions endpoint, and Google Gemini (generateContent). Gemini also
+ * supports function calling (`chat`), which the assistant uses to prepare
+ * financial operations; the others answer questions only. Without
+ * configuration there is no provider and the assistant reports that it is
+ * unavailable (it never invents answers).
  */
 import { HttpError } from '../lib/errors';
 
@@ -21,14 +24,49 @@ export interface AiCompletion {
   outputTokens: number;
 }
 
+/** One part of a function-calling turn. */
+export type AiPart =
+  | { text: string }
+  | { functionCall: { name: string; args: Record<string, unknown> }; thoughtSignature?: string }
+  | { functionResponse: { name: string; response: Record<string, unknown> } };
+
+export interface AiTurn {
+  role: 'user' | 'model';
+  parts: AiPart[];
+}
+
+/** A function the model may call (Gemini functionDeclarations: an OpenAPI-style parameter schema). */
+export interface AiToolDeclaration {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+}
+
+export interface AiToolCall {
+  name: string;
+  /** As the model sent them — untrusted, validated by the server before any use. */
+  args: unknown;
+  /** Gemini 3 thought signature: must be sent back with the call in the next turn, unchanged. */
+  signature?: string;
+}
+
+export interface AiToolCompletion {
+  text: string;
+  calls: AiToolCall[];
+  inputTokens: number;
+  outputTokens: number;
+}
+
 export interface AiProvider {
   readonly name: string;
   readonly model: string;
   complete(input: { system: string; messages: AiChatMessage[]; maxTokens: number; signal?: AbortSignal }): Promise<AiCompletion>;
+  /** Function calling (Gemini). Providers without it answer questions only. */
+  chat?(input: { system: string; turns: AiTurn[]; tools: AiToolDeclaration[]; maxTokens: number; signal?: AbortSignal }): Promise<AiToolCompletion>;
 }
 
 export interface AiConfig {
-  provider: 'anthropic' | 'openai';
+  provider: 'anthropic' | 'openai' | 'gemini';
   apiKey: string;
   model: string;
   baseUrl?: string;
@@ -38,17 +76,19 @@ export interface AiConfig {
   timeoutMs: number;
 }
 
-export const DEFAULT_AI_MODEL = { anthropic: 'claude-sonnet-5-5', openai: 'gpt-4o-mini' } as const;
+export const DEFAULT_AI_MODEL = { anthropic: 'claude-sonnet-5-5', openai: 'gpt-4o-mini', gemini: 'gemini-2.5-flash' } as const;
 
 /** Read AI settings from the environment; null when no key is set. Problems are reported, not thrown. */
 export function aiConfigFrom(env: NodeJS.ProcessEnv, problems: string[]): AiConfig | null {
-  const provider = (env.AI_PROVIDER?.trim().toLowerCase() || (env.ANTHROPIC_API_KEY ? 'anthropic' : env.OPENAI_API_KEY ? 'openai' : '')) as AiConfig['provider'] | '';
+  const provider = (env.AI_PROVIDER?.trim().toLowerCase() ||
+    (env.ANTHROPIC_API_KEY ? 'anthropic' : env.OPENAI_API_KEY ? 'openai' : env.GEMINI_API_KEY ? 'gemini' : '')) as AiConfig['provider'] | '';
   if (!provider) return null;
-  if (provider !== 'anthropic' && provider !== 'openai') {
-    problems.push('AI_PROVIDER must be "anthropic" or "openai"');
+  if (provider !== 'anthropic' && provider !== 'openai' && provider !== 'gemini') {
+    problems.push('AI_PROVIDER must be "anthropic", "openai" or "gemini"');
     return null;
   }
-  const apiKey = (env.AI_API_KEY ?? (provider === 'anthropic' ? env.ANTHROPIC_API_KEY : env.OPENAI_API_KEY))?.trim();
+  const providerKey = { anthropic: env.ANTHROPIC_API_KEY, openai: env.OPENAI_API_KEY, gemini: env.GEMINI_API_KEY }[provider];
+  const apiKey = (env.AI_API_KEY ?? providerKey)?.trim();
   if (!apiKey) {
     problems.push(`AI_PROVIDER is "${provider}" but no API key is set (AI_API_KEY)`);
     return null;
@@ -102,7 +142,67 @@ async function post(url: string, headers: Record<string, string>, body: unknown,
   });
 }
 
+/**
+ * Gemini generateContent: plain answers (`complete`) and function calling
+ * (`chat`). The key travels in the x-goog-api-key header, never the URL.
+ */
+function geminiProvider(config: AiConfig): AiProvider {
+  const url = `${config.baseUrl ?? 'https://generativelanguage.googleapis.com/v1beta'}/models/${encodeURIComponent(config.model)}:generateContent`;
+  type Response = {
+    candidates?: { content?: { parts?: Record<string, unknown>[] } }[];
+    usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
+  };
+  const call = async (body: Record<string, unknown>, signal?: AbortSignal) => {
+    const data = (await post(url, { 'x-goog-api-key': config.apiKey }, body, config.timeoutMs, signal)) as Response;
+    const parts = data?.candidates?.[0]?.content?.parts;
+    if (!Array.isArray(parts)) throw unavailable();
+    const text = parts.map((p) => (typeof p.text === 'string' ? p.text : '')).join('').trim();
+    const calls: AiToolCall[] = [];
+    for (const p of parts) {
+      const fc = p.functionCall as { name?: unknown; args?: unknown } | undefined;
+      if (fc && typeof fc.name === 'string') {
+        calls.push({ name: fc.name, args: fc.args ?? {}, ...(typeof p.thoughtSignature === 'string' ? { signature: p.thoughtSignature } : {}) });
+      }
+    }
+    // Thinking tokens are billed as output: they count toward the account's daily budget too.
+    const usage = data.usageMetadata;
+    return { text, calls, inputTokens: usage?.promptTokenCount ?? 0, outputTokens: (usage?.candidatesTokenCount ?? 0) + (usage?.thoughtsTokenCount ?? 0) };
+  };
+  const generation = (maxTokens: number) => ({ maxOutputTokens: maxTokens, temperature: 0.2 });
+  return {
+    name: 'gemini',
+    model: config.model,
+    async complete({ system, messages, maxTokens, signal }) {
+      const r = await call(
+        {
+          systemInstruction: { parts: [{ text: system }] },
+          contents: messages.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })),
+          generationConfig: generation(maxTokens),
+        },
+        signal,
+      );
+      if (!r.text) throw unavailable();
+      return { text: r.text, inputTokens: r.inputTokens, outputTokens: r.outputTokens };
+    },
+    async chat({ system, turns, tools, maxTokens, signal }) {
+      const r = await call(
+        {
+          systemInstruction: { parts: [{ text: system }] },
+          contents: turns,
+          tools: [{ functionDeclarations: tools }],
+          toolConfig: { functionCallingConfig: { mode: 'AUTO' } },
+          generationConfig: generation(maxTokens),
+        },
+        signal,
+      );
+      if (!r.text && r.calls.length === 0) throw unavailable();
+      return r;
+    },
+  };
+}
+
 export function createAiProvider(config: AiConfig): AiProvider {
+  if (config.provider === 'gemini') return geminiProvider(config);
   if (config.provider === 'anthropic') {
     const url = `${config.baseUrl ?? 'https://api.anthropic.com'}/v1/messages`;
     return {

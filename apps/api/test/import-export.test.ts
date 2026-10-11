@@ -552,3 +552,39 @@ describe('user isolation', () => {
     }
   });
 });
+
+describe('imported transfers and transfer fees', () => {
+  it('are history: never charged the wallet fee, also when a failing row sends the chunk through one-by-one', async () => {
+    const bank = (await ctx.get('/api/wallets')).body.data.find((w: { name: string }) => w.name === 'البنك الأهلي').id;
+    await ctx.patch(`/api/wallets/${bank}`, { transferFeeEnabled: true, transferFeeMethod: 'fixed', transferFeeFixed: '5' });
+    await ctx.rawDb.exec(`
+      CREATE FUNCTION test_fail_transfer() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN IF NEW.notes = 'يفشل' THEN RAISE EXCEPTION 'simulated' USING ERRCODE = '23514'; END IF; RETURN NEW; END $$;
+      CREATE TRIGGER test_fail_transfer BEFORE INSERT ON wallet_transfers FOR EACH ROW EXECUTE FUNCTION test_fail_transfer();`);
+    const lines = ['التاريخ,المبلغ,من محفظة,إلى محفظة,ملاحظات', '2026-09-01,1000,البنك الأهلي,محفظة قديمة,أول', '2026-09-02,20,البنك الأهلي,محفظة قديمة,يفشل', '2026-09-03,3000,البنك الأهلي,محفظة قديمة,ثالث'];
+    const p = await prepare(csv(lines), 'transfers.csv', 'transfers');
+    const res = (await ctx.post('/api/imports', commitBody(p, { options: { duplicates: 'skip', createMissing: false, mode: 'partial' } }))).body.data;
+    expect(res).toMatchObject({ status: 'partial', imported: 2, failed: 1 });
+    expect((await ctx.rawDb.query('SELECT amount, fee_amount, apply_fee FROM wallet_transfers ORDER BY date')).rows).toEqual([
+      { amount: '1000.00', fee_amount: '0.00', apply_fee: false },
+      { amount: '3000.00', fee_amount: '0.00', apply_fee: false },
+    ]);
+    expect((await ctx.rawDb.query('SELECT count(*)::int AS n FROM expense_transactions WHERE transfer_id IS NOT NULL')).rows[0]).toEqual({ n: 0 });
+    expect((await ctx.get(`/api/wallets/${bank}`)).body.data.balance.balance).toBe('46000.00');
+  });
+});
+
+describe('imported expenses and wallet fees', () => {
+  it('are history: never charged the wallet fee', async () => {
+    const bank = (await ctx.get('/api/wallets')).body.data.find((w: { name: string }) => w.name === 'البنك الأهلي').id;
+    await ctx.patch(`/api/wallets/${bank}`, { transferFeeEnabled: true, transferFeeMethod: 'fixed', transferFeeFixed: '5' });
+    const lines = ['التاريخ,المبلغ,التصنيف,المحفظة,الوصف', '2026-09-01,1000,أكل,البنك الأهلي,أول', '2026-09-03,3000,أكل,البنك الأهلي,ثالث'];
+    const p = await prepare(csv(lines), 'expenses.csv', 'expenses');
+    expect((await ctx.post('/api/imports', commitBody(p))).body.data).toMatchObject({ imported: 2 });
+    expect((await ctx.rawDb.query('SELECT amount, apply_fee, fee_amount FROM expense_transactions ORDER BY date')).rows).toEqual([
+      { amount: '1000.00', apply_fee: false, fee_amount: '0.00' },
+      { amount: '3000.00', apply_fee: false, fee_amount: '0.00' },
+    ]);
+    expect((await ctx.get(`/api/wallets/${bank}`)).body.data.balance.balance).toBe('46000.00');
+  });
+});

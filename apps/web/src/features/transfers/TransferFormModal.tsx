@@ -13,6 +13,7 @@ import { ArrowLeft } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { MoneyText } from '../../components/ui/Card';
+import { cn } from '../../lib/cn';
 import { MoneyField, SelectField, TextAreaField, TextField } from '../../components/ui/Field';
 import { Modal } from '../../components/ui/Modal';
 import { useMasterList } from '../settings/hooks';
@@ -37,6 +38,8 @@ export function TransferFormModal({
     fromWalletId: String(transfer?.fromWalletId ?? defaultFromId ?? ''),
     toWalletId: transfer ? String(transfer.toWalletId) : '',
     notes: transfer?.notes ?? '',
+    // "تطبيق رسوم التحويل": on for every new transfer; an edit starts from what the transfer recorded.
+    applyFee: transfer?.applyFee ?? true,
   });
   const busy = create.isPending || update.isPending;
   // One key per transfer being entered: a retried or double-sent request returns the same transfer and fee.
@@ -48,6 +51,7 @@ export function TransferFormModal({
     fromWalletId: f.fromWalletId ? Number(f.fromWalletId) : undefined,
     toWalletId: f.toWalletId ? Number(f.toWalletId) : undefined,
     notes: f.notes,
+    applyFee: f.applyFee,
     ...(transfer ? {} : { requestId }),
   });
   const onSubmit = transfer
@@ -60,24 +64,31 @@ export function TransferFormModal({
   // Live preview of both balances (new transfers only — an edit already counts the original).
   const amountValid = Money.isValid(form.amount) && Money.of(form.amount).isPositive();
   const preview = !transfer && from && to && from.id !== to.id && amountValid;
-  // The fee as the server will work it out: from the source wallet's settings. An edit keeps the
-  // recorded fee unless the amount or the source wallet changes.
-  const refigured = !transfer || String(transfer.fromWalletId) !== form.fromWalletId || (amountValid && !Money.of(form.amount).eq(transfer.amount));
+  // The fee as the server will work it out: from the source wallet's settings, unless this
+  // operation skips it. An edit keeps the recorded fee unless the amount, the source wallet or
+  // the fee choice changes. The server recalculates it either way.
+  const refigured =
+    !transfer ||
+    String(transfer.fromWalletId) !== form.fromWalletId ||
+    form.applyFee !== transfer.applyFee ||
+    (amountValid && !Money.of(form.amount).eq(transfer.amount));
   let fee: TransferFeeQuote | null = null;
   let feeError: string | null = null;
   if (from && amountValid) {
     try {
       fee = refigured
-        ? quoteTransferFee(walletTransferFeeRule(from), form.amount)
+        ? quoteTransferFee(walletTransferFeeRule(from), form.amount, form.applyFee)
         : { ...quoteTransferFee(null, form.amount), enabled: Money.of(transfer!.feeAmount).isPositive(), fee: transfer!.feeAmount, payer: transfer!.feePayer ?? 'source' };
     } catch (err) {
       feeError = err instanceof Error ? err.message : null;
     }
   }
-  const feeCharged = fee && Money.of(fee.fee).isPositive();
-  const payerName = fee?.payer === 'destination' ? to?.name : from?.name;
+  const feeCharged = !!fee && Money.of(fee.fee).isPositive();
   const debit = fee && feeCharged && fee.payer === 'source' ? Money.of(form.amount).plus(fee.fee).toString() : form.amount;
   const credit = fee && feeCharged && fee.payer === 'destination' ? Money.of(form.amount).minus(fee.fee).toString() : form.amount;
+  const walletHasFee = !!from?.transferFeeEnabled;
+  // A source paying a fee must cover amount + fee (the server checks it too, also on edits).
+  const short = !transfer && from && fee && feeCharged && fee.payer === 'source' && Money.of(from.balance.balance).compare(debit) < 0;
 
   return (
     <Modal
@@ -86,7 +97,7 @@ export function TransferFormModal({
       busy={busy}
       variant="drawer"
       title={transfer ? 'تعديل التحويل' : 'تحويل بين المحافظ'}
-      description="التحويل ينقل المال بين محافظك فقط ولا يُحتسب دخلاً ولا مصروفاً. إن كانت للمحفظة المحوِّلة رسوم تحويل، تُسجل الرسوم مصروفاً تحت «رسوم التحويل»."
+      description="التحويل ينقل المال بين محافظك فقط ولا يُحتسب دخلاً ولا مصروفاً. إن طُبقت رسوم المحفظة المحوِّلة، تُخصم مع المبلغ وتُسجل الرسوم وحدها مصروفاً تحت «رسوم التحويل»."
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>
@@ -99,10 +110,6 @@ export function TransferFormModal({
       }
     >
       <form id="transfer-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <MoneyField label="المبلغ" required value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} />
-          <TextField label="التاريخ" type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
-        </div>
         <SelectField label="من محفظة" required value={form.fromWalletId} onChange={(e) => set('fromWalletId', e.target.value)} error={errors.fromWalletId}>
           <option value="">اختر المحفظة المحوَّل منها…</option>
           {options.map((o) => (
@@ -122,31 +129,68 @@ export function TransferFormModal({
             ))}
         </SelectField>
 
+        <div className="grid gap-4 sm:grid-cols-2">
+          <MoneyField label="المبلغ" required value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} />
+          <TextField label="التاريخ" type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
+        </div>
+
+        <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700">
+          <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-brand-600" checked={form.applyFee} onChange={(e) => set('applyFee', e.target.checked)} />
+          <span>
+            <span className="block font-semibold text-slate-800 dark:text-slate-100">تطبيق رسوم التحويل</span>
+            <span className="block text-xs leading-5 text-slate-500">سيتم تطبيق الرسوم المحددة للمحفظة على هذه العملية. يمكنك إلغاء التحديد لتنفيذ العملية بدون رسوم.</span>
+            {from && !walletHasFee && <span className="mt-1 block text-xs text-slate-400">لا توجد رسوم تحويل مُعدّة لمحفظة «{from.name}».</span>}
+            {from && walletHasFee && !form.applyFee && <span className="mt-1 block text-xs text-slate-400">لهذه العملية فقط — إعدادات رسوم «{from.name}» لا تتغير.</span>}
+          </span>
+        </label>
+
         {feeError && <p className="rounded-xl bg-rose-50 p-3 text-xs text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">{feeError}</p>}
-        {fee && feeCharged && (
-          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm dark:border-amber-900/60 dark:bg-amber-950/30">
-            <p className="mb-2 text-xs font-medium text-amber-800 dark:text-amber-300">
-              رسوم التحويل {transfer && !refigured ? '(المسجلة)' : ''}— تدفعها «{payerName}»
+        {!fee && !feeError && (
+          <p className="rounded-xl border border-dashed border-slate-200 p-3 text-xs text-slate-500 dark:border-slate-700">اختر المحفظة المحوَّل منها وأدخل المبلغ لعرض الرسوم وإجمالي الخصم.</p>
+        )}
+        {fee && (
+          <div
+            aria-live="polite"
+            className={cn(
+              'rounded-xl border p-3 text-sm',
+              feeCharged ? 'border-amber-200 bg-amber-50 dark:border-amber-900/60 dark:bg-amber-950/30' : 'border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/50',
+            )}
+          >
+            <p className={cn('mb-2 text-xs font-medium', feeCharged ? 'text-amber-800 dark:text-amber-300' : 'text-slate-500')}>
+              ملخص العملية{transfer && !refigured ? ' (الرسوم المسجلة)' : ''}
             </p>
-            <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-[13px]">
+            <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 text-[13px]">
               <dt className="text-slate-600 dark:text-slate-400">مبلغ التحويل</dt>
               <dd className="text-end">
                 <MoneyText value={form.amount} />
               </dd>
+              <dt className="text-slate-600 dark:text-slate-400">رسوم التحويل لهذه العملية</dt>
+              <dd className="text-end">{!form.applyFee ? 'غير مطبقة' : walletHasFee || feeCharged ? 'مطبقة' : 'لا توجد'}</dd>
               <dt className="text-slate-600 dark:text-slate-400">
                 الرسوم
                 {refigured && fee.limit && <span className="ms-1 text-[11px]">({fee.limit === 'min' ? 'الحد الأدنى' : 'الحد الأقصى'}؛ المحسوب {fee.calculatedFee})</span>}
+                {feeCharged && fee.payer === 'destination' && <span className="ms-1 text-[11px]">(تتحملها «{to?.name ?? 'المستلمة'}»)</span>}
               </dt>
               <dd className="text-end font-semibold">
                 <MoneyText value={fee.fee} />
               </dd>
-              <dt className="text-slate-600 dark:text-slate-400">{fee.payer === 'source' ? `يُخصم من «${from?.name}»` : `يصل إلى «${to?.name ?? '…'}»`}</dt>
+              <dt className="text-slate-600 dark:text-slate-400">إجمالي الخصم من «{from?.name}»</dt>
               <dd className="text-end font-semibold">
-                <MoneyText value={fee.payer === 'source' ? debit : credit} />
+                <MoneyText value={debit} />
+              </dd>
+              <dt className="text-slate-600 dark:text-slate-400">يصل إلى «{to?.name ?? '…'}»</dt>
+              <dd className="text-end font-semibold">
+                <MoneyText value={credit} />
               </dd>
             </dl>
-            {transfer && refigured && <p className="mt-2 text-[11px] text-amber-800 dark:text-amber-300">تغيير المبلغ أو المحفظة المحوِّلة يعيد حساب الرسوم بإعدادات المحفظة الحالية.</p>}
+            {feeCharged && <p className="mt-2 text-[11px] text-slate-500">تُسجل الرسوم وحدها مصروفاً تحت «رسوم التحويل»؛ مبلغ التحويل يبقى من أموالك في المحفظة المستلمة.</p>}
+            {transfer && refigured && <p className="mt-1 text-[11px] text-amber-800 dark:text-amber-300">تغيير المبلغ أو المحفظة المحوِّلة أو اختيار الرسوم يعيد حساب الرسوم بإعدادات المحفظة الحالية.</p>}
           </div>
+        )}
+        {short && (
+          <p role="alert" className="rounded-xl bg-rose-50 p-3 text-xs text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">
+            رصيد «{from!.name}» (<MoneyText value={from!.balance.balance} />) لا يكفي لخصم <MoneyText value={debit} /> شاملة الرسوم. قلّل المبلغ أو ألغِ تحديد «تطبيق رسوم التحويل».
+          </p>
         )}
 
         {preview && (
