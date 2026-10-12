@@ -99,6 +99,36 @@ export interface FinancialSnapshot {
   };
   loans: { outstanding: string; open: number; overdue: number };
   debts: { outstanding: string; open: number; overdue: number };
+  /**
+   * Active EGX stock portfolios as the app values them. Every price has its
+   * date, source (manual entry or provider) and type; none is a live price.
+   */
+  investments: {
+    portfolio: string;
+    valuationMethod: 'holdings' | 'manual';
+    value: string | null;
+    /** Manual method: the valuation date the value starts from. */
+    valuationDate: IsoDate | null;
+    netInvested: string;
+    totalReturn: string | null;
+    returnPercent: string | null;
+    realized: string;
+    unrealized: string | null;
+    dividends: string;
+    holdings: {
+      name: string;
+      symbol: string | null;
+      quantity: string;
+      averageCost: string | null;
+      price: string | null;
+      priceDate: IsoDate | null;
+      priceSource: 'manual' | 'provider' | null;
+      priceType: string | null;
+      stale: boolean;
+      marketValue: string;
+      unrealized: string | null;
+    }[];
+  }[];
 }
 
 // ---------------------------------------------------------------- API types

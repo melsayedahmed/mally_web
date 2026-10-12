@@ -21,5 +21,6 @@ export { ADMIN_MIN_CONTRIBUTORS } from './types/admin';
 export * from './recurring';
 export * from './salary';
 export * from './credit-cards';
+export * from './investments';
 export * from './ai';
 export * from './push';

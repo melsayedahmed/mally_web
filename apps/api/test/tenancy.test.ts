@@ -215,8 +215,16 @@ describe('the database itself enforces isolation (defense in depth)', () => {
          FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
         WHERE n.nspname = 'public' AND c.relkind = 'r'`,
     );
-    // Platform tables: no user data. They are never granted to the app role, except the read-only XP rules (configuration).
-    const authTables = ['users', 'sessions', 'password_resets', 'login_attempts', 'schema_migrations', 'platform_wealth_snapshots', 'announcements', 'league_periods', 'xp_rules', 'email_verifications', 'security_events'];
+    // Platform tables: no user data. They are never granted to the app role, except read-only reference data:
+    // the XP rules (configuration) and the EGX market data (symbol list, quotes, refresh log, index closes, headlines).
+    const marketTables = ['market_securities', 'market_quotes', 'market_data_runs', 'market_benchmark_closes', 'market_news'];
+    const authTables = ['users', 'sessions', 'password_resets', 'login_attempts', 'schema_migrations', 'platform_wealth_snapshots', 'announcements', 'league_periods', 'xp_rules', 'email_verifications', 'security_events', ...marketTables];
+    // …and the app role can only read them.
+    const grants = await ctx.rawDb.query<{ t: string; p: string }>(
+      `SELECT table_name AS t, privilege_type AS p FROM information_schema.role_table_grants WHERE grantee = 'pfm_app' AND table_name = ANY ($1) ORDER BY 1, 2`,
+      [marketTables],
+    );
+    expect(grants.rows).toEqual(marketTables.sort().map((t) => ({ t, p: 'SELECT' })));
     for (const r of rows.filter((r) => !authTables.includes(r.table))) {
       expect(r, r.table).toMatchObject({ rls: true, has_user: true });
       expect(r.policies, r.table).toBeGreaterThan(0);

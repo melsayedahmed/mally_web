@@ -11,6 +11,7 @@
  *           + debts received      − debt repayments
  *           − gold purchases      + gold sales
  *           − certificate purchases + certificate redemptions
+ *           − investment funding    + investment returns (linked stock portfolios)
  *           + association payouts (collecting the pot: return of contributions)
  *
  * Association installments and received certificate returns reach wallets
@@ -34,6 +35,8 @@ export const WALLET_MOVEMENT_KINDS = [
   'certificate_purchase',
   'certificate_redemption',
   'association_payout',
+  'investment_funding',
+  'investment_return',
 ] as const;
 export type WalletMovementKind = (typeof WALLET_MOVEMENT_KINDS)[number];
 
@@ -52,6 +55,8 @@ export const WALLET_MOVEMENT_EFFECT: Readonly<Record<WalletMovementKind, 1 | -1>
   certificate_purchase: -1,
   certificate_redemption: 1,
   association_payout: 1,
+  investment_funding: -1,
+  investment_return: 1,
 };
 
 /**
@@ -75,6 +80,9 @@ export const WALLET_MOVEMENT_CLASS: Readonly<Record<WalletMovementKind, Movement
   certificate_redemption: 'investment',
   /** The installments were booked as expenses; collecting the pot returns them — never income. */
   association_payout: 'savings',
+  /** Capital moved to / from a stock portfolio in linked mode (an asset, never income or expense). */
+  investment_funding: 'investment',
+  investment_return: 'investment',
 };
 
 export const WALLET_MOVEMENT_LABELS: Readonly<Record<WalletMovementKind, string>> = {
@@ -91,6 +99,8 @@ export const WALLET_MOVEMENT_LABELS: Readonly<Record<WalletMovementKind, string>
   certificate_purchase: 'شراء شهادة',
   certificate_redemption: 'استرداد شهادة',
   association_payout: 'استلام جمعية',
+  investment_funding: 'تمويل محفظة استثمار',
+  investment_return: 'عائد من محفظة استثمار',
 };
 
 export function isCountedAsIncome(kind: WalletMovementKind): boolean {

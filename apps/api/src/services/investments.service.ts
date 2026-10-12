@@ -1,0 +1,831 @@
+/**
+ * EGX stock portfolios.
+ *
+ * Funding is stand-alone by default: capital, purchases, sales, prices,
+ * dividends, gains and losses live inside the portfolio and never create a
+ * wallet movement, income or expense. A portfolio switched (explicitly) to
+ * linked mode may name one of the user's wallets on a deposit (money leaves
+ * the wallet: investment_funding) or a withdrawal (money returns:
+ * investment_return) — nothing else reaches a wallet.
+ *
+ * Every write locks its portfolio, replays the whole history with the new
+ * entry (shared engine) and refuses anything that would sell shares not held
+ * or leave the portfolio's cash below zero. Transactions are never edited:
+ * they are reversed (kept with the reason) and optionally corrected.
+ * Prices never change transactions, quantities, cost basis or wallets.
+ */
+import {
+  type AlertRule,
+  type FinancialSnapshot,
+  INVESTMENT_ALERT_LABELS,
+  type InvestmentAlert,
+  type InvestmentAlertInput,
+  type InvestmentAlertUpdate,
+  type InvestmentPriceHistory,
+  type PriceChartPoint,
+  QUOTE_DATA_TYPE_LABELS,
+  addDays,
+  alertConditionMet,
+  alertTargetPrice,
+  dayChange,
+  portfolioAllocation,
+  FinancialRuleError,
+  INVESTMENT_TX_LABELS,
+  type InvestmentAsset,
+  type InvestmentAssetInput,
+  type InvestmentFundingMode,
+  type InvestmentHolding,
+  type InvestmentPortfolio,
+  type InvestmentPortfolioCreate,
+  type InvestmentPortfolioDetail,
+  type InvestmentPortfolioSummary,
+  type InvestmentPortfolioUpdate,
+  type InvestmentPriceInput,
+  type InvestmentPriceRecord,
+  type InvestmentTransaction,
+  type InvestmentTransactionInput,
+  type InvestmentValuationInput,
+  type InvestmentValuationMode,
+  type InvestmentsOverview,
+  type IsoDate,
+  type MarketDataStatus,
+  type MarketQuote,
+  type MarketSecurity,
+  Money,
+  type PricePoint,
+  assertNoViolations,
+  holdingFigures,
+  performanceSeries,
+  portfolioFigures,
+  replayInvestments,
+  resolvePrice,
+  toPercentString,
+  tradeGross,
+  transactionNet,
+} from '@pfm/shared';
+import type { Database, Queryable } from '../db/client';
+import { runAsTenant } from '../db/tenant';
+import { NotFoundError } from '../lib/errors';
+import type { MarketData } from '../market-data/provider';
+import * as insightsRepo from '../repositories/investment-insights.repo';
+import * as repo from '../repositories/investments.repo';
+import { requireWallet } from './guards';
+
+// ---------------------------------------------------------------- reads
+
+export async function marketStatus(q: Queryable, market: MarketData): Promise<MarketDataStatus> {
+  return {
+    state: market.state,
+    provider: market.providerId,
+    providerName: market.providerName,
+    dataType: market.dataType,
+    securities: market.state === 'active' ? await repo.countSecurities(q) : 0,
+    lastRun: market.state === 'active' && market.providerId ? await repo.lastRun(q, market.providerId) : null,
+  };
+}
+
+export interface Loaded {
+  portfolio: InvestmentPortfolio;
+  assets: InvestmentAsset[];
+  transactions: InvestmentTransaction[];
+  manual: InvestmentPriceRecord[];
+  quotes: Map<number, MarketQuote[]>;
+  valuations: Awaited<ReturnType<typeof repo.listValuations>>;
+}
+
+async function load(q: Queryable, market: MarketData, portfolio: InvestmentPortfolio): Promise<Loaded> {
+  const raw = await repo.listAssets(q, portfolio.id);
+  const securityIds = [...new Set(raw.map((a) => a.securityId).filter((id): id is number => id !== null))];
+  const [securities, transactions, manual, valuations, quoteRows] = await Promise.all([
+    repo.securitiesByIds(q, securityIds),
+    repo.listTransactions(q, portfolio.id),
+    repo.listPrices(
+      q,
+      raw.map((a) => a.id),
+    ),
+    repo.listValuations(q, portfolio.id),
+    // Provider prices are shown only while the provider is active (configured and licensed).
+    market.state === 'active' ? repo.quotesFor(q, securityIds) : Promise.resolve([]),
+  ]);
+  const byId = new Map(securities.map((s) => [s.id, s]));
+  const quotes = new Map<number, MarketQuote[]>();
+  for (const r of quoteRows) quotes.set(r.securityId, [...(quotes.get(r.securityId) ?? []), { ...r, stale: false }]);
+  return { portfolio, assets: raw.map((a) => ({ ...a, security: a.securityId ? (byId.get(a.securityId) ?? null) : null })), transactions, manual, quotes, valuations };
+}
+
+const manualPoint = (p: InvestmentPriceRecord): PricePoint => ({ price: p.price, date: p.priceDate, source: 'manual', dataType: 'manual', provider: null, retrievedAt: null });
+const quotePoint = (q: MarketQuote): PricePoint => ({ price: q.price, date: q.marketDate, source: 'provider', dataType: q.dataType, provider: q.provider, retrievedAt: q.retrievedAt });
+
+/**
+ * Source precedence, per holding (shown with every price):
+ * - priceSource "manual": the latest manual price; provider quotes are shown for reference only.
+ * - priceSource "provider": the latest provider quote; until one exists, the latest manual price.
+ */
+function priceSeries(l: Loaded): Map<number, PricePoint[]> {
+  const out = new Map<number, PricePoint[]>();
+  for (const a of l.assets) {
+    const manual = l.manual.filter((p) => p.assetId === a.id).map(manualPoint);
+    const quotes = a.securityId ? (l.quotes.get(a.securityId) ?? []).map(quotePoint) : [];
+    out.set(a.id, a.priceSource === 'provider' && quotes.length ? quotes : manual);
+  }
+  return out;
+}
+
+function compute(l: Loaded, today: IsoDate) {
+  const { state } = replayInvestments(l.transactions);
+  const series = priceSeries(l);
+  const holdings: InvestmentHolding[] = [];
+  for (const a of l.assets) {
+    const h = state.holdings.get(a.id);
+    if (!h) continue;
+    const list = series.get(a.id) ?? [];
+    const figures = holdingFigures(h, resolvePrice(list[list.length - 1] ?? null, today));
+    const manual = l.manual.filter((p) => p.assetId === a.id);
+    const quotes = a.securityId ? (l.quotes.get(a.securityId) ?? []) : [];
+    const quote = quotes[quotes.length - 1] ?? null;
+    holdings.push({
+      ...figures,
+      asset: a,
+      manualPrice: manual[manual.length - 1] ?? null,
+      providerQuote: quote ? { ...quote, stale: resolvePrice(quotePoint(quote), today)!.stale } : null,
+    });
+  }
+  const figures = portfolioFigures(
+    l.portfolio.valuationMode,
+    state,
+    holdings,
+    l.valuations.map((v) => ({ valuationDate: v.valuationDate, value: v.value })),
+    l.transactions,
+    today,
+  );
+  const open = holdings.filter((h) => h.open);
+  return {
+    state,
+    holdings,
+    figures,
+    series,
+    allocation: portfolioAllocation(
+      open.map((h) => ({ assetId: h.asset.id, name: h.asset.name, symbol: h.asset.symbol, marketValue: h.marketValue, costBasis: h.costBasis, priced: h.priced })),
+      figures.cash,
+      l.portfolio.concentrationLimit,
+    ),
+    dayChange: dayChange(
+      open.map((h) => ({ quantity: h.quantity, points: series.get(h.asset.id) ?? [] })),
+      today,
+    ),
+  };
+}
+
+function summaryOf(l: Loaded, figures: InvestmentPortfolioSummary['figures'], holdings: InvestmentHolding[], wallets: { portfolioId: number; id: number; name: string }[]): InvestmentPortfolioSummary {
+  return {
+    portfolio: l.portfolio,
+    figures,
+    openHoldings: holdings.filter((h) => h.open).length,
+    linkedWallets: wallets.filter((w) => w.portfolioId === l.portfolio.id).map(({ id, name }) => ({ id, name })),
+  };
+}
+
+export type Computed = ReturnType<typeof compute>;
+
+/** One portfolio's records and the figures computed from them (the insights use exactly these). */
+export async function loadComputed(q: Queryable, market: MarketData, portfolio: InvestmentPortfolio, today: IsoDate): Promise<{ l: Loaded; c: Computed }> {
+  const l = await load(q, market, portfolio);
+  return { l, c: compute(l, today) };
+}
+
+export async function getOverview(q: Queryable, market: MarketData, today: IsoDate): Promise<InvestmentsOverview> {
+  return (await overviewWith(q, market, today)).overview;
+}
+
+/** The overview and every portfolio it was computed from (the dashboard reuses both, so its totals are the same numbers). */
+export async function overviewWith(q: Queryable, market: MarketData, today: IsoDate): Promise<{ overview: InvestmentsOverview; items: { l: Loaded; c: Computed }[] }> {
+  const [portfolios, wallets, all] = await Promise.all([repo.listPortfolios(q), repo.linkedWallets(q), repo.listAllTransactions(q)]);
+  const summaries: InvestmentPortfolioSummary[] = [];
+  const items: { l: Loaded; c: Computed }[] = [];
+  for (const p of portfolios) {
+    const l = await load(q, market, p);
+    const c = compute(l, today);
+    items.push({ l, c });
+    summaries.push(summaryOf(l, c.figures, c.holdings, wallets));
+  }
+  const active = summaries.filter((s) => s.portfolio.status === 'active');
+  const valued = active.filter((s) => s.figures.value !== null);
+  const sum = (list: InvestmentPortfolioSummary[], pick: (s: InvestmentPortfolioSummary) => string | null) => Money.sum(list.map(pick).filter((v): v is string => v !== null));
+  const totalReturn = sum(valued, (s) => s.figures.totalReturn);
+  const valuedContributions = sum(valued, (s) => s.figures.contributions);
+  const overview: InvestmentsOverview = {
+    portfolios: summaries,
+    totals: {
+      portfolios: active.length,
+      value: sum(valued, (s) => s.figures.value).toString(),
+      contributions: sum(active, (s) => s.figures.contributions).toString(),
+      netInvested: sum(active, (s) => s.figures.netInvested).toString(),
+      costBasis: sum(active, (s) => s.figures.costBasis).toString(),
+      holdingsValue: sum(active, (s) => s.figures.holdingsValue).toString(),
+      openHoldings: active.reduce((n, s) => n + s.openHoldings, 0),
+      totalReturn: totalReturn.toString(),
+      returnPercent: toPercentString(totalReturn.ratioTo(valuedContributions)),
+      realized: sum(active, (s) => s.figures.realized).toString(),
+      unrealized: sum(active, (s) => s.figures.unrealized).toString(),
+      dividends: sum(active, (s) => s.figures.dividends).toString(),
+      cash: sum(active, (s) => s.figures.cash).toString(),
+      unvalued: active.length - valued.length,
+    },
+    recent: all.slice(0, 8),
+    market: await marketStatus(q, market),
+  };
+  return { overview, items };
+}
+
+export async function requirePortfolio(q: Queryable, id: number, forUpdate = false): Promise<InvestmentPortfolio> {
+  const p = await repo.getPortfolio(q, id, forUpdate);
+  if (!p) throw new NotFoundError('المحفظة الاستثمارية غير موجودة');
+  return p;
+}
+
+export async function getPortfolioDetail(q: Queryable, market: MarketData, id: number, today: IsoDate): Promise<InvestmentPortfolioDetail> {
+  const l = await load(q, market, await requirePortfolio(q, id));
+  const c = compute(l, today);
+  const wallets = await repo.linkedWallets(q, id);
+  return {
+    ...summaryOf(l, c.figures, c.holdings, wallets),
+    assets: l.assets,
+    holdings: c.holdings,
+    transactions: l.transactions,
+    valuations: l.valuations,
+    prices: [...l.manual].sort((a, b) => b.priceDate.localeCompare(a.priceDate) || b.id - a.id),
+    performance: performanceSeries(
+      l.portfolio.valuationMode,
+      l.transactions,
+      c.series,
+      l.valuations.map((v) => ({ valuationDate: v.valuationDate, value: v.value })),
+      today,
+    ),
+    market: await marketStatus(q, market),
+    sales: [...c.state.sales.values()],
+    allocation: c.allocation,
+    dayChange: c.dayChange,
+  };
+}
+
+const chartPoint = (p: PricePoint): PriceChartPoint => ({ date: p.date, price: p.price, source: p.source, dataType: p.dataType, provider: p.provider });
+
+/** One stock's recorded prices (about the last 13 months) for its chart, with your trades and average cost. Nothing is filled in between. */
+export async function priceHistory(q: Queryable, market: MarketData, assetId: number, today: IsoDate): Promise<InvestmentPriceHistory> {
+  const a = await requireAsset(q, assetId);
+  const portfolio = await requirePortfolio(q, a.portfolioId);
+  const l = await load(q, market, portfolio);
+  const asset = l.assets.find((x) => x.id === assetId)!;
+  const since = addDays(today, -400);
+  const manual = l.manual.filter((p) => p.assetId === assetId).map(manualPoint);
+  const quotes = asset.securityId ? (l.quotes.get(asset.securityId) ?? []).map(quotePoint) : [];
+  const valuedBy = asset.priceSource === 'provider' && quotes.length ? 'provider' : 'manual';
+  const recent = (list: PricePoint[]) => list.filter((p) => p.date >= since && p.date <= today).map(chartPoint);
+  const holding = replayInvestments(l.transactions).state.holdings.get(assetId);
+  return {
+    assetId,
+    valuedBy,
+    points: recent(valuedBy === 'provider' ? quotes : manual),
+    reference: recent(valuedBy === 'provider' ? manual : quotes),
+    trades: l.transactions
+      .filter((t) => t.assetId === assetId && !t.reversedAt && (t.type === 'buy' || t.type === 'sell') && t.tradeDate >= since)
+      .map((t) => ({ id: t.id, date: t.tradeDate, type: t.type as 'buy' | 'sell', quantity: t.quantity!, unitPrice: t.unitPrice! })),
+    averageCost: holding && holding.quantity.gt(0) ? holding.costBasis.toDecimal().dividedBy(holding.quantity).toDecimalPlaces(4).toFixed(4) : null,
+    market: await marketStatus(q, market),
+  };
+}
+
+// ---------------------------------------------------------------- portfolios
+
+const notFuture = (date: IsoDate, today: IsoDate, field: string) => {
+  if (date > today) throw new FinancialRuleError('INVALID_INPUT', 'التاريخ لا يمكن أن يكون في المستقبل', { field });
+};
+
+export async function createPortfolio(db: Database, input: InvestmentPortfolioCreate, today: IsoDate): Promise<{ id: number; created: boolean }> {
+  return db.transaction(async (tx) => {
+    if (input.requestId) {
+      const existing = await repo.findTransactionByRequestId(tx, input.requestId);
+      if (existing) return { id: existing.portfolioId, created: false };
+    }
+    if (input.initialCapital) notFuture(input.initialDate, today, 'initialDate');
+    const id = await repo.insertPortfolio(tx, input);
+    if (input.initialCapital) {
+      await insertChecked(tx, await requirePortfolio(tx, id, true), {
+        type: 'deposit',
+        tradeDate: input.initialDate,
+        tradeTime: null,
+        amount: input.initialCapital,
+        walletId: input.initialWalletId,
+        notes: 'رأس المال المبدئي',
+        requestId: input.requestId,
+      });
+    }
+    return { id, created: true };
+  });
+}
+
+export async function updatePortfolio(db: Database, id: number, input: InvestmentPortfolioUpdate): Promise<void> {
+  await db.transaction(async (tx) => {
+    await requirePortfolio(tx, id, true);
+    await repo.updatePortfolio(tx, id, { name: input.name, description: input.description });
+  });
+}
+
+/** Explicit only (the request must carry confirm: true). Existing wallet links stay as recorded history. */
+export async function setFundingMode(db: Database, id: number, mode: InvestmentFundingMode): Promise<void> {
+  await db.transaction(async (tx) => {
+    await requirePortfolio(tx, id, true);
+    await repo.updatePortfolio(tx, id, { funding_mode: mode });
+  });
+}
+
+export async function setValuationMode(db: Database, id: number, mode: InvestmentValuationMode): Promise<void> {
+  await db.transaction(async (tx) => {
+    await requirePortfolio(tx, id, true);
+    await repo.updatePortfolio(tx, id, { valuation_mode: mode });
+  });
+}
+
+export async function setConcentrationLimit(db: Database, id: number, limit: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    await requirePortfolio(tx, id, true);
+    await repo.updatePortfolio(tx, id, { concentration_limit: limit });
+  });
+}
+
+export async function setStatus(db: Database, id: number, status: 'active' | 'archived'): Promise<void> {
+  await db.transaction(async (tx) => {
+    await requirePortfolio(tx, id, true);
+    await repo.updatePortfolio(tx, id, { status });
+  });
+}
+
+/** Deleting removes the portfolio's whole history; refused while money moved to / from a wallet is still on record. */
+export async function deletePortfolio(db: Database, id: number): Promise<void> {
+  await db.transaction(async (tx) => {
+    await requirePortfolio(tx, id, true);
+    if ((await repo.linkedWallets(tx, id)).length) {
+      throw new FinancialRuleError('LINKED_RECORD', 'لهذه المحفظة حركات مرتبطة بمحافظك (خصم أو إيداع). اعكس هذه الحركات أولاً أو أرشف المحفظة بدلاً من حذفها.');
+    }
+    await repo.deletePortfolio(tx, id);
+  });
+}
+
+// ---------------------------------------------------------------- holdings (assets)
+
+async function checkedAsset(q: Queryable, market: MarketData, input: InvestmentAssetInput) {
+  let symbol = input.symbol;
+  let name = input.name ?? '';
+  if (input.securityId) {
+    const s = await repo.getSecurity(q, input.securityId);
+    if (!s || !s.active) throw new FinancialRuleError('INVALID_REFERENCE', 'السهم غير موجود في قائمة الرموز الموثقة', { field: 'securityId' });
+    // The catalogue symbol is canonical.
+    symbol = s.symbol;
+    name = input.name || s.nameAr || s.nameEn || s.symbol;
+  }
+  if (input.priceSource === 'provider' && market.state !== 'active') {
+    throw new FinancialRuleError('INVALID_STATE', 'الأسعار الآلية غير مفعلة على هذا الخادم؛ استخدم السعر اليدوي', { field: 'priceSource' });
+  }
+  return { name, symbol, securityId: input.securityId, priceSource: input.priceSource };
+}
+
+export async function addAsset(db: Database, market: MarketData, portfolioId: number, input: InvestmentAssetInput): Promise<number> {
+  return db.transaction(async (tx) => {
+    const p = await requirePortfolio(tx, portfolioId, true);
+    if (p.status !== 'active') throw new FinancialRuleError('INVALID_STATE', 'المحفظة الاستثمارية مؤرشفة');
+    return repo.insertAsset(tx, { portfolioId, ...(await checkedAsset(tx, market, input)) });
+  });
+}
+
+export async function requireAsset(q: Queryable, id: number) {
+  const a = await repo.getAsset(q, id);
+  if (!a) throw new NotFoundError('السهم غير موجود');
+  return a;
+}
+
+export async function updateAsset(db: Database, market: MarketData, assetId: number, input: InvestmentAssetInput): Promise<number> {
+  return db.transaction(async (tx) => {
+    const a = await requireAsset(tx, assetId);
+    await requirePortfolio(tx, a.portfolioId, true);
+    await repo.updateAsset(tx, assetId, await checkedAsset(tx, market, input));
+    return a.portfolioId;
+  });
+}
+
+export async function deleteAsset(db: Database, assetId: number): Promise<number> {
+  return db.transaction(async (tx) => {
+    const a = await requireAsset(tx, assetId);
+    await requirePortfolio(tx, a.portfolioId, true);
+    if (await repo.assetHasTransactions(tx, assetId)) throw new FinancialRuleError('IN_USE', 'لهذا السهم عمليات مسجلة؛ لا يمكن حذفه');
+    if (await insightsRepo.assetHasJournal(tx, assetId)) throw new FinancialRuleError('IN_USE', 'لهذا السهم ملاحظات في سجل القرارات؛ احذفها أولاً');
+    if ((await insightsRepo.listDividends(tx, a.portfolioId)).some((d) => d.assetId === assetId)) throw new FinancialRuleError('IN_USE', 'لهذا السهم سجلات توزيعات؛ احذفها أولاً');
+    await repo.deleteAsset(tx, assetId);
+    return a.portfolioId;
+  });
+}
+
+// ---------------------------------------------------------------- transactions
+
+type TxInput =
+  | InvestmentTransactionInput
+  | { type: 'deposit'; tradeDate: IsoDate; tradeTime: string | null; amount: string; walletId: number | null; notes: string | null; requestId?: string | undefined };
+
+/** Validate, replay the history with the new entry and insert it (inside the caller's transaction, portfolio locked). */
+async function insertChecked(tx: Queryable, portfolio: InvestmentPortfolio, input: TxInput, correctsId: number | null = null): Promise<{ id: number; created: boolean }> {
+  if (portfolio.status !== 'active') throw new FinancialRuleError('INVALID_STATE', 'المحفظة الاستثمارية مؤرشفة؛ أعد تفعيلها لتسجيل عمليات جديدة');
+  const assetId = 'assetId' in input ? input.assetId : null;
+  const assetNames = new Map((await repo.listAssets(tx, portfolio.id)).map((a) => [a.id, a.name]));
+  if (assetId !== null && !assetNames.has(assetId)) throw new FinancialRuleError('INVALID_REFERENCE', 'السهم المحدد لا يخص هذه المحفظة', { field: 'assetId' });
+
+  const walletId = 'walletId' in input ? input.walletId : null;
+  if (walletId) {
+    if (portfolio.fundingMode !== 'linked') {
+      throw new FinancialRuleError('INVALID_STATE', 'هذه المحفظة الاستثمارية مستقلة عن محافظك؛ فعّل وضع «مرتبط بمحفظة» أولاً لخصم أو إيداع مبالغ في محفظة', { field: 'walletId' });
+    }
+    const wallet = await requireWallet(tx, walletId, input.tradeDate);
+    if (wallet.type === 'card') throw new FinancialRuleError('INVALID_INPUT', 'لا يمكن تمويل الاستثمار من بطاقة ائتمان', { field: 'walletId' });
+  }
+
+  const trade = input.type === 'buy' || input.type === 'sell';
+  const gross = trade ? tradeGross(input.quantity, input.unitPrice) : Money.of(input.amount).toString();
+  const fees = 'fees' in input ? input.fees : '0.00';
+  const taxes = 'taxes' in input ? input.taxes : '0.00';
+  if (trade && Money.of(gross).isZero()) throw new FinancialRuleError('INVALID_INPUT', 'قيمة العملية أقل من قرش', { field: 'quantity' });
+  if ((input.type === 'sell' || input.type === 'dividend') && Money.of(gross).minus(fees).minus(taxes).isNegative()) {
+    throw new FinancialRuleError('INVALID_INPUT', 'الرسوم والضرائب أكبر من قيمة العملية', { field: 'fees' });
+  }
+  const values: repo.TransactionValues = {
+    portfolioId: portfolio.id,
+    assetId,
+    type: input.type,
+    tradeDate: input.tradeDate,
+    tradeTime: input.tradeTime,
+    quantity: trade ? input.quantity : null,
+    unitPrice: trade ? input.unitPrice : null,
+    grossAmount: gross,
+    fees,
+    taxes,
+    netAmount: transactionNet(input.type, gross, fees, taxes),
+    notes: input.notes,
+    walletId,
+    requestId: input.requestId ?? null,
+    correctsId,
+  };
+
+  // A purchase funded with new capital: the deposit is recorded first, on the same date (stand-alone, visible in the history).
+  const funding =
+    input.type === 'buy' && input.fundFromNewCapital
+      ? { ...values, type: 'deposit' as const, assetId: null, quantity: null, unitPrice: null, grossAmount: values.netAmount, fees: '0.00', taxes: '0.00', walletId: null, requestId: null, correctsId: null, notes: `تمويل شراء ${assetNames.get(assetId!)}` }
+      : null;
+
+  const history = await repo.listTransactions(tx, portfolio.id);
+  const candidates = [...(funding ? [{ ...funding, id: Number.MAX_SAFE_INTEGER - 1 }] : []), { ...values, id: Number.MAX_SAFE_INTEGER }];
+  assertNoViolations(replayInvestments([...history, ...candidates]).violations, (id) => assetNames.get(id) ?? `#${id}`);
+
+  if (funding) await repo.insertTransactionOnce(tx, funding);
+  return repo.insertTransactionOnce(tx, values);
+}
+
+/** A received dividend, recorded like any dividend transaction (inside the caller's transaction, portfolio locked). */
+export function insertDividendTransaction(
+  tx: Queryable,
+  portfolio: InvestmentPortfolio,
+  v: { assetId: number; date: IsoDate; amount: string; fees: string; taxes: string; notes: string | null; requestId: string | null },
+): Promise<{ id: number; created: boolean }> {
+  return insertChecked(tx, portfolio, { type: 'dividend', tradeDate: v.date, tradeTime: null, assetId: v.assetId, amount: v.amount, fees: v.fees, taxes: v.taxes, notes: v.notes, requestId: v.requestId ?? undefined });
+}
+
+export async function recordTransaction(db: Database, portfolioId: number, input: InvestmentTransactionInput, today: IsoDate): Promise<{ id: number; created: boolean }> {
+  return db.transaction(async (tx) => {
+    // A retried request returns the first result before anything else is checked.
+    if (input.requestId) {
+      const existing = await repo.findTransactionByRequestId(tx, input.requestId);
+      if (existing) {
+        if (existing.portfolioId !== portfolioId) throw new FinancialRuleError('DUPLICATE', 'معرّف الطلب مستخدم لعملية أخرى');
+        return { id: existing.id, created: false };
+      }
+    }
+    notFuture(input.tradeDate, today, 'tradeDate');
+    return insertChecked(tx, await requirePortfolio(tx, portfolioId, true), input);
+  });
+}
+
+async function requireTransaction(q: Queryable, id: number): Promise<InvestmentTransaction> {
+  const t = await repo.getTransaction(q, id);
+  if (!t) throw new NotFoundError('العملية غير موجودة');
+  return t;
+}
+
+export async function reverseChecked(tx: Queryable, t: InvestmentTransaction, reason: string): Promise<void> {
+  if (t.reversedAt) throw new FinancialRuleError('INVALID_STATE', 'هذه العملية معكوسة بالفعل');
+  const history = (await repo.listTransactions(tx, t.portfolioId)).filter((x) => x.id !== t.id);
+  const names = new Map((await repo.listAssets(tx, t.portfolioId)).map((a) => [a.id, a.name]));
+  try {
+    assertNoViolations(replayInvestments(history).violations, (id) => names.get(id) ?? `#${id}`);
+  } catch (err) {
+    if (!(err instanceof FinancialRuleError)) throw err;
+    throw new FinancialRuleError(err.code, `لا يمكن عكس «${INVESTMENT_TX_LABELS[t.type]}» لأن عمليات لاحقة تعتمد عليها. ${err.message}`, err.details);
+  }
+  await repo.reverseTransaction(tx, t.id, reason);
+  // A dividend record backed by this transaction is no longer received.
+  const dividend = await insightsRepo.dividendForTransaction(tx, t.id);
+  if (dividend) await insightsRepo.unmarkDividendReceived(tx, dividend);
+}
+
+/** Reverse a transaction: kept on record with the reason, ignored by every figure (a linked wallet gets its money back). */
+export async function reverseTransaction(db: Database, id: number, reason: string): Promise<number> {
+  return db.transaction(async (tx) => {
+    const t = await requireTransaction(tx, id);
+    await requirePortfolio(tx, t.portfolioId, true);
+    await reverseChecked(tx, await requireTransaction(tx, id), reason);
+    return t.portfolioId;
+  });
+}
+
+/** Correct a transaction: reverse it and record the corrected one (pointing at it), atomically. */
+export async function correctTransaction(db: Database, id: number, reason: string, input: InvestmentTransactionInput, today: IsoDate): Promise<{ id: number; portfolioId: number; created: boolean }> {
+  return db.transaction(async (tx) => {
+    const t = await requireTransaction(tx, id);
+    if (input.requestId) {
+      const existing = await repo.findTransactionByRequestId(tx, input.requestId);
+      if (existing) return { id: existing.id, portfolioId: existing.portfolioId, created: false };
+    }
+    const portfolio = await requirePortfolio(tx, t.portfolioId, true);
+    notFuture(input.tradeDate, today, 'tradeDate');
+    if (t.reversedAt) throw new FinancialRuleError('INVALID_STATE', 'هذه العملية معكوسة بالفعل');
+    if (await insightsRepo.dividendForTransaction(tx, t.id)) {
+      throw new FinancialRuleError('LINKED_RECORD', 'هذا التوزيع مرتبط بسجل في قسم التوزيعات؛ ألغِ الاستلام من هناك ثم عدّل السجل');
+    }
+    await repo.reverseTransaction(tx, t.id, reason);
+    // The corrected history as a whole must hold.
+    const result = await insertChecked(tx, portfolio, input, t.id);
+    return { ...result, portfolioId: t.portfolioId };
+  });
+}
+
+// ---------------------------------------------------------------- manual prices and valuations
+
+export async function setPrice(db: Database, market: MarketData, assetId: number, input: InvestmentPriceInput, today: IsoDate): Promise<number> {
+  notFuture(input.priceDate, today, 'priceDate');
+  return db.transaction(async (tx) => {
+    const a = await requireAsset(tx, assetId);
+    await requirePortfolio(tx, a.portfolioId, true);
+    // Price records only: transactions, quantities, cost basis and wallets are untouched.
+    await repo.upsertPrice(tx, assetId, input);
+    // A new current price may meet a price alert of this stock.
+    await evaluateAlerts(tx, market, today, [assetId]);
+    return a.portfolioId;
+  });
+}
+
+export async function deletePrice(db: Database, priceId: number): Promise<number> {
+  return db.transaction(async (tx) => {
+    const p = await repo.getPrice(tx, priceId);
+    if (!p) throw new NotFoundError('السعر غير موجود');
+    const a = await requireAsset(tx, p.assetId);
+    await requirePortfolio(tx, a.portfolioId, true);
+    await repo.deletePrice(tx, priceId);
+    return a.portfolioId;
+  });
+}
+
+export async function setValuation(db: Database, portfolioId: number, input: InvestmentValuationInput, today: IsoDate): Promise<void> {
+  notFuture(input.valuationDate, today, 'valuationDate');
+  await db.transaction(async (tx) => {
+    const p = await requirePortfolio(tx, portfolioId, true);
+    if (p.valuationMode !== 'manual') {
+      throw new FinancialRuleError('INVALID_STATE', 'التقييم اليدوي متاح في وضع «تقييم يدوي للمحفظة». قيمة هذه المحفظة تُحسب من الأسهم وأسعارها.');
+    }
+    await repo.upsertValuation(tx, portfolioId, input);
+  });
+}
+
+export async function deleteValuation(db: Database, id: number): Promise<number> {
+  return db.transaction(async (tx) => {
+    const v = await repo.getValuation(tx, id);
+    if (!v) throw new NotFoundError('التقييم غير موجود');
+    await requirePortfolio(tx, v.portfolioId, true);
+    await repo.deleteValuation(tx, id);
+    return v.portfolioId;
+  });
+}
+
+export async function history(q: Queryable, table: 'investment_prices' | 'investment_valuations' | 'investment_transactions', id: number) {
+  return repo.auditHistory(q, table, id);
+}
+
+// ---------------------------------------------------------------- AI assistant (read only)
+
+/** Active portfolios for the assistant's snapshot: the same figures the app shows, with each price's date and source. */
+export async function aiSummary(q: Queryable, market: MarketData, today: IsoDate): Promise<FinancialSnapshot['investments']> {
+  const out: FinancialSnapshot['investments'] = [];
+  for (const p of (await repo.listPortfolios(q)).filter((x) => x.status === 'active').slice(0, 10)) {
+    const c = compute(await load(q, market, p), today);
+    out.push({
+      portfolio: p.name,
+      valuationMethod: p.valuationMode,
+      value: c.figures.value,
+      valuationDate: c.figures.valuationDate,
+      netInvested: c.figures.netInvested,
+      totalReturn: c.figures.totalReturn,
+      returnPercent: c.figures.returnPercent,
+      realized: c.figures.realized,
+      unrealized: c.figures.unrealized,
+      dividends: c.figures.dividends,
+      holdings: c.holdings
+        .filter((h) => h.open)
+        .slice(0, 30)
+        .map((h) => ({
+          name: h.asset.name,
+          symbol: h.asset.symbol,
+          quantity: h.quantity,
+          averageCost: h.averageCost,
+          price: h.price?.price ?? null,
+          priceDate: h.price?.date ?? null,
+          priceSource: h.price?.source ?? null,
+          priceType: h.price?.dataType ?? null,
+          stale: h.price?.stale ?? false,
+          marketValue: h.marketValue,
+          unrealized: h.unrealized,
+        })),
+    });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- symbol search
+
+export async function searchSecurities(q: Queryable, market: MarketData, text: string): Promise<{ results: MarketSecurity[]; market: MarketDataStatus }> {
+  const status = await marketStatus(q, market);
+  if (market.state !== 'active' || text.trim().length < 1) return { results: [], market: status };
+  return { results: await repo.searchSecurities(q, text), market: status };
+}
+
+// ---------------------------------------------------------------- price alerts
+
+type CurrentPrice = { point: PricePoint; observedAt: string; stale: boolean };
+
+/** The price that values each stock now (same precedence as the figures), with when it was recorded. */
+async function currentPrices(q: Queryable, market: MarketData, assets: readonly Omit<InvestmentAsset, 'security'>[], today: IsoDate): Promise<Map<number, CurrentPrice | null>> {
+  const manual = await repo.listPrices(
+    q,
+    assets.map((a) => a.id),
+  );
+  const securityIds = [...new Set(assets.map((a) => a.securityId).filter((id): id is number => id !== null))];
+  const quotes = market.state === 'active' ? await repo.quotesFor(q, securityIds) : [];
+  const out = new Map<number, CurrentPrice | null>();
+  for (const a of assets) {
+    const quote = a.priceSource === 'provider' && a.securityId ? quotes.filter((x) => x.securityId === a.securityId).at(-1) : undefined;
+    const price = manual.filter((p) => p.assetId === a.id).at(-1);
+    const current = quote ? { point: quotePoint({ ...quote, stale: false }), observedAt: quote.retrievedAt } : price ? { point: manualPoint(price), observedAt: price.updatedAt } : null;
+    out.set(a.id, current ? { ...current, stale: resolvePrice(current.point, today)!.stale } : null);
+  }
+  return out;
+}
+
+function toAlert(r: repo.AlertRow, current: CurrentPrice | null | undefined): InvestmentAlert {
+  const rule: AlertRule = r;
+  return {
+    id: r.id,
+    assetId: r.assetId,
+    portfolioId: r.portfolioId,
+    portfolioName: r.portfolioName,
+    assetName: r.assetName,
+    symbol: r.symbol,
+    condition: r.condition,
+    targetPrice: alertTargetPrice(rule),
+    referencePrice: r.referencePrice,
+    changePercent: r.changePercent,
+    note: r.note,
+    enabled: r.enabled,
+    status: r.triggeredAt ? 'triggered' : r.enabled ? 'active' : 'disabled',
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
+    armedAt: r.armedAt,
+    triggeredAt: r.triggeredAt,
+    triggeredPrice: r.triggeredPrice,
+    triggeredPriceDate: r.triggeredPriceDate,
+    triggeredSource: r.triggeredSource,
+    lastCheckedAt: r.lastCheckedAt,
+    currentPrice: current ? { price: current.point.price, date: current.point.date, source: current.point.source, stale: current.stale, observedAt: current.observedAt } : null,
+    meetsNow: current ? alertConditionMet(rule, current.point.price) : false,
+  };
+}
+
+export async function listAlerts(q: Queryable, market: MarketData, today: IsoDate, f: { portfolioId?: number } = {}): Promise<InvestmentAlert[]> {
+  const rows = await repo.listAlerts(q, f);
+  if (!rows.length) return [];
+  const ids = new Set(rows.map((r) => r.assetId));
+  const current = await currentPrices(
+    q,
+    market,
+    (await repo.listAssets(q)).filter((a) => ids.has(a.id)),
+    today,
+  );
+  return rows.map((r) => toAlert(r, current.get(r.assetId)));
+}
+
+async function requireAlert(q: Queryable, id: number): Promise<repo.AlertRow> {
+  const a = await repo.getAlert(q, id);
+  if (!a) throw new NotFoundError('التنبيه غير موجود');
+  return a;
+}
+
+const MAX_ALERTS_PER_STOCK = 20;
+
+export async function createAlert(db: Database, input: InvestmentAlertInput): Promise<number> {
+  return db.transaction(async (tx) => {
+    const a = await requireAsset(tx, input.assetId);
+    const p = await requirePortfolio(tx, a.portfolioId, true);
+    if (p.status !== 'active') throw new FinancialRuleError('INVALID_STATE', 'المحفظة الاستثمارية مؤرشفة');
+    if ((await repo.countAlerts(tx, a.id)) >= MAX_ALERTS_PER_STOCK) throw new FinancialRuleError('INVALID_STATE', `الحد الأقصى ${MAX_ALERTS_PER_STOCK} تنبيهاً لكل سهم`);
+    return repo.insertAlert(tx, a.id, input);
+  });
+}
+
+/** A changed rule is armed again: only prices recorded from now on can trigger it. */
+export async function updateAlert(db: Database, id: number, input: InvestmentAlertUpdate): Promise<void> {
+  await db.transaction(async (tx) => {
+    await requireAlert(tx, id);
+    await repo.updateAlertRule(tx, id, input);
+  });
+}
+
+export async function setAlertEnabled(db: Database, id: number, enabled: boolean): Promise<void> {
+  await db.transaction(async (tx) => {
+    await requireAlert(tx, id);
+    await repo.setAlertEnabled(tx, id, enabled);
+  });
+}
+
+export async function deleteAlert(db: Database, id: number): Promise<void> {
+  await db.transaction(async (tx) => {
+    await requireAlert(tx, id);
+    await repo.deleteAlert(tx, id);
+  });
+}
+
+/** An exact share price (up to 4 decimals, trailing zeros dropped) in EGP. */
+const priceText = (p: string) => `${p.includes('.') ? p.replace(/0+$/, '').replace(/\.$/, '') : p} ج.م`;
+const sourceText = (p: PricePoint) => (p.source === 'manual' ? 'سعر يدوي أدخلته' : `${QUOTE_DATA_TYPE_LABELS[p.dataType]}${p.provider ? ` من ${p.provider.toUpperCase()}` : ''}`);
+
+/**
+ * Check the user's pending alerts (optionally of some stocks) against each
+ * stock's current price. An alert fires only on a price that is not stale and
+ * was recorded after the alert was armed; it fires once (atomic update), and
+ * its notification is created once per arming (dedupe key).
+ */
+export async function evaluateAlerts(q: Queryable, market: MarketData, today: IsoDate, assetIds?: readonly number[]): Promise<{ checked: number; triggered: number }> {
+  const pending = await repo.listAlerts(q, { pendingOnly: true, ...(assetIds ? { assetIds } : {}) });
+  if (!pending.length) return { checked: 0, triggered: 0 };
+  const ids = new Set(pending.map((r) => r.assetId));
+  const current = await currentPrices(
+    q,
+    market,
+    (await repo.listAssets(q)).filter((a) => ids.has(a.id)),
+    today,
+  );
+  let triggered = 0;
+  const quiet: number[] = [];
+  for (const al of pending) {
+    const c = current.get(al.assetId);
+    const fires = c && !c.stale && Date.parse(c.observedAt) > Date.parse(al.armedAt) && alertConditionMet(al, c.point.price);
+    if (!c || !fires || !(await repo.markAlertTriggered(q, al.id, al.armedAt, { price: c.point.price, date: c.point.date, source: c.point.source }))) {
+      quiet.push(al.id);
+      continue;
+    }
+    triggered++;
+    const target = alertTargetPrice(al);
+    await repo.notifyAlert(
+      q,
+      al.id,
+      `تنبيه سعر: ${al.assetName}${al.symbol ? ` (${al.symbol})` : ''}`,
+      `سعر «${al.assetName}» ${priceText(c.point.price)} بتاريخ ${c.point.date} (${sourceText(c.point)}). الشرط: ${INVESTMENT_ALERT_LABELS[al.condition]} ${priceText(target)}${al.changePercent ? ` (${al.changePercent}% من ${priceText(al.referencePrice!)})` : ''}. التنبيهات ليست لحظية؛ تُفحص عند تسجيل سعر جديد.`,
+    );
+  }
+  await repo.touchAlertsChecked(q, quiet);
+  return { checked: pending.length, triggered };
+}
+
+/**
+ * Daily job (after the market-data refresh): check every account's pending
+ * alerts against the refreshed provider quotes, each in its own user scope.
+ * Without an active provider there is nothing new to check — manual prices
+ * are checked the moment they are entered.
+ */
+export async function evaluateAllAlerts(db: Database, market: MarketData, today: IsoDate, onError?: (userId: number, err: unknown) => void): Promise<{ users: number; checked: number; triggered: number }> {
+  const out = { users: 0, checked: 0, triggered: 0 };
+  if (market.state !== 'active') return out;
+  const { rows } = await db.query<{ user_id: number }>('SELECT DISTINCT user_id FROM investment_alerts WHERE enabled AND triggered_at IS NULL ORDER BY user_id');
+  for (const { user_id } of rows) {
+    try {
+      const r = await runAsTenant(db, user_id, (t) => evaluateAlerts(t, market, today));
+      out.users++;
+      out.checked += r.checked;
+      out.triggered += r.triggered;
+    } catch (err) {
+      onError?.(user_id, err);
+    }
+  }
+  return out;
+}

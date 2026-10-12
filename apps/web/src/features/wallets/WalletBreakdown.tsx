@@ -22,6 +22,8 @@ const LINES: { kind: WalletMovementKind; label: string; sign: 1 | -1; always: bo
   { kind: 'certificate_purchase', label: 'شراء شهادات', sign: -1, always: false },
   { kind: 'certificate_redemption', label: 'استرداد شهادات', sign: 1, always: false },
   { kind: 'association_payout', label: 'استلام جمعيات', sign: 1, always: false },
+  { kind: 'investment_funding', label: 'تمويل محافظ استثمار', sign: -1, always: false },
+  { kind: 'investment_return', label: 'سحب من محافظ استثمار', sign: 1, always: false },
 ];
 
 export function WalletBreakdown({ wallet }: { wallet: WalletListItem }) {

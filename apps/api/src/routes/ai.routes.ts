@@ -54,7 +54,7 @@ export function aiRoutes(app: FastifyInstance, deps: ai.AiDeps, tenantDb: Databa
 
   // The account's own data (request transaction, Row Level Security).
   /** The figures the assistant works from — calculated by the server, no AI involved. */
-  app.get('/api/ai/snapshot', async () => ({ data: await buildSnapshot(tenantDb, today()) }));
+  app.get('/api/ai/snapshot', async () => ({ data: await buildSnapshot(tenantDb, today(), deps.marketData) }));
   app.get('/api/ai/conversations', async () => ({ data: await ai.listConversations(tenantDb) }));
   app.get('/api/ai/conversations/:id', async (req) => ({ data: await ai.getConversation(tenantDb, validate(idParamSchema, req.params).id) }));
   app.delete('/api/ai/conversations/:id', async (req, reply) => {

@@ -1,0 +1,396 @@
+/** EGX investments: validation (shared by the API and the forms) and API types. */
+import { z } from 'zod';
+import type { IsoDate } from '../dates';
+import { FinanceDecimal, type MoneyString } from '../money';
+import { entityId, isoDate, nonNegativeMoney, optionalEntityId, optionalText, positiveMoney, requiredText } from '../validation/primitives';
+import {
+  type HoldingFigures,
+  INVESTMENT_FUNDING_MODES,
+  INVESTMENT_PRICE_SOURCES,
+  INVESTMENT_VALUATION_MODES,
+  type InvestmentFundingMode,
+  type InvestmentPriceSource,
+  type InvestmentTxType,
+  type InvestmentValuationMode,
+  PRICE_PATTERN,
+  type PerformancePoint,
+  type PortfolioFigures,
+  QUANTITY_PATTERN,
+  type QuoteDataType,
+  type SaleResult,
+} from './engine';
+import { type DayChange, INVESTMENT_ALERT_CONDITIONS, type InvestmentAlertCondition, type PortfolioAllocation, type PriceChartPoint } from './analytics';
+
+const choice = <T extends readonly [string, ...string[]]>(values: T) => z.enum(values, { error: 'اختر قيمة من القائمة' });
+const requestId = z.uuid({ error: 'قيمة غير صالحة' }).optional();
+
+const decimal = (pattern: RegExp, message: string) =>
+  z
+    .union([z.string(), z.number()], { error: message })
+    .transform((v) => String(v).trim())
+    .refine((v) => pattern.test(v) && new FinanceDecimal(v).gt(0), { error: message })
+    .transform((v) => new FinanceDecimal(v).toFixed(4));
+
+/** Number of shares: positive, up to 4 decimal places. */
+export const shareQuantity = decimal(QUANTITY_PATTERN, 'عدد الأسهم رقم موجب بحد أقصى 4 منازل عشرية');
+/** Price per share in EGP: positive, up to 4 decimal places. */
+export const sharePrice = decimal(PRICE_PATTERN, 'السعر رقم موجب بحد أقصى 4 منازل عشرية');
+
+/** Ticker as listed on EGX (letters, digits, dot), stored upper-case; empty → none. */
+export const tickerSymbol = z
+  .union([z.string(), z.null()])
+  .optional()
+  .transform((v) => (v ?? '').trim().toUpperCase())
+  .refine((v) => v === '' || /^[A-Z0-9.]{1,20}$/.test(v), { error: 'الرمز من حروف إنجليزية وأرقام فقط (حتى 20)' })
+  .transform((v) => (v === '' ? null : v));
+
+const zeroMoney = nonNegativeMoney.optional().transform((v) => v ?? '0.00');
+const tradeTime = z
+  .union([z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, { error: 'الوقت بصيغة HH:MM' }), z.literal(''), z.null()])
+  .optional()
+  .transform((v) => (v ? v : null));
+
+export const investmentPortfolioCreateSchema = z
+  .object({
+    name: requiredText(60),
+    description: optionalText(500),
+    fundingMode: choice(INVESTMENT_FUNDING_MODES).default('standalone'),
+    valuationMode: choice(INVESTMENT_VALUATION_MODES).default('holdings'),
+    /** Optional starting capital (a deposit on initialDate). */
+    initialCapital: z
+      .union([positiveMoney, z.literal(''), z.null()])
+      .optional()
+      .transform((v) => (v ? v : null)),
+    initialDate: isoDate,
+    /** Linked mode only: the wallet that pays the starting capital. */
+    initialWalletId: optionalEntityId,
+    requestId,
+  })
+  .superRefine((v, ctx) => {
+    if (v.initialWalletId && v.fundingMode !== 'linked') ctx.addIssue({ code: 'custom', path: ['initialWalletId'], message: 'الخصم من محفظة متاح فقط في وضع «مرتبط بمحفظة»' });
+    if (v.initialWalletId && !v.initialCapital) ctx.addIssue({ code: 'custom', path: ['initialCapital'], message: 'حدد رأس المال الذي سيُخصم من المحفظة' });
+  });
+export type InvestmentPortfolioCreate = z.output<typeof investmentPortfolioCreateSchema>;
+
+export const investmentPortfolioUpdateSchema = z.object({ name: requiredText(60), description: optionalText(500) });
+export type InvestmentPortfolioUpdate = z.output<typeof investmentPortfolioUpdateSchema>;
+
+/** Changing how a portfolio is funded is always explicit. */
+export const investmentFundingModeSchema = z.object({
+  fundingMode: choice(INVESTMENT_FUNDING_MODES),
+  confirm: z.literal(true, { error: 'أكّد تغيير طريقة التمويل' }),
+});
+export const investmentValuationModeSchema = z.object({ valuationMode: choice(INVESTMENT_VALUATION_MODES) });
+
+/** Percent with up to 2 decimals, within [min, max]. */
+const percent = (min: number, max: number, message: string) =>
+  z
+    .union([z.string(), z.number()], { error: message })
+    .transform((v) => String(v).trim())
+    .refine((v) => /^\d{1,4}(\.\d{1,2})?$/.test(v) && new FinanceDecimal(v).gte(min) && new FinanceDecimal(v).lte(max), { error: message })
+    .transform((v) => new FinanceDecimal(v).toFixed(2));
+
+/** Concentration warning threshold: one holding above this share of the portfolio is flagged. */
+export const investmentConcentrationSchema = z.object({ limit: percent(5, 100, 'الحد نسبة بين 5% و100%') });
+export const investmentPortfolioStatusSchema = z.object({ status: choice(['active', 'archived'] as const) });
+
+export const investmentAssetSchema = z
+  .object({
+    /** Required unless a catalogue security is chosen (its listed name is used then). */
+    name: optionalText(120).transform((v) => (v ? v.replace(/\s+/g, ' ') : null)),
+    symbol: tickerSymbol,
+    /** A security from the verified provider catalogue (optional). */
+    securityId: optionalEntityId,
+    priceSource: choice(INVESTMENT_PRICE_SOURCES).default('manual'),
+  })
+  .superRefine((v, ctx) => {
+    if (!v.name && !v.securityId) ctx.addIssue({ code: 'custom', path: ['name'], message: 'هذا الحقل مطلوب' });
+    if (v.priceSource === 'provider' && !v.securityId) ctx.addIssue({ code: 'custom', path: ['priceSource'], message: 'السعر الآلي متاح فقط لسهم من قائمة الرموز الموثقة' });
+  });
+export type InvestmentAssetInput = z.output<typeof investmentAssetSchema>;
+
+const base = { tradeDate: isoDate, tradeTime, notes: optionalText(500), requestId };
+const trade = { ...base, assetId: entityId, quantity: shareQuantity, unitPrice: sharePrice, fees: zeroMoney, taxes: zeroMoney };
+
+export const investmentTransactionSchema = z.discriminatedUnion(
+  'type',
+  [
+    z.object({
+      type: z.literal('buy'),
+      ...trade,
+      /** Record a capital deposit of the purchase cost on the same date (stand-alone, no wallet). */
+      fundFromNewCapital: z.boolean().default(false),
+    }),
+    z.object({ type: z.literal('sell'), ...trade }),
+    z.object({ type: z.literal('dividend'), ...base, assetId: entityId, amount: positiveMoney, fees: zeroMoney, taxes: zeroMoney }),
+    z.object({ type: z.literal('deposit'), ...base, amount: positiveMoney, walletId: optionalEntityId }),
+    z.object({ type: z.literal('withdrawal'), ...base, amount: positiveMoney, walletId: optionalEntityId }),
+    z.object({ type: z.literal('fee'), ...base, amount: positiveMoney, assetId: optionalEntityId }),
+    z.object({ type: z.literal('tax'), ...base, amount: positiveMoney, assetId: optionalEntityId }),
+  ],
+  { error: 'نوع العملية غير صالح' },
+);
+export type InvestmentTransactionInput = z.output<typeof investmentTransactionSchema>;
+
+export const investmentReverseSchema = z.object({ reason: requiredText(300) });
+/** Correct a transaction: reverse it and record the corrected one, atomically. */
+export const investmentCorrectSchema = z.object({ reason: requiredText(300), transaction: investmentTransactionSchema });
+
+export const investmentPriceSchema = z.object({ price: sharePrice, priceDate: isoDate, note: optionalText(300) });
+export type InvestmentPriceInput = z.output<typeof investmentPriceSchema>;
+
+export const investmentValuationSchema = z.object({ valuationDate: isoDate, value: nonNegativeMoney, note: optionalText(300) });
+export type InvestmentValuationInput = z.output<typeof investmentValuationSchema>;
+
+const optionalPrice = z
+  .union([sharePrice, z.literal(''), z.null()])
+  .optional()
+  .transform((v) => (v ? v : null));
+const optionalPercent = z
+  .union([percent(0.01, 1000, 'النسبة بين 0.01% و1000%'), z.literal(''), z.null()])
+  .optional()
+  .transform((v) => (v ? v : null));
+
+const alertRule = {
+  condition: choice(INVESTMENT_ALERT_CONDITIONS),
+  /** price_above / price_below. */
+  targetPrice: optionalPrice,
+  /** change_up / change_down: the price the change is measured from, and by how much. */
+  referencePrice: optionalPrice,
+  changePercent: optionalPercent,
+  note: optionalText(200),
+};
+const alertShape = (v: { condition: InvestmentAlertCondition; targetPrice: string | null; referencePrice: string | null; changePercent: string | null }, ctx: z.RefinementCtx) => {
+  const byPrice = v.condition === 'price_above' || v.condition === 'price_below';
+  if (byPrice && !v.targetPrice) ctx.addIssue({ code: 'custom', path: ['targetPrice'], message: 'أدخل السعر المستهدف' });
+  if (!byPrice && !v.referencePrice) ctx.addIssue({ code: 'custom', path: ['referencePrice'], message: 'أدخل السعر المرجعي' });
+  if (!byPrice && !v.changePercent) ctx.addIssue({ code: 'custom', path: ['changePercent'], message: 'أدخل نسبة التغير' });
+  if (v.condition === 'change_down' && v.changePercent && new FinanceDecimal(v.changePercent).gte(100)) {
+    ctx.addIssue({ code: 'custom', path: ['changePercent'], message: 'نسبة الانخفاض أقل من 100%' });
+  }
+};
+const clearUnused = <T extends { condition: InvestmentAlertCondition; targetPrice: string | null; referencePrice: string | null; changePercent: string | null }>(v: T): T =>
+  v.condition === 'price_above' || v.condition === 'price_below' ? { ...v, referencePrice: null, changePercent: null } : { ...v, targetPrice: null };
+
+/** A price alert on one stock of a portfolio (owned or only watched). */
+export const investmentAlertSchema = z.object({ assetId: entityId, ...alertRule }).superRefine(alertShape).transform(clearUnused);
+export type InvestmentAlertInput = z.output<typeof investmentAlertSchema>;
+/** Editing an alert changes its rule (the stock stays) and arms it again. */
+export const investmentAlertUpdateSchema = z.object(alertRule).superRefine(alertShape).transform(clearUnused);
+export type InvestmentAlertUpdate = z.output<typeof investmentAlertUpdateSchema>;
+export const investmentAlertEnabledSchema = z.object({ enabled: z.boolean({ error: 'قيمة غير صالحة' }) });
+
+export const marketSecuritySearchSchema = z.object({ q: z.string().trim().max(40, { error: 'نص البحث طويل' }).default('') });
+
+// ---------------------------------------------------------------- API types
+
+export interface InvestmentPortfolio {
+  id: number;
+  name: string;
+  description: string | null;
+  currency: 'EGP';
+  fundingMode: InvestmentFundingMode;
+  valuationMode: InvestmentValuationMode;
+  status: 'active' | 'archived';
+  /** Concentration warning threshold, percent of the portfolio (e.g. "25.00"). */
+  concentrationLimit: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** A listed EGX security from the configured provider's symbol list (never typed in by hand). */
+export interface MarketSecurity {
+  id: number;
+  exchange: 'EGX';
+  symbol: string;
+  nameEn: string | null;
+  nameAr: string | null;
+  isin: string | null;
+  currency: string;
+  provider: string;
+  verifiedAt: string;
+}
+
+export interface MarketQuote {
+  securityId: number;
+  symbol: string;
+  price: string;
+  currency: string;
+  marketDate: IsoDate;
+  marketTime: string | null;
+  retrievedAt: string;
+  provider: string;
+  dataType: QuoteDataType;
+  stale: boolean;
+}
+
+export interface InvestmentAsset {
+  id: number;
+  portfolioId: number;
+  name: string;
+  symbol: string | null;
+  securityId: number | null;
+  priceSource: InvestmentPriceSource;
+  security: MarketSecurity | null;
+  createdAt: string;
+}
+
+export interface InvestmentTransaction {
+  id: number;
+  portfolioId: number;
+  assetId: number | null;
+  assetName: string | null;
+  type: InvestmentTxType;
+  tradeDate: IsoDate;
+  tradeTime: string | null;
+  quantity: string | null;
+  unitPrice: string | null;
+  grossAmount: MoneyString;
+  fees: MoneyString;
+  taxes: MoneyString;
+  /** Cash effect (buy: paid in total; sell / dividend: received after costs). */
+  netAmount: MoneyString;
+  notes: string | null;
+  /** Linked mode: the wallet the money came from / went to. */
+  walletId: number | null;
+  walletName: string | null;
+  correctsId: number | null;
+  reversedAt: string | null;
+  reversalReason: string | null;
+  createdAt: string;
+}
+
+export interface InvestmentPriceRecord {
+  id: number;
+  assetId: number;
+  price: string;
+  priceDate: IsoDate;
+  note: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface InvestmentValuation {
+  id: number;
+  portfolioId: number;
+  valuationDate: IsoDate;
+  value: MoneyString;
+  note: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type MarketDataState = 'not_configured' | 'pending_license' | 'active';
+
+export interface MarketDataStatus {
+  state: MarketDataState;
+  provider: string | null;
+  providerName: string | null;
+  dataType: QuoteDataType | null;
+  /** Verified securities in the catalogue. */
+  securities: number;
+  lastRun: { kind: string; status: 'ok' | 'partial' | 'failed'; finishedAt: string; detail: string | null } | null;
+}
+
+export interface InvestmentHolding extends HoldingFigures {
+  asset: InvestmentAsset;
+  /** The latest manual price and the latest provider quote, whichever values the holding (see asset.priceSource). */
+  manualPrice: InvestmentPriceRecord | null;
+  providerQuote: MarketQuote | null;
+}
+
+export interface InvestmentPortfolioSummary {
+  portfolio: InvestmentPortfolio;
+  figures: PortfolioFigures;
+  openHoldings: number;
+  /** Wallets money moved to / from (linked mode). */
+  linkedWallets: { id: number; name: string }[];
+}
+
+export interface InvestmentPortfolioDetail extends InvestmentPortfolioSummary {
+  assets: InvestmentAsset[];
+  holdings: InvestmentHolding[];
+  transactions: InvestmentTransaction[];
+  valuations: InvestmentValuation[];
+  prices: InvestmentPriceRecord[];
+  performance: PerformancePoint[];
+  market: MarketDataStatus;
+  /** Each sale's cost of the shares sold and realized result (weighted average cost). */
+  sales: SaleResult[];
+  /** By market value; unpriced holdings are excluded from percentages and disclosed. */
+  allocation: PortfolioAllocation;
+  /** Today's change — provider market quotes of the current session only. */
+  dayChange: DayChange;
+}
+
+/** Recorded prices of one stock, for its chart. */
+export interface InvestmentPriceHistory {
+  assetId: number;
+  /** Which source values the holding (and draws the main line). */
+  valuedBy: 'manual' | 'provider';
+  points: PriceChartPoint[];
+  /** The other source's prices, for reference (e.g. manual entries of a provider-priced stock). */
+  reference: PriceChartPoint[];
+  /** Your recorded purchases and sales (prices you entered, not exchange executions). */
+  trades: { id: number; date: IsoDate; type: 'buy' | 'sell'; quantity: string; unitPrice: string }[];
+  averageCost: string | null;
+  market: MarketDataStatus;
+}
+
+export type InvestmentAlertStatus = 'active' | 'triggered' | 'disabled';
+
+export interface InvestmentAlert {
+  id: number;
+  assetId: number;
+  portfolioId: number;
+  portfolioName: string;
+  assetName: string;
+  symbol: string | null;
+  condition: InvestmentAlertCondition;
+  /** The price the alert fires at (computed for percentage alerts). */
+  targetPrice: string;
+  referencePrice: string | null;
+  changePercent: string | null;
+  note: string | null;
+  enabled: boolean;
+  status: InvestmentAlertStatus;
+  createdAt: string;
+  updatedAt: string;
+  /** Only prices recorded after this moment can trigger the alert. */
+  armedAt: string;
+  triggeredAt: string | null;
+  triggeredPrice: string | null;
+  triggeredPriceDate: IsoDate | null;
+  triggeredSource: 'manual' | 'provider' | null;
+  lastCheckedAt: string | null;
+  /** The stock's current price (the one that values it), with when it was recorded. */
+  currentPrice: { price: string; date: IsoDate; source: 'manual' | 'provider'; stale: boolean; observedAt: string } | null;
+  /** The current price already meets the rule (it fires on the next qualifying update). */
+  meetsNow: boolean;
+}
+
+export interface InvestmentsOverview {
+  portfolios: InvestmentPortfolioSummary[];
+  /** Active portfolios only; each figure sums the portfolios that have it. */
+  totals: {
+    portfolios: number;
+    value: MoneyString;
+    contributions: MoneyString;
+    netInvested: MoneyString;
+    /** Cost of the shares still held (each holding belongs to exactly one portfolio, so nothing is counted twice). */
+    costBasis: MoneyString;
+    /** Shares still held × latest price (unpriced positions at cost). */
+    holdingsValue: MoneyString;
+    openHoldings: number;
+    totalReturn: MoneyString;
+    returnPercent: string | null;
+    realized: MoneyString;
+    unrealized: MoneyString;
+    dividends: MoneyString;
+    cash: MoneyString;
+    /** Portfolios left out of value / return (manual mode without a valuation yet). */
+    unvalued: number;
+  };
+  recent: InvestmentTransaction[];
+  market: MarketDataStatus;
+}

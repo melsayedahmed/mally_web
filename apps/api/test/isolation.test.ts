@@ -415,8 +415,12 @@ describe('database: the app role is confined to the signed-in user in every user
           AND NOT EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = k.conrelid AND a.attnum = ANY (k.conkey) AND a.attname = 'user_id')`,
       [await userTables()],
     );
-    // The only exception: a notification may point at a platform announcement (not user data).
-    expect(fks.rows.map((r) => r.child)).toEqual(['notifications']);
+    // The only exceptions point at platform reference data, never at another user's rows: a notification
+    // may point at a platform announcement, and a stock holding at the shared (read-only) EGX symbol list.
+    expect(fks.rows.map((r) => `${r.child}: ${r.def}`).sort()).toEqual([
+      'investment_assets: FOREIGN KEY (security_id) REFERENCES market_securities(id) ON DELETE SET NULL',
+      expect.stringMatching(/^notifications: FOREIGN KEY \(announcement_id\) REFERENCES announcements/),
+    ]);
   });
 
   it('the app role cannot rewrite its audit trail or delete its settings', async () => {

@@ -84,7 +84,7 @@ export function Modal({ open, onClose, title, description, children, footer, var
           // Phones: every dialog is a bottom sheet that fits the viewport (safe-area aware).
           'max-h-[92dvh] animate-sheet-in rounded-t-2xl pb-[env(safe-area-inset-bottom)]',
           isDrawer
-            ? 'sm:h-full sm:max-h-none sm:max-w-md sm:animate-slide-in sm:rounded-none sm:pb-0'
+            ? cn('sm:h-full sm:max-h-none sm:animate-slide-in sm:rounded-none sm:pb-0', size === 'lg' ? 'sm:max-w-2xl' : 'sm:max-w-md')
             : cn('sm:max-h-[88dvh] sm:animate-pop-in sm:rounded-2xl sm:pb-0', widths[size]),
         )}
       >

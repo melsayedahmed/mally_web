@@ -3,6 +3,8 @@ import { createAiProvider } from './ai/provider';
 import { configureTimeZone } from '@pfm/shared';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from './app';
+import { eodhdNews, eodhdProvider } from './market-data/eodhd';
+import { marketDataFrom } from './market-data/provider';
 import type { AppConfig } from './config';
 import { type Database, openDatabase } from './db/client';
 import { type MigrationResult, runMigrations } from './db/migrate';
@@ -50,6 +52,11 @@ export async function createApplication(config: AppConfig, { trustProxy = false 
       aiProvider: config.ai ? createAiProvider(config.ai) : null,
       aiLimits: config.ai ?? undefined,
       vapid: config.vapid,
+      marketData: marketDataFrom(
+        config.marketData,
+        (c) => eodhdProvider(c),
+        (c) => eodhdNews(c),
+      ),
     });
     return { app, db, migrations };
   } catch (err) {

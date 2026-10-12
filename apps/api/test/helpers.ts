@@ -61,7 +61,7 @@ export async function openTestDatabase(): Promise<Database> {
   return db;
 }
 
-export type TestContextOptions = Pick<BuildAppOptions, 'adminMinContributors' | 'rateLimits' | 'sessionIdleDays' | 'appUrl' | 'corsOrigin' | 'aiProvider' | 'aiLimits' | 'vapid' | 'mailDailyLimit'> & {
+export type TestContextOptions = Pick<BuildAppOptions, 'adminMinContributors' | 'rateLimits' | 'sessionIdleDays' | 'appUrl' | 'corsOrigin' | 'aiProvider' | 'aiLimits' | 'vapid' | 'mailDailyLimit' | 'marketData'> & {
   /** false: behave like production without an email provider. */
   mailerEnabled?: boolean;
   /** Notification emails fail (an email provider that is down). */

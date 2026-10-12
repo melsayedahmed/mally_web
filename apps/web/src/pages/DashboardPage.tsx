@@ -2,7 +2,8 @@
  * Dashboard — the monthly command centre. Every figure comes from the API
  * (calculation engine): the overview, the monthly report (investments, net
  * worth, budget totals — same engine), the payday forecast, the month's
- * association obligations and the ledger. This page only lays them out; bar
+ * association obligations, the ledger and the stock-market widget (its own
+ * request: the stock page's totals). This page only lays them out; bar
  * widths and ring arcs are presentation geometry, never financial maths.
  */
 import {
@@ -46,6 +47,7 @@ import { buttonClass } from '../components/ui/Button';
 import { Badge, Card, CardHeader, MoneyText, SectionTitle } from '../components/ui/Card';
 import { EmptyState, ErrorState, Skeleton, SkeletonCards } from '../components/ui/States';
 import { useObligations } from '../features/associations/hooks';
+import { StockMarketWidget } from '../features/investments/dashboard-widget';
 import { GamificationWidget } from '../features/gamification/GamificationWidget';
 import { BudgetStatusBadge, UsageBar } from '../features/budget/BudgetStatusBadge';
 import { type LedgerEntry, useDashboardOverview, useLedger } from '../features/dashboard/hooks';
@@ -761,6 +763,7 @@ export function DashboardPage() {
             <AlertTriangle className="size-3.5" /> {investments.gold.unvaluedCount} عملية ذهب بدون سعر وزن (محسوبة بسعر الشراء)
           </p>
         )}
+        <StockMarketWidget />
       </section>
 
       {/* 8–9. Upcoming obligations + recent transactions */}

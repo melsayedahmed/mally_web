@@ -24,6 +24,9 @@ import type { VapidConfig } from '../lib/web-push';
 import { creditCardReminders } from '../services/credit-card.service';
 import { generateReminders } from '../services/reminders.service';
 import { finalizeLeagues, gamificationStats } from '../gamification/platform';
+import { type MarketData, NO_MARKET_DATA } from '../market-data/provider';
+import { refreshMarketData } from '../market-data/refresh';
+import { evaluateAllAlerts } from '../services/investments.service';
 
 export interface AdminRouteDeps {
   db: Database;
@@ -39,6 +42,8 @@ export interface AdminRouteDeps {
   production: boolean;
   /** Bearer secret Vercel Cron sends to the daily snapshot endpoint (CRON_SECRET). */
   cronSecret?: string;
+  /** EGX market data refreshed by the daily job (only when a provider is active). */
+  marketData?: MarketData;
   /** Cache lifetime for aggregates (ms); tests use 0. */
   cacheMs?: number;
   /** Privacy threshold for platform money totals. */
@@ -95,6 +100,7 @@ export function adminRoutes(
     vapid = null,
     production,
     cronSecret,
+    marketData = NO_MARKET_DATA,
     cacheMs = 30_000,
     minContributors = ADMIN_MIN_CONTRIBUTORS,
   }: AdminRouteDeps,
@@ -186,6 +192,16 @@ export function adminRoutes(
       return null;
     });
     const leagues = await finalizeLeagues(db, today());
+    // Stock prices (configured + licensed provider only). A failure keeps the last valid quotes.
+    const market = await refreshMarketData(db, marketData).catch((err: unknown) => {
+      req.log.error({ err: err instanceof Error ? err.name : 'error' }, 'Market data refresh failed');
+      return null;
+    });
+    // Price alerts against the refreshed quotes (in-app notifications, once per alert).
+    const alerts = await evaluateAllAlerts(db, marketData, today(), (userId, err) => req.log.error({ err, userId }, 'Price alerts failed for an account')).catch((err: unknown) => {
+      req.log.error({ err }, 'Price alerts failed');
+      return null;
+    });
     const recurringRun = await processAllDue(db, today(), (userId, err) => req.log.error({ err, userId }, 'Recurring transactions failed for an account'));
     // Last: wake devices of accounts with new unread notifications (reminders and schedules above included).
     const push = await pushNewNotifications(db, vapid).catch((err: unknown) => {
@@ -193,7 +209,7 @@ export function adminRoutes(
       return null;
     });
     const email = await sendEmails(req, 1_000);
-    return { data: { snapshot: true, reminders, cardReminders, leagues, recurring: recurringRun, push, email } };
+    return { data: { snapshot: true, reminders, cardReminders, leagues, market, alerts, recurring: recurringRun, push, email } };
   });
 
   /** Older cron path (wealth snapshot only). */

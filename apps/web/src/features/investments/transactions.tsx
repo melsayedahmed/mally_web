@@ -1,0 +1,234 @@
+/**
+ * The portfolio's transaction history as a table: date and time, type, stock,
+ * quantity × price, gross value, fees and taxes, net cash movement (signed,
+ * from the portfolio's cash point of view), each sale's realized result, and
+ * notes. Editing and deleting are safe: an edit reverses the original and
+ * records the corrected entry, a delete reverses it — both keep the record,
+ * replay the whole history and are refused if a later sale would oversell.
+ */
+import { INVESTMENT_TX_LABELS, type InvestmentPortfolioDetail, type InvestmentTransaction, type InvestmentTxType, Money, formatMoney } from '@pfm/shared';
+import { BookOpenText, Pencil, Plus, Receipt, Trash2 } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Button } from '../../components/ui/Button';
+import { Badge } from '../../components/ui/Card';
+import { filterControl, segment, segmented } from '../../components/ui/Filters';
+import { EmptyState } from '../../components/ui/States';
+import { cn } from '../../lib/cn';
+import { formatShortDate } from '../../lib/format';
+import { ActionsMenu, ChangeText, formatPrice, formatQty } from './ui';
+
+type Kind = 'all' | 'trades' | 'dividends' | 'capital' | 'costs';
+const KIND_TYPES: Record<Exclude<Kind, 'all'>, InvestmentTxType[]> = { trades: ['buy', 'sell'], dividends: ['dividend'], capital: ['deposit', 'withdrawal'], costs: ['fee', 'tax'] };
+const KIND_LABELS: Record<Kind, string> = { all: 'الكل', trades: 'شراء وبيع', dividends: 'توزيعات', capital: 'رأس المال', costs: 'رسوم وضرائب' };
+/** Money coming into the portfolio's cash is positive. */
+const INFLOW: Record<InvestmentTxType, boolean> = { deposit: true, sell: true, dividend: true, withdrawal: false, buy: false, fee: false, tax: false };
+
+
+export function TransactionsTable({
+  detail,
+  onRecord,
+  onCorrect,
+  onReverse,
+  onJournal,
+  initialAssetId,
+}: {
+  detail: InvestmentPortfolioDetail;
+  onRecord: () => void;
+  onCorrect: (t: InvestmentTransaction) => void;
+  onReverse: (t: InvestmentTransaction) => void;
+  /** Write a decision-journal note about this transaction. */
+  onJournal?: (t: InvestmentTransaction) => void;
+  /** Open filtered to one stock (e.g. from a journal entry). */
+  initialAssetId?: number | null;
+}) {
+  const [kind, setKind] = useState<Kind>('all');
+  const [assetId, setAssetId] = useState(initialAssetId ? String(initialAssetId) : '');
+  const [showReversed, setShowReversed] = useState(false);
+  const active = detail.portfolio.status === 'active';
+  const sales = useMemo(() => new Map(detail.sales.map((s) => [s.transactionId, s])), [detail.sales]);
+  const symbols = useMemo(() => new Map(detail.assets.map((a) => [a.id, a.symbol])), [detail.assets]);
+  const reversedCount = detail.transactions.filter((t) => t.reversedAt).length;
+  const rows = detail.transactions.filter(
+    (t) => (showReversed || !t.reversedAt) && (kind === 'all' || KIND_TYPES[kind].includes(t.type)) && (!assetId || String(t.assetId) === assetId),
+  );
+  const menu = (t: InvestmentTransaction) => [
+    { key: 'edit', label: 'تعديل', icon: <Pencil />, onSelect: () => onCorrect(t), disabled: !active },
+    ...(onJournal ? [{ key: 'journal', label: 'ملاحظة عن القرار', icon: <BookOpenText />, onSelect: () => onJournal(t) }] : []),
+    { key: 'delete', label: 'حذف (يبقى في السجل)', icon: <Trash2 />, onSelect: () => onReverse(t), danger: true, disabled: !active },
+  ];
+
+  return (
+    <div className="flex flex-col">
+      <div className="flex flex-col gap-2 px-4 pt-3 sm:px-5">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="min-w-0 overflow-x-auto">
+            <div className={cn(segmented, 'w-max')} role="radiogroup" aria-label="نوع العملية">
+              {(Object.keys(KIND_LABELS) as Kind[]).map((k) => (
+                <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)} className={cn(segment(kind === k), 'whitespace-nowrap')}>
+                  {KIND_LABELS[k]}
+                </button>
+              ))}
+            </div>
+          </div>
+          {active && (
+            <Button size="sm" icon={<Plus className="size-4" />} onClick={onRecord} className="ms-auto">
+              تسجيل عملية
+            </Button>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <label>
+            <span className="sr-only">السهم</span>
+            <select className={cn(filterControl, 'pe-7 text-xs')} value={assetId} onChange={(e) => setAssetId(e.target.value)}>
+              <option value="">كل الأسهم</option>
+              {detail.assets.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {reversedCount > 0 && (
+            <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+              <input type="checkbox" className="size-4 accent-brand-600" checked={showReversed} onChange={(e) => setShowReversed(e.target.checked)} />
+              إظهار المحذوفة والمعدّلة ({reversedCount})
+            </label>
+          )}
+        </div>
+        <p className="text-xs text-slate-500">عمليات سجّلتها بنفسك وليست أوامر منفذة لدى شركة سمسرة. صافي الحركة النقدية من منظور نقدية المحفظة: + دخل إليها، − خرج منها.</p>
+      </div>
+
+      {rows.length === 0 ? (
+        <EmptyState compact icon={<Receipt />} title="لا توجد عمليات" description={detail.transactions.length ? 'لا توجد عمليات بهذا التصنيف.' : 'سجّل أول عملية شراء أو إضافة رأس مال.'} />
+      ) : (
+        <>
+          <div className="mt-3 hidden overflow-x-auto lg:block">
+            <table className="w-full min-w-[960px] border-t border-slate-100 text-sm dark:border-slate-800">
+              <caption className="sr-only">سجل عمليات المحفظة — المبالغ بالجنيه المصري</caption>
+              <thead className="bg-slate-50/80 text-xs text-slate-500 dark:bg-slate-800/40 dark:text-slate-400">
+                <tr>
+                  <th className="whitespace-nowrap px-3 py-2.5 ps-5 text-start font-medium">التاريخ</th>
+                  <th className="px-3 py-2.5 text-start font-medium">العملية</th>
+                  <th className="px-3 py-2.5 text-start font-medium">السهم</th>
+                  <th className="whitespace-nowrap px-3 py-2.5 text-end font-medium">الكمية × السعر</th>
+                  <th className="whitespace-nowrap px-3 py-2.5 text-end font-medium">القيمة الإجمالية</th>
+                  <th className="whitespace-nowrap px-3 py-2.5 text-end font-medium">رسوم وضرائب</th>
+                  <th className="whitespace-nowrap px-3 py-2.5 text-end font-medium">صافي الحركة النقدية</th>
+                  <th className="whitespace-nowrap px-3 py-2.5 text-end font-medium">ربح محقق</th>
+                  <th className="w-10 px-3 py-2.5">
+                    <span className="sr-only">إجراءات</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {rows.map((t) => {
+                  const sale = sales.get(t.id);
+                  const costs = Money.of(t.fees).plus(t.taxes);
+                  return (
+                    <tr key={t.id} className={cn(t.reversedAt && 'text-slate-400')}>
+                      <td className="whitespace-nowrap px-3 py-2.5 ps-5">
+                        <span>{formatShortDate(t.tradeDate)}</span>
+                        {t.tradeTime && <span className="num block text-[11px] text-slate-500">{t.tradeTime}</span>}
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <span className={cn('font-semibold', t.reversedAt ? 'line-through' : 'text-slate-800 dark:text-slate-100')}>{INVESTMENT_TX_LABELS[t.type]}</span>
+                        <span className="mt-0.5 flex flex-wrap gap-1">
+                          {t.correctsId && <Badge tone="info">معدّلة</Badge>}
+                          {t.reversedAt && <Badge tone="neutral">محذوفة</Badge>}
+                          {t.walletName && <Badge tone="brand" dot={false}>{t.type === 'deposit' ? `من ${t.walletName}` : `إلى ${t.walletName}`}</Badge>}
+                        </span>
+                        {(t.notes || t.reversalReason) && <span className="block max-w-56 truncate text-[11px] text-slate-500">{t.reversedAt ? `السبب: ${t.reversalReason}` : t.notes}</span>}
+                      </td>
+                      <td className="px-3 py-2.5">
+                        {t.assetName ? (
+                          <>
+                            <span className="block max-w-44 truncate">{t.assetName}</span>
+                            {t.assetId && symbols.get(t.assetId) && (
+                              <span className="num text-[11px] text-slate-500" dir="ltr">
+                                {symbols.get(t.assetId)}
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
+                      </td>
+                      <td className="num [direction:rtl] whitespace-nowrap px-3 py-2.5 text-end">{t.quantity && t.unitPrice ? <span dir="ltr">{`${formatQty(t.quantity)} × ${formatPrice(t.unitPrice)}`}</span> : '—'}</td>
+                      <td className="num [direction:rtl] px-3 py-2.5 text-end">{formatMoney(t.grossAmount, { withCurrency: false })}</td>
+                      <td className="num [direction:rtl] px-3 py-2.5 text-end">{costs.isZero() ? '—' : formatMoney(costs, { withCurrency: false })}</td>
+                      <td className={cn('num [direction:rtl] px-3 py-2.5 text-end font-semibold', !t.reversedAt && (INFLOW[t.type] ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-900 dark:text-white'))}>
+                        <span dir="ltr">
+                          {INFLOW[t.type] ? '+' : '−'}
+                          {formatMoney(t.netAmount, { withCurrency: false })}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2.5 text-end font-semibold">{sale && !t.reversedAt ? <ChangeText value={sale.realized} bare className="justify-end" /> : <span className="text-slate-400">—</span>}</td>
+                      <td className="px-3 py-2.5 pe-4 text-end">{!t.reversedAt && <ActionsMenu label={`إجراءات ${INVESTMENT_TX_LABELS[t.type]} ${formatShortDate(t.tradeDate)}`} actions={menu(t)} />}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          <ul className="mt-3 divide-y divide-slate-100 border-t border-slate-100 lg:hidden dark:divide-slate-800 dark:border-slate-800" aria-label="سجل العمليات">
+            {rows.map((t) => {
+              const sale = sales.get(t.id);
+              const costs = Money.of(t.fees).plus(t.taxes);
+              return (
+                <li key={t.id} className={cn('flex items-start gap-3 px-4 py-3', t.reversedAt && 'opacity-60')}>
+                  <div className="min-w-0 flex-1">
+                    <p className="flex items-baseline justify-between gap-2">
+                      <span className={cn('truncate font-semibold text-slate-900 dark:text-white', t.reversedAt && 'line-through')}>
+                        {INVESTMENT_TX_LABELS[t.type]}
+                        {t.assetName ? ` · ${t.assetName}` : ''}
+                      </span>
+                      <span className={cn('shrink-0 font-bold', INFLOW[t.type] ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-900 dark:text-white')}>
+                        <span className="num">
+                          {INFLOW[t.type] ? '+' : '−'}
+                          {formatMoney(t.netAmount, { withCurrency: false })}
+                        </span>{' '}
+                        <span className="text-[0.72em] font-medium opacity-60">ج.م</span>
+                      </span>
+                    </p>
+                    <p className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-slate-500">
+                      <span>
+                        {formatShortDate(t.tradeDate)}
+                        {t.tradeTime ? <span className="num"> {t.tradeTime}</span> : null}
+                      </span>
+                      {t.quantity && t.unitPrice && (
+                        <span className="num">
+                          {formatQty(t.quantity)} × {formatPrice(t.unitPrice)}
+                        </span>
+                      )}
+                      <span>
+                        إجمالي <span className="num">{formatMoney(t.grossAmount, { withCurrency: false })}</span>
+                      </span>
+                      {!costs.isZero() && (
+                        <span>
+                          رسوم وضرائب <span className="num">{formatMoney(costs, { withCurrency: false })}</span>
+                        </span>
+                      )}
+                    </p>
+                    {sale && !t.reversedAt && (
+                      <p className="mt-0.5 flex items-center gap-1 text-xs text-slate-500">
+                        ربح محقق <ChangeText value={sale.realized} bare className="font-semibold" />
+                      </p>
+                    )}
+                    <p className="mt-0.5 flex flex-wrap gap-1">
+                      {t.correctsId && <Badge tone="info">معدّلة</Badge>}
+                      {t.reversedAt && <Badge tone="neutral">محذوفة: {t.reversalReason}</Badge>}
+                    </p>
+                    {t.notes && <p className="truncate text-xs text-slate-400">{t.notes}</p>}
+                  </div>
+                  {!t.reversedAt && <ActionsMenu label={`إجراءات ${INVESTMENT_TX_LABELS[t.type]} ${formatShortDate(t.tradeDate)}`} actions={menu(t)} />}
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}
+

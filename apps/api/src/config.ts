@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import { DEFAULT_TIMEZONE, isValidTimeZone } from '@pfm/shared';
 import { type AiConfig, aiConfigFrom } from './ai/provider';
+import { type MarketDataConfig, marketDataConfigFrom } from './market-data/provider';
 import { type SmtpConfig, smtpConfigFrom } from './lib/mailer';
 import { type RateLimits, rateLimitsFrom } from './lib/rate-limit';
 import { type VapidConfig, vapidConfigFrom } from './lib/web-push';
@@ -46,6 +47,8 @@ export interface AppConfig {
   ai: AiConfig | null;
   /** Web push keys; null = device notifications off. */
   vapid: VapidConfig | null;
+  /** EGX market-data provider (MARKET_DATA_*); null = manual prices only. */
+  marketData: MarketDataConfig | null;
   /** Secret Vercel Cron sends to the daily wealth-snapshot endpoint (CRON_SECRET); unset disables it. */
   cronSecret: string | undefined;
   /**
@@ -109,6 +112,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (!Number.isInteger(mailDailyLimit) || mailDailyLimit < 0 || mailDailyLimit > 100_000) problems.push('MAIL_DAILY_LIMIT must be a whole number between 0 and 100000');
   // AI assistant: off unless a provider key is set (AI_PROVIDER, AI_API_KEY, AI_MODEL…).
   const ai = aiConfigFrom(env, problems);
+  // Stock prices: manual only unless a provider is configured (and licensed: MARKET_DATA_LICENSE_CONFIRMED).
+  const marketData = marketDataConfigFrom(env, problems);
   // Device notifications (web push): off unless VAPID keys are set.
   const vapid = vapidConfigFrom(env, problems);
 
@@ -133,6 +138,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     mail: { smtp, resendApiKey, from, dailyLimit: mailDailyLimit, warning: mailWarning },
     ai,
     vapid,
+    marketData,
     cronSecret: env.CRON_SECRET?.trim() || undefined,
     timezone,
   };

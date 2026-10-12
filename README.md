@@ -240,6 +240,42 @@ A record belongs to a period when `YEAR(date) = year AND MONTH(date) = month`. S
   - purchase = (purchase gold price + commission) × weight
   - sale = (sale gold price + cashback) × weight
 
+### EGX stock portfolios (`/investments`, `/investments/:id`)
+- **Stand-alone by default.** Capital, purchases, sales, prices, dividends, gains and losses live inside the portfolio. Nothing creates a wallet movement, income or expense.
+- **Linked mode is explicit.** A portfolio switched to "مرتبطة بمحفظة" (with a confirmation) lets a capital deposit name a wallet (`investment_funding`, money out) or a withdrawal name one (`investment_return`, money in). The form shows the wallet's balance before and after and asks for a second confirmation. A request id makes a retry record once. Card wallets cannot fund investments. A portfolio with wallet-linked history cannot be deleted; reverse those entries or archive it.
+- **Transactions:** deposit, withdrawal, buy, sell, dividend, fee and tax, with date, optional time, quantity and price (4 dp), fees and taxes.
+  - gross = quantity × price, rounded half-up to piasters.
+  - net = gross + fees + taxes for a buy; gross − fees − taxes for a sale or dividend.
+  - The database checks both rules.
+- **Corrections:** transactions are never edited or deleted. "عكس" keeps the original with its reason and ignores it. "تصحيح" reverses it and records the corrected entry pointing at it, in one step. Both are in `audit_log`.
+- **Engine (`packages/shared/src/investments/engine.ts`):** weighted average cost. A buy adds gross + fees + taxes to the cost basis. A sale disposes of basis × sold ÷ held (the whole basis when the position closes, so no residue) and realizes net proceeds − disposed basis.
+- **Rules:** selling more than held at that date, or ending a day with negative portfolio cash, is refused. "تمويل الشراء برأس مال جديد" records the needed deposit visibly first.
+- **Valuation, one method per portfolio, never mixed:**
+  - **holdings:** value = cash + Σ quantity × latest price. A position without a price counts at cost and is flagged.
+  - **manual:** value = the latest recorded valuation + capital deposited − withdrawn after it. E.g. start with 50,000, later record 70,000, and no buy or sell is invented.
+- **Figures:** contributions, withdrawals, net invested, realized, unrealized (holdings mode), net dividends, fees and taxes. Total return = value − net invested; return % = total return ÷ contributions (simple, not annualised).
+- **Performance chart:** points only on dates something was recorded. Prices carry forward; nothing is interpolated.
+- **Prices are manual first-class data:** one per holding and date, with an optional note; edits are kept in `audit_log`. Each holding chooses its source:
+  - "manual": the latest manual price. Provider quotes are shown for reference only and never overwrite it.
+  - "provider": the latest provider quote, falling back to the manual price until one exists.
+  - Every price shows its source, date and type. A provider quote older than 4 days, or a manual price older than 30, is flagged as stale.
+- **Market data (`apps/api/src/market-data/`):** a provider-neutral interface (symbol list, latest quote, history). It includes an EODHD end-of-day adapter that has been tested only against mocked responses.
+  - **Gating:** a provider is used only with `MARKET_DATA_PROVIDER`, `MARKET_DATA_API_KEY` **and** `MARKET_DATA_LICENSE_CONFIRMED=true` (the operator confirms written permission to show the prices to this app's users). Without the confirmation it is "pending license" and never called.
+  - **Refresh:** the daily cron refreshes the symbol list weekly and quotes daily, only for symbols some holding values with the provider. It uses retries with backoff and never logs the key. A failure keeps the last valid quote and is recorded in `market_data_runs`. Invalid or missing prices are never stored as zero.
+  - **Read-only for the app:** the app role can only read market tables, and prices never change transactions, holdings or wallets.
+- **Assistant:** the AI snapshot includes the user's own active portfolios with every price's date and source. The assistant is told never to call a price live, invent quotes or promise returns. It has no investment write actions.
+
+#### Investment insights (portfolio tabs, `?tab=…`) and the dashboard widget
+- **Dividends (`التوزيعات`):** records per stock — expected (your estimate), announced, confirmed, received — with per share × eligible shares, fees, withheld tax and net. Only *received* is money: confirming receipt records exactly one dividend transaction (or links an existing one with the same amounts), so income and cash are never counted twice. Expected/announced/confirmed never touch any balance. The same dividend (stock, payment date, per share) is refused twice; eligible shares cannot exceed the shares held the day before the ex-date. Undoing a receipt reverses its transaction (kept with the reason). Totals by stock, month and year reconcile with the portfolio's dividend figure.
+- **Dividend reinvestment (in the dividends tab):** hypothetical — each received dividend buys shares (whole shares by default) at the recorded price of its payment date (at most 7 days old, else it stays cash); the extra shares earn the same net dividend per share. Compared with keeping the dividends as cash; no fees assumed; nothing is recorded.
+- **Decision journal (`سجل القرارات`):** optional notes (thesis, your own price target and horizon, risks, assumptions, follow-up, outcome, lessons, tags) linked to a stock and/or transaction of the same portfolio; search and filters by stock, type, tag, transaction and date; review-date reminders. Never shown as advice or a forecast.
+- **Performance and risk (`الأداء والمخاطر`):** time-weighted returns for 1m/3m/6m/YTD/1y/all and a custom range — r = (value + withdrawn) ÷ (previous value + added) − 1 per recorded step, so capital moves are not returns. The benchmark (EGX 30, a price index, EGP) is measured between its closes on or just before the same two dates and shown only when a licensed provider supplies it. Volatility (sample st. dev. × √252) needs at least 20 steps no more than 4 days apart; maximum drawdown (with peak, trough and recovery dates) uses the time-weighted index; per-stock risk; monthly returns; coverage and manual-price disclosures. No sector data exists, so there is no sector breakdown.
+- **What-if (`ماذا لو؟`):** hypothetical price changes (all stocks and/or per stock, % or price) previewed against the current value, P/L and weights; scenarios can be saved and compared. Only the scenario inputs are stored.
+- **Rebalancing (`إعادة التوازن`):** target % per stock and for cash (or "the rest is cash"); current vs. target in points and EGP; estimated whole-share trades at current prices, sells capped at the shares held, cash after and any shortfall. Estimates only — nothing is executed; no fees (no fee rules are recorded).
+- **News (`الأخبار`):** headlines (source, time, original link, related stock) for verified tickers, from a licensed source only (`MARKET_NEWS_LICENSE_CONFIRMED=true` in addition to the price agreement); de-duplicated by link; articles without a headline, link or valid time are dropped; never summarised. The EODHD news mapping is written from its documented format and tested only against mocks.
+- **Benchmark setup:** `MARKET_DATA_BENCHMARKS=EGX30=<provider symbol>` (check the exact index symbol with your provider). Closes are refreshed by the daily job into `market_benchmark_closes`.
+- **Dashboard:** a stock-market card inside «الجمعيات والاستثمارات» shows the same totals as `GET /api/investments` (one calculation), the largest holdings with price date/source, received dividends (YTD / 12 months / all), combined time-weighted performance, and indices and headlines when available. Stock values are still not part of the dashboard's «الاستثمارات» / net-worth KPIs (gold + certificates), as before.
+
 ### Bank certificates (`/certificates`)
 - **Inputs:** number, principal, annual rate %, maturity date, duration (years), payout frequency (monthly, quarterly, semi-annual, annual or at maturity; quarterly by default), optional bank and funding wallet.
 - **Derived:**

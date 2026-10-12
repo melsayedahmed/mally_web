@@ -25,6 +25,9 @@ import type { VapidConfig } from './lib/web-push';
 import { DEFAULT_AI_LIMITS } from './services/ai.service';
 import type { AiProvider } from './ai/provider';
 import { goldRoutes } from './routes/gold.routes';
+import { investmentInsightsRoutes } from './routes/investment-insights.routes';
+import { investmentRoutes } from './routes/investments.routes';
+import { type MarketData, NO_MARKET_DATA } from './market-data/provider';
 import { importExportRoutes } from './routes/import-export.routes';
 import { incomeExpenseRoutes } from './routes/income-expense.routes';
 import { referenceRoutes } from './routes/reference.routes';
@@ -89,6 +92,8 @@ export interface BuildAppOptions {
   aiLimits?: { dailyTokens: number; maxOutputTokens: number };
   /** Web push keys (null: device notifications off). */
   vapid?: VapidConfig | null;
+  /** EGX market data (default: none — manual prices only). */
+  marketData?: MarketData;
 }
 
 /** A local server only answers to local host names by default. */
@@ -124,6 +129,7 @@ export async function buildApp({
   aiProvider = null,
   aiLimits = DEFAULT_AI_LIMITS,
   vapid = null,
+  marketData = NO_MARKET_DATA,
 }: BuildAppOptions): Promise<FastifyInstance> {
   const app = Fastify({ logger, trustProxy });
   const hosts = new Set(allowedHosts.map((h) => h.toLowerCase()));
@@ -276,6 +282,7 @@ export async function buildApp({
     vapid,
     production,
     cronSecret,
+    marketData,
     cacheMs: adminCacheMs,
     minContributors: adminMinContributors,
   });
@@ -295,7 +302,9 @@ export async function buildApp({
   recurringRoutes(app, tenantDb);
   salaryRoutes(app, tenantDb);
   creditCardRoutes(app, tenantDb);
-  aiRoutes(app, { db, provider: aiProvider, limits: aiLimits, rateLimits }, tenantDb);
+  investmentRoutes(app, tenantDb, marketData);
+  investmentInsightsRoutes(app, tenantDb, marketData);
+  aiRoutes(app, { db, provider: aiProvider, limits: aiLimits, rateLimits, marketData }, tenantDb);
   pushRoutes(app, tenantDb, db, vapid);
   return app;
 }

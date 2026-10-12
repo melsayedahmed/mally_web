@@ -24,6 +24,8 @@ import { IncomePlanningPage } from './pages/IncomePlanningPage';
 import { MonthlyReportPage } from './pages/MonthlyReportPage';
 import { CreditCardDetailPage } from './pages/CreditCardDetailPage';
 import { CreditCardsPage } from './pages/CreditCardsPage';
+import { InvestmentDetailPage } from './pages/InvestmentDetailPage';
+import { InvestmentsPage } from './pages/InvestmentsPage';
 import { PaydayPage } from './pages/PaydayPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { TransfersPage } from './pages/TransfersPage';
@@ -123,6 +125,8 @@ export function App() {
                 <Route path="payday" element={<PaydayPage />} />
                 <Route path="gold" element={<GoldPage />} />
                 <Route path="certificates" element={<CertificatesPage />} />
+                <Route path="investments" element={<InvestmentsPage />} />
+                <Route path="investments/:id" element={<InvestmentDetailPage />} />
                 <Route path="reports/monthly" element={<MonthlyReportPage />} />
                 <Route path="reports/annual" element={<AnnualReportPage />} />
                 <Route path="wallets" element={<WalletsPage />} />

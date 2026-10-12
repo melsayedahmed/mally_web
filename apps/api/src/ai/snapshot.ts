@@ -23,7 +23,9 @@ import {
   upcomingDates,
 } from '@pfm/shared';
 import type { Queryable } from '../db/client';
+import { NO_MARKET_DATA, type MarketData } from '../market-data/provider';
 import { getMonthlyBudget } from '../services/budget.service';
+import { aiSummary } from '../services/investments.service';
 import { listRecurring } from '../services/recurring.service';
 import { getOverview as getSettlementOverview } from '../services/settlement.service';
 import { listWalletsWithBalances } from '../services/wallet.service';
@@ -31,7 +33,7 @@ import { listWalletsWithBalances } from '../services/wallet.service';
 const ym = (p: Period) => `${p.year}-${String(p.month).padStart(2, '0')}`;
 const pct = (part: Money, whole: Money) => toPercentString(part.ratioTo(whole));
 
-export async function buildSnapshot(q: Queryable, today: IsoDate): Promise<FinancialSnapshot> {
+export async function buildSnapshot(q: Queryable, today: IsoDate, market: MarketData = NO_MARKET_DATA): Promise<FinancialSnapshot> {
   const current = periodOf(today);
   const previous = previousPeriod(current);
   // 12 months including the current one, oldest first.
@@ -173,6 +175,7 @@ export async function buildSnapshot(q: Queryable, today: IsoDate): Promise<Finan
     },
     loans: { outstanding: loans.outstanding, open: loans.openCount, overdue: loans.overdueCount },
     debts: { outstanding: debts.outstanding, open: debts.openCount, overdue: debts.overdueCount },
+    investments: await aiSummary(q, market, today),
   };
 }
 

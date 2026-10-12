@@ -1,0 +1,548 @@
+/**
+ * Dividends: records from expected to received, totals by stock, month and
+ * year, and the dividend-reinvestment analysis. Only a received dividend is
+ * money — one dividend transaction of the portfolio (recorded on
+ * confirmation, or an existing one linked) — so nothing is counted twice and
+ * expected / announced amounts never reach a balance.
+ */
+import {
+  DIVIDEND_STATUSES,
+  DIVIDEND_STATUS_LABELS,
+  type DividendStatus,
+  type InvestmentDividendRecord,
+  type InvestmentDividendsView,
+  type InvestmentPortfolioDetail,
+  Money,
+  addDays,
+  dividendGross,
+  formatMoney,
+  investmentDividendSchema,
+  investmentDividendUpdateSchema,
+  replayInvestments,
+  today,
+} from '@pfm/shared';
+import { CheckCircle2, CircleDollarSign, Coins, Pencil, Plus, Trash2, Undo2 } from 'lucide-react';
+import { type ReactNode, useMemo, useRef, useState } from 'react';
+import { Button } from '../../components/ui/Button';
+import { Badge, type BadgeTone, MoneyText } from '../../components/ui/Card';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { MoneyField, SelectField, TextAreaField, TextField } from '../../components/ui/Field';
+import { filterControl, segment, segmented } from '../../components/ui/Filters';
+import { Modal } from '../../components/ui/Modal';
+import { EmptyState, ErrorState, Skeleton } from '../../components/ui/States';
+import { useToast } from '../../components/ui/Toast';
+import { ApiError } from '../../lib/api';
+import { cn } from '../../lib/cn';
+import { formatShortDate } from '../../lib/format';
+import { useEntityForm } from '../settings/useEntityForm';
+import { useDividends, useInvestmentMutations, useReinvestment } from './hooks';
+import { ActionsMenu, ChangeText, Kpi, formatPrice, formatQty } from './ui';
+
+const TONE: Record<DividendStatus, BadgeTone> = { expected: 'neutral', announced: 'info', confirmed: 'warning', received: 'success' };
+const MONTHS = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+const monthLabel = (ym: string) => MONTHS.format(new Date(`${ym}-01T00:00:00Z`));
+
+export function DividendStatusBadge({ status }: { status: DividendStatus }) {
+  return <Badge tone={TONE[status]}>{DIVIDEND_STATUS_LABELS[status]}</Badge>;
+}
+
+/** Shares held at the end of a date, from the recorded transactions. */
+function heldOn(detail: InvestmentPortfolioDetail, assetId: number, date: string): string {
+  return replayInvestments(detail.transactions, { upTo: date }).state.holdings.get(assetId)?.quantity.toFixed() ?? '0';
+}
+
+type Dialog = { type: 'new' } | { type: 'edit'; record: InvestmentDividendRecord } | { type: 'receive'; record: InvestmentDividendRecord } | { type: 'undo'; record: InvestmentDividendRecord } | { type: 'delete'; record: InvestmentDividendRecord };
+
+export function DividendsPanel({ detail }: { detail: InvestmentPortfolioDetail }) {
+  const q = useDividends(detail.portfolio.id);
+  const { removeDividend } = useInvestmentMutations();
+  const toast = useToast();
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [status, setStatus] = useState<'all' | DividendStatus>('all');
+  const [asset, setAsset] = useState('all');
+  const close = () => setDialog(null);
+  const active = detail.portfolio.status === 'active';
+
+  if (q.isPending)
+    return (
+      <div className="flex flex-col gap-3 p-4 sm:p-5" aria-busy="true">
+        <Skeleton className="h-20" />
+        <Skeleton className="h-40" />
+      </div>
+    );
+  if (q.isError) return <ErrorState message={q.error instanceof ApiError ? q.error.message : 'تعذر تحميل التوزيعات'} onRetry={() => q.refetch()} />;
+  const v = q.data;
+  const s = v.summary;
+  const records = new Map(v.records.map((r) => [r.id, r]));
+  const rows = v.entries.filter((e) => (status === 'all' || e.status === status) && (asset === 'all' || String(e.assetId) === asset));
+  const nameOf = (id: number) => detail.assets.find((a) => a.id === id)?.name ?? '';
+  const reconciles = Money.of(s.received.net).eq(v.figuresDividends);
+
+  return (
+    <div className="flex flex-col gap-5 p-4 sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <p className="max-w-2xl text-xs leading-5 text-slate-500">
+          المستلم فقط دخل فعلي يدخل نقدية المحفظة (كعملية توزيعات). المتوقع والمعلن والمؤكد للمتابعة فقط ولا يُضاف لأي رصيد أو دخل حتى تؤكد الاستلام.
+        </p>
+        {active && (
+          <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setDialog({ type: 'new' })} disabled={!detail.assets.length}>
+            تسجيل توزيع
+          </Button>
+        )}
+      </div>
+
+      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+        <Kpi label="المستلم (صافي)" emphasis hint={`${s.received.count} توزيع · بعد خصم ${formatAmount(s.received.deductions)} رسوم وضرائب`}>
+          <MoneyText value={s.received.net} />
+        </Kpi>
+        <Kpi label="مؤكد لم يُستلم" hint="لا يُحتسب دخلاً بعد">
+          <MoneyText value={s.pending.confirmed.net} />
+        </Kpi>
+        <Kpi label="معلن من الشركة" hint="لا يُحتسب دخلاً بعد">
+          <MoneyText value={s.pending.announced.net} />
+        </Kpi>
+        <Kpi label="متوقع (تقديرك)" hint="تقدير وليس دخلاً">
+          <MoneyText value={s.pending.expected.net} />
+        </Kpi>
+      </div>
+      <p className={cn('-mt-2 flex items-center gap-1.5 text-xs', reconciles ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-300')}>
+        <CheckCircle2 className="size-3.5" aria-hidden />
+        {reconciles ? 'المستلم يطابق رقم التوزيعات في ملخص المحفظة — لا يُحتسب أي توزيع مرتين.' : `تنبيه: المستلم هنا ${formatAmount(s.received.net)} وفي ملخص المحفظة ${formatAmount(v.figuresDividends)}.`}
+      </p>
+
+      {s.received.count > 0 && (
+        <div className="grid gap-4 lg:grid-cols-3">
+          <TotalsList title="حسب السنة" rows={s.byYear.map((y) => ({ key: y.year, label: <span className="num">{y.year}</span>, value: y.net, meta: `${y.count} توزيع` }))} />
+          <TotalsList title="حسب الشهر (آخر 12)" rows={s.byMonth.slice(0, 12).map((m) => ({ key: m.month, label: monthLabel(m.month), value: m.net, meta: `${m.count} توزيع` }))} />
+          <TotalsList
+            title="حسب السهم"
+            rows={s.byStock
+              .filter((b) => b.received.count > 0)
+              .map((b) => ({ key: String(b.assetId), label: nameOf(b.assetId), value: b.received.net, meta: Money.of(b.pendingNet).isPositive() ? `+ ${formatAmount(b.pendingNet)} غير مستلم` : `${b.received.count} توزيع` }))}
+          />
+        </div>
+      )}
+
+      <div>
+        <div className="mb-2 flex flex-wrap items-center gap-2">
+          <h3 className="me-auto text-sm font-bold text-slate-800 dark:text-slate-100">سجل التوزيعات</h3>
+          <select aria-label="الحالة" className={cn(filterControl, 'w-auto')} value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
+            <option value="all">كل الحالات</option>
+            {DIVIDEND_STATUSES.map((st) => (
+              <option key={st} value={st}>
+                {DIVIDEND_STATUS_LABELS[st]}
+              </option>
+            ))}
+          </select>
+          <select aria-label="السهم" className={cn(filterControl, 'w-auto')} value={asset} onChange={(e) => setAsset(e.target.value)}>
+            <option value="all">كل الأسهم</option>
+            {detail.assets.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        {rows.length === 0 ? (
+          <EmptyState compact icon={<Coins />} title={v.entries.length ? 'لا توجد توزيعات بهذا التصفية' : 'لا توجد توزيعات بعد'} description={v.entries.length ? undefined : 'سجّل التوزيعات المعلنة أو المتوقعة لمتابعتها، ثم أكّد الاستلام عند صرفها.'} />
+        ) : (
+          <div className="relative -mx-4 overflow-x-auto sm:mx-0">
+            <table className="w-full min-w-[720px] text-sm">
+              <thead>
+                <tr className="border-b border-slate-100 text-xs text-slate-500 dark:border-slate-800">
+                  <th className="px-3 py-2 text-start font-medium">تاريخ الصرف</th>
+                  <th className="px-3 py-2 text-start font-medium">السهم</th>
+                  <th className="px-3 py-2 text-start font-medium">الحالة</th>
+                  <th className="px-3 py-2 text-end font-medium">للسهم × العدد</th>
+                  <th className="px-3 py-2 text-end font-medium">الإجمالي</th>
+                  <th className="px-3 py-2 text-end font-medium">رسوم وضرائب</th>
+                  <th className="px-3 py-2 text-end font-medium">الصافي</th>
+                  <th className="w-10 px-2 py-2">
+                    <span className="sr-only">إجراءات</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {rows.map((e) => {
+                  const r = e.recordId ? records.get(e.recordId) : undefined;
+                  return (
+                    <tr key={e.key} className="align-top">
+                      <td className="px-3 py-2.5 whitespace-nowrap">
+                        {formatShortDate(e.paymentDate)}
+                        {e.exDate && <p className="text-[11px] text-slate-500">الاستحقاق {formatShortDate(e.exDate)}</p>}
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <p className="font-semibold text-slate-800 dark:text-slate-100">{e.assetName}</p>
+                        {e.notes && <p className="max-w-56 truncate text-[11px] text-slate-500">{e.notes}</p>}
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <DividendStatusBadge status={e.status} />
+                        {!e.recordId && <p className="mt-0.5 text-[11px] text-slate-500">مسجل كعملية مباشرة</p>}
+                      </td>
+                      <td className="num [direction:rtl] px-3 py-2.5 text-end whitespace-nowrap text-slate-600 dark:text-slate-300">
+                        {e.perShare ? (
+                          <span dir="ltr">
+                            {formatPrice(e.perShare)} × {formatQty(e.quantity!)}
+                          </span>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                      <td className="num [direction:rtl] px-3 py-2.5 text-end">{formatAmount(e.gross)}</td>
+                      <td className="num [direction:rtl] px-3 py-2.5 text-end text-slate-500">{formatAmount(Money.of(e.fees).plus(e.taxes).toString())}</td>
+                      <td className={cn('num [direction:rtl] px-3 py-2.5 text-end font-semibold', e.status === 'received' ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-500')}>{formatAmount(e.net)}</td>
+                      <td className="px-2 py-2">
+                        {r && active && (
+                          <ActionsMenu
+                            label={`إجراءات توزيع ${e.assetName}`}
+                            actions={
+                              r.status === 'received'
+                                ? [{ key: 'undo', label: 'إلغاء الاستلام', icon: <Undo2 />, onSelect: () => setDialog({ type: 'undo', record: r }) }]
+                                : [
+                                    { key: 'receive', label: 'تأكيد الاستلام', icon: <CircleDollarSign />, onSelect: () => setDialog({ type: 'receive', record: r }) },
+                                    { key: 'edit', label: 'تعديل', icon: <Pencil />, onSelect: () => setDialog({ type: 'edit', record: r }) },
+                                    { key: 'delete', label: 'حذف', icon: <Trash2 />, onSelect: () => setDialog({ type: 'delete', record: r }), danger: true },
+                                  ]
+                            }
+                          />
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <ReinvestmentSection detail={detail} />
+
+      {(dialog?.type === 'new' || dialog?.type === 'edit') && <DividendModal detail={detail} record={dialog.type === 'edit' ? dialog.record : undefined} onClose={close} />}
+      {dialog?.type === 'receive' && <ReceiveModal record={dialog.record} view={v} onClose={close} />}
+      {dialog?.type === 'undo' && <UndoModal record={dialog.record} onClose={close} />}
+      <ConfirmDialog
+        open={dialog?.type === 'delete'}
+        title="حذف سجل التوزيع؟"
+        message="يُحذف السجل غير المستلم فقط؛ لا يتأثر أي رصيد."
+        confirmLabel="حذف"
+        busy={removeDividend.isPending}
+        onCancel={close}
+        onConfirm={() =>
+          dialog?.type === 'delete' &&
+          removeDividend.mutateAsync(dialog.record.id).then(
+            () => (close(), toast.success('تم حذف السجل')),
+            (err: unknown) => (close(), toast.error(err instanceof ApiError ? err.message : 'تعذر الحذف')),
+          )
+        }
+      />
+    </div>
+  );
+}
+
+/** An EGP amount without the currency (the column or sentence says ج.م). */
+const formatAmount = (v: string) => formatMoney(v, { withCurrency: false });
+
+function TotalsList({ title, rows }: { title: string; rows: { key: string; label: ReactNode; value: string; meta: string }[] }) {
+  return (
+    <div className="rounded-xl ring-1 ring-slate-200/70 dark:ring-slate-800">
+      <h4 className="border-b border-slate-100 px-3 py-2 text-xs font-bold text-slate-600 dark:border-slate-800 dark:text-slate-300">{title}</h4>
+      <ul className="max-h-60 divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800">
+        {rows.map((r) => (
+          <li key={r.key} className="flex items-center gap-2 px-3 py-2 text-sm">
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-medium text-slate-700 dark:text-slate-200">{r.label}</span>
+              <span className="text-[11px] text-slate-500">{r.meta}</span>
+            </span>
+            <MoneyText value={r.value} className="font-semibold" />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function DividendModal({ detail, record, assetId, onClose }: { detail: InvestmentPortfolioDetail; record?: InvestmentDividendRecord; assetId?: number; onClose: () => void }) {
+  const { createDividend, updateDividend } = useInvestmentMutations();
+  const requestId = useRef(crypto.randomUUID());
+  const first = record?.assetId ?? assetId ?? detail.holdings.find((h) => h.open)?.asset.id ?? detail.assets[0]?.id ?? 0;
+  const held = (id: number, date: string) => heldOn(detail, id, date);
+  const { form, set, errors, submit } = useEntityForm({
+    assetId: String(first),
+    status: (record?.status ?? 'announced') as DividendStatus,
+    perShare: record ? Number(record.perShare).toString() : '',
+    quantity: record ? Number(record.quantity).toString() : held(first, today()) === '0' ? '' : held(first, today()),
+    exDate: record?.exDate ?? '',
+    paymentDate: record?.paymentDate ?? today(),
+    fees: record ? record.fees : '',
+    taxes: record ? record.taxes : '',
+    notes: record?.notes ?? '',
+  });
+  const prepare = (f: typeof form) => ({ ...f, assetId: Number(f.assetId), exDate: f.exDate || null, ...(record ? {} : { requestId: requestId.current }) });
+  const busy = createDividend.isPending || updateDividend.isPending;
+  const onSubmit = record
+    ? submit(investmentDividendUpdateSchema, (data) => updateDividend.mutateAsync({ id: record.id, body: data }), 'تم حفظ السجل', onClose, prepare)
+    : submit(investmentDividendSchema, (data) => createDividend.mutateAsync(data), form.status === 'received' ? 'تم تسجيل التوزيع المستلم' : 'تم تسجيل التوزيع', onClose, prepare);
+  const valid = /^\d+(\.\d{1,4})?$/.test(form.perShare) && /^\d+(\.\d{1,4})?$/.test(form.quantity) && Number(form.perShare) > 0 && Number(form.quantity) > 0;
+  const gross = valid ? dividendGross(form.perShare, form.quantity) : null;
+  const deductions = Money.of(/^\d+(\.\d{1,2})?$/.test(form.fees) ? form.fees : '0').plus(/^\d+(\.\d{1,2})?$/.test(form.taxes) ? form.taxes : '0');
+  const eligibleDate = form.exDate ? addDays(form.exDate, -1) : null;
+  const eligibleHeld = eligibleDate && eligibleDate < today() ? held(Number(form.assetId), eligibleDate) : null;
+  const statuses = record ? DIVIDEND_STATUSES.filter((s) => s !== 'received') : DIVIDEND_STATUSES;
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      busy={busy}
+      title={record ? `تعديل توزيع ${record.assetName}` : 'تسجيل توزيع أرباح'}
+      description="سجّل التوزيع كما أعلنته الشركة أو كما تتوقعه. لا يدخل أي مبلغ للنقدية إلا عند اختيار «مستلم فعلياً»."
+      footer={
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={onClose} disabled={busy}>
+            إلغاء
+          </Button>
+          <Button type="submit" form="dividend-form" loading={busy}>
+            حفظ
+          </Button>
+        </div>
+      }
+    >
+      <form id="dividend-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <SelectField label="السهم" required value={form.assetId} disabled={Boolean(record)} onChange={(e) => set('assetId', e.target.value)} error={errors.assetId}>
+            {detail.assets.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+                {a.symbol ? ` (${a.symbol})` : ''}
+              </option>
+            ))}
+          </SelectField>
+          <SelectField label="الحالة" required value={form.status} onChange={(e) => set('status', e.target.value as DividendStatus)} error={errors.status}>
+            {statuses.map((s) => (
+              <option key={s} value={s}>
+                {DIVIDEND_STATUS_LABELS[s]}
+              </option>
+            ))}
+          </SelectField>
+          <TextField label="التوزيع للسهم (ج.م)" required inputMode="decimal" dir="ltr" value={form.perShare} onChange={(e) => set('perShare', e.target.value)} error={errors.perShare} placeholder="0.00" />
+          <TextField
+            label="عدد الأسهم المستحقة"
+            required
+            inputMode="decimal"
+            dir="ltr"
+            value={form.quantity}
+            onChange={(e) => set('quantity', e.target.value)}
+            error={errors.quantity}
+            hint={eligibleHeld !== null ? `رصيدك قبل تاريخ الاستحقاق: ${formatQty(eligibleHeld)} سهم` : undefined}
+          />
+          <TextField label="تاريخ الاستحقاق (اختياري)" type="date" value={form.exDate} onChange={(e) => set('exDate', e.target.value)} error={errors.exDate} hint="آخر يوم لامتلاك السهم للاستحقاق هو اليوم السابق له" />
+          <TextField label={form.status === 'received' ? 'تاريخ الاستلام' : 'تاريخ الصرف'} required type="date" value={form.paymentDate} onChange={(e) => set('paymentDate', e.target.value)} error={errors.paymentDate} />
+          <MoneyField label="رسوم (اختياري)" value={form.fees} onChange={(e) => set('fees', e.target.value)} error={errors.fees} />
+          <MoneyField label="ضريبة محتجزة (اختياري)" value={form.taxes} onChange={(e) => set('taxes', e.target.value)} error={errors.taxes} />
+        </div>
+        {gross && (
+          <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
+            الإجمالي <b className="num">{formatAmount(gross)}</b> − الخصومات <span className="num">{formatAmount(deductions.toString())}</span> = الصافي{' '}
+            <b className="num">{formatAmount(Money.of(gross).minus(deductions).toString())}</b> ج.م
+            {form.status === 'received' ? ' — يُسجَّل كعملية توزيعات ويدخل نقدية المحفظة.' : ' — للمتابعة فقط، لا يدخل أي رصيد.'}
+          </p>
+        )}
+        <TextAreaField label="ملاحظات (اختياري)" rows={2} maxLength={500} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
+      </form>
+    </Modal>
+  );
+}
+
+function ReceiveModal({ record, view, onClose }: { record: InvestmentDividendRecord; view: InvestmentDividendsView; onClose: () => void }) {
+  const { receiveDividend } = useInvestmentMutations();
+  const toast = useToast();
+  const requestId = useRef(crypto.randomUUID());
+  const candidates = view.unlinkedTransactions.filter((t) => t.assetId === record.assetId);
+  const [mode, setMode] = useState<'new' | 'link'>(candidates.some((t) => t.date === record.paymentDate) ? 'link' : 'new');
+  const [date, setDate] = useState(record.paymentDate <= today() ? record.paymentDate : today());
+  const [link, setLink] = useState(String(candidates.find((t) => t.date === record.paymentDate)?.id ?? candidates[0]?.id ?? ''));
+  const [error, setError] = useState('');
+  const save = () =>
+    receiveDividend.mutateAsync({ id: record.id, body: mode === 'link' ? { date, linkTransactionId: Number(link) } : { date, requestId: requestId.current } }).then(
+      () => (toast.success('تم تأكيد الاستلام'), onClose()),
+      (err: unknown) => setError(err instanceof ApiError ? err.message : 'تعذر التنفيذ'),
+    );
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      busy={receiveDividend.isPending}
+      title={`تأكيد استلام توزيع ${record.assetName}`}
+      description={`الصافي ${formatAmount(record.net)} ج.م (إجمالي ${formatAmount(record.gross)} − رسوم وضرائب ${formatAmount(Money.of(record.fees).plus(record.taxes).toString())}).`}
+      footer={
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={onClose} disabled={receiveDividend.isPending}>
+            إلغاء
+          </Button>
+          <Button onClick={save} loading={receiveDividend.isPending} disabled={mode === 'link' && !link}>
+            تأكيد الاستلام
+          </Button>
+        </div>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        {candidates.length > 0 && (
+          <div role="radiogroup" aria-label="طريقة التأكيد" className={cn(segmented, 'w-max')}>
+            <button type="button" role="radio" aria-checked={mode === 'new'} className={cn(segment(mode === 'new'), 'px-3 py-1.5')} onClick={() => setMode('new')}>
+              تسجيل عملية جديدة
+            </button>
+            <button type="button" role="radio" aria-checked={mode === 'link'} className={cn(segment(mode === 'link'), 'px-3 py-1.5')} onClick={() => setMode('link')}>
+              ربط بعملية مسجلة
+            </button>
+          </div>
+        )}
+        {mode === 'new' ? (
+          <>
+            <TextField label="تاريخ الاستلام" type="date" required value={date} max={today()} onChange={(e) => setDate(e.target.value)} />
+            <p className="text-xs leading-5 text-slate-500">تُسجَّل عملية «توزيعات أرباح» بالصافي في نقدية المحفظة وتظهر في العمليات. لا يتأثر أي من محافظك.</p>
+          </>
+        ) : (
+          <>
+            <SelectField label="عملية التوزيع المسجلة" required value={link} onChange={(e) => setLink(e.target.value)}>
+              {candidates.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {formatShortDate(t.date)} — صافي {formatAmount(t.net)} ج.م (رقم {t.id})
+                </option>
+              ))}
+            </SelectField>
+            <p className="text-xs leading-5 text-slate-500">لا تُسجَّل عملية جديدة: يُربط السجل بالعملية الموجودة فلا يُحتسب التوزيع مرتين. يجب أن تتطابق المبالغ.</p>
+          </>
+        )}
+        {error && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">{error}</p>}
+      </div>
+    </Modal>
+  );
+}
+
+function UndoModal({ record, onClose }: { record: InvestmentDividendRecord; onClose: () => void }) {
+  const { undoDividend } = useInvestmentMutations();
+  const toast = useToast();
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState('');
+  const save = () => {
+    if (!reason.trim()) return setError('اكتب سبب الإلغاء');
+    undoDividend.mutateAsync({ id: record.id, reason: reason.trim() }).then(
+      () => (toast.success('أُلغي الاستلام وعُكست العملية'), onClose()),
+      (err: unknown) => setError(err instanceof ApiError ? err.message : 'تعذر التنفيذ'),
+    );
+  };
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      busy={undoDividend.isPending}
+      title="إلغاء استلام التوزيع"
+      description="تُعكس عملية التوزيع (وتبقى في السجل مع السبب) ويعود السجل إلى «مؤكد الاستحقاق». يُرفض الإلغاء إذا كانت عمليات لاحقة تعتمد على هذه النقدية."
+      footer={
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={onClose} disabled={undoDividend.isPending}>
+            رجوع
+          </Button>
+          <Button variant="danger" onClick={save} loading={undoDividend.isPending}>
+            إلغاء الاستلام
+          </Button>
+        </div>
+      }
+    >
+      <TextAreaField label="السبب" required rows={2} maxLength={300} value={reason} onChange={(e) => (setReason(e.target.value), setError(''))} error={error} />
+    </Modal>
+  );
+}
+
+// ---------------------------------------------------------------- reinvestment (hypothetical)
+
+function ReinvestmentSection({ detail }: { detail: InvestmentPortfolioDetail }) {
+  const [from, setFrom] = useState('');
+  const [whole, setWhole] = useState(true);
+  const q = useReinvestment(detail.portfolio.id, { from, wholeShares: whole });
+  const r = q.data;
+  const shown = useMemo(() => r?.stocks ?? [], [r]);
+  return (
+    <section aria-labelledby="drip-title" className="rounded-xl ring-1 ring-slate-200/70 dark:ring-slate-800">
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-3 py-2.5 dark:border-slate-800">
+        <h3 id="drip-title" className="me-auto text-sm font-bold text-slate-800 dark:text-slate-100">
+          ماذا لو أعدت استثمار التوزيعات؟ <Badge tone="info" dot={false}>تحليل افتراضي</Badge>
+        </h3>
+        <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+          منذ
+          <input type="date" className={cn(filterControl, 'w-auto py-1')} value={from} max={today()} onChange={(e) => setFrom(e.target.value)} aria-label="بداية الفترة" />
+        </label>
+        <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+          <input type="checkbox" checked={whole} onChange={(e) => setWhole(e.target.checked)} className="size-4 rounded accent-brand-600" />
+          أسهم صحيحة فقط
+        </label>
+      </div>
+      <div className="p-3">
+        {q.isPending ? (
+          <Skeleton className="h-24" />
+        ) : q.isError ? (
+          <ErrorState message={q.error instanceof ApiError ? q.error.message : 'تعذر الحساب'} onRetry={() => q.refetch()} />
+        ) : shown.length === 0 ? (
+          <EmptyState compact icon={<Coins />} title="لا توجد توزيعات مستلمة في الفترة" description="يعتمد التحليل على التوزيعات المستلمة فعلياً والأسعار المسجلة فقط." />
+        ) : (
+          <>
+            {r && r.totals.stocks > 0 && (
+              <div className="mb-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                <Kpi label="التوزيعات كنقدية (ما حدث)" hint="الأسهم الحالية + التوزيعات المستلمة">
+                  <MoneyText value={r.totals.retained} />
+                </Kpi>
+                <Kpi label="لو أُعيد استثمارها (افتراضي)" hint="الأسهم الحالية + أسهم إضافية + الباقي نقداً">
+                  <MoneyText value={r.totals.reinvested} />
+                </Kpi>
+                <Kpi label="الفرق (افتراضي)">
+                  <ChangeText value={r.totals.difference} />
+                </Kpi>
+              </div>
+            )}
+            <div className="relative -mx-3 overflow-x-auto sm:mx-0">
+              <table className="w-full min-w-[640px] text-sm">
+                <thead>
+                  <tr className="border-b border-slate-100 text-xs text-slate-500 dark:border-slate-800">
+                    <th className="px-3 py-2 text-start font-medium">السهم</th>
+                    <th className="px-3 py-2 text-end font-medium">توزيعات مستلمة</th>
+                    <th className="px-3 py-2 text-end font-medium">أسهم إضافية</th>
+                    <th className="px-3 py-2 text-end font-medium">كنقدية</th>
+                    <th className="px-3 py-2 text-end font-medium">مُعاد استثمارها</th>
+                    <th className="px-3 py-2 text-end font-medium">الفرق</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {shown.map((s) => (
+                    <tr key={s.assetId}>
+                      <td className="px-3 py-2.5">
+                        <p className="font-semibold">{s.name}</p>
+                        <p className="text-[11px] text-slate-500">
+                          {s.available
+                            ? `بسعر ${formatPrice(s.endPrice!.price)} في ${formatShortDate(s.endPrice!.date)}${s.events.some((e) => e.skipped) ? ` · ${s.events.filter((e) => e.skipped).length} توزيع بلا سعر قريب بقي نقداً` : ''}`
+                            : s.reason === 'no_end_price'
+                              ? 'لا يوجد سعر مسجل لتقييم النتيجة'
+                              : 'لا توجد توزيعات'}
+                        </p>
+                      </td>
+                      <td className="num [direction:rtl] px-3 py-2.5 text-end">{formatAmount(Money.sum(s.events.map((e) => e.net)).toString())}</td>
+                      <td className="num [direction:rtl] px-3 py-2.5 text-end">{s.available ? formatQty(s.reinvested.extraShares) : '—'}</td>
+                      <td className="num [direction:rtl] px-3 py-2.5 text-end">{s.available ? formatAmount(s.retained.value) : '—'}</td>
+                      <td className="num [direction:rtl] px-3 py-2.5 text-end">{s.available ? formatAmount(s.reinvested.value) : '—'}</td>
+                      <td className="px-3 py-2.5 text-end">{s.available ? <ChangeText value={s.difference} bare /> : '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+        <ul className="mt-3 list-disc space-y-0.5 ps-5 text-[11px] leading-5 text-slate-500">
+          <li>يستخدم التوزيعات المستلمة فعلياً (بعد الضرائب والرسوم) وسعر السهم المسجل في تاريخ الصرف أو قبله بحد أقصى 7 أيام؛ بدون سعر قريب يبقى التوزيع نقداً.</li>
+          <li>الأسهم الإضافية تحصل على نفس صافي التوزيع للسهم في التوزيعات اللاحقة. لا تُحتسب رسوم شراء (لا توجد قواعد رسوم مسجلة).</li>
+          <li>الأسهم التي تملكها اليوم موجودة في الحالتين، فالفرق هو أثر التوزيعات وحدها. هذه محاكاة لما كان يمكن أن يحدث، وليست توقعاً ولا تُسجّل أي عملية.</li>
+        </ul>
+      </div>
+    </section>
+  );
+}
