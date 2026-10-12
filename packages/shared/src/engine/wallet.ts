@@ -37,6 +37,8 @@ export const WALLET_MOVEMENT_KINDS = [
   'association_payout',
   'investment_funding',
   'investment_return',
+  'cloud_funding',
+  'cloud_return',
 ] as const;
 export type WalletMovementKind = (typeof WALLET_MOVEMENT_KINDS)[number];
 
@@ -57,6 +59,8 @@ export const WALLET_MOVEMENT_EFFECT: Readonly<Record<WalletMovementKind, 1 | -1>
   association_payout: 1,
   investment_funding: -1,
   investment_return: 1,
+  cloud_funding: -1,
+  cloud_return: 1,
 };
 
 /**
@@ -83,6 +87,9 @@ export const WALLET_MOVEMENT_CLASS: Readonly<Record<WalletMovementKind, Movement
   /** Capital moved to / from a stock portfolio in linked mode (an asset, never income or expense). */
   investment_funding: 'investment',
   investment_return: 'investment',
+  /** Money moved to / from a savings cloud of a linked portfolio (an asset, never income or expense). */
+  cloud_funding: 'investment',
+  cloud_return: 'investment',
 };
 
 export const WALLET_MOVEMENT_LABELS: Readonly<Record<WalletMovementKind, string>> = {
@@ -101,6 +108,8 @@ export const WALLET_MOVEMENT_LABELS: Readonly<Record<WalletMovementKind, string>
   association_payout: 'استلام جمعية',
   investment_funding: 'تمويل محفظة استثمار',
   investment_return: 'عائد من محفظة استثمار',
+  cloud_funding: 'إيداع في سحابة ادخار',
+  cloud_return: 'سحب من سحابة ادخار',
 };
 
 export function isCountedAsIncome(kind: WalletMovementKind): boolean {

@@ -3,9 +3,13 @@
  * API's own database rights — the app role can only read these tables).
  *
  * - Runs only when a provider is active (configured + license confirmed).
- * - Symbol list: refreshed when older than SYMBOLS_MAX_AGE_DAYS. Securities
- *   the provider no longer lists are marked inactive (kept, so holdings that
- *   point at them keep their history).
+ * - Admin settings (market_settings): the daily job skips the refresh while
+ *   auto refresh is off (a manual sync from the admin section still runs),
+ *   and the symbol list is re-read every symbols_refresh_days.
+ * - Symbol list: securities the provider no longer lists are marked inactive
+ *   (kept, so holdings that point at them keep their history). Names an
+ *   admin corrected and securities an admin archived stay as the admin left
+ *   them; admin-entered ("manual") securities are never touched.
  * - Quotes: only for securities some portfolio values with the provider's
  *   price, in batches. A quote is stored with its market date, provider,
  *   data type and retrieval time. A failure stores nothing — the last valid
@@ -22,11 +26,10 @@ import type { Database } from '../db/client';
 import { normalizeArticles } from './news';
 import { MarketDataError, type MarketData } from './provider';
 
-const SYMBOLS_MAX_AGE_DAYS = 7;
 const QUOTE_BATCH = 100;
 
 export interface RefreshOutcome {
-  skipped?: 'not_active';
+  skipped?: 'not_active' | 'paused';
   symbols?: { status: 'ok' | 'failed' | 'fresh'; count?: number; error?: string };
   quotes?: { status: 'ok' | 'partial' | 'failed' | 'none'; stored: number; missing: number; error?: string };
   benchmarks?: { status: 'ok' | 'partial' | 'failed' | 'none'; stored: number; error?: string };
@@ -46,12 +49,17 @@ async function logRun(db: Database, provider: string, kind: 'symbols' | 'quotes'
   ]);
 }
 
+export async function marketSettings(db: Database): Promise<{ autoRefresh: boolean; symbolsRefreshDays: number }> {
+  const { rows } = await db.query<{ auto_refresh: boolean; symbols_refresh_days: number }>('SELECT auto_refresh, symbols_refresh_days FROM market_settings');
+  return { autoRefresh: rows[0]?.auto_refresh ?? true, symbolsRefreshDays: rows[0]?.symbols_refresh_days ?? 7 };
+}
+
 export async function refreshSymbols(db: Database, market: MarketData, force = false): Promise<NonNullable<RefreshOutcome['symbols']>> {
   const provider = market.provider!;
   if (!force) {
     const { rows } = await db.query<{ fresh: boolean }>(
       `SELECT EXISTS (SELECT 1 FROM market_data_runs WHERE provider = $1 AND kind = 'symbols' AND status = 'ok' AND finished_at > now() - make_interval(days => $2)) AS fresh`,
-      [provider.id, SYMBOLS_MAX_AGE_DAYS],
+      [provider.id, (await marketSettings(db)).symbolsRefreshDays],
     );
     if (rows[0]!.fresh) return { status: 'fresh' };
   }
@@ -64,8 +72,10 @@ export async function refreshSymbols(db: Database, market: MarketData, force = f
         await tx.query(
           `INSERT INTO market_securities (exchange, symbol, name_en, name_ar, isin, currency, provider, active, verified_at)
            VALUES ('EGX', $1, $2, $3, $4, $5, $6, true, now())
-           ON CONFLICT (exchange, symbol) DO UPDATE SET name_en = EXCLUDED.name_en, name_ar = COALESCE(EXCLUDED.name_ar, market_securities.name_ar),
-             isin = EXCLUDED.isin, currency = EXCLUDED.currency, provider = EXCLUDED.provider, active = true, verified_at = now()`,
+           ON CONFLICT (exchange, symbol) DO UPDATE SET
+             name_en = CASE WHEN market_securities.admin_edited_at IS NULL THEN EXCLUDED.name_en ELSE market_securities.name_en END,
+             name_ar = CASE WHEN market_securities.admin_edited_at IS NULL THEN COALESCE(EXCLUDED.name_ar, market_securities.name_ar) ELSE market_securities.name_ar END,
+             isin = EXCLUDED.isin, currency = EXCLUDED.currency, provider = EXCLUDED.provider, active = NOT market_securities.admin_archived, verified_at = now()`,
           [s.symbol, s.nameEn, s.nameAr, s.isin, s.currency, provider.id],
         );
       }
@@ -186,10 +196,15 @@ export async function refreshNews(db: Database, market: MarketData, asOf = today
   }
 }
 
-/** The daily step: symbol list (when old), quotes, benchmark closes, then headlines. Never throws. */
-export async function refreshMarketData(db: Database, market: MarketData): Promise<RefreshOutcome> {
+/**
+ * The daily step: symbol list (when old), quotes, benchmark closes, then
+ * headlines. Never throws. `manual` = an admin's sync: runs even while auto
+ * refresh is paused and re-reads the symbol list.
+ */
+export async function refreshMarketData(db: Database, market: MarketData, manual = false): Promise<RefreshOutcome> {
   if (market.state !== 'active' || !market.provider) return { skipped: 'not_active' };
-  const symbols = await refreshSymbols(db, market);
+  if (!manual && !(await marketSettings(db)).autoRefresh) return { skipped: 'paused' };
+  const symbols = await refreshSymbols(db, market, manual);
   const quotes = await refreshQuotes(db, market);
   const benchmarks = await refreshBenchmarks(db, market);
   const news = await refreshNews(db, market);

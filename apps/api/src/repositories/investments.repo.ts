@@ -268,18 +268,19 @@ export async function securitiesByIds(q: Queryable, ids: readonly number[]): Pro
   return mapRows<MarketSecurity>(rows);
 }
 
-export async function searchSecurities(q: Queryable, text: string, limit = 20): Promise<MarketSecurity[]> {
+/** Active catalogue securities; `adminOnly` = only those an admin entered (no provider active). */
+export async function searchSecurities(q: Queryable, text: string, adminOnly = false, limit = 20): Promise<MarketSecurity[]> {
   const pattern = likePattern(text);
   const { rows } = await q.query(
-    `SELECT ${SECURITY} FROM market_securities WHERE active AND (symbol ILIKE $1 OR name_en ILIKE $1 OR name_ar ILIKE $1 OR isin ILIKE $1)
+    `SELECT ${SECURITY} FROM market_securities WHERE active ${adminOnly ? "AND provider = 'manual'" : ''} AND (symbol ILIKE $1 OR name_en ILIKE $1 OR name_ar ILIKE $1 OR isin ILIKE $1)
       ORDER BY (symbol = upper($2)) DESC, symbol LIMIT $3`,
     [pattern, text.trim(), limit],
   );
   return mapRows<MarketSecurity>(rows);
 }
 
-export async function countSecurities(q: Queryable): Promise<number> {
-  const { rows } = await q.query<{ n: number }>('SELECT count(*)::int AS n FROM market_securities WHERE active');
+export async function countSecurities(q: Queryable, adminOnly = false): Promise<number> {
+  const { rows } = await q.query<{ n: number }>(`SELECT count(*)::int AS n FROM market_securities WHERE active ${adminOnly ? "AND provider = 'manual'" : ''}`);
   return rows[0]!.n;
 }
 

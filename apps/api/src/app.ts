@@ -26,6 +26,8 @@ import { DEFAULT_AI_LIMITS } from './services/ai.service';
 import type { AiProvider } from './ai/provider';
 import { goldRoutes } from './routes/gold.routes';
 import { investmentActionRoutes } from './routes/investment-actions.routes';
+import { investmentCloudRoutes } from './routes/investment-clouds.routes';
+import { adminMarketRoutes } from './routes/admin-market.routes';
 import { investmentInsightsRoutes } from './routes/investment-insights.routes';
 import { investmentPlanningRoutes } from './routes/investment-planning.routes';
 import { investmentRoutes } from './routes/investments.routes';
@@ -288,6 +290,7 @@ export async function buildApp({
     cacheMs: adminCacheMs,
     minContributors: adminMinContributors,
   });
+  adminMarketRoutes(app, { db, marketData });
   onboardingRoutes(app, db);
   // Financial data: these modules only ever see the signed-in user's scoped database.
   referenceRoutes(app, tenantDb, { emailAvailable: mailer.enabled, aiAvailable: aiProvider !== null, pushAvailable: vapid !== null });
@@ -308,6 +311,7 @@ export async function buildApp({
   investmentInsightsRoutes(app, tenantDb, marketData);
   investmentPlanningRoutes(app, tenantDb, marketData);
   investmentActionRoutes(app, tenantDb, marketData);
+  investmentCloudRoutes(app, tenantDb);
   aiRoutes(app, { db, provider: aiProvider, limits: aiLimits, rateLimits, marketData }, tenantDb);
   pushRoutes(app, tenantDb, db, vapid);
   return app;

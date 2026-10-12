@@ -216,8 +216,8 @@ describe('the database itself enforces isolation (defense in depth)', () => {
         WHERE n.nspname = 'public' AND c.relkind = 'r'`,
     );
     // Platform tables: no user data. They are never granted to the app role, except read-only reference data:
-    // the XP rules (configuration) and the EGX market data (symbol list, quotes, refresh log, index closes, headlines).
-    const marketTables = ['market_securities', 'market_quotes', 'market_data_runs', 'market_benchmark_closes', 'market_news'];
+    // the XP rules (configuration) and the market data (exchanges, symbol list, quotes, refresh log, sync settings, index closes, headlines).
+    const marketTables = ['market_exchanges', 'market_securities', 'market_quotes', 'market_data_runs', 'market_settings', 'market_benchmark_closes', 'market_news'];
     const authTables = ['users', 'sessions', 'password_resets', 'login_attempts', 'schema_migrations', 'platform_wealth_snapshots', 'announcements', 'league_periods', 'xp_rules', 'email_verifications', 'security_events', ...marketTables];
     // …and the app role can only read them.
     const grants = await ctx.rawDb.query<{ t: string; p: string }>(

@@ -26,7 +26,8 @@ export type SecurityEventKind =
   | 'rate_limited'
   | 'request_rejected'
   | 'admin_user_viewed'
-  | 'admin_announcement';
+  | 'admin_announcement'
+  | 'admin_market_change';
 
 const SALT = process.env.SECURITY_LOG_SECRET ?? 'pfm-security-log';
 

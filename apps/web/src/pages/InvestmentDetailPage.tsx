@@ -11,6 +11,7 @@ import { useToast } from '../components/ui/Toast';
 import { AssetFormModal, FundingModeModal, NotesModal, PortfolioFormModal, PriceModal, ReverseModal, TransactionModal, ValuationModal, ValuationModeModal } from '../features/investments/forms';
 import { AlertModal, AlertsPanel } from '../features/investments/alerts';
 import { AllocationSection } from '../features/investments/allocation';
+import { CloudsPanel } from '../features/investments/clouds';
 import { CorporateActionsPanel } from '../features/investments/corporate-actions';
 import { PerformanceAnalysisPanel } from '../features/investments/analysis';
 import { DividendsPanel } from '../features/investments/dividends';
@@ -47,7 +48,7 @@ type Dialog =
   | { type: 'delete' }
   | { type: 'deleteValuation'; id: number; date: string };
 
-const TABS = ['history', 'dividends', 'actions', 'journal', 'alerts', 'performance', 'whatif', 'rebalance', 'news', 'prices', 'settings'] as const;
+const TABS = ['history', 'clouds', 'dividends', 'actions', 'journal', 'alerts', 'performance', 'whatif', 'rebalance', 'news', 'prices', 'settings'] as const;
 type Tab = (typeof TABS)[number];
 
 function PageSkeleton() {
@@ -131,6 +132,7 @@ export function InvestmentDetailPage() {
 
   const tabs: { key: Tab; label: string }[] = [
     { key: 'history', label: `العمليات (${d.transactions.filter((t) => !t.reversedAt).length})` },
+    { key: 'clouds', label: 'السحابات' },
     { key: 'dividends', label: 'التوزيعات' },
     { key: 'actions', label: 'الإجراءات المؤسسية' },
     { key: 'journal', label: 'سجل القرارات' },
@@ -226,6 +228,7 @@ export function InvestmentDetailPage() {
               />
             </div>
           )}
+          {tab === 'clouds' && <CloudsPanel portfolioId={d.portfolio.id} embedded />}
           {tab === 'dividends' && <DividendsPanel detail={d} />}
           {tab === 'actions' && <CorporateActionsPanel portfolioId={d.portfolio.id} embedded />}
           {tab === 'journal' && (

@@ -40,7 +40,7 @@ describe('migration 0038_investments', () => {
     expect(before.wallets).toEqual(expect.arrayContaining([[w1, '5749.50'], [w2, '28000.00']]));
 
     const result = await runMigrations(db);
-    expect(result.applied).toEqual(['0038_investments', '0039_investment_alerts', '0040_investment_insights', '0041_investment_goals_concentration', '0042_corporate_actions', '0043_investment_transaction_notes']);
+    expect(result.applied).toEqual(['0038_investments', '0039_investment_alerts', '0040_investment_insights', '0041_investment_goals_concentration', '0042_corporate_actions', '0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin']);
     expect(await state()).toEqual(before);
     // The new module starts empty for existing accounts.
     expect((await call(cookie, 'GET', '/api/investments')).body.data.portfolios).toEqual([]);
@@ -80,7 +80,7 @@ describe('migration 0039_investment_alerts', () => {
       ).rows;
     const before = await counts();
 
-    expect((await runMigrations(db)).applied).toEqual(['0039_investment_alerts', '0040_investment_insights', '0041_investment_goals_concentration', '0042_corporate_actions', '0043_investment_transaction_notes']);
+    expect((await runMigrations(db)).applied).toEqual(['0039_investment_alerts', '0040_investment_insights', '0041_investment_goals_concentration', '0042_corporate_actions', '0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin']);
     expect(await counts()).toEqual(before);
     const res = await app.inject({ method: 'GET', url: `/api/investments/portfolios/${p}`, headers: { cookie } });
     const d = res.json().data;
@@ -128,7 +128,7 @@ describe('migration 0040_investment_insights', () => {
       ).rows;
     const before = await counts();
 
-    expect((await runMigrations(db)).applied).toEqual(['0040_investment_insights', '0041_investment_goals_concentration', '0042_corporate_actions', '0043_investment_transaction_notes']);
+    expect((await runMigrations(db)).applied).toEqual(['0040_investment_insights', '0041_investment_goals_concentration', '0042_corporate_actions', '0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin']);
     expect(await counts()).toEqual(before);
     // 100 shares at 60 + cash 10,000 − 5,010 + 270.
     expect((await call('GET', `/api/investments/portfolios/${p}`)).body.data.figures).toMatchObject({ cash: '5260.00', holdingsValue: '6000.00', value: '11260.00', unrealized: '990.00', dividends: '270.00', totalReturn: '1260.00' });
@@ -182,7 +182,7 @@ describe('migration 0041_investment_goals_concentration', () => {
       ).rows;
     const before = await counts();
 
-    expect((await runMigrations(db)).applied).toEqual(['0041_investment_goals_concentration', '0042_corporate_actions', '0043_investment_transaction_notes']);
+    expect((await runMigrations(db)).applied).toEqual(['0041_investment_goals_concentration', '0042_corporate_actions', '0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin']);
     expect(await counts()).toEqual(before);
     const d = (await call('GET', `/api/investments/portfolios/${p}`)).body.data;
     // The existing threshold stays the stock warning; the new ones get their defaults.
@@ -231,7 +231,7 @@ describe('migration 0042_corporate_actions', () => {
       ).rows;
     const before = await counts();
 
-    expect((await runMigrations(db)).applied).toEqual(['0042_corporate_actions', '0043_investment_transaction_notes']);
+    expect((await runMigrations(db)).applied).toEqual(['0042_corporate_actions', '0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin']);
     expect(await counts()).toEqual(before);
     const d = (await call(`/api/investments/portfolios/${p}`)).data;
     expect(d.figures).toMatchObject({ cash: '5000.00', holdingsValue: '6000.00', value: '11000.00', unrealized: '1000.00', pendingCostHoldings: 0 });
@@ -255,7 +255,7 @@ describe('migration 0043_investment_transaction_notes', () => {
     const t = (await db.query<{ id: number }>(`INSERT INTO investment_transactions (user_id, portfolio_id, type, trade_date, gross_amount, net_amount, notes) VALUES ($1, $2, 'deposit', '2026-01-01', 10000, 10000, 'قديمة') RETURNING id`, [uid, p])).rows[0]!.id;
     const snapshot = async () => (await db.query('SELECT * FROM investment_transactions ORDER BY id')).rows;
     const before = await snapshot();
-    expect((await runMigrations(db)).applied).toEqual(['0043_investment_transaction_notes']);
+    expect((await runMigrations(db)).applied).toEqual(['0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin']);
     expect(await snapshot()).toEqual(before);
     const asApp = async (sql: string) =>
       db.transaction(async (tx) => {
@@ -267,6 +267,35 @@ describe('migration 0043_investment_transaction_notes', () => {
     expect((await db.query<{ notes: string }>('SELECT notes FROM investment_transactions WHERE id = $1', [t])).rows[0]!.notes).toBe('جديدة');
     await expect(asApp(`UPDATE investment_transactions SET gross_amount = 1, net_amount = 1 WHERE id = ${t}`)).rejects.toThrow(/permission denied/);
     await expect(asApp(`DELETE FROM investment_transactions WHERE id = ${t}`)).rejects.toThrow(/permission denied/);
+    await db.close();
+  });
+});
+
+describe('migrations 0044_investment_clouds and 0045_market_admin', () => {
+  it('change no existing row: wallet movements, portfolios and the security catalogue stay; EGX is seeded; settings default; clouds start empty', async () => {
+    const db = await openTestDatabase();
+    await runMigrations(db, migrations.filter((m) => m.id < '0044'));
+    const uid = (await db.query<{ id: number }>(`INSERT INTO users (email) VALUES ('m44@example.com') RETURNING id`)).rows[0]!.id;
+    const w = (await db.query<{ id: number }>(`INSERT INTO wallets (user_id, name, type, opening_balance, opening_date) VALUES ($1, 'بنك', 'bank', 1000, '2026-01-01') RETURNING id`, [uid])).rows[0]!.id;
+    const p = (await db.query<{ id: number }>(`INSERT INTO investment_portfolios (user_id, name, funding_mode) VALUES ($1, 'قبل 0044', 'linked') RETURNING id`, [uid])).rows[0]!.id;
+    await db.query(`INSERT INTO investment_transactions (user_id, portfolio_id, type, trade_date, gross_amount, net_amount, wallet_id) VALUES ($1, $2, 'deposit', '2026-01-02', 300, 300, $3)`, [uid, p, w]);
+    await db.query(`INSERT INTO market_securities (symbol, name_en, provider) VALUES ('TSTZ', 'Test Z', 'mock')`);
+    const snapshot = async () => ({
+      movements: (await db.query('SELECT kind, source_id, wallet_id, date, amount FROM wallet_movements ORDER BY kind, source_id')).rows,
+      securities: (await db.query('SELECT id, exchange, symbol, name_en, name_ar, provider, active, verified_at FROM market_securities ORDER BY id')).rows,
+      portfolios: (await db.query('SELECT * FROM investment_portfolios ORDER BY id')).rows,
+    });
+    const before = await snapshot();
+    expect((await runMigrations(db)).applied).toEqual(['0044_investment_clouds', '0045_market_admin']);
+    expect(await snapshot()).toEqual(before);
+    expect((await db.query<{ n: number }>('SELECT count(*)::int AS n FROM investment_clouds')).rows[0]!.n).toBe(0);
+    expect((await db.query('SELECT code, name_ar, currency, timezone, trading_days, session_open FROM market_exchanges')).rows).toEqual([
+      { code: 'EGX', name_ar: 'البورصة المصرية', currency: 'EGP', timezone: 'Africa/Cairo', trading_days: [], session_open: null },
+    ]);
+    expect((await db.query('SELECT auto_refresh, symbols_refresh_days FROM market_settings')).rows).toEqual([{ auto_refresh: true, symbols_refresh_days: 7 }]);
+    expect((await db.query('SELECT admin_edited_at, admin_archived FROM market_securities')).rows).toEqual([{ admin_edited_at: null, admin_archived: false }]);
+    // A security must now name a known exchange.
+    await expect(db.query(`INSERT INTO market_securities (exchange, symbol, provider) VALUES ('NONE', 'TSTY', 'manual')`)).rejects.toThrow();
     await db.close();
   });
 });

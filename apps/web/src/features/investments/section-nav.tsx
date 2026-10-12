@@ -1,16 +1,17 @@
-import { Goal, Layers, Layers3, Receipt } from 'lucide-react';
+import { Cloud, Goal, Layers, Layers3, Receipt } from 'lucide-react';
 import { Link, useLocation } from 'react-router';
 import { segment, segmented } from '../../components/ui/Filters';
 import { cn } from '../../lib/cn';
 
 const SECTIONS = [
   { to: '/investments', label: 'المحافظ', short: 'المحافظ', icon: Layers },
+  { to: '/investments/clouds', label: 'سحابات الادخار', short: 'السحابات', icon: Cloud },
   { to: '/investments/goals', label: 'الأهداف', short: 'الأهداف', icon: Goal },
   { to: '/investments/realized', label: 'الأرباح المحققة', short: 'الأرباح', icon: Receipt },
   { to: '/investments/actions', label: 'الإجراءات المؤسسية', short: 'الإجراءات', icon: Layers3 },
 ] as const;
 
-/** The stock section's pages: portfolios (and each portfolio), goals, the realized profit / loss report and corporate actions (short labels on phones). */
+/** The stock section's pages: portfolios (and each portfolio), savings clouds, goals, the realized profit / loss report and corporate actions (short labels on phones). */
 export function InvestmentSectionNav() {
   const path = useLocation().pathname;
   const current = SECTIONS.slice(1).find((s) => path.startsWith(s.to))?.to ?? '/investments';

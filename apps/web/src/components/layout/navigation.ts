@@ -125,6 +125,7 @@ export const ADMIN_NAVIGATION: NavGroup = {
   items: [
     { path: '/admin/users', label: 'المستخدمون', icon: UserCog, description: 'حسابات المنصة وحالتها ونشاطها.', ready: true },
     { path: '/admin/gamification', label: 'تحليلات التحفيز', icon: Sparkles, description: 'النقاط والتحديات والإنجازات والدوريات ومؤشرات إساءة الاستخدام.', ready: true },
+    { path: '/admin/market', label: 'البورصة', icon: CandlestickChart, description: 'البورصات وقائمة الأوراق المالية ومزود الأسعار والمزامنة.', ready: true },
     { path: '/admin/security', label: 'سجل الأمان', icon: ShieldAlert, description: 'عمليات الدخول والجلسات والطلبات المرفوضة (بدون بيانات حساسة).', ready: true },
     { path: '/admin/analytics', label: 'تحليلات المنصة', icon: Activity, description: 'نمو المستخدمين والنشاط والثروة واستخدام الميزات.', ready: true },
     { path: '/admin', label: 'لوحة الإدارة', icon: ShieldCheck, description: 'إحصاءات المنصة المجمعة.', ready: true },

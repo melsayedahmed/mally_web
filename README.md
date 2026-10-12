@@ -307,6 +307,25 @@ Everything you enter can be changed after the fact; what is computed (holdings, 
 - **Goals, alerts, journal, scenarios, rebalancing targets:** full create / edit / delete (goals also archive and lock).
 - **Ownership:** every edit runs in the signed-in user's Row Level Security scope; another account's ids are not found (404).
 
+#### Savings clouds (`/investments/clouds`, portfolio tab «السحابات»)
+Named balances inside a portfolio that grow at the annual return **the user sets** (no provider rate is copied or assumed).
+- **Rate:** the percentage is an annual effective rate (APY). `dailyRate = (1 + APY/100)^(1/365) − 1`; an amount held `d` days grows to `principal × (1 + dailyRate)^d`. Computed with decimal.js at 60 significant digits (no floating point); balances are carried unrounded and rounded half-up to piasters only when shown. Nothing derived is stored.
+- **Day convention:** a day's deposits / withdrawals apply first, then the day earns on its closing balance at the rate in effect that day. Money earns from the day it is deposited and stops the day it is withdrawn; only completed days accrue (each date once — no duplicate accrual). Leap years have 366 accrual days.
+- **Estimates:** daily, 30-day, the calendar month of today (its real number of days), the end-of-month balance and one year — all on the current balance with no new cash flows.
+- **Rate changes** apply from today (or a later date) only; earlier days keep their rate, so recorded history is never rewritten. A second change the same day replaces that day's rate; the old value stays in `audit_log`.
+- **Return modes:** *simulated* (default) — the app adds the estimated return to the balance, always labelled as a projection, not money received; *recorded* — the user records the return actually credited (one per day, never on top of a simulation). Withdrawals can never exceed the balance of their day (checked by replaying the whole history).
+- **Modes:** daily / flexible and monthly change the presentation only (monthly shows the end-of-month projection, an optional monthly target and planned withdrawal date — a reminder, not a restriction). No fees, lock-ins or payout rules are assumed.
+- **Money:** stand-alone by default — creating a cloud or moving money in it touches no wallet. In a linked portfolio a deposit / withdrawal may name a wallet explicitly; it reaches the wallet once, through `wallet_movements` (`cloud_funding` / `cloud_return`). Clouds are kept out of the portfolio's stock value and return (no double counting) and summed on their own. Transactions are reversed with a reason, never edited; archive needs an empty cloud; delete is refused while wallet-linked moves stand (also for deleting the portfolio).
+
+### Admin: stock exchange (`/admin/market`)
+Global reference data only, for accounts with role admin (checked by the API on every request).
+- **Overview:** exchanges, active securities by source (provider / admin), provider state, name and declared data type (no keys ever), last successful sync per kind, recent sync errors, and missing or stale data as **counts** (securities priced by the provider without a quote or with a quote older than 4 days, securities without an Arabic name). No user, portfolio or quantity appears.
+- **Exchanges:** code (fixed after creation), Arabic / English name, country, currency, time zone, trading days and session hours (entered by an admin; never assumed — EGX is seeded with name, currency and time zone only), archive (refused while active securities are listed) and restore.
+- **Securities:** search, filters (exchange, status, source, missing Arabic name), sorting and pagination; admins can add securities (provider `manual`, shown to users in the stock search and priced manually only), correct names of provider-listed ones (kept through later syncs; their symbol, ISIN and currency stay the provider's), and archive / restore (an admin archive survives syncs). A symbol in use by holdings cannot change; holdings keep their own copy of the name and symbol, so no user record changes.
+- **Sync:** «مزامنة الآن» only while a configured and licence-confirmed provider is active (at most once a minute); the daily job can be paused and the symbol-list interval set (`market_settings`). Manual prices are never overwritten: each holding's price source is the user's choice.
+- **Audit:** every admin change is recorded in the security log (`admin_market_change`: who, what — no secrets).
+- **Setup:** a provider is enabled only on the server (`MARKET_DATA_PROVIDER`, `MARKET_DATA_API_KEY`, then `MARKET_DATA_LICENSE_CONFIRMED=true` after verifying EGX coverage, display rights and commercial use).
+
 ### Bank certificates (`/certificates`)
 - **Inputs:** number, principal, annual rate %, maturity date, duration (years), payout frequency (monthly, quarterly, semi-annual, annual or at maturity; quarterly by default), optional bank and funding wallet.
 - **Derived:**

@@ -25,6 +25,7 @@ import { MonthlyReportPage } from './pages/MonthlyReportPage';
 import { CreditCardDetailPage } from './pages/CreditCardDetailPage';
 import { CreditCardsPage } from './pages/CreditCardsPage';
 import { InvestmentActionsPage } from './pages/InvestmentActionsPage';
+import { InvestmentCloudsPage } from './pages/InvestmentCloudsPage';
 import { InvestmentDetailPage } from './pages/InvestmentDetailPage';
 import { InvestmentGoalsPage } from './pages/InvestmentGoalsPage';
 import { InvestmentsPage } from './pages/InvestmentsPage';
@@ -44,6 +45,7 @@ import { AdminForbidden } from './features/admin/ui';
 import { AdminAnalyticsPage } from './pages/admin/AdminAnalyticsPage';
 import { AdminGamificationPage } from './pages/admin/AdminGamificationPage';
 import { AdminSecurityPage } from './pages/admin/AdminSecurityPage';
+import { AdminMarketPage } from './pages/admin/AdminMarketPage';
 import { ProgressPage } from './pages/ProgressPage';
 import { AiAssistantPage } from './pages/AiAssistantPage';
 import { AdminOverviewPage } from './pages/admin/AdminOverviewPage';
@@ -132,6 +134,7 @@ export function App() {
                 <Route path="investments/goals" element={<InvestmentGoalsPage />} />
                 <Route path="investments/realized" element={<RealizedReportPage />} />
                 <Route path="investments/actions" element={<InvestmentActionsPage />} />
+                <Route path="investments/clouds" element={<InvestmentCloudsPage />} />
                 <Route path="investments/:id" element={<InvestmentDetailPage />} />
                 <Route path="reports/monthly" element={<MonthlyReportPage />} />
                 <Route path="reports/annual" element={<AnnualReportPage />} />
@@ -148,6 +151,7 @@ export function App() {
                   <Route path="analytics" element={<AdminAnalyticsPage />} />
                   <Route path="gamification" element={<AdminGamificationPage />} />
                   <Route path="security" element={<AdminSecurityPage />} />
+                  <Route path="market" element={<AdminMarketPage />} />
                   <Route path="users" element={<AdminUsersPage />} />
                   <Route path="users/:id" element={<AdminUserDetailPage />} />
                 </Route>

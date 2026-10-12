@@ -24,6 +24,8 @@ const LINES: { kind: WalletMovementKind; label: string; sign: 1 | -1; always: bo
   { kind: 'association_payout', label: 'استلام جمعيات', sign: 1, always: false },
   { kind: 'investment_funding', label: 'تمويل محافظ استثمار', sign: -1, always: false },
   { kind: 'investment_return', label: 'سحب من محافظ استثمار', sign: 1, always: false },
+  { kind: 'cloud_funding', label: 'إيداع في سحابات الادخار', sign: -1, always: false },
+  { kind: 'cloud_return', label: 'سحب من سحابات الادخار', sign: 1, always: false },
 ];
 
 export function WalletBreakdown({ wallet }: { wallet: WalletListItem }) {

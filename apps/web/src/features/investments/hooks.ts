@@ -1,4 +1,6 @@
 import type {
+  CloudDetail,
+  CloudsOverview,
   CorporateActionDetail,
   CorporateActionPreview,
   CorporateActionsView,
@@ -147,6 +149,11 @@ function useRefreshingMutation<V, R>(fn: (v: V) => Promise<R>) {
   return useMutation({ mutationFn: fn, onSuccess: () => qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'auth' && q.queryKey[0] !== 'config' }) });
 }
 
+export const useClouds = (portfolioId?: number) =>
+  useQuery({ queryKey: [INVESTMENTS_KEY, 'clouds', portfolioId ?? 'all'], queryFn: () => api.get<CloudsOverview>('/investments/clouds', portfolioId ? { portfolioId } : undefined) });
+
+export const useCloud = (id: number) => useQuery({ queryKey: [INVESTMENTS_KEY, 'cloud', id], queryFn: () => api.get<CloudDetail>(`/investments/clouds/${id}`), enabled: id > 0 });
+
 export function useInvestmentMutations() {
   return {
     createPortfolio: useRefreshingMutation((body: unknown) => api.post<Detail>('/investments/portfolios', body)),
@@ -205,6 +212,14 @@ export function useInvestmentMutations() {
       api.post<CorporateActionDetail>(`/investments/corporate-actions/${id}/${step}`, body ?? {}),
     ),
     cancelDividend: useRefreshingMutation(({ id, reason }: { id: number; reason: string }) => api.post<InvestmentDividendsView>(`/investments/dividends/${id}/cancel`, { reason })),
+    // Clouds: every figure is recomputed on the server from the transactions and the rate history.
+    createCloud: useRefreshingMutation((body: unknown) => api.post<{ cloudId: number; created: boolean; cloud: CloudDetail }>('/investments/clouds', body)),
+    updateCloud: useRefreshingMutation(({ id, body }: { id: number; body: unknown }) => api.put<CloudDetail>(`/investments/clouds/${id}`, body)),
+    cloudRate: useRefreshingMutation(({ id, body }: { id: number; body: unknown }) => api.post<CloudDetail>(`/investments/clouds/${id}/rate`, body)),
+    cloudMove: useRefreshingMutation(({ id, body }: { id: number; body: unknown }) => api.post<{ transactionId: number; cloud: CloudDetail }>(`/investments/clouds/${id}/transactions`, body)),
+    reverseCloudMove: useRefreshingMutation(({ id, reason }: { id: number; reason: string }) => api.post<CloudDetail>(`/investments/cloud-transactions/${id}/reverse`, { reason })),
+    cloudStatus: useRefreshingMutation(({ id, status }: { id: number; status: 'active' | 'archived' }) => api.post<CloudDetail>(`/investments/clouds/${id}/status`, { status })),
+    removeCloud: useRefreshingMutation((id: number) => api.delete(`/investments/clouds/${id}`)),
     removePlan: useRefreshingMutation((portfolioId: number) => api.delete<InvestmentRebalanceView>(`/investments/portfolios/${portfolioId}/rebalance`)),
   };
 }

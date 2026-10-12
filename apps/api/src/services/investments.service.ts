@@ -74,6 +74,7 @@ import { runAsTenant } from '../db/tenant';
 import { NotFoundError } from '../lib/errors';
 import type { MarketData } from '../market-data/provider';
 import * as actionsRepo from '../repositories/investment-actions.repo';
+import * as cloudsRepo from '../repositories/investment-clouds.repo';
 import * as insightsRepo from '../repositories/investment-insights.repo';
 import * as repo from '../repositories/investments.repo';
 import { requireWallet } from './guards';
@@ -86,7 +87,8 @@ export async function marketStatus(q: Queryable, market: MarketData): Promise<Ma
     provider: market.providerId,
     providerName: market.providerName,
     dataType: market.dataType,
-    securities: market.state === 'active' ? await repo.countSecurities(q) : 0,
+    // Without an active provider only the securities an admin entered are offered.
+    securities: await repo.countSecurities(q, market.state !== 'active'),
     lastRun: market.state === 'active' && market.providerId ? await repo.lastRun(q, market.providerId) : null,
   };
 }
@@ -406,7 +408,7 @@ export async function setStatus(db: Database, id: number, status: 'active' | 'ar
 export async function deletePortfolio(db: Database, id: number): Promise<void> {
   await db.transaction(async (tx) => {
     await requirePortfolio(tx, id, true);
-    if ((await repo.linkedWallets(tx, id)).length) {
+    if ((await repo.linkedWallets(tx, id)).length || (await cloudsRepo.portfolioHasLinkedMoves(tx, id))) {
       throw new FinancialRuleError('LINKED_RECORD', 'لهذه المحفظة حركات مرتبطة بمحافظك (خصم أو إيداع). اعكس هذه الحركات أولاً أو أرشف المحفظة بدلاً من حذفها.');
     }
     await repo.deletePortfolio(tx, id);
@@ -427,6 +429,11 @@ async function checkedAsset(q: Queryable, market: MarketData, input: InvestmentA
   }
   if (input.priceSource === 'provider' && market.state !== 'active') {
     throw new FinancialRuleError('INVALID_STATE', 'الأسعار الآلية غير مفعلة على هذا الخادم؛ استخدم السعر اليدوي', { field: 'priceSource' });
+  }
+  if (input.priceSource === 'provider' && input.securityId) {
+    const s = await repo.getSecurity(q, input.securityId);
+    // An admin-entered security has no provider quotes: it is priced manually.
+    if (s && s.provider !== market.providerId) throw new FinancialRuleError('INVALID_INPUT', 'هذا السهم مُدخل من الإدارة ولا يصله سعر آلي؛ استخدم السعر اليدوي', { field: 'priceSource' });
   }
   return { name, symbol, securityId: input.securityId, priceSource: input.priceSource, sector: input.sector };
 }
@@ -770,8 +777,8 @@ export async function aiSummary(q: Queryable, market: MarketData, today: IsoDate
 
 export async function searchSecurities(q: Queryable, market: MarketData, text: string): Promise<{ results: MarketSecurity[]; market: MarketDataStatus }> {
   const status = await marketStatus(q, market);
-  if (market.state !== 'active' || text.trim().length < 1) return { results: [], market: status };
-  return { results: await repo.searchSecurities(q, text), market: status };
+  if (text.trim().length < 1) return { results: [], market: status };
+  return { results: await repo.searchSecurities(q, text, market.state !== 'active'), market: status };
 }
 
 // ---------------------------------------------------------------- price alerts

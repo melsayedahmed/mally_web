@@ -200,9 +200,11 @@ export function AssetFormModal({ detail, asset, onClose, onAdded }: { detail: In
   const added = useRef<number | null>(null);
   const { addAsset, updateAsset } = useInvestmentMutations();
   const active = detail.market.state === 'active';
+  // A catalogue to search: the provider's list, or the securities an admin entered.
+  const catalogue = active || detail.market.securities > 0;
   const [query, setQuery] = useState('');
   const debounced = useDebounced(query, 300);
-  const search = useSecuritySearch(debounced, active);
+  const search = useSecuritySearch(debounced, catalogue);
   const { form, set, errors, submit } = useEntityForm({
     name: asset?.name ?? '',
     symbol: asset?.symbol ?? '',
@@ -231,9 +233,9 @@ export function AssetFormModal({ detail, asset, onClose, onAdded }: { detail: In
   return (
     <Modal open onClose={onClose} busy={busy} title={asset ? `تعديل ${asset.name}` : 'إضافة سهم'} footer={<Footer onClose={onClose} busy={busy} form="asset-form" label={asset ? 'حفظ' : 'إضافة'} />}>
       <form id="asset-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
-        {active ? (
+        {catalogue ? (
           <div className="flex flex-col gap-2">
-            <TextField label="ابحث في قائمة الرموز الموثقة (EGX)" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="الرمز أو اسم الشركة" />
+            <TextField label={active ? 'ابحث في قائمة الرموز الموثقة (EGX)' : 'ابحث في قائمة الرموز المعتمدة من الإدارة'} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="الرمز أو اسم الشركة" />
             {search.isFetching && <p className="text-xs text-slate-500">جارٍ البحث…</p>}
             {search.data && debounced && (
               <ul className="max-h-48 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700" role="listbox" aria-label="نتائج البحث">
@@ -296,7 +298,7 @@ export function AssetFormModal({ detail, asset, onClose, onAdded }: { detail: In
             <option key={s} value={s} />
           ))}
         </datalist>
-        {form.securityId && (
+        {form.securityId && active && (!chosen || chosen.provider === detail.market.provider) && (
           <SelectField label="مصدر السعر" value={form.priceSource} onChange={(e) => set('priceSource', e.target.value as 'manual' | 'provider')} error={errors.priceSource} hint="السعر الآلي = سعر إغلاق آخر جلسة من المزود. اليدوي لا يُستبدل تلقائياً أبداً.">
             <option value="manual">يدوي (أُدخل السعر بنفسي)</option>
             <option value="provider">آلي من {detail.market.providerName}</option>

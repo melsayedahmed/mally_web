@@ -28,6 +28,7 @@ const KINDS: Record<string, { label: string; tone: BadgeTone }> = {
   request_rejected: { label: 'طلب مرفوض', tone: 'danger' },
   admin_user_viewed: { label: 'مدير عرض حساباً', tone: 'brand' },
   admin_announcement: { label: 'إعلان من الإدارة', tone: 'brand' },
+  admin_market_change: { label: 'تعديل بيانات البورصة', tone: 'brand' },
 };
 
 const PAGE = 50;

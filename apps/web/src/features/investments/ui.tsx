@@ -534,7 +534,21 @@ const INVESTED = 'var(--color-chart-expense)';
  * crosshair tooltip, legend; "net invested" is dashed so the two lines
  * differ by more than colour.
  */
-export function PerformanceChart({ points, height = 240 }: { points: PerformancePoint[]; height?: number }) {
+export interface ChartLabels {
+  value: string;
+  invested: string;
+  aria: string;
+  /** Footnote under the chart (null = none). */
+  note: string | null;
+}
+const PORTFOLIO_LABELS: ChartLabels = {
+  value: 'قيمة المحفظة',
+  invested: 'صافي رأس المال المستثمر',
+  aria: 'أداء المحفظة: القيمة مقابل صافي رأس المال على التواريخ المسجلة',
+  note: 'على التواريخ التي سُجلت فيها عمليات أو أسعار أو تقييمات فقط — بدون تقدير لما بينها.',
+};
+
+export function PerformanceChart({ points, height = 240, labels = PORTFOLIO_LABELS }: { points: PerformancePoint[]; height?: number; labels?: ChartLabels }) {
   const [ref, width] = useWidth();
   const [active, setActive] = useState<number | null>(null);
   const values = points.flatMap((p) => [Number(p.netInvested), ...(p.value === null ? [] : [Number(p.value)])]);
@@ -567,17 +581,17 @@ export function PerformanceChart({ points, height = 240 }: { points: Performance
           <svg width="18" height="6" aria-hidden>
             <line x1="0" x2="18" y1="3" y2="3" stroke={VALUE} strokeWidth="2" />
           </svg>
-          قيمة المحفظة
+          {labels.value}
         </li>
         <li className="flex items-center gap-1.5">
           <svg width="18" height="6" aria-hidden>
             <line x1="0" x2="18" y1="3" y2="3" stroke={INVESTED} strokeWidth="2" strokeDasharray="4 3" />
           </svg>
-          صافي رأس المال المستثمر
+          {labels.invested}
         </li>
       </ul>
       <div ref={ref} className="relative" onMouseLeave={() => setActive(null)}>
-        <svg width={width} height={height} role="img" aria-label="أداء المحفظة: القيمة مقابل صافي رأس المال على التواريخ المسجلة" className="block overflow-visible">
+        <svg width={width} height={height} role="img" aria-label={labels.aria} className="block overflow-visible">
           {ticks.map((t) => (
             <g key={t}>
               <line x1={M.left} x2={M.left + plotW} y1={y(t)} y2={y(t)} className="stroke-slate-100 dark:stroke-slate-800" strokeDasharray={t === 0 ? undefined : '3 3'} />
@@ -615,7 +629,7 @@ export function PerformanceChart({ points, height = 240 }: { points: Performance
               onMouseEnter={() => setActive(i)}
               onFocus={() => setActive(i)}
               onBlur={() => setActive(null)}
-              aria-label={`${formatShortDate(p.date)}: القيمة ${p.value ?? 'غير مسجلة'}، صافي المستثمر ${p.netInvested}`}
+              aria-label={`${formatShortDate(p.date)}: ${labels.value} ${p.value ?? 'غير مسجلة'}، ${labels.invested} ${p.netInvested}`}
             />
           ))}
         </svg>
@@ -630,14 +644,18 @@ export function PerformanceChart({ points, height = 240 }: { points: Performance
             style={{ right: width - cx(active) }}
           >
             <p className="font-semibold">{formatShortDate(points[active]!.date)}</p>
-            <p className="mt-0.5">القيمة: {points[active]!.value === null ? 'لم تُسجَّل بعد' : <MoneyText value={points[active]!.value!} />}</p>
-            <p>صافي المستثمر: <MoneyText value={points[active]!.netInvested} /></p>
+            <p className="mt-0.5">
+              {labels.value}: {points[active]!.value === null ? 'لم تُسجَّل بعد' : <MoneyText value={points[active]!.value!} />}
+            </p>
+            <p>
+              {labels.invested}: <MoneyText value={points[active]!.netInvested} />
+            </p>
           </div>
         )}
       </div>
-      {last && (
+      {last && labels.note && (
         <p className="mt-2 text-xs text-slate-500">
-          على التواريخ التي سُجلت فيها عمليات أو أسعار أو تقييمات فقط — بدون تقدير لما بينها. آخر نقطة {formatShortDate(last.date)}.
+          {labels.note} آخر نقطة {formatShortDate(last.date)}.
         </p>
       )}
     </div>
