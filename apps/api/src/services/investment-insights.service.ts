@@ -39,6 +39,8 @@ import {
   type MarketNewsView,
   Money,
   type PerformancePoint,
+  type PricePoint,
+  priceAdjustment,
   RETURN_PERIODS,
   type RebalancePlan,
   type ReturnPeriod,
@@ -65,7 +67,14 @@ import { NotFoundError } from '../lib/errors';
 import { type MarketData, NO_NEWS } from '../market-data/provider';
 import * as repo from '../repositories/investment-insights.repo';
 import * as invRepo from '../repositories/investments.repo';
-import { type Computed, type Loaded, insertDividendTransaction, loadComputed, overviewWith, requireAsset, requirePortfolio, reverseChecked } from './investments.service';
+import { type Computed, type Loaded, eventsOf, insertDividendTransaction, loadComputed, overviewWith, requireAsset, requirePortfolio, reverseChecked } from './investments.service';
+
+/** A stock's recorded prices expressed in shares as of `to` (splits / bonuses after each price), for returns across those actions. Stored prices are unchanged. */
+const adjustedTo = (l: Loaded, assetId: number, points: readonly PricePoint[], to: IsoDate): PricePoint[] =>
+  points.map((p) => {
+    const f = priceAdjustment(l.events, assetId, p.date, to);
+    return f.eq(1) ? p : { ...p, price: new FinanceDecimal(p.price).times(f).toDecimalPlaces(6, FinanceDecimal.ROUND_HALF_UP).toFixed() };
+  });
 
 const notFuture = (date: IsoDate, today: IsoDate, field: string) => {
   if (date > today) throw new FinancialRuleError('INVALID_INPUT', 'التاريخ لا يمكن أن يكون في المستقبل', { field });
@@ -82,6 +91,7 @@ const fullSeries = (l: Loaded, c: Computed, today: IsoDate): PerformancePoint[] 
     l.valuations.map((v) => ({ valuationDate: v.valuationDate, value: v.value })),
     today,
     100_000,
+    l.events,
   );
 
 // ---------------------------------------------------------------- dividends
@@ -94,7 +104,7 @@ async function requireDividend(q: Queryable, id: number) {
 
 /** Shares held at the end of a date (replay of the recorded transactions). */
 async function heldOn(q: Queryable, portfolioId: number, assetId: number, date: IsoDate): Promise<string> {
-  const { state } = replayInvestments(await invRepo.listTransactions(q, portfolioId), { upTo: date });
+  const { state } = replayInvestments(await invRepo.listTransactions(q, portfolioId), { upTo: date, events: await eventsOf(q, portfolioId) });
   return state.holdings.get(assetId)?.quantity.toFixed() ?? '0';
 }
 
@@ -127,7 +137,7 @@ async function checkNoDirectDividend(q: Queryable, portfolioId: number, assetId:
 
 const values = (v: InvestmentDividendUpdate | InvestmentDividendInput) => {
   const gross = dividendGross(v.perShare, v.quantity);
-  return { perShare: v.perShare, quantity: v.quantity, gross, fees: v.fees, taxes: v.taxes, net: Money.of(gross).minus(v.fees).minus(v.taxes).toString(), exDate: v.exDate, paymentDate: v.paymentDate, notes: v.notes };
+  return { perShare: v.perShare, quantity: v.quantity, gross, fees: v.fees, taxes: v.taxes, net: Money.of(gross).minus(v.fees).minus(v.taxes).toString(), exDate: v.exDate, recordDate: v.recordDate, paymentDate: v.paymentDate, notes: v.notes, sourceReference: v.sourceReference, verification: v.verification };
 };
 const dividendNote = (perShare: string, quantity: string) => `توزيع ${perShare.replace(/\.?0+$/, '')} ج.م للسهم × ${quantity.replace(/\.?0+$/, '')} سهم`;
 
@@ -228,6 +238,7 @@ export async function updateDividend(db: Database, id: number, input: Investment
     const d = await requireDividend(tx, id);
     await requirePortfolio(tx, d.portfolioId, true);
     if (d.transactionId) throw new FinancialRuleError('INVALID_STATE', 'التوزيع مستلم؛ ألغِ الاستلام أولاً لتعديل المبالغ أو التواريخ', { field: 'status' });
+    if (d.status === 'cancelled') throw new FinancialRuleError('INVALID_STATE', 'التوزيع ملغى ولا يُعدَّل؛ سجّل توزيعاً جديداً إن لزم');
     await checkNotDuplicate(tx, { assetId: d.assetId, paymentDate: input.paymentDate, perShare: input.perShare }, id);
     await checkEligible(tx, d.portfolioId, { assetId: d.assetId, quantity: input.quantity, exDate: input.exDate }, today);
     await repo.updateDividend(tx, id, { ...values(input), status: input.status });
@@ -251,6 +262,7 @@ export async function receiveDividend(db: Database, id: number, input: { date: I
       if (input.linkTransactionId && input.linkTransactionId === d.transactionId) return d.portfolioId;
       throw new FinancialRuleError('INVALID_STATE', 'هذا التوزيع مستلم بالفعل');
     }
+    if (d.status === 'cancelled') throw new FinancialRuleError('INVALID_STATE', 'التوزيع ملغى؛ لا يمكن تسجيل استلامه');
     activeOnly(portfolio);
     if (input.linkTransactionId) {
       const t = await invRepo.getTransaction(tx, input.linkTransactionId);
@@ -295,6 +307,17 @@ export async function undoDividendReceipt(db: Database, id: number, reason: stri
     const t = await invRepo.getTransaction(tx, d.transactionId);
     if (!t) throw new NotFoundError('العملية غير موجودة');
     await reverseChecked(tx, t, reason);
+    return d.portfolioId;
+  });
+}
+
+/** Cancel a dividend that was not received (withdrawn, or recorded by mistake): kept with the reason, never counted. */
+export async function cancelDividend(db: Database, id: number, reason: string): Promise<number> {
+  return db.transaction(async (tx) => {
+    const d = await requireDividend(tx, id);
+    await requirePortfolio(tx, d.portfolioId, true);
+    if (d.transactionId) throw new FinancialRuleError('INVALID_STATE', 'التوزيع مستلم؛ ألغِ الاستلام أولاً (تُحفظ العملية معكوسة مع السبب)');
+    if (!(await repo.cancelDividend(tx, id, reason))) throw new FinancialRuleError('INVALID_STATE', 'التوزيع ملغى بالفعل');
     return d.portfolioId;
   });
 }
@@ -550,7 +573,7 @@ export async function performanceAnalysis(
     benchmark,
     risk: riskFromSteps(steps, baselineDate, riskFrom, riskTo),
     stocks: open.map((h) => {
-      const s = priceSteps(c.series.get(h.asset.id) ?? [], riskFrom, riskTo);
+      const s = priceSteps(adjustedTo(l, h.asset.id, c.series.get(h.asset.id) ?? [], riskTo), riskFrom, riskTo);
       const r = riskFromSteps(s.steps, s.baselineDate, riskFrom, riskTo);
       return {
         assetId: h.asset.id,
@@ -592,16 +615,16 @@ export async function reinvestmentAnalysis(
   const records = await repo.listDividends(q, portfolioId);
   const eligibleByTx = new Map(records.filter((r) => r.transactionId).map((r) => [r.transactionId!, r.quantity]));
   const dividends = l.transactions.filter((t) => t.type === 'dividend' && !t.reversedAt && t.tradeDate <= to && (!from || t.tradeDate > from));
-  const atEnd = replayInvestments(l.transactions, { upTo: to }).state;
+  const atEnd = replayInvestments(l.transactions, { upTo: to, events: l.events }).state;
   const stocks: InvestmentReinvestmentAnalysis['stocks'] = [];
   for (const a of l.assets) {
     const own = dividends.filter((t) => t.assetId === a.id);
     if (!own.length) continue;
-    const prices = (c.series.get(a.id) ?? []).filter((p) => p.date <= to);
+    const prices = adjustedTo(l, a.id, (c.series.get(a.id) ?? []).filter((p) => p.date <= to), to);
     const end = prices.at(-1);
     const result = dividendReinvestment({
       dividends: own.map((t) => {
-        const eligible = eligibleByTx.get(t.id) ?? replayInvestments(l.transactions, { upTo: addDays(t.tradeDate, -1) }).state.holdings.get(a.id)?.quantity.toFixed() ?? null;
+        const eligible = eligibleByTx.get(t.id) ?? replayInvestments(l.transactions, { upTo: addDays(t.tradeDate, -1), events: l.events }).state.holdings.get(a.id)?.quantity.toFixed() ?? null;
         return { transactionId: t.id, date: t.tradeDate, net: t.netAmount, eligibleQuantity: eligible && new FinanceDecimal(eligible).gt(0) ? eligible : null };
       }),
       prices,

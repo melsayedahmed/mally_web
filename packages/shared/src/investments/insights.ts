@@ -26,14 +26,16 @@ const price4 = (d: FinanceDecimal) => d.toDecimalPlaces(4, FinanceDecimal.ROUND_
  * (it is a dividend transaction of the portfolio).
  */
 export const DIVIDEND_STATUSES = ['expected', 'announced', 'confirmed', 'received'] as const;
-export type DividendStatus = (typeof DIVIDEND_STATUSES)[number];
+/** Cancelled: the dividend was withdrawn or recorded by mistake — kept for the history, never counted. */
+export type DividendStatus = (typeof DIVIDEND_STATUSES)[number] | 'cancelled';
 export const DIVIDEND_PENDING_STATUSES = ['expected', 'announced', 'confirmed'] as const;
 export type DividendPendingStatus = (typeof DIVIDEND_PENDING_STATUSES)[number];
 export const DIVIDEND_STATUS_LABELS: Readonly<Record<DividendStatus, string>> = {
   expected: 'متوقع (تقديرك)',
   announced: 'معلن من الشركة',
-  confirmed: 'مؤكد الاستحقاق',
-  received: 'مستلم فعلياً',
+  confirmed: 'مستحق (مؤكد)',
+  received: 'مدفوع — مستلم فعلياً',
+  cancelled: 'ملغى',
 };
 
 /** Gross dividend: per share × eligible shares, rounded half-up to piasters (the database checks the same rule). */
@@ -104,7 +106,7 @@ export function dividendSummary(entries: readonly DividendEntry[]): DividendSumm
       .map((assetId) => ({
         assetId,
         received: totals(received.filter((e) => e.assetId === assetId)),
-        pendingNet: Money.sum(entries.filter((e) => e.assetId === assetId && e.status !== 'received').map((e) => e.net)).toString(),
+        pendingNet: Money.sum(entries.filter((e) => e.assetId === assetId && e.status !== 'received' && e.status !== 'cancelled').map((e) => e.net)).toString(),
       }))
       .sort((a, b) => Money.of(b.received.net).compare(a.received.net) || a.assetId - b.assetId),
     byMonth: [...group(received, (e) => e.paymentDate.slice(0, 7))]

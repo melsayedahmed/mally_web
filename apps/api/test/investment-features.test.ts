@@ -66,7 +66,7 @@ describe('performance summary', () => {
     const f = x.figures;
 
     // Weighted average cost includes purchase fees: (5,010 + 3,005) / 150; 60 sold → 3,206 of cost, 4,193 net proceeds.
-    expect(x.sales).toEqual([{ transactionId: sale.transactionId, assetId: a, quantity: '60', averageCost: '53.4333', costOfSold: '3206.00', proceeds: '4193.00', realized: '987.00' }]);
+    expect(x.sales).toEqual([{ transactionId: sale.transactionId, assetId: a, quantity: '60', averageCost: '53.4333', costOfSold: '3206.00', proceeds: '4193.00', realized: '987.00', provisional: false }]);
     const ha = x.holdings.find((h: { asset: { id: number } }) => h.asset.id === a);
     const hb = x.holdings.find((h: { asset: { id: number } }) => h.asset.id === b);
     expect(ha).toMatchObject({ quantity: '90', costBasis: '4809.00', marketValue: '7200.00', unrealized: '2391.00', realized: '987.00', priced: true });

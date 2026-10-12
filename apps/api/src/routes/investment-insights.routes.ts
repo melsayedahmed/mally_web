@@ -49,6 +49,9 @@ export function investmentInsightsRoutes(app: FastifyInstance, db: Database, mar
   app.post('/api/investments/dividends/:id/undo-receipt', async (req) => ({
     data: await dividends(await ins.undoDividendReceipt(db, validate(idParamSchema, req.params).id, validate(investmentDividendUndoSchema, req.body).reason)),
   }));
+  app.post('/api/investments/dividends/:id/cancel', async (req) => ({
+    data: await dividends(await ins.cancelDividend(db, validate(idParamSchema, req.params).id, validate(investmentDividendUndoSchema, req.body).reason)),
+  }));
   app.delete('/api/investments/dividends/:id', async (req) => ({ data: await dividends(await ins.deleteDividend(db, validate(idParamSchema, req.params).id)) }));
 
   // Journal

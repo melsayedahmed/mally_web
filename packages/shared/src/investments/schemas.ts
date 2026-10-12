@@ -19,6 +19,7 @@ import {
   type QuoteDataType,
   type SaleResult,
 } from './engine';
+import type { CorporateEvent } from './engine';
 import type { ConcentrationReport } from './planning';
 import { type DayChange, INVESTMENT_ALERT_CONDITIONS, type InvestmentAlertCondition, type PortfolioAllocation, type PriceChartPoint } from './analytics';
 
@@ -332,6 +333,8 @@ export interface InvestmentPortfolioDetail extends InvestmentPortfolioSummary {
   dayChange: DayChange;
   /** Stock and sector concentration against the portfolio's thresholds. */
   concentration: ConcentrationReport;
+  /** Applied corporate actions (bonus, split, spin-off) as the engine replays them — every replay of this history includes them. */
+  corporateEvents: CorporateEvent[];
 }
 
 /** Recorded prices of one stock, for its chart. */

@@ -64,8 +64,13 @@ const dividendFields = {
   /** Withholding tax on the dividend. */
   taxes: zeroMoney,
   exDate: optionalIsoDate,
+  /** Record (registration) date, when known. */
+  recordDate: optionalIsoDate,
   paymentDate: isoDate,
   notes: optionalText(500),
+  /** Where the terms come from (announcement link or note). */
+  sourceReference: optionalText(300),
+  verification: choice(['unverified', 'user_verified'] as const).default('unverified'),
 };
 const dividendShape = (v: { perShare: string; quantity: string; fees: string; taxes: string; exDate: IsoDate | null; paymentDate: IsoDate }, ctx: z.RefinementCtx) => {
   // Fields that failed their own validation are already reported.
@@ -259,10 +264,16 @@ export interface InvestmentDividendRecord {
   taxes: MoneyString;
   net: MoneyString;
   exDate: IsoDate | null;
+  recordDate: IsoDate | null;
   paymentDate: IsoDate;
   notes: string | null;
   /** The dividend transaction (received only). */
   transactionId: number | null;
+  source: 'manual' | 'provider';
+  sourceReference: string | null;
+  verification: 'unverified' | 'user_verified' | 'provider_verified';
+  cancelledAt: string | null;
+  cancelReason: string | null;
   createdAt: string;
   updatedAt: string;
 }

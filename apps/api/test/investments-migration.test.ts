@@ -40,7 +40,7 @@ describe('migration 0038_investments', () => {
     expect(before.wallets).toEqual(expect.arrayContaining([[w1, '5749.50'], [w2, '28000.00']]));
 
     const result = await runMigrations(db);
-    expect(result.applied).toEqual(['0038_investments', '0039_investment_alerts', '0040_investment_insights', '0041_investment_goals_concentration']);
+    expect(result.applied).toEqual(['0038_investments', '0039_investment_alerts', '0040_investment_insights', '0041_investment_goals_concentration', '0042_corporate_actions']);
     expect(await state()).toEqual(before);
     // The new module starts empty for existing accounts.
     expect((await call(cookie, 'GET', '/api/investments')).body.data.portfolios).toEqual([]);
@@ -80,7 +80,7 @@ describe('migration 0039_investment_alerts', () => {
       ).rows;
     const before = await counts();
 
-    expect((await runMigrations(db)).applied).toEqual(['0039_investment_alerts', '0040_investment_insights', '0041_investment_goals_concentration']);
+    expect((await runMigrations(db)).applied).toEqual(['0039_investment_alerts', '0040_investment_insights', '0041_investment_goals_concentration', '0042_corporate_actions']);
     expect(await counts()).toEqual(before);
     const res = await app.inject({ method: 'GET', url: `/api/investments/portfolios/${p}`, headers: { cookie } });
     const d = res.json().data;
@@ -128,7 +128,7 @@ describe('migration 0040_investment_insights', () => {
       ).rows;
     const before = await counts();
 
-    expect((await runMigrations(db)).applied).toEqual(['0040_investment_insights', '0041_investment_goals_concentration']);
+    expect((await runMigrations(db)).applied).toEqual(['0040_investment_insights', '0041_investment_goals_concentration', '0042_corporate_actions']);
     expect(await counts()).toEqual(before);
     // 100 shares at 60 + cash 10,000 − 5,010 + 270.
     expect((await call('GET', `/api/investments/portfolios/${p}`)).body.data.figures).toMatchObject({ cash: '5260.00', holdingsValue: '6000.00', value: '11260.00', unrealized: '990.00', dividends: '270.00', totalReturn: '1260.00' });
@@ -182,7 +182,7 @@ describe('migration 0041_investment_goals_concentration', () => {
       ).rows;
     const before = await counts();
 
-    expect((await runMigrations(db)).applied).toEqual(['0041_investment_goals_concentration']);
+    expect((await runMigrations(db)).applied).toEqual(['0041_investment_goals_concentration', '0042_corporate_actions']);
     expect(await counts()).toEqual(before);
     const d = (await call('GET', `/api/investments/portfolios/${p}`)).body.data;
     // The existing threshold stays the stock warning; the new ones get their defaults.
@@ -197,6 +197,50 @@ describe('migration 0041_investment_goals_concentration', () => {
       expect((await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${t}`)).rows[0]!.n, t).toBe(0);
     }
     expect((await call('GET', '/api/wallets')).body.data.find((w: { id: number }) => w.id === wallet).balance.balance).toBe('3000.00');
+    await app.close();
+    await db.close();
+  });
+});
+
+describe('migration 0042_corporate_actions', () => {
+  it('changes no existing row: figures and dividend records stay (now unverified, not cancelled); corporate actions start empty', async () => {
+    const db = await openTestDatabase();
+    await runMigrations(db, migrations.filter((m) => m.id < '0042'));
+    const app = await buildApp({ db, failureDelayMs: 0, adminCacheMs: 0 });
+    const reg = await app.inject({ method: 'POST', url: '/api/auth/register', payload: { email: 'm42@example.com', phone: testPhone(), password: TEST_PASSWORD, confirmPassword: TEST_PASSWORD } });
+    const cookie = String(reg.headers['set-cookie']).split(';')[0]!;
+    const call = async (url: string) => (await app.inject({ method: 'GET', url, headers: { cookie } })).json();
+    const uid = (await db.query<{ id: number }>(`SELECT id FROM users WHERE email = 'm42@example.com'`)).rows[0]!.id;
+    // Data recorded before 0042 (written directly: this build's API already expects the new columns).
+    const p = (await db.query<{ id: number }>(`INSERT INTO investment_portfolios (user_id, name) VALUES ($1, 'قبل 0042') RETURNING id`, [uid])).rows[0]!.id;
+    const a = (await db.query<{ id: number }>(`INSERT INTO investment_assets (user_id, portfolio_id, name, symbol) VALUES ($1, $2, 'سهم', 'TSTZ') RETURNING id`, [uid, p])).rows[0]!.id;
+    await db.query(`INSERT INTO investment_transactions (user_id, portfolio_id, type, trade_date, gross_amount, net_amount) VALUES ($1, $2, 'deposit', '2026-01-01', 10000, 10000)`, [uid, p]);
+    await db.query(
+      `INSERT INTO investment_transactions (user_id, portfolio_id, asset_id, type, trade_date, quantity, unit_price, gross_amount, net_amount) VALUES ($1, $2, $3, 'buy', '2026-01-02', 100, 50, 5000, 5000)`,
+      [uid, p, a],
+    );
+    await db.query(`INSERT INTO investment_prices (user_id, asset_id, price, price_date) VALUES ($1, $2, 60, '2026-03-01')`, [uid, a]);
+    await db.query(`INSERT INTO investment_dividends (user_id, asset_id, status, per_share, quantity, gross_amount, net_amount, payment_date) VALUES ($1, $2, 'announced', 1, 100, 100, 100, '2026-06-01')`, [uid, a]);
+    const counts = async () =>
+      (
+        await db.query<{ t: string; n: number }>(
+          `SELECT 'p' AS t, count(*)::int AS n FROM investment_portfolios UNION ALL SELECT 'a', count(*)::int FROM investment_assets
+           UNION ALL SELECT 't', count(*)::int FROM investment_transactions UNION ALL SELECT 'd', count(*)::int FROM investment_dividends
+           UNION ALL SELECT 'm', count(*)::int FROM wallet_movements`,
+        )
+      ).rows;
+    const before = await counts();
+
+    expect((await runMigrations(db)).applied).toEqual(['0042_corporate_actions']);
+    expect(await counts()).toEqual(before);
+    const d = (await call(`/api/investments/portfolios/${p}`)).data;
+    expect(d.figures).toMatchObject({ cash: '5000.00', holdingsValue: '6000.00', value: '11000.00', unrealized: '1000.00', pendingCostHoldings: 0 });
+    expect(d.corporateEvents).toEqual([]);
+    expect(d.holdings[0]).toMatchObject({ quantity: '100', costPending: false });
+    const div = (await call(`/api/investments/portfolios/${p}/dividends`)).data;
+    expect(div.records[0]).toMatchObject({ status: 'announced', recordDate: null, verification: 'unverified', source: 'manual', cancelledAt: null });
+    expect((await call('/api/investments/corporate-actions')).data.rows).toEqual([expect.objectContaining({ kind: 'cash_dividend', state: 'announced' })]);
+    expect((await db.query<{ n: number }>('SELECT count(*)::int AS n FROM investment_corporate_actions')).rows[0]!.n).toBe(0);
     await app.close();
     await db.close();
   });

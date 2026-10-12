@@ -25,6 +25,7 @@ import type { VapidConfig } from './lib/web-push';
 import { DEFAULT_AI_LIMITS } from './services/ai.service';
 import type { AiProvider } from './ai/provider';
 import { goldRoutes } from './routes/gold.routes';
+import { investmentActionRoutes } from './routes/investment-actions.routes';
 import { investmentInsightsRoutes } from './routes/investment-insights.routes';
 import { investmentPlanningRoutes } from './routes/investment-planning.routes';
 import { investmentRoutes } from './routes/investments.routes';
@@ -306,6 +307,7 @@ export async function buildApp({
   investmentRoutes(app, tenantDb, marketData);
   investmentInsightsRoutes(app, tenantDb, marketData);
   investmentPlanningRoutes(app, tenantDb, marketData);
+  investmentActionRoutes(app, tenantDb, marketData);
   aiRoutes(app, { db, provider: aiProvider, limits: aiLimits, rateLimits, marketData }, tenantDb);
   pushRoutes(app, tenantDb, db, vapid);
   return app;

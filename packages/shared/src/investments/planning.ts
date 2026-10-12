@@ -123,6 +123,9 @@ export const REALIZED_RESULTS = ['all', 'profit', 'loss'] as const;
 export type RealizedResultFilter = (typeof REALIZED_RESULTS)[number];
 
 export interface RealizedSale {
+  /** A sale, or cash paid for a fraction of a share by a corporate action (realized like a sale of that fraction). */
+  kind: 'sale' | 'cash_in_lieu';
+  /** The sale transaction's id (the corporate action's id, negated, for cash in lieu). */
   transactionId: number;
   portfolioId: number;
   portfolioName: string;
@@ -148,6 +151,8 @@ export interface RealizedSale {
   realized: MoneyString;
   /** realized ÷ costOfSold × 100 (null when the cost is zero). */
   returnPercent: string | null;
+  /** Part of the cost was unknown (spin-off allocation pending): the result is provisional. */
+  provisional: boolean;
 }
 
 export interface RealizedFilters {
@@ -262,7 +267,7 @@ export function realizedCsvRows(rows: readonly RealizedSale[]): string[][] {
     ...rows.map((r) => [
       r.date,
       r.portfolioName,
-      r.assetName,
+      r.kind === 'cash_in_lieu' ? `${r.assetName} (نقدية كسور أسهم)` : r.assetName,
       r.symbol ?? '',
       r.symbol ? (r.symbolVerified ? 'نعم' : 'لا') : '',
       r.quantity,

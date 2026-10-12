@@ -83,6 +83,7 @@ export function buildRows(d: InvestmentPortfolioDetail): Row[] {
       taxes: '0.00',
       totalReturn: null,
       open: false,
+      costPending: false,
       manualPrice: null,
       providerQuote: null,
     }));
@@ -363,6 +364,7 @@ export function HoldingsTable({ detail, onAction, alertCounts }: { detail: Inves
                     <td className="px-3 py-3 text-end font-semibold">
                       <ChangeText value={r.pl} bare className="justify-end" />
                       {r.status === 'closed' && <div className="text-[11px] font-normal text-slate-500">محقق</div>}
+                      {r.status === 'open' && r.h.costPending && <div className="text-[11px] font-normal text-amber-700 dark:text-amber-300">التكلفة معلّقة</div>}
                     </td>
                     <td className="px-3 py-3 text-end">
                       <PercentPill percent={r.pct} value={r.pl} />
@@ -439,6 +441,7 @@ export function HoldingsTable({ detail, onAction, alertCounts }: { detail: Inves
                         متوسط <span className="num">{r.h.averageCost ? formatPrice(r.h.averageCost) : '—'}</span>
                       </span>
                       <PriceMeta price={r.h.price} />
+                      {r.h.costPending && <span className="text-amber-700 dark:text-amber-300">التكلفة معلّقة</span>}
                     </span>
                   )}
                 </button>

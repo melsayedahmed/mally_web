@@ -141,9 +141,9 @@ describe('sale results', () => {
     ]);
     expect(violations).toEqual([]);
     expect([...state.sales.values()]).toEqual([
-      { transactionId: 3, assetId: 1, quantity: '10', averageCost: '10.1000', costOfSold: '101.00', proceeds: '119.00', realized: '18.00' },
+      { transactionId: 3, assetId: 1, quantity: '10', averageCost: '10.1000', costOfSold: '101.00', proceeds: '119.00', realized: '18.00', provisional: false },
       // The position closes: the whole remaining basis (202.00) is disposed, no rounding residue.
-      { transactionId: 4, assetId: 1, quantity: '20', averageCost: '10.1000', costOfSold: '202.00', proceeds: '179.00', realized: '-23.00' },
+      { transactionId: 4, assetId: 1, quantity: '20', averageCost: '10.1000', costOfSold: '202.00', proceeds: '179.00', realized: '-23.00', provisional: false },
     ]);
     expect(state.realized.toString()).toBe('-5.00');
   });

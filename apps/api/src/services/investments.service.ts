@@ -27,6 +27,11 @@ import {
   addDays,
   alertConditionMet,
   alertTargetPrice,
+  adjustResolvedPrice,
+  type CorporateActionRecord,
+  type CorporateEvent,
+  corporateEvent,
+  priceAdjustment,
   concentrationReport,
   dayChange,
   portfolioAllocation,
@@ -68,6 +73,7 @@ import type { Database, Queryable } from '../db/client';
 import { runAsTenant } from '../db/tenant';
 import { NotFoundError } from '../lib/errors';
 import type { MarketData } from '../market-data/provider';
+import * as actionsRepo from '../repositories/investment-actions.repo';
 import * as insightsRepo from '../repositories/investment-insights.repo';
 import * as repo from '../repositories/investments.repo';
 import { requireWallet } from './guards';
@@ -92,12 +98,20 @@ export interface Loaded {
   manual: InvestmentPriceRecord[];
   quotes: Map<number, MarketQuote[]>;
   valuations: Awaited<ReturnType<typeof repo.listValuations>>;
+  /** Corporate actions of the portfolio, and the applied ones as engine events. */
+  actions: CorporateActionRecord[];
+  events: CorporateEvent[];
+}
+
+/** The applied corporate actions of a portfolio, as engine events (every replay of its history includes them). */
+export async function eventsOf(q: Queryable, portfolioId: number): Promise<CorporateEvent[]> {
+  return (await actionsRepo.listActions(q, { portfolioId })).map(corporateEvent).filter((e): e is CorporateEvent => e !== null);
 }
 
 async function load(q: Queryable, market: MarketData, portfolio: InvestmentPortfolio): Promise<Loaded> {
   const raw = await repo.listAssets(q, portfolio.id);
   const securityIds = [...new Set(raw.map((a) => a.securityId).filter((id): id is number => id !== null))];
-  const [securities, transactions, manual, valuations, quoteRows] = await Promise.all([
+  const [securities, transactions, manual, valuations, quoteRows, actions] = await Promise.all([
     repo.securitiesByIds(q, securityIds),
     repo.listTransactions(q, portfolio.id),
     repo.listPrices(
@@ -107,11 +121,13 @@ async function load(q: Queryable, market: MarketData, portfolio: InvestmentPortf
     repo.listValuations(q, portfolio.id),
     // Provider prices are shown only while the provider is active (configured and licensed).
     market.state === 'active' ? repo.quotesFor(q, securityIds) : Promise.resolve([]),
+    actionsRepo.listActions(q, { portfolioId: portfolio.id }),
   ]);
   const byId = new Map(securities.map((s) => [s.id, s]));
   const quotes = new Map<number, MarketQuote[]>();
   for (const r of quoteRows) quotes.set(r.securityId, [...(quotes.get(r.securityId) ?? []), { ...r, stale: false }]);
-  return { portfolio, assets: raw.map((a) => ({ ...a, security: a.securityId ? (byId.get(a.securityId) ?? null) : null })), transactions, manual, quotes, valuations };
+  const events = actions.map(corporateEvent).filter((e): e is CorporateEvent => e !== null);
+  return { portfolio, assets: raw.map((a) => ({ ...a, security: a.securityId ? (byId.get(a.securityId) ?? null) : null })), transactions, manual, quotes, valuations, actions, events };
 }
 
 const manualPoint = (p: InvestmentPriceRecord): PricePoint => ({ price: p.price, date: p.priceDate, source: 'manual', dataType: 'manual', provider: null, retrievedAt: null });
@@ -133,14 +149,16 @@ function priceSeries(l: Loaded): Map<number, PricePoint[]> {
 }
 
 function compute(l: Loaded, today: IsoDate) {
-  const { state } = replayInvestments(l.transactions);
+  const { state } = replayInvestments(l.transactions, { events: l.events });
   const series = priceSeries(l);
   const holdings: InvestmentHolding[] = [];
   for (const a of l.assets) {
     const h = state.holdings.get(a.id);
     if (!h) continue;
     const list = series.get(a.id) ?? [];
-    const figures = holdingFigures(h, resolvePrice(list[list.length - 1] ?? null, today));
+    const last = list[list.length - 1] ?? null;
+    // A price recorded before a split / bonus is expressed in today's shares for valuation (the stored price is unchanged).
+    const figures = holdingFigures(h, adjustResolvedPrice(resolvePrice(last, today), last ? priceAdjustment(l.events, a.id, last.date, today) : priceAdjustment([], a.id, today, today)));
     const manual = l.manual.filter((p) => p.assetId === a.id);
     const quotes = a.securityId ? (l.quotes.get(a.securityId) ?? []) : [];
     const quote = quotes[quotes.length - 1] ?? null;
@@ -280,12 +298,15 @@ export async function getPortfolioDetail(q: Queryable, market: MarketData, id: n
       c.series,
       l.valuations.map((v) => ({ valuationDate: v.valuationDate, value: v.value })),
       today,
+      240,
+      l.events,
     ),
     market: await marketStatus(q, market),
     sales: [...c.state.sales.values()],
     allocation: c.allocation,
     dayChange: c.dayChange,
     concentration: c.concentration,
+    corporateEvents: l.events,
   };
 }
 
@@ -302,7 +323,7 @@ export async function priceHistory(q: Queryable, market: MarketData, assetId: nu
   const quotes = asset.securityId ? (l.quotes.get(asset.securityId) ?? []).map(quotePoint) : [];
   const valuedBy = asset.priceSource === 'provider' && quotes.length ? 'provider' : 'manual';
   const recent = (list: PricePoint[]) => list.filter((p) => p.date >= since && p.date <= today).map(chartPoint);
-  const holding = replayInvestments(l.transactions).state.holdings.get(assetId);
+  const holding = replayInvestments(l.transactions, { events: l.events }).state.holdings.get(assetId);
   return {
     assetId,
     valuedBy,
@@ -439,6 +460,7 @@ export async function deleteAsset(db: Database, assetId: number): Promise<number
     await requirePortfolio(tx, a.portfolioId, true);
     if (await repo.assetHasTransactions(tx, assetId)) throw new FinancialRuleError('IN_USE', 'لهذا السهم عمليات مسجلة؛ لا يمكن حذفه');
     if (await insightsRepo.assetHasJournal(tx, assetId)) throw new FinancialRuleError('IN_USE', 'لهذا السهم ملاحظات في سجل القرارات؛ احذفها أولاً');
+    if (await actionsRepo.assetHasActions(tx, assetId)) throw new FinancialRuleError('IN_USE', 'لهذا السهم إجراءات مؤسسية مسجلة (أسهم مجانية، تجزئة، اكتتاب أو انقسام)؛ لا يمكن حذفه');
     if ((await insightsRepo.listDividends(tx, a.portfolioId)).some((d) => d.assetId === assetId)) throw new FinancialRuleError('IN_USE', 'لهذا السهم سجلات توزيعات؛ احذفها أولاً');
     await repo.deleteAsset(tx, assetId);
     return a.portfolioId;
@@ -501,7 +523,7 @@ async function insertChecked(tx: Queryable, portfolio: InvestmentPortfolio, inpu
 
   const history = await repo.listTransactions(tx, portfolio.id);
   const candidates = [...(funding ? [{ ...funding, id: Number.MAX_SAFE_INTEGER - 1 }] : []), { ...values, id: Number.MAX_SAFE_INTEGER }];
-  assertNoViolations(replayInvestments([...history, ...candidates]).violations, (id) => assetNames.get(id) ?? `#${id}`);
+  assertNoViolations(replayInvestments([...history, ...candidates], { events: await eventsOf(tx, portfolio.id) }).violations, (id) => assetNames.get(id) ?? `#${id}`);
 
   if (funding) await repo.insertTransactionOnce(tx, funding);
   return repo.insertTransactionOnce(tx, values);
@@ -514,6 +536,27 @@ export function insertDividendTransaction(
   v: { assetId: number; date: IsoDate; amount: string; fees: string; taxes: string; notes: string | null; requestId: string | null },
 ): Promise<{ id: number; created: boolean }> {
   return insertChecked(tx, portfolio, { type: 'dividend', tradeDate: v.date, tradeTime: null, assetId: v.assetId, amount: v.amount, fees: v.fees, taxes: v.taxes, notes: v.notes, requestId: v.requestId ?? undefined });
+}
+
+/** A rights subscription: a purchase at the subscription price, checked like any purchase (inside the caller's transaction, portfolio locked). */
+export function insertRightsPurchase(
+  tx: Queryable,
+  portfolio: InvestmentPortfolio,
+  v: { assetId: number; date: IsoDate; quantity: string; unitPrice: string; fees: string; taxes: string; notes: string; fundFromNewCapital: boolean; requestId: string | null },
+): Promise<{ id: number; created: boolean }> {
+  return insertChecked(tx, portfolio, {
+    type: 'buy',
+    tradeDate: v.date,
+    tradeTime: null,
+    assetId: v.assetId,
+    quantity: v.quantity,
+    unitPrice: v.unitPrice,
+    fees: v.fees,
+    taxes: v.taxes,
+    notes: v.notes,
+    fundFromNewCapital: v.fundFromNewCapital,
+    requestId: v.requestId ?? undefined,
+  });
 }
 
 export async function recordTransaction(db: Database, portfolioId: number, input: InvestmentTransactionInput, today: IsoDate): Promise<{ id: number; created: boolean }> {
@@ -542,7 +585,7 @@ export async function reverseChecked(tx: Queryable, t: InvestmentTransaction, re
   const history = (await repo.listTransactions(tx, t.portfolioId)).filter((x) => x.id !== t.id);
   const names = new Map((await repo.listAssets(tx, t.portfolioId)).map((a) => [a.id, a.name]));
   try {
-    assertNoViolations(replayInvestments(history).violations, (id) => names.get(id) ?? `#${id}`);
+    assertNoViolations(replayInvestments(history, { events: await eventsOf(tx, t.portfolioId) }).violations, (id) => names.get(id) ?? `#${id}`);
   } catch (err) {
     if (!(err instanceof FinancialRuleError)) throw err;
     throw new FinancialRuleError(err.code, `لا يمكن عكس «${INVESTMENT_TX_LABELS[t.type]}» لأن عمليات لاحقة تعتمد عليها. ${err.message}`, err.details);
@@ -551,6 +594,9 @@ export async function reverseChecked(tx: Queryable, t: InvestmentTransaction, re
   // A dividend record backed by this transaction is no longer received.
   const dividend = await insightsRepo.dividendForTransaction(tx, t.id);
   if (dividend) await insightsRepo.unmarkDividendReceived(tx, dividend);
+  // A rights subscription backed by this purchase is no longer exercised.
+  const rights = await actionsRepo.actionForExercise(tx, t.id);
+  if (rights) await actionsRepo.clearExercise(tx, rights);
 }
 
 /** Reverse a transaction: kept on record with the reason, ignored by every figure (a linked wallet gets its money back). */
@@ -576,6 +622,9 @@ export async function correctTransaction(db: Database, id: number, reason: strin
     if (t.reversedAt) throw new FinancialRuleError('INVALID_STATE', 'هذه العملية معكوسة بالفعل');
     if (await insightsRepo.dividendForTransaction(tx, t.id)) {
       throw new FinancialRuleError('LINKED_RECORD', 'هذا التوزيع مرتبط بسجل في قسم التوزيعات؛ ألغِ الاستلام من هناك ثم عدّل السجل');
+    }
+    if (await actionsRepo.actionForExercise(tx, t.id)) {
+      throw new FinancialRuleError('LINKED_RECORD', 'هذا الشراء اكتتاب في حق اكتتاب مسجل؛ ألغِ الاكتتاب من «الإجراءات المؤسسية» ثم سجّله من جديد');
     }
     await repo.reverseTransaction(tx, t.id, reason);
     // The corrected history as a whole must hold.

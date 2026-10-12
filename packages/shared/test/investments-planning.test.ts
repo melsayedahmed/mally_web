@@ -70,6 +70,8 @@ describe('goal progress', () => {
 });
 
 const sale = (over: Partial<RealizedSale>): RealizedSale => ({
+  kind: 'sale',
+  provisional: false,
   transactionId: 1,
   portfolioId: 1,
   portfolioName: 'أ',

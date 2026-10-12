@@ -206,6 +206,7 @@ export function PriceMeta({ price, className }: { price: ResolvedPrice | null; c
       {price.stale && <Clock className="size-3" aria-hidden />}
       {source} · <span>{formatShortDate(price.date)}</span>
       {price.stale && <span>· قديم</span>}
+      {price.recordedPrice && <span title={`السعر المسجل ${formatPrice(price.recordedPrice)} قبل تجزئة أو أسهم مجانية — معدّل للتقييم فقط`}>· معدّل لإجراء مؤسسي</span>}
     </span>
   );
 }

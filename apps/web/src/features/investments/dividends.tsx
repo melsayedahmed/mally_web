@@ -38,7 +38,7 @@ import { useEntityForm } from '../settings/useEntityForm';
 import { useDividends, useInvestmentMutations, useReinvestment } from './hooks';
 import { ActionsMenu, ChangeText, Kpi, formatPrice, formatQty } from './ui';
 
-const TONE: Record<DividendStatus, BadgeTone> = { expected: 'neutral', announced: 'info', confirmed: 'warning', received: 'success' };
+const TONE: Record<DividendStatus, BadgeTone> = { expected: 'neutral', announced: 'info', confirmed: 'warning', received: 'success', cancelled: 'neutral' };
 const MONTHS = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const monthLabel = (ym: string) => MONTHS.format(new Date(`${ym}-01T00:00:00Z`));
 
@@ -46,16 +46,16 @@ export function DividendStatusBadge({ status }: { status: DividendStatus }) {
   return <Badge tone={TONE[status]}>{DIVIDEND_STATUS_LABELS[status]}</Badge>;
 }
 
-/** Shares held at the end of a date, from the recorded transactions. */
+/** Shares held at the end of a date, from the recorded transactions and applied corporate actions. */
 function heldOn(detail: InvestmentPortfolioDetail, assetId: number, date: string): string {
-  return replayInvestments(detail.transactions, { upTo: date }).state.holdings.get(assetId)?.quantity.toFixed() ?? '0';
+  return replayInvestments(detail.transactions, { upTo: date, events: detail.corporateEvents ?? [] }).state.holdings.get(assetId)?.quantity.toFixed() ?? '0';
 }
 
-type Dialog = { type: 'new' } | { type: 'edit'; record: InvestmentDividendRecord } | { type: 'receive'; record: InvestmentDividendRecord } | { type: 'undo'; record: InvestmentDividendRecord } | { type: 'delete'; record: InvestmentDividendRecord };
+type Dialog = { type: 'new' } | { type: 'edit'; record: InvestmentDividendRecord } | { type: 'receive'; record: InvestmentDividendRecord } | { type: 'undo'; record: InvestmentDividendRecord } | { type: 'delete'; record: InvestmentDividendRecord } | { type: 'cancel'; record: InvestmentDividendRecord };
 
 export function DividendsPanel({ detail }: { detail: InvestmentPortfolioDetail }) {
   const q = useDividends(detail.portfolio.id);
-  const { removeDividend } = useInvestmentMutations();
+  const { removeDividend, cancelDividend } = useInvestmentMutations();
   const toast = useToast();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [status, setStatus] = useState<'all' | DividendStatus>('all');
@@ -198,9 +198,12 @@ export function DividendsPanel({ detail }: { detail: InvestmentPortfolioDetail }
                             actions={
                               r.status === 'received'
                                 ? [{ key: 'undo', label: 'إلغاء الاستلام', icon: <Undo2 />, onSelect: () => setDialog({ type: 'undo', record: r }) }]
-                                : [
+                                : r.status === 'cancelled'
+                                  ? [{ key: 'delete', label: 'حذف', icon: <Trash2 />, onSelect: () => setDialog({ type: 'delete', record: r }), danger: true }]
+                                  : [
                                     { key: 'receive', label: 'تأكيد الاستلام', icon: <CircleDollarSign />, onSelect: () => setDialog({ type: 'receive', record: r }) },
                                     { key: 'edit', label: 'تعديل', icon: <Pencil />, onSelect: () => setDialog({ type: 'edit', record: r }) },
+                                    { key: 'cancel', label: 'إلغاء التوزيع', icon: <Undo2 />, onSelect: () => setDialog({ type: 'cancel', record: r }) },
                                     { key: 'delete', label: 'حذف', icon: <Trash2 />, onSelect: () => setDialog({ type: 'delete', record: r }), danger: true },
                                   ]
                             }
@@ -221,6 +224,19 @@ export function DividendsPanel({ detail }: { detail: InvestmentPortfolioDetail }
       {(dialog?.type === 'new' || dialog?.type === 'edit') && <DividendModal detail={detail} record={dialog.type === 'edit' ? dialog.record : undefined} onClose={close} />}
       {dialog?.type === 'receive' && <ReceiveModal record={dialog.record} view={v} onClose={close} />}
       {dialog?.type === 'undo' && <UndoModal record={dialog.record} onClose={close} />}
+      {dialog?.type === 'cancel' && (
+        <CancelDividendModal
+          record={dialog.record}
+          busy={cancelDividend.isPending}
+          onClose={close}
+          onConfirm={(reason) =>
+            cancelDividend.mutateAsync({ id: dialog.record.id, reason }).then(
+              () => (close(), toast.success('أُلغي التوزيع؛ لن يُحتسب')),
+              (err: unknown) => (close(), toast.error(err instanceof ApiError ? err.message : 'تعذر الإلغاء')),
+            )
+          }
+        />
+      )}
       <ConfirmDialog
         open={dialog?.type === 'delete'}
         title="حذف سجل التوزيع؟"
@@ -237,6 +253,33 @@ export function DividendsPanel({ detail }: { detail: InvestmentPortfolioDetail }
         }
       />
     </div>
+  );
+}
+
+function CancelDividendModal({ record, busy, onClose, onConfirm }: { record: InvestmentDividendRecord; busy: boolean; onClose: () => void; onConfirm: (reason: string) => void }) {
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState('');
+  return (
+    <Modal
+      open
+      size="sm"
+      onClose={onClose}
+      busy={busy}
+      title={`إلغاء توزيع ${record.assetName}؟`}
+      description="يبقى السجل للتاريخ ولا يُحتسب في أي إجمالي. استخدمه لتوزيع ألغته الشركة أو سُجِّل بالخطأ."
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={busy}>
+            رجوع
+          </Button>
+          <Button variant="danger" loading={busy} onClick={() => (reason.trim() ? onConfirm(reason.trim()) : setError('اكتب السبب'))}>
+            إلغاء التوزيع
+          </Button>
+        </>
+      }
+    >
+      <TextField label="السبب" required maxLength={300} value={reason} onChange={(e) => (setReason(e.target.value), setError(''))} error={error} />
+    </Modal>
   );
 }
 
@@ -273,12 +316,15 @@ export function DividendModal({ detail, record, assetId, onClose }: { detail: In
     perShare: record ? Number(record.perShare).toString() : '',
     quantity: record ? Number(record.quantity).toString() : held(first, today()) === '0' ? '' : held(first, today()),
     exDate: record?.exDate ?? '',
+    recordDate: record?.recordDate ?? '',
+    sourceReference: record?.sourceReference ?? '',
+    verification: (record?.verification === 'user_verified' ? 'user_verified' : 'unverified') as 'unverified' | 'user_verified',
     paymentDate: record?.paymentDate ?? today(),
     fees: record ? record.fees : '',
     taxes: record ? record.taxes : '',
     notes: record?.notes ?? '',
   });
-  const prepare = (f: typeof form) => ({ ...f, assetId: Number(f.assetId), exDate: f.exDate || null, ...(record ? {} : { requestId: requestId.current }) });
+  const prepare = (f: typeof form) => ({ ...f, assetId: Number(f.assetId), exDate: f.exDate || null, recordDate: f.recordDate || null, ...(record ? {} : { requestId: requestId.current }) });
   const busy = createDividend.isPending || updateDividend.isPending;
   const onSubmit = record
     ? submit(investmentDividendUpdateSchema, (data) => updateDividend.mutateAsync({ id: record.id, body: data }), 'تم حفظ السجل', onClose, prepare)
@@ -337,9 +383,15 @@ export function DividendModal({ detail, record, assetId, onClose }: { detail: In
             hint={eligibleHeld !== null ? `رصيدك قبل تاريخ الاستحقاق: ${formatQty(eligibleHeld)} سهم` : undefined}
           />
           <TextField label="تاريخ الاستحقاق (اختياري)" type="date" value={form.exDate} onChange={(e) => set('exDate', e.target.value)} error={errors.exDate} hint="آخر يوم لامتلاك السهم للاستحقاق هو اليوم السابق له" />
+          <TextField label="تاريخ القيد (اختياري)" type="date" value={form.recordDate} onChange={(e) => set('recordDate', e.target.value)} error={errors.recordDate} />
           <TextField label={form.status === 'received' ? 'تاريخ الاستلام' : 'تاريخ الصرف'} required type="date" value={form.paymentDate} onChange={(e) => set('paymentDate', e.target.value)} error={errors.paymentDate} />
           <MoneyField label="رسوم (اختياري)" value={form.fees} onChange={(e) => set('fees', e.target.value)} error={errors.fees} />
           <MoneyField label="ضريبة محتجزة (اختياري)" value={form.taxes} onChange={(e) => set('taxes', e.target.value)} error={errors.taxes} />
+          <TextField label="المصدر (رابط أو رقم الإفصاح)" maxLength={300} value={form.sourceReference} onChange={(e) => set('sourceReference', e.target.value)} error={errors.sourceReference} />
+          <SelectField label="التحقق" value={form.verification} onChange={(e) => set('verification', e.target.value as 'unverified' | 'user_verified')}>
+            <option value="unverified">غير متحقق منه</option>
+            <option value="user_verified">تحققت منه من الإفصاح الرسمي</option>
+          </SelectField>
         </div>
         {gross && (
           <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-700 dark:bg-slate-800/60 dark:text-slate-200">

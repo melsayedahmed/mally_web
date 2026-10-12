@@ -7,6 +7,7 @@
  */
 import {
   CONCENTRATION_LEVEL_LABELS,
+  FinanceDecimal,
   type ConcentrationReport,
   DIVIDEND_GOAL_PERIOD_LABELS,
   FinancialRuleError,
@@ -58,6 +59,8 @@ function salesOf(items: readonly Item[]): RealizedSale[] {
       const t = txs.get(s.transactionId)!;
       const a = assets.get(s.assetId);
       out.push({
+        kind: 'sale',
+        provisional: s.provisional,
         transactionId: s.transactionId,
         portfolioId: l.portfolio.id,
         portfolioName: l.portfolio.name,
@@ -77,6 +80,33 @@ function salesOf(items: readonly Item[]): RealizedSale[] {
         averageCost: s.averageCost,
         realized: s.realized,
         returnPercent: toPercentString(Money.of(s.realized).ratioTo(s.costOfSold)),
+      });
+    }
+    // Cash paid for fractions of shares by corporate actions: realized like a sale of the fraction.
+    for (const f of c.state.cashInLieu.values()) {
+      const a = assets.get(f.assetId);
+      out.push({
+        kind: 'cash_in_lieu',
+        provisional: f.provisional,
+        transactionId: -f.eventId,
+        portfolioId: l.portfolio.id,
+        portfolioName: l.portfolio.name,
+        portfolioArchived: l.portfolio.status === 'archived',
+        assetId: f.assetId,
+        assetName: a?.name ?? `#${f.assetId}`,
+        symbol: a?.security?.symbol ?? a?.symbol ?? null,
+        symbolVerified: Boolean(a?.security),
+        date: f.date,
+        quantity: f.fraction,
+        unitPrice: new FinanceDecimal(f.fraction).gt(0) ? new FinanceDecimal(f.proceeds).dividedBy(f.fraction).toDecimalPlaces(4, FinanceDecimal.ROUND_HALF_UP).toFixed(4) : '0.0000',
+        gross: f.proceeds,
+        fees: '0.00',
+        taxes: '0.00',
+        proceeds: f.proceeds,
+        costOfSold: f.costOfSold,
+        averageCost: '0.0000',
+        realized: f.realized,
+        returnPercent: toPercentString(Money.of(f.realized).ratioTo(f.costOfSold)),
       });
     }
   }

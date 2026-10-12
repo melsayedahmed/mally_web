@@ -19,6 +19,11 @@
  *   (trade fees and taxes are already inside cost basis and sale proceeds).
  * - Quantities: up to 4 decimal places; prices: up to 4; money: 2 (piasters).
  * - Reversed transactions are kept for the audit trail and ignored here.
+ * - Corporate actions (bonus shares, splits, spin-offs) apply at the start of
+ *   their effective date: quantities change, total cost basis does not (a
+ *   spin-off moves the confirmed share of it to the new holding, or marks
+ *   both costs pending); only cash paid for a fraction of a share is realized.
+ *   Prices recorded before a split / bonus are adjusted for valuation only.
  */
 import type { IsoDate } from '../dates';
 import { FinancialRuleError } from '../errors';
@@ -107,10 +112,123 @@ export function sortInvestmentTransactions<T extends InvestmentTxInput>(txs: rea
   );
 }
 
+// ---------------------------------------------------------------- corporate events
+
+/**
+ * What happens to a fraction of a share produced by a corporate action — as
+ * the action's actual terms say (chosen by you; never assumed):
+ * - round_down: the fraction is not delivered and nothing is paid for it (the
+ *   cost basis stays on the whole shares; no loss is recognised).
+ * - cash_in_lieu: the fraction is paid in cash — treated as a sale of the
+ *   fraction (cash in, its share of the cost disposed, the difference realized).
+ * - keep: fractional shares are delivered (up to 4 decimal places; anything
+ *   finer is reported as the undelivered fraction).
+ */
+export const FRACTION_TREATMENTS = ['round_down', 'cash_in_lieu', 'keep'] as const;
+export type FractionTreatment = (typeof FRACTION_TREATMENTS)[number];
+
+/**
+ * A corporate action applied to the holdings on its effective date (before
+ * that day's trades). Ratios are exact decimals:
+ * - split: every `ratioFrom` shares become `ratioTo` shares (1→5 split, 5→1 reverse split); cost basis unchanged.
+ * - bonus: `ratioNew` free shares for every `ratioBase` eligible shares; cost basis unchanged, spread over more shares.
+ * - spinoff: `ratioNew` shares of `targetAssetId` for every `ratioBase` eligible shares of `assetId`;
+ *   `allocationPercent` of the source's cost basis moves to the new holding (null = not known yet: both costs pending).
+ */
+export type CorporateEvent =
+  | { id: number; kind: 'split'; date: IsoDate; assetId: number; ratioFrom: string; ratioTo: string; fraction: FractionTreatment; cashInLieu: string }
+  | { id: number; kind: 'bonus'; date: IsoDate; assetId: number; eligible: string; ratioNew: string; ratioBase: string; fraction: FractionTreatment; cashInLieu: string }
+  | {
+      id: number;
+      kind: 'spinoff';
+      date: IsoDate;
+      assetId: number;
+      targetAssetId: number;
+      eligible: string;
+      ratioNew: string;
+      ratioBase: string;
+      fraction: FractionTreatment;
+      cashInLieu: string;
+      allocationPercent: string | null;
+    };
+
+export interface HoldingSnapshot {
+  quantity: string;
+  costBasis: MoneyString;
+  averageCost: string | null;
+}
+
+/** What one applied corporate action did, as replayed. */
+export interface CorporateEventResult {
+  eventId: number;
+  kind: CorporateEvent['kind'];
+  date: IsoDate;
+  assetId: number;
+  before: HoldingSnapshot;
+  after: HoldingSnapshot;
+  /** Spin-off: the holding that received the new shares. */
+  target: { assetId: number; before: HoldingSnapshot; after: HoldingSnapshot } | null;
+  /** Shares the terms produce before any fraction is treated (exact). */
+  exactShares: string;
+  /** Shares delivered (whole, or kept fractional). */
+  delivered: string;
+  /** The part of a share not delivered. */
+  fraction: string;
+  cashInLieu: MoneyString;
+  /** Cash in lieu − the cost of the fraction (null when no cash was paid). */
+  realized: MoneyString | null;
+  /** Spin-off: cost basis moved to the new holding (null while the allocation is pending). */
+  costMoved: MoneyString | null;
+}
+
+/** Cash paid for a fraction: realized like a sale of that fraction (listed with the sales). */
+export interface CashInLieuResult {
+  eventId: number;
+  assetId: number;
+  date: IsoDate;
+  fraction: string;
+  proceeds: MoneyString;
+  costOfSold: MoneyString;
+  realized: MoneyString;
+  provisional: boolean;
+}
+
+/** Split / reverse split: ratioFrom ÷ ratioTo; bonus: ratioBase ÷ (ratioBase + ratioNew) — what a price recorded before the action is multiplied by to compare with prices after it. */
+export function eventPriceFactor(e: CorporateEvent): FinanceDecimal | null {
+  if (e.kind === 'split') return new FinanceDecimal(e.ratioFrom).dividedBy(e.ratioTo);
+  if (e.kind === 'bonus') return new FinanceDecimal(e.ratioBase).dividedBy(new FinanceDecimal(e.ratioBase).plus(e.ratioNew));
+  return null;
+}
+
+/**
+ * Factor for a price of `assetId` recorded on `priceDate`, used to value the
+ * holding on `date`: the product of the splits / bonuses effective after the
+ * price and on or before `date`. Recorded prices themselves never change.
+ */
+export function priceAdjustment(events: readonly CorporateEvent[], assetId: number, priceDate: IsoDate, date: IsoDate): FinanceDecimal {
+  let f = new FinanceDecimal(1);
+  for (const e of events) {
+    if (e.assetId !== assetId || e.date <= priceDate || e.date > date) continue;
+    const x = eventPriceFactor(e);
+    if (x) f = f.times(x);
+  }
+  return f;
+}
+
+/** Whole shares delivered and the fraction left, per the treatment. */
+export function treatFraction(exact: FinanceDecimal, treatment: FractionTreatment): { delivered: FinanceDecimal; fraction: FinanceDecimal } {
+  const delivered = treatment === 'keep' ? exact.toDecimalPlaces(4, FinanceDecimal.ROUND_DOWN) : exact.floor();
+  return { delivered, fraction: exact.minus(delivered) };
+}
+
+const qtyText = (d: FinanceDecimal) => d.toFixed(4).replace(/\.?0+$/, '') || '0';
+
 export interface HoldingState {
   assetId: number;
   quantity: FinanceDecimal;
   costBasis: Money;
+  /** Part of the cost basis is not known yet (a spin-off whose cost allocation is pending). */
+  costPending: boolean;
   realized: Money;
   dividends: Money;
   /** Fees and taxes paid on this holding's trades and dividends. */
@@ -134,6 +252,10 @@ export interface PortfolioState {
   holdings: Map<number, HoldingState>;
   /** Each sale's result, by transaction id. */
   sales: Map<number, SaleResult>;
+  /** Each applied corporate action's result, by action id. */
+  events: Map<number, CorporateEventResult>;
+  /** Cash paid for fractions of shares, by action id (realized like sales). */
+  cashInLieu: Map<number, CashInLieuResult>;
 }
 
 /** What one sale realized: net proceeds − the weighted-average cost of the shares sold (purchase fees and taxes included). */
@@ -148,6 +270,8 @@ export interface SaleResult {
   /** Gross − fees − taxes. */
   proceeds: MoneyString;
   realized: MoneyString;
+  /** The holding's cost was partly unknown (a spin-off with its cost allocation pending), so the result is provisional. */
+  provisional: boolean;
 }
 
 export type InvestmentViolation =
@@ -160,21 +284,111 @@ export interface ReplayOptions {
   onDayEnd?: (date: IsoDate, state: PortfolioState) => void;
   /** Stop after this date (inclusive). */
   upTo?: IsoDate;
+  /** Applied corporate actions (each on its effective date, before that day's transactions). */
+  events?: readonly CorporateEvent[];
 }
 
 function emptyState(): PortfolioState {
   const z = Money.zero();
-  return { cash: z, contributions: z, withdrawals: z, realized: z, dividends: z, feesPaid: z, taxesPaid: z, standaloneFees: z, standaloneTaxes: z, holdings: new Map(), sales: new Map() };
+  return { cash: z, contributions: z, withdrawals: z, realized: z, dividends: z, feesPaid: z, taxesPaid: z, standaloneFees: z, standaloneTaxes: z, holdings: new Map(), sales: new Map(), events: new Map(), cashInLieu: new Map() };
 }
 
 function holding(state: PortfolioState, assetId: number): HoldingState {
   let h = state.holdings.get(assetId);
   if (!h) {
     const zero = new FinanceDecimal(0);
-    h = { assetId, quantity: zero, costBasis: Money.zero(), realized: Money.zero(), dividends: Money.zero(), fees: Money.zero(), taxes: Money.zero(), bought: zero, sold: zero };
+    h = { assetId, quantity: zero, costBasis: Money.zero(), costPending: false, realized: Money.zero(), dividends: Money.zero(), fees: Money.zero(), taxes: Money.zero(), bought: zero, sold: zero };
     state.holdings.set(assetId, h);
   }
   return h;
+}
+
+const snapshot = (h: HoldingState): HoldingSnapshot => ({
+  quantity: qtyText(h.quantity),
+  costBasis: h.costBasis.toString(),
+  averageCost: h.quantity.gt(0) ? h.costBasis.toDecimal().dividedBy(h.quantity).toDecimalPlaces(4, FinanceDecimal.ROUND_HALF_UP).toFixed(4) : null,
+});
+
+/** Cash paid for an undelivered fraction: the fraction's share of the cost is disposed and the difference realized. */
+function payFraction(state: PortfolioState, e: CorporateEvent, h: HoldingState, fraction: FinanceDecimal, exact: FinanceDecimal): Money | null {
+  const cash = Money.of(e.cashInLieu);
+  if (cash.isZero()) return null;
+  const disposed = fraction.gt(0) && exact.gt(0) ? h.costBasis.times(fraction.dividedBy(exact)) : Money.zero();
+  const gain = cash.minus(disposed);
+  h.costBasis = h.costBasis.minus(disposed);
+  h.realized = h.realized.plus(gain);
+  state.realized = state.realized.plus(gain);
+  state.cash = state.cash.plus(cash);
+  state.cashInLieu.set(e.id, {
+    eventId: e.id,
+    assetId: h.assetId,
+    date: e.date,
+    fraction: fraction.toFixed(),
+    proceeds: cash.toString(),
+    costOfSold: disposed.toString(),
+    realized: gain.toString(),
+    provisional: h.costPending,
+  });
+  return gain;
+}
+
+/**
+ * Apply one corporate action. Quantities change, the total cost basis does
+ * not (a spin-off moves part of it to the new holding); no income, gain or
+ * cash arises — except cash paid for an undelivered fraction.
+ */
+function applyEvent(state: PortfolioState, e: CorporateEvent): void {
+  const h = holding(state, e.assetId);
+  const before = snapshot(h);
+  let exact: FinanceDecimal;
+  let delivered: FinanceDecimal;
+  let fraction: FinanceDecimal;
+  let realized: Money | null = null;
+  let costMoved: Money | null = null;
+  let target: CorporateEventResult['target'] = null;
+  if (e.kind === 'split') {
+    exact = h.quantity.times(e.ratioTo).dividedBy(e.ratioFrom);
+    ({ delivered, fraction } = treatFraction(exact, e.fraction));
+    realized = payFraction(state, e, h, fraction, exact);
+    h.quantity = delivered;
+  } else if (e.kind === 'bonus') {
+    exact = new FinanceDecimal(e.eligible).times(e.ratioNew).dividedBy(e.ratioBase);
+    ({ delivered, fraction } = treatFraction(exact, e.fraction));
+    realized = payFraction(state, e, h, fraction, h.quantity.plus(exact));
+    h.quantity = h.quantity.plus(delivered);
+  } else {
+    const n = holding(state, e.targetAssetId);
+    const nBefore = snapshot(n);
+    exact = new FinanceDecimal(e.eligible).times(e.ratioNew).dividedBy(e.ratioBase);
+    ({ delivered, fraction } = treatFraction(exact, e.fraction));
+    if (e.allocationPercent === null) {
+      // The cost split is not known: both holdings' costs are pending — never an invented value.
+      h.costPending = true;
+      n.costPending = true;
+    } else {
+      costMoved = h.costBasis.times(new FinanceDecimal(e.allocationPercent).dividedBy(100));
+      h.costBasis = h.costBasis.minus(costMoved);
+      n.costBasis = n.costBasis.plus(costMoved);
+    }
+    realized = payFraction(state, e, n, fraction, exact);
+    n.quantity = n.quantity.plus(delivered);
+    target = { assetId: e.targetAssetId, before: nBefore, after: snapshot(n) };
+  }
+  state.events.set(e.id, {
+    eventId: e.id,
+    kind: e.kind,
+    date: e.date,
+    assetId: e.assetId,
+    before,
+    after: snapshot(h),
+    target,
+    exactShares: exact.toFixed(),
+    delivered: qtyText(delivered),
+    fraction: fraction.toFixed(),
+    cashInLieu: Money.of(e.cashInLieu).toString(),
+    realized: realized?.toString() ?? null,
+    costMoved: costMoved?.toString() ?? null,
+  });
 }
 
 /**
@@ -186,8 +400,24 @@ export function replayInvestments(txs: readonly InvestmentTxInput[], options: Re
   const state = emptyState();
   const violations: InvestmentViolation[] = [];
   const live = sortInvestmentTransactions(txs.filter((t) => !t.reversedAt && (!options.upTo || t.tradeDate <= options.upTo)));
-  for (let i = 0; i < live.length; i++) {
-    const t = live[i]!;
+  const events = (options.events ?? []).filter((e) => !options.upTo || e.date <= options.upTo).sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
+  // Corporate actions apply at the start of their effective date, before that day's transactions.
+  const steps: ({ date: IsoDate; e: CorporateEvent; t?: undefined } | { date: IsoDate; t: InvestmentTxInput; e?: undefined })[] = [];
+  let ei = 0;
+  for (const t of live) {
+    while (ei < events.length && events[ei]!.date <= t.tradeDate) steps.push({ date: events[ei]!.date, e: events[ei++]! });
+    steps.push({ date: t.tradeDate, t });
+  }
+  while (ei < events.length) steps.push({ date: events[ei]!.date, e: events[ei++]! });
+  for (let i = 0; i < steps.length; i++) {
+    const step = steps[i]!;
+    if (step.e) {
+      applyEvent(state, step.e);
+      const next = steps[i + 1];
+      if (!next || next.date !== step.date) options.onDayEnd?.(step.date, state);
+      continue;
+    }
+    const t = step.t;
     const net = Money.of(t.netAmount);
     switch (t.type) {
       case 'deposit':
@@ -228,6 +458,7 @@ export function replayInvestments(txs: readonly InvestmentTxInput[], options: Re
           costOfSold: disposed.toString(),
           proceeds: net.toString(),
           realized: gain.toString(),
+          provisional: h.costPending,
         });
         h.quantity = h.quantity.minus(qty);
         h.sold = h.sold.plus(qty);
@@ -263,8 +494,8 @@ export function replayInvestments(txs: readonly InvestmentTxInput[], options: Re
         state.taxesPaid = state.taxesPaid.plus(net);
         break;
     }
-    const next = live[i + 1];
-    if (!next || next.tradeDate !== t.tradeDate) {
+    const next = steps[i + 1];
+    if (!next || next.date !== t.tradeDate) {
       if (state.cash.isNegative()) violations.push({ code: 'NEGATIVE_CASH', date: t.tradeDate, cash: state.cash.toString() });
       options.onDayEnd?.(t.tradeDate, state);
     }
@@ -307,6 +538,14 @@ export interface PricePoint {
 export interface ResolvedPrice extends PricePoint {
   stale: boolean;
   ageDays: number;
+  /** The price as recorded, when a split or bonus took effect after it (`price` is then adjusted for valuation only). */
+  recordedPrice?: string;
+}
+
+/** A recorded price expressed in shares after the splits / bonuses that took effect since it (the stored price is unchanged). */
+export function adjustResolvedPrice(p: ResolvedPrice | null, factor: FinanceDecimal): ResolvedPrice | null {
+  if (!p || factor.eq(1)) return p;
+  return { ...p, recordedPrice: p.price, price: new FinanceDecimal(p.price).times(factor).toDecimalPlaces(6, FinanceDecimal.ROUND_HALF_UP).toFixed() };
 }
 
 /** Whole days between two dates (both at UTC midnight, so the division is exact). */
@@ -334,16 +573,18 @@ export interface HoldingFigures {
   dividends: MoneyString;
   fees: MoneyString;
   taxes: MoneyString;
-  /** realized + unrealized + dividends (null without a price). */
+  /** realized + unrealized + dividends (null without a price, or while the cost is pending). */
   totalReturn: MoneyString | null;
   open: boolean;
+  /** Part of the cost basis is not known yet (spin-off allocation pending): no unrealized result is stated. */
+  costPending: boolean;
 }
 
 export function holdingFigures(h: HoldingState, price: ResolvedPrice | null): HoldingFigures {
   const open = h.quantity.gt(0);
   const priced = open && price !== null;
   const marketValue = priced ? Money.fromDecimal(h.quantity.times(price!.price)) : h.costBasis;
-  const unrealized = priced ? marketValue.minus(h.costBasis) : open ? null : Money.zero();
+  const unrealized = h.costPending ? null : priced ? marketValue.minus(h.costBasis) : open ? null : Money.zero();
   return {
     assetId: h.assetId,
     quantity: h.quantity.toFixed(4).replace(/\.?0+$/, '') || '0',
@@ -360,6 +601,7 @@ export function holdingFigures(h: HoldingState, price: ResolvedPrice | null): Ho
     taxes: h.taxes.toString(),
     totalReturn: unrealized ? h.realized.plus(unrealized).plus(h.dividends).toString() : null,
     open,
+    costPending: h.costPending,
   };
 }
 
@@ -401,6 +643,8 @@ export interface PortfolioFigures {
   /** Open positions valued at cost because they have no price yet. */
   unpricedHoldings: number;
   staleHoldings: number;
+  /** Open holdings whose cost is pending (left out of unrealized). */
+  pendingCostHoldings: number;
 }
 
 /**
@@ -461,6 +705,7 @@ export function portfolioFigures(
     returnPercent: totalReturn ? toPercentString(totalReturn.ratioTo(state.contributions)) : null,
     unpricedHoldings: open.filter((h) => !h.price).length,
     staleHoldings: open.filter((h) => h.price?.stale).length,
+    pendingCostHoldings: open.filter((h) => h.costPending).length,
   };
 }
 
@@ -508,11 +753,13 @@ export function performanceSeries(
   valuations: readonly ManualValuationInput[],
   asOf: IsoDate,
   maxPoints = 240,
+  events: readonly CorporateEvent[] = [],
 ): PerformancePoint[] {
   const dates = new Set<IsoDate>();
   for (const t of txs) {
     if (!t.reversedAt && t.tradeDate <= asOf) dates.add(t.tradeDate);
   }
+  for (const e of events) if (e.date <= asOf) dates.add(e.date);
   if (mode === 'holdings') {
     for (const list of pricesByAsset.values()) {
       for (const p of list) if (p.date <= asOf) dates.add(p.date);
@@ -525,7 +772,7 @@ export function performanceSeries(
   const sorted = [...dates].filter((d) => d >= firstTx).sort().slice(-maxPoints);
   const points: PerformancePoint[] = [];
   for (const date of sorted) {
-    const { state } = replayInvestments(txs, { upTo: date });
+    const { state } = replayInvestments(txs, { upTo: date, events });
     const netInvested = state.contributions.minus(state.withdrawals).toString();
     let value: Money | null = null;
     if (mode === 'holdings') {
@@ -533,7 +780,7 @@ export function performanceSeries(
       for (const h of state.holdings.values()) {
         if (!h.quantity.gt(0)) continue;
         const p = priceOn(pricesByAsset.get(h.assetId), date);
-        value = value.plus(p ? Money.fromDecimal(h.quantity.times(p.price)) : h.costBasis);
+        value = value.plus(p ? Money.fromDecimal(h.quantity.times(p.price).times(priceAdjustment(events, h.assetId, p.date, date))) : h.costBasis);
       }
     } else {
       const latest = [...valuations].filter((v) => v.valuationDate <= date).sort((a, b) => b.valuationDate.localeCompare(a.valuationDate))[0];

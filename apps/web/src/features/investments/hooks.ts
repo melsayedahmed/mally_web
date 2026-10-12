@@ -1,4 +1,7 @@
 import type {
+  CorporateActionDetail,
+  CorporateActionPreview,
+  CorporateActionsView,
   InvestmentAlert,
   InvestmentConcentrationView,
   InvestmentGoal,
@@ -107,6 +110,32 @@ export function realizedCsvUrl(f: RealizedFilters): string {
 export const useConcentration = (portfolioId: number) =>
   useQuery({ queryKey: [INVESTMENTS_KEY, 'concentration', portfolioId], queryFn: () => api.get<InvestmentConcentrationView>(`/investments/portfolios/${portfolioId}/concentration`) });
 
+export interface CorporateActionFilters {
+  portfolioId?: number;
+  assetId?: number;
+  kind?: string;
+  group?: string;
+  from?: string;
+  to?: string;
+}
+
+/** The corporate-actions history (actions and cash dividend records) with filters. */
+export const useCorporateActions = (f: CorporateActionFilters) =>
+  useQuery({
+    queryKey: [INVESTMENTS_KEY, 'corporate-actions', f.portfolioId ?? '', f.assetId ?? '', f.kind ?? '', f.group ?? '', f.from ?? '', f.to ?? ''],
+    queryFn: () => api.get<CorporateActionsView>('/investments/corporate-actions', { portfolioId: f.portfolioId, assetId: f.assetId, kind: f.kind || undefined, group: f.group || undefined, from: f.from || undefined, to: f.to || undefined }),
+    placeholderData: (prev) => prev,
+  });
+
+export const useCorporateAction = (id: number) =>
+  useQuery({ queryKey: [INVESTMENTS_KEY, 'corporate-action', id], queryFn: () => api.get<CorporateActionDetail>(`/investments/corporate-actions/${id}`) });
+
+/** What an action would do, computed by the server's engine (nothing saved). */
+export const previewCorporateAction = (action: unknown, exceptId?: number) => api.post<CorporateActionPreview>(`/investments/corporate-actions/preview${exceptId ? `?exceptId=${exceptId}` : ''}`, { action });
+
+/** Shares held at the end of a date (transactions and applied actions). */
+export const heldOnDate = (assetId: number, date: string) => api.get<{ quantity: string }>(`/investments/assets/${assetId}/held`, { date });
+
 type Detail = InvestmentPortfolioDetail;
 
 /**
@@ -165,6 +194,13 @@ export function useInvestmentMutations() {
     // Concentration: thresholds and acknowledging an alert.
     setConcentrationSettings: useRefreshingMutation(({ id, body }: { id: number; body: unknown }) => api.put<InvestmentConcentrationView>(`/investments/portfolios/${id}/concentration-settings`, body)),
     acknowledgeConcentration: useRefreshingMutation((id: number) => api.post<InvestmentConcentrationView>(`/investments/concentration-alerts/${id}/acknowledge`, {})),
+    // Corporate actions: each change re-checks the whole history on the server.
+    createAction: useRefreshingMutation((body: unknown) => api.post<{ actionId: number; created: boolean; action: CorporateActionDetail }>('/investments/corporate-actions', body)),
+    updateAction: useRefreshingMutation(({ id, action }: { id: number; action: unknown }) => api.put<CorporateActionDetail>(`/investments/corporate-actions/${id}`, { action })),
+    actionStep: useRefreshingMutation(({ id, step, body }: { id: number; step: 'apply' | 'unapply' | 'cancel' | 'allocation' | 'exercise' | 'undo-exercise'; body?: unknown }) =>
+      api.post<CorporateActionDetail>(`/investments/corporate-actions/${id}/${step}`, body ?? {}),
+    ),
+    cancelDividend: useRefreshingMutation(({ id, reason }: { id: number; reason: string }) => api.post<InvestmentDividendsView>(`/investments/dividends/${id}/cancel`, { reason })),
     removePlan: useRefreshingMutation((portfolioId: number) => api.delete<InvestmentRebalanceView>(`/investments/portfolios/${portfolioId}/rebalance`)),
   };
 }

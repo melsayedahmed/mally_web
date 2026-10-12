@@ -22,7 +22,8 @@ import { mapRow, mapRows } from '../lib/rows';
 // ---------------------------------------------------------------- dividends
 
 const DIVIDEND = `d.id, s.portfolio_id, d.asset_id, s.name AS asset_name, s.symbol, d.status, d.per_share, d.quantity, d.gross_amount AS gross, d.fees, d.taxes,
-  d.net_amount AS net, d.ex_date, d.payment_date, d.notes, d.transaction_id, d.created_at, d.updated_at`;
+  d.net_amount AS net, d.ex_date, d.record_date, d.payment_date, d.notes, d.transaction_id, d.source, d.source_reference, d.verification,
+  d.cancelled_at, d.cancel_reason, d.created_at, d.updated_at`;
 const DIVIDEND_FROM = 'investment_dividends d JOIN investment_assets s ON s.id = d.asset_id';
 
 export async function listDividends(q: Queryable, portfolioId: number): Promise<InvestmentDividendRecord[]> {
@@ -42,7 +43,7 @@ export async function findDividendByRequest(q: Queryable, requestId: string): Pr
 
 /** Another record of the same dividend (stock, payment date, amount per share). */
 export async function findSameDividend(q: Queryable, v: { assetId: number; paymentDate: IsoDate; perShare: string }, exceptId?: number): Promise<number | null> {
-  const { rows } = await q.query<{ id: number }>('SELECT id FROM investment_dividends WHERE asset_id = $1 AND payment_date = $2 AND per_share = $3 AND id <> $4', [
+  const { rows } = await q.query<{ id: number }>("SELECT id FROM investment_dividends WHERE asset_id = $1 AND payment_date = $2 AND per_share = $3 AND id <> $4 AND status <> 'cancelled'", [
     v.assetId,
     v.paymentDate,
     v.perShare,
@@ -75,26 +76,30 @@ export interface DividendValues {
   taxes: string;
   net: string;
   exDate: IsoDate | null;
+  recordDate: IsoDate | null;
   paymentDate: IsoDate;
   notes: string | null;
+  sourceReference: string | null;
+  verification: string;
   transactionId: number | null;
   requestId: string | null;
 }
 
 export async function insertDividend(q: Queryable, v: DividendValues): Promise<number> {
   const { rows } = await q.query<{ id: number }>(
-    `INSERT INTO investment_dividends (asset_id, status, per_share, quantity, gross_amount, fees, taxes, net_amount, ex_date, payment_date, notes, transaction_id, request_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
-    [v.assetId, v.status, v.perShare, v.quantity, v.gross, v.fees, v.taxes, v.net, v.exDate, v.paymentDate, v.notes, v.transactionId, v.requestId],
+    `INSERT INTO investment_dividends (asset_id, status, per_share, quantity, gross_amount, fees, taxes, net_amount, ex_date, payment_date, notes, transaction_id, request_id, record_date, source_reference, verification)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING id`,
+    [v.assetId, v.status, v.perShare, v.quantity, v.gross, v.fees, v.taxes, v.net, v.exDate, v.paymentDate, v.notes, v.transactionId, v.requestId, v.recordDate, v.sourceReference, v.verification],
   );
   return rows[0]!.id;
 }
 
 export async function updateDividend(q: Queryable, id: number, v: Omit<DividendValues, 'assetId' | 'transactionId' | 'requestId'>): Promise<void> {
   await q.query(
-    `UPDATE investment_dividends SET status = $2, per_share = $3, quantity = $4, gross_amount = $5, fees = $6, taxes = $7, net_amount = $8, ex_date = $9, payment_date = $10, notes = $11
-      WHERE id = $1 AND transaction_id IS NULL`,
-    [id, v.status, v.perShare, v.quantity, v.gross, v.fees, v.taxes, v.net, v.exDate, v.paymentDate, v.notes],
+    `UPDATE investment_dividends SET status = $2, per_share = $3, quantity = $4, gross_amount = $5, fees = $6, taxes = $7, net_amount = $8, ex_date = $9, payment_date = $10, notes = $11,
+       record_date = $12, source_reference = $13, verification = $14
+      WHERE id = $1 AND transaction_id IS NULL AND status <> 'cancelled'`,
+    [id, v.status, v.perShare, v.quantity, v.gross, v.fees, v.taxes, v.net, v.exDate, v.paymentDate, v.notes, v.recordDate, v.sourceReference, v.verification],
   );
 }
 
@@ -109,6 +114,15 @@ export async function markDividendReceived(q: Queryable, id: number, transaction
        ex_date = CASE WHEN ex_date > $3::date THEN NULL ELSE ex_date END
       WHERE id = $1 AND transaction_id IS NULL RETURNING id`,
     [id, transactionId, paymentDate],
+  );
+  return rows.length > 0;
+}
+
+/** Cancelled: kept for the history, never counted (only a record that is not received). */
+export async function cancelDividend(q: Queryable, id: number, reason: string): Promise<boolean> {
+  const { rows } = await q.query(
+    `UPDATE investment_dividends SET status = 'cancelled', cancelled_at = now(), cancel_reason = $2 WHERE id = $1 AND transaction_id IS NULL AND status <> 'cancelled' RETURNING id`,
+    [id, reason],
   );
   return rows.length > 0;
 }
