@@ -77,7 +77,7 @@ export async function insertAction(q: Queryable, portfolioId: number, v: Corpora
   return rows[0]!.id;
 }
 
-/** Change the terms of an action that is not applied (its type and stock stay). */
+/** Change the terms of an action (its type, stock and status stay; the service checks the replayed history first). */
 export async function updateAction(q: Queryable, id: number, v: CorporateActionInput): Promise<void> {
   const cols = definition(v);
   const keys = Object.keys(cols);

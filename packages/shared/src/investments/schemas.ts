@@ -137,6 +137,8 @@ export const investmentTransactionSchema = z.discriminatedUnion(
 export type InvestmentTransactionInput = z.output<typeof investmentTransactionSchema>;
 
 export const investmentReverseSchema = z.object({ reason: requiredText(300) });
+/** A transaction's note only: no amount, date or quantity changes (those go through a correction). */
+export const investmentTransactionNotesSchema = z.object({ notes: optionalText(500) });
 /** Correct a transaction: reverse it and record the corrected one, atomically. */
 export const investmentCorrectSchema = z.object({ reason: requiredText(300), transaction: investmentTransactionSchema });
 

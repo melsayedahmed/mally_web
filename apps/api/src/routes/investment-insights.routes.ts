@@ -1,6 +1,7 @@
 import {
   idParamSchema,
   investmentAnalysisQuerySchema,
+  investmentDividendCorrectSchema,
   investmentDividendReceiveSchema,
   investmentDividendSchema,
   investmentDividendUndoSchema,
@@ -42,6 +43,9 @@ export function investmentInsightsRoutes(app: FastifyInstance, db: Database, mar
   });
   app.put('/api/investments/dividends/:id', async (req) => ({
     data: await dividends(await ins.updateDividend(db, validate(idParamSchema, req.params).id, validate(investmentDividendUpdateSchema, req.body), today())),
+  }));
+  app.post('/api/investments/dividends/:id/correct', async (req) => ({
+    data: await dividends(await ins.correctReceivedDividend(db, validate(idParamSchema, req.params).id, validate(investmentDividendCorrectSchema, req.body), today())),
   }));
   app.post('/api/investments/dividends/:id/receive', async (req) => ({
     data: await dividends(await ins.receiveDividend(db, validate(idParamSchema, req.params).id, validate(investmentDividendReceiveSchema, req.body), today())),

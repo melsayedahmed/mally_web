@@ -22,6 +22,7 @@ import {
   FinancialRuleError,
   type InvestmentDashboard,
   type InvestmentDividendInput,
+  type InvestmentDividendCorrect,
   type InvestmentDividendUpdate,
   type InvestmentDividendsView,
   type InvestmentJournalEntry,
@@ -135,7 +136,7 @@ async function checkNoDirectDividend(q: Queryable, portfolioId: number, assetId:
   }
 }
 
-const values = (v: InvestmentDividendUpdate | InvestmentDividendInput) => {
+const values = (v: InvestmentDividendUpdate | InvestmentDividendInput | InvestmentDividendCorrect) => {
   const gross = dividendGross(v.perShare, v.quantity);
   return { perShare: v.perShare, quantity: v.quantity, gross, fees: v.fees, taxes: v.taxes, net: Money.of(gross).minus(v.fees).minus(v.taxes).toString(), exDate: v.exDate, recordDate: v.recordDate, paymentDate: v.paymentDate, notes: v.notes, sourceReference: v.sourceReference, verification: v.verification };
 };
@@ -242,6 +243,49 @@ export async function updateDividend(db: Database, id: number, input: Investment
     await checkNotDuplicate(tx, { assetId: d.assetId, paymentDate: input.paymentDate, perShare: input.perShare }, id);
     await checkEligible(tx, d.portfolioId, { assetId: d.assetId, quantity: input.quantity, exDate: input.exDate }, today);
     await repo.updateDividend(tx, id, { ...values(input), status: input.status });
+    return d.portfolioId;
+  });
+}
+
+/**
+ * Correct a received dividend in one step. When the money changes (amounts,
+ * payment date, per-share or eligible shares) its dividend transaction is
+ * reversed — kept with the reason — and the corrected one is recorded in its
+ * place and linked to the record, so income and cash are counted once, from
+ * the corrected values; the whole history is re-checked. Other fields (dates
+ * before payment, source, verification, notes) change on the record only.
+ */
+export async function correctReceivedDividend(db: Database, id: number, input: InvestmentDividendCorrect, today: IsoDate): Promise<number> {
+  return db.transaction(async (tx) => {
+    const d = await requireDividend(tx, id);
+    const portfolio = await requirePortfolio(tx, d.portfolioId, true);
+    if (!d.transactionId || d.status !== 'received') throw new FinancialRuleError('INVALID_STATE', 'هذا التوزيع غير مستلم؛ عدّله مباشرة');
+    const t = await invRepo.getTransaction(tx, d.transactionId);
+    if (!t || t.reversedAt) throw new NotFoundError('عملية التوزيع غير موجودة');
+    notFuture(input.paymentDate, today, 'paymentDate');
+    await checkNotDuplicate(tx, { assetId: d.assetId, paymentDate: input.paymentDate, perShare: input.perShare }, id);
+    await checkEligible(tx, d.portfolioId, { assetId: d.assetId, quantity: input.quantity, exDate: input.exDate }, today);
+    const v = values(input);
+    const same = (a: string, b: string) => new FinanceDecimal(a).eq(b);
+    const moneyChanged =
+      !Money.of(t.grossAmount).eq(v.gross) || !Money.of(t.fees).eq(v.fees) || !Money.of(t.taxes).eq(v.taxes) || t.tradeDate !== v.paymentDate || !same(d.perShare, v.perShare) || !same(d.quantity, v.quantity);
+    let transactionId = t.id;
+    if (moneyChanged) {
+      if (!input.reason) throw new FinancialRuleError('INVALID_INPUT', 'اكتب سبب التصحيح: تُعكس عملية التوزيع الأصلية وتُسجَّل المصححة بدلاً منها', { field: 'reason' });
+      activeOnly(portfolio);
+      if (v.paymentDate !== t.tradeDate) await checkNoDirectDividend(tx, d.portfolioId, d.assetId, v.paymentDate);
+      // Reverse, then record the corrected transaction; the corrected history as a whole must hold.
+      await invRepo.reverseTransaction(tx, t.id, input.reason);
+      transactionId = (
+        await insertDividendTransaction(
+          tx,
+          portfolio,
+          { assetId: d.assetId, date: v.paymentDate, amount: v.gross, fees: v.fees, taxes: v.taxes, notes: dividendNote(v.perShare, v.quantity), requestId: null },
+          t.id,
+        )
+      ).id;
+    }
+    if (!(await repo.updateReceivedDividend(tx, id, transactionId, v))) throw new FinancialRuleError('INVALID_STATE', 'هذا التوزيع غير مستلم');
     return d.portfolioId;
   });
 }

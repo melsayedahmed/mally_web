@@ -96,6 +96,15 @@ export type InvestmentDividendUpdate = z.output<typeof investmentDividendUpdateS
  * Confirm receipt: records the dividend transaction on `date` — or, to avoid
  * a double count, links a dividend transaction you already recorded.
  */
+/**
+ * Correct a received dividend. Changed amounts, payment date, per-share or
+ * eligible shares reverse its dividend transaction (kept with the reason) and
+ * record the corrected one in its place, atomically; other fields are saved
+ * on the record only.
+ */
+export const investmentDividendCorrectSchema = z.object({ ...dividendFields, reason: optionalText(300) }).superRefine(dividendShape);
+export type InvestmentDividendCorrect = z.output<typeof investmentDividendCorrectSchema>;
+
 export const investmentDividendReceiveSchema = z.object({ date: isoDate, linkTransactionId: optionalEntityId, requestId });
 export const investmentDividendUndoSchema = z.object({ reason: requiredText(300) });
 

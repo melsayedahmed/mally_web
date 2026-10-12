@@ -534,8 +534,9 @@ export function insertDividendTransaction(
   tx: Queryable,
   portfolio: InvestmentPortfolio,
   v: { assetId: number; date: IsoDate; amount: string; fees: string; taxes: string; notes: string | null; requestId: string | null },
+  correctsId: number | null = null,
 ): Promise<{ id: number; created: boolean }> {
-  return insertChecked(tx, portfolio, { type: 'dividend', tradeDate: v.date, tradeTime: null, assetId: v.assetId, amount: v.amount, fees: v.fees, taxes: v.taxes, notes: v.notes, requestId: v.requestId ?? undefined });
+  return insertChecked(tx, portfolio, { type: 'dividend', tradeDate: v.date, tradeTime: null, assetId: v.assetId, amount: v.amount, fees: v.fees, taxes: v.taxes, notes: v.notes, requestId: v.requestId ?? undefined }, correctsId);
 }
 
 /** A rights subscription: a purchase at the subscription price, checked like any purchase (inside the caller's transaction, portfolio locked). */
@@ -633,6 +634,16 @@ export async function correctTransaction(db: Database, id: number, reason: strin
   });
 }
 
+/** Change a transaction's note only: nothing financial moves, the old note stays in the audit history. */
+export async function updateTransactionNotes(db: Database, id: number, notes: string | null): Promise<number> {
+  return db.transaction(async (tx) => {
+    const t = await requireTransaction(tx, id);
+    await requirePortfolio(tx, t.portfolioId, true);
+    if (!(await repo.updateTransactionNotes(tx, id, notes))) throw new FinancialRuleError('INVALID_STATE', 'العملية معكوسة؛ لا تُعدَّل');
+    return t.portfolioId;
+  });
+}
+
 // ---------------------------------------------------------------- manual prices and valuations
 
 export async function setPrice(db: Database, market: MarketData, assetId: number, input: InvestmentPriceInput, today: IsoDate): Promise<number> {
@@ -644,6 +655,24 @@ export async function setPrice(db: Database, market: MarketData, assetId: number
     await repo.upsertPrice(tx, assetId, input);
     // A new current price may meet a price alert of this stock.
     await evaluateAlerts(tx, market, today, [assetId]);
+    return a.portfolioId;
+  });
+}
+
+/** Edit a manual price (value, date or note) in place; its stock stays and the previous values stay in the audit history. */
+export async function updatePrice(db: Database, market: MarketData, priceId: number, input: InvestmentPriceInput, today: IsoDate): Promise<number> {
+  notFuture(input.priceDate, today, 'priceDate');
+  return db.transaction(async (tx) => {
+    const p = await repo.getPrice(tx, priceId);
+    if (!p) throw new NotFoundError('السعر غير موجود');
+    const a = await requireAsset(tx, p.assetId);
+    await requirePortfolio(tx, a.portfolioId, true);
+    if (await repo.priceOnDate(tx, p.assetId, input.priceDate, priceId)) {
+      throw new FinancialRuleError('DUPLICATE', 'يوجد سعر آخر لهذا السهم في نفس التاريخ؛ عدّله هو أو احذفه أولاً', { field: 'priceDate' });
+    }
+    // Price records only: transactions, quantities, cost basis and wallets are untouched.
+    await repo.updatePrice(tx, priceId, input);
+    await evaluateAlerts(tx, market, today, [p.assetId]);
     return a.portfolioId;
   });
 }
@@ -667,6 +696,20 @@ export async function setValuation(db: Database, portfolioId: number, input: Inv
       throw new FinancialRuleError('INVALID_STATE', 'التقييم اليدوي متاح في وضع «تقييم يدوي للمحفظة». قيمة هذه المحفظة تُحسب من الأسهم وأسعارها.');
     }
     await repo.upsertValuation(tx, portfolioId, input);
+  });
+}
+
+export async function updateValuation(db: Database, id: number, input: InvestmentValuationInput, today: IsoDate): Promise<number> {
+  notFuture(input.valuationDate, today, 'valuationDate');
+  return db.transaction(async (tx) => {
+    const v = await repo.getValuation(tx, id);
+    if (!v) throw new NotFoundError('التقييم غير موجود');
+    await requirePortfolio(tx, v.portfolioId, true);
+    if (await repo.valuationOnDate(tx, v.portfolioId, input.valuationDate, id)) {
+      throw new FinancialRuleError('DUPLICATE', 'يوجد تقييم آخر في نفس التاريخ؛ عدّله هو أو احذفه أولاً', { field: 'valuationDate' });
+    }
+    await repo.updateValuation(tx, id, input);
+    return v.portfolioId;
   });
 }
 

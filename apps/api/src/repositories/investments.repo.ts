@@ -157,6 +157,12 @@ export async function reverseTransaction(q: Queryable, id: number, reason: strin
   await q.query('UPDATE investment_transactions SET reversed_at = now(), reversal_reason = $1 WHERE id = $2 AND reversed_at IS NULL', [reason, id]);
 }
 
+/** The note only (amounts, dates and links never change in place; see correctTransaction). */
+export async function updateTransactionNotes(q: Queryable, id: number, notes: string | null): Promise<boolean> {
+  const { rows } = await q.query<{ id: number }>('UPDATE investment_transactions SET notes = $1 WHERE id = $2 AND reversed_at IS NULL RETURNING id', [notes, id]);
+  return rows.length > 0;
+}
+
 /** Non-reversed transactions of a portfolio that moved money to / from a wallet. */
 export async function linkedWallets(q: Queryable, portfolioId?: number): Promise<{ portfolioId: number; id: number; name: string }[]> {
   const { rows } = await q.query<{ portfolio_id: number; id: number; name: string }>(
@@ -187,6 +193,16 @@ export async function upsertPrice(q: Queryable, assetId: number, v: { price: str
   return rows[0]!.id;
 }
 
+/** Change a manual price record in place (its stock stays); the old values stay in audit_log. */
+export async function updatePrice(q: Queryable, id: number, v: { price: string; priceDate: string; note: string | null }): Promise<void> {
+  await q.query('UPDATE investment_prices SET price = $1, price_date = $2, note = $3 WHERE id = $4', [v.price, v.priceDate, v.note, id]);
+}
+
+export async function priceOnDate(q: Queryable, assetId: number, date: string, exceptId: number): Promise<number | null> {
+  const { rows } = await q.query<{ id: number }>('SELECT id FROM investment_prices WHERE asset_id = $1 AND price_date = $2 AND id <> $3', [assetId, date, exceptId]);
+  return rows[0]?.id ?? null;
+}
+
 export async function getPrice(q: Queryable, id: number): Promise<InvestmentPriceRecord | null> {
   const { rows } = await q.query(`SELECT ${PRICE} FROM investment_prices WHERE id = $1`, [id]);
   return rows[0] ? mapRow<InvestmentPriceRecord>(rows[0]) : null;
@@ -211,6 +227,15 @@ export async function upsertValuation(q: Queryable, portfolioId: number, v: { va
     [portfolioId, v.valuationDate, v.value, v.note],
   );
   return rows[0]!.id;
+}
+
+export async function updateValuation(q: Queryable, id: number, v: { valuationDate: string; value: string; note: string | null }): Promise<void> {
+  await q.query('UPDATE investment_valuations SET valuation_date = $1, value = $2, note = $3 WHERE id = $4', [v.valuationDate, v.value, v.note, id]);
+}
+
+export async function valuationOnDate(q: Queryable, portfolioId: number, date: string, exceptId: number): Promise<number | null> {
+  const { rows } = await q.query<{ id: number }>('SELECT id FROM investment_valuations WHERE portfolio_id = $1 AND valuation_date = $2 AND id <> $3', [portfolioId, date, exceptId]);
+  return rows[0]?.id ?? null;
 }
 
 export async function getValuation(q: Queryable, id: number): Promise<InvestmentValuation | null> {

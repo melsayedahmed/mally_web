@@ -16,6 +16,7 @@ import {
   addDays,
   dividendGross,
   formatMoney,
+  investmentDividendCorrectSchema,
   investmentDividendSchema,
   investmentDividendUpdateSchema,
   replayInvestments,
@@ -197,7 +198,10 @@ export function DividendsPanel({ detail }: { detail: InvestmentPortfolioDetail }
                             label={`إجراءات توزيع ${e.assetName}`}
                             actions={
                               r.status === 'received'
-                                ? [{ key: 'undo', label: 'إلغاء الاستلام', icon: <Undo2 />, onSelect: () => setDialog({ type: 'undo', record: r }) }]
+                                ? [
+                                    { key: 'edit', label: 'تعديل / تصحيح', icon: <Pencil />, onSelect: () => setDialog({ type: 'edit', record: r }) },
+                                    { key: 'undo', label: 'إلغاء الاستلام', icon: <Undo2 />, onSelect: () => setDialog({ type: 'undo', record: r }) },
+                                  ]
                                 : r.status === 'cancelled'
                                   ? [{ key: 'delete', label: 'حذف', icon: <Trash2 />, onSelect: () => setDialog({ type: 'delete', record: r }), danger: true }]
                                   : [
@@ -306,7 +310,9 @@ function TotalsList({ title, rows }: { title: string; rows: { key: string; label
 }
 
 export function DividendModal({ detail, record, assetId, onClose }: { detail: InvestmentPortfolioDetail; record?: InvestmentDividendRecord; assetId?: number; onClose: () => void }) {
-  const { createDividend, updateDividend } = useInvestmentMutations();
+  const { createDividend, updateDividend, correctDividend } = useInvestmentMutations();
+  // A received record is corrected: changed money reverses its dividend transaction and records the corrected one.
+  const received = record?.status === 'received';
   const requestId = useRef(crypto.randomUUID());
   const first = record?.assetId ?? assetId ?? detail.holdings.find((h) => h.open)?.asset.id ?? detail.assets[0]?.id ?? 0;
   const held = (id: number, date: string) => heldOn(detail, id, date);
@@ -323,10 +329,17 @@ export function DividendModal({ detail, record, assetId, onClose }: { detail: In
     fees: record ? record.fees : '',
     taxes: record ? record.taxes : '',
     notes: record?.notes ?? '',
+    reason: '',
   });
   const prepare = (f: typeof form) => ({ ...f, assetId: Number(f.assetId), exDate: f.exDate || null, recordDate: f.recordDate || null, ...(record ? {} : { requestId: requestId.current }) });
-  const busy = createDividend.isPending || updateDividend.isPending;
-  const onSubmit = record
+  const busy = createDividend.isPending || updateDividend.isPending || correctDividend.isPending;
+  const num = (a: string, b: string) => /^\d+(\.\d+)?$/.test(a) && Number(a) === Number(b);
+  const money = (a: string, b: string) => /^\d+(\.\d{1,2})?$/.test(a || '0') && Money.of(a || '0').eq(b);
+  const moneyChanged =
+    received && record && (!num(form.perShare, record.perShare) || !num(form.quantity, record.quantity) || !money(form.fees, record.fees) || !money(form.taxes, record.taxes) || form.paymentDate !== record.paymentDate);
+  const onSubmit = received
+    ? submit(investmentDividendCorrectSchema, (data) => correctDividend.mutateAsync({ id: record!.id, body: data }), moneyChanged ? 'تم تصحيح التوزيع' : 'تم حفظ السجل', onClose, (f) => ({ ...prepare(f), reason: moneyChanged ? f.reason : null }))
+    : record
     ? submit(investmentDividendUpdateSchema, (data) => updateDividend.mutateAsync({ id: record.id, body: data }), 'تم حفظ السجل', onClose, prepare)
     : submit(investmentDividendSchema, (data) => createDividend.mutateAsync(data), form.status === 'received' ? 'تم تسجيل التوزيع المستلم' : 'تم تسجيل التوزيع', onClose, prepare);
   const valid = /^\d+(\.\d{1,4})?$/.test(form.perShare) && /^\d+(\.\d{1,4})?$/.test(form.quantity) && Number(form.perShare) > 0 && Number(form.quantity) > 0;
@@ -334,15 +347,19 @@ export function DividendModal({ detail, record, assetId, onClose }: { detail: In
   const deductions = Money.of(/^\d+(\.\d{1,2})?$/.test(form.fees) ? form.fees : '0').plus(/^\d+(\.\d{1,2})?$/.test(form.taxes) ? form.taxes : '0');
   const eligibleDate = form.exDate ? addDays(form.exDate, -1) : null;
   const eligibleHeld = eligibleDate && eligibleDate < today() ? held(Number(form.assetId), eligibleDate) : null;
-  const statuses = record ? DIVIDEND_STATUSES.filter((s) => s !== 'received') : DIVIDEND_STATUSES;
+  const statuses = received ? (['received'] as const) : record ? DIVIDEND_STATUSES.filter((s) => s !== 'received') : DIVIDEND_STATUSES;
 
   return (
     <Modal
       open
       onClose={onClose}
       busy={busy}
-      title={record ? `تعديل توزيع ${record.assetName}` : 'تسجيل توزيع أرباح'}
-      description="سجّل التوزيع كما أعلنته الشركة أو كما تتوقعه. لا يدخل أي مبلغ للنقدية إلا عند اختيار «مستلم فعلياً»."
+      title={received ? `تعديل توزيع مستلم: ${record!.assetName}` : record ? `تعديل توزيع ${record.assetName}` : 'تسجيل توزيع أرباح'}
+      description={
+        received
+          ? 'تغيير المبلغ أو تاريخ الاستلام أو عدد الأسهم يعكس عملية التوزيع الأصلية (تبقى في السجل مع السبب) ويسجّل المصححة بدلاً منها في خطوة واحدة، فلا يُحتسب التوزيع مرتين. المصدر والملاحظات تتغير على السجل فقط.'
+          : 'سجّل التوزيع كما أعلنته الشركة أو كما تتوقعه. لا يدخل أي مبلغ للنقدية إلا عند اختيار «مستلم فعلياً».'
+      }
       footer={
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose} disabled={busy}>
@@ -364,7 +381,7 @@ export function DividendModal({ detail, record, assetId, onClose }: { detail: In
               </option>
             ))}
           </SelectField>
-          <SelectField label="الحالة" required value={form.status} onChange={(e) => set('status', e.target.value as DividendStatus)} error={errors.status}>
+          <SelectField label="الحالة" required disabled={received} value={form.status} onChange={(e) => set('status', e.target.value as DividendStatus)} error={errors.status}>
             {statuses.map((s) => (
               <option key={s} value={s}>
                 {DIVIDEND_STATUS_LABELS[s]}
@@ -397,9 +414,16 @@ export function DividendModal({ detail, record, assetId, onClose }: { detail: In
           <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
             الإجمالي <b className="num">{formatAmount(gross)}</b> − الخصومات <span className="num">{formatAmount(deductions.toString())}</span> = الصافي{' '}
             <b className="num">{formatAmount(Money.of(gross).minus(deductions).toString())}</b> ج.م
-            {form.status === 'received' ? ' — يُسجَّل كعملية توزيعات ويدخل نقدية المحفظة.' : ' — للمتابعة فقط، لا يدخل أي رصيد.'}
+            {received
+              ? moneyChanged
+                ? ` — بدلاً من ${formatAmount(record!.net)} حالياً في نقدية المحفظة ودخل التوزيعات.`
+                : ' — دون تغيير في النقدية.'
+              : form.status === 'received'
+                ? ' — يُسجَّل كعملية توزيعات ويدخل نقدية المحفظة.'
+                : ' — للمتابعة فقط، لا يدخل أي رصيد.'}
           </p>
         )}
+        {moneyChanged && <TextField label="سبب التصحيح" required maxLength={300} value={form.reason} onChange={(e) => set('reason', e.target.value)} error={errors.reason} placeholder="مثال: القيمة المعتمدة في إشعار البنك" />}
         <TextAreaField label="ملاحظات (اختياري)" rows={2} maxLength={500} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
       </form>
     </Modal>

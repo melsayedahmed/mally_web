@@ -5,9 +5,10 @@
  * notes. Editing and deleting are safe: an edit reverses the original and
  * records the corrected entry, a delete reverses it — both keep the record,
  * replay the whole history and are refused if a later sale would oversell.
+ * A note alone is edited in place (nothing financial changes).
  */
 import { INVESTMENT_TX_LABELS, type InvestmentPortfolioDetail, type InvestmentTransaction, type InvestmentTxType, Money, formatMoney } from '@pfm/shared';
-import { BookOpenText, Pencil, Plus, Receipt, Trash2 } from 'lucide-react';
+import { BookOpenText, NotebookPen, Pencil, Plus, Receipt, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Card';
@@ -29,6 +30,7 @@ export function TransactionsTable({
   onRecord,
   onCorrect,
   onReverse,
+  onNotes,
   onJournal,
   initialAssetId,
 }: {
@@ -36,6 +38,8 @@ export function TransactionsTable({
   onRecord: () => void;
   onCorrect: (t: InvestmentTransaction) => void;
   onReverse: (t: InvestmentTransaction) => void;
+  /** Edit the note only (no reversal). */
+  onNotes?: (t: InvestmentTransaction) => void;
   /** Write a decision-journal note about this transaction. */
   onJournal?: (t: InvestmentTransaction) => void;
   /** Open filtered to one stock (e.g. from a journal entry). */
@@ -52,7 +56,8 @@ export function TransactionsTable({
     (t) => (showReversed || !t.reversedAt) && (kind === 'all' || KIND_TYPES[kind].includes(t.type)) && (!assetId || String(t.assetId) === assetId),
   );
   const menu = (t: InvestmentTransaction) => [
-    { key: 'edit', label: 'تعديل', icon: <Pencil />, onSelect: () => onCorrect(t), disabled: !active },
+    { key: 'edit', label: 'تعديل المبلغ أو التاريخ أو الكمية', icon: <Pencil />, onSelect: () => onCorrect(t), disabled: !active },
+    ...(onNotes ? [{ key: 'notes', label: 'تعديل الملاحظة فقط', icon: <NotebookPen />, onSelect: () => onNotes(t) }] : []),
     ...(onJournal ? [{ key: 'journal', label: 'ملاحظة عن القرار', icon: <BookOpenText />, onSelect: () => onJournal(t) }] : []),
     { key: 'delete', label: 'حذف (يبقى في السجل)', icon: <Trash2 />, onSelect: () => onReverse(t), danger: true, disabled: !active },
   ];

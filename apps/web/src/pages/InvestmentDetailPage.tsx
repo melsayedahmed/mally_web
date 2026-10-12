@@ -1,5 +1,5 @@
-import { type InvestmentTransaction, type InvestmentTxType, formatMoney } from '@pfm/shared';
-import { ArrowDownToLine, ArrowUpFromLine, BellPlus, Coins, FileBarChart, LineChart, MoreHorizontal, Receipt, RotateCcw, Settings2, ShoppingCart, Tag, TrendingDown } from 'lucide-react';
+import { type InvestmentPriceRecord, type InvestmentTransaction, type InvestmentTxType, type InvestmentValuation, formatMoney } from '@pfm/shared';
+import { ArrowDownToLine, ArrowUpFromLine, BellPlus, Coins, FileBarChart, LineChart, MoreHorizontal, Pencil, Receipt, Settings2, ShoppingCart, Tag, Trash2, TrendingDown, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { Button } from '../components/ui/Button';
@@ -8,7 +8,7 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { segment, segmented } from '../components/ui/Filters';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
 import { useToast } from '../components/ui/Toast';
-import { AssetFormModal, FundingModeModal, PortfolioFormModal, PriceModal, ReverseModal, TransactionModal, ValuationModal, ValuationModeModal } from '../features/investments/forms';
+import { AssetFormModal, FundingModeModal, NotesModal, PortfolioFormModal, PriceModal, ReverseModal, TransactionModal, ValuationModal, ValuationModeModal } from '../features/investments/forms';
 import { AlertModal, AlertsPanel } from '../features/investments/alerts';
 import { AllocationSection } from '../features/investments/allocation';
 import { CorporateActionsPanel } from '../features/investments/corporate-actions';
@@ -32,11 +32,14 @@ type Dialog =
   | { type: 'tx'; txType: InvestmentTxType; assetId?: number }
   | { type: 'correct'; tx: InvestmentTransaction }
   | { type: 'reverse'; tx: InvestmentTransaction }
+  | { type: 'notes'; tx: InvestmentTransaction }
   | { type: 'asset'; assetId?: number }
   | { type: 'details'; assetId: number }
   | { type: 'alert'; assetId?: number }
-  | { type: 'price'; assetId?: number }
-  | { type: 'valuation' }
+  | { type: 'price'; assetId?: number; record?: InvestmentPriceRecord }
+  | { type: 'deletePrice'; record: InvestmentPriceRecord }
+  | { type: 'deleteAsset'; assetId: number }
+  | { type: 'valuation'; record?: InvestmentValuation }
   | { type: 'edit' }
   | { type: 'new' }
   | { type: 'funding' }
@@ -77,7 +80,7 @@ export function InvestmentDetailPage() {
   const alerts = useAlerts(Number.isInteger(id) ? id : undefined);
   const navigate = useNavigate();
   const toast = useToast();
-  const { setStatus, removePortfolio, removeValuation } = useInvestmentMutations();
+  const { setStatus, removePortfolio, removeValuation, removePrice, removeAsset } = useInvestmentMutations();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [params, setParams] = useSearchParams();
   const tab: Tab = (TABS as readonly string[]).includes(params.get('tab') ?? '') ? (params.get('tab') as Tab) : 'history';
@@ -109,6 +112,7 @@ export function InvestmentDetailPage() {
     if (a.type === 'details') return setDialog({ type: 'details', assetId: a.assetId });
     if (a.type === 'price') return setDialog({ type: 'price', assetId: a.assetId });
     if (a.type === 'edit') return setDialog({ type: 'asset', assetId: a.assetId });
+    if (a.type === 'delete') return setDialog({ type: 'deleteAsset', assetId: a.assetId });
     if (a.type === 'alert') return setDialog({ type: 'alert', assetId: a.assetId });
     setDialog({ type: 'tx', txType: a.type, assetId: a.assetId });
   };
@@ -139,6 +143,10 @@ export function InvestmentDetailPage() {
     { key: 'settings', label: 'الإعدادات' },
   ];
   const editing = dialog?.type === 'asset' && dialog.assetId ? d.assets.find((a) => a.id === dialog.assetId) : undefined;
+  const assetName = (id: number) => d.assets.find((a) => a.id === id)?.name ?? '';
+  // Capital movements (live): the opening deposit is the first one recorded with the portfolio.
+  const capital = d.transactions.filter((t) => !t.reversedAt && (t.type === 'deposit' || t.type === 'withdrawal')).sort((a, b) => a.tradeDate.localeCompare(b.tradeDate) || a.id - b.id);
+  const opening = capital.find((t) => t.type === 'deposit' && t.notes === 'رأس المال المبدئي') ?? null;
 
   return (
     <div className="flex flex-col gap-5">
@@ -214,6 +222,7 @@ export function InvestmentDetailPage() {
                 onRecord={() => setDialog(d.assets.length ? { type: 'tx', txType: 'buy' } : { type: 'tx', txType: 'deposit' })}
                 onReverse={(tx) => setDialog({ type: 'reverse', tx })}
                 onCorrect={(tx) => setDialog({ type: 'correct', tx })}
+                onNotes={(tx) => setDialog({ type: 'notes', tx })}
               />
             </div>
           )}
@@ -261,8 +270,11 @@ export function InvestmentDetailPage() {
                             {v.note && <p className="truncate text-xs text-slate-500">{v.note}</p>}
                           </div>
                           <MoneyText value={v.value} className="font-semibold" />
-                          <Button size="icon-sm" variant="ghost" aria-label="حذف التقييم" onClick={() => setDialog({ type: 'deleteValuation', id: v.id, date: v.valuationDate })}>
-                            <RotateCcw className="size-4" />
+                          <Button size="icon-sm" variant="ghost" aria-label={`تعديل تقييم ${formatShortDate(v.valuationDate)}`} title="تعديل" onClick={() => setDialog({ type: 'valuation', record: v })}>
+                            <Pencil className="size-4" />
+                          </Button>
+                          <Button size="icon-sm" variant="ghost" aria-label={`حذف تقييم ${formatShortDate(v.valuationDate)}`} title="حذف" onClick={() => setDialog({ type: 'deleteValuation', id: v.id, date: v.valuationDate })}>
+                            <Trash2 className="size-4" />
                           </Button>
                         </li>
                       ))}
@@ -279,13 +291,19 @@ export function InvestmentDetailPage() {
                     {d.prices.map((p) => (
                       <li key={p.id} className="flex items-center gap-3 py-2.5 text-sm">
                         <div className="min-w-0 flex-1">
-                          <p className="truncate font-semibold">{d.assets.find((a) => a.id === p.assetId)?.name}</p>
+                          <p className="truncate font-semibold">{assetName(p.assetId)}</p>
                           <p className="text-xs text-slate-500">
                             {formatShortDate(p.priceDate)}
                             {p.note ? ` · ${p.note}` : ''}
                           </p>
                         </div>
                         <PriceText value={p.price} className="font-semibold" />
+                        <Button size="icon-sm" variant="ghost" aria-label={`تعديل سعر ${assetName(p.assetId)} بتاريخ ${formatShortDate(p.priceDate)}`} title="تعديل" onClick={() => setDialog({ type: 'price', record: p })}>
+                          <Pencil className="size-4" />
+                        </Button>
+                        <Button size="icon-sm" variant="ghost" aria-label={`حذف سعر ${assetName(p.assetId)} بتاريخ ${formatShortDate(p.priceDate)}`} title="حذف" onClick={() => setDialog({ type: 'deletePrice', record: p })}>
+                          <Trash2 className="size-4" />
+                        </Button>
                       </li>
                     ))}
                   </ul>
@@ -294,12 +312,84 @@ export function InvestmentDetailPage() {
             </div>
           )}
           {tab === 'settings' && (
-            <div className="flex flex-col gap-3 p-4 sm:p-5">
-              {d.portfolio.description && <p className="text-sm text-slate-600 dark:text-slate-300">{d.portfolio.description}</p>}
-              <FundingExplainer mode={d.portfolio.fundingMode} />
-              <p className="text-xs text-slate-500">
-                صافي رأس المال: أُضيف {formatMoney(f.contributions)} · سُحب {formatMoney(f.withdrawals)}
-              </p>
+            <div className="flex flex-col gap-5 p-4 sm:p-5">
+              <div className="flex flex-col gap-2">
+                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">بيانات المحفظة</h3>
+                <dl className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
+                  <div className="flex gap-2">
+                    <dt className="text-slate-500">الاسم:</dt>
+                    <dd className="min-w-0 truncate font-semibold">{d.portfolio.name}</dd>
+                  </div>
+                  <div className="flex gap-2">
+                    <dt className="text-slate-500">العملة:</dt>
+                    <dd>جنيه مصري (ثابتة لأسهم البورصة المصرية)</dd>
+                  </div>
+                  {d.portfolio.description && (
+                    <div className="flex gap-2 sm:col-span-2">
+                      <dt className="shrink-0 text-slate-500">الوصف:</dt>
+                      <dd className="text-slate-600 dark:text-slate-300">{d.portfolio.description}</dd>
+                    </div>
+                  )}
+                </dl>
+                <FundingExplainer mode={d.portfolio.fundingMode} />
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">رأس المال</h3>
+                  {active && (
+                    <div className="flex flex-wrap gap-2">
+                      <Button size="sm" variant="secondary" icon={<ArrowDownToLine className="size-4" />} onClick={() => setDialog({ type: 'tx', txType: 'deposit' })}>
+                        إضافة رأس مال
+                      </Button>
+                      <Button size="sm" variant="ghost" icon={<ArrowUpFromLine className="size-4" />} onClick={() => setDialog({ type: 'tx', txType: 'withdrawal' })}>
+                        سحب
+                      </Button>
+                    </div>
+                  )}
+                </div>
+                <p className="text-xs text-slate-500">
+                  أُضيف <span className="num">{formatMoney(f.contributions)}</span> · سُحب <span className="num">{formatMoney(f.withdrawals)}</span> · الصافي <span className="num">{formatMoney(f.netInvested)}</span>
+                </p>
+                {capital.length === 0 ? (
+                  <EmptyState compact icon={<ArrowDownToLine />} title="لا توجد حركات رأس مال" description="سجّل رأس المال المبدئي كإيداع ليُحتسب في النقدية والعائد." />
+                ) : (
+                  <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {capital.map((t) => (
+                      <li key={t.id} className="flex items-center gap-3 py-2.5 text-sm">
+                        <div className="min-w-0 flex-1">
+                          <p className="flex flex-wrap items-center gap-1.5 font-semibold">
+                            {t.type === 'deposit' ? 'إيداع' : 'سحب'}
+                            {t.id === opening?.id && <Badge tone="brand" dot={false}>رأس المال المبدئي</Badge>}
+                            {t.correctsId && <Badge tone="info" dot={false}>مصحَّح</Badge>}
+                          </p>
+                          <p className="truncate text-xs text-slate-500">
+                            {formatShortDate(t.tradeDate)}
+                            {t.walletName ? ` · ${t.type === 'deposit' ? 'من' : 'إلى'} ${t.walletName}` : ''}
+                            {t.notes && t.id !== opening?.id ? ` · ${t.notes}` : ''}
+                          </p>
+                        </div>
+                        <MoneyText value={t.type === 'deposit' ? t.netAmount : `-${t.netAmount}`} className="font-semibold" />
+                        {active && (
+                          <>
+                            <Button size="icon-sm" variant="ghost" aria-label={`تعديل ${t.id === opening?.id ? 'رأس المال المبدئي' : t.type === 'deposit' ? 'الإيداع' : 'السحب'} بتاريخ ${formatShortDate(t.tradeDate)}`} title="تعديل" onClick={() => setDialog({ type: 'correct', tx: t })}>
+                              <Pencil className="size-4" />
+                            </Button>
+                            <Button size="icon-sm" variant="ghost" aria-label={`عكس ${t.type === 'deposit' ? 'الإيداع' : 'السحب'} بتاريخ ${formatShortDate(t.tradeDate)}`} title="عكس" onClick={() => setDialog({ type: 'reverse', tx: t })}>
+                              <Undo2 className="size-4" />
+                            </Button>
+                          </>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <p className="text-xs leading-5 text-slate-500">
+                  تعديل مبلغ أو تاريخ رأس المال يصحح عملية الإيداع نفسها: تتغير نقدية المحفظة بالفرق فقط، وتبقى العملية الأصلية في السجل مع السبب. إن كان المبلغ مخصوماً من محفظة فيُعاد الخصم القديم ويُخصم الجديد بعد تأكيدك.
+                  يُرفض أي تعديل يجعل النقدية سالبة في أي تاريخ (مثلاً لأن مشتريات لاحقة اعتمدت عليه).
+                </p>
+              </div>
+
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="secondary" onClick={() => setDialog({ type: 'edit' })}>
                   تعديل الاسم والوصف
@@ -327,13 +417,32 @@ export function InvestmentDetailPage() {
       {dialog?.type === 'tx' && <TransactionModal detail={d} initialType={dialog.txType} assetId={dialog.assetId} onClose={close} />}
       {dialog?.type === 'correct' && <TransactionModal detail={d} correcting={dialog.tx} onClose={close} />}
       {dialog?.type === 'reverse' && <ReverseModal tx={dialog.tx} onClose={close} />}
+      {dialog?.type === 'notes' && <NotesModal tx={dialog.tx} onClose={close} />}
       {dialog?.type === 'asset' && <AssetFormModal detail={d} asset={editing} onClose={close} onAdded={(assetId) => setDialog({ type: 'tx', txType: 'buy', assetId })} />}
-      {dialog?.type === 'price' && <PriceModal detail={d} assetId={dialog.assetId} onClose={close} />}
-      {dialog?.type === 'valuation' && <ValuationModal detail={d} onClose={close} />}
+      {dialog?.type === 'price' && <PriceModal detail={d} assetId={dialog.assetId} record={dialog.record} onClose={close} />}
+      {dialog?.type === 'valuation' && <ValuationModal detail={d} record={dialog.record} onClose={close} />}
       {dialog?.type === 'edit' && <PortfolioFormModal portfolio={d.portfolio} onClose={close} />}
       {dialog?.type === 'new' && <PortfolioFormModal onClose={close} onSaved={(n) => navigate(`/investments/${n.portfolio.id}`)} />}
       {dialog?.type === 'funding' && <FundingModeModal detail={d} onClose={close} />}
       {dialog?.type === 'valuationMode' && <ValuationModeModal detail={d} onClose={close} />}
+      <ConfirmDialog
+        open={dialog?.type === 'deletePrice'}
+        title="حذف السعر؟"
+        message={dialog?.type === 'deletePrice' ? `يُحذف سعر ${assetName(dialog.record.assetId)} بتاريخ ${formatShortDate(dialog.record.priceDate)} (ويبقى في سجل التعديلات). يُقيَّم السهم بآخر سعر قبله إن وُجد؛ لا تتغير أي عملية أو تكلفة.` : ''}
+        confirmLabel="حذف"
+        busy={removePrice.isPending}
+        onCancel={close}
+        onConfirm={() => dialog?.type === 'deletePrice' && removePrice.mutateAsync(dialog.record.id).then(() => (close(), toast.success('تم حذف السعر')), (err: unknown) => (close(), failMsg(err)))}
+      />
+      <ConfirmDialog
+        open={dialog?.type === 'deleteAsset'}
+        title={dialog?.type === 'deleteAsset' ? `حذف ${assetName(dialog.assetId)}؟` : ''}
+        message="يُحذف السهم وأسعاره اليدوية وتنبيهاته. لا يمكن حذف سهم له عمليات أو توزيعات أو إجراءات مؤسسية أو ملاحظات مسجلة."
+        confirmLabel="حذف"
+        busy={removeAsset.isPending}
+        onCancel={close}
+        onConfirm={() => dialog?.type === 'deleteAsset' && removeAsset.mutateAsync(dialog.assetId).then(() => (close(), toast.success('تم حذف السهم')), (err: unknown) => (close(), failMsg(err)))}
+      />
       <ConfirmDialog
         open={dialog?.type === 'deleteValuation'}
         title="حذف التقييم؟"

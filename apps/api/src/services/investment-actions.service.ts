@@ -330,15 +330,54 @@ export async function createAction(db: Database, input: CorporateActionInput, ap
 }
 
 /** Change the terms of an action that is not applied (rights: not exercised). Its type and stock stay. */
+/** The fields an exercised rights subscription rests on (dates, ratio, eligible shares, price, fractions). */
+function sameTerms(a: CorporateActionRecord, b: CorporateActionRecord): boolean {
+  const num = (x: string | null, y: string | null) => (x === null || y === null ? x === y : new FinanceDecimal(x).eq(y));
+  return (
+    a.exDate === b.exDate &&
+    a.recordDate === b.recordDate &&
+    a.effectiveDate === b.effectiveDate &&
+    a.subscriptionStart === b.subscriptionStart &&
+    a.subscriptionEnd === b.subscriptionEnd &&
+    a.fractionTreatment === b.fractionTreatment &&
+    num(a.ratioNew, b.ratioNew) &&
+    num(a.ratioBase, b.ratioBase) &&
+    num(a.eligibleQuantity, b.eligibleQuantity) &&
+    num(a.subscriptionPrice, b.subscriptionPrice)
+  );
+}
+
+/**
+ * Edit an action (its type and stock stay). An announced one changes its
+ * terms only. An applied one is re-applied with the new terms in the same
+ * database transaction: the whole history is replayed with them and the edit
+ * is refused if anything recorded later would break (e.g. sold bonus shares),
+ * so holdings, cost basis and cash in lieu follow the corrected terms with no
+ * intermediate state. An exercised rights issue keeps the terms its
+ * subscription was recorded on (undo the subscription to change them); its
+ * source, verification and notes stay editable. A cancelled action is kept
+ * as it was.
+ */
 export async function updateAction(db: Database, id: number, input: CorporateActionInput, today: IsoDate): Promise<number> {
   return db.transaction(async (tx) => {
     const a = await requireAction(tx, id, true);
-    await requirePortfolio(tx, a.portfolioId, true);
-    if (a.status !== 'announced') throw new FinancialRuleError('INVALID_STATE', a.status === 'applied' ? 'الإجراء مُطبَّق؛ ألغِ التطبيق أولاً ثم عدّله' : 'الإجراء ملغى ولا يُعدَّل');
-    if (a.exerciseTransactionId) throw new FinancialRuleError('INVALID_STATE', 'تم الاكتتاب في هذا الحق؛ ألغِ الاكتتاب أولاً ثم عدّل الشروط');
+    const portfolio = await requirePortfolio(tx, a.portfolioId, true);
+    if (a.status === 'cancelled') throw new FinancialRuleError('INVALID_STATE', 'الإجراء ملغى ولا يُعدَّل');
     if (input.actionType !== a.actionType || input.assetId !== a.assetId) throw new FinancialRuleError('INVALID_INPUT', 'لا يتغير نوع الإجراء ولا السهم؛ ألغِ هذا الإجراء وسجّل غيره', { field: 'actionType' });
+    const next = asRecord(input, a);
+    if (a.exerciseTransactionId) {
+      if (!sameTerms(a, next)) {
+        throw new FinancialRuleError('INVALID_STATE', 'تم الاكتتاب في هذا الحق بهذه الشروط؛ ألغِ الاكتتاب أولاً لتعديل التواريخ أو النسبة أو السعر أو عدد الأسهم المستحقة (المصدر والملاحظات قابلة للتعديل)', { field: 'ratioNew' });
+      }
+      await repo.updateAction(tx, id, input);
+      return a.portfolioId;
+    }
     await checkInput(tx, a.portfolioId, input, id);
     await checkEligible(tx, a.portfolioId, input, today, id);
+    if (a.status === 'applied') {
+      activeOnly(portfolio);
+      await checkApply(tx, next, today);
+    }
     await repo.updateAction(tx, id, input);
     return a.portfolioId;
   });

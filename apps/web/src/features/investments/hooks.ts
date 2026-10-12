@@ -163,6 +163,9 @@ export function useInvestmentMutations() {
     ),
     reverse: useRefreshingMutation(({ id, reason }: { id: number; reason: string }) => api.post<Detail>(`/investments/transactions/${id}/reverse`, { reason })),
     correct: useRefreshingMutation(({ id, body }: { id: number; body: unknown }) => api.post<{ transactionId: number; portfolio: Detail }>(`/investments/transactions/${id}/correct`, body)),
+    updateNotes: useRefreshingMutation(({ id, notes }: { id: number; notes: string }) => api.put<Detail>(`/investments/transactions/${id}/notes`, { notes })),
+    updatePrice: useRefreshingMutation(({ id, body }: { id: number; body: unknown }) => api.put<Detail>(`/investments/prices/${id}`, body)),
+    updateValuation: useRefreshingMutation(({ id, body }: { id: number; body: unknown }) => api.put<Detail>(`/investments/valuations/${id}`, body)),
     setPrice: useRefreshingMutation(({ assetId, body }: { assetId: number; body: unknown }) => api.put<Detail>(`/investments/assets/${assetId}/price`, body)),
     removePrice: useRefreshingMutation((id: number) => api.delete<Detail>(`/investments/prices/${id}`)),
     setValuation: useRefreshingMutation(({ portfolioId, body }: { portfolioId: number; body: unknown }) => api.put<Detail>(`/investments/portfolios/${portfolioId}/valuations`, body)),
@@ -175,6 +178,7 @@ export function useInvestmentMutations() {
     // Dividends: only a confirmed receipt records money (a dividend transaction).
     createDividend: useRefreshingMutation((body: unknown) => api.post<{ dividendId: number; created: boolean; dividends: InvestmentDividendsView }>('/investments/dividends', body)),
     updateDividend: useRefreshingMutation(({ id, body }: { id: number; body: unknown }) => api.put<InvestmentDividendsView>(`/investments/dividends/${id}`, body)),
+    correctDividend: useRefreshingMutation(({ id, body }: { id: number; body: unknown }) => api.post<InvestmentDividendsView>(`/investments/dividends/${id}/correct`, body)),
     receiveDividend: useRefreshingMutation(({ id, body }: { id: number; body: unknown }) => api.post<InvestmentDividendsView>(`/investments/dividends/${id}/receive`, body)),
     undoDividend: useRefreshingMutation(({ id, reason }: { id: number; reason: string }) => api.post<InvestmentDividendsView>(`/investments/dividends/${id}/undo-receipt`, { reason })),
     removeDividend: useRefreshingMutation((id: number) => api.delete<InvestmentDividendsView>(`/investments/dividends/${id}`)),

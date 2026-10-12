@@ -5,8 +5,10 @@ import {
   type InvestmentFundingMode,
   type InvestmentPortfolio,
   type InvestmentPortfolioDetail,
+  type InvestmentPriceRecord,
   type InvestmentTransaction,
   type InvestmentTxType,
+  type InvestmentValuation,
   type InvestmentValuationMode,
   Money,
   PRICE_PATTERN,
@@ -18,6 +20,7 @@ import {
   investmentPortfolioUpdateSchema,
   investmentPriceSchema,
   investmentReverseSchema,
+  investmentTransactionNotesSchema,
   investmentTransactionSchema,
   investmentValuationSchema,
   today,
@@ -369,6 +372,8 @@ export function TransactionModal({
   const net = gross ? transactionNet(t, gross, t === 'buy' || t === 'sell' || t === 'dividend' ? m(form.fees) : '0', t === 'buy' || t === 'sell' || t === 'dividend' ? m(form.taxes) : '0') : null;
   const wallet = wallets.data?.find((w) => String(w.id) === form.walletId);
   const walletMove = capital && linked && form.useWallet && wallet && net;
+  // A correction first returns the original's effect on its wallet, then applies the corrected amount.
+  const walletBase = wallet ? (c?.walletId === wallet.id ? (c.type === 'deposit' ? Money.of(wallet.balance.balance).plus(c.netAmount) : Money.of(wallet.balance.balance).minus(c.netAmount)) : Money.of(wallet.balance.balance)) : null;
   const oversell = t === 'sell' && holding && qtyOk && new FinanceDecimal(form.quantity).gt(holding.quantity);
   const cash = detail.figures.cash;
   const short = t === 'buy' && net && !form.fundFromNewCapital && Money.of(net).gt(cash);
@@ -466,7 +471,8 @@ export function TransactionModal({
           </div>
         )}
 
-        {t === 'buy' && (
+        {t === 'buy' && c && <p className="text-xs leading-5 text-slate-500">إن كان هذا الشراء ممولاً بإيداع رأس مال مستقل فلن يتغير الإيداع تلقائياً؛ صحّحه من «الإعدادات ← رأس المال» إن لزم.</p>}
+        {t === 'buy' && !c && (
           <label className="flex items-start gap-2 text-sm text-slate-700 dark:text-slate-200">
             <input type="checkbox" className="mt-1 size-4 accent-brand-600" checked={form.fundFromNewCapital} onChange={(e) => set('fundFromNewCapital', e.target.checked)} />
             <span>
@@ -518,12 +524,19 @@ export function TransactionModal({
         )}
         {walletMove && (
           <div className={cn('rounded-xl px-3 py-2 text-sm leading-6', confirming ? 'bg-emerald-50 text-emerald-900 ring-1 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-200 dark:ring-emerald-500/30' : 'bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-200')}>
+            {c?.walletId === wallet!.id && <span className="block text-xs">يُعاد أولاً أثر العملية الأصلية ({formatMoney(c.netAmount)}) على «{wallet!.name}».</span>}
             {t === 'deposit' ? 'سيُخصم' : 'سيُضاف'} {formatMoney(net!)} {t === 'deposit' ? 'من' : 'إلى'} «{wallet!.name}»: الرصيد {formatMoney(wallet!.balance.balance)} ←{' '}
-            {formatMoney(t === 'deposit' ? Money.of(wallet!.balance.balance).minus(net!) : Money.of(wallet!.balance.balance).plus(net!))}
+            {formatMoney(t === 'deposit' ? walletBase!.minus(net!) : walletBase!.plus(net!))}
             {confirming && <span className="block text-xs">راجع ثم اضغط التأكيد. تُسجَّل كحركة استثمار — ليست دخلاً ولا مصروفاً.</span>}
           </div>
         )}
         <TextAreaField label="ملاحظات" rows={2} maxLength={500} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={err('notes')} />
+        {c && capital && net && !Money.of(net).eq(c.netAmount) && (
+          <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
+            تتغير نقدية المحفظة بالفرق: {(t === 'deposit') === Money.of(net).gt(c.netAmount) ? '+' : '−'}
+            {formatMoney(Money.of(net).minus(c.netAmount).abs().toString())}. تبقى العملية الأصلية في السجل معكوسة مع السبب.
+          </p>
+        )}
         {c && <TextField label="سبب التصحيح" required maxLength={300} value={form.reason} onChange={(e) => set('reason', e.target.value)} error={errors.reason} placeholder="مثال: السعر الصحيح في إشعار التنفيذ 45" />}
       </form>
     </Modal>
@@ -553,16 +566,46 @@ export function ReverseModal({ tx, onClose }: { tx: InvestmentTransaction; onClo
   );
 }
 
+// ---------------------------------------------------------------- note only
+
+/** Edit a transaction's note in place: no amount, date or balance changes (the old note stays in the change history). */
+export function NotesModal({ tx, onClose }: { tx: InvestmentTransaction; onClose: () => void }) {
+  const { updateNotes } = useInvestmentMutations();
+  const { form, set, errors, submit } = useEntityForm({ notes: tx.notes ?? '' });
+  const onSubmit = submit(investmentTransactionNotesSchema, (data) => updateNotes.mutateAsync({ id: tx.id, notes: data.notes ?? '' }), 'تم حفظ الملاحظة', onClose);
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      busy={updateNotes.isPending}
+      size="sm"
+      title={`ملاحظة: ${INVESTMENT_TX_LABELS[tx.type]}`}
+      description={`${formatShortDate(tx.tradeDate)} · ${formatMoney(tx.netAmount)}. تتغير الملاحظة فقط؛ لتعديل المبلغ أو التاريخ أو الكمية استخدم «تعديل».`}
+      footer={<Footer onClose={onClose} busy={updateNotes.isPending} form="notes-form" label="حفظ" />}
+    >
+      <form id="notes-form" noValidate onSubmit={onSubmit}>
+        <TextAreaField label="ملاحظات" rows={3} maxLength={500} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
+      </form>
+    </Modal>
+  );
+}
+
 // ---------------------------------------------------------------- prices and valuations
 
-export function PriceModal({ detail, assetId, onClose }: { detail: InvestmentPortfolioDetail; assetId?: number; onClose: () => void }) {
-  const { setPrice } = useInvestmentMutations();
-  const { form, set, errors, submit } = useEntityForm({ assetId: assetId ? String(assetId) : String(detail.holdings.find((h) => h.open)?.asset.id ?? ''), price: '', priceDate: today(), note: '' });
+export function PriceModal({ detail, assetId, record, onClose }: { detail: InvestmentPortfolioDetail; assetId?: number; /** Edit this recorded price (its stock stays). */ record?: InvestmentPriceRecord; onClose: () => void }) {
+  const { setPrice, updatePrice } = useInvestmentMutations();
+  const { form, set, errors, submit } = useEntityForm({
+    assetId: record ? String(record.assetId) : assetId ? String(assetId) : String(detail.holdings.find((h) => h.open)?.asset.id ?? ''),
+    price: record ? record.price.replace(/\.?0+$/, '') : '',
+    priceDate: record?.priceDate ?? today(),
+    note: record?.note ?? '',
+  });
   const holding = detail.holdings.find((h) => String(h.asset.id) === form.assetId);
+  const busy = setPrice.isPending || updatePrice.isPending;
   const onSubmit = submit(
     investmentPriceSchema,
-    (data) => setPrice.mutateAsync({ assetId: Number(form.assetId), body: data }),
-    'تم تحديث السعر',
+    (data) => (record ? updatePrice.mutateAsync({ id: record.id, body: data }) : setPrice.mutateAsync({ assetId: Number(form.assetId), body: data })),
+    record ? 'تم تعديل السعر' : 'تم تحديث السعر',
     onClose,
     (f) => ({ price: f.price, priceDate: f.priceDate, note: f.note }),
   );
@@ -570,13 +613,17 @@ export function PriceModal({ detail, assetId, onClose }: { detail: InvestmentPor
     <Modal
       open
       onClose={onClose}
-      busy={setPrice.isPending}
-      title="تحديث السعر يدوياً"
-      description="السعر اليدوي يُقيّم السهم ولا يغيّر أي عملية أو كمية أو تكلفة أو رصيد محفظة. إدخال سعر لنفس التاريخ يعدّله ويُحفظ القديم في السجل."
-      footer={<Footer onClose={onClose} busy={setPrice.isPending} form="price-form" label="حفظ السعر" />}
+      busy={busy}
+      title={record ? 'تعديل سعر مسجل' : 'تحديث السعر يدوياً'}
+      description={
+        record
+          ? 'يتغير هذا السجل فقط (القيمة أو التاريخ أو الملاحظة) ويُحفظ القديم في سجل التعديلات. لا تتغير أي عملية أو كمية أو تكلفة أو رصيد.'
+          : 'السعر اليدوي يُقيّم السهم ولا يغيّر أي عملية أو كمية أو تكلفة أو رصيد محفظة. إدخال سعر لنفس التاريخ يعدّله ويُحفظ القديم في السجل.'
+      }
+      footer={<Footer onClose={onClose} busy={busy} form="price-form" label="حفظ السعر" />}
     >
       <form id="price-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
-        <SelectField label="السهم" required value={form.assetId} onChange={(e) => set('assetId', e.target.value)}>
+        <SelectField label="السهم" required disabled={Boolean(record)} value={form.assetId} onChange={(e) => set('assetId', e.target.value)}>
           {detail.assets.map((a) => (
             <option key={a.id} value={a.id}>
               {a.name}
@@ -599,18 +646,24 @@ export function PriceModal({ detail, assetId, onClose }: { detail: InvestmentPor
   );
 }
 
-export function ValuationModal({ detail, onClose }: { detail: InvestmentPortfolioDetail; onClose: () => void }) {
-  const { setValuation } = useInvestmentMutations();
-  const { form, set, errors, submit } = useEntityForm({ valuationDate: today(), value: '', note: '' });
-  const onSubmit = submit(investmentValuationSchema, (data) => setValuation.mutateAsync({ portfolioId: detail.portfolio.id, body: data }), 'تم تسجيل التقييم', onClose);
+export function ValuationModal({ detail, record, onClose }: { detail: InvestmentPortfolioDetail; /** Edit this valuation. */ record?: InvestmentValuation; onClose: () => void }) {
+  const { setValuation, updateValuation } = useInvestmentMutations();
+  const { form, set, errors, submit } = useEntityForm({ valuationDate: record?.valuationDate ?? today(), value: record?.value ?? '', note: record?.note ?? '' });
+  const busy = setValuation.isPending || updateValuation.isPending;
+  const onSubmit = submit(
+    investmentValuationSchema,
+    (data) => (record ? updateValuation.mutateAsync({ id: record.id, body: data }) : setValuation.mutateAsync({ portfolioId: detail.portfolio.id, body: data })),
+    record ? 'تم تعديل التقييم' : 'تم تسجيل التقييم',
+    onClose,
+  );
   return (
     <Modal
       open
       onClose={onClose}
-      busy={setValuation.isPending}
-      title="تسجيل قيمة المحفظة"
+      busy={busy}
+      title={record ? 'تعديل تقييم المحفظة' : 'تسجيل قيمة المحفظة'}
       description="القيمة الكلية للمحفظة في هذا التاريخ (الأسهم + النقدية) كما في كشف حسابك. لا تُنشأ أي عملية شراء أو بيع، ولا تُفترض أسعار للأسهم."
-      footer={<Footer onClose={onClose} busy={setValuation.isPending} form="valuation-form" label="حفظ التقييم" />}
+      footer={<Footer onClose={onClose} busy={busy} form="valuation-form" label="حفظ التقييم" />}
     >
       <form id="valuation-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         <div className="grid gap-3 sm:grid-cols-2">

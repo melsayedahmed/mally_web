@@ -528,7 +528,7 @@ export function ActionDetailModal({ id, onClose, onEdit }: { id: number; onClose
   const a = d?.action;
   const footer = a && d && (
     <div className="flex w-full flex-wrap justify-end gap-2">
-      {a.status === 'announced' && !a.exerciseTransactionId && (
+      {a.status !== 'cancelled' && (
         <Button variant="secondary" onClick={() => onEdit(a)}>
           تعديل
         </Button>
@@ -837,7 +837,13 @@ export function ActionFormModal({
       onClose={onClose}
       busy={busy}
       title={editing ? `تعديل ${CORPORATE_ACTION_LABELS[editing.actionType]}` : 'إجراء مؤسسي جديد'}
-      description="أدخل الشروط كما في إفصاح الشركة الرسمي. تظهر المعاينة قبل الحفظ."
+      description={
+        editing?.exerciseTransactionId
+          ? 'تم الاكتتاب بهذه الشروط: يمكن تعديل المصدر والتحقق والملاحظات. لتغيير التواريخ أو النسبة أو السعر ألغِ الاكتتاب أولاً.'
+          : editing?.status === 'applied'
+            ? 'الإجراء مُطبَّق: عند الحفظ يُعاد احتسابه بالشروط الجديدة على كامل السجل في خطوة واحدة، ويُرفض التعديل إن تعارض مع عمليات لاحقة (مثل بيع أسهم المنحة).'
+            : 'أدخل الشروط كما في إفصاح الشركة الرسمي. تظهر المعاينة قبل الحفظ.'
+      }
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>

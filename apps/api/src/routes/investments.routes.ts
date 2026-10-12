@@ -12,6 +12,7 @@ import {
   investmentPortfolioUpdateSchema,
   investmentPriceSchema,
   investmentReverseSchema,
+  investmentTransactionNotesSchema,
   investmentTransactionSchema,
   investmentValuationModeSchema,
   investmentValuationSchema,
@@ -93,10 +94,16 @@ export function investmentRoutes(app: FastifyInstance, db: Database, market: Mar
     const result = await inv.correctTransaction(db, validate(idParamSchema, req.params).id, body.reason, body.transaction, today());
     return reply.status(result.created ? 201 : 200).send({ data: { transactionId: result.id, portfolio: await detail(result.portfolioId) } });
   });
+  app.put('/api/investments/transactions/:id/notes', async (req) => ({
+    data: await detail(await inv.updateTransactionNotes(db, validate(idParamSchema, req.params).id, validate(investmentTransactionNotesSchema, req.body).notes)),
+  }));
   app.get('/api/investments/transactions/:id/history', async (req) => ({ data: await inv.history(db, 'investment_transactions', validate(idParamSchema, req.params).id) }));
 
   app.put('/api/investments/assets/:id/price', async (req) => ({
     data: await detail(await inv.setPrice(db, market, validate(idParamSchema, req.params).id, validate(investmentPriceSchema, req.body), today())),
+  }));
+  app.put('/api/investments/prices/:id', async (req) => ({
+    data: await detail(await inv.updatePrice(db, market, validate(idParamSchema, req.params).id, validate(investmentPriceSchema, req.body), today())),
   }));
   app.delete('/api/investments/prices/:id', async (req) => ({ data: await detail(await inv.deletePrice(db, validate(idParamSchema, req.params).id)) }));
   app.get('/api/investments/prices/:id/history', async (req) => ({ data: await inv.history(db, 'investment_prices', validate(idParamSchema, req.params).id) }));
@@ -106,6 +113,9 @@ export function investmentRoutes(app: FastifyInstance, db: Database, market: Mar
     await inv.setValuation(db, id, validate(investmentValuationSchema, req.body), today());
     return { data: await detail(id) };
   });
+  app.put('/api/investments/valuations/:id', async (req) => ({
+    data: await detail(await inv.updateValuation(db, validate(idParamSchema, req.params).id, validate(investmentValuationSchema, req.body), today())),
+  }));
   app.delete('/api/investments/valuations/:id', async (req) => ({ data: await detail(await inv.deleteValuation(db, validate(idParamSchema, req.params).id)) }));
   app.get('/api/investments/valuations/:id/history', async (req) => ({ data: await inv.history(db, 'investment_valuations', validate(idParamSchema, req.params).id) }));
 

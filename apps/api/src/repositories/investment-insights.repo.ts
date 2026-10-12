@@ -103,6 +103,17 @@ export async function updateDividend(q: Queryable, id: number, v: Omit<DividendV
   );
 }
 
+/** A received record's terms, backed by `transactionId` (its corrected dividend transaction, or the same one when only the record changes). */
+export async function updateReceivedDividend(q: Queryable, id: number, transactionId: number, v: Omit<DividendValues, 'assetId' | 'transactionId' | 'requestId' | 'status'>): Promise<boolean> {
+  const { rows } = await q.query(
+    `UPDATE investment_dividends SET transaction_id = $2, per_share = $3, quantity = $4, gross_amount = $5, fees = $6, taxes = $7, net_amount = $8, ex_date = $9, payment_date = $10, notes = $11,
+       record_date = $12, source_reference = $13, verification = $14
+      WHERE id = $1 AND status = 'received' RETURNING id`,
+    [id, transactionId, v.perShare, v.quantity, v.gross, v.fees, v.taxes, v.net, v.exDate, v.paymentDate, v.notes, v.recordDate, v.sourceReference, v.verification],
+  );
+  return rows.length > 0;
+}
+
 export async function updateDividendNotes(q: Queryable, id: number, notes: string | null): Promise<void> {
   await q.query('UPDATE investment_dividends SET notes = $2 WHERE id = $1', [id, notes]);
 }

@@ -6,7 +6,7 @@
  * colour alone; a missing or old price is said in words next to the price.
  */
 import { INVESTMENT_TX_LABELS, type InvestmentHolding, type InvestmentPortfolioDetail, type InvestmentTransaction, Money, formatMoney, toPercentString } from '@pfm/shared';
-import { ArrowDown, ArrowUp, ArrowUpDown, BadgeCheck, Bell, BellPlus, Coins, Eye, Pencil, Plus, Receipt, SearchX, ShoppingCart, Tag, TrendingDown, Undo2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, BadgeCheck, Bell, BellPlus, Coins, Eye, Pencil, Plus, Receipt, SearchX, ShoppingCart, Tag, Trash2, TrendingDown, Undo2 } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { Badge, MoneyText } from '../../components/ui/Card';
@@ -19,7 +19,7 @@ import { AlertsPanel } from './alerts';
 import { PriceChartPanel } from './price-chart';
 import { ActionsMenu, ChangeText, type MenuAction, Monogram, PercentPill, PriceMeta, PriceSource, PriceText, formatPrice, formatQty } from './ui';
 
-export type HoldingAction = { type: 'buy' | 'sell' | 'price' | 'dividend' | 'edit' | 'details' | 'alert'; assetId: number } | { type: 'addStock' };
+export type HoldingAction = { type: 'buy' | 'sell' | 'price' | 'dividend' | 'edit' | 'delete' | 'details' | 'alert'; assetId: number } | { type: 'addStock' };
 
 type Status = 'open' | 'closed' | 'new';
 type SortKey = 'name' | 'quantity' | 'avg' | 'price' | 'cost' | 'value' | 'pl' | 'pct';
@@ -107,7 +107,9 @@ function rowActions(r: Row, act: (a: HoldingAction) => void, active: boolean): M
     { key: 'price', label: 'تحديث السعر', icon: <Tag />, onSelect: () => act({ type: 'price', assetId: id }), disabled: !active },
     { key: 'dividend', label: 'تسجيل توزيعات', icon: <Coins />, onSelect: () => act({ type: 'dividend', assetId: id }), disabled: !active },
     { key: 'alert', label: 'تنبيه سعر', icon: <BellPlus />, onSelect: () => act({ type: 'alert', assetId: id }), disabled: !active },
-    { key: 'edit', label: 'تعديل الاسم / الرمز', icon: <Pencil />, onSelect: () => act({ type: 'edit', assetId: id }), disabled: !active },
+    { key: 'edit', label: 'تعديل بيانات السهم', icon: <Pencil />, onSelect: () => act({ type: 'edit', assetId: id }), disabled: !active },
+    // Only a stock with nothing recorded yet (the server also checks dividends, actions and journal notes).
+    ...(r.status === 'new' ? [{ key: 'delete', label: 'حذف السهم', icon: <Trash2 />, onSelect: () => act({ type: 'delete', assetId: id }), danger: true, disabled: !active }] : []),
   ];
 }
 
