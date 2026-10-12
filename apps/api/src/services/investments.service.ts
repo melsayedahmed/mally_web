@@ -27,6 +27,7 @@ import {
   addDays,
   alertConditionMet,
   alertTargetPrice,
+  concentrationReport,
   dayChange,
   portfolioAllocation,
   FinancialRuleError,
@@ -173,8 +174,27 @@ function compute(l: Loaded, today: IsoDate) {
       open.map((h) => ({ quantity: h.quantity, points: series.get(h.asset.id) ?? [] })),
       today,
     ),
+    concentration: concentrationReport(
+      open.map((h) => ({
+        assetId: h.asset.id,
+        name: h.asset.name,
+        symbol: h.asset.symbol,
+        sector: h.asset.sector,
+        marketValue: h.marketValue,
+        costBasis: h.costBasis,
+        priced: h.priced,
+        stale: h.price?.stale ?? false,
+        priceDate: h.price?.date ?? null,
+        priceSource: h.price?.source ?? null,
+      })),
+      figures.cash,
+      concentrationSettings(l.portfolio),
+    ),
   };
 }
+
+/** The portfolio's thresholds (the stock warning is the existing concentration limit). */
+export const concentrationSettings = (p: InvestmentPortfolio) => ({ stockWarning: p.concentrationLimit, stockHigh: p.concentrationHighLimit, sectorWarning: p.sectorLimit });
 
 function summaryOf(l: Loaded, figures: InvestmentPortfolioSummary['figures'], holdings: InvestmentHolding[], wallets: { portfolioId: number; id: number; name: string }[]): InvestmentPortfolioSummary {
   return {
@@ -265,6 +285,7 @@ export async function getPortfolioDetail(q: Queryable, market: MarketData, id: n
     sales: [...c.state.sales.values()],
     allocation: c.allocation,
     dayChange: c.dayChange,
+    concentration: c.concentration,
   };
 }
 
@@ -386,7 +407,7 @@ async function checkedAsset(q: Queryable, market: MarketData, input: InvestmentA
   if (input.priceSource === 'provider' && market.state !== 'active') {
     throw new FinancialRuleError('INVALID_STATE', 'الأسعار الآلية غير مفعلة على هذا الخادم؛ استخدم السعر اليدوي', { field: 'priceSource' });
   }
-  return { name, symbol, securityId: input.securityId, priceSource: input.priceSource };
+  return { name, symbol, securityId: input.securityId, priceSource: input.priceSource, sector: input.sector };
 }
 
 export async function addAsset(db: Database, market: MarketData, portfolioId: number, input: InvestmentAssetInput): Promise<number> {

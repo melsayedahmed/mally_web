@@ -26,6 +26,7 @@ import { generateReminders } from '../services/reminders.service';
 import { finalizeLeagues, gamificationStats } from '../gamification/platform';
 import { type MarketData, NO_MARKET_DATA } from '../market-data/provider';
 import { refreshMarketData } from '../market-data/refresh';
+import { evaluateAllConcentration } from '../services/investment-planning.service';
 import { evaluateAllAlerts } from '../services/investments.service';
 
 export interface AdminRouteDeps {
@@ -202,6 +203,11 @@ export function adminRoutes(
       req.log.error({ err }, 'Price alerts failed');
       return null;
     });
+    // Concentration of portfolios valued by refreshed quotes (in-app notifications, once per episode).
+    const concentration = await evaluateAllConcentration(db, marketData, today(), (userId, err) => req.log.error({ err, userId }, 'Concentration check failed for an account')).catch((err: unknown) => {
+      req.log.error({ err }, 'Concentration check failed');
+      return null;
+    });
     const recurringRun = await processAllDue(db, today(), (userId, err) => req.log.error({ err, userId }, 'Recurring transactions failed for an account'));
     // Last: wake devices of accounts with new unread notifications (reminders and schedules above included).
     const push = await pushNewNotifications(db, vapid).catch((err: unknown) => {
@@ -209,7 +215,7 @@ export function adminRoutes(
       return null;
     });
     const email = await sendEmails(req, 1_000);
-    return { data: { snapshot: true, reminders, cardReminders, leagues, market, alerts, recurring: recurringRun, push, email } };
+    return { data: { snapshot: true, reminders, cardReminders, leagues, market, alerts, concentration, recurring: recurringRun, push, email } };
   });
 
   /** Older cron path (wealth snapshot only). */

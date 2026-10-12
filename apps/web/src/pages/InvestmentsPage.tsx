@@ -7,6 +7,7 @@ import { MoneyText } from '../components/ui/Card';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
 import { PortfolioFormModal } from '../features/investments/forms';
 import { useInvestments } from '../features/investments/hooks';
+import { InvestmentSectionNav } from '../features/investments/section-nav';
 import { ChangeText, Detail, FundingBadge, MarketStatusLine, PercentPill, PortfolioSwitcher, SummaryPanel, formatQty } from '../features/investments/ui';
 import { ApiError } from '../lib/api';
 import { formatShortDate } from '../lib/format';
@@ -178,6 +179,7 @@ export function InvestmentsPage() {
 
   return (
     <div className="flex flex-col gap-5">
+      <InvestmentSectionNav />
       {portfolios.length > 0 && <PortfolioSwitcher portfolios={portfolios} currentId={null} onAdd={() => setAdding(true)} />}
 
       {portfolios.length === 0 ? (

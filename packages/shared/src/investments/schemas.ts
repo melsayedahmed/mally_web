@@ -19,6 +19,7 @@ import {
   type QuoteDataType,
   type SaleResult,
 } from './engine';
+import type { ConcentrationReport } from './planning';
 import { type DayChange, INVESTMENT_ALERT_CONDITIONS, type InvestmentAlertCondition, type PortfolioAllocation, type PriceChartPoint } from './analytics';
 
 const choice = <T extends readonly [string, ...string[]]>(values: T) => z.enum(values, { error: 'اختر قيمة من القائمة' });
@@ -102,6 +103,8 @@ export const investmentAssetSchema = z
     /** A security from the verified provider catalogue (optional). */
     securityId: optionalEntityId,
     priceSource: choice(INVESTMENT_PRICE_SOURCES).default('manual'),
+    /** Your own sector classification (optional; never filled in automatically). */
+    sector: optionalText(60).transform((v) => (v ? v.replace(/\s+/g, ' ') : null)),
   })
   .superRefine((v, ctx) => {
     if (!v.name && !v.securityId) ctx.addIssue({ code: 'custom', path: ['name'], message: 'هذا الحقل مطلوب' });
@@ -192,8 +195,12 @@ export interface InvestmentPortfolio {
   fundingMode: InvestmentFundingMode;
   valuationMode: InvestmentValuationMode;
   status: 'active' | 'archived';
-  /** Concentration warning threshold, percent of the portfolio (e.g. "25.00"). */
+  /** Concentration warning threshold for one stock, percent of the portfolio (e.g. "25.00"). */
   concentrationLimit: string;
+  /** Higher-severity threshold for one stock (e.g. "40.00"). */
+  concentrationHighLimit: string;
+  /** Warning threshold for one sector (your classification), e.g. "50.00". */
+  sectorLimit: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -231,6 +238,8 @@ export interface InvestmentAsset {
   symbol: string | null;
   securityId: number | null;
   priceSource: InvestmentPriceSource;
+  /** Your own sector classification, if you entered one. */
+  sector: string | null;
   security: MarketSecurity | null;
   createdAt: string;
 }
@@ -321,6 +330,8 @@ export interface InvestmentPortfolioDetail extends InvestmentPortfolioSummary {
   allocation: PortfolioAllocation;
   /** Today's change — provider market quotes of the current session only. */
   dayChange: DayChange;
+  /** Stock and sector concentration against the portfolio's thresholds. */
+  concentration: ConcentrationReport;
 }
 
 /** Recorded prices of one stock, for its chart. */

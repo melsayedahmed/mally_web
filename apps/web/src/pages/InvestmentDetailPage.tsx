@@ -1,5 +1,5 @@
 import { type InvestmentTransaction, type InvestmentTxType, formatMoney } from '@pfm/shared';
-import { ArrowDownToLine, ArrowUpFromLine, BellPlus, Coins, LineChart, MoreHorizontal, Receipt, RotateCcw, Settings2, ShoppingCart, Tag, TrendingDown } from 'lucide-react';
+import { ArrowDownToLine, ArrowUpFromLine, BellPlus, Coins, FileBarChart, LineChart, MoreHorizontal, Receipt, RotateCcw, Settings2, ShoppingCart, Tag, TrendingDown } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { Button } from '../components/ui/Button';
@@ -20,6 +20,7 @@ import { WhatIfPanel } from '../features/investments/simulator';
 import { type HoldingAction, HoldingDetails, HoldingsTable } from '../features/investments/holdings';
 import { useAlerts, useInvestmentMutations, useInvestments, usePortfolio } from '../features/investments/hooks';
 import { PerformanceSummary } from '../features/investments/summary';
+import { InvestmentSectionNav } from '../features/investments/section-nav';
 import { TransactionsTable } from '../features/investments/transactions';
 import { ActionsMenu, FundingBadge, FundingExplainer, MarketStatusLine, MarketStatusNote, PortfolioSwitcher, PriceText, ValuationBadge } from '../features/investments/ui';
 import { ApiError } from '../lib/api';
@@ -119,6 +120,7 @@ export function InvestmentDetailPage() {
     ...(byHoldings ? [] : [{ key: 'valuation', label: 'تسجيل قيمة المحفظة', icon: <LineChart />, onSelect: () => setDialog({ type: 'valuation' }) }]),
     { key: 'fee', label: 'رسوم أو ضريبة', icon: <Receipt />, onSelect: () => setDialog({ type: 'tx', txType: 'fee' }) },
     { key: 'alert', label: 'تنبيه سعر', icon: <BellPlus />, onSelect: () => setDialog({ type: 'alert' }), disabled: !d.assets.length },
+    { key: 'realized', label: 'تقرير الأرباح المحققة', icon: <FileBarChart />, onSelect: () => navigate(`/investments/realized?portfolio=${d.portfolio.id}`) },
     { key: 'settings', label: 'إعدادات المحفظة', icon: <Settings2 />, onSelect: () => setTab('settings') },
   ];
 
@@ -138,6 +140,7 @@ export function InvestmentDetailPage() {
 
   return (
     <div className="flex flex-col gap-5">
+      <InvestmentSectionNav />
       {all.data ? <PortfolioSwitcher portfolios={all.data.portfolios} currentId={d.portfolio.id} onAdd={() => setDialog({ type: 'new' })} /> : <Skeleton className="h-11" />}
 
       <section aria-label={`ملخص أداء ${d.portfolio.name}`} className="rounded-2xl bg-white p-4 shadow-xs ring-1 ring-slate-200/80 sm:p-6 dark:bg-slate-900 dark:ring-slate-800">

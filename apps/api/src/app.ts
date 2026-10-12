@@ -26,6 +26,7 @@ import { DEFAULT_AI_LIMITS } from './services/ai.service';
 import type { AiProvider } from './ai/provider';
 import { goldRoutes } from './routes/gold.routes';
 import { investmentInsightsRoutes } from './routes/investment-insights.routes';
+import { investmentPlanningRoutes } from './routes/investment-planning.routes';
 import { investmentRoutes } from './routes/investments.routes';
 import { type MarketData, NO_MARKET_DATA } from './market-data/provider';
 import { importExportRoutes } from './routes/import-export.routes';
@@ -304,6 +305,7 @@ export async function buildApp({
   creditCardRoutes(app, tenantDb);
   investmentRoutes(app, tenantDb, marketData);
   investmentInsightsRoutes(app, tenantDb, marketData);
+  investmentPlanningRoutes(app, tenantDb, marketData);
   aiRoutes(app, { db, provider: aiProvider, limits: aiLimits, rateLimits, marketData }, tenantDb);
   pushRoutes(app, tenantDb, db, vapid);
   return app;

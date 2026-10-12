@@ -205,10 +205,13 @@ export function AssetFormModal({ detail, asset, onClose, onAdded }: { detail: In
     symbol: asset?.symbol ?? '',
     securityId: asset?.securityId ? String(asset.securityId) : '',
     priceSource: asset?.priceSource ?? 'manual',
+    sector: asset?.sector ?? '',
   });
+  // Your own classification only: suggestions are the sectors you already used.
+  const sectors = [...new Set(detail.assets.map((a) => a.sector).filter((s): s is string => Boolean(s)))].sort((a, b) => a.localeCompare(b, 'ar'));
   const chosen = asset?.security && String(asset.security.id) === form.securityId ? asset.security : search.data?.results.find((s) => String(s.id) === form.securityId);
   const busy = addAsset.isPending || updateAsset.isPending;
-  const prepare = (f: typeof form) => ({ name: f.name, symbol: f.securityId ? null : f.symbol, securityId: f.securityId ? Number(f.securityId) : null, priceSource: f.securityId ? f.priceSource : 'manual' });
+  const prepare = (f: typeof form) => ({ name: f.name, symbol: f.securityId ? null : f.symbol, securityId: f.securityId ? Number(f.securityId) : null, priceSource: f.securityId ? f.priceSource : 'manual', sector: f.sector });
   const onSubmit = submit(
     investmentAssetSchema,
     (data) =>
@@ -275,6 +278,21 @@ export function AssetFormModal({ detail, asset, onClose, onAdded }: { detail: In
           <TextField label="اسم الشركة" required={!form.securityId} maxLength={120} value={form.name} onChange={(e) => set('name', e.target.value)} error={errors.name} placeholder="مثال: البنك التجاري الدولي" />
           <TextField label="الرمز (اختياري)" dir="ltr" maxLength={20} disabled={Boolean(form.securityId)} value={form.symbol} onChange={(e) => set('symbol', e.target.value.toUpperCase())} error={errors.symbol} placeholder="COMI" />
         </div>
+        <TextField
+          label="القطاع (اختياري)"
+          maxLength={60}
+          list="asset-sectors"
+          value={form.sector}
+          onChange={(e) => set('sector', e.target.value)}
+          error={errors.sector}
+          placeholder="مثال: البنوك"
+          hint="تصنيفك أنت، يُستخدم لحساب تركّز القطاعات فقط. لا يُملأ تلقائياً."
+        />
+        <datalist id="asset-sectors">
+          {sectors.map((s) => (
+            <option key={s} value={s} />
+          ))}
+        </datalist>
         {form.securityId && (
           <SelectField label="مصدر السعر" value={form.priceSource} onChange={(e) => set('priceSource', e.target.value as 'manual' | 'provider')} error={errors.priceSource} hint="السعر الآلي = سعر إغلاق آخر جلسة من المزود. اليدوي لا يُستبدل تلقائياً أبداً.">
             <option value="manual">يدوي (أُدخل السعر بنفسي)</option>

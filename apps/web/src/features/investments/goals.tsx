@@ -1,0 +1,314 @@
+/**
+ * Investment goals: a card per goal (current, target, remaining, a progress
+ * bar, the target date and time left) and the create / edit form. Progress
+ * is measured by the server from the same figures as the portfolio pages;
+ * a goal is "completed" while it is reached and returns to active if the
+ * figure falls again — unless you lock it as achieved.
+ */
+import {
+  DIVIDEND_GOAL_PERIOD_LABELS,
+  DIVIDEND_GOAL_PERIODS,
+  type DividendGoalPeriod,
+  INVESTMENT_GOAL_STATE_LABELS,
+  INVESTMENT_GOAL_TYPE_HINTS,
+  INVESTMENT_GOAL_TYPE_LABELS,
+  INVESTMENT_GOAL_TYPES,
+  type InvestmentGoal,
+  type InvestmentGoalType,
+  type InvestmentPortfolioSummary,
+  investmentGoalSchema,
+} from '@pfm/shared';
+import { Archive, ArchiveRestore, Coins, Info, Lock, LockOpen, Pencil, PieChart, Trash2, TrendingUp, Wallet } from 'lucide-react';
+import { useState } from 'react';
+import { Button } from '../../components/ui/Button';
+import { Badge, type BadgeTone, MoneyText } from '../../components/ui/Card';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { MoneyField, SelectField, TextAreaField, TextField } from '../../components/ui/Field';
+import { Modal } from '../../components/ui/Modal';
+import { useToast } from '../../components/ui/Toast';
+import { ApiError } from '../../lib/api';
+import { cn } from '../../lib/cn';
+import { formatShortDate } from '../../lib/format';
+import { useEntityForm } from '../settings/useEntityForm';
+import { useInvestmentMutations } from './hooks';
+import { ActionsMenu, type MenuAction } from './ui';
+
+const TYPE_ICONS: Record<InvestmentGoalType, typeof Wallet> = { portfolio_value: Wallet, combined_value: PieChart, realized_profit: TrendingUp, dividend_income: Coins };
+const STATE_TONES: Record<InvestmentGoal['state'], BadgeTone> = { active: 'brand', completed: 'success', archived: 'neutral' };
+
+/** "80%" / "104.5%" — up to one decimal. */
+export const goalPercent = (p: string | null) => (p === null ? '—' : `${Number(p).toLocaleString('ar-EG-u-nu-latn', { maximumFractionDigits: 1 })}%`);
+
+/** Time left until the target date, in words. */
+export function timeLeft(days: number | null): string | null {
+  if (days === null) return null;
+  if (days === 0) return 'الموعد اليوم';
+  const n = Math.abs(days);
+  const span = n <= 60 ? `${n} ${n === 1 ? 'يوم' : n === 2 ? 'يومان' : n <= 10 ? 'أيام' : 'يوماً'}` : `${Math.round(n / 30.44)} شهراً تقريباً`;
+  return days > 0 ? `متبقٍ ${span}` : `انتهى الموعد منذ ${span}`;
+}
+
+function scopeText(g: InvestmentGoal): string {
+  if (g.goalType === 'portfolio_value') return g.portfolios[0]?.name ?? 'المحفظة محذوفة';
+  if (g.allPortfolios) return g.goalType === 'combined_value' ? 'كل المحافظ النشطة' : 'كل المحافظ';
+  return g.portfolios.map((p) => p.name).join('، ');
+}
+
+export function GoalCard({ goal: g, onEdit }: { goal: InvestmentGoal; onEdit: () => void }) {
+  const { goalAction, removeGoal } = useInvestmentMutations();
+  const toast = useToast();
+  const [deleting, setDeleting] = useState(false);
+  const Icon = TYPE_ICONS[g.goalType];
+  const p = g.progress;
+  const reachedLive = g.status === 'active' && g.state === 'completed';
+  const run = (action: 'lock' | 'unlock' | 'archive' | 'restore', done: string) =>
+    goalAction.mutateAsync({ id: g.id, action }).then(
+      () => toast.success(done),
+      (err: unknown) => toast.error(err instanceof ApiError ? err.message : 'تعذر التنفيذ'),
+    );
+  const actions: MenuAction[] = [
+    { key: 'edit', label: 'تعديل', icon: <Pencil />, onSelect: onEdit },
+    ...(reachedLive ? [{ key: 'lock', label: 'تثبيت كمُنجز', icon: <Lock />, onSelect: () => run('lock', 'تم تثبيت الهدف كمُنجز') }] : []),
+    ...(g.status === 'locked' ? [{ key: 'unlock', label: 'إلغاء التثبيت', icon: <LockOpen />, onSelect: () => run('unlock', 'عاد الهدف للمتابعة') }] : []),
+    g.status === 'archived'
+      ? { key: 'restore', label: 'استعادة', icon: <ArchiveRestore />, onSelect: () => run('restore', 'تمت استعادة الهدف') }
+      : { key: 'archive', label: 'أرشفة', icon: <Archive />, onSelect: () => run('archive', 'تمت أرشفة الهدف') },
+    { key: 'delete', label: 'حذف', icon: <Trash2 />, danger: true, onSelect: () => setDeleting(true) },
+  ];
+  const when = timeLeft(p.daysLeft);
+  const late = p.daysLeft !== null && p.daysLeft < 0 && g.state === 'active';
+
+  return (
+    <article aria-labelledby={`goal-${g.id}`} className={cn('flex min-w-0 flex-col gap-3 rounded-2xl bg-white p-4 shadow-xs ring-1 ring-slate-200/80 dark:bg-slate-900 dark:ring-slate-800', g.state === 'archived' && 'opacity-75')}>
+      <header className="flex items-start gap-3">
+        <span className={cn('grid size-9 shrink-0 place-items-center rounded-xl', g.state === 'completed' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300' : 'bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300')}>
+          <Icon className="size-4.5" aria-hidden />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h3 id={`goal-${g.id}`} className="truncate font-bold text-slate-900 dark:text-white">
+            {g.name}
+          </h3>
+          <p className="truncate text-xs text-slate-500">
+            {INVESTMENT_GOAL_TYPE_LABELS[g.goalType]}
+            {g.dividendPeriod ? ` · ${DIVIDEND_GOAL_PERIOD_LABELS[g.dividendPeriod]}` : ''} · {scopeText(g)}
+          </p>
+        </div>
+        <Badge tone={STATE_TONES[g.state]}>
+          {g.status === 'locked' && <Lock className="size-3" aria-hidden />}
+          {INVESTMENT_GOAL_STATE_LABELS[g.state]}
+        </Badge>
+        <ActionsMenu label={`إجراءات ${g.name}`} actions={actions} className="-me-1.5 -mt-1" />
+      </header>
+
+      <div>
+        <p className="flex flex-wrap items-baseline gap-x-2">
+          {p.current === null ? <span className="text-lg font-bold text-slate-400">غير متاح</span> : <MoneyText value={p.current} className="text-xl font-bold text-slate-900 dark:text-white" />}
+          <span className="text-xs text-slate-500">
+            من <MoneyText value={g.targetAmount} />
+          </span>
+        </p>
+        <div
+          role="progressbar"
+          aria-label={`نسبة الإنجاز: ${g.name}`}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(p.bar)}
+          aria-valuetext={p.percent === null ? 'غير متاح' : goalPercent(p.percent)}
+          className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"
+        >
+          <div className={cn('h-full rounded-full transition-[width]', g.state === 'completed' ? 'bg-emerald-500' : g.state === 'archived' ? 'bg-slate-400' : 'bg-brand-600 dark:bg-brand-400')} style={{ width: `${p.bar}%` }} />
+        </div>
+        <p className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-slate-600 dark:text-slate-300">
+          <span className="num font-bold">{goalPercent(p.percent)}</span>
+          {p.remaining !== null && (
+            <span>
+              {p.reached ? (
+                'بلغ المستهدف'
+              ) : (
+                <>
+                  المتبقي <MoneyText value={p.remaining} className="font-semibold" />
+                </>
+              )}
+            </span>
+          )}
+        </p>
+      </div>
+
+      {(g.targetDate || g.status === 'locked' || reachedLive) && (
+        <div className="flex flex-col gap-1 text-xs text-slate-500">
+          {g.targetDate && (
+            <p className={cn(late && 'font-semibold text-amber-700 dark:text-amber-300')}>
+              الموعد المستهدف {formatShortDate(g.targetDate)}
+              {when ? ` · ${when}` : ''}
+            </p>
+          )}
+          {g.status === 'locked' && g.lockedAt && g.lockedAmount && (
+            <p>
+              مثبّت كمُنجز منذ {formatShortDate(g.lockedAt.slice(0, 10))} عند <MoneyText value={g.lockedAmount} />
+            </p>
+          )}
+          {reachedLive && <p>بلغ المستهدف الآن، وقد يتغير مع الأسعار. ثبّته كمُنجز من القائمة إن أردت.</p>}
+        </div>
+      )}
+
+      {g.caveats.length > 0 && (
+        <ul className="flex flex-col gap-1 text-[11px] leading-5 text-amber-700 dark:text-amber-300">
+          {g.caveats.map((c) => (
+            <li key={c} className="flex items-start gap-1.5">
+              <Info className="mt-0.5 size-3 shrink-0" aria-hidden /> {c}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <details className="group mt-auto text-[11px] leading-5 text-slate-500">
+        <summary className="w-fit cursor-pointer select-none font-semibold text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white">كيف يُحسب؟</summary>
+        <p className="mt-1">{g.basis}</p>
+        {g.notes && <p className="mt-1 whitespace-pre-line text-slate-600 dark:text-slate-300">ملاحظاتك: {g.notes}</p>}
+      </details>
+
+      <ConfirmDialog
+        open={deleting}
+        title={`حذف «${g.name}»؟`}
+        message="يُحذف الهدف فقط. لا تتأثر أي محفظة أو عملية أو رصيد."
+        confirmLabel="حذف"
+        busy={removeGoal.isPending}
+        onCancel={() => setDeleting(false)}
+        onConfirm={() =>
+          removeGoal.mutateAsync(g.id).then(
+            () => (setDeleting(false), toast.success('تم حذف الهدف')),
+            (err: unknown) => (setDeleting(false), toast.error(err instanceof ApiError ? err.message : 'تعذر الحذف')),
+          )
+        }
+      />
+    </article>
+  );
+}
+
+// ---------------------------------------------------------------- form
+
+export function GoalModal({ goal, portfolios, onClose }: { goal?: InvestmentGoal; portfolios: InvestmentPortfolioSummary[]; onClose: () => void }) {
+  const { createGoal, updateGoal } = useInvestmentMutations();
+  const { form, set, errors, submit } = useEntityForm({
+    name: goal?.name ?? '',
+    goalType: (goal?.goalType ?? 'portfolio_value') as InvestmentGoalType,
+    targetAmount: goal?.targetAmount ?? '',
+    targetDate: goal?.targetDate ?? '',
+    startDate: goal?.startDate ?? '',
+    dividendPeriod: (goal?.dividendPeriod ?? 'monthly_average') as DividendGoalPeriod,
+    portfolioIds: goal?.portfolios.map((p) => p.id) ?? (portfolios.length === 1 ? [portfolios[0]!.portfolio.id] : []),
+    notes: goal?.notes ?? '',
+  });
+  const busy = createGoal.isPending || updateGoal.isPending;
+  const t = form.goalType;
+  const single = t === 'portfolio_value';
+  // Archived portfolios only where history counts (realized profit, dividends), or already selected.
+  const choices = portfolios.filter((s) => s.portfolio.status === 'active' || t === 'realized_profit' || t === 'dividend_income' || form.portfolioIds.includes(s.portfolio.id));
+  const prepare = (f: typeof form) => ({
+    ...f,
+    dividendPeriod: f.goalType === 'dividend_income' ? f.dividendPeriod : null,
+    portfolioIds: f.goalType === 'portfolio_value' ? f.portfolioIds.slice(0, 1) : f.portfolioIds,
+  });
+  const onSubmit = submit(
+    investmentGoalSchema,
+    (data) => (goal ? updateGoal.mutateAsync({ id: goal.id, body: data }) : createGoal.mutateAsync(data)),
+    goal ? 'تم حفظ الهدف' : 'تمت إضافة الهدف',
+    onClose,
+    prepare,
+  );
+  const toggle = (id: number) => set('portfolioIds', form.portfolioIds.includes(id) ? form.portfolioIds.filter((x) => x !== id) : [...form.portfolioIds, id]);
+  const amountLabel = t === 'dividend_income' ? (form.dividendPeriod === 'monthly_average' ? 'الدخل الشهري المستهدف' : 'إجمالي التوزيعات المستهدف') : t === 'realized_profit' ? 'صافي الربح المحقق المستهدف' : 'القيمة المستهدفة';
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      busy={busy}
+      title={goal ? `تعديل ${goal.name}` : 'هدف استثماري جديد'}
+      description="الهدف للمتابعة فقط: لا يسجّل عمليات ولا يحرّك أي رصيد."
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={busy}>
+            إلغاء
+          </Button>
+          <Button type="submit" form="goal-form" loading={busy}>
+            {goal ? 'حفظ' : 'إضافة'}
+          </Button>
+        </>
+      }
+    >
+      <form id="goal-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
+        <TextField label="اسم الهدف" required maxLength={80} value={form.name} onChange={(e) => set('name', e.target.value)} error={errors.name} placeholder="مثال: محفظة بقيمة 100 ألف" />
+        <SelectField label="نوع الهدف" required value={t} onChange={(e) => set('goalType', e.target.value as InvestmentGoalType)} error={errors.goalType} hint={INVESTMENT_GOAL_TYPE_HINTS[t]}>
+          {INVESTMENT_GOAL_TYPES.map((x) => (
+            <option key={x} value={x}>
+              {INVESTMENT_GOAL_TYPE_LABELS[x]}
+            </option>
+          ))}
+        </SelectField>
+        {t === 'dividend_income' && (
+          <SelectField label="فترة الحساب" required value={form.dividendPeriod} onChange={(e) => set('dividendPeriod', e.target.value as DividendGoalPeriod)} error={errors.dividendPeriod}>
+            {DIVIDEND_GOAL_PERIODS.map((x) => (
+              <option key={x} value={x}>
+                {DIVIDEND_GOAL_PERIOD_LABELS[x]}
+              </option>
+            ))}
+          </SelectField>
+        )}
+        <MoneyField label={amountLabel} required value={form.targetAmount} onChange={(e) => set('targetAmount', e.target.value)} error={errors.targetAmount} />
+
+        {single ? (
+          <SelectField label="المحفظة" required value={String(form.portfolioIds[0] ?? '')} onChange={(e) => set('portfolioIds', e.target.value ? [Number(e.target.value)] : [])} error={errors.portfolioIds}>
+            <option value="">اختر المحفظة</option>
+            {choices.map((s) => (
+              <option key={s.portfolio.id} value={s.portfolio.id}>
+                {s.portfolio.name}
+                {s.portfolio.status === 'archived' ? ' (مؤرشفة)' : ''}
+              </option>
+            ))}
+          </SelectField>
+        ) : (
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-1 text-sm font-medium text-slate-700 dark:text-slate-200">المحافظ</legend>
+            <p className="text-xs text-slate-500">{form.portfolioIds.length === 0 ? (t === 'combined_value' ? 'بدون اختيار: كل المحافظ النشطة.' : 'بدون اختيار: كل المحافظ.') : `${form.portfolioIds.length} محفظة مختارة.`}</p>
+            <div className="flex flex-wrap gap-2">
+              {choices.map((s) => {
+                const on = form.portfolioIds.includes(s.portfolio.id);
+                return (
+                  <label
+                    key={s.portfolio.id}
+                    className={cn(
+                      'flex cursor-pointer items-center gap-2 rounded-lg px-3 py-1.5 text-sm ring-1 transition has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand-500',
+                      on ? 'bg-brand-50 font-semibold text-brand-800 ring-brand-300 dark:bg-brand-500/10 dark:text-brand-200 dark:ring-brand-500/40' : 'text-slate-600 ring-slate-200 hover:bg-slate-50 dark:text-slate-300 dark:ring-slate-700 dark:hover:bg-slate-800',
+                    )}
+                  >
+                    <input type="checkbox" className="size-4 accent-brand-600" checked={on} onChange={() => toggle(s.portfolio.id)} />
+                    {s.portfolio.name}
+                    {s.portfolio.status === 'archived' && <span className="text-xs font-normal text-slate-400">(مؤرشفة)</span>}
+                  </label>
+                );
+              })}
+            </div>
+            {errors.portfolioIds && <p className="text-xs text-rose-600 dark:text-rose-400">{errors.portfolioIds}</p>}
+          </fieldset>
+        )}
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          {(t === 'realized_profit' || (t === 'dividend_income' && form.dividendPeriod === 'since_start')) && (
+            <TextField
+              type="date"
+              label={t === 'realized_profit' ? 'احسب المبيعات من تاريخ' : 'تاريخ البدء'}
+              required={t === 'dividend_income'}
+              value={form.startDate}
+              onChange={(e) => set('startDate', e.target.value)}
+              error={errors.startDate}
+              hint={t === 'realized_profit' ? 'اختياري؛ بدون تاريخ تُحسب كل المبيعات.' : undefined}
+            />
+          )}
+          <TextField type="date" label="الموعد المستهدف (اختياري)" value={form.targetDate} onChange={(e) => set('targetDate', e.target.value)} error={errors.targetDate} />
+        </div>
+        <TextAreaField label="ملاحظات (اختياري)" rows={2} maxLength={500} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
+      </form>
+    </Modal>
+  );
+}

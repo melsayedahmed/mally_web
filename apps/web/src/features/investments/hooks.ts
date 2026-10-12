@@ -1,5 +1,8 @@
 import type {
   InvestmentAlert,
+  InvestmentConcentrationView,
+  InvestmentGoal,
+  InvestmentRealizedReport,
   InvestmentDashboard,
   InvestmentDividendsView,
   InvestmentJournalEntry,
@@ -73,6 +76,37 @@ export const useNews = (f: { portfolioId?: number; symbol?: string; from?: strin
     staleTime: 5 * 60_000,
   });
 
+/** Investment goals, each measured from the current figures. */
+export const useGoals = () => useQuery({ queryKey: [INVESTMENTS_KEY, 'goals'], queryFn: () => api.get<InvestmentGoal[]>('/investments/goals') });
+
+export interface RealizedFilters {
+  portfolioId?: number;
+  assetId?: number;
+  from?: string;
+  to?: string;
+  result?: 'all' | 'profit' | 'loss';
+}
+const realizedParams = (f: RealizedFilters) => ({ portfolioId: f.portfolioId, assetId: f.assetId, from: f.from || undefined, to: f.to || undefined, result: f.result && f.result !== 'all' ? f.result : undefined });
+
+export const useRealized = (f: RealizedFilters) =>
+  useQuery({
+    queryKey: [INVESTMENTS_KEY, 'realized', f.portfolioId ?? '', f.assetId ?? '', f.from ?? '', f.to ?? '', f.result ?? 'all'],
+    queryFn: () => api.get<InvestmentRealizedReport>('/investments/realized', realizedParams(f)),
+    placeholderData: (prev) => prev,
+  });
+
+/** The CSV of exactly the same filters (downloaded with the session cookie). */
+export function realizedCsvUrl(f: RealizedFilters): string {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(realizedParams(f))) if (v !== undefined) q.set(k, String(v));
+  const s = q.toString();
+  return `/api/investments/realized/export.csv${s ? `?${s}` : ''}`;
+}
+
+/** One portfolio's concentration and alerts (checked against the current figures on the server). */
+export const useConcentration = (portfolioId: number) =>
+  useQuery({ queryKey: [INVESTMENTS_KEY, 'concentration', portfolioId], queryFn: () => api.get<InvestmentConcentrationView>(`/investments/portfolios/${portfolioId}/concentration`) });
+
 type Detail = InvestmentPortfolioDetail;
 
 /**
@@ -123,6 +157,14 @@ export function useInvestmentMutations() {
     updateScenario: useRefreshingMutation(({ id, body }: { id: number; body: unknown }) => api.put<InvestmentScenario[]>(`/investments/scenarios/${id}`, body)),
     removeScenario: useRefreshingMutation((id: number) => api.delete<InvestmentScenario[]>(`/investments/scenarios/${id}`)),
     savePlan: useRefreshingMutation(({ portfolioId, body }: { portfolioId: number; body: unknown }) => api.put<InvestmentRebalanceView>(`/investments/portfolios/${portfolioId}/rebalance`, body)),
+    // Goals: definitions only (progress is computed).
+    createGoal: useRefreshingMutation((body: unknown) => api.post<{ goalId: number; goals: InvestmentGoal[] }>('/investments/goals', body)),
+    updateGoal: useRefreshingMutation(({ id, body }: { id: number; body: unknown }) => api.put<InvestmentGoal[]>(`/investments/goals/${id}`, body)),
+    goalAction: useRefreshingMutation(({ id, action }: { id: number; action: 'lock' | 'unlock' | 'archive' | 'restore' }) => api.post<InvestmentGoal[]>(`/investments/goals/${id}/action`, { action })),
+    removeGoal: useRefreshingMutation((id: number) => api.delete(`/investments/goals/${id}`)),
+    // Concentration: thresholds and acknowledging an alert.
+    setConcentrationSettings: useRefreshingMutation(({ id, body }: { id: number; body: unknown }) => api.put<InvestmentConcentrationView>(`/investments/portfolios/${id}/concentration-settings`, body)),
+    acknowledgeConcentration: useRefreshingMutation((id: number) => api.post<InvestmentConcentrationView>(`/investments/concentration-alerts/${id}/acknowledge`, {})),
     removePlan: useRefreshingMutation((portfolioId: number) => api.delete<InvestmentRebalanceView>(`/investments/portfolios/${portfolioId}/rebalance`)),
   };
 }

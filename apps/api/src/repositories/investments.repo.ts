@@ -20,7 +20,7 @@ import { likePattern, mapRow, mapRows } from '../lib/rows';
 
 // ---------------------------------------------------------------- portfolios
 
-const PORTFOLIO = 'id, name, description, currency, funding_mode, valuation_mode, status, concentration_limit, created_at, updated_at';
+const PORTFOLIO = 'id, name, description, currency, funding_mode, valuation_mode, status, concentration_limit, concentration_high_limit, sector_limit, created_at, updated_at';
 
 export async function listPortfolios(q: Queryable): Promise<InvestmentPortfolio[]> {
   const { rows } = await q.query(`SELECT ${PORTFOLIO} FROM investment_portfolios ORDER BY status, created_at, id`);
@@ -43,7 +43,7 @@ export async function insertPortfolio(q: Queryable, v: { name: string; descripti
   return rows[0]!.id;
 }
 
-export async function updatePortfolio(q: Queryable, id: number, patch: Partial<Record<'name' | 'description' | 'funding_mode' | 'valuation_mode' | 'status' | 'concentration_limit', string | null>>): Promise<void> {
+export async function updatePortfolio(q: Queryable, id: number, patch: Partial<Record<'name' | 'description' | 'funding_mode' | 'valuation_mode' | 'status' | 'concentration_limit' | 'concentration_high_limit' | 'sector_limit', string | null>>): Promise<void> {
   const entries = Object.entries(patch).filter(([, v]) => v !== undefined);
   if (!entries.length) return;
   await q.query(`UPDATE investment_portfolios SET ${entries.map(([k], i) => `${k} = $${i + 1}`).join(', ')} WHERE id = $${entries.length + 1}`, [...entries.map(([, v]) => v), id]);
@@ -55,7 +55,7 @@ export async function deletePortfolio(q: Queryable, id: number): Promise<void> {
 
 // ---------------------------------------------------------------- assets
 
-const ASSET = `a.id, a.portfolio_id, a.name, a.symbol, a.security_id, a.price_source, a.created_at`;
+const ASSET = `a.id, a.portfolio_id, a.name, a.symbol, a.security_id, a.price_source, a.sector, a.created_at`;
 
 export async function listAssets(q: Queryable, portfolioId?: number): Promise<Omit<InvestmentAsset, 'security'>[]> {
   const { rows } = await q.query(`SELECT ${ASSET} FROM investment_assets a ${portfolioId ? 'WHERE a.portfolio_id = $1' : ''} ORDER BY a.name, a.id`, portfolioId ? [portfolioId] : []);
@@ -67,19 +67,20 @@ export async function getAsset(q: Queryable, id: number): Promise<Omit<Investmen
   return rows[0] ? mapRow(rows[0]) : null;
 }
 
-export async function insertAsset(q: Queryable, v: { portfolioId: number; name: string; symbol: string | null; securityId: number | null; priceSource: string }): Promise<number> {
-  const { rows } = await q.query<{ id: number }>('INSERT INTO investment_assets (portfolio_id, name, symbol, security_id, price_source) VALUES ($1, $2, $3, $4, $5) RETURNING id', [
+export async function insertAsset(q: Queryable, v: { portfolioId: number; name: string; symbol: string | null; securityId: number | null; priceSource: string; sector: string | null }): Promise<number> {
+  const { rows } = await q.query<{ id: number }>('INSERT INTO investment_assets (portfolio_id, name, symbol, security_id, price_source, sector) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id', [
     v.portfolioId,
     v.name,
     v.symbol,
     v.securityId,
     v.priceSource,
+    v.sector,
   ]);
   return rows[0]!.id;
 }
 
-export async function updateAsset(q: Queryable, id: number, v: { name: string; symbol: string | null; securityId: number | null; priceSource: string }): Promise<void> {
-  await q.query('UPDATE investment_assets SET name = $1, symbol = $2, security_id = $3, price_source = $4 WHERE id = $5', [v.name, v.symbol, v.securityId, v.priceSource, id]);
+export async function updateAsset(q: Queryable, id: number, v: { name: string; symbol: string | null; securityId: number | null; priceSource: string; sector: string | null }): Promise<void> {
+  await q.query('UPDATE investment_assets SET name = $1, symbol = $2, security_id = $3, price_source = $4, sector = $5 WHERE id = $6', [v.name, v.symbol, v.securityId, v.priceSource, v.sector, id]);
 }
 
 export async function deleteAsset(q: Queryable, id: number): Promise<void> {
