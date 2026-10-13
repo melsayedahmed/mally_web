@@ -44,7 +44,7 @@ export default tseslint.config(
     rules: { '@typescript-eslint/no-explicit-any': 'off' },
   },
   {
-    files: ['apps/api/src/db/migrate-cli.ts'],
+    files: ['apps/api/src/db/migrate-cli.ts', 'apps/api/src/db/stock-rewards-backfill-cli.ts'],
     rules: { 'no-console': 'off' },
   },
 );

@@ -30,6 +30,7 @@ import { InvestmentActionsPage } from './pages/InvestmentActionsPage';
 import { InvestmentCloudsPage } from './pages/InvestmentCloudsPage';
 import { InvestmentDetailPage } from './pages/InvestmentDetailPage';
 import { InvestmentGoalsPage } from './pages/InvestmentGoalsPage';
+import { InvestmentRewardsPage } from './pages/InvestmentRewardsPage';
 import { InvestmentsPage } from './pages/InvestmentsPage';
 import { RealizedReportPage } from './pages/RealizedReportPage';
 import { PaydayPage } from './pages/PaydayPage';
@@ -136,6 +137,7 @@ export function App() {
                 <Route path="certificates" element={<CertificatesPage />} />
                 <Route path="investments" element={<InvestmentsPage />} />
                 <Route path="investments/goals" element={<InvestmentGoalsPage />} />
+                <Route path="investments/rewards" element={<InvestmentRewardsPage />} />
                 <Route path="investments/realized" element={<RealizedReportPage />} />
                 <Route path="investments/actions" element={<InvestmentActionsPage />} />
                 <Route path="investments/clouds" element={<InvestmentCloudsPage />} />

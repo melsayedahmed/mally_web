@@ -8,3 +8,4 @@ export * from './planning-schemas';
 export * from './corporate-actions';
 export * from './clouds';
 export * from './market-admin';
+export * from './stock-rewards';

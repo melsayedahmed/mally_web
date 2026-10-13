@@ -218,7 +218,7 @@ describe('the database itself enforces isolation (defense in depth)', () => {
     // Platform tables: no user data. They are never granted to the app role, except read-only reference data:
     // the XP rules (configuration) and the market data (exchanges, symbol list, quotes, refresh log, sync settings, index closes, headlines).
     const marketTables = ['market_exchanges', 'market_securities', 'market_quotes', 'market_data_runs', 'market_settings', 'market_benchmark_closes', 'market_news'];
-    const authTables = ['users', 'sessions', 'password_resets', 'login_attempts', 'schema_migrations', 'platform_wealth_snapshots', 'announcements', 'league_periods', 'xp_rules', 'email_verifications', 'security_events', 'job_runs', ...marketTables];
+    const authTables = ['users', 'sessions', 'password_resets', 'login_attempts', 'schema_migrations', 'platform_wealth_snapshots', 'announcements', 'league_periods', 'xp_rules', 'email_verifications', 'security_events', 'job_runs', 'stock_point_rules', 'stock_rewards_settings', ...marketTables];
     // …and the app role can only read them.
     const grants = await ctx.rawDb.query<{ t: string; p: string }>(
       `SELECT table_name AS t, privilege_type AS p FROM information_schema.role_table_grants WHERE grantee = 'pfm_app' AND table_name = ANY ($1) ORDER BY 1, 2`,

@@ -42,7 +42,7 @@ describe('migration 0038_investments', () => {
     expect(before.wallets).toEqual(expect.arrayContaining([[w1, '5749.50'], [w2, '28000.00']]));
 
     const result = await runMigrations(db);
-    expect(result.applied).toEqual(['0038_investments', '0039_investment_alerts', '0040_investment_insights', '0041_investment_goals_concentration', '0042_corporate_actions', '0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin', '0046_credit_card_installments', '0047_job_runs']);
+    expect(result.applied).toEqual(['0038_investments', '0039_investment_alerts', '0040_investment_insights', '0041_investment_goals_concentration', '0042_corporate_actions', '0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin', '0046_credit_card_installments', '0047_job_runs', '0048_stock_rewards']);
     expect(await state()).toEqual(before);
     // The new module starts empty for existing accounts.
     expect((await call(cookie, 'GET', '/api/investments')).body.data.portfolios).toEqual([]);
@@ -82,7 +82,7 @@ describe('migration 0039_investment_alerts', () => {
       ).rows;
     const before = await counts();
 
-    expect((await runMigrations(db)).applied).toEqual(['0039_investment_alerts', '0040_investment_insights', '0041_investment_goals_concentration', '0042_corporate_actions', '0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin', '0046_credit_card_installments', '0047_job_runs']);
+    expect((await runMigrations(db)).applied).toEqual(['0039_investment_alerts', '0040_investment_insights', '0041_investment_goals_concentration', '0042_corporate_actions', '0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin', '0046_credit_card_installments', '0047_job_runs', '0048_stock_rewards']);
     expect(await counts()).toEqual(before);
     const res = await app.inject({ method: 'GET', url: `/api/investments/portfolios/${p}`, headers: { cookie } });
     const d = res.json().data;
@@ -130,7 +130,7 @@ describe('migration 0040_investment_insights', () => {
       ).rows;
     const before = await counts();
 
-    expect((await runMigrations(db)).applied).toEqual(['0040_investment_insights', '0041_investment_goals_concentration', '0042_corporate_actions', '0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin', '0046_credit_card_installments', '0047_job_runs']);
+    expect((await runMigrations(db)).applied).toEqual(['0040_investment_insights', '0041_investment_goals_concentration', '0042_corporate_actions', '0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin', '0046_credit_card_installments', '0047_job_runs', '0048_stock_rewards']);
     expect(await counts()).toEqual(before);
     // 100 shares at 60 + cash 10,000 − 5,010 + 270.
     expect((await call('GET', `/api/investments/portfolios/${p}`)).body.data.figures).toMatchObject({ cash: '5260.00', holdingsValue: '6000.00', value: '11260.00', unrealized: '990.00', dividends: '270.00', totalReturn: '1260.00' });
@@ -184,7 +184,7 @@ describe('migration 0041_investment_goals_concentration', () => {
       ).rows;
     const before = await counts();
 
-    expect((await runMigrations(db)).applied).toEqual(['0041_investment_goals_concentration', '0042_corporate_actions', '0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin', '0046_credit_card_installments', '0047_job_runs']);
+    expect((await runMigrations(db)).applied).toEqual(['0041_investment_goals_concentration', '0042_corporate_actions', '0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin', '0046_credit_card_installments', '0047_job_runs', '0048_stock_rewards']);
     expect(await counts()).toEqual(before);
     const d = (await call('GET', `/api/investments/portfolios/${p}`)).body.data;
     // The existing threshold stays the stock warning; the new ones get their defaults.
@@ -233,7 +233,7 @@ describe('migration 0042_corporate_actions', () => {
       ).rows;
     const before = await counts();
 
-    expect((await runMigrations(db)).applied).toEqual(['0042_corporate_actions', '0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin', '0046_credit_card_installments', '0047_job_runs']);
+    expect((await runMigrations(db)).applied).toEqual(['0042_corporate_actions', '0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin', '0046_credit_card_installments', '0047_job_runs', '0048_stock_rewards']);
     expect(await counts()).toEqual(before);
     const d = (await call(`/api/investments/portfolios/${p}`)).data;
     expect(d.figures).toMatchObject({ cash: '5000.00', holdingsValue: '6000.00', value: '11000.00', unrealized: '1000.00', pendingCostHoldings: 0 });
@@ -257,7 +257,7 @@ describe('migration 0043_investment_transaction_notes', () => {
     const t = (await db.query<{ id: number }>(`INSERT INTO investment_transactions (user_id, portfolio_id, type, trade_date, gross_amount, net_amount, notes) VALUES ($1, $2, 'deposit', '2026-01-01', 10000, 10000, 'قديمة') RETURNING id`, [uid, p])).rows[0]!.id;
     const snapshot = async () => (await db.query('SELECT * FROM investment_transactions ORDER BY id')).rows;
     const before = await snapshot();
-    expect((await runMigrations(db)).applied).toEqual(['0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin', '0046_credit_card_installments', '0047_job_runs']);
+    expect((await runMigrations(db)).applied).toEqual(['0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin', '0046_credit_card_installments', '0047_job_runs', '0048_stock_rewards']);
     expect(await snapshot()).toEqual(before);
     const asApp = async (sql: string) =>
       db.transaction(async (tx) => {
@@ -336,7 +336,7 @@ describe('migration 0046_credit_card_installments', () => {
       balance: (await db.query(`SELECT opening_balance FROM wallets WHERE id = $1`, [w])).rows,
     });
     const before = await snapshot();
-    expect((await runMigrations(db)).applied).toEqual(['0046_credit_card_installments', '0047_job_runs']);
+    expect((await runMigrations(db)).applied).toEqual(['0046_credit_card_installments', '0047_job_runs', '0048_stock_rewards']);
     expect(await snapshot()).toEqual(before);
     for (const t of ['credit_card_installment_plans', 'credit_card_installments', 'credit_card_installment_events']) {
       expect((await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${t}`)).rows[0]!.n).toBe(0);

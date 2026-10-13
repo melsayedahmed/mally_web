@@ -15,6 +15,7 @@ import type { Database } from '../db/client';
 import { validate } from '../lib/validate';
 import type { MarketData } from '../market-data/provider';
 import * as act from '../services/investment-actions.service';
+import { recordInteraction } from '../services/stock-rewards.service';
 
 /**
  * Corporate actions (bonus shares, splits, rights, spin-offs) and the unified
@@ -27,7 +28,12 @@ export function investmentActionRoutes(app: FastifyInstance, db: Database, marke
   const detail = (id: number) => act.actionDetail(db, market, id, today());
 
   app.get('/api/investments/corporate-actions', async (req) => ({ data: await act.listCorporateActions(db, market, today(), validate(corporateActionQuerySchema, req.query)) }));
-  app.get('/api/investments/corporate-actions/:id', async (req) => ({ data: await detail(validate(idParamSchema, req.params).id) }));
+  app.get('/api/investments/corporate-actions/:id', async (req) => {
+    const { id } = validate(idParamSchema, req.params);
+    const data = await detail(id);
+    await recordInteraction(db, 'corporate_action_review', id);
+    return { data };
+  });
   app.post('/api/investments/corporate-actions/preview', async (req) => {
     const { exceptId } = validate(z.object({ exceptId: z.coerce.number().int().positive().optional() }), req.query);
     return { data: await act.previewAction(db, market, validate(z.object({ action: corporateActionSchema }), req.body).action, today(), exceptId) };

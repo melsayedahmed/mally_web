@@ -416,10 +416,12 @@ describe('database: the app role is confined to the signed-in user in every user
       [await userTables()],
     );
     // The only exceptions point at platform reference data, never at another user's rows: a notification
-    // may point at a platform announcement, and a stock holding at the shared (read-only) EGX symbol list.
+    // may point at a platform announcement, a stock holding at the shared (read-only) EGX symbol list, and a
+    // stock-points award at its rule in the shared (read-only) points configuration.
     expect(fks.rows.map((r) => `${r.child}: ${r.def}`).sort()).toEqual([
       'investment_assets: FOREIGN KEY (security_id) REFERENCES market_securities(id) ON DELETE SET NULL',
       expect.stringMatching(/^notifications: FOREIGN KEY \(announcement_id\) REFERENCES announcements/),
+      'stock_points_ledger: FOREIGN KEY (rule) REFERENCES stock_point_rules(rule)',
     ]);
   });
 

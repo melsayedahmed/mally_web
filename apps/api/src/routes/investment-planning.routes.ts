@@ -11,6 +11,7 @@ import type { Database } from '../db/client';
 import { validate } from '../lib/validate';
 import type { MarketData } from '../market-data/provider';
 import * as plan from '../services/investment-planning.service';
+import { recordInteraction } from '../services/stock-rewards.service';
 
 /**
  * Investment goals, the realized profit / loss report (with CSV export) and
@@ -41,7 +42,11 @@ export function investmentPlanningRoutes(app: FastifyInstance, db: Database, mar
   });
 
   // Realized profit / loss
-  app.get('/api/investments/realized', async (req) => ({ data: await plan.realizedReport(db, market, today(), validate(investmentRealizedQuerySchema, req.query)) }));
+  app.get('/api/investments/realized', async (req) => {
+    const data = await plan.realizedReport(db, market, today(), validate(investmentRealizedQuerySchema, req.query));
+    if (data.rows.length || data.dividends.count) await recordInteraction(db, 'pl_review');
+    return { data };
+  });
   /** CSV (Excel-compatible, UTF-8 BOM) of exactly the rows and totals the report shows for the same filters. */
   app.get('/api/investments/realized/export.csv', { config: { rateLimit: 'exports' } }, async (req, reply) => {
     const f = validate(investmentRealizedQuerySchema, req.query);
@@ -52,7 +57,12 @@ export function investmentPlanningRoutes(app: FastifyInstance, db: Database, mar
 
   // Concentration
   const concentration = (id: number) => plan.concentrationView(db, market, id, today());
-  app.get('/api/investments/portfolios/:id/concentration', async (req) => ({ data: await concentration(validate(idParamSchema, req.params).id) }));
+  app.get('/api/investments/portfolios/:id/concentration', async (req) => {
+    const { id } = validate(idParamSchema, req.params);
+    const data = await concentration(id);
+    if (data.report.items.length) await recordInteraction(db, 'allocation_review', id);
+    return { data };
+  });
   app.put('/api/investments/portfolios/:id/concentration-settings', async (req) => {
     const { id } = validate(idParamSchema, req.params);
     await plan.setConcentrationSettings(db, id, validate(investmentConcentrationSettingsSchema, req.body));

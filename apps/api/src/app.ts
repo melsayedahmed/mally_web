@@ -27,6 +27,7 @@ import type { AiProvider } from './ai/provider';
 import { goldRoutes } from './routes/gold.routes';
 import { investmentActionRoutes } from './routes/investment-actions.routes';
 import { investmentCloudRoutes } from './routes/investment-clouds.routes';
+import { investmentRewardsRoutes } from './routes/investment-rewards.routes';
 import { adminMarketRoutes } from './routes/admin-market.routes';
 import { investmentInsightsRoutes } from './routes/investment-insights.routes';
 import { investmentPlanningRoutes } from './routes/investment-planning.routes';
@@ -312,6 +313,7 @@ export async function buildApp({
   investmentPlanningRoutes(app, tenantDb, marketData);
   investmentActionRoutes(app, tenantDb, marketData);
   investmentCloudRoutes(app, tenantDb);
+  investmentRewardsRoutes(app, tenantDb, marketData);
   aiRoutes(app, { db, provider: aiProvider, limits: aiLimits, rateLimits, marketData }, tenantDb);
   pushRoutes(app, tenantDb, db, vapid);
   return app;

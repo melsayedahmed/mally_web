@@ -18,6 +18,7 @@ import type { Database } from '../db/client';
 import { validate } from '../lib/validate';
 import type { MarketData } from '../market-data/provider';
 import * as ins from '../services/investment-insights.service';
+import { recordInteraction } from '../services/stock-rewards.service';
 
 /**
  * Dividends, the decision journal, what-if scenarios, rebalancing targets,
@@ -31,12 +32,26 @@ export function investmentInsightsRoutes(app: FastifyInstance, db: Database, mar
   const journal = (portfolioId: number) => ins.listJournal(db, portfolioId);
   const scenarios = (portfolioId: number) => ins.listScenarios(db, portfolioId);
 
-  app.get('/api/investments/dashboard', async () => ({ data: await ins.dashboard(db, market, today()) }));
-  app.get('/api/investments/news', async (req) => ({ data: await ins.getNews(db, market, validate(marketNewsQuerySchema, req.query)) }));
+  // Rewards: an interaction is recorded only when the analysis was served with real data (see stock-rewards.service).
+  app.get('/api/investments/dashboard', async () => {
+    const data = await ins.dashboard(db, market, today());
+    if (data.indices.some((i) => i.state === 'active')) await recordInteraction(db, 'indices_review');
+    return { data };
+  });
+  app.get('/api/investments/news', async (req) => {
+    const data = await ins.getNews(db, market, validate(marketNewsQuerySchema, req.query));
+    if (data.articles.length) await recordInteraction(db, 'news_review');
+    return { data };
+  });
   app.get('/api/investments/benchmarks', async () => ({ data: await ins.benchmarkStatuses(db, market) }));
 
   // Dividends
-  app.get('/api/investments/portfolios/:id/dividends', async (req) => ({ data: await dividends(validate(idParamSchema, req.params).id) }));
+  app.get('/api/investments/portfolios/:id/dividends', async (req) => {
+    const { id } = validate(idParamSchema, req.params);
+    const data = await dividends(id);
+    if (data.records.length) await recordInteraction(db, 'dividend_history', id);
+    return { data };
+  });
   app.post('/api/investments/dividends', async (req, reply) => {
     const r = await ins.createDividend(db, validate(investmentDividendSchema, req.body), today());
     return reply.status(r.created ? 201 : 200).send({ data: { dividendId: r.id, created: r.created, dividends: await dividends(r.portfolioId) } });
@@ -83,7 +98,12 @@ export function investmentInsightsRoutes(app: FastifyInstance, db: Database, mar
   app.delete('/api/investments/scenarios/:id', async (req) => ({ data: await scenarios(await ins.deleteScenario(db, validate(idParamSchema, req.params).id)) }));
 
   // Rebalancing targets (estimates only; nothing is traded)
-  app.get('/api/investments/portfolios/:id/rebalance', async (req) => ({ data: await ins.getRebalance(db, market, validate(idParamSchema, req.params).id, today()) }));
+  app.get('/api/investments/portfolios/:id/rebalance', async (req) => {
+    const { id } = validate(idParamSchema, req.params);
+    const data = await ins.getRebalance(db, market, id, today());
+    if (data.plan) await recordInteraction(db, 'rebalance_review', id);
+    return { data };
+  });
   app.put('/api/investments/portfolios/:id/rebalance', async (req) => {
     const { id } = validate(idParamSchema, req.params);
     await ins.savePlan(db, id, validate(investmentRebalancePlanSchema, req.body));
@@ -96,10 +116,23 @@ export function investmentInsightsRoutes(app: FastifyInstance, db: Database, mar
   });
 
   // Analysis
-  app.get('/api/investments/portfolios/:id/analysis', async (req) => ({
-    data: await ins.performanceAnalysis(db, market, validate(idParamSchema, req.params).id, today(), validate(investmentAnalysisQuerySchema, req.query)),
-  }));
-  app.get('/api/investments/portfolios/:id/reinvestment', async (req) => ({
-    data: await ins.reinvestmentAnalysis(db, market, validate(idParamSchema, req.params).id, today(), validate(investmentReinvestmentQuerySchema, req.query)),
-  }));
+  app.get('/api/investments/portfolios/:id/analysis', async (req) => {
+    const { id } = validate(idParamSchema, req.params);
+    const data = await ins.performanceAnalysis(db, market, id, today(), validate(investmentAnalysisQuerySchema, req.query));
+    // A stock analysis needs stocks: a cash-only portfolio's flat line is not one.
+    const periods = [...data.periods, ...(data.custom ? [data.custom] : [])];
+    if (data.stocks.length || data.coverage.openHoldings) {
+      if (periods.some((p) => p.available)) await recordInteraction(db, 'performance_review', id);
+      if (data.coverage.points >= 2) await recordInteraction(db, 'risk_review', id);
+      if (data.risk.volatility.available || data.risk.maxDrawdown.available) await recordInteraction(db, 'volatility_review', id);
+      if (data.benchmark.state === 'active' && periods.some((p) => p.benchmark?.available)) await recordInteraction(db, 'benchmark_compare', id);
+    }
+    return { data };
+  });
+  app.get('/api/investments/portfolios/:id/reinvestment', async (req) => {
+    const { id } = validate(idParamSchema, req.params);
+    const data = await ins.reinvestmentAnalysis(db, market, id, today(), validate(investmentReinvestmentQuerySchema, req.query));
+    if (data.totals.stocks > 0) await recordInteraction(db, 'reinvestment_sim', id);
+    return { data };
+  });
 }

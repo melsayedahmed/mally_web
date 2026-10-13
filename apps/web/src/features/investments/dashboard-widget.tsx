@@ -7,7 +7,7 @@
  * page. Loads on its own, so an error here never blocks the dashboard.
  */
 import { type InvestmentDashboard, QUOTE_DATA_TYPE_LABELS, RETURN_PERIOD_LABELS } from '@pfm/shared';
-import { ChevronLeft, CandlestickChart, Info, Plus } from 'lucide-react';
+import { ChevronLeft, CandlestickChart, Info, Plus, Sparkles } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { Link } from 'react-router';
 import { buttonClass } from '../../components/ui/Button';
@@ -18,7 +18,8 @@ import { ApiError } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { formatShortDate, formatTimestamp } from '../../lib/format';
 import { BenchmarkNote } from './analysis';
-import { useInvestmentDashboard } from './hooks';
+import { useInvestmentDashboard, useStockRewardsSummary } from './hooks';
+import { AchievementIcon } from './rewards';
 import { NewsList } from './news';
 import { ChangeText, Monogram, PercentPill, formatPrice } from './ui';
 
@@ -223,6 +224,7 @@ function WidgetBody({ d }: { d: InvestmentDashboard }) {
           </section>
         </div>
       </div>
+      <RewardsStrip />
       <p className="flex items-center gap-1 text-[11px] text-slate-500">
         <Info className="size-3" aria-hidden /> للتحليلات الكاملة (التوزيعات، المخاطر، المحاكاة، إعادة التوازن، سجل القرارات):{' '}
         <Link to="/investments" className="font-semibold text-brand-700 hover:underline dark:text-brand-400">
@@ -230,5 +232,33 @@ function WidgetBody({ d }: { d: InvestmentDashboard }) {
         </Link>
       </p>
     </div>
+  );
+}
+
+/** Stock-market points in one line: total, challenges under way, the latest achievement, and a link to the tasks. Hidden until it loads (never blocks the widget). */
+function RewardsStrip() {
+  const q = useStockRewardsSummary();
+  if (!q.data) return null;
+  const { summary: s, recentAchievements } = q.data;
+  const last = recentAchievements[0];
+  return (
+    <section aria-label="نقاط البورصة" className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-amber-50/60 px-3 py-2.5 text-xs ring-1 ring-amber-200/60 dark:bg-amber-500/5 dark:ring-amber-500/20">
+      <span className="flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-100">
+        <Sparkles className="size-4 text-amber-500" aria-hidden />
+        <span className="num">{s.totalPoints}</span> نقطة
+      </span>
+      <span className="text-slate-600 dark:text-slate-300">
+        المهام <span className="num font-semibold">{s.tasksCompleted}/{s.tasksAvailable}</span> · تحديات جارية <span className="num font-semibold">{s.activeChallenges}</span>
+      </span>
+      {last && (
+        <span className="flex min-w-0 items-center gap-1 text-slate-600 dark:text-slate-300">
+          <AchievementIcon icon={last.icon} className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+          <span className="truncate">آخر إنجاز: {last.title}</span>
+        </span>
+      )}
+      <Link to="/investments/rewards" className="ms-auto inline-flex items-center gap-0.5 font-semibold text-brand-700 hover:underline dark:text-brand-400">
+        المهام والنقاط <ChevronLeft className="size-3.5" aria-hidden />
+      </Link>
+    </section>
   );
 }

@@ -25,6 +25,7 @@ import type { Database } from '../db/client';
 import { validate } from '../lib/validate';
 import type { MarketData } from '../market-data/provider';
 import * as inv from '../services/investments.service';
+import { recordInteraction } from '../services/stock-rewards.service';
 
 /**
  * EGX stock portfolios. Everything runs in the signed-in user's Row Level
@@ -43,7 +44,12 @@ export function investmentRoutes(app: FastifyInstance, db: Database, market: Mar
     const { id, created } = await inv.createPortfolio(db, validate(investmentPortfolioCreateSchema, req.body), today());
     return reply.status(created ? 201 : 200).send({ data: await detail(id) });
   });
-  app.get('/api/investments/portfolios/:id', async (req) => ({ data: await detail(validate(idParamSchema, req.params).id) }));
+  app.get('/api/investments/portfolios/:id', async (req) => {
+    const { id } = validate(idParamSchema, req.params);
+    const data = await detail(id);
+    if (data.holdings.some((h) => h.open)) await recordInteraction(db, 'holdings_review', id);
+    return { data };
+  });
   app.put('/api/investments/portfolios/:id', async (req) => {
     const { id } = validate(idParamSchema, req.params);
     await inv.updatePortfolio(db, id, validate(investmentPortfolioUpdateSchema, req.body));
@@ -120,7 +126,12 @@ export function investmentRoutes(app: FastifyInstance, db: Database, market: Mar
   app.get('/api/investments/valuations/:id/history', async (req) => ({ data: await inv.history(db, 'investment_valuations', validate(idParamSchema, req.params).id) }));
 
   // Charts and concentration
-  app.get('/api/investments/assets/:id/price-history', async (req) => ({ data: await inv.priceHistory(db, market, validate(idParamSchema, req.params).id, today()) }));
+  app.get('/api/investments/assets/:id/price-history', async (req) => {
+    const { id } = validate(idParamSchema, req.params);
+    const data = await inv.priceHistory(db, market, id, today());
+    if (data.points.length) await recordInteraction(db, 'price_chart', id);
+    return { data };
+  });
   app.post('/api/investments/portfolios/:id/concentration-limit', async (req) => {
     const { id } = validate(idParamSchema, req.params);
     await inv.setConcentrationLimit(db, id, validate(investmentConcentrationSchema, req.body).limit);

@@ -21,8 +21,10 @@ import type {
   MarketDataStatus,
   MarketNewsView,
   MarketSecurity,
+  StockPointsHistory,
+  StockRewardsView,
 } from '@pfm/shared';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 
 export const INVESTMENTS_KEY = 'investments';
@@ -223,3 +225,21 @@ export function useInvestmentMutations() {
     removePlan: useRefreshingMutation((portfolioId: number) => api.delete<InvestmentRebalanceView>(`/investments/portfolios/${portfolioId}/rebalance`)),
   };
 }
+
+/** Stock-market tasks, challenges, achievements and points (the server evaluates and awards on each read). */
+export const useStockRewards = () => useQuery({ queryKey: [INVESTMENTS_KEY, 'rewards'], queryFn: () => api.get<StockRewardsView>('/investments/rewards') });
+
+export type StockRewardsSummary = Pick<StockRewardsView, 'summary' | 'newlyAwarded'> & {
+  recentAchievements: { id: string; title: string; icon: string; occurredAt: string }[];
+};
+export const useStockRewardsSummary = () => useQuery({ queryKey: [INVESTMENTS_KEY, 'rewards-summary'], queryFn: () => api.get<StockRewardsSummary>('/investments/rewards/summary') });
+
+/** The points ledger, newest first, page by page. */
+export const useStockPointsHistory = (enabled: boolean) =>
+  useInfiniteQuery({
+    queryKey: [INVESTMENTS_KEY, 'rewards-history'],
+    queryFn: ({ pageParam }) => api.get<StockPointsHistory>('/investments/rewards/history', { limit: 30, before: pageParam }),
+    initialPageParam: undefined as number | undefined,
+    getNextPageParam: (last) => last.nextBefore ?? undefined,
+    enabled,
+  });
