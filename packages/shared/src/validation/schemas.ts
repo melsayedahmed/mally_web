@@ -49,14 +49,6 @@ export type PeriodQuery = z.infer<typeof periodQuerySchema>;
 
 export const yearQuerySchema = z.object({ year });
 
-export const listQuerySchema = z.object({
-  page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(100).default(20),
-  search: z.string().trim().max(100).optional(),
-  sortBy: z.string().trim().max(50).optional(),
-  sortDir: z.enum(['asc', 'desc']).default('desc'),
-});
-export type ListQuery = z.infer<typeof listQuerySchema>;
 
 export const idParamSchema = z.object({ id: z.coerce.number().int().positive({ error: MSG.id }) });
 

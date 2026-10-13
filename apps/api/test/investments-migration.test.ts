@@ -23,7 +23,9 @@ describe('migration 0038_investments', () => {
     const w2 = (await call(cookie, 'POST', '/api/wallets', { name: 'محفظة اختبار ب', type: 'bank', openingBalance: '20000', openingDate: '2026-01-01' })).body.data.id;
     const cat = (await call(cookie, 'GET', '/api/categories')).body.data[0].id;
     const src = (await call(cookie, 'GET', '/api/income-sources')).body.data[0].id;
-    expect((await call(cookie, 'POST', '/api/expenses', { date: '2026-03-01', amount: '250.50', categoryId: cat, walletId: w1 })).status).toBe(201);
+    // Written directly: this build's expense API already reads tables of later migrations (0046).
+    const uid = (await db.query<{ id: number }>(`SELECT id FROM users WHERE email = 'm@example.com'`)).rows[0]!.id;
+    await db.query(`INSERT INTO expense_transactions (user_id, date, amount, category_id, wallet_id) VALUES ($1, '2026-03-01', 250.50, $2, $3)`, [uid, cat, w1]);
     expect((await call(cookie, 'POST', '/api/income', { date: '2026-03-02', amount: '9000', incomeSourceId: src, walletId: w2 })).status).toBe(201);
     expect((await call(cookie, 'POST', '/api/transfers', { date: '2026-03-03', amount: '1000', fromWalletId: w2, toWalletId: w1 })).status).toBe(201);
 
@@ -40,7 +42,7 @@ describe('migration 0038_investments', () => {
     expect(before.wallets).toEqual(expect.arrayContaining([[w1, '5749.50'], [w2, '28000.00']]));
 
     const result = await runMigrations(db);
-    expect(result.applied).toEqual(['0038_investments', '0039_investment_alerts', '0040_investment_insights', '0041_investment_goals_concentration', '0042_corporate_actions', '0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin']);
+    expect(result.applied).toEqual(['0038_investments', '0039_investment_alerts', '0040_investment_insights', '0041_investment_goals_concentration', '0042_corporate_actions', '0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin', '0046_credit_card_installments']);
     expect(await state()).toEqual(before);
     // The new module starts empty for existing accounts.
     expect((await call(cookie, 'GET', '/api/investments')).body.data.portfolios).toEqual([]);
@@ -80,7 +82,7 @@ describe('migration 0039_investment_alerts', () => {
       ).rows;
     const before = await counts();
 
-    expect((await runMigrations(db)).applied).toEqual(['0039_investment_alerts', '0040_investment_insights', '0041_investment_goals_concentration', '0042_corporate_actions', '0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin']);
+    expect((await runMigrations(db)).applied).toEqual(['0039_investment_alerts', '0040_investment_insights', '0041_investment_goals_concentration', '0042_corporate_actions', '0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin', '0046_credit_card_installments']);
     expect(await counts()).toEqual(before);
     const res = await app.inject({ method: 'GET', url: `/api/investments/portfolios/${p}`, headers: { cookie } });
     const d = res.json().data;
@@ -128,7 +130,7 @@ describe('migration 0040_investment_insights', () => {
       ).rows;
     const before = await counts();
 
-    expect((await runMigrations(db)).applied).toEqual(['0040_investment_insights', '0041_investment_goals_concentration', '0042_corporate_actions', '0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin']);
+    expect((await runMigrations(db)).applied).toEqual(['0040_investment_insights', '0041_investment_goals_concentration', '0042_corporate_actions', '0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin', '0046_credit_card_installments']);
     expect(await counts()).toEqual(before);
     // 100 shares at 60 + cash 10,000 − 5,010 + 270.
     expect((await call('GET', `/api/investments/portfolios/${p}`)).body.data.figures).toMatchObject({ cash: '5260.00', holdingsValue: '6000.00', value: '11260.00', unrealized: '990.00', dividends: '270.00', totalReturn: '1260.00' });
@@ -182,7 +184,7 @@ describe('migration 0041_investment_goals_concentration', () => {
       ).rows;
     const before = await counts();
 
-    expect((await runMigrations(db)).applied).toEqual(['0041_investment_goals_concentration', '0042_corporate_actions', '0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin']);
+    expect((await runMigrations(db)).applied).toEqual(['0041_investment_goals_concentration', '0042_corporate_actions', '0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin', '0046_credit_card_installments']);
     expect(await counts()).toEqual(before);
     const d = (await call('GET', `/api/investments/portfolios/${p}`)).body.data;
     // The existing threshold stays the stock warning; the new ones get their defaults.
@@ -231,7 +233,7 @@ describe('migration 0042_corporate_actions', () => {
       ).rows;
     const before = await counts();
 
-    expect((await runMigrations(db)).applied).toEqual(['0042_corporate_actions', '0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin']);
+    expect((await runMigrations(db)).applied).toEqual(['0042_corporate_actions', '0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin', '0046_credit_card_installments']);
     expect(await counts()).toEqual(before);
     const d = (await call(`/api/investments/portfolios/${p}`)).data;
     expect(d.figures).toMatchObject({ cash: '5000.00', holdingsValue: '6000.00', value: '11000.00', unrealized: '1000.00', pendingCostHoldings: 0 });
@@ -255,7 +257,7 @@ describe('migration 0043_investment_transaction_notes', () => {
     const t = (await db.query<{ id: number }>(`INSERT INTO investment_transactions (user_id, portfolio_id, type, trade_date, gross_amount, net_amount, notes) VALUES ($1, $2, 'deposit', '2026-01-01', 10000, 10000, 'قديمة') RETURNING id`, [uid, p])).rows[0]!.id;
     const snapshot = async () => (await db.query('SELECT * FROM investment_transactions ORDER BY id')).rows;
     const before = await snapshot();
-    expect((await runMigrations(db)).applied).toEqual(['0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin']);
+    expect((await runMigrations(db)).applied).toEqual(['0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin', '0046_credit_card_installments']);
     expect(await snapshot()).toEqual(before);
     const asApp = async (sql: string) =>
       db.transaction(async (tx) => {
@@ -286,7 +288,7 @@ describe('migrations 0044_investment_clouds and 0045_market_admin', () => {
       portfolios: (await db.query('SELECT * FROM investment_portfolios ORDER BY id')).rows,
     });
     const before = await snapshot();
-    expect((await runMigrations(db)).applied).toEqual(['0044_investment_clouds', '0045_market_admin']);
+    expect((await runMigrations(db, migrations.filter((m) => m.id < '0046'))).applied).toEqual(['0044_investment_clouds', '0045_market_admin']);
     expect(await snapshot()).toEqual(before);
     expect((await db.query<{ n: number }>('SELECT count(*)::int AS n FROM investment_clouds')).rows[0]!.n).toBe(0);
     expect((await db.query('SELECT code, name_ar, currency, timezone, trading_days, session_open FROM market_exchanges')).rows).toEqual([
@@ -296,6 +298,67 @@ describe('migrations 0044_investment_clouds and 0045_market_admin', () => {
     expect((await db.query('SELECT admin_edited_at, admin_archived FROM market_securities')).rows).toEqual([{ admin_edited_at: null, admin_archived: false }]);
     // A security must now name a known exchange.
     await expect(db.query(`INSERT INTO market_securities (exchange, symbol, provider) VALUES ('NONE', 'TSTY', 'manual')`)).rejects.toThrow();
+    await db.close();
+  });
+});
+
+describe('migration 0046_credit_card_installments', () => {
+  it('changes no existing row: cards, charges, closed statements, expenses and balances stay; plans start empty', async () => {
+    const db = await openTestDatabase();
+    await runMigrations(db, migrations.filter((m) => m.id < '0046'));
+    const uid = (await db.query<{ id: number }>(`INSERT INTO users (email) VALUES ('m46@example.com') RETURNING id`)).rows[0]!.id;
+    const cat = (await db.query<{ id: number }>(`INSERT INTO expense_categories (user_id, name) VALUES ($1, 'مشتريات') RETURNING id`, [uid])).rows[0]!.id;
+    const w = (await db.query<{ id: number }>(`INSERT INTO wallets (user_id, name, type, opening_balance, opening_date) VALUES ($1, 'بطاقة', 'card', -500, '2026-01-01') RETURNING id`, [uid])).rows[0]!.id;
+    const card = (
+      await db.query<{ id: number }>(
+        `INSERT INTO credit_cards (user_id, wallet_id, name, credit_limit, repayment_mode, statement_closing_day, due_rule, payment_due_days)
+         VALUES ($1, $2, 'بطاقة', 20000, 'statement', 20, 'days_after_close', 15) RETURNING id`,
+        [uid, w],
+      )
+    ).rows[0]!.id;
+    const e = (await db.query<{ id: number }>(`INSERT INTO expense_transactions (user_id, date, amount, category_id, wallet_id) VALUES ($1, '2026-02-10', 1200, $2, $3) RETURNING id`, [uid, cat, w])).rows[0]!.id;
+    const st = (
+      await db.query<{ id: number }>(
+        `INSERT INTO credit_card_statements (user_id, card_id, period_start, period_end, due_date, balance) VALUES ($1, $2, '2026-01-21', '2026-02-20', '2026-03-07', 1200) RETURNING id`,
+        [uid, card],
+      )
+    ).rows[0]!.id;
+    await db.query(
+      `INSERT INTO credit_card_charges (user_id, card_id, movement_kind, source_id, charge_date, posting_date, statement_id) VALUES ($1, $2, 'expense', $3, '2026-02-10', '2026-02-10', $4)`,
+      [uid, card, e, st],
+    );
+    const snapshot = async () => ({
+      cards: (await db.query('SELECT * FROM credit_cards ORDER BY id')).rows,
+      statements: (await db.query('SELECT * FROM credit_card_statements ORDER BY id')).rows,
+      charges: (await db.query('SELECT * FROM credit_card_charges ORDER BY id')).rows,
+      expenses: (await db.query('SELECT * FROM expense_transactions ORDER BY id')).rows,
+      movements: (await db.query('SELECT kind, source_id, wallet_id, date, amount FROM wallet_movements ORDER BY kind, source_id')).rows,
+      balance: (await db.query(`SELECT opening_balance FROM wallets WHERE id = $1`, [w])).rows,
+    });
+    const before = await snapshot();
+    expect((await runMigrations(db)).applied).toEqual(['0046_credit_card_installments']);
+    expect(await snapshot()).toEqual(before);
+    for (const t of ['credit_card_installment_plans', 'credit_card_installments', 'credit_card_installment_events']) {
+      expect((await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${t}`)).rows[0]!.n).toBe(0);
+    }
+    // A line on a closed statement can never be marked replaced.
+    const plan = (
+      await db.query<{ id: number }>(
+        `INSERT INTO credit_card_installment_plans (user_id, card_id, description, purchase_date, purchase_amount, installment_count, first_due_date, method, purchase_expense_id)
+         VALUES ($1, $2, 'تجربة', '2026-02-10', 1200, 1, '2026-03-07', 'interest_free', $3) RETURNING id`,
+        [uid, card, e],
+      )
+    ).rows[0]!.id;
+    const line = (
+      await db.query<{ id: number }>(
+        `INSERT INTO credit_card_installments (user_id, plan_id, number, kind, billing_date, due_date, principal, interest, fees, statement_id)
+         VALUES ($1, $2, 1, 'installment', '2026-02-20', '2026-03-07', 1200, 0, 0, $3) RETURNING id`,
+        [uid, plan, st],
+      )
+    ).rows[0]!.id;
+    await expect(db.query(`UPDATE credit_card_installments SET status = 'replaced', replaced_at = now() WHERE id = $1`, [line])).rejects.toThrow();
+    // A cancelled plan owns no expense.
+    await expect(db.query(`UPDATE credit_card_installment_plans SET status = 'cancelled', cancelled_at = now(), cancel_reason = 'x' WHERE id = $1`, [plan])).rejects.toThrow();
     await db.close();
   });
 });

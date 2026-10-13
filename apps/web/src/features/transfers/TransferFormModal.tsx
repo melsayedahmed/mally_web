@@ -20,6 +20,7 @@ import { useMasterList } from '../settings/hooks';
 import { optionLabel, selectableOptions } from '../settings/options';
 import { useEntityForm } from '../settings/useEntityForm';
 import { useTransferMutations } from './hooks';
+import { newRequestId } from '../../lib/request-id';
 
 export function TransferFormModal({
   transfer,
@@ -43,7 +44,7 @@ export function TransferFormModal({
   });
   const busy = create.isPending || update.isPending;
   // One key per transfer being entered: a retried or double-sent request returns the same transfer and fee.
-  const [requestId] = useState(() => crypto.randomUUID());
+  const [requestId] = useState(() => newRequestId());
 
   const prepare = (f: typeof form) => ({
     date: f.date,

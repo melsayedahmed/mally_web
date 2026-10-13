@@ -41,8 +41,8 @@ import { optionLabel, selectableOptions } from '../settings/options';
 import { useEntityForm } from '../settings/useEntityForm';
 import { useInvestmentMutations, useSecuritySearch } from './hooks';
 import { FundingExplainer, PriceSource, PriceText, formatQty } from './ui';
+import { newRequestId } from '../../lib/request-id';
 
-const newRequestId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : undefined);
 
 function Footer({ onClose, busy, form, label, variant = 'primary' }: { onClose: () => void; busy: boolean; form: string; label: string; variant?: 'primary' | 'danger' | 'success' }) {
   return (

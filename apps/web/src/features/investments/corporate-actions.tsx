@@ -12,6 +12,8 @@ import {
   CORPORATE_ACTION_STATE_LABELS,
   CORPORATE_ACTION_VERIFICATION_LABELS,
   FRACTION_TREATMENT_LABELS,
+  FinanceDecimal,
+  Money,
   type CorporateActionDetail,
   type CorporateActionGroup,
   type CorporateActionKind,
@@ -25,6 +27,7 @@ import {
   type HoldingSnapshot,
   corporateActionSchema,
   entitlementDate,
+  formatMoney,
   issuesToFieldErrors,
   rightsExerciseSchema,
   today,
@@ -43,6 +46,7 @@ import { ApiError } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { formatShortDate, formatTimestamp } from '../../lib/format';
 import { type CorporateActionFilters, heldOnDate, previewCorporateAction, useCorporateAction, useCorporateActions, useInvestmentMutations } from './hooks';
+import { newRequestId } from '../../lib/request-id';
 
 const PAGE = 20;
 const STATE_TONES: Record<CorporateActionGroup, BadgeTone> = { pending: 'info', completed: 'success', partial: 'warning', cancelled: 'neutral' };
@@ -53,9 +57,6 @@ export function ActionStateBadge({ state }: { state: CorporateActionState }) {
   return <Badge tone={STATE_TONES[CORPORATE_ACTION_STATE_GROUPS[state]]}>{CORPORATE_ACTION_STATE_LABELS[state]}</Badge>;
 }
 
-function newRequestId(): string {
-  return crypto.randomUUID();
-}
 
 // ---------------------------------------------------------------- history
 
@@ -430,7 +431,9 @@ function ExerciseModal({ d, onClose }: { d: CorporateActionDetail; onClose: () =
   const [form, setForm] = useState({ quantity: d.impact.rights?.entitled ?? '', date: today(), fees: '', taxes: '', fundFromNewCapital: false });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const price = d.action.subscriptionPrice ?? '0';
-  const cost = Number(form.quantity) > 0 ? (Number(form.quantity) * Number(price)).toLocaleString('ar-EG-u-nu-latn', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—';
+  const qty = Number(form.quantity);
+  // Exact: shares × subscription price (decimal), shown as money.
+  const cost = Number.isFinite(qty) && qty > 0 ? formatMoney(Money.fromDecimal(new FinanceDecimal(String(form.quantity).trim()).times(price)).toString()) : '—';
   const submit = async () => {
     const parsed = rightsExerciseSchema.safeParse({ ...form, requestId });
     if (!parsed.success) return setErrors(issuesToFieldErrors(parsed.error.issues));

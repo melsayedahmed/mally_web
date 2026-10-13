@@ -19,6 +19,7 @@
  */
 import {
   FinancialRuleError,
+  Money,
   type Period,
   type RepaymentCreate,
   type RepaymentUpdate,
@@ -43,6 +44,7 @@ import type { Database, Queryable } from '../db/client';
 import { NotFoundError } from '../lib/errors';
 import * as repo from '../repositories/settlements.repo';
 import { type SettlementKind, type SettlementRow, SPECS } from '../repositories/settlements.repo';
+import { assertNotOnClosedStatement } from './credit-card-guards';
 import { requireWallet, requireWalletForEdit } from './guards';
 
 export type { SettlementKind };
@@ -180,6 +182,10 @@ export function updateSettlement(
     const date = patch.date ?? existing.date;
     const principal = patch.principal ?? existing.principal;
     const dueDate = patch.dueDate === undefined ? existing.dueDate : patch.dueDate;
+    // A loan given from a card: what the card was charged is fixed once a closed statement billed it.
+    if (kind === 'loan' && (date !== existing.date || !Money.of(principal).eq(existing.principal) || (patch.walletId !== undefined && patch.walletId !== existing.walletId))) {
+      await assertNotOnClosedStatement(tx, 'loan_given', id);
+    }
 
     // A record kept off the wallets stays that way: it never gains a wallet (or an opening movement) by editing.
     if (!existing.affectsWallet && patch.walletId) {
@@ -216,6 +222,8 @@ export function updateSettlement(
 export function deleteSettlement(db: Database, kind: SettlementKind, id: number): Promise<void> {
   return db.transaction(async (tx) => {
     if (!(await repo.lockSettlement(tx, kind, id))) throw new NotFoundError(LABELS[kind].notFound);
+    if (kind === 'loan') await assertNotOnClosedStatement(tx, 'loan_given', id);
+    else await assertNotOnClosedStatement(tx, 'debt_repayment', await repo.repaymentIds(tx, kind, id));
     await repo.deleteSettlement(tx, kind, id);
   });
 }
@@ -252,6 +260,9 @@ export function updateRepayment(
 
     const date = patch.date ?? existing.date;
     const walletId = patch.walletId ?? existing.walletId;
+    if (kind === 'debt' && (date !== existing.date || walletId !== existing.walletId || (patch.amount !== undefined && !Money.of(patch.amount).eq(existing.amount)))) {
+      await assertNotOnClosedStatement(tx, 'debt_repayment', repaymentId);
+    }
     if (date < parent.date) throw new FinancialRuleError('INVALID_INPUT', LABELS[kind].repaymentDateRule, { field: 'date' });
     await requireWalletForEdit(tx, walletId, date, walletId !== existing.walletId);
     if (patch.amount !== undefined) {
@@ -268,6 +279,7 @@ export function deleteRepayment(db: Database, kind: SettlementKind, id: number, 
     const parent = await repo.lockSettlement(tx, kind, id);
     if (!parent) throw new NotFoundError(LABELS[kind].notFound);
     if (!(await repo.getRepayment(tx, kind, id, repaymentId))) throw new NotFoundError(LABELS[kind].repaymentNotFound);
+    if (kind === 'debt') await assertNotOnClosedStatement(tx, 'debt_repayment', repaymentId);
     await repo.deleteRepayment(tx, kind, repaymentId);
     await refreshStatus(tx, kind, id, parent.principal);
     return getSettlement(tx, kind, id);

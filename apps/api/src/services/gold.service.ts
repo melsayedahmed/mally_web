@@ -11,6 +11,7 @@ import {
   type GoldTransactionUpdate,
   type GoldWeightPriceItem,
   type GoldWeightPriceUpsert,
+  Money,
   analyzeGoldPurchase,
   lookupWeightPrice,
   summarizeGoldPortfolio,
@@ -18,6 +19,7 @@ import {
 import type { Database, Queryable } from '../db/client';
 import { NotFoundError } from '../lib/errors';
 import * as repo from '../repositories/gold.repo';
+import { assertNotOnClosedStatement } from './credit-card-guards';
 import { requireWallet, requireWalletForEdit } from './guards';
 
 function toItem(row: repo.GoldRow, table: GoldWeightPriceItem[]): GoldTransactionItem {
@@ -61,6 +63,10 @@ export function updatePurchase(db: Database, id: number, patch: GoldTransactionU
     if (!existing) throw new NotFoundError('عملية الذهب غير موجودة');
     const walletId = patch.walletId === undefined ? existing.walletId : patch.walletId;
     const date = patch.date ?? existing.date;
+    // What a card was charged (date, wallet, price) is fixed once a closed statement billed it.
+    if (date !== existing.date || walletId !== existing.walletId || (patch.purchasePrice !== undefined && !Money.of(patch.purchasePrice).eq(existing.purchasePrice))) {
+      await assertNotOnClosedStatement(tx, 'gold_purchase', id);
+    }
     if (walletId) await requireWalletForEdit(tx, walletId, date, walletId !== existing.walletId);
     await repo.updatePurchase(tx, id, { ...patch });
     return getItem(tx, id);
@@ -70,6 +76,7 @@ export function updatePurchase(db: Database, id: number, patch: GoldTransactionU
 export function deletePurchase(db: Database, id: number): Promise<void> {
   return db.transaction(async (tx) => {
     if (!(await repo.getPurchase(tx, id, true))) throw new NotFoundError('عملية الذهب غير موجودة');
+    await assertNotOnClosedStatement(tx, 'gold_purchase', id);
     await repo.deletePurchase(tx, id);
   });
 }

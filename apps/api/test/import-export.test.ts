@@ -588,3 +588,35 @@ describe('imported expenses and wallet fees', () => {
     expect((await ctx.get(`/api/wallets/${bank}`)).body.data.balance.balance).toBe('46000.00');
   });
 });
+
+describe('undo never rewrites a closed card statement', () => {
+  it('an import whose expense is billed on a closed statement can’t be undone; an unbilled one can', async () => {
+    const card = (
+      await ctx.post('/api/credit-cards', { name: 'بطاقة الاستيراد', creditLimit: '50000', repaymentMode: 'statement', statementClosingDay: 20, dueRule: 'days_after_close', paymentDueDays: 15, openingDate: '2025-01-01' })
+    ).body.data;
+    const importOne = async (date: string, desc: string) => {
+      const p = await prepare(csv(['التاريخ,المبلغ,التصنيف,المحفظة,الوصف', `${date},700,أكل,بطاقة الاستيراد,${desc}`]), `${desc}.csv`, 'expenses');
+      const res = await ctx.post('/api/imports', commitBody(p));
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      return res.body.data.batchId as number;
+    };
+    // Not billed yet (the cycle closing on the 20th is still open): undone as before.
+    const open = await importOne('2026-09-28', 'open');
+    expect((await ctx.post(`/api/imports/${open}/undo`, {})).status).toBe(200);
+    expect((await ctx.get(`/api/credit-cards/${card.id}`)).body.data.figures.outstanding).toBe('0.00');
+
+    // Billed: a back-dated purchase posts on the day it is recorded, so the next closing (the 20th) bills it.
+    const billed = await importOne('2026-09-05', 'billed');
+    const closedOn = (await ctx.get(`/api/credit-cards/${card.id}?date=2027-01-05`)).body.data;
+    expect(closedOn.statements).toHaveLength(1);
+    expect(closedOn.statements[0]).toMatchObject({ balance: '700.00', charges: 1 });
+
+    const undo = await ctx.post(`/api/imports/${billed}/undo`, {});
+    expect(undo.status).toBe(409);
+    expect(undo.body.error.message).toContain('كشف');
+    const after = (await ctx.get(`/api/credit-cards/${card.id}?date=2027-01-05`)).body.data;
+    expect(after.statements).toEqual(closedOn.statements);
+    expect(after.figures.outstanding).toBe('700.00');
+    expect((await ctx.get('/api/expenses?from=2026-09-01&to=2026-09-30')).body.data.total).toBe(1);
+  });
+});

@@ -6,12 +6,20 @@ import {
   creditCardStatusSchema,
   creditCardUpdateSchema,
   idParamSchema,
+  installmentCancelSchema,
+  installmentPaySchema,
+  installmentPlanCreateSchema,
+  installmentPlanUpdateSchema,
+  installmentPlansQuerySchema,
+  installmentRescheduleSchema,
+  installmentSettleSchema,
   today,
 } from '@pfm/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Database } from '../db/client';
 import { validate } from '../lib/validate';
+import * as plans from '../services/credit-card-installments.service';
 import * as cards from '../services/credit-card.service';
 
 const childParams = (name: string) => z.object({ id: idParamSchema.shape.id, [name]: idParamSchema.shape.id });
@@ -22,8 +30,18 @@ const childParams = (name: string) => z.object({ id: idParamSchema.shape.id, [na
  * another account's ids are simply not found). `?date=` sets "today" for
  * due-date statuses; it never changes what is recorded.
  */
-export function creditCardRoutes(app: FastifyInstance, db: Database) {
+export function creditCardRoutes(app: FastifyInstance, db: Database, ownerDb?: Database) {
   const todayOf = (req: FastifyRequest) => validate(creditCardQuerySchema, req.query).date ?? today();
+  /**
+   * After a payment is committed: deliver this user's card notices now (an
+   * installment paid in full, due reminders), deduplicated as in the daily job.
+   */
+  const notifyAfter = {
+    onResponse: async (req: FastifyRequest, reply: { statusCode: number }) => {
+      if (!ownerDb || !req.auth || reply.statusCode >= 400) return;
+      await cards.creditCardReminders(ownerDb, today(), req.auth.userId).catch((err: unknown) => req.log.warn({ err }, 'Card notices not delivered'));
+    },
+  };
 
   app.get('/api/credit-cards', async (req) => ({ data: await cards.getOverview(db, todayOf(req)) }));
   app.post('/api/credit-cards', async (req, reply) =>
@@ -49,9 +67,12 @@ export function creditCardRoutes(app: FastifyInstance, db: Database) {
     return { data: await cards.deletePurchase(db, p.id, p.expenseId, todayOf(req)) };
   });
 
-  app.post('/api/credit-cards/:id/repayments', async (req, reply) =>
-    reply.status(201).send({ data: await cards.addRepayment(db, validate(idParamSchema, req.params).id, validate(creditCardRepaymentSchema, req.body), todayOf(req)) }),
-  );
+  app.post('/api/credit-cards/:id/repayments', notifyAfter, async (req, reply) => {
+    const id = validate(idParamSchema, req.params).id;
+    const result = await cards.addRepayment(db, id, validate(creditCardRepaymentSchema, req.body), todayOf(req));
+    await plans.recordPaidLines(db, id, todayOf(req));
+    return reply.status(201).send({ data: result });
+  });
   app.delete('/api/credit-cards/:id/repayments/:transferId', async (req) => {
     const p = validate(childParams('transferId'), req.params) as { id: number; transferId: number };
     return { data: await cards.deleteRepayment(db, p.id, p.transferId, todayOf(req)) };
@@ -61,4 +82,38 @@ export function creditCardRoutes(app: FastifyInstance, db: Database) {
     const p = validate(childParams('statementId'), req.params) as { id: number; statementId: number };
     return { data: await cards.getStatement(db, p.id, p.statementId, todayOf(req)) };
   });
+
+  // ---------------------------------------------------------------- installment plans
+  const planToday = (req: FastifyRequest) => validate(installmentPlansQuerySchema, req.query).date ?? today();
+  const planId = (req: FastifyRequest) => validate(idParamSchema, req.params).id;
+
+  app.get('/api/credit-cards/installments', async (req) => {
+    const f = validate(installmentPlansQuerySchema, req.query);
+    return { data: await plans.listPlans(db, f, f.date ?? today()) };
+  });
+  app.post('/api/credit-cards/:id/installments/preview', async (req) => ({
+    data: await plans.previewPlan(db, validate(idParamSchema, req.params).id, validate(installmentPlanCreateSchema, req.body), todayOf(req)),
+  }));
+  app.post('/api/credit-cards/:id/installments', async (req, reply) =>
+    reply.status(201).send({ data: await plans.createPlan(db, validate(idParamSchema, req.params).id, validate(installmentPlanCreateSchema, req.body), todayOf(req)) }),
+  );
+  app.get('/api/credit-cards/installments/:id', async (req) => ({ data: await plans.getPlan(db, planId(req), planToday(req)) }));
+  app.put('/api/credit-cards/installments/:id', async (req) => ({
+    data: await plans.updatePlan(db, planId(req), validate(installmentPlanUpdateSchema, req.body), planToday(req)),
+  }));
+  app.post('/api/credit-cards/installments/:id/reschedule', async (req) => ({
+    data: await plans.reschedulePlan(db, planId(req), validate(installmentRescheduleSchema, req.body), planToday(req)),
+  }));
+  app.post('/api/credit-cards/installments/:id/settle/preview', async (req) => ({
+    data: await plans.previewSettlement(db, planId(req), validate(installmentSettleSchema, req.body), planToday(req)),
+  }));
+  app.post('/api/credit-cards/installments/:id/settle', notifyAfter, async (req) => ({
+    data: await plans.settlePlan(db, planId(req), validate(installmentSettleSchema, req.body), planToday(req)),
+  }));
+  app.post('/api/credit-cards/installments/:id/cancel', async (req) => ({
+    data: await plans.cancelPlan(db, planId(req), validate(installmentCancelSchema, req.body).reason, planToday(req)),
+  }));
+  app.post('/api/credit-cards/installments/:id/pay', notifyAfter, async (req, reply) =>
+    reply.status(201).send({ data: await plans.payInstallments(db, planId(req), validate(installmentPaySchema, req.body), planToday(req)) }),
+  );
 }

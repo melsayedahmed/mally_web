@@ -1,4 +1,13 @@
-import type { CreditCardDetail, CreditCardStatementDetail, CreditCardsOverview } from '@pfm/shared';
+import type {
+  CreditCardDetail,
+  CreditCardStatementDetail,
+  CreditCardsOverview,
+  InstallmentPlanCreated,
+  InstallmentPlanDetail,
+  InstallmentSettlementPreview,
+  InstallmentsOverview,
+  PlanPreview,
+} from '@pfm/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 
@@ -44,6 +53,73 @@ export function useCardMutations() {
     }),
     removeRepayment: useMutation({
       mutationFn: ({ id, transferId }: { id: number; transferId: number }) => api.delete<CreditCardDetail>(`/credit-cards/${id}/repayments/${transferId}`),
+      onSuccess: invalidate,
+    }),
+  };
+}
+
+// ---------------------------------------------------------------- installment plans
+
+export interface InstallmentFilters {
+  cardId?: number;
+  status?: string;
+  minCount?: number;
+  maxCount?: number;
+  dueFrom?: string;
+  dueTo?: string;
+}
+
+const query = (f: InstallmentFilters) => {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(f)) if (v !== undefined && v !== '' && v !== null) p.set(k, String(v));
+  const s = p.toString();
+  return s ? `?${s}` : '';
+};
+
+export const useInstallmentPlans = (f: InstallmentFilters = {}) =>
+  useQuery({ queryKey: [CARDS_KEY, 'installments', f], queryFn: () => api.get<InstallmentsOverview>(`/credit-cards/installments${query(f)}`) });
+
+export const useInstallmentPlan = (id: number) =>
+  useQuery({ queryKey: [CARDS_KEY, 'installment', id], queryFn: () => api.get<InstallmentPlanDetail>(`/credit-cards/installments/${id}`) });
+
+export interface PlanPreviewResult {
+  preview: PlanPreview;
+  available: string;
+  availableAfter: string;
+  overLimit: boolean;
+  overLimitPolicy: 'block' | 'warn';
+}
+
+/** The server's calculation of a plan before it is saved (only for a complete, valid form). */
+export const useInstallmentPreview = (cardId: number | null, body: unknown, enabled: boolean) =>
+  useQuery({
+    queryKey: [CARDS_KEY, 'installment-preview', cardId, body],
+    queryFn: () => api.post<PlanPreviewResult>(`/credit-cards/${cardId}/installments/preview`, body),
+    enabled: enabled && cardId !== null,
+    retry: false,
+    staleTime: 30_000,
+  });
+
+export const useSettlementPreview = (planId: number, body: unknown, enabled: boolean) =>
+  useQuery({
+    queryKey: [CARDS_KEY, 'settle-preview', planId, body],
+    queryFn: () => api.post<InstallmentSettlementPreview>(`/credit-cards/installments/${planId}/settle/preview`, body),
+    enabled,
+    retry: false,
+  });
+
+/** Plans change the card's ledger (expenses, repayments), so every financial view is refreshed. */
+export function useInstallmentMutations() {
+  const qc = useQueryClient();
+  const invalidate = () => qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'auth' && q.queryKey[0] !== 'config' });
+  return {
+    create: useMutation({ mutationFn: ({ cardId, body }: { cardId: number; body: unknown }) => api.post<InstallmentPlanCreated>(`/credit-cards/${cardId}/installments`, body), onSuccess: invalidate }),
+    update: useMutation({ mutationFn: ({ id, body }: { id: number; body: unknown }) => api.put<InstallmentPlanDetail>(`/credit-cards/installments/${id}`, body), onSuccess: invalidate }),
+    reschedule: useMutation({ mutationFn: ({ id, body }: { id: number; body: unknown }) => api.post<InstallmentPlanDetail>(`/credit-cards/installments/${id}/reschedule`, body), onSuccess: invalidate }),
+    settle: useMutation({ mutationFn: ({ id, body }: { id: number; body: unknown }) => api.post<InstallmentPlanDetail>(`/credit-cards/installments/${id}/settle`, body), onSuccess: invalidate }),
+    cancel: useMutation({ mutationFn: ({ id, reason }: { id: number; reason: string }) => api.post<InstallmentPlanDetail>(`/credit-cards/installments/${id}/cancel`, { reason }), onSuccess: invalidate }),
+    pay: useMutation({
+      mutationFn: ({ id, body }: { id: number; body: unknown }) => api.post<{ plan: InstallmentPlanDetail; transferId: number }>(`/credit-cards/installments/${id}/pay`, body),
       onSuccess: invalidate,
     }),
   };

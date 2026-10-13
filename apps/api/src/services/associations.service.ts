@@ -51,6 +51,7 @@ import { NotFoundError } from '../lib/errors';
 import * as repo from '../repositories/associations.repo';
 import { insertExpense } from '../repositories/ledger.repo';
 import { getSystemCategory } from '../repositories/reference.repo';
+import { assertNotOnClosedStatement } from './credit-card-guards';
 import { requireWallet, requireWalletForEdit } from './guards';
 
 const NOT_FOUND = 'الجمعية غير موجودة';
@@ -287,6 +288,7 @@ export function updateAssociation(db: Database, id: number, patch: AssociationUp
 export function deleteAssociation(db: Database, id: number): Promise<void> {
   return db.transaction(async (tx) => {
     if (!(await repo.getAssociation(tx, id, true))) throw new NotFoundError(NOT_FOUND);
+    await assertNotOnClosedStatement(tx, 'expense', await repo.paymentExpenseIds(tx, id));
     await repo.deleteAssociation(tx, id);
   });
 }
@@ -347,6 +349,7 @@ export function updatePayment(db: Database, id: number, paymentId: number, patch
       throw new FinancialRuleError('INVALID_INPUT', 'تاريخ دفع القسط لا يمكن أن يسبق تاريخ بداية الجمعية', { field: 'date' });
     }
     const walletId = patch.walletId ?? payment.walletId;
+    if (date !== payment.date || walletId !== payment.walletId) await assertNotOnClosedStatement(tx, 'expense', payment.expenseTransactionId);
     await requireWalletForEdit(tx, walletId, date, walletId !== payment.walletId);
     await repo.updatePaymentAndExpense(tx, payment, patch);
     return getAssociation(tx, id);
@@ -363,6 +366,7 @@ export function deletePayment(db: Database, id: number, paymentId: number): Prom
     if (payment.installmentNumber !== a.priorPaidCount + a.recordedPaymentsCount) {
       throw new FinancialRuleError('INVALID_STATE', 'يمكن حذف آخر قسط مسجل فقط');
     }
+    await assertNotOnClosedStatement(tx, 'expense', payment.expenseTransactionId);
     await repo.deletePaymentAndExpense(tx, payment);
     await refreshStatus(tx, id);
     return getAssociation(tx, id);

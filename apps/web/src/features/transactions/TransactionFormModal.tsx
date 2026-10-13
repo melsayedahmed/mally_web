@@ -10,6 +10,7 @@ import { type PickerOption, optionLabel, selectableOptions } from '../settings/o
 import { useEntityForm } from '../settings/useEntityForm';
 import { TX_CONFIG, type TxKind, type TxRow, refOf } from './config';
 import { useTxMutations } from './hooks';
+import { newRequestId } from '../../lib/request-id';
 
 /** Default date: today when it falls in the selected month, otherwise that month's first day. */
 function defaultDate(period: Period): string {
@@ -48,7 +49,7 @@ export function TransactionFormModal({
   });
   const busy = create.isPending || update.isPending;
   // One key per expense being entered: a retried or double-sent request returns the same expense and fee.
-  const [requestId] = useState(() => crypto.randomUUID());
+  const [requestId] = useState(() => newRequestId());
 
   // The wallet's fee (expenses only), as the server will work it out: from the wallet's saved rule,
   // paid by the wallet itself. An edit keeps the recorded fee unless the amount, the wallet or the

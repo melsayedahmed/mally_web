@@ -52,6 +52,7 @@ import type { Database, Queryable } from '../db/client';
 import { NotFoundError } from '../lib/errors';
 import * as repo from '../repositories/certificates.repo';
 import { insertIncome } from '../repositories/ledger.repo';
+import { assertNotOnClosedStatement } from './credit-card-guards';
 import { requireWallet, requireWalletForEdit } from './guards';
 
 const NOT_FOUND = 'الشهادة غير موجودة';
@@ -190,6 +191,15 @@ export function updateCertificate(db: Database, id: number, patch: CertificateUp
     const c = await repo.getCertificate(tx, id, true);
     if (!c) throw new NotFoundError(NOT_FOUND);
     if (patch.certificateNumber) await assertNumberAvailable(tx, patch.certificateNumber, id);
+    // Bought with a card: amount, wallet and purchase date (from maturity and duration) are fixed once a closed statement billed it.
+    if (
+      (patch.principal !== undefined && !Money.of(patch.principal).eq(c.principal)) ||
+      (patch.walletId !== undefined && patch.walletId !== c.walletId) ||
+      (patch.maturityDate !== undefined && patch.maturityDate !== c.maturityDate) ||
+      (patch.durationYears !== undefined && patch.durationYears !== c.durationYears)
+    ) {
+      await assertNotOnClosedStatement(tx, 'certificate_purchase', id);
+    }
 
     const maturityDate = patch.maturityDate ?? c.maturityDate;
     const durationYears = patch.durationYears ?? c.durationYears;
@@ -347,6 +357,7 @@ export function removeRateChange(db: Database, id: number, changeId: number): Pr
 export function deleteCertificate(db: Database, id: number): Promise<void> {
   return db.transaction(async (tx) => {
     if (!(await repo.getCertificate(tx, id, true))) throw new NotFoundError(NOT_FOUND);
+    await assertNotOnClosedStatement(tx, 'certificate_purchase', id);
     await repo.deleteCertificate(tx, id);
   });
 }

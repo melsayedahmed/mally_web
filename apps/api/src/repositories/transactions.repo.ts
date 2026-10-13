@@ -48,7 +48,8 @@ const EXPENSE: TxSpec = {
   select: `t.*, w.name AS wallet_name, w.color AS wallet_color, c.name AS category_name, c.color AS category_color,
     CASE WHEN EXISTS (SELECT 1 FROM association_payments ap WHERE ap.expense_transaction_id = t.id) THEN 'association'
          WHEN t.transfer_id IS NOT NULL THEN 'transfer'
-         WHEN t.fee_for_expense_id IS NOT NULL THEN 'expense_fee' END AS linked_to,
+         WHEN t.fee_for_expense_id IS NOT NULL THEN 'expense_fee'
+         WHEN EXISTS (SELECT 1 FROM credit_card_installment_plans ip WHERE t.id IN (ip.purchase_expense_id, ip.interest_expense_id, ip.fees_expense_id)) THEN 'installment_plan' END AS linked_to,
     fe.id AS fee_expense_id, pe.amount AS parent_amount,
     tr.amount AS transfer_amount, tr.fee_payer AS transfer_fee_payer,
     CASE WHEN tr.fee_payer = 'source' THEN (tr.amount + t.amount)::numeric(14,2) END AS outgoing_total`,

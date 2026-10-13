@@ -48,6 +48,12 @@ export async function updateAssociation(q: Queryable, id: number, values: Record
   if (stmt) await q.query(stmt.sql, stmt.params);
 }
 
+/** The expenses an association's recorded installments created. */
+export async function paymentExpenseIds(q: Queryable, id: number): Promise<number[]> {
+  const { rows } = await q.query<{ id: number }>('SELECT expense_transaction_id AS id FROM association_payments WHERE association_id = $1', [id]);
+  return rows.map((r) => r.id);
+}
+
 /** Delete an association with its payments and the expenses they created (reverses every wallet effect). */
 export async function deleteAssociation(q: Queryable, id: number): Promise<void> {
   const { rows } = await q.query<{ expense_transaction_id: number }>(

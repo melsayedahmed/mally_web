@@ -200,6 +200,8 @@ export interface CreditCardCharge {
   /** purchase_days mode: this purchase's own due date (kept when settings change). */
   dueDate: IsoDate | null;
   statementId: number | null;
+  /** An installment plan's purchase, interest or fees (billed through the plan's installments). */
+  installmentPlanId: number | null;
   /** Expense purchases can be removed (others are managed where they were recorded). */
   isPurchase: boolean;
   /** On a closed statement: can't be edited or deleted. */
@@ -243,9 +245,26 @@ export interface CreditCardsOverview {
   calendar: CreditCardDue[];
 }
 
+/** An installment-plan line billed on a statement. */
+export interface CreditCardStatementInstallment {
+  lineId: number;
+  planId: number;
+  description: string;
+  number: number;
+  count: number;
+  kind: 'down_payment' | 'installment' | 'settlement';
+  principal: MoneyString;
+  interest: MoneyString;
+  fees: MoneyString;
+  amount: MoneyString;
+}
+
 export interface CreditCardStatementDetail extends CreditCardStatementSummary {
   cardId: number;
+  /** Regular charges (purchases, withdrawals, fees). */
   items: CreditCardCharge[];
+  /** Installment dues billed on this statement (with the items, they add up to its balance). */
+  installments: CreditCardStatementInstallment[];
 }
 
 /** Display: "**** 1234". */

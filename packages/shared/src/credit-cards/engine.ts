@@ -130,7 +130,12 @@ export function utilizationThresholdReached(utilization: string | null, threshol
 
 // ---------------------------------------------------------------- obligations and allocation
 
-export type CardObligationKind = 'opening' | 'purchase' | 'statement' | 'unbilled';
+/**
+ * installment: an installment-plan line that is owed now (purchase_days cards);
+ * scheduled: a future installment not billed yet (part of the outstanding balance,
+ * shown apart as a future obligation, never as due now).
+ */
+export type CardObligationKind = 'opening' | 'purchase' | 'statement' | 'unbilled' | 'installment' | 'scheduled';
 export type CardObligationStatus = 'paid' | 'partial' | 'overdue' | 'due_today' | 'upcoming';
 
 export interface CardObligationInput {
@@ -185,40 +190,51 @@ export interface CardFigures {
   dueToday: MoneyString;
   /** Due within the next 7 days (excluding today and overdue). */
   dueSoon: MoneyString;
-  /** Billed or purchase amounts with a due date that are not paid yet (= outstanding minus unbilled). */
+  /** Billed or purchase amounts with a due date that are not paid yet (= outstanding minus unbilled and scheduled installments). */
   dueTotal: MoneyString;
   /** Statement mode: charges not yet on a closed statement. */
   unbilled: MoneyString;
+  /** Future installments not billed yet (included in outstanding, never in due amounts). */
+  scheduledInstallments: MoneyString;
+  /** What counts against the limit: outstanding, minus future installments of plans that only use the limit as billed. */
+  limitUsed: MoneyString;
   nextDue: { date: IsoDate; amount: MoneyString } | null;
   status: 'clear' | 'upcoming' | 'due_soon' | 'due_today' | 'overdue';
 }
 
-/** A card's figures from its ledger balance, limit and allocated obligations. */
-export function cardFigures(ledgerBalance: MoneyInput, limit: MoneyInput, items: CardObligation[], today: IsoDate): CardFigures {
+/**
+ * A card's figures from its ledger balance, limit and allocated obligations.
+ * `limitRelease`: future installments that don't use the limit yet (plans whose
+ * issuer only counts billed installments); available credit follows limitUsed.
+ */
+export function cardFigures(ledgerBalance: MoneyInput, limit: MoneyInput, items: CardObligation[], today: IsoDate, limitRelease: MoneyInput = '0'): CardFigures {
   const balance = Money.of(ledgerBalance);
   const outstanding = balance.isNegative() ? balance.negated() : Money.zero();
   const lim = Money.of(limit);
   const sum = (list: CardObligation[]) => Money.sum(list.map((o) => o.remaining));
   const open = items.filter((o) => Money.of(o.remaining).isPositive());
-  const billed = open.filter((o) => o.kind !== 'unbilled');
+  const billed = open.filter((o) => o.kind !== 'unbilled' && o.kind !== 'scheduled');
   const overdue = sum(billed.filter((o) => o.dueDate < today));
   const dueToday = sum(billed.filter((o) => o.dueDate === today));
   const soonLimit = addDays(today, 7);
   const dueSoon = sum(billed.filter((o) => o.dueDate > today && o.dueDate <= soonLimit));
   const upcoming = open.filter((o) => o.dueDate >= today).sort((a, b) => (a.dueDate < b.dueDate ? -1 : 1));
   const first = upcoming[0];
+  const used = Money.max(outstanding.minus(Money.min(limitRelease, outstanding)), '0');
   return {
     limit: lim.toString(),
     outstanding: outstanding.toString(),
     creditBalance: balance.isPositive() ? balance.toString() : '0.00',
-    available: Money.max(lim.minus(outstanding), '0').toString(),
-    overLimit: Money.max(outstanding.minus(lim), '0').toString(),
-    utilizationPercent: utilizationPercent(outstanding, lim),
+    available: Money.max(lim.minus(used), '0').toString(),
+    overLimit: Money.max(used.minus(lim), '0').toString(),
+    utilizationPercent: utilizationPercent(used, lim),
     overdue: overdue.toString(),
     dueToday: dueToday.toString(),
     dueSoon: dueSoon.toString(),
     dueTotal: sum(billed).toString(),
     unbilled: sum(open.filter((o) => o.kind === 'unbilled')).toString(),
+    scheduledInstallments: sum(open.filter((o) => o.kind === 'scheduled')).toString(),
+    limitUsed: used.toString(),
     nextDue: first ? { date: first.dueDate, amount: sum(upcoming.filter((o) => o.dueDate === first.dueDate)).toString() } : null,
     status: overdue.isPositive() ? 'overdue' : dueToday.isPositive() ? 'due_today' : dueSoon.isPositive() ? 'due_soon' : open.length ? 'upcoming' : 'clear',
   };

@@ -23,6 +23,8 @@ import { IncomePage } from './pages/IncomePage';
 import { IncomePlanningPage } from './pages/IncomePlanningPage';
 import { MonthlyReportPage } from './pages/MonthlyReportPage';
 import { CreditCardDetailPage } from './pages/CreditCardDetailPage';
+import { CreditCardInstallmentsPage } from './pages/CreditCardInstallmentsPage';
+import { InstallmentPlanPage } from './pages/InstallmentPlanPage';
 import { CreditCardsPage } from './pages/CreditCardsPage';
 import { InvestmentActionsPage } from './pages/InvestmentActionsPage';
 import { InvestmentCloudsPage } from './pages/InvestmentCloudsPage';
@@ -144,6 +146,8 @@ export function App() {
                 <Route path="loans" element={<SettlementsPage key="loan" kind="loan" />} />
                 <Route path="debts" element={<SettlementsPage key="debt" kind="debt" />} />
                 <Route path="credit-cards" element={<CreditCardsPage />} />
+                <Route path="credit-cards/installments" element={<CreditCardInstallmentsPage />} />
+                <Route path="credit-cards/installments/:id" element={<InstallmentPlanPage />} />
                 <Route path="credit-cards/:id" element={<CreditCardDetailPage />} />
                 {/* Platform administration (role checked again by the API on every request). */}
                 <Route path="admin" element={<RequireAdmin forbidden={<AdminForbidden />} />}>

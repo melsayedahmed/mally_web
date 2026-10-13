@@ -6,13 +6,12 @@ import type {
   IncomeCreate,
   IncomeTransaction,
   IsoDate,
-  ListQuery,
   TransferCreate,
   WalletMovementKind,
   WalletTransfer,
 } from '@pfm/shared';
 import type { Queryable } from '../db/client';
-import { buildInsert, likePattern, mapRow, mapRows } from '../lib/rows';
+import { buildInsert, mapRow, mapRows } from '../lib/rows';
 
 type Row = Record<string, unknown>;
 
@@ -33,47 +32,6 @@ export async function insertTransfer(q: Queryable, input: TransferCreate): Promi
   const { rows } = await q.query<Row>(sql, params);
   return mapRow<WalletTransfer>(rows[0]!);
 }
-
-// ---------------------------------------------------------------- paged lists
-
-interface PagedSpec {
-  table: string;
-  /** Whitelisted sortable columns: api name -> SQL column. */
-  sortable: Record<string, string>;
-  /** Columns searched with ILIKE. */
-  searchable: string[];
-}
-
-async function listPaged<T>(
-  q: Queryable,
-  spec: PagedSpec,
-  range: DateRange,
-  query: ListQuery,
-): Promise<{ items: T[]; total: number }> {
-  const params: unknown[] = [range.start, range.endExclusive];
-  let where = 'date >= $1 AND date < $2';
-  if (query.search) {
-    params.push(likePattern(query.search));
-    where += ` AND (${spec.searchable.map((c) => `${c} ILIKE $${params.length}`).join(' OR ')})`;
-  }
-  const sortColumn = spec.sortable[query.sortBy ?? 'date'] ?? 'date';
-  const dir = query.sortDir === 'asc' ? 'ASC' : 'DESC';
-  const offset = (query.page - 1) * query.pageSize;
-
-  const [{ rows }, count] = await Promise.all([
-    q.query<Row>(
-      `SELECT * FROM ${spec.table} WHERE ${where} ORDER BY ${sortColumn} ${dir}, id ${dir} LIMIT ${query.pageSize} OFFSET ${offset}`,
-      params,
-    ),
-    q.query<{ total: number }>(`SELECT count(*)::int AS total FROM ${spec.table} WHERE ${where}`, params),
-  ]);
-  return { items: mapRows<T>(rows), total: count.rows[0]?.total ?? 0 };
-}
-
-const amountDate = { date: 'date', amount: 'amount', createdAt: 'created_at' };
-
-export const listTransfers = (q: Queryable, range: DateRange, query: ListQuery) =>
-  listPaged<WalletTransfer>(q, { table: 'wallet_transfers', sortable: amountDate, searchable: ['notes'] }, range, query);
 
 // ---------------------------------------------------------------- wallet movements
 

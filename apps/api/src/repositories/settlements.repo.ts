@@ -156,6 +156,12 @@ export async function deleteSettlement(q: Queryable, kind: SettlementKind, id: n
 
 // ---------------------------------------------------------------- repayments
 
+export async function repaymentIds(q: Queryable, kind: SettlementKind, id: number): Promise<number[]> {
+  const s = SPECS[kind];
+  const { rows } = await q.query<{ id: number }>(`SELECT id FROM ${s.repayments} WHERE ${s.fk} = $1`, [id]);
+  return rows.map((r) => r.id);
+}
+
 export async function listRepayments(q: Queryable, kind: SettlementKind, parentId: number): Promise<RepaymentItem[]> {
   const s = SPECS[kind];
   const { rows } = await q.query<Row>(

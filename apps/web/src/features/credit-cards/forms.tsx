@@ -11,6 +11,7 @@ import {
   creditCardPurchaseSchema,
   creditCardRepaymentSchema,
   creditCardUpdateSchema,
+  Money,
   formatMoney,
   isValidIsoDate,
   purchaseDueDate,
@@ -30,9 +31,9 @@ import { useMasterList } from '../settings/hooks';
 import { optionLabel, selectableOptions } from '../settings/options';
 import { useEntityForm } from '../settings/useEntityForm';
 import { useCardMutations } from './hooks';
+import { newRequestId } from '../../lib/request-id';
 
 const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
-const newRequestId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : undefined);
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
@@ -280,7 +281,18 @@ export function CardFormModal({ card, onClose, onSaved }: { card?: CreditCardSum
 
 // ---------------------------------------------------------------- purchase
 
-export function PurchaseModal({ cards, defaultCardId, onClose }: { cards: CreditCardSummary[]; defaultCardId?: number; onClose: () => void }) {
+export function PurchaseModal({
+  cards,
+  defaultCardId,
+  onClose,
+  onInstallments,
+}: {
+  cards: CreditCardSummary[];
+  defaultCardId?: number;
+  onClose: () => void;
+  /** Switch to a purchase paid in installments. */
+  onInstallments?: () => void;
+}) {
   const categories = useMasterList('categories');
   const { purchase } = useCardMutations();
   const usable = cards.filter((c) => c.status === 'active');
@@ -328,6 +340,17 @@ export function PurchaseModal({ cards, defaultCardId, onClose }: { cards: Credit
       }
     >
       <form id="card-purchase-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
+        {onInstallments && (
+          <Segmented
+            label="طريقة الدفع"
+            value="full"
+            options={[
+              { value: 'full', label: 'دفع كامل' },
+              { value: 'installments', label: 'تقسيط' },
+            ]}
+            onChange={(v) => v === 'installments' && onInstallments()}
+          />
+        )}
         <SelectField label="البطاقة" required value={form.cardId} onChange={(e) => set('cardId', e.target.value)}>
           {usable.map((c) => (
             <option key={c.id} value={c.id}>
@@ -360,7 +383,8 @@ export function RepaymentModal({ card, onClose }: { card: CreditCardSummary; onC
   const wallets = useMasterList('wallets');
   const { repay } = useCardMutations();
   const [requestId] = useState(newRequestId);
-  const suggested = Number(card.figures.overdue) + Number(card.figures.dueToday) > 0 ? (Number(card.figures.overdue) + Number(card.figures.dueToday)).toFixed(2) : card.figures.nextDue?.amount ?? card.figures.outstanding;
+  const dueNow = Money.of(card.figures.overdue).plus(card.figures.dueToday);
+  const suggested = dueNow.isPositive() ? dueNow.toString() : (card.figures.nextDue?.amount ?? card.figures.outstanding);
   const { form, set, errors, submit } = useEntityForm({ fromWalletId: '', date: today(), amount: suggested === '0.00' ? '' : suggested, notes: '' });
   const onSubmit = submit(
     creditCardRepaymentSchema,

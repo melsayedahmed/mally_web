@@ -1,13 +1,14 @@
 import { type CreditCardDue, type CreditCardSummary, Money, formatMoney } from '@pfm/shared';
-import { CalendarClock, CreditCard, Eye, Plus, ShoppingBag, Wallet } from 'lucide-react';
+import { CalendarClock, CalendarRange, CreditCard, Eye, Plus, ShoppingBag, Wallet } from 'lucide-react';
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { Button, buttonClass } from '../components/ui/Button';
 import { Badge, Card, CardHeader, MoneyText } from '../components/ui/Card';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
-import { CardFormModal, PurchaseModal, RepaymentModal } from '../features/credit-cards/forms';
-import { useCreditCards } from '../features/credit-cards/hooks';
-import { CARD_STATUS, CardFace, DUE_STATUS, UtilizationBar, daysText } from '../features/credit-cards/ui';
+import { CardFormModal, RepaymentModal } from '../features/credit-cards/forms';
+import { useCreditCards, useInstallmentPlans } from '../features/credit-cards/hooks';
+import { CardPurchaseDialog } from '../features/credit-cards/installments';
+import { CARD_STATUS, CardFace, CardsSectionNav, DUE_STATUS, UtilizationBar, daysText } from '../features/credit-cards/ui';
 import { ApiError } from '../lib/api';
 import { formatShortDate, formatWeekday } from '../lib/format';
 
@@ -69,6 +70,11 @@ function CardTile({ c, onPurchase, onRepay }: { c: CreditCardSummary; onPurchase
             متأخر <MoneyText value={f.overdue} />
           </span>
         )}
+        {Money.of(f.scheduledInstallments).isPositive() && (
+          <span className="mt-1 flex justify-between text-slate-500">
+            منها أقساط مستقبلية <MoneyText value={f.scheduledInstallments} />
+          </span>
+        )}
       </div>
       <div className="mt-auto flex flex-wrap gap-2">
         {c.status === 'active' && (
@@ -126,11 +132,40 @@ function Calendar({ items }: { items: CreditCardDue[] }) {
   );
 }
 
-type Dialog = { type: 'add' } | { type: 'purchase'; cardId?: number } | { type: 'repay'; card: CreditCardSummary };
+type Dialog = { type: 'add' } | { type: 'purchase'; cardId?: number; installments?: boolean } | { type: 'repay'; card: CreditCardSummary };
+
+/** Installment plans at a glance (only when there are any). */
+function InstallmentsSummary() {
+  const q = useInstallmentPlans({ status: 'open' });
+  const t = q.data?.totals;
+  if (!t || t.activePlans === 0) return null;
+  return (
+    <Card className="flex flex-wrap items-center gap-x-6 gap-y-3 p-4">
+      <span className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-slate-100">
+        <CalendarRange className="size-4 text-slate-400" aria-hidden /> التقسيط ({t.activePlans} خطة)
+      </span>
+      <span className="text-sm text-slate-500">
+        المتبقي <MoneyText value={t.remaining} className="font-bold text-slate-900 dark:text-white" />
+      </span>
+      <span className="text-sm text-slate-500">
+        مستحق هذا الشهر <MoneyText value={t.dueThisMonth} className="font-bold text-slate-900 dark:text-white" />
+      </span>
+      {Money.of(t.overdue).isPositive() && (
+        <span className="text-sm font-semibold text-rose-600 dark:text-rose-400">
+          متأخر <MoneyText value={t.overdue} />
+        </span>
+      )}
+      <Link to="/credit-cards/installments" className={buttonClass('ghost', 'sm', 'ms-auto')}>
+        <Eye className="size-4" aria-hidden /> كل الأقساط
+      </Link>
+    </Card>
+  );
+}
 
 /** /credit-cards — every card of the signed-in user, combined totals and the payment calendar. */
 export function CreditCardsPage() {
   const q = useCreditCards();
+  const navigate = useNavigate();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   if (q.isPending) {
     return (
@@ -148,6 +183,7 @@ export function CreditCardsPage() {
 
   return (
     <div className="flex flex-col gap-6">
+      <CardsSectionNav />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-2xl text-sm leading-6 text-slate-500">
           كل بطاقة مستقلة بحدها وإعداداتها ومشترياتها وسدادها. المشتريات تُسجَّل مصروفاً على البطاقة دون خصم من محافظك، والسداد ينقل المال من محفظتك إلى البطاقة دون مصروف جديد.
@@ -190,6 +226,8 @@ export function CreditCardsPage() {
             </div>
           </Card>
 
+          <InstallmentsSummary />
+
           <div className="grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
             <div className="grid content-start gap-4 md:grid-cols-2">
               {live.map((c) => (
@@ -220,7 +258,9 @@ export function CreditCardsPage() {
       )}
 
       {dialog?.type === 'add' && <CardFormModal onClose={() => setDialog(null)} />}
-      {dialog?.type === 'purchase' && <PurchaseModal cards={cards} defaultCardId={dialog.cardId} onClose={() => setDialog(null)} />}
+      {dialog?.type === 'purchase' && (
+        <CardPurchaseDialog cards={cards} defaultCardId={dialog.cardId} onClose={() => setDialog(null)} onCreated={(id) => navigate(`/credit-cards/installments/${id}`)} />
+      )}
       {dialog?.type === 'repay' && <RepaymentModal card={dialog.card} onClose={() => setDialog(null)} />}
     </div>
   );

@@ -1,7 +1,9 @@
 /** Shared pieces of the credit card screens. */
 import { type CardObligationStatus, type CreditCardSummary, maskedCard } from '@pfm/shared';
-import { CreditCard } from 'lucide-react';
+import { CalendarRange, CreditCard } from 'lucide-react';
+import { Link, useLocation } from 'react-router';
 import type { BadgeTone } from '../../components/ui/Card';
+import { segment, segmented } from '../../components/ui/Filters';
 import { cn } from '../../lib/cn';
 
 export const DUE_STATUS: Record<CardObligationStatus, { label: string; tone: BadgeTone }> = {
@@ -65,5 +67,30 @@ export function CardFace({ card, compact }: { card: CreditCardSummary; compact?:
         {maskedCard(card.lastFour) ?? '•••• ••••'}
       </p>
     </div>
+  );
+}
+
+const SECTIONS = [
+  { to: '/credit-cards', label: 'البطاقات', icon: CreditCard },
+  { to: '/credit-cards/installments', label: 'التقسيط', icon: CalendarRange },
+] as const;
+
+/** The credit-card section's pages: the cards (and each card) and installment plans. */
+export function CardsSectionNav() {
+  const path = useLocation().pathname;
+  const current = path.startsWith('/credit-cards/installments') ? '/credit-cards/installments' : '/credit-cards';
+  return (
+    <nav aria-label="أقسام البطاقات" className="max-w-full overflow-x-auto">
+      <ul className={cn(segmented, 'w-max')}>
+        {SECTIONS.map(({ to, label, icon: Icon }) => (
+          <li key={to}>
+            <Link to={to} aria-current={current === to ? 'page' : undefined} className={cn(segment(current === to), 'flex items-center gap-1.5 whitespace-nowrap px-3 py-1.5 text-sm')}>
+              <Icon className="size-4 shrink-0" aria-hidden />
+              {label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
   );
 }

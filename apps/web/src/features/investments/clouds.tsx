@@ -68,6 +68,7 @@ import { optionLabel, selectableOptions } from '../settings/options';
 import { useEntityForm } from '../settings/useEntityForm';
 import { useCloud, useClouds, useInvestmentMutations, useInvestments } from './hooks';
 import { Kpi, PerformanceChart } from './ui';
+import { newRequestId } from '../../lib/request-id';
 
 export const CLOUD_ICON: Readonly<Record<CloudIcon, LucideIcon>> = {
   cloud: Cloud,
@@ -96,7 +97,6 @@ const ICON_LABELS: Readonly<Record<CloudIcon, string>> = {
 
 const panel = 'rounded-2xl bg-white shadow-xs ring-1 ring-slate-200/80 dark:bg-slate-900 dark:ring-slate-800';
 const pct = (v: string) => `${Number(v).toLocaleString('en-US', { maximumFractionDigits: 4 })}%`;
-const newRequestId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : undefined);
 const failText = (err: unknown) => (err instanceof ApiError ? err.message : 'تعذر التنفيذ');
 const SIMULATED_NOTE = 'تقدير حسب النسبة السنوية التي أدخلتها — ليس مالاً مستلماً ولا ربحاً مضموناً.';
 

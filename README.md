@@ -205,11 +205,36 @@ A record belongs to a period when `YEAR(date) = year AND MONTH(date) = month`. S
 - **One card = its own record and its own ledger:** a `credit_cards` row plus a dedicated wallet of type `card` (unique per card), so every card's limit, settings, purchases, statements, payments and balance are independent by construction. No full card number, CVV or PIN is ever stored (optional last four digits only).
 - **Accounting:** a purchase is an ordinary **expense** on the card's ledger (counted once in budgets, reports and the dashboard; no cash wallet is touched). A repayment is a **transfer** from a wallet to the card's ledger (the wallet goes down, the liability goes down by the same amount; never a second expense; transfer fees and request-id idempotency apply). Outstanding = what the card's ledger owes; available credit = limit − outstanding — never counted as money owned.
 - **Due dates (user-configured, not the bank's official policy), one mode per card:** *purchase_days* — each purchase due N days after it (day one = the next day, or the purchase day if chosen; Oct 10 + 55 → Dec 4 / Dec 3); *statement* — cycles close on the closing day (a day the month lacks is its last day), due N days after closing or on a fixed day after it. A purchase recorded after its cycle closed is billed on the next statement.
-- **History is kept:** each charge keeps the due date / statement it was given (`credit_card_charges`); statements are written once per card and closing date (`credit_card_statements`, insert-only) and their purchases can't be edited or deleted; changing settings applies to new purchases and cycles only; the repayment mode can change only when nothing is owed.
+- **History is kept:** each charge keeps the due date / statement it was given (`credit_card_charges`); statements are written once per card and closing date (`credit_card_statements`, insert-only) and nothing billed on them can be edited or deleted — whichever module recorded it (expenses, transfers, association installments, gold purchases, loans given, debt repayments and certificate purchases paid from a card; undoing an import refuses too). Fields that don't change what the card was charged (notes, names, due dates) stay editable; changing settings applies to new purchases and cycles only; the repayment mode can change only when nothing is owed.
 - **Payments** are applied to the oldest due amount first; a statement is paid only when covered in full. Overpaying is refused. Purchases above the limit are refused (or allowed with a warning, per card).
 - **Status:** active; temporarily disabled (no purchases, repayments still work); archived (only when nothing is owed; history kept).
 - **Reminders** per card (7/3/1 days before, on the day, once after it's overdue) and utilization thresholds, deduplicated per card, due date and stage; computed in each user's own scope by the daily job and at sign-in.
 - **Salary planner:** card payments appear in the salary period they fall in as projections — nothing is deducted until a repayment is recorded.
+
+### Credit-card installments (`/credit-cards/installments`, `/credit-cards/installments/:id`)
+- **Same card, same ledger (migration 0046):** a purchase paid in installments is still ONE expense on the card's ledger, so budgets, reports and the card's outstanding balance count it once. Interest and administrative fees are their own expenses (system category «فوائد ورسوم التقسيط»), kept apart. The plan (`credit_card_installment_plans`) and its lines (`credit_card_installments`: down payment, installments, an early-settlement line) decide only **when** that debt is owed; the live lines always add up to the plan's expenses.
+- **Terms are the user's agreement, never assumed:** any duration 1–120 (3/6/9/12/18/24/36 as shortcuts), first due date, down payment, fees (first installment or spread), and the method:
+  - *interest_free*: financed ÷ N.
+  - *fixed_charge*: a known total financing charge, spread evenly.
+  - *flat_rate*: financed × monthly rate × N.
+  - *reducing_balance*: a fixed payment P·i / (1 − (1+i)^−N), with each month's interest on the remaining balance and the last installment clearing it.
+  - **Rate basis is explicit:** monthly; nominal annual ÷ 12; or effective annual (1+EAR)^(1/12) − 1. An annual rate is never used as a monthly one.
+  - **Rounding:** an amount ÷ N rounds each part down to the piastre and gives the leftover piastres one each to the last installments, so totals reconcile exactly.
+  - **Preview:** the server calculates it before saving, along with the available credit before and after.
+- **Billing:**
+  - *purchase_days* cards: each line is its own due amount on its date, owed from one month before.
+  - *statement* cards: each installment is billed on its own statement (the last closing before its target date) and is due on that statement's due date, alongside the cycle's other charges. The statement shows the installment amount, never the whole purchase.
+  - The down payment follows the card's normal rule.
+  - Lines not billed yet are **future installments**: part of the outstanding balance, never "due now".
+- **Limit:** by default the plan uses the limit for everything still owed, and the limit is released as it is paid. An issuer that only counts billed installments is modelled per plan (`limit_impact = billed`): available credit then follows `limitUsed`.
+- **Payments:** an ordinary card repayment (a transfer from a wallet, idempotent by request id), for chosen installments, several at once, or a custom (partial) amount. Like every card payment, it is applied to the oldest due amount on the card first. A line is paid only when payments cover it, never because its date passed.
+- **Changes keep history:**
+  - **Edit:** description, category and notes only.
+  - **Reschedule:** re-plans the remaining principal of lines not billed yet, and interest follows the new terms.
+  - **Early settlement:** folds those lines into one settlement line. The interest of unbilled lines stays payable, or is waived, per the plan's agreement; accrued interest and a settlement fee are entered from the bank's quote. It can be paid at once from a wallet.
+  - **Billed lines and closed statements are never rewritten.** Replaced lines are kept, and every change is an event (plus `audit_log`).
+  - **Cancel** (e.g. a returned purchase) only when nothing is on a closed statement: the expenses are removed, and the plan and lines are kept as cancelled with the reason. Payments already made stay on the card.
+- **Notices:** due and overdue reminders are the card's own, and their message says when installments are included. An "installment paid" notice is sent once per line (after a payment, by the daily job and at sign-in), respecting notification preferences.
 
 ### Associations (`/associations`) and budgets (`/budget`)
 - **Associations:**

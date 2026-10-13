@@ -20,6 +20,14 @@
  * can't be edited or deleted (guards in the expense and transfer services).
  * Changing a card's settings affects only charges and cycles from then on.
  *
+ * Installment plans (credit-card-installments.service): the purchase, its
+ * interest and its fees stay expenses on the ledger (counted once), but they
+ * are never billed or due as such — the plan's lines are. A line is owed from
+ * its billing date: purchase_days cards have one obligation per line; on
+ * statement cards a line is billed on the statement whose cycle contains its
+ * billing date (with the cycle's other charges). Lines not billed yet are
+ * "scheduled": part of the outstanding balance, shown as future obligations.
+ *
  * Payments are allocated oldest due date first (engine allocatePayments).
  * All reads and writes are in the signed-in user's scope (Row Level
  * Security); a card's wallet is unique to it, so cards never share money.
@@ -35,6 +43,7 @@ import {
   type CreditCardPurchase,
   type CreditCardRepayment,
   type CreditCardStatementDetail,
+  type CreditCardStatementInstallment,
   type CreditCardStatementSummary,
   type CreditCardStatus,
   type CreditCardSummary,
@@ -70,7 +79,7 @@ import { createTransfer, deleteTransfer } from './transfer.service';
 
 // ---------------------------------------------------------------- rows
 
-interface CardRow {
+export interface CardRow {
   id: number;
   wallet_id: number;
   name: string;
@@ -126,6 +135,45 @@ interface ChargeRow {
   statement_id: number | null;
 }
 
+/** A live installment-plan line of the card (not replaced, plan not cancelled). */
+export interface LineRow {
+  id: number;
+  plan_id: number;
+  number: number;
+  kind: 'down_payment' | 'installment' | 'settlement';
+  billing_date: string;
+  due_date: string;
+  principal: string;
+  interest: string;
+  fees: string;
+  statement_id: number | null;
+  limit_impact: 'full' | 'billed';
+}
+
+export const lineAmount = (l: { principal: string; interest: string; fees: string }) => Money.of(l.principal).plus(l.interest).plus(l.fees);
+
+async function linesOf(q: Queryable, cardId: number): Promise<LineRow[]> {
+  const { rows } = await q.query<LineRow>(
+    `SELECT l.id, l.plan_id, l.number, l.kind, l.billing_date::text AS billing_date, l.due_date::text AS due_date, l.principal, l.interest, l.fees,
+            l.statement_id, p.limit_impact
+       FROM credit_card_installments l JOIN credit_card_installment_plans p ON p.id = l.plan_id AND p.user_id = l.user_id
+      WHERE p.card_id = $1 AND l.status = 'scheduled' AND p.status <> 'cancelled'
+      ORDER BY l.billing_date, l.id`,
+    [cardId],
+  );
+  return rows;
+}
+
+/** The card's expenses that belong to a (not cancelled) installment plan: charge key → plan id. */
+async function planChargesOf(q: Queryable, cardId: number): Promise<Map<string, number>> {
+  const { rows } = await q.query<{ id: number; e: number | null }>(
+    `SELECT id, unnest(ARRAY[purchase_expense_id, interest_expense_id, fees_expense_id]) AS e
+       FROM credit_card_installment_plans WHERE card_id = $1 AND status <> 'cancelled'`,
+    [cardId],
+  );
+  return new Map(rows.filter((r) => r.e !== null).map((r) => [chargeKey('expense', r.e!), r.id]));
+}
+
 interface StatementRow {
   id: number;
   period_start: string;
@@ -139,7 +187,7 @@ const cardNotFound = () => new NotFoundError('البطاقة غير موجودة
 const maxDate = (a: IsoDate, b: IsoDate) => (a > b ? a : b);
 const isOutflow = (k: WalletMovementKind) => WALLET_MOVEMENT_EFFECT[k] === -1;
 
-async function cardRow(q: Queryable, id: number, lock = false): Promise<CardRow> {
+export async function cardRow(q: Queryable, id: number, lock = false): Promise<CardRow> {
   const { rows } = await q.query<CardRow>(`${CARD_SELECT} WHERE c.id = $1${lock ? ' FOR UPDATE OF c' : ''}`, [id]);
   if (!rows[0]) throw cardNotFound();
   return rows[0];
@@ -156,11 +204,14 @@ async function movementsOf(q: Queryable, walletId: number): Promise<MovementRow[
 
 // ---------------------------------------------------------------- sync (charges, statements)
 
-interface CardState {
+export interface CardState {
   card: CardRow;
   movements: MovementRow[];
   charges: ChargeRow[];
   statements: StatementRow[];
+  lines: LineRow[];
+  /** Plan expenses (never billed or due themselves): charge key → plan id. */
+  planCharges: Map<string, number>;
 }
 
 const chargeKey = (kind: string, id: number) => `${kind}:${id}`;
@@ -203,19 +254,27 @@ async function syncCard(q: Queryable, card: CardRow, today: IsoDate): Promise<Ca
 
   let charges = await loadCharges();
   let statements = await loadStatements(q, card.id);
+  const planCharges = await planChargesOf(q, card.id);
+  let lines = await linesOf(q, card.id);
 
   if (card.repayment_mode === 'statement' && card.statement_closing_day && card.due_rule) {
-    const unassigned = charges.filter((c) => c.statement_id === null);
-    if (unassigned.length) {
+    const unassigned = charges.filter((c) => c.statement_id === null && !planCharges.has(chargeKey(c.movement_kind, c.source_id)));
+    const unbilledLines = lines.filter((l) => l.statement_id === null);
+    if (unassigned.length || unbilledLines.length) {
       const closing = card.statement_closing_day;
       const last = statements.at(-1);
-      let cycle = statementCycleFor(unassigned[0]!.posting_date, closing);
+      const first = [unassigned[0]?.posting_date, unbilledLines[0]?.billing_date].filter((d): d is string => !!d).sort()[0]!;
+      let cycle = statementCycleFor(first, closing);
       if (last && cycle.end <= last.period_end) cycle = statementCycleFor(addDays(last.period_end, 1), closing);
       if (last && cycle.start <= last.period_end) cycle = { start: addDays(last.period_end, 1), end: cycle.end };
       for (let i = 0; i < 600 && cycle.end < today; i++) {
         const billed = unassigned.filter((c) => c.statement_id === null && c.posting_date <= cycle.end);
-        if (billed.length) {
-          const balance = Money.sum(billed.map((c) => outflows.get(chargeKey(c.movement_kind, c.source_id))?.amount ?? '0')).toString();
+        const billedLines = unbilledLines.filter((l) => l.statement_id === null && l.billing_date <= cycle.end);
+        if (billed.length || billedLines.length) {
+          const balance = Money.sum([
+            ...billed.map((c) => outflows.get(chargeKey(c.movement_kind, c.source_id))?.amount ?? '0'),
+            ...billedLines.map(lineAmount),
+          ]).toString();
           const due = statementDueDate(cycle.end, card.due_rule, card.payment_due_days, card.payment_due_day);
           const minimum = minimumPayment(balance, card.min_payment_type, card.min_payment_value);
           const inserted = await q.query<{ id: number }>(
@@ -224,16 +283,19 @@ async function syncCard(q: Queryable, card: CardRow, today: IsoDate): Promise<Ca
             [card.id, cycle.start, cycle.end, due, balance, minimum],
           );
           const id = inserted.rows[0]?.id ?? (await q.query<{ id: number }>('SELECT id FROM credit_card_statements WHERE card_id = $1 AND period_end = $2', [card.id, cycle.end])).rows[0]!.id;
-          await q.query('UPDATE credit_card_charges SET statement_id = $2 WHERE id = ANY($1::int[]) AND statement_id IS NULL', [billed.map((c) => c.id), id]);
+          if (billed.length) await q.query('UPDATE credit_card_charges SET statement_id = $2 WHERE id = ANY($1::int[]) AND statement_id IS NULL', [billed.map((c) => c.id), id]);
+          if (billedLines.length) await q.query('UPDATE credit_card_installments SET statement_id = $2 WHERE id = ANY($1::int[]) AND statement_id IS NULL', [billedLines.map((l) => l.id), id]);
           for (const c of billed) c.statement_id = id;
+          for (const l of billedLines) l.statement_id = id;
         }
         cycle = nextStatementCycle(cycle, closing);
       }
       charges = await loadCharges();
       statements = await loadStatements(q, card.id);
+      lines = await linesOf(q, card.id);
     }
   }
-  return { card, movements, charges, statements };
+  return { card, movements, charges, statements, lines, planCharges };
 }
 
 async function loadStatements(q: Queryable, cardId: number): Promise<StatementRow[]> {
@@ -247,15 +309,27 @@ async function loadStatements(q: Queryable, cardId: number): Promise<StatementRo
 
 // ---------------------------------------------------------------- figures
 
-interface Computed {
+/** What a plan line has received from the card's payments (allocated oldest due first). */
+export interface LineState {
+  paid: MoneyString;
+  remaining: MoneyString;
+  /** Owed now: on a statement, in the open cycle, or (purchase_days) its billing date reached. */
+  billed: boolean;
+  /** The date it is due: its statement's due date once billed (statement cards). */
+  dueDate: IsoDate;
+}
+
+export interface Computed {
   state: CardState;
   summary: CreditCardSummary;
   items: CardObligation[];
   statements: CreditCardStatementSummary[];
+  lineStates: Map<number, LineState>;
 }
 
 function compute(state: CardState, today: IsoDate): Computed {
-  const { card, movements, charges, statements } = state;
+  const { card, movements, charges, statements, lines, planCharges } = state;
+  const isPlanCharge = (c: ChargeRow) => planCharges.has(chargeKey(c.movement_kind, c.source_id));
   const amountOf = new Map(movements.map((m) => [chargeKey(m.kind, m.source_id), m.amount]));
   const inflow = Money.sum(movements.filter((m) => !isOutflow(m.kind)).map((m) => m.amount));
   const outflow = Money.sum(movements.filter((m) => isOutflow(m.kind)).map((m) => m.amount));
@@ -265,9 +339,18 @@ function compute(state: CardState, today: IsoDate): Computed {
   if (Money.of(card.opening_balance).isNegative()) {
     obligations.push({ key: 'opening', kind: 'opening', dueDate: card.initial_due_date ?? card.opening_date, amount: Money.of(card.opening_balance).negated().toString(), order: '0', label: 'الرصيد السابق' });
   }
-  const unassigned = charges.filter((c) => c.statement_id === null);
+  const unassigned = charges.filter((c) => c.statement_id === null && !isPlanCharge(c));
+  // Obligations that are a group (statement, open cycle): their members, in billing order, share what the group received.
+  type Member = { lineId: number | null; date: string; order: number; amount: Money };
+  const members = new Map<string, Member[]>();
+  const addMember = (key: string, m: Member) => members.set(key, [...(members.get(key) ?? []), m]);
+  const lineKind = (l: LineRow): 'installment' | 'scheduled' => (l.billing_date <= today ? 'installment' : 'scheduled');
+  const pushLine = (l: LineRow) =>
+    obligations.push({ key: `line:${l.id}`, kind: lineKind(l), dueDate: l.due_date, amount: lineAmount(l).toString(), order: `${l.billing_date}:${String(l.id).padStart(10, '0')}`, label: l.billing_date });
   if (card.repayment_mode === 'purchase_days') {
+    for (const l of lines) pushLine(l);
     for (const c of charges) {
+      if (isPlanCharge(c)) continue;
       obligations.push({
         key: `charge:${c.id}`,
         kind: 'purchase',
@@ -281,20 +364,67 @@ function compute(state: CardState, today: IsoDate): Computed {
     for (const s of statements) {
       obligations.push({ key: `statement:${s.id}`, kind: 'statement', dueDate: s.due_date, amount: Money.of(s.balance).toString(), order: s.period_end, label: s.period_end, statementId: s.id });
     }
+    for (const c of charges) {
+      if (c.statement_id !== null) addMember(`statement:${c.statement_id}`, { lineId: null, date: c.posting_date, order: c.id, amount: Money.of(amountOf.get(chargeKey(c.movement_kind, c.source_id)) ?? '0') });
+    }
+    for (const l of lines) {
+      if (l.statement_id !== null) addMember(`statement:${l.statement_id}`, { lineId: l.id, date: l.billing_date, order: l.id, amount: lineAmount(l) });
+    }
     // Unbilled: grouped by the cycle they will be billed in (projected with the current settings).
     const groups = new Map<string, { due: IsoDate; amount: Money }>();
-    for (const c of unassigned) {
-      const cycle = statementCycleFor(c.posting_date, card.statement_closing_day!);
+    const group = (date: string, amount: Money, member: Member) => {
+      const cycle = statementCycleFor(date, card.statement_closing_day!);
       const g = groups.get(cycle.end) ?? { due: statementDueDate(cycle.end, card.due_rule!, card.payment_due_days, card.payment_due_day), amount: Money.zero() };
-      g.amount = g.amount.plus(amountOf.get(chargeKey(c.movement_kind, c.source_id)) ?? '0');
+      g.amount = g.amount.plus(amount);
       groups.set(cycle.end, g);
+      addMember(`unbilled:${cycle.end}`, member);
+    };
+    for (const c of unassigned) {
+      const amount = Money.of(amountOf.get(chargeKey(c.movement_kind, c.source_id)) ?? '0');
+      group(c.posting_date, amount, { lineId: null, date: c.posting_date, order: c.id, amount });
+    }
+    for (const l of lines) {
+      if (l.statement_id !== null) continue;
+      // Billing date reached: on the open cycle's statement; later: a future installment.
+      if (l.billing_date <= today) group(l.billing_date, lineAmount(l), { lineId: l.id, date: l.billing_date, order: l.id, amount: lineAmount(l) });
+      else pushLine(l);
     }
     for (const [end, g] of groups) obligations.push({ key: `unbilled:${end}`, kind: 'unbilled', dueDate: g.due, amount: g.amount.toString(), order: end, label: end });
   }
   const { items } = allocatePayments(obligations, inflow, today);
-  const figures = cardFigures(ledger, card.credit_limit, items, today);
+
+  // Each plan line's share of the payments.
+  const lineStates = new Map<number, LineState>();
+  const statementDue = new Map(statements.map((s) => [s.id, s.due_date]));
+  const lineById = new Map(lines.map((l) => [l.id, l]));
+  for (const item of items) {
+    if (item.key.startsWith('line:')) {
+      const l = lineById.get(Number(item.key.slice(5)))!;
+      lineStates.set(l.id, { paid: item.paid, remaining: item.remaining, billed: item.kind === 'installment', dueDate: l.due_date });
+      continue;
+    }
+    const list = members.get(item.key);
+    if (!list) continue;
+    let left = Money.of(item.paid);
+    for (const m of [...list].sort((a, b) => (a.date === b.date ? a.order - b.order : a.date < b.date ? -1 : 1))) {
+      const paid = Money.min(left, m.amount);
+      left = left.minus(paid);
+      if (m.lineId === null) continue;
+      const l = lineById.get(m.lineId)!;
+      lineStates.set(m.lineId, {
+        paid: paid.toString(),
+        remaining: m.amount.minus(paid).toString(),
+        billed: true,
+        dueDate: l.statement_id !== null ? (statementDue.get(l.statement_id) ?? l.due_date) : item.dueDate,
+      });
+    }
+  }
+  // Future installments of plans that use the limit only as they are billed don't count against it yet.
+  const release = Money.sum(lines.filter((l) => l.limit_impact === 'billed' && l.statement_id === null && lineKind(l) === 'scheduled').map((l) => lineStates.get(l.id)?.remaining ?? '0'));
+  const figures = cardFigures(ledger, card.credit_limit, items, today, release);
   const chargeCount = new Map<number, number>();
   for (const c of charges) if (c.statement_id !== null) chargeCount.set(c.statement_id, (chargeCount.get(c.statement_id) ?? 0) + 1);
+  for (const l of lines) if (l.statement_id !== null) chargeCount.set(l.statement_id, (chargeCount.get(l.statement_id) ?? 0) + 1);
   const statementSummaries: CreditCardStatementSummary[] = statements.map((s) => {
     const o = items.find((i) => i.statementId === s.id)!;
     return {
@@ -339,10 +469,10 @@ function compute(state: CardState, today: IsoDate): Computed {
     createdAt: new Date(card.created_at).toISOString(),
     updatedAt: new Date(card.updated_at).toISOString(),
   };
-  return { state, summary, items, statements: statementSummaries };
+  return { state, summary, items, statements: statementSummaries, lineStates };
 }
 
-async function load(q: Queryable, card: CardRow, today: IsoDate): Promise<Computed> {
+export async function load(q: Queryable, card: CardRow, today: IsoDate): Promise<Computed> {
   return compute(await syncCard(q, card, today), today);
 }
 
@@ -445,7 +575,8 @@ export async function getCard(q: Queryable, id: number, today: IsoDate): Promise
         categoryName: ch.movement_kind === 'expense' ? (category.get(ch.source_id) ?? null) : null,
         dueDate: ch.due_date,
         statementId: ch.statement_id,
-        isPurchase: ch.movement_kind === 'expense',
+        installmentPlanId: c.state.planCharges.get(chargeKey(ch.movement_kind, ch.source_id)) ?? null,
+        isPurchase: ch.movement_kind === 'expense' && !c.state.planCharges.has(chargeKey(ch.movement_kind, ch.source_id)),
         locked: ch.statement_id !== null,
       };
     })
@@ -469,7 +600,25 @@ export async function getStatement(q: Queryable, id: number, statementId: number
   const detail = await getCard(q, id, today);
   const s = detail.statements.find((x) => x.id === statementId);
   if (!s) throw new NotFoundError('الكشف غير موجود');
-  return { ...s, cardId: id, items: detail.charges.filter((c) => c.statementId === statementId) };
+  const { rows } = await q.query<{ id: number; plan_id: number; description: string; number: number; count: number; kind: CreditCardStatementInstallment['kind']; principal: string; interest: string; fees: string }>(
+    `SELECT l.id, l.plan_id, p.description, l.number, p.installment_count AS count, l.kind, l.principal, l.interest, l.fees
+       FROM credit_card_installments l JOIN credit_card_installment_plans p ON p.id = l.plan_id AND p.user_id = l.user_id
+      WHERE l.statement_id = $1 ORDER BY l.billing_date, l.id`,
+    [statementId],
+  );
+  const installments: CreditCardStatementInstallment[] = rows.map((r) => ({
+    lineId: r.id,
+    planId: r.plan_id,
+    description: r.description,
+    number: r.number,
+    count: r.count,
+    kind: r.kind,
+    principal: Money.of(r.principal).toString(),
+    interest: Money.of(r.interest).toString(),
+    fees: Money.of(r.fees).toString(),
+    amount: lineAmount(r).toString(),
+  }));
+  return { ...s, cardId: id, items: detail.charges.filter((c) => c.statementId === statementId), installments };
 }
 
 // ---------------------------------------------------------------- settings
@@ -597,7 +746,7 @@ export function addPurchase(db: Database, id: number, input: CreditCardPurchase,
     if (card.status !== 'active') throw new FinancialRuleError('INVALID_STATE', card.status === 'archived' ? 'البطاقة مؤرشفة' : 'البطاقة موقوفة مؤقتاً — لا يمكن تسجيل مشتريات عليها');
     await requireCategory(tx, input.categoryId);
     const { summary } = await load(tx, card, today);
-    const after = Money.of(summary.figures.outstanding).plus(input.amount);
+    const after = Money.of(summary.figures.limitUsed).plus(input.amount);
     const overLimit = after.gt(card.credit_limit);
     if (overLimit && card.over_limit_policy === 'block') {
       throw new FinancialRuleError('INVALID_INPUT', `المبلغ يتجاوز الحد المتاح على البطاقة (المتاح ${formatMoney(summary.figures.available)})`, { field: 'amount' });
@@ -681,12 +830,14 @@ export async function cardNotifications(q: Queryable, today: IsoDate): Promise<N
     for (const d of dues([c])) {
       if (d.kind === 'unbilled' || !Money.of(d.remaining).isPositive()) continue;
       const amount = formatMoney(d.remaining);
+      const withLines = [...c.lineStates.values()].some((l) => l.dueDate === d.dueDate && Money.of(l.remaining).isPositive());
+      const includes = withLines ? ' يشمل أقساط تقسيط مستحقة.' : '';
       if (d.daysUntil >= 0 && card.reminder_days.includes(d.daysUntil)) {
         out.push({
           category: 'financial',
           type: 'credit_card_due',
           title: `سداد بطاقة ${card.name} ${dayWords(d.daysUntil)}`,
-          message: `المستحق ${amount} بتاريخ ${d.dueDate}. لا يُسجَّل أي سداد إلا عندما تؤكده.`,
+          message: `المستحق ${amount} بتاريخ ${d.dueDate}.${includes} لا يُسجَّل أي سداد إلا عندما تؤكده.`,
           actionUrl: `/credit-cards/${card.id}`,
           metadata: { cardId: card.id, dueDate: d.dueDate },
           dedupeKey: `credit-card:${card.id}:${d.dueDate}:${d.daysUntil}`,
@@ -696,12 +847,32 @@ export async function cardNotifications(q: Queryable, today: IsoDate): Promise<N
           category: 'financial',
           type: 'credit_card_overdue',
           title: `سداد بطاقة ${card.name} متأخر`,
-          message: `لم يُسجَّل سداد ${amount} المستحق بتاريخ ${d.dueDate}.`,
+          message: `لم يُسجَّل سداد ${amount} المستحق بتاريخ ${d.dueDate}.${includes}`,
           actionUrl: `/credit-cards/${card.id}`,
           metadata: { cardId: card.id, dueDate: d.dueDate },
           dedupeKey: `credit-card:${card.id}:${d.dueDate}:overdue`,
         });
       }
+    }
+    const { rows: paidLines } = await q.query<{ line_id: number; plan_id: number; description: string; number: number; kind: string; count: number }>(
+      `SELECT e.line_id, e.plan_id, p.description, l.number, l.kind, p.installment_count AS count
+         FROM credit_card_installment_events e
+         JOIN credit_card_installment_plans p ON p.id = e.plan_id AND p.user_id = e.user_id
+         JOIN credit_card_installments l ON l.id = e.line_id AND l.user_id = e.user_id
+        WHERE p.card_id = $1 AND e.kind = 'paid' AND e.created_at >= now() - interval '3 days'`,
+      [card.id],
+    );
+    for (const r of paidLines) {
+      const which = r.kind === 'down_payment' ? 'الدفعة المقدمة' : r.kind === 'settlement' ? 'السداد المبكر' : `القسط ${r.number} من ${r.count}`;
+      out.push({
+        category: 'financial',
+        type: 'credit_card_installment_paid',
+        title: `تم سداد ${which} — ${r.description}`,
+        message: `اكتمل سداد ${which} لخطة «${r.description}» على بطاقة ${card.name}.`,
+        actionUrl: `/credit-cards/installments/${r.plan_id}`,
+        metadata: { cardId: card.id, planId: r.plan_id, lineId: r.line_id },
+        dedupeKey: `installment-paid:${r.line_id}`,
+      });
     }
     const reached = c.summary.utilizationAlert;
     if (reached !== null) {

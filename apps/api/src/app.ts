@@ -306,7 +306,7 @@ export async function buildApp({
   gamificationRoutes(app, tenantDb);
   recurringRoutes(app, tenantDb);
   salaryRoutes(app, tenantDb);
-  creditCardRoutes(app, tenantDb);
+  creditCardRoutes(app, tenantDb, db);
   investmentRoutes(app, tenantDb, marketData);
   investmentInsightsRoutes(app, tenantDb, marketData);
   investmentPlanningRoutes(app, tenantDb, marketData);

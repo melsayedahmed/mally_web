@@ -20,6 +20,7 @@ import { useToast } from '../components/ui/Toast';
 import { ApiError, api } from '../lib/api';
 import { cn } from '../lib/cn';
 import { formatShortDate } from '../lib/format';
+import { newRequestId } from '../lib/request-id';
 
 const KEY = 'ai';
 const errorText = (err: unknown) => (err instanceof ApiError ? err.message : 'حدث خطأ غير متوقع، حاول مرة أخرى');
@@ -328,7 +329,7 @@ function Chat({ status }: { status: AiStatus }) {
 
   const askMutation = useMutation({
     // One request id per question: a retried request returns the same answer (never a second operation).
-    mutationFn: (q: string) => api.post<AiAnswer>('/ai/ask', { question: q, conversationId, requestId: crypto.randomUUID() }),
+    mutationFn: (q: string) => api.post<AiAnswer>('/ai/ask', { question: q, conversationId, requestId: newRequestId() }),
     onMutate: (q) => setOptimistic(q),
     onSuccess: async (res) => {
       setQuestion('');

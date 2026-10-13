@@ -38,6 +38,7 @@ import { formatShortDate } from '../../lib/format';
 import { useEntityForm } from '../settings/useEntityForm';
 import { useDividends, useInvestmentMutations, useReinvestment } from './hooks';
 import { ActionsMenu, ChangeText, Kpi, formatPrice, formatQty } from './ui';
+import { newRequestId } from '../../lib/request-id';
 
 const TONE: Record<DividendStatus, BadgeTone> = { expected: 'neutral', announced: 'info', confirmed: 'warning', received: 'success', cancelled: 'neutral' };
 const MONTHS = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -313,7 +314,7 @@ export function DividendModal({ detail, record, assetId, onClose }: { detail: In
   const { createDividend, updateDividend, correctDividend } = useInvestmentMutations();
   // A received record is corrected: changed money reverses its dividend transaction and records the corrected one.
   const received = record?.status === 'received';
-  const requestId = useRef(crypto.randomUUID());
+  const requestId = useRef(newRequestId());
   const first = record?.assetId ?? assetId ?? detail.holdings.find((h) => h.open)?.asset.id ?? detail.assets[0]?.id ?? 0;
   const held = (id: number, date: string) => heldOn(detail, id, date);
   const { form, set, errors, submit } = useEntityForm({
@@ -433,7 +434,7 @@ export function DividendModal({ detail, record, assetId, onClose }: { detail: In
 function ReceiveModal({ record, view, onClose }: { record: InvestmentDividendRecord; view: InvestmentDividendsView; onClose: () => void }) {
   const { receiveDividend } = useInvestmentMutations();
   const toast = useToast();
-  const requestId = useRef(crypto.randomUUID());
+  const requestId = useRef(newRequestId());
   const candidates = view.unlinkedTransactions.filter((t) => t.assetId === record.assetId);
   const [mode, setMode] = useState<'new' | 'link'>(candidates.some((t) => t.date === record.paymentDate) ? 'link' : 'new');
   const [date, setDate] = useState(record.paymentDate <= today() ? record.paymentDate : today());

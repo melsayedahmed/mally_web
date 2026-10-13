@@ -124,7 +124,7 @@ export interface ExpenseListItem extends ExpenseTransaction {
   walletColor: string;
   categoryName: string;
   categoryColor: string;
-  linkedTo: 'association' | 'transfer' | 'expense_fee' | null;
+  linkedTo: 'association' | 'transfer' | 'expense_fee' | 'installment_plan' | null;
   /** The fee row of this expense (null when no fee was charged). */
   feeExpenseId: number | null;
   /** On a fee row: the amount of the expense it belongs to. */

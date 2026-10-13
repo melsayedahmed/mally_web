@@ -310,6 +310,20 @@ export async function undoImport(db: Database, id: number): Promise<ImportBatchI
       throw blocked('تم تسجيل استلام عوائد لشهادة مستوردة. ألغِ استلام العوائد أولاً.');
     }
 
+    // A record billed on a closed card statement is history (the expense and transfer services refuse to delete it too).
+    if (
+      await count(
+        `SELECT count(*)::int AS n FROM credit_card_charges c
+          WHERE c.statement_id IS NOT NULL
+            AND ((c.movement_kind = 'expense' AND c.source_id IN (
+                    SELECT e.id FROM expense_transactions e WHERE e.import_batch_id = $1
+                    UNION SELECT e.id FROM expense_transactions e JOIN wallet_transfers t ON t.id = e.transfer_id WHERE t.import_batch_id = $1))
+              OR (c.movement_kind = 'transfer_out' AND c.source_id IN (SELECT t.id FROM wallet_transfers t WHERE t.import_batch_id = $1)))`,
+      )
+    ) {
+      throw blocked('بعض العمليات المستوردة ضمن كشف حساب بطاقة ائتمان مغلق');
+    }
+
     // Records first, then the master data they used (the services refuse to delete master data still in use).
     await tx.query('DELETE FROM income_transactions WHERE import_batch_id = $1', [id]);
     await tx.query('DELETE FROM expense_transactions WHERE import_batch_id = $1', [id]);
