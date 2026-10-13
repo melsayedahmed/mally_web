@@ -20,6 +20,7 @@ const figures = {
   valueSource: 'holdings',
   valuationDate: null,
   cash: '15333.00',
+  subscriptionFunds: '0.00',
   holdingsValue: '8200.00',
   costBasis: '5809.00',
   contributions: '20000.00',

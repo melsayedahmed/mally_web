@@ -29,6 +29,7 @@ import {
   type IsoDate,
   Money,
   type RightsExerciseInput,
+  type RightsPosition,
   assertNoViolations,
   corporateActionState,
   corporateEvent,
@@ -43,6 +44,7 @@ import type { MarketData } from '../market-data/provider';
 import * as repo from '../repositories/investment-actions.repo';
 import * as invRepo from '../repositories/investments.repo';
 import { getDividends } from './investment-insights.service';
+import { positionOf, positionsOf, rightsViews } from './investment-rights.service';
 import { type Loaded, eventsOf, insertRightsPurchase, loadComputed, requireAsset, requirePortfolio, reverseChecked } from './investments.service';
 
 const q4 = (v: string) => (v.includes('.') ? v.replace(/\.?0+$/, '') : v);
@@ -82,6 +84,14 @@ function asRecord(input: CorporateActionInput, base: Partial<CorporateActionReco
     ratioBase: input.ratioBase,
     eligibleQuantity: 'eligibleQuantity' in input ? input.eligibleQuantity : null,
     fractionTreatment: input.fractionTreatment,
+    offeringId: null,
+    eligibilityStatus: 'unverified',
+    eligibilityBasis: null,
+    eligibilityCheckedAt: null,
+    rightsTradable: null,
+    rightsSymbol: null,
+    rightsTradingStart: null,
+    rightsTradingEnd: null,
     cashInLieu: 'cashInLieu' in input ? input.cashInLieu : '0.00',
     targetAssetId: input.actionType === 'spinoff' ? input.targetAssetId : null,
     allocationPercent: input.actionType === 'spinoff' ? input.allocationPercent : null,
@@ -194,9 +204,18 @@ function termsOf(a: CorporateActionRecord): string {
   return `${a.ratioNew} من «${a.targetAssetName ?? ''}» لكل ${a.ratioBase}`;
 }
 
-function impactText(a: CorporateActionRecord, impact: CorporateActionImpact, state: CorporateActionState): string {
+function impactText(a: CorporateActionRecord, impact: CorporateActionImpact, state: CorporateActionState, rights?: RightsPosition): string {
   if (state === 'cancelled') return 'لا أثر (ملغى)';
   if (a.actionType === 'rights') {
+    if (rights) {
+      const parts = [
+        new FinanceDecimal(rights.exercised).gt(0) ? `اكتتاب في ${rights.exercised}` : '',
+        new FinanceDecimal(rights.sold).gt(0) ? `بيع ${rights.sold} حق` : '',
+        new FinanceDecimal(rights.expired).gt(0) ? `انتهى ${rights.expired}` : '',
+      ].filter(Boolean);
+      if (parts.length) return `${parts.join('، ')}${new FinanceDecimal(rights.remaining).gt(0) ? ` · متبقٍ ${rights.remaining}` : ''}`;
+      return `حق في ${rights.remaining} سهم`;
+    }
     if (a.exercisedQuantity) return `اكتتاب في ${q4(a.exercisedQuantity)} سهم`;
     return impact.rights ? `حق في ${q4(impact.rights.entitled)} سهم` : '—';
   }
@@ -216,14 +235,20 @@ export async function listCorporateActions(q: Queryable, market: MarketData, tod
     const { l } = await loadComputed(q, market, p, today);
     for (const a of l.assets) assets.push({ id: a.id, portfolioId: p.id, name: a.name, symbol: a.security?.symbol ?? a.symbol });
     if (f.portfolioId && f.portfolioId !== p.id) continue;
+    const positions = await positionsOf(q, l.actions);
     for (const a of l.actions) {
-      const state = corporateActionState(a, today);
+      const rights = positions.get(a.id)?.position;
+      const state = corporateActionState(a, today, rights);
       const impact = impactOf(l, a, today);
+      // Rights: cash paid to subscribe (out) and received from selling rights (in).
+      const rightsCash = rights ? Money.of(rights.saleProceeds).minus(rights.actualCost) : null;
       const cash =
         state === 'cancelled'
           ? null
-          : a.actionType === 'rights' && a.exerciseTransactionId
-            ? Money.of(l.transactions.find((t) => t.id === a.exerciseTransactionId)?.netAmount ?? '0').negated().toString()
+          : rightsCash
+            ? rightsCash.isZero()
+              ? null
+              : rightsCash.toString()
             : a.status === 'applied' && Money.of(a.cashInLieu).isPositive()
               ? a.cashInLieu
               : null;
@@ -240,7 +265,7 @@ export async function listCorporateActions(q: Queryable, market: MarketData, tod
         group: CORPORATE_ACTION_STATE_GROUPS[state],
         date: a.effectiveDate ?? a.subscriptionEnd ?? a.exDate ?? a.recordDate,
         terms: termsOf(a),
-        impact: impactText(a, impact, state),
+        impact: impactText(a, impact, state, rights),
         cashImpact: cash,
         verification: a.verification,
       });
@@ -284,7 +309,15 @@ export async function listCorporateActions(q: Queryable, market: MarketData, tod
 export async function actionDetail(q: Queryable, market: MarketData, id: number, today: IsoDate): Promise<CorporateActionDetail> {
   const a = await requireAction(q, id);
   const { l } = await loadComputed(q, market, await requirePortfolio(q, a.portfolioId), today);
-  return { action: a, state: corporateActionState(a, today), impact: impactOf(l, a, today), history: await repo.auditOf(q, id) };
+  const rights = a.actionType === 'rights' ? (await rightsViews(q, [a], today))[0]! : null;
+  return { action: a, state: corporateActionState(a, today, rights?.position), impact: impactOf(l, a, today), rights, history: await repo.auditOf(q, id) };
+}
+
+/** Live movements that used the rights (exercise through an application, sale): the terms they rest on can't change. */
+async function rightsUsed(q: Queryable, a: CorporateActionRecord): Promise<boolean> {
+  if (a.actionType !== 'rights') return false;
+  const p = await positionOf(q, a);
+  return new FinanceDecimal(p.exercised).gt(a.exercisedQuantity ?? 0) || new FinanceDecimal(p.sold).gt(0) || new FinanceDecimal(p.expired).gt(0) || !new FinanceDecimal(p.adjustments).isZero();
 }
 
 /** What an action would do, without saving it (editing: `exceptId` is the action being edited). */
@@ -309,7 +342,7 @@ export async function previewAction(q: Queryable, market: MarketData, input: Cor
 
 // ---------------------------------------------------------------- writes
 
-export async function createAction(db: Database, input: CorporateActionInput, apply: boolean, today: IsoDate): Promise<{ id: number; portfolioId: number; created: boolean }> {
+export async function createAction(db: Database, input: CorporateActionInput, apply: boolean, today: IsoDate, link?: repo.RightsLink): Promise<{ id: number; portfolioId: number; created: boolean }> {
   return db.transaction(async (tx) => {
     if (input.requestId) {
       const existing = await repo.findByRequest(tx, input.requestId);
@@ -320,7 +353,7 @@ export async function createAction(db: Database, input: CorporateActionInput, ap
     activeOnly(portfolio);
     await checkInput(tx, portfolio.id, input);
     await checkEligible(tx, portfolio.id, input, today);
-    const id = await repo.insertAction(tx, portfolio.id, input);
+    const id = await repo.insertAction(tx, portfolio.id, input, link);
     if (apply && input.actionType !== 'rights') {
       await checkApply(tx, await requireAction(tx, id), today);
       await repo.setStatus(tx, id, 'announced', 'applied');
@@ -365,7 +398,7 @@ export async function updateAction(db: Database, id: number, input: CorporateAct
     if (a.status === 'cancelled') throw new FinancialRuleError('INVALID_STATE', 'الإجراء ملغى ولا يُعدَّل');
     if (input.actionType !== a.actionType || input.assetId !== a.assetId) throw new FinancialRuleError('INVALID_INPUT', 'لا يتغير نوع الإجراء ولا السهم؛ ألغِ هذا الإجراء وسجّل غيره', { field: 'actionType' });
     const next = asRecord(input, a);
-    if (a.exerciseTransactionId) {
+    if (a.exerciseTransactionId || (await rightsUsed(tx, a))) {
       if (!sameTerms(a, next)) {
         throw new FinancialRuleError('INVALID_STATE', 'تم الاكتتاب في هذا الحق بهذه الشروط؛ ألغِ الاكتتاب أولاً لتعديل التواريخ أو النسبة أو السعر أو عدد الأسهم المستحقة (المصدر والملاحظات قابلة للتعديل)', { field: 'ratioNew' });
       }
@@ -415,6 +448,12 @@ export async function cancelAction(db: Database, id: number, reason: string): Pr
     await requirePortfolio(tx, a.portfolioId, true);
     if (a.status === 'cancelled') throw new FinancialRuleError('INVALID_STATE', 'الإجراء ملغى بالفعل');
     if (a.exerciseTransactionId) throw new FinancialRuleError('INVALID_STATE', 'تم الاكتتاب في هذا الحق؛ ألغِ الاكتتاب أولاً (تُحفظ عملية الشراء معكوسة مع السبب)');
+    if (a.actionType === 'rights') {
+      const p = await positionOf(tx, a);
+      if (new FinanceDecimal(p.exercised).gt(0) || new FinanceDecimal(p.sold).gt(0)) {
+        throw new FinancialRuleError('INVALID_STATE', 'استُخدمت هذه الحقوق (اكتتاب بطلب أو بيع)؛ ألغِ الطلب أو البيع أولاً');
+      }
+    }
     if (a.status === 'applied') await checkHistory(tx, a.portfolioId, (await eventsOf(tx, a.portfolioId)).filter((e) => e.id !== id), 'لا يمكن إلغاء الإجراء لأن عمليات لاحقة تعتمد عليه:');
     if (!(await repo.setStatus(tx, id, a.status, 'cancelled', reason))) throw new FinancialRuleError('INVALID_STATE', 'تغيرت حالة الإجراء؛ أعد المحاولة');
     return a.portfolioId;
@@ -454,8 +493,9 @@ export async function exerciseRights(db: Database, id: number, input: RightsExer
     if (input.date > today) throw new FinancialRuleError('INVALID_INPUT', 'التاريخ لا يمكن أن يكون في المستقبل', { field: 'date' });
     if (a.subscriptionStart && input.date < a.subscriptionStart) throw new FinancialRuleError('INVALID_INPUT', `فترة الاكتتاب تبدأ ${a.subscriptionStart}`, { field: 'date' });
     if (a.subscriptionEnd && input.date > a.subscriptionEnd) throw new FinancialRuleError('INVALID_INPUT', `انتهت فترة الاكتتاب في ${a.subscriptionEnd}`, { field: 'date' });
-    const { entitled } = rightsEntitlement(a.eligibleQuantity!, a.ratioNew, a.ratioBase, a.fractionTreatment === 'keep' ? 'keep' : 'round_down');
-    if (new FinanceDecimal(input.quantity).gt(entitled)) throw new FinancialRuleError('INVALID_INPUT', `الحد الأقصى ${q4(entitled)} سهم حسب الحق`, { field: 'quantity', entitled: q4(entitled) });
+    // What is left after sales, expiry, adjustments and exercises through applications.
+    const { remaining } = await positionOf(tx, a);
+    if (new FinanceDecimal(input.quantity).gt(remaining)) throw new FinancialRuleError('INVALID_INPUT', `الحد الأقصى ${q4(remaining)} سهم حسب الحق`, { field: 'quantity', entitled: q4(remaining) });
     const t = await insertRightsPurchase(tx, portfolio, {
       assetId: a.assetId,
       date: input.date,

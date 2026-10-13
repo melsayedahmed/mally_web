@@ -76,6 +76,7 @@ import type { MarketData } from '../market-data/provider';
 import * as actionsRepo from '../repositories/investment-actions.repo';
 import * as cloudsRepo from '../repositories/investment-clouds.repo';
 import * as insightsRepo from '../repositories/investment-insights.repo';
+import * as subsRepo from '../repositories/investment-subscriptions.repo';
 import * as repo from '../repositories/investments.repo';
 import { requireWallet } from './guards';
 
@@ -269,6 +270,7 @@ export async function overviewWith(q: Queryable, market: MarketData, today: IsoD
       unrealized: sum(active, (s) => s.figures.unrealized).toString(),
       dividends: sum(active, (s) => s.figures.dividends).toString(),
       cash: sum(active, (s) => s.figures.cash).toString(),
+      subscriptionFunds: sum(active, (s) => s.figures.subscriptionFunds).toString(),
       unvalued: active.length - valued.length,
     },
     recent: all.slice(0, 8),
@@ -468,6 +470,7 @@ export async function deleteAsset(db: Database, assetId: number): Promise<number
     if (await repo.assetHasTransactions(tx, assetId)) throw new FinancialRuleError('IN_USE', 'لهذا السهم عمليات مسجلة؛ لا يمكن حذفه');
     if (await insightsRepo.assetHasJournal(tx, assetId)) throw new FinancialRuleError('IN_USE', 'لهذا السهم ملاحظات في سجل القرارات؛ احذفها أولاً');
     if (await actionsRepo.assetHasActions(tx, assetId)) throw new FinancialRuleError('IN_USE', 'لهذا السهم إجراءات مؤسسية مسجلة (أسهم مجانية، تجزئة، اكتتاب أو انقسام)؛ لا يمكن حذفه');
+    if (await subsRepo.assetHasApplications(tx, assetId)) throw new FinancialRuleError('IN_USE', 'هذا السهم مرتبط بطلب اكتتاب؛ لا يمكن حذفه');
     if ((await insightsRepo.listDividends(tx, a.portfolioId)).some((d) => d.assetId === assetId)) throw new FinancialRuleError('IN_USE', 'لهذا السهم سجلات توزيعات؛ احذفها أولاً');
     await repo.deleteAsset(tx, assetId);
     return a.portfolioId;
@@ -534,6 +537,32 @@ async function insertChecked(tx: Queryable, portfolio: InvestmentPortfolio, inpu
 
   if (funding) await repo.insertTransactionOnce(tx, funding);
   return repo.insertTransactionOnce(tx, values);
+}
+
+/**
+ * Entries the subscriptions and rights workflows record together (a payment
+ * with the deposit that funded it, a refund with the withdrawal to a wallet,
+ * a delivered purchase, a rights sale…): the whole history is replayed with
+ * all of them and the first broken rule refuses them all (inside the caller's
+ * transaction, portfolio locked). Returns the ids in order.
+ */
+export async function insertEntries(tx: Queryable, portfolio: InvestmentPortfolio, entries: readonly repo.TransactionValues[]): Promise<number[]> {
+  if (portfolio.status !== 'active') throw new FinancialRuleError('INVALID_STATE', 'المحفظة الاستثمارية مؤرشفة؛ أعد تفعيلها لتسجيل عمليات جديدة');
+  for (const e of entries) {
+    if (!e.walletId) continue;
+    if (portfolio.fundingMode !== 'linked') {
+      throw new FinancialRuleError('INVALID_STATE', 'هذه المحفظة الاستثمارية مستقلة عن محافظك؛ فعّل وضع «مرتبط بمحفظة» أولاً لخصم أو إيداع مبالغ في محفظة', { field: 'walletId' });
+    }
+    const wallet = await requireWallet(tx, e.walletId, e.tradeDate);
+    if (wallet.type === 'card') throw new FinancialRuleError('INVALID_INPUT', 'لا يمكن تمويل الاستثمار من بطاقة ائتمان', { field: 'walletId' });
+  }
+  const names = new Map((await repo.listAssets(tx, portfolio.id)).map((a) => [a.id, a.name]));
+  const history = await repo.listTransactions(tx, portfolio.id);
+  const candidates = entries.map((e, i) => ({ ...e, id: Number.MAX_SAFE_INTEGER - entries.length + i }));
+  assertNoViolations(replayInvestments([...history, ...candidates], { events: await eventsOf(tx, portfolio.id) }).violations, (id) => names.get(id) ?? `#${id}`);
+  const ids: number[] = [];
+  for (const e of entries) ids.push((await repo.insertTransactionOnce(tx, e)).id);
+  return ids;
 }
 
 /** A received dividend, recorded like any dividend transaction (inside the caller's transaction, portfolio locked). */
@@ -605,6 +634,15 @@ export async function reverseChecked(tx: Queryable, t: InvestmentTransaction, re
   // A rights subscription backed by this purchase is no longer exercised.
   const rights = await actionsRepo.actionForExercise(tx, t.id);
   if (rights) await actionsRepo.clearExercise(tx, rights);
+  // A rights sale / exercise recorded with this transaction no longer counts (kept, voided with the reason).
+  const movement = await actionsRepo.movementForTransaction(tx, t.id);
+  if (movement && !movement.voided) await actionsRepo.voidMovement(tx, movement.id, reason);
+  // Shares delivered for a subscription by this purchase are no longer delivered; a completed application is open again.
+  const allocation = await subsRepo.allocationForTransaction(tx, t.id);
+  if (allocation) await subsRepo.clearDelivery(tx, allocation.id);
+  // (Only what changes the held money: a funding deposit / return withdrawal doesn't.)
+  const application = allocation?.applicationId ?? (t.subscriptionId && t.type !== 'deposit' && t.type !== 'withdrawal' ? t.subscriptionId : null);
+  if (application) await subsRepo.reopenApplication(tx, application);
 }
 
 /** Reverse a transaction: kept on record with the reason, ignored by every figure (a linked wallet gets its money back). */
@@ -633,6 +671,9 @@ export async function correctTransaction(db: Database, id: number, reason: strin
     }
     if (await actionsRepo.actionForExercise(tx, t.id)) {
       throw new FinancialRuleError('LINKED_RECORD', 'هذا الشراء اكتتاب في حق اكتتاب مسجل؛ ألغِ الاكتتاب من «الإجراءات المؤسسية» ثم سجّله من جديد');
+    }
+    if (t.subscriptionId || t.type === 'rights_sale' || (await subsRepo.allocationForTransaction(tx, t.id)) || (await actionsRepo.movementForTransaction(tx, t.id))) {
+      throw new FinancialRuleError('LINKED_RECORD', 'هذه العملية جزء من اكتتاب أو حقوق اكتتاب؛ ألغها وسجّلها من جديد من قسم «الاكتتابات»');
     }
     await repo.reverseTransaction(tx, t.id, reason);
     // The corrected history as a whole must hold.

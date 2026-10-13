@@ -40,6 +40,7 @@ export const STOCK_INTERACTIONS = [
   'indices_review',
   'news_review',
   'corporate_action_review',
+  'offering_review',
 ] as const;
 export type StockInteraction = (typeof STOCK_INTERACTIONS)[number];
 
@@ -65,14 +66,35 @@ export const NEWS_INTERACTIONS: readonly StockInteraction[] = ['news_review'];
 // ---------------------------------------------------------------- record evidence
 
 /** Stored records that prove an activity (each has its own creation time). */
-export type StockRecordEvidence = 'buy' | 'sell' | 'dividend' | 'journal' | 'decision_review' | 'scenario' | 'targets' | 'alert' | 'price' | 'goal' | 'corporate_action';
+export type StockRecordEvidence =
+  | 'buy'
+  | 'sell'
+  | 'dividend'
+  | 'journal'
+  | 'decision_review'
+  | 'scenario'
+  | 'targets'
+  | 'alert'
+  | 'price'
+  | 'goal'
+  | 'corporate_action'
+  // Subscriptions: an offering you follow, a rights entitlement, an eligibility check, an application you submitted,
+  // a final allocation result, an application completed with every amount reconciled, and its outcome review.
+  | 'offering'
+  | 'rights_entitlement'
+  | 'eligibility_review'
+  | 'application'
+  | 'allocation_result'
+  | 'subscription_reconciled'
+  | 'subscription_review';
 
-export type StockTaskGroup = 'portfolio' | 'analysis' | 'dividends' | 'market' | 'records';
+export type StockTaskGroup = 'portfolio' | 'analysis' | 'dividends' | 'market' | 'subscriptions' | 'records';
 export const STOCK_TASK_GROUPS: Readonly<Record<StockTaskGroup, string>> = {
   portfolio: 'إدارة المحفظة',
   analysis: 'التحليل والمعرفة',
   dividends: 'التوزيعات',
   market: 'متابعة السوق',
+  subscriptions: 'الاكتتابات وحقوق الاكتتاب',
   records: 'السجلات',
 };
 
@@ -114,6 +136,15 @@ export const STOCK_TASKS: readonly StockTaskDef[] = [
   { id: 't_news', group: 'market', title: 'اطّلع على أخبار أسهمك', description: 'عناوين الأخبار المرتبطة بأسهمك (يتطلب مصدر أخبار مرخصاً).', evidence: { kind: 'interaction', interaction: 'news_review' }, href: '/investments' },
   { id: 't_corporate_action', group: 'market', title: 'راجع إجراءً مؤسسياً', description: 'افتح تفاصيل إجراء مؤسسي مسجل (توزيع مجاني، تجزئة، اكتتاب…).', evidence: { kind: 'interaction', interaction: 'corporate_action_review' }, href: '/investments/actions' },
   { id: 't_price_alert', group: 'market', title: 'أنشئ تنبيه سعر', description: 'تنبيه عند وصول سهم لسعر تحدده.', evidence: { kind: 'record', record: 'alert' }, href: '/investments' },
+  // Subscriptions — points for following the process carefully, never for the amount applied for or allocated.
+  { id: 't_offering_review', group: 'subscriptions', title: 'راجع إعلاناً رسمياً لطرح', description: 'افتح تفاصيل طرح له رابط إعلان رسمي أو نشرة اكتتاب.', evidence: { kind: 'interaction', interaction: 'offering_review' }, href: '/investments/subscriptions' },
+  { id: 't_record_offering', group: 'subscriptions', title: 'تابع فرصة اكتتاب', description: 'أضف طرحاً من تقويم الطروحات أو سجّله من الإعلان الرسمي.', evidence: { kind: 'record', record: 'offering' }, href: '/investments/subscriptions?tab=opportunities' },
+  { id: 't_rights_entitlement', group: 'subscriptions', title: 'سجّل حق اكتتاب', description: 'سجّل حقوق الاكتتاب المستحقة لك عن سهم تملكه.', evidence: { kind: 'record', record: 'rights_entitlement' }, href: '/investments/subscriptions?tab=rights' },
+  { id: 't_eligibility_review', group: 'subscriptions', title: 'راجع أحقيتك في الاكتتاب', description: 'احسب الأحقية من رصيدك في تاريخ الاستحقاق أو أكدها من كشف السمسار.', evidence: { kind: 'record', record: 'eligibility_review' }, href: '/investments/subscriptions?tab=rights' },
+  { id: 't_track_application', group: 'subscriptions', title: 'تابع طلب اكتتاب', description: 'سجّل طلب اكتتاب قدّمته فعلاً.', evidence: { kind: 'record', record: 'application' }, href: '/investments/subscriptions?tab=applications' },
+  { id: 't_record_allocation', group: 'subscriptions', title: 'سجّل نتيجة التخصيص', description: 'سجّل النتيجة النهائية الرسمية لتخصيص طلب (حتى لو لم يُخصَّص لك شيء).', evidence: { kind: 'record', record: 'allocation_result' }, href: '/investments/subscriptions?tab=applications' },
+  { id: 't_reconcile_subscription', group: 'subscriptions', title: 'طابق مدفوعات اكتتاب', description: 'أكمل طلباً تطابقت فيه المدفوعات مع الأسهم المستلمة والاسترداد والرسوم.', evidence: { kind: 'record', record: 'subscription_reconciled' }, href: '/investments/subscriptions?tab=applications' },
+  { id: 't_subscription_review', group: 'subscriptions', title: 'راجع نتيجة اكتتاب', description: 'اكتب مراجعة لطلب مكتمل: ماذا حدث وماذا ستفعل في المرة القادمة.', evidence: { kind: 'record', record: 'subscription_review' }, href: '/investments/subscriptions?tab=applications' },
   // Records
   { id: 't_manual_price', group: 'records', title: 'سجّل سعراً', description: 'أول سعر سهم تسجله بنفسك.', evidence: { kind: 'record', record: 'price' }, href: '/investments' },
   { id: 't_investment_goal', group: 'records', title: 'ضع هدفاً استثمارياً', description: 'هدف لقيمة المحفظة أو التوزيعات أو غيره.', evidence: { kind: 'record', record: 'goal' }, href: '/investments/goals' },
@@ -153,7 +184,7 @@ export interface StockAchievementDef {
   title: string;
   description: string;
   /** lucide icon name used by the UI. */
-  icon: 'flag' | 'notebook' | 'coins' | 'search' | 'scale' | 'shield' | 'flask' | 'sliders' | 'medal' | 'trophy' | 'crown' | 'calendar' | 'flame' | 'graduation';
+  icon: 'flag' | 'notebook' | 'coins' | 'search' | 'scale' | 'shield' | 'flask' | 'sliders' | 'medal' | 'trophy' | 'crown' | 'calendar' | 'flame' | 'graduation' | 'ticket';
 }
 
 export const STOCK_ACHIEVEMENTS: readonly StockAchievementDef[] = [
@@ -171,6 +202,7 @@ export const STOCK_ACHIEVEMENTS: readonly StockAchievementDef[] = [
   { id: 'a_review_streak_4', title: 'أربعة أسابيع متتالية', description: 'أكمل مراجعة الأسبوع أربعة أسابيع متتالية.', icon: 'flame' },
   { id: 'a_monthly_regular', title: 'مراجع منتظم', description: 'أكمل مراجعة الشهر في ثلاثة أشهر.', icon: 'calendar' },
   { id: 'a_learning_path', title: 'مسار التعلم', description: 'أكمل كل مهام التحليل والمعرفة المتاحة.', icon: 'graduation' },
+  { id: 'a_subscription_cycle', title: 'دورة اكتتاب كاملة', description: 'طلب اكتتاب مكتمل بمدفوعات متطابقة ومراجعة لنتيجته.', icon: 'ticket' },
 ];
 
 /** Thresholds behind the counted achievements and challenges (kept here so the UI can show progress). */

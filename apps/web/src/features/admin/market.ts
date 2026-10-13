@@ -1,4 +1,4 @@
-import type { AdminMarketOverview, AdminMarketSecurityPage, MarketExchange, MarketRun, MarketSettings } from '@pfm/shared';
+import type { AdminCatalogOffering, AdminMarketOverview, AdminMarketSecurityPage, MarketExchange, MarketRun, MarketSettings } from '@pfm/shared';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 
@@ -17,6 +17,8 @@ const KEY = ['admin', 'market'] as const;
 
 export const useMarketOverview = () => useQuery({ queryKey: [...KEY, 'overview'], queryFn: () => api.get<AdminMarketOverview>('/admin/market/overview') });
 export const useMarketExchanges = () => useQuery({ queryKey: [...KEY, 'exchanges'], queryFn: () => api.get<MarketExchange[]>('/admin/market/exchanges') });
+/** The official offering calendar (IPOs, offerings, rights issues) with follower counts. */
+export const useMarketOfferings = () => useQuery({ queryKey: [...KEY, 'offerings'], queryFn: () => api.get<AdminCatalogOffering[]>('/admin/market/offerings') });
 export const useMarketRuns = () => useQuery({ queryKey: [...KEY, 'runs'], queryFn: () => api.get<MarketRun[]>('/admin/market/runs', { limit: 30 }) });
 export const useMarketSecurities = (f: SecurityFilters, pageSize = 25) =>
   useQuery({
@@ -50,5 +52,9 @@ export function useMarketMutations() {
     createSecurity: useMarketMutation((body: unknown) => api.post<{ id: number }>('/admin/market/securities', body)),
     updateSecurity: useMarketMutation(({ id, body }: { id: number; body: unknown }) => api.put<{ id: number }>(`/admin/market/securities/${id}`, body)),
     securityStatus: useMarketMutation(({ id, status }: { id: number; status: 'active' | 'archived' }) => api.post<{ id: number; inUse: number }>(`/admin/market/securities/${id}/status`, { status })),
+    createOffering: useMarketMutation((body: unknown) => api.post<{ id: number }>('/admin/market/offerings', body)),
+    updateOffering: useMarketMutation(({ id, body }: { id: number; body: unknown }) => api.put<{ id: number }>(`/admin/market/offerings/${id}`, body)),
+    offeringPhase: useMarketMutation(({ id, body }: { id: number; body: unknown }) => api.post<{ id: number }>(`/admin/market/offerings/${id}/phase`, body)),
+    offeringStatus: useMarketMutation(({ id, status }: { id: number; status: 'published' | 'archived' }) => api.post<{ id: number }>(`/admin/market/offerings/${id}/status`, { status })),
   };
 }

@@ -25,6 +25,7 @@ import type { IsoDate } from '../dates';
 import { FinanceDecimal, Money, type MoneyString } from '../money';
 import { entityId, isoDate, nonNegativeMoney, optionalText, requiredText } from '../validation/primitives';
 import { type CorporateEvent, type CorporateEventResult, FRACTION_TREATMENTS, type FractionTreatment, QUANTITY_PATTERN, treatFraction } from './engine';
+import type { RightsPositionView } from './subscriptions';
 
 export const CORPORATE_ACTION_TYPES = ['bonus', 'split', 'rights', 'spinoff'] as const;
 export type CorporateActionType = (typeof CORPORATE_ACTION_TYPES)[number];
@@ -56,6 +57,7 @@ export type CorporateActionState =
   | 'subscribed'
   | 'partially_subscribed'
   | 'expired'
+  | 'rights_sold'
   | 'cancelled'
   // cash dividends
   | 'expected'
@@ -69,6 +71,7 @@ export const CORPORATE_ACTION_STATE_LABELS: Readonly<Record<CorporateActionState
   subscribed: 'تم الاكتتاب',
   partially_subscribed: 'اكتتاب جزئي',
   expired: 'انتهت المدة',
+  rights_sold: 'بيعت الحقوق',
   cancelled: 'ملغى',
   expected: 'متوقع (تقديرك)',
   eligible: 'مستحق',
@@ -88,6 +91,7 @@ export const CORPORATE_ACTION_STATE_GROUPS: Readonly<Record<CorporateActionState
   cost_pending: 'partial',
   partially_subscribed: 'partial',
   expired: 'completed',
+  rights_sold: 'completed',
   cancelled: 'cancelled',
 };
 
@@ -299,6 +303,15 @@ export interface CorporateActionRecord {
   appliedAt: string | null;
   cancelledAt: string | null;
   cancelReason: string | null;
+  /** Rights: the offering it belongs to (subscriptions), eligibility and trading terms. */
+  offeringId: number | null;
+  eligibilityStatus: 'unverified' | 'theoretical' | 'confirmed';
+  eligibilityBasis: Record<string, unknown> | null;
+  eligibilityCheckedAt: string | null;
+  rightsTradable: boolean | null;
+  rightsSymbol: string | null;
+  rightsTradingStart: IsoDate | null;
+  rightsTradingEnd: IsoDate | null;
 }
 
 /** The engine event of an applied bonus / split / spin-off (rights never are: their shares come from the purchase). */
@@ -310,8 +323,32 @@ export function corporateEvent(a: CorporateActionRecord): CorporateEvent | null 
   return { ...base, kind: 'spinoff', targetAssetId: a.targetAssetId!, eligible: a.eligibleQuantity!, ratioNew: a.ratioNew, ratioBase: a.ratioBase, allocationPercent: a.allocationPercent };
 }
 
-export function corporateActionState(a: Pick<CorporateActionRecord, 'actionType' | 'status' | 'allocationPercent' | 'exercisedQuantity' | 'subscriptionEnd' | 'eligibleQuantity' | 'ratioNew' | 'ratioBase' | 'fractionTreatment'>, today: IsoDate): CorporateActionState {
+/** A rights position's quantities (see subscriptions: rightsPosition). */
+export interface RightsQuantities {
+  entitled: string;
+  adjustments: string;
+  exercised: string;
+  sold: string;
+  remaining: string;
+}
+
+export function corporateActionState(
+  a: Pick<CorporateActionRecord, 'actionType' | 'status' | 'allocationPercent' | 'exercisedQuantity' | 'subscriptionEnd' | 'eligibleQuantity' | 'ratioNew' | 'ratioBase' | 'fractionTreatment'>,
+  today: IsoDate,
+  rights?: RightsQuantities,
+): CorporateActionState {
   if (a.status === 'cancelled') return 'cancelled';
+  if (a.actionType === 'rights' && rights) {
+    // Exercised (purchases or applications), sold, expired or adjusted: from the rights movements.
+    const available = new FinanceDecimal(rights.entitled).plus(rights.adjustments);
+    const exercised = new FinanceDecimal(rights.exercised);
+    if (new FinanceDecimal(rights.remaining).lte(0)) {
+      if (exercised.gt(0)) return exercised.gte(available) ? 'subscribed' : 'partially_subscribed';
+      return new FinanceDecimal(rights.sold).gt(0) ? 'rights_sold' : 'expired';
+    }
+    if (exercised.gt(0) || new FinanceDecimal(rights.sold).gt(0)) return 'partially_subscribed';
+    return a.subscriptionEnd && a.subscriptionEnd < today ? 'expired' : 'available';
+  }
   if (a.actionType === 'rights') {
     const entitled = rightsEntitlement(a.eligibleQuantity!, a.ratioNew, a.ratioBase, a.fractionTreatment === 'keep' ? 'keep' : 'round_down').entitled;
     if (a.exercisedQuantity) return new FinanceDecimal(a.exercisedQuantity).gte(entitled) ? 'subscribed' : 'partially_subscribed';
@@ -359,6 +396,8 @@ export interface CorporateActionDetail {
   action: CorporateActionRecord;
   state: CorporateActionState;
   impact: CorporateActionImpact;
+  /** Rights: the position (exercised, sold, expired, remaining) and its movements. */
+  rights: RightsPositionView | null;
   /** Every recorded change of this action (audit log). */
   history: { action: string; changedAt: string; oldData: unknown; newData: unknown }[];
 }

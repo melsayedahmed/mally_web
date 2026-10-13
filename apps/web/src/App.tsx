@@ -31,6 +31,9 @@ import { InvestmentCloudsPage } from './pages/InvestmentCloudsPage';
 import { InvestmentDetailPage } from './pages/InvestmentDetailPage';
 import { InvestmentGoalsPage } from './pages/InvestmentGoalsPage';
 import { InvestmentRewardsPage } from './pages/InvestmentRewardsPage';
+import { InvestmentSubscriptionsPage } from './pages/InvestmentSubscriptionsPage';
+import { OfferingDetailPage } from './pages/OfferingDetailPage';
+import { SubscriptionApplicationPage } from './pages/SubscriptionApplicationPage';
 import { InvestmentsPage } from './pages/InvestmentsPage';
 import { RealizedReportPage } from './pages/RealizedReportPage';
 import { PaydayPage } from './pages/PaydayPage';
@@ -140,6 +143,9 @@ export function App() {
                 <Route path="investments/rewards" element={<InvestmentRewardsPage />} />
                 <Route path="investments/realized" element={<RealizedReportPage />} />
                 <Route path="investments/actions" element={<InvestmentActionsPage />} />
+                <Route path="investments/subscriptions" element={<InvestmentSubscriptionsPage />} />
+                <Route path="investments/subscriptions/offerings/:id" element={<OfferingDetailPage />} />
+                <Route path="investments/subscriptions/applications/:id" element={<SubscriptionApplicationPage />} />
                 <Route path="investments/clouds" element={<InvestmentCloudsPage />} />
                 <Route path="investments/:id" element={<InvestmentDetailPage />} />
                 <Route path="reports/monthly" element={<MonthlyReportPage />} />

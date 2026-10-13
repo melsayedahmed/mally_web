@@ -7,6 +7,9 @@
  * user entered, transaction or wallet.
  */
 import {
+  type AdminCatalogOffering,
+  type CatalogOfferingInput,
+  type OfferingPhase,
   type AdminMarketOverview,
   type AdminMarketSecurity,
   type AdminMarketSecurityPage,
@@ -27,6 +30,7 @@ import { NotFoundError } from '../lib/errors';
 import { likePattern, mapRow, mapRows } from '../lib/rows';
 import type { MarketData } from '../market-data/provider';
 import { type RefreshOutcome, refreshMarketData } from '../market-data/refresh';
+import * as offerings from '../repositories/investment-subscriptions.repo';
 
 const MANUAL = 'manual';
 
@@ -234,4 +238,56 @@ export async function setSecurityStatus(db: Database, id: number, status: 'activ
   const s = await requireSecurity(db, id);
   await db.query('UPDATE market_securities SET active = $1, admin_archived = $2 WHERE id = $3', [status === 'active', status === 'archived', id]);
   return { inUse: s.inUse };
+}
+
+// ---------------------------------------------------------------- offering calendar (IPOs, offerings, rights issues)
+
+/**
+ * The official offering calendar: entered from the issuer's / exchange's
+ * announcement, with its source and the date it was checked (required).
+ * Users follow an entry as their own copy; changes here never rewrite a
+ * user's copy or application — they see that the calendar changed and may
+ * take the new terms. Counts of followers only, never who.
+ */
+export async function listOfferings(q: Queryable): Promise<AdminCatalogOffering[]> {
+  const [list, followers] = await Promise.all([offerings.listCatalog(q, { includeArchived: true }), offerings.catalogFollowers(q)]);
+  return list.map((o) => ({ ...o, followers: followers.get(o.id) ?? 0 }));
+}
+
+async function requireOffering(q: Queryable, id: number) {
+  const o = await offerings.getCatalog(q, id);
+  if (!o) throw new NotFoundError('الطرح غير موجود');
+  return o;
+}
+
+async function checkOffering(q: Queryable, input: CatalogOfferingInput) {
+  const ex = (await listExchanges(q)).find((e) => e.code === input.exchange);
+  if (!ex || ex.status !== 'active') throw new FinancialRuleError('INVALID_REFERENCE', 'اختر بورصة مفعّلة', { field: 'exchange' });
+  if (input.securityId) {
+    const { rows } = await q.query<{ symbol: string }>('SELECT symbol FROM market_securities WHERE id = $1', [input.securityId]);
+    if (!rows[0]) throw new FinancialRuleError('INVALID_REFERENCE', 'الورقة المالية غير موجودة', { field: 'securityId' });
+    if (input.symbol && rows[0].symbol !== input.symbol) throw new FinancialRuleError('INVALID_INPUT', `رمز الورقة المختارة ${rows[0].symbol}`, { field: 'symbol' });
+  }
+}
+
+export async function createOffering(db: Database, input: CatalogOfferingInput): Promise<number> {
+  await checkOffering(db, input);
+  return offerings.insertCatalog(db, input);
+}
+
+export async function updateOffering(db: Database, id: number, input: CatalogOfferingInput): Promise<void> {
+  await requireOffering(db, id);
+  await checkOffering(db, input);
+  await offerings.updateCatalog(db, id, input);
+}
+
+export async function setOfferingPhase(db: Database, id: number, phase: OfferingPhase, reason: string | null): Promise<void> {
+  await requireOffering(db, id);
+  await offerings.setCatalogPhase(db, id, phase, reason);
+}
+
+/** Archive: no longer offered to users who don't follow it (their copies stay). */
+export async function setOfferingStatus(db: Database, id: number, status: 'published' | 'archived'): Promise<void> {
+  await requireOffering(db, id);
+  await offerings.setCatalogStatus(db, id, status);
 }

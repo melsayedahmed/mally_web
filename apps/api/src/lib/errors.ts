@@ -34,6 +34,9 @@ const UNIQUE_MESSAGES: Record<string, string> = {
   uq_expense_categories_name: 'يوجد تصنيف آخر بنفس الاسم',
   uq_wallets_name: 'توجد محفظة أخرى بنفس الاسم',
   uq_income_sources_name: 'يوجد مصدر دخل آخر بنفس الاسم',
+  uq_investment_transactions_reference: 'هذا المرجع مسجل بالفعل لهذا الطلب',
+  uq_investment_offerings_same: 'هذا الطرح مسجل بالفعل (نفس الشركة والنوع والتاريخ)',
+  uq_investment_offerings_catalog: 'تتابع هذا الطرح بالفعل',
 };
 
 interface PgError {

@@ -37,6 +37,7 @@ import {
   Shield,
   SlidersHorizontal,
   Sparkles,
+  Ticket,
   Trophy,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -64,6 +65,7 @@ const ACHIEVEMENT_ICONS: Record<string, LucideIcon> = {
   calendar: CalendarCheck,
   flame: Flame,
   graduation: GraduationCap,
+  ticket: Ticket,
 };
 
 /** An achievement's badge icon. */

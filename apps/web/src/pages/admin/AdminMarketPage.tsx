@@ -1,5 +1,9 @@
 import {
+  type AdminCatalogOffering,
+  OFFERING_PHASE_LABELS,
   type AdminMarketSecurity,
+  offeringState,
+  today,
   type MarketExchange,
   type MarketRun,
   WEEKDAY_LABELS,
@@ -18,7 +22,9 @@ import { SearchBox, filterControl, segment, segmented, useDebounced } from '../.
 import { Modal } from '../../components/ui/Modal';
 import { EmptyState, ErrorState, SkeletonCards } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
-import { type SecurityFilters, useMarketExchanges, useMarketMutations, useMarketOverview, useMarketRuns, useMarketSecurities } from '../../features/admin/market';
+import { type SecurityFilters, useMarketExchanges, useMarketMutations, useMarketOfferings, useMarketOverview, useMarketRuns, useMarketSecurities } from '../../features/admin/market';
+import { OfferingFormModal, OfferingPhaseModal } from '../../features/investments/subscriptions/forms';
+import { OfferingStateBadge, OfferingTypeBadge, dateText } from '../../features/investments/subscriptions/ui';
 import { AdminStat, count } from '../../features/admin/ui';
 import { useEntityForm } from '../../features/settings/useEntityForm';
 import { ApiError } from '../../lib/api';
@@ -29,6 +35,7 @@ const TABS = [
   { key: 'overview', label: 'نظرة عامة' },
   { key: 'exchanges', label: 'البورصات' },
   { key: 'securities', label: 'الأوراق المالية' },
+  { key: 'offerings', label: 'الطروحات والاكتتابات' },
   { key: 'sync', label: 'المزامنة والإعدادات' },
 ] as const;
 type Tab = (typeof TABS)[number]['key'];
@@ -46,7 +53,7 @@ const when = (v: string | null) => (v ? formatTimestamp(v) : 'لم يحدث بع
 
 /**
  * /admin/market — البورصة: provider status and sync health, exchanges, the
- * security catalogue and the sync settings. Global reference data only:
+ * security catalogue, the official offering calendar and the sync settings. Global reference data only:
  * counts where accounts' holdings are involved, never a user's records.
  */
 export function AdminMarketPage() {
@@ -67,6 +74,7 @@ export function AdminMarketPage() {
         {tab === 'overview' && <OverviewTab onOpen={setTab} />}
         {tab === 'exchanges' && <ExchangesTab />}
         {tab === 'securities' && <SecuritiesTab />}
+        {tab === 'offerings' && <OfferingsTab />}
         {tab === 'sync' && <SyncTab />}
       </div>
     </div>
@@ -614,6 +622,104 @@ function SettingsCard({ settings, providerActive }: { settings: { autoRefresh: b
           </Button>
         </div>
       </form>
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------- offering calendar
+
+/**
+ * The official offering calendar users see as opportunities: entered from
+ * the issuer's / exchange's announcement with its source and the date it was
+ * checked. Users follow a copy; editing here never rewrites their copy or
+ * application (they see the change and may take it). Follower counts only.
+ */
+function OfferingsTab() {
+  const q = useMarketOfferings();
+  const ex = useMarketExchanges();
+  const { createOffering, updateOffering, offeringPhase, offeringStatus } = useMarketMutations();
+  const toast = useToast();
+  const [editing, setEditing] = useState<AdminCatalogOffering | 'new' | null>(null);
+  const [phase, setPhase] = useState<AdminCatalogOffering | null>(null);
+  if (q.isPending) return <SkeletonCards count={2} />;
+  if (q.isError) return <ErrorState message={failText(q.error)} onRetry={() => q.refetch()} />;
+  const exchanges = (ex.data ?? []).filter((e) => e.status === 'active').map((e) => e.code);
+  return (
+    <Card>
+      <CardHeader
+        title="الطروحات والاكتتابات"
+        subtitle="من الإعلان الرسمي فقط: الرابط أو المصدر وتاريخ التحقق مطلوبان. لا تُنشر مواعيد أو أسعار تقديرية."
+        icon={<CandlestickChart className="size-4" />}
+        actions={
+          <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setEditing('new')}>
+            طرح جديد
+          </Button>
+        }
+      />
+      {q.data.length === 0 ? (
+        <EmptyState compact icon={<CandlestickChart />} title="لا توجد طروحات في التقويم" description="أضف الطروحات العامة والثانوية وزيادات رأس المال المعلنة رسمياً ليتابعها المستخدمون." />
+      ) : (
+        <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+          {q.data.map((o) => (
+            <li key={o.id} className="flex flex-wrap items-start gap-3 px-5 py-4">
+              <div className="min-w-0 flex-1">
+                <p className="flex flex-wrap items-center gap-2 font-bold">
+                  {o.companyName}
+                  {o.symbol && (
+                    <span dir="ltr" className="num text-sm font-medium text-slate-500">
+                      {o.symbol}
+                    </span>
+                  )}
+                  {o.status === 'archived' && <Badge tone="neutral">مؤرشف</Badge>}
+                </p>
+                <p className="mt-1 flex flex-wrap gap-1.5">
+                  <OfferingTypeBadge type={o.offeringType} />
+                  <OfferingStateBadge state={offeringState(o, today())} />
+                  <Badge tone="neutral" dot={false}>
+                    {OFFERING_PHASE_LABELS[o.phase]}
+                  </Badge>
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  {o.exchange} · الاكتتاب {dateText(o.subscriptionStart)} – {dateText(o.subscriptionEnd)} · تحقق {dateText(o.verifiedOn)} · يتابعه {count(o.followers)} مستخدم
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-1">
+                <Button size="sm" variant="ghost" icon={<Pencil className="size-4" />} onClick={() => setEditing(o)} aria-label={`تعديل ${o.companyName}`}>
+                  تعديل
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setPhase(o)}>
+                  المرحلة
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon={o.status === 'published' ? <Archive className="size-4" /> : <ArchiveRestore className="size-4" />}
+                  loading={offeringStatus.isPending}
+                  onClick={() =>
+                    offeringStatus.mutateAsync({ id: o.id, status: o.status === 'published' ? 'archived' : 'published' }).then(
+                      () => toast.success(o.status === 'published' ? 'أُرشف الطرح' : 'نُشر الطرح'),
+                      (err: unknown) => toast.error(failText(err)),
+                    )
+                  }
+                >
+                  {o.status === 'published' ? 'أرشفة' : 'نشر'}
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {editing && (
+        <OfferingFormModal
+          admin
+          exchanges={exchanges}
+          editing={editing === 'new' ? undefined : editing}
+          send={(body) => (editing === 'new' ? createOffering.mutateAsync(body) : updateOffering.mutateAsync({ id: editing.id, body }))}
+          onClose={() => setEditing(null)}
+          onSaved={() => setEditing(null)}
+        />
+      )}
+      {phase && <OfferingPhaseModal current={phase.phase} send={(body) => offeringPhase.mutateAsync({ id: phase.id, body })} onClose={() => setPhase(null)} />}
     </Card>
   );
 }

@@ -123,8 +123,8 @@ export const REALIZED_RESULTS = ['all', 'profit', 'loss'] as const;
 export type RealizedResultFilter = (typeof REALIZED_RESULTS)[number];
 
 export interface RealizedSale {
-  /** A sale, or cash paid for a fraction of a share by a corporate action (realized like a sale of that fraction). */
-  kind: 'sale' | 'cash_in_lieu';
+  /** A sale, cash paid for a fraction of a share by a corporate action (realized like a sale of that fraction), or a sale of subscription rights (no cost: realized in full). */
+  kind: 'sale' | 'cash_in_lieu' | 'rights_sale';
   /** The sale transaction's id (the corporate action's id, negated, for cash in lieu). */
   transactionId: number;
   portfolioId: number;
@@ -267,7 +267,7 @@ export function realizedCsvRows(rows: readonly RealizedSale[]): string[][] {
     ...rows.map((r) => [
       r.date,
       r.portfolioName,
-      r.kind === 'cash_in_lieu' ? `${r.assetName} (نقدية كسور أسهم)` : r.assetName,
+      r.kind === 'cash_in_lieu' ? `${r.assetName} (نقدية كسور أسهم)` : r.kind === 'rights_sale' ? `${r.assetName} (بيع حقوق اكتتاب)` : r.assetName,
       r.symbol ?? '',
       r.symbol ? (r.symbolVerified ? 'نعم' : 'لا') : '',
       r.quantity,

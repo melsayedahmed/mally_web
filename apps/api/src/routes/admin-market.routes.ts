@@ -5,7 +5,16 @@
  * (who, what — no secrets). Provider credentials stay in the environment and
  * never appear in a response.
  */
-import { marketExchangeSchema, marketSecuritiesQuerySchema, marketSecuritySchema, marketSettingsSchema, marketStatusChangeSchema } from '@pfm/shared';
+import {
+  catalogOfferingSchema,
+  catalogStatusSchema,
+  marketExchangeSchema,
+  marketSecuritiesQuerySchema,
+  marketSecuritySchema,
+  marketSettingsSchema,
+  marketStatusChangeSchema,
+  offeringPhaseSchema,
+} from '@pfm/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Database } from '../db/client';
@@ -73,6 +82,36 @@ export function adminMarketRoutes(app: FastifyInstance, { db, marketData = NO_MA
     await audit(req, { entity: 'security', action: 'update', id, symbol: input.symbol });
     return { data: { id } };
   });
+  // Offering calendar (IPOs, offerings, rights issues): from official announcements, with source and verification date.
+  app.get('/api/admin/market/offerings', ADMIN, async () => ({ data: await market.listOfferings(db) }));
+  app.post('/api/admin/market/offerings', ADMIN, async (req, reply) => {
+    const input = validate(catalogOfferingSchema, req.body);
+    const id = await market.createOffering(db, input);
+    await audit(req, { entity: 'offering', action: 'create', id, type: input.offeringType, symbol: input.symbol });
+    return reply.status(201).send({ data: { id } });
+  });
+  app.put('/api/admin/market/offerings/:id', ADMIN, async (req) => {
+    const { id } = validate(idParam, req.params);
+    const input = validate(catalogOfferingSchema, req.body);
+    await market.updateOffering(db, id, input);
+    await audit(req, { entity: 'offering', action: 'update', id });
+    return { data: { id } };
+  });
+  app.post('/api/admin/market/offerings/:id/phase', ADMIN, async (req) => {
+    const { id } = validate(idParam, req.params);
+    const v = validate(offeringPhaseSchema, req.body);
+    await market.setOfferingPhase(db, id, v.phase, v.reason);
+    await audit(req, { entity: 'offering', action: 'phase', id, phase: v.phase });
+    return { data: { id } };
+  });
+  app.post('/api/admin/market/offerings/:id/status', ADMIN, async (req) => {
+    const { id } = validate(idParam, req.params);
+    const { status } = validate(catalogStatusSchema, req.body);
+    await market.setOfferingStatus(db, id, status);
+    await audit(req, { entity: 'offering', action: status === 'archived' ? 'archive' : 'publish', id });
+    return { data: { id } };
+  });
+
   app.post('/api/admin/market/securities/:id/status', ADMIN, async (req) => {
     const { id } = validate(idParam, req.params);
     const { status } = validate(marketStatusChangeSchema, req.body);

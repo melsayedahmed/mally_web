@@ -8,6 +8,11 @@
  *   rebalancing targets, price alerts, manual prices, goals and corporate
  *   actions (cancelled excluded). These exist from before the feature, so
  *   history is recognised with the record's own date;
+ * - subscriptions, each with the time of the step itself: offerings followed,
+ *   rights entitlements, eligibility checks, applications the user marked
+ *   submitted (one per offering), final allocation results, applications
+ *   completed with every amount reconciled (and some money or a linked
+ *   purchase behind them) and their outcome reviews — never the amounts;
  * - interactions the API recorded when it served an analysis with real data
  *   (stock_interactions, from launch on — past views were never stored).
  * It computes every task, challenge (lifetime, and each weekly / monthly
@@ -83,7 +88,26 @@ const byTime = (a: { at: Date }, b: { at: Date }) => a.at.getTime() - b.at.getTi
 const norm = (s: string | null | undefined) => (s ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
 
 async function loadEvidence(q: Queryable): Promise<Evidence> {
-  const records: Evidence['records'] = { buy: [], sell: [], dividend: [], journal: [], decision_review: [], scenario: [], targets: [], alert: [], price: [], goal: [], corporate_action: [] };
+  const records: Evidence['records'] = {
+    buy: [],
+    sell: [],
+    dividend: [],
+    journal: [],
+    decision_review: [],
+    scenario: [],
+    targets: [],
+    alert: [],
+    price: [],
+    goal: [],
+    corporate_action: [],
+    offering: [],
+    rights_entitlement: [],
+    eligibility_review: [],
+    application: [],
+    allocation_result: [],
+    subscription_reconciled: [],
+    subscription_review: [],
+  };
   const push = (k: StockRecordEvidence, id: number, at: Date, basis: StockDateBasis = 'record') => records[k].push({ at: new Date(at), ref: String(id), basis });
 
   const { rows: trades } = await q.query<{ id: number; type: 'buy' | 'sell' | 'dividend'; created_at: Date }>(
@@ -132,6 +156,32 @@ async function loadEvidence(q: Queryable): Promise<Evidence> {
     ['price', 'SELECT id, created_at FROM investment_prices ORDER BY created_at, id'],
     ['goal', 'SELECT id, created_at FROM investment_goals ORDER BY created_at, id'],
     ['corporate_action', `SELECT id, created_at FROM investment_corporate_actions WHERE status <> 'cancelled' ORDER BY created_at, id`],
+    // Subscriptions: the time each step was recorded (the offering's / application's own timestamps).
+    ['offering', `SELECT id, created_at FROM investment_offerings WHERE phase <> 'cancelled' ORDER BY created_at, id`],
+    ['rights_entitlement', `SELECT id, created_at FROM investment_corporate_actions WHERE action_type = 'rights' AND status <> 'cancelled' ORDER BY created_at, id`],
+    [
+      'eligibility_review',
+      `SELECT id, eligibility_checked_at AS created_at FROM investment_corporate_actions WHERE action_type = 'rights' AND status <> 'cancelled' AND eligibility_status <> 'unverified' ORDER BY eligibility_checked_at, id`,
+    ],
+    // One per offering: applying twice for the same offering is not two activities.
+    [
+      'application',
+      `SELECT id, created_at FROM (SELECT DISTINCT ON (offering_id) id, submitted_at AS created_at FROM investment_subscription_applications
+         WHERE submitted_at IS NOT NULL AND status <> 'cancelled' ORDER BY offering_id, submitted_at, id) a ORDER BY created_at, id`,
+    ],
+    ['allocation_result', `SELECT id, allocation_final_at AS created_at FROM investment_subscription_applications WHERE allocation_final_at IS NOT NULL AND status <> 'cancelled' ORDER BY allocation_final_at, id`],
+    [
+      'subscription_reconciled',
+      `SELECT a.id, a.completed_at AS created_at FROM investment_subscription_applications a
+        WHERE a.status = 'completed'
+          AND (EXISTS (SELECT 1 FROM investment_transactions t WHERE t.subscription_id = a.id AND t.type = 'subscription_payment' AND t.reversed_at IS NULL)
+            OR EXISTS (SELECT 1 FROM investment_subscription_allocations l WHERE l.application_id = a.id AND l.linked_existing AND l.voided_at IS NULL))
+        ORDER BY a.completed_at, a.id`,
+    ],
+    [
+      'subscription_review',
+      `SELECT id, reviewed_at AS created_at FROM investment_subscription_applications WHERE status = 'completed' AND length(btrim(outcome_review)) >= ${T.journalMinChars} ORDER BY reviewed_at, id`,
+    ],
   ];
   for (const [k, sql] of simple) for (const r of (await q.query<{ id: number; created_at: Date }>(sql)).rows) push(k, r.id, r.created_at);
 
@@ -165,7 +215,7 @@ function distinctFirsts(ev: Evidence, kinds: readonly StockInteraction[], key: (
   return [...seen.values()].sort(byTime);
 }
 
-const RECORD_ACTIVITY_KINDS: StockRecordEvidence[] = ['buy', 'sell', 'dividend', 'journal', 'scenario', 'targets', 'alert', 'price', 'goal', 'corporate_action'];
+const RECORD_ACTIVITY_KINDS: StockRecordEvidence[] = ['buy', 'sell', 'dividend', 'journal', 'scenario', 'targets', 'alert', 'price', 'goal', 'corporate_action', 'offering', 'application', 'allocation_result'];
 
 /** Verified activities: every qualifying record, plus each distinct analysis (kind and reference) once. */
 function activities(ev: Evidence): Ev[] {
@@ -323,6 +373,12 @@ function compute(ev: Evidence, today: IsoDate, availability: RewardAvailability)
   const learning = tasks.filter((t) => STOCK_TASKS.find((d) => d.id === t.id)!.group === 'analysis' && t.available);
   const learnedAt = learning.every((t) => t.doneAt) ? latest(...learning.map((t) => t.doneAt!.at)) : null;
   once('a_learning_path', learnedAt, 'record', { current: learning.filter((t) => t.doneAt).length, target: learning.length });
+  // The same application completed (reconciled) and reviewed: the later of the two steps.
+  const cycles = ev.records.subscription_reconciled
+    .map((r) => latest(r.at, ev.records.subscription_review.find((v) => v.ref === r.ref)?.at))
+    .filter((d): d is Date => d !== null)
+    .sort((a, b) => a.getTime() - b.getTime());
+  once('a_subscription_cycle', cycles[0], 'record');
 
   return { tasks, challenges, achievements, activityCount: acts.length, candidates };
 }
@@ -423,6 +479,7 @@ const HOW: Record<string, string> = {
   a_review_streak_4: 'أربعة أسابيع متتالية اكتملت فيها مراجعة الأسبوع',
   a_monthly_regular: 'ثلاثة أشهر اكتملت فيها مراجعة الشهر',
   a_learning_path: 'كل مهام «التحليل والمعرفة» المتاحة',
+  a_subscription_cycle: 'طلب اكتتاب مكتمل (مدفوعاته متطابقة) ومراجعة مكتوبة لنتيجته',
 };
 
 /** GET /api/investments/rewards: evaluate (awards anything due, history included) and describe everything. */

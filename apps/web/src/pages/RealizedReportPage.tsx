@@ -398,6 +398,7 @@ export function RealizedReportPage() {
                               <Symbol row={r} />
                             </p>
                             <p className="max-w-52 truncate text-[11px] text-slate-500">
+                              {r.kind === 'rights_sale' ? 'بيع حقوق اكتتاب (بلا تكلفة) · ' : r.kind === 'cash_in_lieu' ? 'نقدية كسور أسهم · ' : ''}
                               {r.portfolioName}
                               {r.portfolioArchived ? ' (مؤرشفة)' : ''}
                             </p>
@@ -429,6 +430,7 @@ export function RealizedReportPage() {
                         <span className="flex min-w-0 items-baseline gap-1.5">
                           <span className="truncate font-semibold text-slate-900 dark:text-white">{r.assetName}</span>
                           <Symbol row={r} />
+                          {r.kind === 'rights_sale' && <span className="shrink-0 text-[11px] text-slate-500">بيع حقوق</span>}
                         </span>
                         <ChangeText value={r.realized} className="shrink-0 text-sm font-bold" />
                       </p>

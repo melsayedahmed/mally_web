@@ -28,6 +28,7 @@ import { goldRoutes } from './routes/gold.routes';
 import { investmentActionRoutes } from './routes/investment-actions.routes';
 import { investmentCloudRoutes } from './routes/investment-clouds.routes';
 import { investmentRewardsRoutes } from './routes/investment-rewards.routes';
+import { investmentSubscriptionRoutes } from './routes/investment-subscriptions.routes';
 import { adminMarketRoutes } from './routes/admin-market.routes';
 import { investmentInsightsRoutes } from './routes/investment-insights.routes';
 import { investmentPlanningRoutes } from './routes/investment-planning.routes';
@@ -312,6 +313,7 @@ export async function buildApp({
   investmentInsightsRoutes(app, tenantDb, marketData);
   investmentPlanningRoutes(app, tenantDb, marketData);
   investmentActionRoutes(app, tenantDb, marketData);
+  investmentSubscriptionRoutes(app, tenantDb);
   investmentCloudRoutes(app, tenantDb);
   investmentRewardsRoutes(app, tenantDb, marketData);
   aiRoutes(app, { db, provider: aiProvider, limits: aiLimits, rateLimits, marketData }, tenantDb);

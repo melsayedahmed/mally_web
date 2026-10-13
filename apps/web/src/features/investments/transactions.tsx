@@ -10,6 +10,7 @@
 import { INVESTMENT_TX_LABELS, type InvestmentPortfolioDetail, type InvestmentTransaction, type InvestmentTxType, Money, formatMoney } from '@pfm/shared';
 import { BookOpenText, History, NotebookPen, Pencil, Plus, Receipt, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Card';
 import { filterControl, segment, segmented } from '../../components/ui/Filters';
@@ -18,11 +19,28 @@ import { cn } from '../../lib/cn';
 import { formatShortDate } from '../../lib/format';
 import { ActionsMenu, ChangeText, formatPrice, formatQty } from './ui';
 
-type Kind = 'all' | 'trades' | 'dividends' | 'capital' | 'costs';
-const KIND_TYPES: Record<Exclude<Kind, 'all'>, InvestmentTxType[]> = { trades: ['buy', 'sell'], dividends: ['dividend'], capital: ['deposit', 'withdrawal'], costs: ['fee', 'tax'] };
-const KIND_LABELS: Record<Kind, string> = { all: 'الكل', trades: 'شراء وبيع', dividends: 'توزيعات', capital: 'رأس المال', costs: 'رسوم وضرائب' };
-/** Money coming into the portfolio's cash is positive. */
-const INFLOW: Record<InvestmentTxType, boolean> = { deposit: true, sell: true, dividend: true, withdrawal: false, buy: false, fee: false, tax: false };
+type Kind = 'all' | 'trades' | 'dividends' | 'capital' | 'costs' | 'subscriptions';
+const KIND_TYPES: Record<Exclude<Kind, 'all'>, InvestmentTxType[]> = {
+  trades: ['buy', 'sell'],
+  dividends: ['dividend'],
+  capital: ['deposit', 'withdrawal'],
+  costs: ['fee', 'tax'],
+  subscriptions: ['subscription_payment', 'subscription_refund', 'rights_sale'],
+};
+const KIND_LABELS: Record<Kind, string> = { all: 'الكل', trades: 'شراء وبيع', dividends: 'توزيعات', capital: 'رأس المال', costs: 'رسوم وضرائب', subscriptions: 'اكتتابات' };
+/** Money coming into the portfolio's cash is positive (a subscription payment leaves cash for the held money; a refund returns it). */
+const INFLOW: Record<InvestmentTxType, boolean> = {
+  deposit: true,
+  sell: true,
+  dividend: true,
+  withdrawal: false,
+  buy: false,
+  fee: false,
+  tax: false,
+  subscription_payment: false,
+  subscription_refund: true,
+  rights_sale: true,
+};
 
 
 export function TransactionsTable({
@@ -150,6 +168,13 @@ export function TransactionsTable({
                           {t.correctsId && <Badge tone="info">معدّلة</Badge>}
                           {t.reversedAt && <Badge tone="neutral">محذوفة</Badge>}
                           {t.walletName && <Badge tone="brand" dot={false}>{t.type === 'deposit' ? `من ${t.walletName}` : `إلى ${t.walletName}`}</Badge>}
+                          {t.subscriptionId && (
+                            <Link to={`/investments/subscriptions/applications/${t.subscriptionId}`} className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50">
+                              <Badge tone="info" dot={false}>
+                                طلب اكتتاب
+                              </Badge>
+                            </Link>
+                          )}
                         </span>
                         {(t.notes || t.reversalReason) && <span className="block max-w-56 truncate text-[11px] text-slate-500">{t.reversedAt ? `السبب: ${t.reversalReason}` : t.notes}</span>}
                       </td>

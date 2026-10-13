@@ -32,7 +32,7 @@ async function tableNames(db: Queryable): Promise<string[]> {
   return rows.map((r) => r.name);
 }
 
-/** Parents before children, following foreign keys. */
+/** Parents before children, following foreign keys (deferrable ones are checked at commit instead, so they may form a cycle). */
 async function insertOrder(db: Queryable, tables: string[]): Promise<string[]> {
   const { rows } = await db.query<{ child: string; parent: string }>(
     `SELECT c.relname AS child, p.relname AS parent
@@ -40,7 +40,7 @@ async function insertOrder(db: Queryable, tables: string[]): Promise<string[]> {
        JOIN pg_class c ON c.oid = k.conrelid
        JOIN pg_class p ON p.oid = k.confrelid
        JOIN pg_namespace n ON n.oid = k.connamespace
-      WHERE k.contype = 'f' AND n.nspname = 'public'`,
+      WHERE k.contype = 'f' AND n.nspname = 'public' AND NOT k.condeferrable`,
   );
   const parents = new Map(tables.map((t) => [t, new Set<string>()]));
   for (const { child, parent } of rows) if (child !== parent) parents.get(child)?.add(parent);
@@ -116,6 +116,8 @@ export async function copyDatabase(source: Database, target: Database, { replace
   await target.transaction(async (tx) => {
     // TRUNCATE fires no row triggers, so no audit entries are written for the reset.
     await tx.exec(`TRUNCATE ${tables.map(q).join(', ')} RESTART IDENTITY CASCADE`);
+    // Deferrable foreign keys (a cycle the insert order can't satisfy) are checked when the copy commits.
+    await tx.exec('SET CONSTRAINTS ALL DEFERRED');
     for (const table of order) {
       const columns = await copyableColumns(source, table);
       const list = columns.map(q).join(', ');

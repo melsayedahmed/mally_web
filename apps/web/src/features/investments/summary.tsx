@@ -9,6 +9,7 @@
 import { type DayChangeReason, type InvestmentPortfolioDetail, Money, type PerformancePoint, toPercentString } from '@pfm/shared';
 import { Info } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
+import { Link } from 'react-router';
 import { MoneyText } from '../../components/ui/Card';
 import { formatShortDate } from '../../lib/format';
 import { ChangeText, PercentPill, useWidth } from './ui';
@@ -111,7 +112,7 @@ export function PerformanceSummary({ detail }: { detail: InvestmentPortfolioDeta
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0">
-          <p className="text-xs font-medium text-slate-500">القيمة الإجمالية للمحفظة (الأسهم + النقدية)</p>
+          <p className="text-xs font-medium text-slate-500">القيمة الإجمالية للمحفظة (الأسهم + النقدية{Money.of(f.subscriptionFunds).isPositive() ? ' + أموال اكتتاب محجوزة' : ''})</p>
           <p className="mt-1 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl dark:text-white">
             {f.value === null ? <span className="text-2xl font-bold text-slate-400">لم تُقيَّم بعد</span> : <MoneyText value={f.value} />}
           </p>
@@ -168,6 +169,14 @@ export function PerformanceSummary({ detail }: { detail: InvestmentPortfolioDeta
           <span>
             النقدية <b className="text-slate-700 dark:text-slate-200"><MoneyText value={f.cash} /></b>
           </span>
+          {Money.of(f.subscriptionFunds).isPositive() && (
+            <span>
+              محجوز لاكتتابات <b className="text-slate-700 dark:text-slate-200"><MoneyText value={f.subscriptionFunds} /></b>{' '}
+              <Link to="/investments/subscriptions?tab=applications" className="text-brand-700 hover:underline dark:text-brand-300">
+                (ليس نقداً متاحاً)
+              </Link>
+            </span>
+          )}
           <span>
             صافي المستثمر <b className="text-slate-700 dark:text-slate-200"><MoneyText value={f.netInvested} /></b>
           </span>

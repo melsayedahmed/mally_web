@@ -428,7 +428,9 @@ function ExerciseModal({ d, onClose }: { d: CorporateActionDetail; onClose: () =
   const { actionStep } = useInvestmentMutations();
   const toast = useToast();
   const [requestId] = useState(newRequestId);
-  const [form, setForm] = useState({ quantity: d.impact.rights?.entitled ?? '', date: today(), fees: '', taxes: '', fundFromNewCapital: false });
+  // What is left after sales, expiry and exercises through applications.
+  const max = d.rights?.position.remaining ?? d.impact.rights?.entitled ?? '';
+  const [form, setForm] = useState({ quantity: max, date: today(), fees: '', taxes: '', fundFromNewCapital: false });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const price = d.action.subscriptionPrice ?? '0';
   const qty = Number(form.quantity);
@@ -452,7 +454,7 @@ function ExerciseModal({ d, onClose }: { d: CorporateActionDetail; onClose: () =
       onClose={onClose}
       busy={actionStep.isPending}
       title="تسجيل الاكتتاب والدفع"
-      description={`يُسجَّل شراء بسعر الاكتتاب ${q4(price)} ج.م للسهم ويُخصم من نقدية المحفظة. الحد الأقصى ${q4(d.impact.rights?.entitled)} سهم.`}
+      description={`يُسجَّل شراء بسعر الاكتتاب ${q4(price)} ج.م للسهم ويُخصم من نقدية المحفظة. الحد الأقصى ${q4(max)} سهم.`}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={actionStep.isPending}>
@@ -551,7 +553,7 @@ export function ActionDetailModal({ id, onClose, onEdit }: { id: number; onClose
           {a.allocationPercent === null ? 'تأكيد توزيع التكلفة' : 'تعديل توزيع التكلفة'}
         </Button>
       )}
-      {a.actionType === 'rights' && a.status !== 'cancelled' && !a.exerciseTransactionId && d.state !== 'expired' && <Button onClick={() => setSub('exercise')}>تسجيل الاكتتاب</Button>}
+      {a.actionType === 'rights' && a.status !== 'cancelled' && !a.exerciseTransactionId && d.state !== 'expired' && (!d.rights || Number(d.rights.position.remaining) > 0) && <Button onClick={() => setSub('exercise')}>تسجيل الاكتتاب</Button>}
       {a.exerciseTransactionId && (
         <Button variant="secondary" onClick={() => setSub('undo')}>
           إلغاء الاكتتاب
@@ -580,6 +582,18 @@ export function ActionDetailModal({ id, onClose, onEdit }: { id: number; onClose
             </Badge>
             {a.source === 'manual' && <span className="text-xs text-slate-500">إدخال يدوي</span>}
           </div>
+          {d.rights && (
+            <section aria-label="مركز الحقوق" className="rounded-xl bg-slate-50 p-3 text-xs dark:bg-slate-800/40">
+              <p className="mb-1 font-bold text-slate-800 dark:text-slate-100">مركز الحقوق</p>
+              <p className="text-slate-600 dark:text-slate-300">
+                الأحقية <span className="num">{d.rights.position.entitled}</span> · مكتتب <span className="num">{d.rights.position.exercised}</span> · مباع <span className="num">{d.rights.position.sold}</span> · منتهٍ{' '}
+                <span className="num">{d.rights.position.expired}</span> · متبقٍ <b className="num">{d.rights.position.remaining}</b>
+              </p>
+              <Link to="/investments/subscriptions?tab=rights" className="mt-1 inline-block text-brand-700 hover:underline dark:text-brand-300">
+                البيع والانتهاء والاكتتاب بطلب من «الاكتتابات»
+              </Link>
+            </section>
+          )}
           <section aria-label="الشروط">
             <h3 className="mb-2 text-sm font-bold text-slate-800 dark:text-slate-100">الشروط</h3>
             <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">

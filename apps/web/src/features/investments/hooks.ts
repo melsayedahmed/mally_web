@@ -23,6 +23,16 @@ import type {
   MarketSecurity,
   StockPointsHistory,
   StockRewardsView,
+  ApplicationDetail,
+  ApplicationsQuery,
+  CatalogOffering,
+  OfferingDetail,
+  OfferingListItem,
+  OfferingState,
+  OfferingsQuery,
+  RightsPositionView,
+  SubscriptionCashRow,
+  SubscriptionsOverview,
 } from '@pfm/shared';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
@@ -243,3 +253,64 @@ export const useStockPointsHistory = (enabled: boolean) =>
     getNextPageParam: (last) => last.nextBefore ?? undefined,
     enabled,
   });
+
+// ---------------------------------------------------------------- subscriptions (IPOs, offerings, rights issues)
+
+type Filters<T> = Partial<Record<keyof T, string | number | undefined>>;
+export const useOfferings = (f: Filters<OfferingsQuery> = {}) =>
+  useQuery({ queryKey: [INVESTMENTS_KEY, 'offerings', f], queryFn: () => api.get<OfferingListItem[]>('/investments/offerings', f) });
+export const useOffering = (id: number) =>
+  useQuery({ queryKey: [INVESTMENTS_KEY, 'offering', id], queryFn: () => api.get<OfferingDetail>(`/investments/offerings/${id}`), enabled: Number.isInteger(id) && id > 0 });
+export const useCatalogOffering = (id: number | null) =>
+  useQuery({
+    queryKey: [INVESTMENTS_KEY, 'catalog-offering', id],
+    queryFn: () => api.get<{ offering: CatalogOffering; state: OfferingState; followedId: number | null }>(`/investments/offerings/catalog/${id}`),
+    enabled: id !== null && id > 0,
+  });
+export const useSubscriptionsOverview = (f: Filters<ApplicationsQuery> = {}) =>
+  useQuery({ queryKey: [INVESTMENTS_KEY, 'subscriptions', f], queryFn: () => api.get<SubscriptionsOverview>('/investments/subscriptions/overview', f) });
+export const useApplication = (id: number) =>
+  useQuery({ queryKey: [INVESTMENTS_KEY, 'application', id], queryFn: () => api.get<ApplicationDetail>(`/investments/subscriptions/applications/${id}`), enabled: Number.isInteger(id) && id > 0 });
+export const useSubscriptionCash = () => useQuery({ queryKey: [INVESTMENTS_KEY, 'subscription-cash'], queryFn: () => api.get<SubscriptionCashRow[]>('/investments/subscriptions/cash') });
+export const useRightsPositions = () => useQuery({ queryKey: [INVESTMENTS_KEY, 'rights'], queryFn: () => api.get<RightsPositionView[]>('/investments/rights') });
+
+export type ApplicationStep =
+  | 'submit'
+  | 'cancel'
+  | 'reject'
+  | 'payments'
+  | 'refunds'
+  | 'charges'
+  | 'allocations'
+  | 'allocation-final'
+  | 'allocation-final/undo'
+  | 'complete'
+  | 'reopen'
+  | 'review';
+
+/** Every change answers with the fresh detail; all investment queries refresh (holdings, cash, points…). */
+export function useSubscriptionMutations() {
+  return {
+    createOffering: useRefreshingMutation((body: unknown) => api.post<{ offeringId: number; created: boolean; offering: OfferingDetail }>('/investments/offerings', body)),
+    updateOffering: useRefreshingMutation(({ id, body }: { id: number; body: unknown }) => api.put<OfferingDetail>(`/investments/offerings/${id}`, body)),
+    offeringStep: useRefreshingMutation(({ id, step, body }: { id: number; step: 'phase' | 'sync'; body?: unknown }) => api.post<OfferingDetail>(`/investments/offerings/${id}/${step}`, body ?? {})),
+    removeOffering: useRefreshingMutation((id: number) => api.delete(`/investments/offerings/${id}`)),
+    followCatalog: useRefreshingMutation((catalogId: number) => api.post<{ offeringId: number; created: boolean; offering: OfferingDetail }>(`/investments/offerings/catalog/${catalogId}/follow`, {})),
+    recordEntitlement: useRefreshingMutation(({ offeringId, body }: { offeringId: number; body: unknown }) =>
+      api.post<{ actionId: number; rights: RightsPositionView }>(`/investments/offerings/${offeringId}/entitlement`, body),
+    ),
+    createApplication: useRefreshingMutation((body: unknown) => api.post<{ applicationId: number; created: boolean; application: ApplicationDetail }>('/investments/subscriptions/applications', body)),
+    updateApplication: useRefreshingMutation(({ id, body }: { id: number; body: unknown }) => api.put<ApplicationDetail>(`/investments/subscriptions/applications/${id}`, body)),
+    removeApplication: useRefreshingMutation((id: number) => api.delete(`/investments/subscriptions/applications/${id}`)),
+    applicationStep: useRefreshingMutation(({ id, step, body }: { id: number; step: ApplicationStep; body?: unknown }) => api.post<ApplicationDetail>(`/investments/subscriptions/applications/${id}/${step}`, body ?? {})),
+    undoCash: useRefreshingMutation(({ id, transactionId, reason }: { id: number; transactionId: number; reason: string }) =>
+      api.post<ApplicationDetail>(`/investments/subscriptions/applications/${id}/cash/${transactionId}/undo`, { reason }),
+    ),
+    allocationStep: useRefreshingMutation(({ id, step, body }: { id: number; step: 'deliver' | 'link' | 'undo-delivery' | 'void'; body: unknown }) =>
+      api.post<ApplicationDetail>(`/investments/subscriptions/allocations/${id}/${step}`, body),
+    ),
+    rightsStep: useRefreshingMutation(({ id, step, body }: { id: number; step: 'sell' | 'expire' | 'adjust' | 'eligibility'; body: unknown }) => api.post<RightsPositionView>(`/investments/rights/${id}/${step}`, body)),
+    rightsTerms: useRefreshingMutation(({ id, body }: { id: number; body: unknown }) => api.put<RightsPositionView>(`/investments/rights/${id}/terms`, body)),
+    voidMovement: useRefreshingMutation(({ id, reason }: { id: number; reason: string }) => api.post<RightsPositionView>(`/investments/rights/movements/${id}/void`, { reason })),
+  };
+}

@@ -109,6 +109,34 @@ function salesOf(items: readonly Item[]): RealizedSale[] {
         returnPercent: toPercentString(Money.of(f.realized).ratioTo(f.costOfSold)),
       });
     }
+    // Subscription rights sold: they carry no cost, so the net proceeds are realized in full.
+    for (const r of c.state.rightsSales.values()) {
+      const t = txs.get(r.transactionId)!;
+      const a = assets.get(r.assetId);
+      out.push({
+        kind: 'rights_sale',
+        provisional: false,
+        transactionId: r.transactionId,
+        portfolioId: l.portfolio.id,
+        portfolioName: l.portfolio.name,
+        portfolioArchived: l.portfolio.status === 'archived',
+        assetId: r.assetId,
+        assetName: a?.name ?? `#${r.assetId}`,
+        symbol: a?.security?.symbol ?? a?.symbol ?? null,
+        symbolVerified: Boolean(a?.security),
+        date: t.tradeDate,
+        quantity: r.quantity,
+        unitPrice: t.unitPrice!,
+        gross: t.grossAmount,
+        fees: t.fees,
+        taxes: t.taxes,
+        proceeds: r.proceeds,
+        costOfSold: '0.00',
+        averageCost: '0.0000',
+        realized: r.proceeds,
+        returnPercent: null,
+      });
+    }
   }
   return out;
 }

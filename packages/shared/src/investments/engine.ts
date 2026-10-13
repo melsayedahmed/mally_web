@@ -24,12 +24,20 @@
  *   spin-off moves the confirmed share of it to the new holding, or marks
  *   both costs pending); only cash paid for a fraction of a share is realized.
  *   Prices recorded before a split / bonus are adjusted for valuation only.
+ * - Subscriptions (IPOs, offerings, rights): a payment moves cash to money
+ *   held for that application (not spent, not invested, not a holding); the
+ *   purchase of the shares actually delivered and any charges kept are paid
+ *   from it; a refund returns it to cash. Held money is part of the
+ *   portfolio's value (shown on its own, never as market value) and can
+ *   never go below zero per application.
+ * - A sale of subscription rights received for free is realized in full on
+ *   the stock it came from (no cost is allocated to rights).
  */
 import type { IsoDate } from '../dates';
 import { FinancialRuleError } from '../errors';
 import { FinanceDecimal, Money, type MoneyString, toPercentString } from '../money';
 
-export const INVESTMENT_TX_TYPES = ['deposit', 'withdrawal', 'buy', 'sell', 'dividend', 'fee', 'tax'] as const;
+export const INVESTMENT_TX_TYPES = ['deposit', 'withdrawal', 'buy', 'sell', 'dividend', 'fee', 'tax', 'subscription_payment', 'subscription_refund', 'rights_sale'] as const;
 export type InvestmentTxType = (typeof INVESTMENT_TX_TYPES)[number];
 
 export const INVESTMENT_TX_LABELS: Readonly<Record<InvestmentTxType, string>> = {
@@ -40,7 +48,12 @@ export const INVESTMENT_TX_LABELS: Readonly<Record<InvestmentTxType, string>> = 
   dividend: 'توزيعات أرباح',
   fee: 'رسوم',
   tax: 'ضرائب',
+  subscription_payment: 'دفع اكتتاب',
+  subscription_refund: 'استرداد اكتتاب',
+  rights_sale: 'بيع حقوق اكتتاب',
 };
+/** Recorded only by the subscriptions and rights workflows (never from the general transaction form). */
+export const SUBSCRIPTION_TX_TYPES: readonly InvestmentTxType[] = ['subscription_payment', 'subscription_refund', 'rights_sale'];
 
 /** standalone: tracking only — no wallet is ever touched. linked: deposits / withdrawals may move money from / to a chosen wallet. */
 export const INVESTMENT_FUNDING_MODES = ['standalone', 'linked'] as const;
@@ -80,7 +93,7 @@ export function tradeGross(quantity: string, unitPrice: string): MoneyString {
 export function transactionNet(type: InvestmentTxType, gross: string, fees: string, taxes: string): MoneyString {
   const g = Money.of(gross);
   if (type === 'buy') return g.plus(fees).plus(taxes).toString();
-  if (type === 'sell' || type === 'dividend') return g.minus(fees).minus(taxes).toString();
+  if (type === 'sell' || type === 'dividend' || type === 'rights_sale') return g.minus(fees).minus(taxes).toString();
   return g.toString();
 }
 
@@ -97,10 +110,12 @@ export interface InvestmentTxInput {
   taxes: string;
   netAmount: string;
   reversedAt?: string | null;
+  /** The subscription application a payment, refund, delivered purchase or kept charge belongs to (buy / fee: paid from its held money). */
+  subscriptionId?: number | null;
 }
 
-/** Same-day order: money in before money out, purchases before sales (quantity is checked per transaction, cash at the end of each day). */
-const DAY_ORDER: Record<InvestmentTxType, number> = { deposit: 0, dividend: 1, buy: 2, sell: 3, fee: 4, tax: 5, withdrawal: 6 };
+/** Same-day order: money in before money out, payments before the purchases they fund, purchases before sales (quantity is checked per transaction, cash and held money at the end of each day). */
+const DAY_ORDER: Record<InvestmentTxType, number> = { deposit: 0, dividend: 1, rights_sale: 2, subscription_payment: 3, buy: 4, sell: 5, subscription_refund: 6, fee: 7, tax: 8, withdrawal: 9 };
 
 export function sortInvestmentTransactions<T extends InvestmentTxInput>(txs: readonly T[]): T[] {
   return [...txs].sort(
@@ -256,6 +271,20 @@ export interface PortfolioState {
   events: Map<number, CorporateEventResult>;
   /** Cash paid for fractions of shares, by action id (realized like sales). */
   cashInLieu: Map<number, CashInLieuResult>;
+  /** Money paid for subscriptions and not yet turned into shares, kept as charges or refunded — by application id. */
+  subscriptionFunds: Map<number, Money>;
+  /** Σ subscriptionFunds. */
+  subscriptionHeld: Money;
+  /** Each sale of subscription rights, by transaction id (realized in full: rights carry no cost). */
+  rightsSales: Map<number, RightsSaleResult>;
+}
+
+export interface RightsSaleResult {
+  transactionId: number;
+  assetId: number;
+  quantity: string;
+  /** Gross − fees − taxes = realized. */
+  proceeds: MoneyString;
 }
 
 /** What one sale realized: net proceeds − the weighted-average cost of the shares sold (purchase fees and taxes included). */
@@ -277,6 +306,7 @@ export interface SaleResult {
 export type InvestmentViolation =
   | { code: 'INSUFFICIENT_SHARES'; txId: number; assetId: number; date: IsoDate; held: string; requested: string }
   | { code: 'NEGATIVE_CASH'; date: IsoDate; cash: MoneyString }
+  | { code: 'SUBSCRIPTION_FUNDS'; date: IsoDate; subscriptionId: number; held: MoneyString }
   | { code: 'NEGATIVE_PROCEEDS'; txId: number };
 
 export interface ReplayOptions {
@@ -290,7 +320,30 @@ export interface ReplayOptions {
 
 function emptyState(): PortfolioState {
   const z = Money.zero();
-  return { cash: z, contributions: z, withdrawals: z, realized: z, dividends: z, feesPaid: z, taxesPaid: z, standaloneFees: z, standaloneTaxes: z, holdings: new Map(), sales: new Map(), events: new Map(), cashInLieu: new Map() };
+  return {
+    cash: z,
+    contributions: z,
+    withdrawals: z,
+    realized: z,
+    dividends: z,
+    feesPaid: z,
+    taxesPaid: z,
+    standaloneFees: z,
+    standaloneTaxes: z,
+    holdings: new Map(),
+    sales: new Map(),
+    events: new Map(),
+    cashInLieu: new Map(),
+    subscriptionFunds: new Map(),
+    subscriptionHeld: z,
+    rightsSales: new Map(),
+  };
+}
+
+/** Move money into (+) or out of (−) the money held for one application. */
+function hold(state: PortfolioState, subscriptionId: number, amount: Money): void {
+  state.subscriptionFunds.set(subscriptionId, (state.subscriptionFunds.get(subscriptionId) ?? Money.zero()).plus(amount));
+  state.subscriptionHeld = state.subscriptionHeld.plus(amount);
 }
 
 function holding(state: PortfolioState, assetId: number): HoldingState {
@@ -435,7 +488,9 @@ export function replayInvestments(txs: readonly InvestmentTxInput[], options: Re
         h.costBasis = h.costBasis.plus(net);
         h.fees = h.fees.plus(t.fees);
         h.taxes = h.taxes.plus(t.taxes);
-        state.cash = state.cash.minus(net);
+        // Delivered subscription shares are paid from the money held for the application.
+        if (t.subscriptionId) hold(state, t.subscriptionId, net.negated());
+        else state.cash = state.cash.minus(net);
         state.feesPaid = state.feesPaid.plus(t.fees);
         state.taxesPaid = state.taxesPaid.plus(t.taxes);
         break;
@@ -484,7 +539,9 @@ export function replayInvestments(txs: readonly InvestmentTxInput[], options: Re
         break;
       }
       case 'fee':
-        state.cash = state.cash.minus(net);
+        // Charges an issuer / broker kept from a subscription come out of its held money.
+        if (t.subscriptionId) hold(state, t.subscriptionId, net.negated());
+        else state.cash = state.cash.minus(net);
         state.standaloneFees = state.standaloneFees.plus(net);
         state.feesPaid = state.feesPaid.plus(net);
         break;
@@ -493,10 +550,33 @@ export function replayInvestments(txs: readonly InvestmentTxInput[], options: Re
         state.standaloneTaxes = state.standaloneTaxes.plus(net);
         state.taxesPaid = state.taxesPaid.plus(net);
         break;
+      case 'subscription_payment':
+        state.cash = state.cash.minus(net);
+        hold(state, t.subscriptionId!, net);
+        break;
+      case 'subscription_refund':
+        hold(state, t.subscriptionId!, net.negated());
+        state.cash = state.cash.plus(net);
+        break;
+      case 'rights_sale': {
+        // Rights received for free carry no cost: the net proceeds are realized on the stock they came from.
+        if (Money.of(t.grossAmount).minus(t.fees).minus(t.taxes).isNegative()) violations.push({ code: 'NEGATIVE_PROCEEDS', txId: t.id });
+        const h = holding(state, t.assetId!);
+        h.realized = h.realized.plus(net);
+        h.fees = h.fees.plus(t.fees);
+        h.taxes = h.taxes.plus(t.taxes);
+        state.realized = state.realized.plus(net);
+        state.cash = state.cash.plus(net);
+        state.feesPaid = state.feesPaid.plus(t.fees);
+        state.taxesPaid = state.taxesPaid.plus(t.taxes);
+        state.rightsSales.set(t.id, { transactionId: t.id, assetId: t.assetId!, quantity: new FinanceDecimal(t.quantity!).toFixed(), proceeds: net.toString() });
+        break;
+      }
     }
     const next = steps[i + 1];
     if (!next || next.date !== t.tradeDate) {
       if (state.cash.isNegative()) violations.push({ code: 'NEGATIVE_CASH', date: t.tradeDate, cash: state.cash.toString() });
+      for (const [id, held] of state.subscriptionFunds) if (held.isNegative()) violations.push({ code: 'SUBSCRIPTION_FUNDS', date: t.tradeDate, subscriptionId: id, held: held.toString() });
       options.onDayEnd?.(t.tradeDate, state);
     }
   }
@@ -512,6 +592,13 @@ export function assertNoViolations(violations: readonly InvestmentViolation[], a
       field: 'quantity',
       held: v.held,
     });
+  }
+  if (v.code === 'SUBSCRIPTION_FUNDS') {
+    throw new FinancialRuleError(
+      'INSUFFICIENT_CASH',
+      `المبلغ المدفوع لهذا الاكتتاب لا يكفي (المحجوز بتاريخ ${v.date} سيصبح ${v.held}). سجّل الدفع أولاً، أو راجع مبلغ الاسترداد أو الرسوم.`,
+      { field: 'amount', held: v.held },
+    );
   }
   if (v.code === 'NEGATIVE_CASH') {
     throw new FinancialRuleError(
@@ -619,6 +706,8 @@ export interface PortfolioFigures {
   /** Manual mode: the valuation the value starts from. */
   valuationDate: IsoDate | null;
   cash: MoneyString;
+  /** Money paid for subscriptions not yet delivered as shares, kept as charges or refunded (part of value; never market value). */
+  subscriptionFunds: MoneyString;
   holdingsValue: MoneyString;
   costBasis: MoneyString;
   contributions: MoneyString;
@@ -648,7 +737,7 @@ export interface PortfolioFigures {
 }
 
 /**
- * Value a portfolio. Holdings mode: cash + Σ quantity × latest price (an
+ * Value a portfolio. Holdings mode: cash + money held for subscriptions + Σ quantity × latest price (an
  * unpriced position counts at cost and is reported). Manual mode: the latest
  * valuation on or before `asOf` plus capital deposited − withdrawn after it
  * (buys, sales and income inside the portfolio are part of the next valuation);
@@ -670,7 +759,7 @@ export function portfolioFigures(
   let valueSource: PortfolioFigures['valueSource'] = 'none';
   let valuationDate: IsoDate | null = null;
   if (mode === 'holdings') {
-    value = state.cash.plus(holdingsValue);
+    value = state.cash.plus(state.subscriptionHeld).plus(holdingsValue);
     valueSource = 'holdings';
   } else {
     const latest = [...valuations].filter((v) => v.valuationDate <= asOf).sort((a, b) => b.valuationDate.localeCompare(a.valuationDate))[0];
@@ -688,6 +777,7 @@ export function portfolioFigures(
     valueSource,
     valuationDate,
     cash: state.cash.toString(),
+    subscriptionFunds: state.subscriptionHeld.toString(),
     holdingsValue: holdingsValue.toString(),
     costBasis: costBasis.toString(),
     contributions: state.contributions.toString(),
@@ -776,7 +866,7 @@ export function performanceSeries(
     const netInvested = state.contributions.minus(state.withdrawals).toString();
     let value: Money | null = null;
     if (mode === 'holdings') {
-      value = state.cash;
+      value = state.cash.plus(state.subscriptionHeld);
       for (const h of state.holdings.values()) {
         if (!h.quantity.gt(0)) continue;
         const p = priceOn(pricesByAsset.get(h.assetId), date);

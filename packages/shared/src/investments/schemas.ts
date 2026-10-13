@@ -270,6 +270,10 @@ export interface InvestmentTransaction {
   reversedAt: string | null;
   reversalReason: string | null;
   createdAt: string;
+  /** The subscription application this belongs to (payment, refund, delivered shares, kept charges, or the wallet move that funded / received it). */
+  subscriptionId: number | null;
+  /** Bank / broker reference of a subscription payment or refund, or a rights sale. */
+  externalReference: string | null;
 }
 
 export interface InvestmentPriceRecord {
@@ -404,6 +408,8 @@ export interface InvestmentsOverview {
     unrealized: MoneyString;
     dividends: MoneyString;
     cash: MoneyString;
+    /** Paid for subscriptions, not yet shares, kept charges or refunds (part of value, never market value). */
+    subscriptionFunds: MoneyString;
     /** Portfolios left out of value / return (manual mode without a valuation yet). */
     unvalued: number;
   };
