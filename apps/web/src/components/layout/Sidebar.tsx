@@ -113,7 +113,7 @@ function NavEntry({ item, collapsed, onNavigate }: { item: NavItem; collapsed: b
   );
 }
 
-const ADMIN_DISPLAY_ORDER = ['/admin', '/admin/users', '/admin/analytics', '/admin/gamification', '/admin/market', '/admin/security'];
+const ADMIN_DISPLAY_ORDER = ['/admin', '/admin/users', '/admin/analytics', '/admin/gamification', '/admin/market', '/admin/system', '/admin/announcements', '/admin/security'];
 
 export function SidebarNav({ onNavigate, collapsed = false }: { onNavigate?: () => void; collapsed?: boolean }) {
   const { user } = useAuth();

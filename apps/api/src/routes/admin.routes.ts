@@ -9,12 +9,13 @@
  */
 import { timingSafeEqual } from 'node:crypto';
 import { logSecurityEvent } from '../lib/security-log';
-import { type AdminRange, announcementSchema, today, ADMIN_MIN_CONTRIBUTORS } from '@pfm/shared';
+import { type AdminRange, type JobStepResult, adminUserStatusSchema, announcementSchema, today, ADMIN_MIN_CONTRIBUTORS } from '@pfm/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Database } from '../db/client';
 import { validate } from '../lib/validate';
 import * as admin from '../services/admin.service';
+import { finishJobRun, recentAnnouncements, setUserStatus, startJobRun, systemStatus } from '../services/admin-system.service';
 import * as notifications from '../services/notifications.service';
 import { pushNewNotifications } from '../services/push.service';
 import { deliverEmails } from '../services/email-delivery.service';
@@ -158,10 +159,30 @@ export function adminRoutes(
     return { data };
   });
 
+  /** Suspend or reactivate an account (never one's own or another administrator's); returns the updated detail. */
+  app.post('/api/admin/users/:id/status', ADMIN, async (req) => {
+    const id = validate(idParam, req.params).id;
+    await setUserStatus(db, { userId: req.auth!.userId, client: req.ip }, id, validate(adminUserStatusSchema, req.body));
+    return { data: await admin.userDetail(db, id) };
+  });
+
+  /** Operational status: scheduled-job runs, email / push queues, configuration flags and schema version (counts only, never secrets). */
+  app.get('/api/admin/system', ADMIN, async () => ({
+    data: await systemStatus(db, {
+      production,
+      emailConfigured,
+      mailDailyLimit,
+      pushConfigured: vapid !== null,
+      aiConfigured,
+      cronConfigured: Boolean(cronSecret),
+    }),
+  }));
+
   /** Security log (newest first; pseudonymous — no passwords, tokens or addresses are ever stored). */
   app.get('/api/admin/security-events', ADMIN, async (req) => ({ data: await admin.securityEvents(db, validate(securityEventsQuery, req.query)) }));
 
   /** System announcements / maintenance / product updates to every account (admins only). */
+  app.get('/api/admin/announcements', ADMIN, async () => ({ data: await recentAnnouncements(db) }));
   app.post('/api/admin/announcements', ADMIN, async (req, reply) => {
     const input = validate(announcementSchema, req.body);
     const data = await notifications.announce(db, req.auth!.userId, input);
@@ -186,36 +207,58 @@ export function adminRoutes(
    */
   app.get('/api/internal/daily-jobs', { config: { public: true } }, async (req, reply) => {
     if (!cronAuthorized(req.headers.authorization)) return reply.status(404).send(notFound);
-    await admin.snapshotWealth(db);
-    const reminders = await generateReminders(db, today());
-    const cardReminders = await creditCardReminders(db, today()).catch((err: unknown) => {
-      req.log.error({ err }, 'Credit card reminders failed');
-      return null;
-    });
-    const leagues = await finalizeLeagues(db, today());
-    // Stock prices (configured + licensed provider only). A failure keeps the last valid quotes.
-    const market = await refreshMarketData(db, marketData).catch((err: unknown) => {
-      req.log.error({ err: err instanceof Error ? err.name : 'error' }, 'Market data refresh failed');
-      return null;
-    });
-    // Price alerts against the refreshed quotes (in-app notifications, once per alert).
-    const alerts = await evaluateAllAlerts(db, marketData, today(), (userId, err) => req.log.error({ err, userId }, 'Price alerts failed for an account')).catch((err: unknown) => {
-      req.log.error({ err }, 'Price alerts failed');
-      return null;
-    });
-    // Concentration of portfolios valued by refreshed quotes (in-app notifications, once per episode).
-    const concentration = await evaluateAllConcentration(db, marketData, today(), (userId, err) => req.log.error({ err, userId }, 'Concentration check failed for an account')).catch((err: unknown) => {
-      req.log.error({ err }, 'Concentration check failed');
-      return null;
-    });
-    const recurringRun = await processAllDue(db, today(), (userId, err) => req.log.error({ err, userId }, 'Recurring transactions failed for an account'));
-    // Last: wake devices of accounts with new unread notifications (reminders and schedules above included).
-    const push = await pushNewNotifications(db, vapid).catch((err: unknown) => {
-      req.log.error({ err }, 'Push delivery failed');
-      return null;
-    });
-    const email = await sendEmails(req, 1_000);
-    return { data: { snapshot: true, reminders, cardReminders, leagues, market, alerts, concentration, recurring: recurringRun, push, email } };
+    // Each run is recorded (step names and ok / failed / skipped only) for the admin system page.
+    const run = await startJobRun(db, 'daily');
+    const steps: Record<string, JobStepResult> = {};
+    const step = (name: string, value: unknown, skipped = false) => {
+      steps[name] = skipped ? 'skipped' : value === null ? 'failed' : 'ok';
+    };
+    try {
+      await admin.snapshotWealth(db);
+      steps.snapshot = 'ok';
+      const reminders = await generateReminders(db, today());
+      const cardReminders = await creditCardReminders(db, today()).catch((err: unknown) => {
+        req.log.error({ err }, 'Credit card reminders failed');
+        return null;
+      });
+      const leagues = await finalizeLeagues(db, today());
+      // Stock prices (configured + licensed provider only). A failure keeps the last valid quotes.
+      const market = await refreshMarketData(db, marketData).catch((err: unknown) => {
+        req.log.error({ err: err instanceof Error ? err.name : 'error' }, 'Market data refresh failed');
+        return null;
+      });
+      // Price alerts against the refreshed quotes (in-app notifications, once per alert).
+      const alerts = await evaluateAllAlerts(db, marketData, today(), (userId, err) => req.log.error({ err, userId }, 'Price alerts failed for an account')).catch((err: unknown) => {
+        req.log.error({ err }, 'Price alerts failed');
+        return null;
+      });
+      // Concentration of portfolios valued by refreshed quotes (in-app notifications, once per episode).
+      const concentration = await evaluateAllConcentration(db, marketData, today(), (userId, err) => req.log.error({ err, userId }, 'Concentration check failed for an account')).catch((err: unknown) => {
+        req.log.error({ err }, 'Concentration check failed');
+        return null;
+      });
+      const recurringRun = await processAllDue(db, today(), (userId, err) => req.log.error({ err, userId }, 'Recurring transactions failed for an account'));
+      // Last: wake devices of accounts with new unread notifications (reminders and schedules above included).
+      const push = await pushNewNotifications(db, vapid).catch((err: unknown) => {
+        req.log.error({ err }, 'Push delivery failed');
+        return null;
+      });
+      const email = await sendEmails(req, 1_000);
+      steps.reminders = 'ok';
+      step('cardReminders', cardReminders);
+      steps.leagues = 'ok';
+      step('market', market, market !== null && 'skipped' in market);
+      step('alerts', alerts);
+      step('concentration', concentration);
+      steps.recurring = 'ok';
+      step('push', push, vapid === null);
+      step('email', email, !mailer);
+      await finishJobRun(db, run, steps);
+      return { data: { snapshot: true, reminders, cardReminders, leagues, market, alerts, concentration, recurring: recurringRun, push, email } };
+    } catch (err) {
+      await finishJobRun(db, run, steps, true);
+      throw err;
+    }
   });
 
   /** Older cron path (wealth snapshot only). */

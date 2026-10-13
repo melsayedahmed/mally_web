@@ -8,7 +8,7 @@
  * A note alone is edited in place (nothing financial changes).
  */
 import { INVESTMENT_TX_LABELS, type InvestmentPortfolioDetail, type InvestmentTransaction, type InvestmentTxType, Money, formatMoney } from '@pfm/shared';
-import { BookOpenText, NotebookPen, Pencil, Plus, Receipt, Trash2 } from 'lucide-react';
+import { BookOpenText, History, NotebookPen, Pencil, Plus, Receipt, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Card';
@@ -32,6 +32,7 @@ export function TransactionsTable({
   onReverse,
   onNotes,
   onJournal,
+  onHistory,
   initialAssetId,
 }: {
   detail: InvestmentPortfolioDetail;
@@ -42,6 +43,8 @@ export function TransactionsTable({
   onNotes?: (t: InvestmentTransaction) => void;
   /** Write a decision-journal note about this transaction. */
   onJournal?: (t: InvestmentTransaction) => void;
+  /** Show the transaction's edit history (audit log). */
+  onHistory?: (t: InvestmentTransaction) => void;
   /** Open filtered to one stock (e.g. from a journal entry). */
   initialAssetId?: number | null;
 }) {
@@ -55,11 +58,17 @@ export function TransactionsTable({
   const rows = detail.transactions.filter(
     (t) => (showReversed || !t.reversedAt) && (kind === 'all' || KIND_TYPES[kind].includes(t.type)) && (!assetId || String(t.assetId) === assetId),
   );
+  // A deleted (reversed) entry keeps only its history: it can't be edited again.
   const menu = (t: InvestmentTransaction) => [
-    { key: 'edit', label: 'تعديل المبلغ أو التاريخ أو الكمية', icon: <Pencil />, onSelect: () => onCorrect(t), disabled: !active },
-    ...(onNotes ? [{ key: 'notes', label: 'تعديل الملاحظة فقط', icon: <NotebookPen />, onSelect: () => onNotes(t) }] : []),
-    ...(onJournal ? [{ key: 'journal', label: 'ملاحظة عن القرار', icon: <BookOpenText />, onSelect: () => onJournal(t) }] : []),
-    { key: 'delete', label: 'حذف (يبقى في السجل)', icon: <Trash2 />, onSelect: () => onReverse(t), danger: true, disabled: !active },
+    ...(t.reversedAt
+      ? []
+      : [
+          { key: 'edit', label: 'تعديل المبلغ أو التاريخ أو الكمية', icon: <Pencil />, onSelect: () => onCorrect(t), disabled: !active },
+          ...(onNotes ? [{ key: 'notes', label: 'تعديل الملاحظة فقط', icon: <NotebookPen />, onSelect: () => onNotes(t) }] : []),
+          ...(onJournal ? [{ key: 'journal', label: 'ملاحظة عن القرار', icon: <BookOpenText />, onSelect: () => onJournal(t) }] : []),
+        ]),
+    ...(onHistory ? [{ key: 'history', label: 'سجل التعديلات', icon: <History />, onSelect: () => onHistory(t) }] : []),
+    ...(t.reversedAt ? [] : [{ key: 'delete', label: 'حذف (يبقى في السجل)', icon: <Trash2 />, onSelect: () => onReverse(t), danger: true, disabled: !active }]),
   ];
 
   return (
@@ -168,7 +177,7 @@ export function TransactionsTable({
                         </span>
                       </td>
                       <td className="px-3 py-2.5 text-end font-semibold">{sale && !t.reversedAt ? <ChangeText value={sale.realized} bare className="justify-end" /> : <span className="text-slate-400">—</span>}</td>
-                      <td className="px-3 py-2.5 pe-4 text-end">{!t.reversedAt && <ActionsMenu label={`إجراءات ${INVESTMENT_TX_LABELS[t.type]} ${formatShortDate(t.tradeDate)}`} actions={menu(t)} />}</td>
+                      <td className="px-3 py-2.5 pe-4 text-end">{(!t.reversedAt || onHistory) && <ActionsMenu label={`إجراءات ${INVESTMENT_TX_LABELS[t.type]} ${formatShortDate(t.tradeDate)}`} actions={menu(t)} />}</td>
                     </tr>
                   );
                 })}
@@ -226,7 +235,7 @@ export function TransactionsTable({
                     </p>
                     {t.notes && <p className="truncate text-xs text-slate-400">{t.notes}</p>}
                   </div>
-                  {!t.reversedAt && <ActionsMenu label={`إجراءات ${INVESTMENT_TX_LABELS[t.type]} ${formatShortDate(t.tradeDate)}`} actions={menu(t)} />}
+                  {(!t.reversedAt || onHistory) && <ActionsMenu label={`إجراءات ${INVESTMENT_TX_LABELS[t.type]} ${formatShortDate(t.tradeDate)}`} actions={menu(t)} />}
                 </li>
               );
             })}

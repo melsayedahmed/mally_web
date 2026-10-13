@@ -10,12 +10,30 @@ import {
   type TransferFeeQuote,
   type TransferFeeUnitRounding,
   type WalletTransferFeeFields,
+  FinanceDecimal,
+  Money,
+  formatMoney,
   quoteTransferFee,
   walletTransferFeeRule,
 } from '@pfm/shared';
 import { useState } from 'react';
 import { MoneyText } from '../../components/ui/Card';
 import { MoneyField, SelectField, TextField } from '../../components/ui/Field';
+
+const egp = (v: string) => `${formatMoney(v, { withCurrency: false })} ج.م`;
+
+/** The wallet's transfer-fee rule in one line (null when transfers from it carry no fee). */
+export function transferFeeSummary(w: WalletTransferFeeFields): string | null {
+  if (!w.transferFeeEnabled || !w.transferFeeMethod) return null;
+  const parts: string[] = [];
+  if (w.transferFeeMethod === 'percentage' && w.transferFeePercent) parts.push(`${new FinanceDecimal(w.transferFeePercent).toString()}% من المبلغ`);
+  if (w.transferFeeMethod === 'per_unit' && w.transferFeePerUnit && w.transferFeeUnitAmount) parts.push(`${egp(w.transferFeePerUnit)} لكل ${egp(w.transferFeeUnitAmount)}`);
+  if (w.transferFeeFixed && !Money.of(w.transferFeeFixed).isZero()) parts.push(w.transferFeeMethod === 'fixed' ? egp(w.transferFeeFixed) : `+ ${egp(w.transferFeeFixed)} ثابتة`);
+  if (w.transferFeeMin) parts.push(`حد أدنى ${egp(w.transferFeeMin)}`);
+  if (w.transferFeeMax) parts.push(`حد أقصى ${egp(w.transferFeeMax)}`);
+  parts.push(w.transferFeePayer === 'source' ? 'تُخصم من هذه المحفظة فوق المبلغ' : 'تُخصم من المبلغ الواصل للمستلم');
+  return parts.join(' · ');
+}
 
 /** The fee settings as form strings (empty = not set). */
 export interface TransferFeeForm {

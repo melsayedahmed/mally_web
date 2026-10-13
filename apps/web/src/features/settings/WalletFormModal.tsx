@@ -7,6 +7,7 @@ import {
   walletCreateSchema,
   walletUpdateSchema,
 } from '@pfm/shared';
+import { Link } from 'react-router';
 import { Button } from '../../components/ui/Button';
 import { MoneyField, SelectField, TextAreaField, TextField } from '../../components/ui/Field';
 import { Modal } from '../../components/ui/Modal';
@@ -15,7 +16,11 @@ import { ColorPicker } from './ColorPicker';
 import { useMasterMutations } from './hooks';
 import { useEntityForm } from './useEntityForm';
 
-export function WalletFormModal({ wallet, onClose }: { wallet?: WalletListItem; onClose: () => void }) {
+/**
+ * Create or edit a wallet. `cardName`: the wallet belongs to that credit card
+ * (its name and type are managed on the card page; the API refuses them here).
+ */
+export function WalletFormModal({ wallet, cardName, onClose }: { wallet?: WalletListItem; cardName?: string; onClose: () => void }) {
   const { create, update } = useMasterMutations('wallets');
   const { form, set, errors, submit } = useEntityForm({
     name: wallet?.name ?? '',
@@ -62,14 +67,25 @@ export function WalletFormModal({ wallet, onClose }: { wallet?: WalletListItem; 
           onChange={(e) => set('name', e.target.value)}
           error={errors.name}
           placeholder="مثال: كاش، إنستاباي، فودافون كاش"
+          disabled={Boolean(cardName)}
+          hint={cardName ? `محفظة البطاقة «${cardName}» — يُغيَّر الاسم من صفحة البطاقة` : undefined}
         />
-        <SelectField label="النوع" required value={form.type} onChange={(e) => set('type', e.target.value as WalletType)} error={errors.type}>
+        <SelectField label="النوع" required value={form.type} onChange={(e) => set('type', e.target.value as WalletType)} error={errors.type} disabled={Boolean(cardName)}>
           {WALLET_TYPES.map((t) => (
             <option key={t} value={t}>
               {WALLET_TYPE_LABELS[t]}
             </option>
           ))}
         </SelectField>
+        {form.type === 'card' && !cardName && (
+          <p className="rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
+            محفظة «بطاقة» هنا رصيد فقط، بلا حد ائتماني ولا كشوف ولا مواعيد سداد ولا تقسيط. لمتابعة بطاقة ائتمان كاملة أضفها من{' '}
+            <Link to="/credit-cards" onClick={onClose} className="font-semibold underline">
+              صفحة البطاقات
+            </Link>{' '}
+            وتُنشأ محفظتها تلقائياً.
+          </p>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           <MoneyField
             label="الرصيد الافتتاحي"

@@ -10,7 +10,7 @@ import { EmptyState, ErrorState, Skeleton } from '../../components/ui/States';
 import { api } from '../../lib/api';
 import { formatTimestamp } from '../../lib/format';
 
-const KINDS: Record<string, { label: string; tone: BadgeTone }> = {
+export const KINDS: Record<string, { label: string; tone: BadgeTone }> = {
   login_succeeded: { label: 'تسجيل دخول', tone: 'success' },
   login_failed: { label: 'دخول فاشل', tone: 'warning' },
   logout: { label: 'تسجيل خروج', tone: 'neutral' },
@@ -29,6 +29,8 @@ const KINDS: Record<string, { label: string; tone: BadgeTone }> = {
   admin_user_viewed: { label: 'مدير عرض حساباً', tone: 'brand' },
   admin_announcement: { label: 'إعلان من الإدارة', tone: 'brand' },
   admin_market_change: { label: 'تعديل بيانات البورصة', tone: 'brand' },
+  admin_user_suspended: { label: 'إيقاف حساب', tone: 'danger' },
+  admin_user_reactivated: { label: 'إعادة تفعيل حساب', tone: 'success' },
 };
 
 const PAGE = 50;
@@ -47,6 +49,7 @@ const DETAIL_LABELS: Record<string, string> = {
   sessionId: 'رقم الجلسة',
   otherSessionsRevoked: 'إنهاء الجلسات الأخرى',
   sessionsRevoked: 'الجلسات المنتهية',
+  sessionsEnded: 'الجلسات المنتهية',
 };
 
 /** Short, non-secret context (device, bucket, reason…). */

@@ -1,6 +1,8 @@
 import { Money, type Period, WALLET_MOVEMENT_LABELS, type WalletStatementResponse } from '@pfm/shared';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Card, CardHeader, MoneyText } from '../../components/ui/Card';
+import { SearchBox, segment, segmented } from '../../components/ui/Filters';
 import { EmptyState, ErrorState, Skeleton } from '../../components/ui/States';
 import { api, ApiError } from '../../lib/api';
 import { cn } from '../../lib/cn';
@@ -15,9 +17,23 @@ export function useWalletStatement(walletId: number, period: Period) {
   });
 }
 
-/** Monthly statement (كشف حساب): carried-forward balance, movements with running balance, closing balance. */
+type Direction = 'all' | 'in' | 'out';
+const DIRECTIONS: { key: Direction; label: string }[] = [
+  { key: 'all', label: 'الكل' },
+  { key: 'in', label: 'داخل' },
+  { key: 'out', label: 'خارج' },
+];
+const normalize = (s: string) => s.toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').trim();
+
+/**
+ * Monthly statement (كشف حساب): carried-forward balance, movements with
+ * running balance, closing balance. Search and the in / out filter only hide
+ * rows; each row keeps the balance after it computed over every movement.
+ */
 export function WalletStatement({ walletId, period }: { walletId: number; period: Period }) {
   const q = useWalletStatement(walletId, period);
+  const [query, setQuery] = useState('');
+  const [direction, setDirection] = useState<Direction>('all');
 
   if (q.isPending) {
     return (
@@ -35,6 +51,13 @@ export function WalletStatement({ walletId, period }: { walletId: number; period
   }
 
   const { statement: s, label } = q.data;
+  const term = normalize(query);
+  const rows = s.entries.filter((e) => {
+    if (direction === 'in' && Money.of(e.signedAmount).isNegative()) return false;
+    if (direction === 'out' && !Money.of(e.signedAmount).isNegative()) return false;
+    return !term || normalize(`${WALLET_MOVEMENT_LABELS[e.kind]} ${e.counterpart ?? ''} ${e.notes ?? ''} ${e.amount}`).includes(term);
+  });
+  const filtered = term !== '' || direction !== 'all';
   return (
     <Card className={cn('transition-opacity', q.isPlaceholderData && 'opacity-60')}>
       <CardHeader title={`كشف حساب ${label}`} subtitle="كل حركة على المحفظة مع الرصيد بعدها" />
@@ -50,8 +73,29 @@ export function WalletStatement({ walletId, period }: { walletId: number; period
           </div>
         ))}
       </div>
+      {s.entries.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 py-2.5 dark:border-slate-800">
+          <div className="min-w-0 flex-1 basis-48">
+            <SearchBox value={query} onChange={setQuery} placeholder="ابحث في الحركات أو الملاحظات" />
+          </div>
+          <div role="group" aria-label="اتجاه الحركة" className={segmented}>
+            {DIRECTIONS.map((d) => (
+              <button key={d.key} type="button" aria-pressed={direction === d.key} onClick={() => setDirection(d.key)} className={cn(segment(direction === d.key), 'px-3 py-1')}>
+                {d.label}
+              </button>
+            ))}
+          </div>
+          {filtered && (
+            <p className="w-full text-[11px] text-slate-500" aria-live="polite">
+              {rows.length} من {s.entries.length} حركة · الرصيد بعد كل حركة محسوب على كل حركات الشهر
+            </p>
+          )}
+        </div>
+      )}
       {s.entries.length === 0 ? (
         <EmptyState title={`لا توجد حركات في ${label}`} description="الرصيد لم يتغير خلال هذا الشهر." />
+      ) : rows.length === 0 ? (
+        <EmptyState compact title="لا توجد حركات مطابقة" description="غيّر البحث أو الاتجاه." />
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[540px] text-sm">
@@ -64,7 +108,7 @@ export function WalletStatement({ walletId, period }: { walletId: number; period
               </tr>
             </thead>
             <tbody>
-              {s.entries.map((e) => (
+              {rows.map((e) => (
                 <tr key={`${e.kind}-${e.sourceId}`} className="border-b border-slate-50 last:border-0 dark:border-slate-800/60">
                   <td className="num whitespace-nowrap px-4 py-2.5 text-slate-500">{formatShortDate(e.date)}</td>
                   <td className="px-4 py-2.5">

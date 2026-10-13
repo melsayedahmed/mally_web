@@ -1,6 +1,6 @@
-import { type InvestmentPriceRecord, type InvestmentTransaction, type InvestmentTxType, type InvestmentValuation, formatMoney } from '@pfm/shared';
-import { ArrowDownToLine, ArrowUpFromLine, BellPlus, Coins, FileBarChart, LineChart, MoreHorizontal, Pencil, Receipt, Settings2, ShoppingCart, Tag, Trash2, TrendingDown, Undo2 } from 'lucide-react';
-import { useState } from 'react';
+import { INVESTMENT_TX_LABELS, type InvestmentPriceRecord, type InvestmentTransaction, type InvestmentTxType, type InvestmentValuation, formatMoney } from '@pfm/shared';
+import { ArrowDownToLine, ArrowUpFromLine, BellPlus, Coins, FileBarChart, History, LineChart, MoreHorizontal, Pencil, Receipt, Settings2, ShoppingCart, Tag, Trash2, TrendingDown, Undo2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { Button } from '../components/ui/Button';
 import { Badge, MoneyText } from '../components/ui/Card';
@@ -19,10 +19,12 @@ import { JournalPanel } from '../features/investments/journal';
 import { NewsPanel } from '../features/investments/news';
 import { RebalancePanel } from '../features/investments/rebalance';
 import { WhatIfPanel } from '../features/investments/simulator';
+import { type HistoryTarget, HistoryModal } from '../features/investments/history';
 import { type HoldingAction, HoldingDetails, HoldingsTable } from '../features/investments/holdings';
 import { useAlerts, useInvestmentMutations, useInvestments, usePortfolio } from '../features/investments/hooks';
 import { PerformanceSummary } from '../features/investments/summary';
 import { InvestmentSectionNav } from '../features/investments/section-nav';
+import { PORTFOLIO_TAB_GROUPS, type PortfolioTab, groupOfTab, tabFromParam } from '../features/investments/tabs';
 import { TransactionsTable } from '../features/investments/transactions';
 import { ActionsMenu, FundingBadge, FundingExplainer, MarketStatusLine, MarketStatusNote, PortfolioSwitcher, PriceText, ValuationBadge } from '../features/investments/ui';
 import { ApiError } from '../lib/api';
@@ -46,10 +48,10 @@ type Dialog =
   | { type: 'funding' }
   | { type: 'valuationMode' }
   | { type: 'delete' }
-  | { type: 'deleteValuation'; id: number; date: string };
+  | { type: 'deleteValuation'; id: number; date: string }
+  | { type: 'history'; target: HistoryTarget };
 
-const TABS = ['history', 'clouds', 'dividends', 'actions', 'journal', 'alerts', 'performance', 'whatif', 'rebalance', 'news', 'prices', 'settings'] as const;
-type Tab = (typeof TABS)[number];
+type Tab = PortfolioTab;
 
 function PageSkeleton() {
   return (
@@ -69,10 +71,11 @@ function PageSkeleton() {
 /**
  * /investments/:id — one portfolio: the performance summary, then the
  * holdings table (every stock of the portfolio, one row each) as the
- * centrepiece, allocation and concentration, and tabs for the transaction
- * history, dividends, the decision journal, price alerts, performance and
- * risk, what-if scenarios, rebalancing, news, prices and settings (the open
- * tab is in the URL: ?tab=…).
+ * centrepiece, allocation and concentration, and the portfolio's sections in
+ * three groups — activity (transactions, dividends, corporate actions,
+ * clouds), analysis (performance and risk, alerts, rebalancing, what-if,
+ * decision journal, news) and setup (prices, valuations, settings). The open
+ * tab is in the URL: ?tab=….
  */
 export function InvestmentDetailPage() {
   const id = Number(useParams().id);
@@ -84,12 +87,23 @@ export function InvestmentDetailPage() {
   const { setStatus, removePortfolio, removeValuation, removePrice, removeAsset } = useInvestmentMutations();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [params, setParams] = useSearchParams();
-  const tab: Tab = (TABS as readonly string[]).includes(params.get('tab') ?? '') ? (params.get('tab') as Tab) : 'history';
+  const tab: Tab = tabFromParam(params.get('tab'));
   const setTab = (t: Tab) => setParams((p) => (t === 'history' ? p.delete('tab') : p.set('tab', t), p), { replace: true });
   // Cross-links: a journal note for a transaction / stock, or the history of one stock.
   const [journalFor, setJournalFor] = useState<{ transactionId?: number; assetId?: number; filterAsset?: number } | null>(null);
   const [historyAsset, setHistoryAsset] = useState<number | null>(null);
   const close = () => setDialog(null);
+  // ?action=buy|sell|dividend|price|deposit (from the quick actions) opens that form once, then leaves the URL.
+  const action = params.get('action');
+  const ready = q.data?.portfolio.status === 'active';
+  const hasAssets = Boolean(q.data?.assets.length);
+  useEffect(() => {
+    if (!action || !ready) return;
+    if (action === 'buy') setDialog(hasAssets ? { type: 'tx', txType: 'buy' } : { type: 'asset' });
+    else if (action === 'sell' || action === 'dividend' || action === 'deposit') setDialog({ type: 'tx', txType: action });
+    else if (action === 'price') setDialog(hasAssets ? { type: 'price' } : { type: 'asset' });
+    setParams((p) => (p.delete('action'), p), { replace: true });
+  }, [action, ready, hasAssets, setParams]);
 
   if (q.isPending) return <PageSkeleton />;
   if (q.isError)
@@ -130,7 +144,7 @@ export function InvestmentDetailPage() {
     { key: 'settings', label: 'إعدادات المحفظة', icon: <Settings2 />, onSelect: () => setTab('settings') },
   ];
 
-  const tabs: { key: Tab; label: string }[] = [
+  const tabList: { key: Tab; label: string }[] = [
     { key: 'history', label: `العمليات (${d.transactions.filter((t) => !t.reversedAt).length})` },
     { key: 'clouds', label: 'السحابات' },
     { key: 'dividends', label: 'التوزيعات' },
@@ -144,6 +158,9 @@ export function InvestmentDetailPage() {
     { key: 'prices', label: byHoldings ? 'الأسعار' : 'الأسعار والتقييمات' },
     { key: 'settings', label: 'الإعدادات' },
   ];
+  const group = groupOfTab(tab);
+  const tabs = group.tabs.map((k) => tabList.find((t) => t.key === k)!);
+  const txTitle = (t: InvestmentTransaction) => `${INVESTMENT_TX_LABELS[t.type]}${t.assetName ? ` · ${t.assetName}` : ''} · ${formatShortDate(t.tradeDate)}`;
   const editing = dialog?.type === 'asset' && dialog.assetId ? d.assets.find((a) => a.id === dialog.assetId) : undefined;
   const assetName = (id: number) => d.assets.find((a) => a.id === id)?.name ?? '';
   // Capital movements (live): the opening deposit is the first one recorded with the portfolio.
@@ -204,13 +221,31 @@ export function InvestmentDetailPage() {
       <AllocationSection detail={d} />
 
       <section aria-label="سجل المحفظة وإعداداتها" className="rounded-2xl bg-white shadow-xs ring-1 ring-slate-200/80 dark:bg-slate-900 dark:ring-slate-800">
-        <div className="overflow-x-auto border-b border-slate-100 px-4 py-3 sm:px-5 dark:border-slate-800">
-          <div role="tablist" aria-label="أقسام المحفظة" className={cn(segmented, 'w-max')}>
+        <div className="flex flex-col gap-2 border-b border-slate-100 px-4 py-3 sm:px-5 dark:border-slate-800">
+          <div role="group" aria-label="مجموعات أقسام المحفظة" className="flex flex-wrap gap-1">
+            {PORTFOLIO_TAB_GROUPS.map((g) => (
+              <button
+                key={g.key}
+                type="button"
+                aria-pressed={g.key === group.key}
+                onClick={() => setTab(g.tabs[0]!)}
+                className={cn(
+                  'rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-brand-500',
+                  g.key === group.key ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800',
+                )}
+              >
+                {g.label}
+              </button>
+            ))}
+          </div>
+          <div className="max-w-full overflow-x-auto">
+            <div role="tablist" aria-label={group.label} className={cn(segmented, 'w-max')}>
             {tabs.map((t) => (
               <button key={t.key} type="button" role="tab" id={`tab-${t.key}`} aria-selected={tab === t.key} aria-controls={`panel-${t.key}`} onClick={() => setTab(t.key)} className={cn(segment(tab === t.key), 'whitespace-nowrap px-3 py-1.5')}>
                 {t.label}
               </button>
             ))}
+            </div>
           </div>
         </div>
         <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
@@ -225,6 +260,7 @@ export function InvestmentDetailPage() {
                 onReverse={(tx) => setDialog({ type: 'reverse', tx })}
                 onCorrect={(tx) => setDialog({ type: 'correct', tx })}
                 onNotes={(tx) => setDialog({ type: 'notes', tx })}
+                onHistory={(tx) => setDialog({ type: 'history', target: { kind: 'transactions', id: tx.id, title: txTitle(tx) } })}
               />
             </div>
           )}
@@ -273,6 +309,9 @@ export function InvestmentDetailPage() {
                             {v.note && <p className="truncate text-xs text-slate-500">{v.note}</p>}
                           </div>
                           <MoneyText value={v.value} className="font-semibold" />
+                          <Button size="icon-sm" variant="ghost" aria-label={`سجل تعديلات تقييم ${formatShortDate(v.valuationDate)}`} title="سجل التعديلات" onClick={() => setDialog({ type: 'history', target: { kind: 'valuations', id: v.id, title: `تقييم ${formatShortDate(v.valuationDate)}` } })}>
+                            <History className="size-4" />
+                          </Button>
                           <Button size="icon-sm" variant="ghost" aria-label={`تعديل تقييم ${formatShortDate(v.valuationDate)}`} title="تعديل" onClick={() => setDialog({ type: 'valuation', record: v })}>
                             <Pencil className="size-4" />
                           </Button>
@@ -301,6 +340,9 @@ export function InvestmentDetailPage() {
                           </p>
                         </div>
                         <PriceText value={p.price} className="font-semibold" />
+                        <Button size="icon-sm" variant="ghost" aria-label={`سجل تعديلات سعر ${assetName(p.assetId)} بتاريخ ${formatShortDate(p.priceDate)}`} title="سجل التعديلات" onClick={() => setDialog({ type: 'history', target: { kind: 'prices', id: p.id, title: `سعر ${assetName(p.assetId)} · ${formatShortDate(p.priceDate)}` } })}>
+                          <History className="size-4" />
+                        </Button>
                         <Button size="icon-sm" variant="ghost" aria-label={`تعديل سعر ${assetName(p.assetId)} بتاريخ ${formatShortDate(p.priceDate)}`} title="تعديل" onClick={() => setDialog({ type: 'price', record: p })}>
                           <Pencil className="size-4" />
                         </Button>
@@ -415,6 +457,7 @@ export function InvestmentDetailPage() {
         </div>
       </section>
 
+      {dialog?.type === 'history' && <HistoryModal target={dialog.target} onClose={close} />}
       {dialog?.type === 'details' && <HoldingDetails detail={d} assetId={dialog.assetId} onAction={onHolding} onClose={close} />}
       {dialog?.type === 'alert' && <AlertModal detail={d} assetId={dialog.assetId} onClose={close} />}
       {dialog?.type === 'tx' && <TransactionModal detail={d} initialType={dialog.txType} assetId={dialog.assetId} onClose={close} />}

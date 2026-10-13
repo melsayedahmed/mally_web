@@ -462,6 +462,11 @@ describe('administrator isolation', () => {
       associations: 1,
       loans: 1,
       debts: 1,
+      creditCards: 0,
+      installmentPlans: 0,
+      investmentPortfolios: 0,
+      clouds: 0,
+      recurring: 1,
     });
   });
 

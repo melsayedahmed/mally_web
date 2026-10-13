@@ -334,6 +334,12 @@ const RECORD_FEATURES: [feature: string, from: string][] = [
   ['budget', 'budgets'],
   ['income_planning', '(SELECT user_id FROM monthly_income_plans UNION ALL SELECT user_id FROM income_plans) x'],
   ['payday', '(SELECT user_id FROM salary_schedules UNION ALL SELECT user_id FROM salary_deductions) x'],
+  ['recurring', 'recurring_transactions'],
+  ['credit_cards', 'credit_cards'],
+  ['installments', 'credit_card_installment_plans'],
+  ['investments', 'investment_portfolios'],
+  ['clouds', 'investment_clouds'],
+  ['investment_goals', 'investment_goals'],
 ];
 /** Features without records of their own: measured by tracked actions. */
 const EVENT_FEATURES = ['dashboard', 'reports', 'wallets', 'settings', 'import_export'];
@@ -460,8 +466,25 @@ export async function userDetail(q: Queryable, userId: number): Promise<AdminUse
   if (!row) throw new HttpError(404, 'NOT_FOUND', 'المستخدم غير موجود');
   // Usage only: counts of records, never amounts or balances (an administrator must not see a person's finances).
   const tx = await transactionStats(q, userId);
-  const { rows: counts } = await q.query<{ gold: number; associations: number; loans: number; debts: number; wallets: number; certificates: number }>(
+  const { rows: counts } = await q.query<{
+    gold: number;
+    associations: number;
+    loans: number;
+    debts: number;
+    wallets: number;
+    certificates: number;
+    cards: number;
+    plans: number;
+    portfolios: number;
+    clouds: number;
+    recurring: number;
+  }>(
     `SELECT (SELECT count(*)::int FROM gold_transactions WHERE user_id = $1 AND type = 'buy') AS gold,
+            (SELECT count(*)::int FROM credit_cards WHERE user_id = $1) AS cards,
+            (SELECT count(*)::int FROM credit_card_installment_plans WHERE user_id = $1) AS plans,
+            (SELECT count(*)::int FROM investment_portfolios WHERE user_id = $1) AS portfolios,
+            (SELECT count(*)::int FROM investment_clouds WHERE user_id = $1) AS clouds,
+            (SELECT count(*)::int FROM recurring_transactions WHERE user_id = $1) AS recurring,
             (SELECT count(*)::int FROM wallets WHERE user_id = $1 AND status <> 'archived') AS wallets,
             (SELECT count(*)::int FROM bank_certificates WHERE user_id = $1) AS certificates,
             (SELECT count(*)::int FROM associations WHERE user_id = $1) AS associations,
@@ -487,6 +510,11 @@ export async function userDetail(q: Queryable, userId: number): Promise<AdminUse
       associations: c.associations,
       loans: c.loans,
       debts: c.debts,
+      creditCards: c.cards,
+      installmentPlans: c.plans,
+      investmentPortfolios: c.portfolios,
+      clouds: c.clouds,
+      recurring: c.recurring,
     },
     recentActivity: events.map(toActivity),
   };

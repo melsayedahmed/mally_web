@@ -23,7 +23,7 @@ import { optionLabel, selectableOptions } from '../settings/options';
 import { useEntityForm } from '../settings/useEntityForm';
 import { useRecurringMutations } from './hooks';
 
-const FREQUENCY_NAMES: Record<RecurringFrequency, string> = {
+export const FREQUENCY_NAMES: Record<RecurringFrequency, string> = {
   daily: 'يومي',
   weekly: 'أسبوعي',
   monthly: 'شهري',

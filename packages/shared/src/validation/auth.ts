@@ -176,6 +176,12 @@ export const notificationPreferencesSchema = z.object({
   pushEnabled: z.boolean(),
 });
 
+export type AnnouncementInput = z.input<typeof announcementSchema>;
+
+/** An administrator suspends or reactivates an account (never their own, never another administrator's). */
+export const adminUserStatusSchema = z.object({ status: z.enum(['active', 'suspended']) });
+export type AdminUserStatusInput = z.infer<typeof adminUserStatusSchema>;
+
 export const notificationListQuerySchema = z.object({
   status: z.enum(['all', 'unread', 'read']).default('all'),
   category: z.enum(['security', 'certificates', 'financial', 'system', 'progress']).optional(),

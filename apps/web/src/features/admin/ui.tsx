@@ -108,6 +108,12 @@ export const FEATURE_LABELS: Record<string, string> = {
   reports: 'التقارير',
   settings: 'الإعدادات',
   import_export: 'الاستيراد والتصدير',
+  recurring: 'المعاملات المتكررة',
+  credit_cards: 'بطاقات الائتمان',
+  installments: 'تقسيط البطاقات',
+  investments: 'محافظ البورصة',
+  clouds: 'سحابات الادخار',
+  investment_goals: 'أهداف الاستثمار',
 };
 
 const ACTIVITY: Record<string, { icon: LucideIcon; text: (feature: string) => string }> = {

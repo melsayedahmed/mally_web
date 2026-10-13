@@ -1,15 +1,18 @@
 import type {
   ActivityItem,
   AdminOverview,
+  AdminAnnouncement,
   AdminRange,
+  AdminSystemStatus,
   AdminUserDetail,
+  AnnouncementInput,
   AdminUserList,
   FeatureUsage,
   MonthlyActivityPoint,
   UserGrowth,
   WealthHistory,
 } from '@pfm/shared';
-import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 
 const STALE = 30_000;
@@ -66,3 +69,24 @@ export const useAdminUsers = (f: UserFilters) =>
 
 export const useAdminUser = (id: number) =>
   useQuery({ queryKey: ['admin', 'user', id], queryFn: () => api.get<AdminUserDetail>(`/admin/users/${id}`), enabled: Number.isInteger(id) && id > 0 });
+
+/** Operational status (jobs, queues, configuration flags, schema). */
+export const useAdminSystem = () => useQuery({ queryKey: ['admin', 'system'], queryFn: () => api.get<AdminSystemStatus>('/admin/system'), staleTime: STALE });
+
+export const useAdminAnnouncements = () => useQuery({ queryKey: ['admin', 'announcements'], queryFn: () => api.get<AdminAnnouncement[]>('/admin/announcements') });
+
+/** Admin actions: every one is a real API call, re-checked (role, target) on the server. */
+export function useAdminMutations() {
+  const qc = useQueryClient();
+  const refresh = () => qc.invalidateQueries({ queryKey: ['admin'] });
+  return {
+    setStatus: useMutation({
+      mutationFn: ({ id, status }: { id: number; status: 'active' | 'suspended' }) => api.post<AdminUserDetail>(`/admin/users/${id}/status`, { status }),
+      onSuccess: refresh,
+    }),
+    announce: useMutation({
+      mutationFn: (body: AnnouncementInput) => api.post<{ id: number; delivered: number }>('/admin/announcements', body),
+      onSuccess: refresh,
+    }),
+  };
+}

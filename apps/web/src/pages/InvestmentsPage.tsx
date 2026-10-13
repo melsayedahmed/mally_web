@@ -7,6 +7,7 @@ import { MoneyText } from '../components/ui/Card';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
 import { PortfolioFormModal } from '../features/investments/forms';
 import { useInvestments } from '../features/investments/hooks';
+import { PerformanceStrip, ProfitBreakdown, QuickActions } from '../features/investments/overview';
 import { InvestmentSectionNav } from '../features/investments/section-nav';
 import { ChangeText, Detail, FundingBadge, MarketStatusLine, PercentPill, PortfolioSwitcher, SummaryPanel, formatQty } from '../features/investments/ui';
 import { ApiError } from '../lib/api';
@@ -151,6 +152,8 @@ function PortfoliosTable({ items, onAdd }: { items: InvestmentPortfolioSummary[]
 /**
  * /investments — the combined view: one summary across active portfolios
  * (each holding belongs to one portfolio, so nothing is counted twice), the
+ * common actions, where the return comes from (realized / unrealized /
+ * dividends, with the savings clouds kept apart), performance by period, the
  * portfolios table, and recent activity.
  */
 export function InvestmentsPage() {
@@ -215,20 +218,14 @@ export function InvestmentsPage() {
                   <Detail label="قيمة الأسهم">
                     <MoneyText value={totals.holdingsValue} />
                   </Detail>
-                  <Detail label="أرباح محققة">
-                    <MoneyText value={totals.realized} signed />
-                  </Detail>
-                  <Detail label="غير محققة">
-                    <MoneyText value={totals.unrealized} signed />
-                  </Detail>
-                  <Detail label="توزيعات">
-                    <MoneyText value={totals.dividends} />
-                  </Detail>
                   <span className="ms-auto hidden sm:inline">مجموع المحافظ أدناه، كل سهم محسوب مرة واحدة</span>
                 </>
               }
             />
           )}
+          <QuickActions portfolios={portfolios} />
+          {live.length > 0 && <ProfitBreakdown totals={totals} />}
+          {live.length > 0 && <PerformanceStrip />}
           <PortfoliosTable items={live} onAdd={() => setAdding(true)} />
           <MarketStatusLine market={market} />
           <section aria-labelledby="recent-heading" className="rounded-2xl bg-white shadow-xs ring-1 ring-slate-200/80 dark:bg-slate-900 dark:ring-slate-800">

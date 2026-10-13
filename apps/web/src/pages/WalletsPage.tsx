@@ -9,6 +9,7 @@ import { StatusBadge } from '../features/settings/components';
 import { useMasterList } from '../features/settings/hooks';
 import { TransferFormModal } from '../features/transfers/TransferFormModal';
 import { WalletBreakdown } from '../features/wallets/WalletBreakdown';
+import { WalletSettingsCard } from '../features/wallets/WalletSettingsCard';
 import { WalletStatement } from '../features/wallets/WalletStatement';
 import { ApiError } from '../lib/api';
 import { cn } from '../lib/cn';
@@ -125,9 +126,10 @@ export function WalletsPage() {
       </section>
 
       {selected && (
-        <section aria-label={`تفاصيل ${selected.name}`} className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <section aria-label={`تفاصيل ${selected.name}`} className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
           <div className="flex flex-col gap-3">
             <WalletBreakdown wallet={selected} />
+            <WalletSettingsCard key={selected.id} wallet={selected} />
             {selected.status === 'active' && (
               <Button variant="secondary" icon={<ArrowLeftRight className="size-4" />} onClick={() => setTransferFrom(selected.id)}>
                 تحويل من {selected.name}

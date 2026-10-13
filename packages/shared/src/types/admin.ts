@@ -206,6 +206,11 @@ export interface AdminUserDetail {
     associations: number;
     loans: number;
     debts: number;
+    creditCards: number;
+    installmentPlans: number;
+    investmentPortfolios: number;
+    clouds: number;
+    recurring: number;
   };
   recentActivity: ActivityItem[];
 }
@@ -219,4 +224,58 @@ export interface AdminUserDetail {
   clientHash: string | null;
   detail: Record<string, unknown>;
   createdAt: string;
+}
+
+/** One run of a scheduled job. Step results are names only: never error text, user ids or amounts. */
+export type JobStepResult = 'ok' | 'failed' | 'skipped';
+export interface AdminJobRun {
+  id: number;
+  job: string;
+  /** running → ok | partial (some steps failed) | failed (the run stopped). */
+  status: 'running' | 'ok' | 'partial' | 'failed';
+  steps: Record<string, JobStepResult>;
+  startedAt: string;
+  finishedAt: string | null;
+  durationMs: number | null;
+}
+
+/** Operational status for administrators: jobs, delivery queues, configuration and schema. Counts only. */
+export interface AdminSystemStatus {
+  generatedAt: string;
+  environment: 'production' | 'development';
+  daily: {
+    /** CRON_SECRET is set, so the scheduler can call the job (the value is never exposed). */
+    scheduled: boolean;
+    lastRun: AdminJobRun | null;
+    lastSuccessAt: string | null;
+    recent: AdminJobRun[];
+  };
+  email: {
+    configured: boolean;
+    /** Notification emails per 24 hours, when capped. */
+    dailyLimit: number | null;
+    pending: number;
+    sending: number;
+    sent24h: number;
+    failed7d: number;
+    skipped7d: number;
+  };
+  push: { configured: boolean; subscriptions: number };
+  ai: { configured: boolean };
+  migrations: { applied: number; known: number; latest: string | null; pending: string[] };
+  /** Security-log entries of the last 24 hours, by kind. */
+  security24h: { kind: string; count: number }[];
+}
+
+/** A sent announcement with delivery counts (no recipient list). */
+export interface AdminAnnouncement {
+  id: number;
+  kind: 'announcement' | 'maintenance' | 'product_update';
+  title: string;
+  message: string;
+  actionUrl: string | null;
+  createdAt: string;
+  createdBy: string | null;
+  delivered: number;
+  read: number;
 }

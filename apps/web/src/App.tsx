@@ -48,6 +48,8 @@ import { AdminAnalyticsPage } from './pages/admin/AdminAnalyticsPage';
 import { AdminGamificationPage } from './pages/admin/AdminGamificationPage';
 import { AdminSecurityPage } from './pages/admin/AdminSecurityPage';
 import { AdminMarketPage } from './pages/admin/AdminMarketPage';
+import { AdminSystemPage } from './pages/admin/AdminSystemPage';
+import { AdminAnnouncementsPage } from './pages/admin/AdminAnnouncementsPage';
 import { ProgressPage } from './pages/ProgressPage';
 import { AiAssistantPage } from './pages/AiAssistantPage';
 import { AdminOverviewPage } from './pages/admin/AdminOverviewPage';
@@ -156,6 +158,8 @@ export function App() {
                   <Route path="gamification" element={<AdminGamificationPage />} />
                   <Route path="security" element={<AdminSecurityPage />} />
                   <Route path="market" element={<AdminMarketPage />} />
+                  <Route path="system" element={<AdminSystemPage />} />
+                  <Route path="announcements" element={<AdminAnnouncementsPage />} />
                   <Route path="users" element={<AdminUsersPage />} />
                   <Route path="users/:id" element={<AdminUserDetailPage />} />
                 </Route>
