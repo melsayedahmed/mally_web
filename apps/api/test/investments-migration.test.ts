@@ -42,7 +42,7 @@ describe('migration 0038_investments', () => {
     expect(before.wallets).toEqual(expect.arrayContaining([[w1, '5749.50'], [w2, '28000.00']]));
 
     const result = await runMigrations(db);
-    expect(result.applied).toEqual(['0038_investments', '0039_investment_alerts', '0040_investment_insights', '0041_investment_goals_concentration', '0042_corporate_actions', '0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin', '0046_credit_card_installments', '0047_job_runs', '0048_stock_rewards', '0049_subscriptions']);
+    expect(result.applied).toEqual(['0038_investments', '0039_investment_alerts', '0040_investment_insights', '0041_investment_goals_concentration', '0042_corporate_actions', '0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin', '0046_credit_card_installments', '0047_job_runs', '0048_stock_rewards', '0049_subscriptions', '0050_unified_points', '0051_association_partial_payments']);
     expect(await state()).toEqual(before);
     // The new module starts empty for existing accounts.
     expect((await call(cookie, 'GET', '/api/investments')).body.data.portfolios).toEqual([]);
@@ -82,7 +82,7 @@ describe('migration 0039_investment_alerts', () => {
       ).rows;
     const before = await counts();
 
-    expect((await runMigrations(db)).applied).toEqual(['0039_investment_alerts', '0040_investment_insights', '0041_investment_goals_concentration', '0042_corporate_actions', '0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin', '0046_credit_card_installments', '0047_job_runs', '0048_stock_rewards', '0049_subscriptions']);
+    expect((await runMigrations(db)).applied).toEqual(['0039_investment_alerts', '0040_investment_insights', '0041_investment_goals_concentration', '0042_corporate_actions', '0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin', '0046_credit_card_installments', '0047_job_runs', '0048_stock_rewards', '0049_subscriptions', '0050_unified_points', '0051_association_partial_payments']);
     expect(await counts()).toEqual(before);
     const res = await app.inject({ method: 'GET', url: `/api/investments/portfolios/${p}`, headers: { cookie } });
     const d = res.json().data;
@@ -130,7 +130,7 @@ describe('migration 0040_investment_insights', () => {
       ).rows;
     const before = await counts();
 
-    expect((await runMigrations(db)).applied).toEqual(['0040_investment_insights', '0041_investment_goals_concentration', '0042_corporate_actions', '0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin', '0046_credit_card_installments', '0047_job_runs', '0048_stock_rewards', '0049_subscriptions']);
+    expect((await runMigrations(db)).applied).toEqual(['0040_investment_insights', '0041_investment_goals_concentration', '0042_corporate_actions', '0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin', '0046_credit_card_installments', '0047_job_runs', '0048_stock_rewards', '0049_subscriptions', '0050_unified_points', '0051_association_partial_payments']);
     expect(await counts()).toEqual(before);
     // 100 shares at 60 + cash 10,000 − 5,010 + 270.
     expect((await call('GET', `/api/investments/portfolios/${p}`)).body.data.figures).toMatchObject({ cash: '5260.00', holdingsValue: '6000.00', value: '11260.00', unrealized: '990.00', dividends: '270.00', totalReturn: '1260.00' });
@@ -184,7 +184,7 @@ describe('migration 0041_investment_goals_concentration', () => {
       ).rows;
     const before = await counts();
 
-    expect((await runMigrations(db)).applied).toEqual(['0041_investment_goals_concentration', '0042_corporate_actions', '0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin', '0046_credit_card_installments', '0047_job_runs', '0048_stock_rewards', '0049_subscriptions']);
+    expect((await runMigrations(db)).applied).toEqual(['0041_investment_goals_concentration', '0042_corporate_actions', '0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin', '0046_credit_card_installments', '0047_job_runs', '0048_stock_rewards', '0049_subscriptions', '0050_unified_points', '0051_association_partial_payments']);
     expect(await counts()).toEqual(before);
     const d = (await call('GET', `/api/investments/portfolios/${p}`)).body.data;
     // The existing threshold stays the stock warning; the new ones get their defaults.
@@ -233,7 +233,7 @@ describe('migration 0042_corporate_actions', () => {
       ).rows;
     const before = await counts();
 
-    expect((await runMigrations(db)).applied).toEqual(['0042_corporate_actions', '0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin', '0046_credit_card_installments', '0047_job_runs', '0048_stock_rewards', '0049_subscriptions']);
+    expect((await runMigrations(db)).applied).toEqual(['0042_corporate_actions', '0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin', '0046_credit_card_installments', '0047_job_runs', '0048_stock_rewards', '0049_subscriptions', '0050_unified_points', '0051_association_partial_payments']);
     expect(await counts()).toEqual(before);
     const d = (await call(`/api/investments/portfolios/${p}`)).data;
     expect(d.figures).toMatchObject({ cash: '5000.00', holdingsValue: '6000.00', value: '11000.00', unrealized: '1000.00', pendingCostHoldings: 0 });
@@ -258,7 +258,7 @@ describe('migration 0043_investment_transaction_notes', () => {
     // Columns added later (0049: subscription link and reference) are new and empty; every existing value stays.
     const snapshot = async () => (await db.query<Record<string, unknown>>('SELECT * FROM investment_transactions ORDER BY id')).rows.map(({ subscription_id: _s, external_reference: _r, ...row }) => row);
     const before = await snapshot();
-    expect((await runMigrations(db)).applied).toEqual(['0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin', '0046_credit_card_installments', '0047_job_runs', '0048_stock_rewards', '0049_subscriptions']);
+    expect((await runMigrations(db)).applied).toEqual(['0043_investment_transaction_notes', '0044_investment_clouds', '0045_market_admin', '0046_credit_card_installments', '0047_job_runs', '0048_stock_rewards', '0049_subscriptions', '0050_unified_points', '0051_association_partial_payments']);
     expect(await snapshot()).toEqual(before);
     expect((await db.query('SELECT subscription_id, external_reference FROM investment_transactions')).rows).toEqual([{ subscription_id: null, external_reference: null }]);
     const asApp = async (sql: string) =>
@@ -338,7 +338,7 @@ describe('migration 0046_credit_card_installments', () => {
       balance: (await db.query(`SELECT opening_balance FROM wallets WHERE id = $1`, [w])).rows,
     });
     const before = await snapshot();
-    expect((await runMigrations(db)).applied).toEqual(['0046_credit_card_installments', '0047_job_runs', '0048_stock_rewards', '0049_subscriptions']);
+    expect((await runMigrations(db)).applied).toEqual(['0046_credit_card_installments', '0047_job_runs', '0048_stock_rewards', '0049_subscriptions', '0050_unified_points', '0051_association_partial_payments']);
     expect(await snapshot()).toEqual(before);
     for (const t of ['credit_card_installment_plans', 'credit_card_installments', 'credit_card_installment_events']) {
       expect((await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${t}`)).rows[0]!.n).toBe(0);
@@ -394,7 +394,7 @@ describe('migration 0049_subscriptions', () => {
       rules: (await db.query('SELECT rule, kind, points, enabled FROM stock_point_rules ORDER BY rule')).rows,
     });
     const before = await snapshot();
-    expect((await runMigrations(db)).applied).toEqual(['0049_subscriptions']);
+    expect((await runMigrations(db)).applied).toEqual(['0049_subscriptions', '0050_unified_points', '0051_association_partial_payments']);
     const after = await snapshot();
     expect(after.transactions).toEqual(before.transactions);
     expect(after.actions).toEqual(before.actions);
@@ -418,6 +418,47 @@ describe('migration 0049_subscriptions', () => {
     await asApp('SELECT * FROM market_offerings');
     await expect(asApp(`INSERT INTO market_offerings (offering_type, company_name, verified_on, source_name) VALUES ('ipo', 'x', '2026-01-01', 'x')`)).rejects.toThrow(/permission denied/);
     await expect(asApp(`UPDATE investment_rights_movements SET quantity = 1`)).rejects.toThrow(/permission denied/);
+    await db.close();
+  });
+});
+
+describe('migration 0050_unified_points', () => {
+  it('moves every stock award into the global ledger once, adds its points to the global total once, keeps leagues and records the run', async () => {
+    const db = await openTestDatabase();
+    await runMigrations(db, migrations.filter((m) => m.id < '0050'));
+    const uid = (await db.query<{ id: number }>(`INSERT INTO users (email) VALUES ('m50@example.com') RETURNING id`)).rows[0]!.id;
+    // Existing global XP (not stock) and its profile / league.
+    await db.query(`INSERT INTO xp_transactions (user_id, action, category, cap_group, xp, dedupe_key, day, period) VALUES ($1, 'wallet_created', 'organizing', 'wallets', 20, 'wallet_created:wallets:1', '2026-09-03', '2026-09')`, [uid]);
+    await db.query(`INSERT INTO gamification_profiles (user_id, total_xp) VALUES ($1, 20)`, [uid]);
+    await db.query(`INSERT INTO league_memberships (user_id, period, league, xp) VALUES ($1, '2026-09', 'bronze', 20)`, [uid]);
+    // Stock awards in the previous, separate ledger (one historical, one live).
+    await db.query(
+      `INSERT INTO stock_points_ledger (user_id, rule, award_key, points, occurred_at, date_basis, awarded_at) VALUES
+         ($1, 't_record_buy', 't_record_buy', 10, '2025-03-01T10:00:00Z', 'record', '2026-10-01T09:00:00Z'),
+         ($1, 'c_weekly_review', 'c_weekly_review:2026-09-26', 25, '2026-09-30T10:00:00Z', 'interaction', '2026-10-01T09:00:00Z')`,
+      [uid],
+    );
+    expect((await runMigrations(db)).applied).toEqual(['0050_unified_points', '0051_association_partial_payments']);
+    const rows = (await db.query<{ action: string; dedupe_key: string; xp: number; day: string; metadata: { ledgerId: number; occurredAt: string; historical: boolean } }>(
+      `SELECT action, dedupe_key, xp, day::text AS day, metadata FROM xp_transactions WHERE user_id = $1 AND action LIKE 'stock\\_%' ORDER BY id`, [uid])).rows;
+    expect(rows.map((r) => [r.action, r.dedupe_key, r.xp, r.day])).toEqual([
+      ['stock_t_record_buy', 'stock:t_record_buy', 10, '2026-10-01'],
+      ['stock_c_weekly_review', 'stock:c_weekly_review:2026-09-26', 25, '2026-10-01'],
+    ]);
+    expect(rows[0]!.metadata).toMatchObject({ historical: true, occurredAt: expect.stringMatching(/^2025-03-01/) });
+    // One balance: the old XP + the stock points, once; leagues untouched; the legacy ledger kept as it was.
+    expect((await db.query('SELECT total_xp FROM gamification_profiles WHERE user_id = $1', [uid])).rows).toEqual([{ total_xp: 55 }]);
+    expect((await db.query('SELECT period, xp FROM league_memberships WHERE user_id = $1', [uid])).rows).toEqual([{ period: '2026-09', xp: 20 }]);
+    expect((await db.query<{ n: number }>('SELECT count(*)::int AS n FROM stock_points_ledger')).rows[0]!.n).toBe(2);
+    // Copying again can't duplicate (same dedupe key, unique per user).
+    await expect(db.query(`INSERT INTO xp_transactions (user_id, action, category, cap_group, xp, dedupe_key) VALUES ($1, 'stock_t_record_buy', 'investing', 'x', 10, 'stock:t_record_buy')`, [uid])).rejects.toThrow();
+    const run = (await db.query<{ status: string; steps: Record<string, number> }>(`SELECT status, steps FROM job_runs WHERE job = 'points_unification'`)).rows;
+    expect(run).toEqual([{ status: 'ok', steps: expect.objectContaining({ legacyAwards: 2, copiedAwards: 2, users: 1, points: 35, overlap: 0 }) }]);
+    // The stock view reads the global ledger.
+    expect((await db.query('SELECT rule, award_key, points FROM stock_points_awards WHERE user_id = $1 ORDER BY id', [uid])).rows).toEqual([
+      { rule: 't_record_buy', award_key: 't_record_buy', points: 10 },
+      { rule: 'c_weekly_review', award_key: 'c_weekly_review:2026-09-26', points: 25 },
+    ]);
     await db.close();
   });
 });

@@ -13,6 +13,7 @@ import {
   evaluateBudget,
   installmentDueDate,
   installmentNumberInPeriod,
+  installmentPaymentState,
   installmentsBehind,
   monthlyObligation,
   monthlyObligations,
@@ -54,7 +55,14 @@ describe('associations', () => {
     expect(associationStatus(terms, 9)).toBe('active');
     expect(associationStatus(terms, 10)).toBe('completed');
     expect(summarizeAssociation(terms, 10)).toMatchObject({ status: 'completed', remainingAmount: '0.00', nextInstallment: null });
-    expect(summarizeAssociation(terms, 3).nextInstallment).toEqual({ number: 4, dueDate: '2026-04-30' });
+    expect(summarizeAssociation(terms, 3).nextInstallment).toEqual({
+      number: 4,
+      dueDate: '2026-04-30',
+      amount: '1500.00',
+      paidAmount: '0.00',
+      remainingAmount: '1500.00',
+      status: 'unpaid',
+    });
   });
 
   it('contributes one whole installment per month as a monthly obligation', () => {
@@ -70,6 +78,9 @@ describe('associations', () => {
       dueDate: '2026-03-31',
       amount: '1500.00',
       paid: true,
+      status: 'paid',
+      paidAmount: '1500.00',
+      remainingAmount: '0.00',
     });
     expect(monthlyObligation(a, { year: 2026, month: 4 })?.paid).toBe(false);
 
@@ -94,10 +105,44 @@ describe('associations', () => {
     expect(installmentsBehind(terms, 5, '2026-04-30')).toBe(0);
   });
 
-  it('only accepts the agreed amount and never more installments than agreed', () => {
+  it('accepts the whole installment or part of it — never more than what is left of it, never more installments than agreed', () => {
     expect(() => assertAssociationPaymentAllowed(terms, 0, '1500.00')).not.toThrow();
-    expect(() => assertAssociationPaymentAllowed(terms, 0, '1499.99')).toThrow(FinancialRuleError);
+    expect(() => assertAssociationPaymentAllowed(terms, 0, '1499.99')).not.toThrow(); // a partial payment
+    expect(() => assertAssociationPaymentAllowed(terms, 0, '1500.01')).toThrow(FinancialRuleError);
+    expect(() => assertAssociationPaymentAllowed(terms, 0, '0')).toThrow(FinancialRuleError);
+    expect(() => assertAssociationPaymentAllowed(terms, 0, '-1')).toThrow(FinancialRuleError);
+    // 500 already paid towards the next installment: at most the 1,000 left.
+    expect(() => assertAssociationPaymentAllowed(terms, 3, '1000.00', '500.00')).not.toThrow();
+    expect(() => assertAssociationPaymentAllowed(terms, 3, '1000.01', '500.00')).toThrow(FinancialRuleError);
     expect(() => assertAssociationPaymentAllowed(terms, 10, '1500.00')).toThrow(FinancialRuleError);
+  });
+});
+
+describe('partial installment payments', () => {
+  it('an installment is unpaid, partly paid or paid from what its payments add up to', () => {
+    expect(installmentPaymentState('2000.00', '0')).toEqual({ amount: '2000.00', paidAmount: '0.00', remainingAmount: '2000.00', status: 'unpaid' });
+    expect(installmentPaymentState('2000.00', '500')).toEqual({ amount: '2000.00', paidAmount: '500.00', remainingAmount: '1500.00', status: 'partial' });
+    expect(installmentPaymentState('2000.00', '1999.99')).toMatchObject({ remainingAmount: '0.01', status: 'partial' });
+    expect(installmentPaymentState('2000.00', '2000')).toEqual({ amount: '2000.00', paidAmount: '2000.00', remainingAmount: '0.00', status: 'paid' });
+  });
+
+  it('the summary adds what was paid towards the open installment, without counting it as an installment', () => {
+    const s = summarizeAssociation(terms, 3, '600.00');
+    expect(s).toMatchObject({ currentInstallment: 3, paidAmount: '5100.00', remainingAmount: '9900.00', remainingInstallments: 7, progressPercent: '34.00', status: 'active' });
+    expect(s.nextInstallment).toMatchObject({ number: 4, paidAmount: '600.00', remainingAmount: '900.00', status: 'partial' });
+    expect(installmentsBehind(terms, 3, '2026-04-30')).toBe(1); // installment 4 is still owed
+    // Nothing can be partly paid once every installment is paid, nor a whole installment or more.
+    expect(() => summarizeAssociation(terms, 10, '1.00')).toThrow(RangeError);
+    expect(() => summarizeAssociation(terms, 3, '1500.00')).toThrow(RangeError);
+    expect(() => summarizeAssociation(terms, 3, '-1')).toThrow(RangeError);
+  });
+
+  it("the month's obligations: a partly paid installment counts what was paid and what is left, and is not paid", () => {
+    const a = { ...terms, id: 1, name: 'جمعية', currentInstallment: 3, openPaid: '600.00' };
+    expect(monthlyObligation(a, { year: 2026, month: 4 })).toMatchObject({ installmentNumber: 4, amount: '1500.00', paid: false, status: 'partial', paidAmount: '600.00', remainingAmount: '900.00' });
+    expect(monthlyObligation(a, { year: 2026, month: 5 })).toMatchObject({ status: 'unpaid', paidAmount: '0.00', remainingAmount: '1500.00' });
+    const all = monthlyObligations([a, { id: 2, name: 'ب', installmentAmount: '500.00', installmentsCount: 5, startDate: '2026-04-01', currentInstallment: 1 }], { year: 2026, month: 4 });
+    expect(all).toMatchObject({ total: '2000.00', paid: '1100.00', unpaid: '900.00' });
   });
 });
 

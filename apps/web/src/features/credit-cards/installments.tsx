@@ -409,9 +409,9 @@ export function InstallmentPurchaseModal({
                   label="استخدام حد البطاقة"
                   value={form.limitImpact}
                   onChange={(e) => set('limitImpact', e.target.value as typeof form.limitImpact)}
-                  hint={form.limitImpact === 'full' ? 'المتبقي كله يستهلك من الحد ويعود مع كل سداد' : 'يحتسب من الحد ما تمت فوترته فقط'}
+                  hint={form.limitImpact === 'full' ? 'يستهلك أصل المبلغ من الحد، ويعود مع سداده؛ الفوائد والرسوم لا تُحتسب من الحد إلا عند فوترة القسط' : 'يحتسب من الحد ما تمت فوترته فقط'}
                 >
-                  <option value="full">المبلغ كاملاً (الشائع)</option>
+                  <option value="full">أصل المبلغ (الشائع)</option>
                   <option value="billed">الأقساط المفوترة فقط</option>
                 </SelectField>
                 <SelectField label="عند السداد المبكر" value={form.earlyInterestPolicy} onChange={(e) => set('earlyInterestPolicy', e.target.value as typeof form.earlyInterestPolicy)}>

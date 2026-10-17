@@ -18,7 +18,10 @@
  * It computes every task, challenge (lifetime, and each weekly / monthly
  * window in the app's timezone) and achievement, then awards whatever is
  * complete and not yet in the ledger through award_stock_points() — the
- * points come from stock_point_rules, the award key makes each one once.
+ * points come from the global xp_rules (rules stock_<id>) and land in the
+ * app's one points ledger (xp_transactions), the award key makes each one
+ * once. The stock page reads its part of that ledger (stock_points_awards):
+ * there is no separate stock balance.
  * Running it again (or concurrently) awards nothing new. Nothing here reads
  * or writes money, wallets, holdings or XP.
  */
@@ -423,7 +426,11 @@ const toAward = (e: StockPointsEntry | undefined): StockRewardAward | null =>
 /** The calendar day of a timestamp in the app's timezone. */
 const localDay = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: appTimeZone(), year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));
 
-const LEDGER = 'SELECT id, rule, award_key, points, occurred_at, awarded_at, date_basis FROM stock_points_ledger';
+const LEDGER = 'SELECT id, rule, award_key, points, occurred_at, awarded_at, date_basis FROM stock_points_awards';
+/** The one points balance (the global profile; 0 before the first award). */
+const globalTotal = async (q: Queryable) => (await q.query<{ total: number }>('SELECT coalesce(max(total_xp), 0)::int AS total FROM gamification_profiles')).rows[0]!.total;
+/** Stock rules as configured in the global points rules. */
+const RULES = `SELECT substring(action FROM 7) AS rule, xp AS points, enabled FROM xp_rules WHERE action LIKE 'stock\\_%'`;
 
 async function launchedAt(q: Queryable): Promise<Date> {
   const { rows } = await q.query<{ launched_at: Date }>('SELECT launched_at FROM stock_rewards_settings');
@@ -437,9 +444,9 @@ export interface EvaluationResult {
 
 /** Award whatever is complete and not yet in the ledger. Idempotent; safe to run concurrently (unique award key + per-user lock). */
 async function awardMissing(q: Queryable, c: Computed, launched: Date, dryRun: boolean): Promise<EvaluationResult> {
-  const { rows } = await q.query<{ award_key: string }>('SELECT award_key FROM stock_points_ledger');
+  const { rows } = await q.query<{ award_key: string }>('SELECT award_key FROM stock_points_awards');
   const have = new Set(rows.map((r) => r.award_key));
-  const { rows: rules } = await q.query<{ rule: string; points: number; enabled: boolean }>('SELECT rule, points, enabled FROM stock_point_rules');
+  const { rows: rules } = await q.query<{ rule: string; points: number; enabled: boolean }>(RULES);
   const points = new Map(rules.filter((r) => r.enabled).map((r) => [r.rule, r.points]));
   const awarded: EvaluationResult['awarded'] = [];
   for (const cand of c.candidates) {
@@ -488,7 +495,7 @@ export async function rewardsView(q: Queryable, today: IsoDate, availability: Re
   const { rows: ledgerRows } = await q.query<LedgerRow>(`${LEDGER} ORDER BY id DESC`);
   const entries = ledgerRows.map((r) => toEntry(r, launched));
   const byKey = new Map(ledgerRows.map((r, i) => [r.award_key, entries[i]!]));
-  const { rows: rules } = await q.query<{ rule: string; points: number; enabled: boolean }>('SELECT rule, points, enabled FROM stock_point_rules');
+  const { rows: rules } = await q.query<{ rule: string; points: number; enabled: boolean }>(RULES);
   const pointsOf = (rule: string) => rules.find((r) => r.rule === rule && r.enabled)?.points ?? 0;
 
   const tasks: StockTaskView[] = STOCK_TASKS.map((t) => {
@@ -538,6 +545,7 @@ export async function rewardsView(q: Queryable, today: IsoDate, availability: Re
     launchedAt: launched.toISOString(),
     summary: {
       totalPoints: entries.reduce((s, e) => s + e.points, 0),
+      globalPoints: await globalTotal(q),
       pointsThisMonth: entries.filter((e) => localDay(e.occurredAt).slice(0, 7) === month).reduce((s, e) => s + e.points, 0),
       tasksCompleted: tasks.filter((t) => t.status === 'completed').length,
       tasksAvailable: tasks.filter((t) => t.status !== 'unavailable').length,

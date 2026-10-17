@@ -10,6 +10,7 @@
  * Product rule: XP rewards behaviour (tracking, planning, consistency,
  * organisation, using the tools) — never amounts of money.
  */
+import { STOCK_ACHIEVEMENTS, STOCK_CHALLENGES, STOCK_TASKS } from '../investments/stock-rewards';
 
 // ---------------------------------------------------------------- levels
 
@@ -124,6 +125,16 @@ const ACTION_LABELS: Record<string, string> = {
 
 export function xpActionLabel(action: string): string {
   if (ACTION_LABELS[action]) return ACTION_LABELS[action];
+  // Stock-market tasks, challenges and achievements (rules stock_<id>).
+  if (action.startsWith('stock_')) {
+    const id = action.slice(6);
+    const t = STOCK_TASKS.find((x) => x.id === id);
+    if (t) return `البورصة — مهمة: ${t.title}`;
+    const c = STOCK_CHALLENGES.find((x) => x.id === id);
+    if (c) return `البورصة — تحدٍّ: ${c.title}`;
+    const a = STOCK_ACHIEVEMENTS.find((x) => x.id === id);
+    if (a) return `البورصة — إنجاز: ${a.title}`;
+  }
   if (action.startsWith('challenge_')) return `تحدٍّ: ${CHALLENGES.find((c) => `challenge_${c.key}` === action)?.title ?? action}`;
   if (action.startsWith('achievement_')) return `إنجاز: ${ACHIEVEMENTS.find((a) => `achievement_${a.key}` === action)?.name ?? action}`;
   return action;

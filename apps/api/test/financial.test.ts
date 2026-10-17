@@ -212,12 +212,12 @@ describe('associations', () => {
     expect((await dashboard(2026, 3)).expensesByCategory[0]).toMatchObject({ name: 'جمعيات', amount: '1000.00' });
   });
 
-  it('rejects wrong amounts and extra installments, and completes after the last installment', async () => {
+  it('rejects amounts above the installment and extra installments, and completes after the last installment', async () => {
     const w = await createWallet(ctx, 'خزنة', '5000.00');
     const { body } = await create(w);
     const url = `/api/associations/${body.data.id}/payments`;
     await ctx.post(url, { date: '2026-03-01', walletId: w });
-    expect((await ctx.post(url, { date: '2026-04-01', amount: '999.00', walletId: w })).status).toBe(422);
+    expect((await ctx.post(url, { date: '2026-04-01', amount: '1000.01', walletId: w })).status).toBe(422);
     expect(await count(ctx, 'expense_transactions')).toBe(1);
 
     const last = await ctx.post(url, { date: '2026-04-01', walletId: w });

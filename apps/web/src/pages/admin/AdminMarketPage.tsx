@@ -1,5 +1,6 @@
 import {
   type AdminCatalogOffering,
+  type AdminMarketOverview,
   OFFERING_PHASE_LABELS,
   type AdminMarketSecurity,
   offeringState,
@@ -12,7 +13,7 @@ import {
   marketSettingsSchema,
 } from '@pfm/shared';
 import { AlertTriangle, Building2, CandlestickChart, Clock, Database, FileWarning, Landmark, Pencil, Plus, RefreshCw, Archive, ArchiveRestore, Settings2, PlugZap } from 'lucide-react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { Badge, type BadgeTone, Card, CardHeader } from '../../components/ui/Card';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
@@ -158,6 +159,7 @@ function OverviewTab({ onOpen }: { onOpen: (t: Tab) => void }) {
         </AdminStat>
       </div>
       <ProviderCard />
+      <StockActivityCard a={o.activity} onOpen={onOpen} />
       <Card>
         <CardHeader title="آخر مزامنة ناجحة" icon={<Clock className="size-4" />} actions={<Button size="sm" variant="ghost" onClick={() => onOpen('sync')}>سجل المزامنة</Button>} />
         <dl className="grid grid-cols-1 gap-3 p-5 text-sm sm:grid-cols-2 lg:grid-cols-4">
@@ -720,6 +722,48 @@ function OfferingsTab() {
         />
       )}
       {phase && <OfferingPhaseModal current={phase.phase} send={(body) => offeringPhase.mutateAsync({ id: phase.id, body })} onClose={() => setPhase(null)} />}
+    </Card>
+  );
+}
+
+/** How accounts use the stock market — counts over all accounts only (no account, holding or amount). */
+function StockActivityCard({ a, onOpen }: { a: AdminMarketOverview['activity']; onOpen: (t: Tab) => void }) {
+  const rows: [string, ReactNode][] = [
+    ['حسابات لديها محافظ نشطة', count(a.users)],
+    ['محافظ نشطة / مؤرشفة', `${count(a.portfolios.active)} / ${count(a.portfolios.archived)}`],
+    ['محافظ مرتبطة بمحافظ نقدية', count(a.portfolios.linkedToWallets)],
+    ['سحابات ادخار نشطة', count(a.clouds.active)],
+    ['طروحات التقويم (منشورة / مؤرشفة)', `${count(a.offerings.calendarPublished)} / ${count(a.offerings.calendarArchived)}`],
+    ['نسخ متابَعة من التقويم', count(a.offerings.followedCopies)],
+    ['طروحات أدخلها المستخدمون (غير متحقق منها)', `${count(a.offerings.userEntered)} (${count(a.offerings.unverified)})`],
+    ['طلبات: مسودة · مقدَّمة · مكتملة', `${count(a.applications.draft)} · ${count(a.applications.submitted)} · ${count(a.applications.completed)}`],
+    ['طلبات مرفوضة · ملغاة', `${count(a.applications.rejected)} · ${count(a.applications.cancelled)}`],
+    ['بانتظار نتيجة التخصيص', count(a.applications.awaitingResult)],
+    ['طلبات عليها استرداد لم يُسجَّل', count(a.applications.refundsPending)],
+    ['مراكز حقوق اكتتاب', count(a.rightsPositions)],
+    ['نقاط البورصة في الرصيد الموحد', `${count(a.points.points)} نقطة · ${count(a.points.awards)} مكافأة · ${count(a.points.users)} حساب`],
+    ['نقاط البورصة آخر 30 يوماً', count(a.points.last30Days)],
+  ];
+  return (
+    <Card>
+      <CardHeader
+        title="نشاط البورصة"
+        subtitle="أعداد على مستوى كل الحسابات فقط — لا أسماء ولا مبالغ ولا أسهم"
+        icon={<CandlestickChart className="size-4" />}
+        actions={
+          <Button size="sm" variant="ghost" onClick={() => onOpen('offerings')}>
+            تقويم الطروحات
+          </Button>
+        }
+      />
+      <dl className="grid grid-cols-1 gap-x-6 gap-y-2 p-5 text-sm sm:grid-cols-2">
+        {rows.map(([label, value]) => (
+          <div key={label} className="flex items-baseline justify-between gap-3 border-b border-slate-100 pb-1.5 dark:border-slate-800">
+            <dt className="text-xs text-slate-500">{label}</dt>
+            <dd className="num font-semibold">{value}</dd>
+          </div>
+        ))}
+      </dl>
     </Card>
   );
 }

@@ -288,7 +288,10 @@ export interface StockRewardsView {
   timezone: string;
   launchedAt: string;
   summary: {
+    /** Points earned for stock-market activity — part of the global points total, never a separate balance. */
     totalPoints: number;
+    /** The user's global points total (every activity in the app, stock market included). */
+    globalPoints: number;
     pointsThisMonth: number;
     tasksCompleted: number;
     tasksAvailable: number;

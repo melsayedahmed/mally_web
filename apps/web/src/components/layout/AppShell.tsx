@@ -8,6 +8,7 @@ import { ALL_NAV_ITEMS, navGroupOf } from './navigation';
 import { GamificationListener } from '../../features/gamification/GamificationListener';
 import { NotificationBell } from '../../features/notifications/NotificationBell';
 import { QuickActions } from '../../features/quick-actions/QuickActions';
+import { PageErrorBoundary } from './PageErrorBoundary';
 import { PeriodSelector } from './PeriodSelector';
 import { SidebarContent } from './Sidebar';
 
@@ -118,7 +119,9 @@ export function AppShell() {
         </header>
         {/* Bottom padding keeps the end of every page scrollable clear of the quick-action button. */}
         <main key={location.pathname} className="mx-auto w-full max-w-7xl flex-1 animate-fade-up px-4 pb-28 pt-5 sm:px-6 sm:pt-6 print:max-w-none print:animate-none print:p-0">
-          <Outlet />
+          <PageErrorBoundary>
+            <Outlet />
+          </PageErrorBoundary>
           <GamificationListener />
         </main>
         <QuickActions suspended={mobileOpen} />

@@ -389,6 +389,12 @@ describe('recurring transactions in the plan', () => {
     expect(byDue.map((x) => x.obligations.map((o) => o.name))).toEqual([['جمعية الشغل'], ['جمعية العيلة']]);
     expect(plan({ associations, schedule: schedule({ associationTiming: 'none' }) })[0]!.obligations).toEqual([]);
   });
+
+  it('a partly paid association installment plans only what is left of it', () => {
+    const [p] = plan({ associations: [{ associationId: 1, name: 'جمعية الشغل', installmentNumber: 3, dueDate: '2026-10-01', amount: '2000.00', paid: false, paidAmount: '500.00' }] });
+    expect(p!.obligations[0]).toMatchObject({ amount: '1500.00', status: 'planned', detail: 'القسط 3 — متبقٍ من 2000.00' });
+    expect(p!.totals).toMatchObject({ obligations: '1500.00' });
+  });
 });
 
 describe('history', () => {

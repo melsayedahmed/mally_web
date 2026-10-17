@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Database } from '../db/client';
 import { validate } from '../lib/validate';
+import { type MarketData, NO_MARKET_DATA } from '../market-data/provider';
 import * as dashboard from '../services/dashboard.service';
 import * as report from '../services/report.service';
 import * as reporting from '../services/reporting.service';
@@ -12,7 +13,7 @@ const ledgerQuery = periodQuerySchema.extend({ walletId: z.coerce.number().int()
 
 const paydayQuery = z.object({ date: isoDate.optional() });
 
-export function reportRoutes(app: FastifyInstance, db: Database) {
+export function reportRoutes(app: FastifyInstance, db: Database, market: MarketData = NO_MARKET_DATA) {
   /** The next salary payment and its plan (deductions, obligations, remaining) — the dashboard summary. */
   app.get('/api/payday', async (req) => ({
     data: await salary.getPaydaySummary(db, validate(paydayQuery, req.query).date ?? today()),
@@ -20,7 +21,7 @@ export function reportRoutes(app: FastifyInstance, db: Database) {
 
   /** Full financial dashboard for the selected month/year (KPIs, comparison, calendar, alerts, investments). */
   app.get('/api/dashboard/overview', async (req) => ({
-    data: await dashboard.getDashboardOverview(db, validate(periodQuerySchema, req.query)),
+    data: await dashboard.getDashboardOverview(db, validate(periodQuerySchema, req.query), today(), market),
   }));
 
   /** Monthly summary for the selected month/year (also used by reports). */
@@ -30,12 +31,12 @@ export function reportRoutes(app: FastifyInstance, db: Database) {
 
   /** Monthly financial report — derived from the same overview as the dashboard. */
   app.get('/api/reports/monthly', async (req) => ({
-    data: await report.getMonthlyReport(db, validate(periodQuerySchema, req.query)),
+    data: await report.getMonthlyReport(db, validate(periodQuerySchema, req.query), market),
   }));
   /** CSV export (Excel-compatible, UTF-8 BOM) of the same report. */
   app.get('/api/reports/monthly/export.csv', async (req, reply) => {
     const period = validate(periodQuerySchema, req.query);
-    const csv = await report.getMonthlyReportCsv(db, period);
+    const csv = await report.getMonthlyReportCsv(db, period, market);
     return reply
       .header('Content-Type', 'text/csv; charset=utf-8')
       .header('Content-Disposition', `attachment; filename="monthly-report-${period.year}-${String(period.month).padStart(2, '0')}.csv"`)

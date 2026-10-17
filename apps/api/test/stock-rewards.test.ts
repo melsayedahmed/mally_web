@@ -42,7 +42,7 @@ const as = (u: TestUser) => ({
 type Api = ReturnType<typeof as> | TestContext;
 const rewards = async (api: Api = ctx) => ok((api as TestContext).get('/api/investments/rewards'));
 const ledger = async (userId = ctx.user.id) =>
-  (await ctx.rawDb.query<{ rule: string; award_key: string; points: number; occurred_at: Date; awarded_at: Date }>('SELECT rule, award_key, points, occurred_at, awarded_at FROM stock_points_ledger WHERE user_id = $1 ORDER BY id', [userId])).rows;
+  (await ctx.rawDb.query<{ rule: string; award_key: string; points: number; occurred_at: Date; awarded_at: Date }>('SELECT rule, award_key, points, occurred_at, awarded_at FROM stock_points_awards WHERE user_id = $1 ORDER BY id', [userId])).rows;
 const backdate = (table: string, id: number, at: string) => ctx.rawDb.query(`UPDATE ${table} SET created_at = $2 WHERE id = $1`, [id, at]);
 
 /** A portfolio with two stocks, a buy, a sale and a dividend (each a record with its own time). */
@@ -245,8 +245,36 @@ describe('weekly and monthly windows', () => {
   });
 });
 
+describe('one points system', () => {
+  it('stock rewards appear in the global points history and total, labelled, next to the app\'s other points — counted once', async () => {
+    await portfolio();
+    // Opening the global page may award its own daily-visit points first; read both totals after everything is awarded.
+    await ctx.get('/api/gamification');
+    await rewards();
+    const g = (await ctx.get('/api/gamification')).body.data;
+    const v = await rewards();
+    expect(v.summary.totalPoints).toBeGreaterThan(0);
+    const history = (await ctx.get('/api/gamification/xp?limit=100')).body.data;
+    const items = (Array.isArray(history) ? history : history.items) as { action: string; label: string; xp: number }[];
+    const stock = items.filter((i) => i.action.startsWith('stock_'));
+    expect(stock.length).toBe((await ledger()).length);
+    expect(stock.find((i) => i.action === 'stock_t_record_buy')).toMatchObject({ label: 'البورصة — مهمة: سجّل عملية شراء', xp: 10 });
+    // The other activity of the same session (e.g. creating the portfolio's wallet records) and the stock points share one total.
+    expect(v.summary.globalPoints).toBe(g.level.totalXp ?? g.profile?.totalXp ?? g.totalXp);
+    expect(v.summary.globalPoints).toBe(items.reduce((s, i) => s + i.xp, 0));
+    // Evaluating again changes nothing anywhere.
+    await rewards();
+    expect((await ctx.get('/api/gamification/xp?limit=100')).body.data).toEqual(history);
+  });
+});
+
 describe('security and separation from money', () => {
   it('only the server awards points; the app role cannot write the ledger or the rules', async () => {
+    await expect(
+      ctx.db.query(`INSERT INTO xp_transactions (user_id, action, category, cap_group, xp, dedupe_key) VALUES ($1, 'stock_t_record_buy', 'investing', 'x', 1000, 'stock:t_record_buy')`, [ctx.user.id]),
+    ).rejects.toMatchObject({ code: '42501' });
+    await expect(ctx.db.query(`UPDATE xp_rules SET xp = 1000 WHERE action = 'stock_t_record_buy'`)).rejects.toMatchObject({ code: '42501' });
+    // The previous system's tables stay read-only records.
     await expect(ctx.db.query(`INSERT INTO stock_points_ledger (user_id, rule, award_key, points, occurred_at, date_basis) VALUES ($1, 't_record_buy', 't_record_buy', 1000, now(), 'record')`, [ctx.user.id])).rejects.toMatchObject({ code: '42501' });
     await expect(ctx.db.query(`UPDATE stock_point_rules SET points = 1000`)).rejects.toMatchObject({ code: '42501' });
     await expect(ctx.db.query(`INSERT INTO stock_interactions (kind) VALUES ('pl_review')`)).rejects.toMatchObject({ code: '42501' });
@@ -271,7 +299,7 @@ describe('security and separation from money', () => {
     expect((await ctx.request('GET', '/api/investments/rewards', undefined, undefined)).status).toBe(401);
   });
 
-  it('points never change balances, holdings or portfolio figures', async () => {
+  it('points never change balances, holdings or portfolio figures — and they are the global points (one ledger, one balance)', async () => {
     const bank = await createWallet(ctx, 'بنك المكافآت', '10000.00', '2025-01-01');
     const { p } = await portfolio();
     const snapshot = async () => ({ wallets: (await ok(ctx.get('/api/wallets'))).map((w: { id: number; balance: { balance: string } }) => [w.id, w.balance.balance]), detail: await ok(ctx.get(`/api/investments/portfolios/${p}`)) });
@@ -282,28 +310,40 @@ describe('security and separation from money', () => {
     expect(after.detail.figures).toEqual(before.detail.figures);
     expect(after.detail.holdings).toEqual(before.detail.holdings);
     expect(before.wallets.some(([id]: [number]) => id === bank)).toBe(true);
-    const xp = await ctx.rawDb.query<{ n: number }>(`SELECT count(*)::int AS n FROM xp_transactions WHERE user_id = $1 AND action LIKE 'stock%'`, [ctx.user.id]);
-    expect(xp.rows[0]!.n).toBe(0);
+    // Every stock award is a row of the global ledger, and the global total is the sum of that one ledger.
+    const xp = await ctx.rawDb.query<{ n: number; points: number }>(`SELECT count(*)::int AS n, coalesce(sum(xp), 0)::int AS points FROM xp_transactions WHERE user_id = $1 AND action LIKE 'stock\\_%'`, [ctx.user.id]);
+    expect(xp.rows[0]!.n).toBe((await ledger()).length);
+    expect(xp.rows[0]!.points).toBe((await rewards()).summary.totalPoints);
+    const total = await ctx.rawDb.query<{ profile: number; ledger: number }>(
+      `SELECT (SELECT total_xp FROM gamification_profiles WHERE user_id = $1) AS profile, (SELECT sum(xp)::int FROM xp_transactions WHERE user_id = $1) AS ledger`,
+      [ctx.user.id],
+    );
+    expect(total.rows[0]!.profile).toBe(total.rows[0]!.ledger);
+    expect((await ctx.rawDb.query<{ n: number }>('SELECT count(*)::int AS n FROM stock_points_ledger')).rows[0]!.n).toBe(0);
   });
 });
 
 describe('configuration', () => {
   it('every task, challenge and achievement has exactly one points rule, and the rules table is read-only for the app', async () => {
-    const { rows } = await ctx.rawDb.query<{ rule: string }>('SELECT rule FROM stock_point_rules ORDER BY rule');
+    // The points are configured with every other reward, in xp_rules (stock_<id>).
+    const { rows } = await ctx.rawDb.query<{ rule: string }>(`SELECT substring(action FROM 7) AS rule FROM xp_rules WHERE action LIKE 'stock\\_%' ORDER BY 1`);
     expect(rows.map((r) => r.rule)).toEqual([...STOCK_REWARD_IDS].sort());
     const grants = await ctx.rawDb.query<{ t: string; p: string }>(
-      `SELECT table_name AS t, privilege_type AS p FROM information_schema.role_table_grants WHERE grantee = 'pfm_app' AND table_name IN ('stock_point_rules', 'stock_rewards_settings', 'stock_points_ledger', 'stock_interactions') ORDER BY 1, 2`,
+      `SELECT table_name AS t, privilege_type AS p FROM information_schema.role_table_grants WHERE grantee = 'pfm_app' AND table_name IN ('stock_point_rules', 'stock_rewards_settings', 'stock_points_ledger', 'stock_interactions', 'stock_points_awards', 'xp_rules', 'xp_transactions') ORDER BY 1, 2`,
     );
     expect(grants.rows).toEqual([
       { t: 'stock_interactions', p: 'SELECT' },
       { t: 'stock_point_rules', p: 'SELECT' },
+      { t: 'stock_points_awards', p: 'SELECT' },
       { t: 'stock_points_ledger', p: 'SELECT' },
       { t: 'stock_rewards_settings', p: 'SELECT' },
+      { t: 'xp_rules', p: 'SELECT' },
+      { t: 'xp_transactions', p: 'SELECT' },
     ]);
   });
 
   it('a disabled rule awards nothing', async () => {
-    await ctx.rawDb.query(`UPDATE stock_point_rules SET enabled = false WHERE rule = 't_record_buy'`);
+    await ctx.rawDb.query(`UPDATE xp_rules SET enabled = false WHERE action = 'stock_t_record_buy'`);
     await portfolio();
     const v = await rewards();
     expect(v.tasks.find((t: { id: string }) => t.id === 't_record_buy')).toMatchObject({ status: 'completed', award: null, points: 0 });

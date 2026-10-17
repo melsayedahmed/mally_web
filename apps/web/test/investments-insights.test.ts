@@ -85,8 +85,8 @@ describe('dashboard stock widget', () => {
     }
     expect(html).toContain('href="/investments"');
     expect(html).toContain('href="/investments/7"');
-    // Stocks are not silently added to the dashboard's other totals.
-    expect(html).toContain('قيم الأسهم غير مضافة إلى «الاستثمارات» و«صافي الثروة» أعلاه');
+    // Stocks are counted once in the dashboard's investments and net worth (the same figures), and it says so.
+    expect(html).toContain('هذه القيمة محسوبة مرة واحدة ضمن «الاستثمارات» و«صافي الثروة» أعلاه');
   });
 
   it('without a provider: no index value and no headline, the reason instead', () => {

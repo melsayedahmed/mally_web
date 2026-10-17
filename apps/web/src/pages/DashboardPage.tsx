@@ -17,6 +17,7 @@ import {
   formatMoney,
 } from '@pfm/shared';
 import {
+  CandlestickChart,
   AlertTriangle,
   ArrowDownLeft,
   ArrowLeftRight,
@@ -455,10 +456,18 @@ function UpcomingObligations({ data }: { data: DashboardOverview }) {
               key={`${o.associationId}-${o.installmentNumber}`}
               icon={Users}
               title={o.name}
-              badge={<Badge tone={o.paid ? 'success' : 'warning'}>{o.paid ? 'مدفوع' : 'مستحق'}</Badge>}
+              badge={
+                <Badge tone={o.paid ? 'success' : o.status === 'partial' ? 'brand' : 'warning'}>{o.paid ? 'مدفوع' : o.status === 'partial' ? 'مدفوع جزئياً' : 'مستحق'}</Badge>
+              }
               meta={
                 <>
                   القسط <span className="num">{o.installmentNumber}</span> · <span className="num">{formatShortDate(o.dueDate)}</span>
+                  {o.status === 'partial' && (
+                    <>
+                      {' '}
+                      · المتبقي <MoneyText value={o.remainingAmount} />
+                    </>
+                  )}
                 </>
               }
               amount={<MoneyText value={o.amount} />}
@@ -594,7 +603,7 @@ export function DashboardPage() {
           <Kpi label="ديون لسه عليا" to="/debts" icon={Landmark} accent="debts" footer="مبالغ عليك للآخرين">
             <MoneyText value={kpis.outstandingDebts} />
           </Kpi>
-          <Kpi label="الاستثمارات" to="/gold" icon={Coins} accent="invest" footer="الذهب + الشهادات القائمة">
+          <Kpi label="الاستثمارات" to="/gold" icon={Coins} accent="invest" footer="الذهب + الشهادات + البورصة وسحابات الادخار">
             {money ? <MoneyText value={money.investmentValue} /> : <Skeleton className="h-7 w-32" />}
           </Kpi>
           <Kpi label="صافي الثروة" to="/reports/monthly" icon={Gem} accent="worth" footer="المحافظ + السلف + الاستثمارات − الديون">
@@ -720,7 +729,7 @@ export function DashboardPage() {
       {/* 7. Loans, debts, associations and investments */}
       <section className="flex flex-col gap-3" aria-label="الجمعيات والاستثمارات">
         <SectionTitle title="الجمعيات والاستثمارات" subtitle="أرصدة قائمة حالياً، منفصلة عن مصروفات الشهر" />
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <Kpi label="المتبقي في الجمعيات" to="/associations" icon={Users} accent="invest" footer="أقساط متبقية في الجمعيات النشطة">
             <MoneyText value={kpis.associationRemaining} />
           </Kpi>
@@ -757,6 +766,7 @@ export function DashboardPage() {
               </p>
             </Card>
           </Link>
+          <StockInvestmentsCard stocks={investments.stocks} />
         </div>
         {investments.gold.unvaluedCount > 0 && (
           <p className="inline-flex items-center gap-1.5 self-start rounded-lg bg-amber-500/10 px-2.5 py-1.5 text-xs font-medium text-amber-700 dark:text-amber-400">
@@ -772,5 +782,52 @@ export function DashboardPage() {
         <RecentActivity entries={ledger.data} loading={ledger.isPending} />
       </section>
     </div>
+  );
+}
+
+/**
+ * The stock market in the investments section: the stock page's own figures
+ * (portfolios valued at the latest recorded price, unpriced holdings at cost)
+ * plus the savings clouds' actual balance — the same amounts added to
+ * «الاستثمارات» and «صافي الثروة». The price basis is always stated.
+ */
+function StockInvestmentsCard({ stocks }: { stocks: DashboardOverview['investments']['stocks'] }) {
+  const total = Money.of(stocks.value).plus(stocks.clouds.value);
+  const priceNote =
+    stocks.unpricedHoldings > 0
+      ? `${stocks.unpricedHoldings} سهم بلا سعر (محسوب بالتكلفة)`
+      : stocks.latestPriceDate
+        ? `بآخر سعر مسجل ${formatShortDate(stocks.latestPriceDate)}${stocks.staleHoldings ? ` · ${stocks.staleHoldings} سعر قديم` : ''}`
+        : 'لا توجد أسهم مملوكة';
+  return (
+    <Link to="/investments" className="block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
+      <Card interactive className="h-full p-4 sm:p-5">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[13px] font-semibold text-slate-500 dark:text-slate-400">البورصة وسحابات الادخار</p>
+          <span className="grid size-8 place-items-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+            <CandlestickChart className="size-4" />
+          </span>
+        </div>
+        <p className="mt-2.5 text-[22px] font-extrabold tracking-tight text-slate-900 sm:text-2xl dark:text-white">
+          <MoneyText value={total.toString()} />
+        </p>
+        <p className="mt-2 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
+          <span>
+            محافظ <MoneyText value={stocks.value} />
+          </span>
+          {Money.of(stocks.clouds.value).isPositive() && (
+            <span>
+              · سحابات <MoneyText value={stocks.clouds.value} />
+            </span>
+          )}
+          <span>· غير محقق</span>
+          <MoneyText value={stocks.unrealized} signed colored className="font-bold" />
+        </p>
+        <p className={cn('mt-1 text-[11px]', stocks.unpricedHoldings || stocks.staleHoldings ? 'text-amber-700 dark:text-amber-400' : 'text-slate-500')}>
+          {priceNote}
+          {stocks.unvaluedPortfolios > 0 && ` · ${stocks.unvaluedPortfolios} محفظة بلا تقييم غير محسوبة`}
+        </p>
+      </Card>
+    </Link>
   );
 }

@@ -11,6 +11,7 @@ import {
   associationPaid,
   associationPeriodName,
   associationPoolPerPeriod,
+  formatMoney,
   associationShareName,
   collectionTurnAmount,
   collectionTurnWeights,
@@ -339,7 +340,7 @@ export function AssociationFormModal({ association, onClose }: { association?: A
             value={form.currentInstallment}
             onChange={(e) => set('currentInstallment', e.target.value)}
             error={errors.currentInstallment}
-            hint={association ? `لا يقل عن الأقساط المسجلة (${association.recordedPaymentsCount})` : 'عدد الفترات التي دفعت قسطها قبل التسجيل في التطبيق'}
+            hint={association ? `لا يقل عن الأقساط المسجلة (${association.currentInstallment - association.priorPaidCount})` : 'عدد الفترات التي دفعت قسطها قبل التسجيل في التطبيق'}
           />
           <SelectField label="المحفظة المعتادة للدفع" value={form.defaultWalletId} onChange={(e) => set('defaultWalletId', e.target.value)} error={errors.defaultWalletId}>
             <option value="">بدون</option>
@@ -370,13 +371,23 @@ export function PaymentFormModal({
   const { pay, updatePayment } = useAssociationMutations();
   const next = association.nextInstallment;
   const todayDate = today();
+  // What is left of the next installment (all of it unless part was paid already); the default amount.
+  const left = next?.remainingAmount ?? association.installmentAmount;
   const { form, set, errors, submit } = useEntityForm({
     date: payment?.date ?? (todayDate < association.startDate ? association.startDate : todayDate),
     walletId: String(payment?.walletId ?? association.defaultWalletId ?? ''),
+    amount: payment ? '' : left,
     notes: payment?.notes ?? '',
   });
   const busy = pay.isPending || updatePayment.isPending;
-  const prepare = (f: typeof form) => ({ ...f, walletId: f.walletId ? Number(f.walletId) : undefined });
+  const prepare = ({ amount, ...f }: typeof form) => ({ ...f, ...(payment ? {} : { amount }), walletId: f.walletId ? Number(f.walletId) : undefined });
+  // Live: what will be left of the installment after this payment.
+  let after: Money | null = null;
+  try {
+    after = !payment && form.amount.trim() ? Money.of(left).minus(Money.of(form.amount.trim())) : null;
+  } catch {
+    after = null;
+  }
   const onSubmit = payment
     ? submit(
         associationPaymentUpdateSchema,
@@ -385,7 +396,13 @@ export function PaymentFormModal({
         onClose,
         prepare,
       )
-    : submit(associationPaymentCreateSchema, (data) => pay.mutateAsync({ id: association.id, body: data }), 'تم تسجيل القسط كمصروف', onClose, prepare);
+    : submit(
+        associationPaymentCreateSchema,
+        (data) => pay.mutateAsync({ id: association.id, body: data }),
+        after !== null && after.isPositive() ? 'تم تسجيل الدفعة كمصروف — القسط مدفوع جزئياً' : 'تم تسجيل القسط كمصروف',
+        onClose,
+        prepare,
+      );
 
   const number = payment?.installmentNumber ?? next?.number;
   return (
@@ -394,21 +411,56 @@ export function PaymentFormModal({
       onClose={onClose}
       busy={busy}
       size="sm"
-      title={payment ? `تعديل القسط ${number}` : `دفع القسط ${number} — ${association.name}`}
+      title={payment ? `تعديل دفعة القسط ${number}` : `دفع القسط ${number} — ${association.name}`}
       footer={footer('payment-form', busy, onClose, payment ? 'حفظ' : 'دفع')}
     >
       <form id="payment-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
-        <div className="rounded-xl bg-slate-50 px-3 py-2.5 text-sm dark:bg-slate-800/50">
-          <div className="flex items-center justify-between">
-            <span className="text-slate-500">المبلغ</span>
-            <MoneyText value={association.installmentAmount} className="font-bold" />
+        {payment ? (
+          <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2.5 text-sm dark:bg-slate-800/50">
+            <span className="text-slate-500">مبلغ الدفعة</span>
+            <MoneyText value={payment.amount} className="font-bold" />
           </div>
-          {!payment && next && (
-            <p className="mt-1 text-xs text-slate-500">
-              {associationPeriodName(association.frequency, next.number)} · موعده {formatDate(next.dueDate)} · يُسجل مصروفاً تحت «جمعيات»
-            </p>
-          )}
-        </div>
+        ) : (
+          <div className="rounded-xl bg-slate-50 px-3 py-2.5 text-sm dark:bg-slate-800/50">
+            <div className="grid grid-cols-3 gap-2 text-center text-xs">
+              <div>
+                <p className="text-slate-500">قيمة القسط</p>
+                <MoneyText value={association.installmentAmount} className="text-sm font-bold" />
+              </div>
+              <div>
+                <p className="text-slate-500">المدفوع منه</p>
+                <MoneyText value={next?.paidAmount ?? '0.00'} className="text-sm font-bold" />
+              </div>
+              <div>
+                <p className="text-slate-500">المتبقي منه</p>
+                <MoneyText value={left} className="text-sm font-bold text-slate-900 dark:text-white" />
+              </div>
+            </div>
+            {next && (
+              <p className="mt-2 text-xs text-slate-500">
+                {associationPeriodName(association.frequency, next.number)} · موعده {formatDate(next.dueDate)} · يُسجل مصروفاً تحت «جمعيات» بالمبلغ المدفوع فقط
+              </p>
+            )}
+          </div>
+        )}
+        {!payment && (
+          <MoneyField
+            label="مبلغ الدفعة"
+            required
+            value={form.amount}
+            onChange={(e) => set('amount', e.target.value)}
+            error={errors.amount}
+            hint={
+              after === null
+                ? 'ادفع القسط كاملاً أو جزءاً منه، وأكمل الباقي لاحقاً'
+                : after.isNegative()
+                  ? `أكبر من المتبقي من القسط (${formatMoney(left)})`
+                  : after.isPositive()
+                    ? `دفعة جزئية — يتبقى ${formatMoney(after.toString())} من القسط بعدها`
+                    : 'يكتمل القسط بهذه الدفعة'
+            }
+          />
+        )}
         <TextField label="تاريخ الدفع" type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
         <SelectField label="المحفظة المدفوع منها" required value={form.walletId} onChange={(e) => set('walletId', e.target.value)} error={errors.walletId}>
           <option value="">اختر المحفظة…</option>

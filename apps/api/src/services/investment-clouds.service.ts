@@ -35,6 +35,7 @@ import type { Database, Queryable } from '../db/client';
 import { NotFoundError } from '../lib/errors';
 import * as repo from '../repositories/investment-clouds.repo';
 import { requireWallet } from './guards';
+import { assertWalletCovers } from './wallet.service';
 import { requirePortfolio } from './investments.service';
 
 const fmt = (v: string) => Money.of(v).toString();
@@ -118,13 +119,15 @@ async function checkHistory(q: Queryable, cloud: CloudRecord, txs: readonly (Clo
   }
 }
 
-async function checkWallet(q: Queryable, cloud: CloudRecord, walletId: number | null, date: IsoDate) {
+async function checkWallet(q: Queryable, cloud: CloudRecord, walletId: number | null, date: IsoDate, deposit: string | null = null) {
   if (!walletId) return;
   if (cloud.fundingMode !== 'linked') {
     throw new FinancialRuleError('INVALID_STATE', 'هذه المحفظة الاستثمارية مستقلة عن محافظك؛ فعّل وضع «مرتبط بمحفظة» أولاً لربط عمليات السحابة بمحفظة', { field: 'walletId' });
   }
   const wallet = await requireWallet(q, walletId, date);
   if (wallet.type === 'card') throw new FinancialRuleError('INVALID_INPUT', 'لا يمكن تمويل السحابة من بطاقة ائتمان', { field: 'walletId' });
+  // The money moves out of the wallet into the cloud: it must be there (never counted twice, never spent twice).
+  if (deposit) await assertWalletCovers(q, wallet, deposit, 'إيداع في سحابة الادخار');
 }
 
 // ---------------------------------------------------------------- writes
@@ -144,7 +147,7 @@ export async function createCloud(db: Database, input: CloudCreateInput, today: 
     await repo.upsertRate(tx, id, input.startDate, input.apy);
     if (input.startingBalance) {
       const cloud = (await repo.getCloud(tx, id))!;
-      await checkWallet(tx, cloud, input.walletId, input.startDate);
+      await checkWallet(tx, cloud, input.walletId, input.startDate, input.startingBalance);
       await repo.insertTransaction(tx, id, { type: 'deposit', amount: input.startingBalance, date: input.startDate, walletId: input.walletId, notes: 'الرصيد الابتدائي', requestId: null });
     }
     return { id, created: true };
@@ -199,7 +202,7 @@ export async function addTransaction(db: Database, id: number, input: CloudTrans
     if (input.type === 'return' && txs.some((t) => t.type === 'return' && !t.reversedAt && t.date === input.date)) {
       throw new FinancialRuleError('DUPLICATE', 'يوجد عائد مسجل لهذه السحابة في نفس اليوم؛ اعكسه أولاً إن كان خطأ', { field: 'date' });
     }
-    await checkWallet(tx, c, input.walletId, input.date);
+    await checkWallet(tx, c, input.walletId, input.date, input.type === 'deposit' ? input.amount : null);
     await checkHistory(tx, c, [...txs, { id: Number.MAX_SAFE_INTEGER, type: input.type, date: input.date, amount: input.amount, reversedAt: null }], today);
     const transactionId = await repo.insertTransaction(tx, id, { ...input, requestId: input.requestId ?? null });
     return { transactionId, created: true };

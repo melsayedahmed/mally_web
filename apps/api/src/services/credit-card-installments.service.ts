@@ -20,9 +20,11 @@
  *   rescheduling and early settlement replace only lines not billed yet (kept
  *   as "replaced"); cancelling keeps every line and the reason. Every change is
  *   an event (and audit_log keeps row changes).
- * - Available credit follows the card's figures: by default the plan uses the
- *   limit for everything still owed (limit_impact 'full'); an issuer that only
- *   counts billed installments is modelled with limit_impact 'billed'.
+ * - Available credit follows the card's figures: by default the purchase's
+ *   remaining principal uses the limit (limit_impact 'full') — its interest and
+ *   fees only once an installment is billed; an issuer that only counts billed
+ *   installments is modelled with limit_impact 'billed'. The obligation always
+ *   includes every interest and fee.
  *
  * All reads and writes are in the signed-in user's scope (Row Level Security).
  */
@@ -52,6 +54,7 @@ import {
   formatMoney,
   installmentDates,
   installmentStatus,
+  planLimitTakenNow,
   planPreview,
   regularChargeDates,
   settlementQuote,
@@ -435,9 +438,8 @@ function previewOf(card: CardRow, input: InstallmentPlanCreate): PlanPreview {
   );
 }
 
-/** What the plan takes from the available credit now. */
-const limitTakenNow = (p: PlanPreview, impact: InstallmentPlanCreate['limitImpact'], today: IsoDate) =>
-  impact === 'full' ? Money.of(p.totalPayable) : Money.of(p.totalPayable).minus(Money.sum(p.lines.filter((l) => l.kind === 'installment' && l.billingDate > today).map((l) => l.amount)));
+/** What the plan takes from the available credit now (full: the principal — interest and fees only once billed). */
+const limitTakenNow = (p: PlanPreview, impact: InstallmentPlanCreate['limitImpact'], today: IsoDate) => planLimitTakenNow(p.lines, impact, today);
 
 export interface PlanPreviewResult {
   preview: PlanPreview;

@@ -12,6 +12,8 @@
  * purchases, certificates by issue date, loans/debts by date). Accounts,
  * categories and the financial position are current (as of today).
  */
+import { type MarketData, NO_MARKET_DATA } from '../market-data/provider';
+import { stockInvestments } from '../services/dashboard.service';
 import {
   CATEGORY_KIND_LABELS,
   CERTIFICATE_RATE_TYPE_LABELS,
@@ -171,6 +173,8 @@ export interface BuildOptions {
   /** Include the financial-position summary (Excel / PDF). */
   summary: boolean;
   now?: Date;
+  /** Values stock holdings the same way as the stock page and the dashboard. */
+  market?: MarketData;
 }
 
 export async function buildExport(q: Queryable, o: BuildOptions): Promise<ExportBundle> {
@@ -399,7 +403,11 @@ export async function buildExport(q: Queryable, o: BuildOptions): Promise<Export
     const goldValue = Money.of(goldOverview?.summary.estimatedCurrentValue ?? '0');
     const certPrincipal = Money.of(certOverview?.summary.heldPrincipal ?? '0');
     const receivables = Money.of(loans.outstanding);
-    const assets = walletTotal.plus(goldValue).plus(certPrincipal).plus(receivables);
+    // The stock market as the dashboard counts it: portfolios once (their cash came out of the wallets) + clouds' actual balance.
+    const stocks = await stockInvestments(q, o.market ?? NO_MARKET_DATA, todayDate);
+    const stocksValue = Money.of(stocks.value);
+    const cloudsValue = Money.of(stocks.clouds.value);
+    const assets = walletTotal.plus(goldValue).plus(certPrincipal).plus(stocksValue).plus(cloudsValue).plus(receivables);
     const liabilities = Money.of(debts.outstanding);
     const unvalued = goldOverview?.summary.unvaluedCount ?? 0;
     summary.push({
@@ -423,6 +431,18 @@ export async function buildExport(q: Queryable, o: BuildOptions): Promise<Export
           note: unvalued > 0 ? `${unvalued} قطعة بدون سعر لوزنها غير محسوبة` : undefined,
         },
         { label: 'الشهادات البنكية (الأصل القائم)', value: certPrincipal.toString(), type: 'money' },
+        {
+          label: 'محافظ البورصة (القيمة الحالية)',
+          value: stocksValue.toString(),
+          type: 'money',
+          note:
+            stocks.unpricedHoldings || stocks.unvaluedPortfolios
+              ? `${stocks.unpricedHoldings} سهم بلا سعر محسوب بالتكلفة${stocks.unvaluedPortfolios ? ` · ${stocks.unvaluedPortfolios} محفظة بلا تقييم غير محسوبة` : ''}`
+              : stocks.latestPriceDate
+                ? `بآخر سعر مسجل ${stocks.latestPriceDate}`
+                : undefined,
+        },
+        { label: 'سحابات الادخار (الرصيد الفعلي)', value: cloudsValue.toString(), type: 'money' },
         { label: 'سلف مستحقة لك', value: receivables.toString(), type: 'money' },
         { label: 'إجمالي الأصول', value: assets.toString(), type: 'money', emphasis: true },
         { label: 'الديون المستحقة عليك (الالتزامات)', value: liabilities.toString(), type: 'money' },

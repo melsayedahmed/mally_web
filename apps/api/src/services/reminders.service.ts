@@ -21,8 +21,9 @@
  *   monthly summary — first week of a month, for last month's activity
  * Late runs never back-fill old events (bounded windows above).
  */
-import { type AssociationFrequency, type IsoDate, type PayoutFrequency, certificateReturnLabel, addMonths, associationPeriodName, associationShareName, daysBetween, formatMoney, periodStartDate } from '@pfm/shared';
+import { type AssociationFrequency, type IsoDate, type PayoutFrequency, Money, certificateReturnLabel, addMonths, associationPeriodName, associationShareName, daysBetween, formatMoney, periodStartDate } from '@pfm/shared';
 import type { Queryable } from '../db/client';
+import { PAID_INSTALLMENTS_SQL } from '../repositories/associations.repo';
 import { type NewNotification, notify } from './notifications.service';
 
 const day = (n: number) => (n === 1 ? 'يوم واحد' : n === 2 ? 'يومين' : n <= 10 ? `${n} أيام` : `${n} يوماً`);
@@ -131,11 +132,16 @@ export async function generateReminders(q: Queryable, today: IsoDate, userId: nu
     installment_amount: string;
     start_date: string;
     paid: number;
+    /** Paid towards the next installment (partial payments). */
+    open_paid: string;
     /** Turns not collected yet, in share order. */
     turns: { n: number; p: number; w: number }[] | null;
   }>(
     `SELECT a.id, a.user_id, a.name, a.frequency, a.installments_count, a.installment_amount, a.start_date::text AS start_date,
-            a.prior_paid_count + (SELECT count(*)::int FROM association_payments p WHERE p.association_id = a.id) AS paid,
+            a.prior_paid_count + ${PAID_INSTALLMENTS_SQL} AS paid,
+            COALESCE((SELECT sum(p.amount) FROM association_payments p WHERE p.association_id = a.id
+                       GROUP BY p.installment_number HAVING sum(p.amount) < a.installment_amount
+                       ORDER BY p.installment_number DESC LIMIT 1), 0)::numeric(20,2)::text AS open_paid,
             (SELECT json_agg(json_build_object('n', t.turn_number, 'p', t.period_number, 'w', t.weight::float8) ORDER BY t.turn_number)
                FROM association_turns t
               WHERE t.association_id = a.id AND NOT EXISTS (SELECT 1 FROM association_payouts o WHERE o.turn_id = t.id)) AS turns
@@ -153,12 +159,16 @@ export async function generateReminders(q: Queryable, today: IsoDate, userId: nu
       const due = periodStartDate(schedule, next);
       const d = daysBetween(today, due);
       const period = associationPeriodName(a.frequency, next);
+      // Partly paid: what is left of it.
+      const left = Money.of(a.installment_amount).minus(a.open_paid);
+      const part = Money.of(a.open_paid).isPositive();
+      const amountText = part ? `المتبقي ${formatMoney(left.toString())} من ${formatMoney(a.installment_amount)}` : formatMoney(a.installment_amount);
       if (d >= 0 && d <= lead) {
         await send(a.user_id, {
           category: 'financial',
           type: 'association_due',
           title: d === 0 ? 'قسط جمعية مستحق اليوم' : 'قسط جمعية قريب',
-          message: `قسط «${a.name}» عن ${period} (${formatMoney(a.installment_amount)}) يستحق ${d === 0 ? 'اليوم' : d === 1 ? 'غداً' : `خلال ${day(d)}`} (${due}).`,
+          message: `قسط «${a.name}» عن ${period} (${amountText}) يستحق ${d === 0 ? 'اليوم' : d === 1 ? 'غداً' : `خلال ${day(d)}`} (${due}).`,
           actionUrl: url,
           metadata: { associationId: a.id, installmentNumber: next, dueDate: due, daysLeft: d },
           dedupeKey: `association:${a.id}:${next}:due:${due}`,
@@ -168,7 +178,9 @@ export async function generateReminders(q: Queryable, today: IsoDate, userId: nu
           category: 'financial',
           type: 'association_overdue',
           title: 'قسط جمعية متأخر',
-          message: `مر موعد قسط «${a.name}» عن ${period} (${due}) ولم يُسجَّل دفعه بعد.`,
+          message: part
+            ? `مر موعد قسط «${a.name}» عن ${period} (${due}) ولم يُستكمل دفعه بعد (${amountText}).`
+            : `مر موعد قسط «${a.name}» عن ${period} (${due}) ولم يُسجَّل دفعه بعد.`,
           actionUrl: url,
           metadata: { associationId: a.id, installmentNumber: next, dueDate: due },
           dedupeKey: `association:${a.id}:${next}:overdue:${due}`,

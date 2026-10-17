@@ -222,7 +222,7 @@ function Body({ d }: { d: CreditCardDetail }) {
               <Figure
                 label="أقساط مستقبلية"
                 value={<MoneyText value={f.scheduledInstallments} />}
-                hint={Money.of(f.limitUsed).lt(f.outstanding) ? `المحتسب من الحد ${formatMoney(f.limitUsed)}` : 'ضمن المستحق الكلي'}
+                hint={Money.of(f.limitUsed).lt(f.outstanding) ? `من الحد ${formatMoney(f.limitUsed)} (الأصل)` : 'ضمن المستحق الكلي'}
               />
             )}
             {d.repaymentMode === 'statement' && (

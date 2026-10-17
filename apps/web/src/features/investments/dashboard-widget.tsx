@@ -125,7 +125,7 @@ function WidgetBody({ d }: { d: InvestmentDashboard }) {
       </div>
       <p className="-mt-1 text-[11px] leading-4 text-slate-500">
         نفس أرقام صفحة الأسهم ({t.portfolios} محفظة نشطة{t.unvalued ? `، ${t.unvalued} بلا تقييم مستبعدة من القيمة` : ''}). العائد الكلي <ChangeText value={t.totalReturn} bare className="text-[11px]" />
-        {t.returnPercent && <> ({t.returnPercent}% من رأس المال المضاف)</>}. قيم الأسهم غير مضافة إلى «الاستثمارات» و«صافي الثروة» أعلاه.
+        {t.returnPercent && <> ({t.returnPercent}% من رأس المال المضاف)</>}. هذه القيمة محسوبة مرة واحدة ضمن «الاستثمارات» و«صافي الثروة» أعلاه.
         {d.performanceExcluded > 0 && ` ${d.performanceExcluded} محفظة بتقييم يدوي غير مكتمل خارج حساب الأداء.`}
       </p>
 
@@ -242,10 +242,13 @@ function RewardsStrip() {
   const { summary: s, recentAchievements } = q.data;
   const last = recentAchievements[0];
   return (
-    <section aria-label="نقاط البورصة" className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-amber-50/60 px-3 py-2.5 text-xs ring-1 ring-amber-200/60 dark:bg-amber-500/5 dark:ring-amber-500/20">
+    <section aria-label="نقاط من البورصة" className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-amber-50/60 px-3 py-2.5 text-xs ring-1 ring-amber-200/60 dark:bg-amber-500/5 dark:ring-amber-500/20">
       <span className="flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-100">
         <Sparkles className="size-4 text-amber-500" aria-hidden />
-        <span className="num">{s.totalPoints}</span> نقطة
+        <span className="num">{s.totalPoints}</span> نقطة من البورصة
+        <span className="font-normal text-slate-500">
+          (من <span className="num">{s.globalPoints}</span>)
+        </span>
       </span>
       <span className="text-slate-600 dark:text-slate-300">
         المهام <span className="num font-semibold">{s.tasksCompleted}/{s.tasksAvailable}</span> · تحديات جارية <span className="num font-semibold">{s.activeChallenges}</span>

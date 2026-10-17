@@ -7,6 +7,7 @@
  *   Available liquidity      = Total wallet balance − Outstanding debts
  *   Investment value         = Gold (market value where a weight price exists,
  *                              purchase cost otherwise) + Certificates principal still held
+ *                              + Stock portfolios (as the stock page values them) + Savings clouds (actual balance)
  *   Net financial position   = Wallets + Outstanding loans + Investments − Outstanding debts
  *   Average daily spending   = Monthly expenses ÷ days in month         (expense summary)
  *
@@ -29,6 +30,8 @@ export interface MonthlyReport {
     investmentValue: MoneyString;
     goldValue: MoneyString;
     certificatesValue: MoneyString;
+    stocksValue: MoneyString;
+    cloudsValue: MoneyString;
     netFinancialPosition: MoneyString;
   };
   budget: BudgetTotals & { overBudgetCategories: Pick<MonthlyBudgetLine, 'categoryId' | 'name' | 'budget' | 'actual' | 'usagePercent'>[] };
@@ -57,7 +60,9 @@ export function buildMonthlyReport(o: DashboardOverview): MonthlyReport {
   const debts = Money.of(o.kpis.outstandingDebts);
   const goldValue = Money.of(goldBookValue(o.investments.gold));
   const certificatesValue = Money.of(o.investments.certificates.heldPrincipal);
-  const investments = goldValue.plus(certificatesValue);
+  const stocksValue = Money.of(o.investments.stocks.value);
+  const cloudsValue = Money.of(o.investments.stocks.clouds.value);
+  const investments = goldValue.plus(certificatesValue).plus(stocksValue).plus(cloudsValue);
   const top = o.expensesByCategory.reduce<DashboardOverview['expensesByCategory'][number] | null>(
     (best, c) => (best === null || Money.of(c.amount).gt(best.amount) ? c : best),
     null,
@@ -79,6 +84,8 @@ export function buildMonthlyReport(o: DashboardOverview): MonthlyReport {
       investmentValue: investments.toString(),
       goldValue: goldValue.toString(),
       certificatesValue: certificatesValue.toString(),
+      stocksValue: stocksValue.toString(),
+      cloudsValue: cloudsValue.toString(),
       netFinancialPosition: wallets.plus(loans).plus(investments).minus(debts).toString(),
     },
     budget: {
@@ -121,6 +128,8 @@ export function monthlyReportRows(r: MonthlyReport): [string, string, string][] 
     ['الأموال', 'قيمة الاستثمارات', r.money.investmentValue],
     ['الأموال', 'الذهب', r.money.goldValue],
     ['الأموال', 'الشهادات', r.money.certificatesValue],
+    ['الأموال', 'البورصة', r.money.stocksValue],
+    ['الأموال', 'سحابات الادخار', r.money.cloudsValue],
     ['الأموال', 'صافي المركز المالي', r.money.netFinancialPosition],
     ['الميزانية', 'إجمالي الميزانية', r.budget.totalBudget],
     ['الميزانية', 'الصرف الفعلي', r.budget.totalActual],

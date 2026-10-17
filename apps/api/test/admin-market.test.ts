@@ -219,3 +219,28 @@ describe('admin stock exchange', () => {
     expect((await ctx.post('/api/admin/market/sync', {})).body.data.symbols).toMatchObject({ status: 'ok' });
   });
 });
+
+describe('stock market activity on the admin dashboard', () => {
+  it('counts portfolios, offerings, applications and stock points across accounts — never an account, holding or amount; admins only', async () => {
+    await asAdmin();
+    const { testPhone } = await import('./helpers');
+    const user = await ctx.registerUser('investor.activity@example.com', testPhone());
+    const as = (m: 'GET' | 'POST', url: string, body?: unknown) => ctx.request(m, url, body, user.cookie);
+    const p = (await as('POST', '/api/investments/portfolios', { name: 'محفظة', initialDate: '2026-01-02', initialCapital: '5000' })).body.data.portfolio.id;
+    const o = (await as('POST', '/api/investments/offerings', { offeringType: 'ipo', companyName: 'طرح تجريبي', offerPrice: '10' })).body.data.offeringId;
+    await as('POST', '/api/investments/subscriptions/applications', { offeringId: o, portfolioId: p, applicationDate: '2026-01-05', requestedQuantity: '100' });
+    await as('GET', '/api/investments/rewards');
+    const a = (await ctx.get('/api/admin/market/overview')).body.data.activity;
+    expect(a).toMatchObject({
+      users: 1,
+      portfolios: { active: 1, archived: 0, linkedToWallets: 0 },
+      offerings: { followedCopies: 0, userEntered: 1, unverified: 1 },
+      applications: { draft: 1, submitted: 0, completed: 0, refundsPending: 0 },
+    });
+    expect(a.points.users).toBe(1);
+    expect(a.points.points).toBeGreaterThan(0);
+    const text = JSON.stringify(a);
+    for (const leak of ['investor.activity', 'طرح تجريبي', 'محفظة', '5000']) expect(text).not.toContain(leak);
+    expect((await as('GET', '/api/admin/market/overview')).status).toBe(403);
+  });
+});

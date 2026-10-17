@@ -52,6 +52,7 @@ import {
   FinancialRuleError,
   type IsoDate,
   Money,
+  planLineLimitRelease,
   type MoneyString,
   WALLET_MOVEMENT_EFFECT,
   type WalletMovementKind,
@@ -419,8 +420,10 @@ function compute(state: CardState, today: IsoDate): Computed {
       });
     }
   }
-  // Future installments of plans that use the limit only as they are billed don't count against it yet.
-  const release = Money.sum(lines.filter((l) => l.limit_impact === 'billed' && l.statement_id === null && lineKind(l) === 'scheduled').map((l) => lineStates.get(l.id)?.remaining ?? '0'));
+  // Plan lines: unpaid interest and fees never use the limit; a "billed" plan's installments not billed yet don't either.
+  const release = Money.sum(
+    lines.map((l) => planLineLimitRelease(l, lineStates.get(l.id)?.remaining ?? lineAmount(l).toString(), l.limit_impact, !(l.statement_id === null && lineKind(l) === 'scheduled'))),
+  );
   const figures = cardFigures(ledger, card.credit_limit, items, today, release);
   const chargeCount = new Map<number, number>();
   for (const c of charges) if (c.statement_id !== null) chargeCount.set(c.statement_id, (chargeCount.get(c.statement_id) ?? 0) + 1);

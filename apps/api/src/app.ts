@@ -302,9 +302,9 @@ export async function buildApp({
   transferRoutes(app, tenantDb);
   settlementRoutes(app, tenantDb);
   transactionRoutes(app, tenantDb);
-  reportRoutes(app, tenantDb);
+  reportRoutes(app, tenantDb, marketData);
   notificationRoutes(app, tenantDb, { emailAvailable: emailConfigured, pushAvailable: vapid !== null });
-  importExportRoutes(app, tenantDb);
+  importExportRoutes(app, tenantDb, marketData);
   gamificationRoutes(app, tenantDb);
   recurringRoutes(app, tenantDb);
   salaryRoutes(app, tenantDb);

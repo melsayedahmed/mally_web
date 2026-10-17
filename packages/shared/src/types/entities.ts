@@ -21,7 +21,14 @@ import type {
 } from '../enums';
 import type { MoneyString } from '../money';
 import type { WalletBalanceBreakdown, WalletMovementKind } from '../engine/wallet';
-import type { AssociationAction, AssociationCurrentPeriod, AssociationTimelineItem, CollectionTurn } from '../engine/association';
+import type {
+  AssociationAction,
+  AssociationCurrentPeriod,
+  AssociationTimelineItem,
+  CollectionTurn,
+  InstallmentPaymentState,
+  NextInstallment,
+} from '../engine/association';
 import type { WalletStatement } from '../engine/statement';
 import type { GoldPortfolioSummary, GoldPurchaseAnalysis, GramsString } from '../engine/gold';
 import type { CertificateFigures, CertificatesSummary } from '../engine/certificate';
@@ -316,9 +323,14 @@ export interface Association extends Auditable {
 
 /** Association with every derived figure (see engine/association.ts). */
 export interface AssociationListItem extends Association {
-  /** priorPaidCount + payments recorded in the app. */
+  /** Installments fully paid: priorPaidCount + installments whose recorded payments reach the installment amount. */
   currentInstallment: number;
+  /** Payments recorded in the app (each one an expense; an installment may take several). */
   recordedPaymentsCount: number;
+  /** Installments with at least one recorded payment (fully or partially paid). */
+  recordedInstallmentsCount: number;
+  /** Paid so far towards the next installment (partial payments); "0.00" when none. */
+  openInstallmentPaid: MoneyString;
   totalAmount: MoneyString;
   paidAmount: MoneyString;
   remainingAmount: MoneyString;
@@ -342,7 +354,8 @@ export interface AssociationListItem extends Association {
   turns: CollectionTurn[];
   /** The main button now: collect on the member's turn, otherwise pay the next installment. */
   action: AssociationAction;
-  nextInstallment: { number: number; dueDate: IsoDate } | null;
+  /** The next installment to pay, with what was already paid towards it. */
+  nextInstallment: NextInstallment | null;
   /** Installments due by today that are not paid yet. */
   installmentsBehind: number;
   payoutDate: IsoDate | null;
@@ -358,8 +371,18 @@ export interface AssociationPaymentItem extends AssociationPayment {
   dueDate: IsoDate;
 }
 
-export interface AssociationDetail extends AssociationListItem {
+/** One recorded installment with every payment made towards it (one, or several partial payments). */
+export interface AssociationInstallmentItem extends InstallmentPaymentState {
+  installmentNumber: number;
+  dueDate: IsoDate;
   payments: AssociationPaymentItem[];
+}
+
+export interface AssociationDetail extends AssociationListItem {
+  /** Every recorded payment, oldest first. */
+  payments: AssociationPaymentItem[];
+  /** The same payments grouped by installment (the open, partially paid installment included). */
+  installments: AssociationInstallmentItem[];
   payouts: AssociationPayoutItem[];
   /** Every period with its dates, paid state, the member's turn and today's period. */
   timeline: AssociationTimelineItem[];

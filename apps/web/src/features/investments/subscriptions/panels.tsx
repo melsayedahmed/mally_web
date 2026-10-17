@@ -36,6 +36,7 @@ import { ApiError } from '../../../lib/api';
 import { cn } from '../../../lib/cn';
 import { formatTimestamp } from '../../../lib/format';
 import { useCatalogOffering, useOfferings, useRightsPositions, useSubscriptionCash, useSubscriptionMutations, useSubscriptionsOverview } from '../hooks';
+import { PriceText } from '../ui';
 import { AdjustRightsModal, EligibilityModal, ExpireRightsModal, ReasonModal, RightsTermsModal, SellRightsModal } from './forms';
 import {
   AllocationBadge,
@@ -359,7 +360,7 @@ function OpportunityCard({ o, onCatalog }: { o: OfferingListItem; onCatalog: (id
           {dateText(o.subscriptionStart)} – {dateText(o.subscriptionEnd)}
         </dd>
         <dt className="text-slate-500">سعر الطرح</dt>
-        <dd className="text-end text-slate-800 dark:text-slate-100">{o.offerPrice ? <MoneyText value={o.offerPrice} /> : 'غير محدد'}</dd>
+        <dd className="text-end text-slate-800 dark:text-slate-100">{o.offerPrice ? <PriceText value={o.offerPrice} /> : 'غير محدد'}</dd>
         {o.offeringType === 'rights' && (
           <>
             <dt className="text-slate-500">النسبة</dt>
@@ -554,7 +555,7 @@ export function RightsCard({ v }: { v: RightsPositionView }) {
             )}
           </p>
           <p className="text-[11px] text-slate-500">
-            {a.portfolioName} · <span className="num">{`${a.ratioNew} لكل ${a.ratioBase}`}</span> بسعر <MoneyText value={a.subscriptionPrice ?? '0'} /> · حتى {dateText(a.subscriptionEnd)}
+            {a.portfolioName} · <span className="num">{`${a.ratioNew} لكل ${a.ratioBase}`}</span> بسعر {a.subscriptionPrice ? <PriceText value={a.subscriptionPrice} /> : '—'} · حتى {dateText(a.subscriptionEnd)}
           </p>
         </div>
         <span className="flex flex-wrap gap-1">

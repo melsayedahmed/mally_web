@@ -6,7 +6,15 @@
  *   Installment      = Shares × Contribution per share per period
  *   Total Amount     = Installment × Number of periods   (= what the member collects)
  *   Paid Amount      = Current Installment Number × Installment
+ *                      + paid so far towards the next (open) installment
  *   Remaining Amount = Total Amount − Paid Amount
+ *
+ * Partial payments: an installment may be paid in several payments (each
+ * one an expense of the amount actually paid). It counts as paid — in the
+ * current installment number, the status, «behind», obligations — only once
+ * its payments reach the installment amount; until then it is «مدفوع جزئياً»
+ * with its paid and remaining amounts. Installments are paid in order, so at
+ * most one (the next one) is partially paid.
  *
  * Period k (1-based) starts on periodStartDate(k) — the one canonical schedule:
  *   monthly  → EDATE(Start Date, k − 1)   (month-end dates clamp like Excel's EDATE)
@@ -60,6 +68,46 @@ function assertCurrent(t: AssociationTerms, current: number): void {
   if (!Number.isInteger(current) || current < 0 || current > t.installmentsCount) {
     throw new RangeError(`current installment must be within 0..${t.installmentsCount}`);
   }
+}
+
+/** What was paid towards the open installment: 0 ≤ paid < installment, and only while an installment is still open. */
+function assertOpenPaid(t: AssociationTerms, current: number, openPaid: MoneyInput): Money {
+  const paid = Money.of(openPaid);
+  if (paid.isNegative() || (paid.isPositive() && (current >= t.installmentsCount || !paid.lt(t.installmentAmount)))) {
+    throw new RangeError('openPaid must be within 0..installmentAmount (exclusive) for an open installment');
+  }
+  return paid;
+}
+
+// ---------------------------------------------------------------- one installment's payment state
+
+/** unpaid: nothing paid · partial: part of it paid · paid: its payments reach the installment amount. */
+export type InstallmentPaymentStatus = 'unpaid' | 'partial' | 'paid';
+
+export interface InstallmentPaymentState {
+  /** The installment as agreed. */
+  amount: MoneyString;
+  paidAmount: MoneyString;
+  remainingAmount: MoneyString;
+  status: InstallmentPaymentStatus;
+}
+
+/** One installment from what its payments add up to. */
+export function installmentPaymentState(installmentAmount: MoneyInput, paid: MoneyInput): InstallmentPaymentState {
+  const amount = Money.of(installmentAmount);
+  const got = Money.min(Money.of(paid), amount);
+  const remaining = amount.minus(got);
+  return {
+    amount: amount.toString(),
+    paidAmount: got.toString(),
+    remainingAmount: remaining.toString(),
+    status: !remaining.isPositive() ? 'paid' : got.isPositive() ? 'partial' : 'unpaid',
+  };
+}
+
+/** Installment k given the paid count and what was paid towards the open installment (current + 1). */
+function stateOf(t: AssociationTerms, k: number, current: number, openPaid: MoneyInput): InstallmentPaymentState {
+  return installmentPaymentState(t.installmentAmount, k <= current ? t.installmentAmount : k === current + 1 ? openPaid : '0');
 }
 
 // ---------------------------------------------------------------- the schedule (one canonical calculation)
@@ -210,23 +258,32 @@ export function installmentsBehind(t: AssociationTerms, currentInstallment: numb
   return Math.max(0, due - currentInstallment);
 }
 
+/** The next installment to pay, with what was already paid towards it (partial payments). */
+export interface NextInstallment extends InstallmentPaymentState {
+  number: number;
+  dueDate: IsoDate;
+}
+
 export interface AssociationSummary {
   totalAmount: MoneyString;
+  /** Whole installments paid + what was paid towards the open one. */
   paidAmount: MoneyString;
   remainingAmount: MoneyString;
+  /** Installments fully paid (a partially paid one is not counted). */
   currentInstallment: number;
   remainingInstallments: number;
   progressPercent: string;
   endDate: IsoDate;
   status: AssociationStatus;
-  nextInstallment: { number: number; dueDate: IsoDate } | null;
+  nextInstallment: NextInstallment | null;
 }
 
-export function summarizeAssociation(t: AssociationTerms, currentInstallment: number): AssociationSummary {
+export function summarizeAssociation(t: AssociationTerms, currentInstallment: number, openPaid: MoneyInput = '0'): AssociationSummary {
   assertTerms(t);
   assertCurrent(t, currentInstallment);
+  const open = assertOpenPaid(t, currentInstallment, openPaid);
   const total = Money.of(associationTotal(t));
-  const paid = Money.of(associationPaid(t, currentInstallment));
+  const paid = Money.of(associationPaid(t, currentInstallment)).plus(open);
   const next = currentInstallment < t.installmentsCount ? currentInstallment + 1 : null;
   return {
     totalAmount: total.toString(),
@@ -237,7 +294,7 @@ export function summarizeAssociation(t: AssociationTerms, currentInstallment: nu
     progressPercent: toPercentString(paid.ratioTo(total)) ?? '0.00',
     endDate: associationEndDate(t.startDate, t.installmentsCount, t.frequency),
     status: associationStatus(t, currentInstallment),
-    nextInstallment: next === null ? null : { number: next, dueDate: installmentDueDate(t, next) },
+    nextInstallment: next === null ? null : { number: next, dueDate: installmentDueDate(t, next), ...installmentPaymentState(t.installmentAmount, open) },
   };
 }
 
@@ -381,8 +438,12 @@ export interface AssociationTimelineItem {
   label: string;
   start: IsoDate;
   end: IsoDate;
-  /** The installment for this period is paid. */
+  /** The installment for this period is fully paid. */
   paid: boolean;
+  /** unpaid / partial / paid, with what was paid towards it. */
+  paymentStatus: InstallmentPaymentStatus;
+  paidAmount: MoneyString;
+  remainingAmount: MoneyString;
   /** One of the member's collection turns falls in this period. */
   isTurn: boolean;
   /** That turn: which share, how much, collected or not. */
@@ -394,20 +455,25 @@ export interface AssociationTimelineItem {
 /** Every period with its dates: paid ones, today's period and each of the member's turns. */
 export function associationTimeline(
   t: AssociationTerms,
-  { currentInstallment, turns, today }: { currentInstallment: number; turns: readonly CollectionTurn[]; today: IsoDate },
+  { currentInstallment, turns, today, openPaid = '0' }: { currentInstallment: number; turns: readonly CollectionTurn[]; today: IsoDate; openPaid?: MoneyInput },
 ): AssociationTimelineItem[] {
   assertTerms(t);
+  assertOpenPaid(t, currentInstallment, openPaid);
   const now = associationCurrentPeriod(t, today).number;
   const byPeriod = new Map(turns.map((x) => [x.periodNumber, x]));
   return Array.from({ length: t.installmentsCount }, (_, i) => {
     const k = i + 1;
     const turn = byPeriod.get(k);
+    const state = stateOf(t, k, currentInstallment, openPaid);
     return {
       number: k,
       label: associationPeriodName(t.frequency, k),
       start: periodStartDate(t, k),
       end: periodEndDate(t, k),
       paid: k <= currentInstallment,
+      paymentStatus: state.status,
+      paidAmount: state.paidAmount,
+      remainingAmount: state.remainingAmount,
       isTurn: turn !== undefined,
       turn: turn ? { id: turn.id, turnNumber: turn.turnNumber, label: turn.label, amount: turn.amount, status: turn.status } : null,
       isCurrent: k === now,
@@ -415,17 +481,25 @@ export function associationTimeline(
   });
 }
 
-/** Recording installment payments: never more than the installments, always the agreed amount. */
-export function assertAssociationPaymentAllowed(t: AssociationTerms, currentInstallment: number, amount: MoneyInput): void {
+/**
+ * Recording a payment towards the next installment: never past the last
+ * installment; any amount above zero up to what is left of the installment
+ * (the whole installment, or part of it — the rest is paid later).
+ */
+export function assertAssociationPaymentAllowed(t: AssociationTerms, currentInstallment: number, amount: MoneyInput, openPaid: MoneyInput = '0'): void {
   assertTerms(t);
   if (currentInstallment >= t.installmentsCount) {
     throw new FinancialRuleError('INVALID_STATE', 'تم دفع كل أقساط هذه الجمعية بالفعل');
   }
-  if (!Money.of(amount).eq(t.installmentAmount)) {
+  const left = Money.of(t.installmentAmount).minus(assertOpenPaid(t, currentInstallment, openPaid));
+  if (!Money.of(amount).isPositive()) {
+    throw new FinancialRuleError('INVALID_INPUT', 'مبلغ الدفعة يجب أن يكون أكبر من صفر', { field: 'amount' });
+  }
+  if (Money.of(amount).gt(left)) {
     throw new FinancialRuleError(
       'INVALID_INPUT',
-      `مبلغ القسط يجب أن يساوي قيمة القسط المتفق عليها (${formatMoney(t.installmentAmount)})`,
-      { field: 'amount' },
+      `المبلغ أكبر من المتبقي من القسط ${currentInstallment + 1} (${formatMoney(left)}) — قيمة القسط ${formatMoney(t.installmentAmount)}`,
+      { field: 'amount', remaining: left.toString() },
     );
   }
 }
@@ -468,7 +542,7 @@ export function assertAssociationPayoutAllowed(t: AssociationTerms, alreadyRecei
 export interface AssociationAction {
   /** collect: today's period is one of the member's turns, not yet collected · pay: the next installment · none: nothing to do. */
   kind: 'collect' | 'pay' | 'none';
-  /** collect: what that ONE turn collects (never the total of all turns) · pay: the installment. */
+  /** collect: what that ONE turn collects (never the total of all turns) · pay: what is left of the next installment. */
   amount: MoneyString | null;
   /** The installment to pay (pay) or the period being collected (collect). */
   number: number | null;
@@ -483,11 +557,13 @@ export interface AssociationAction {
  */
 export function associationAction(
   t: AssociationTerms,
-  { currentInstallment, turns }: { currentInstallment: number; turns: readonly CollectionTurn[] },
+  { currentInstallment, turns, openPaid = '0' }: { currentInstallment: number; turns: readonly CollectionTurn[]; openPaid?: MoneyInput },
 ): AssociationAction {
   const due = turns.find((x) => x.status === 'current');
   if (due) return { kind: 'collect', amount: due.remainingAmount, number: due.periodNumber, turnId: due.id };
-  if (currentInstallment < t.installmentsCount) return { kind: 'pay', amount: Money.of(t.installmentAmount).toString(), number: currentInstallment + 1, turnId: null };
+  if (currentInstallment < t.installmentsCount) {
+    return { kind: 'pay', amount: Money.of(t.installmentAmount).minus(openPaid).toString(), number: currentInstallment + 1, turnId: null };
+  }
   return { kind: 'none', amount: null, number: null, turnId: null };
 }
 
@@ -497,6 +573,8 @@ export interface ObligationInput extends AssociationTerms {
   id: number;
   name: string;
   currentInstallment: number;
+  /** Paid towards the open installment (currentInstallment + 1); absent = nothing. */
+  openPaid?: MoneyInput;
 }
 
 export interface MonthlyObligation {
@@ -506,7 +584,12 @@ export interface MonthlyObligation {
   dueDate: IsoDate;
   /** One whole installment — a single obligation, not split across paydays. */
   amount: MoneyString;
+  /** Fully paid. */
   paid: boolean;
+  /** unpaid / partial / paid, with what was paid towards it and what is left. */
+  status: InstallmentPaymentStatus;
+  paidAmount: MoneyString;
+  remainingAmount: MoneyString;
 }
 
 export interface MonthlyObligations {
@@ -514,18 +597,24 @@ export interface MonthlyObligations {
   label: string;
   items: MonthlyObligation[];
   total: MoneyString;
+  /** Σ paid towards the month's installments (partial payments included). */
   paid: MoneyString;
+  /** Σ still to pay (total − paid). */
   unpaid: MoneyString;
 }
 
 function obligationFor(a: ObligationInput, k: number): MonthlyObligation {
+  const state = stateOf(a, k, a.currentInstallment, a.openPaid ?? '0');
   return {
     associationId: a.id,
     name: a.name,
     installmentNumber: k,
     dueDate: installmentDueDate(a, k),
-    amount: Money.of(a.installmentAmount).toString(),
-    paid: k <= a.currentInstallment,
+    amount: state.amount,
+    paid: state.status === 'paid',
+    status: state.status,
+    paidAmount: state.paidAmount,
+    remainingAmount: state.remainingAmount,
   };
 }
 
@@ -538,13 +627,12 @@ export function monthlyObligation(a: ObligationInput, period: Period): MonthlyOb
 /** Every installment due in the month (one per period, so weekly associations owe several), with paid/unpaid totals. */
 export function monthlyObligations(associations: Iterable<ObligationInput>, period: Period): MonthlyObligations {
   const items = [...associations].flatMap((a) => installmentNumbersInMonth(a, period).map((k) => obligationFor(a, k)));
-  const sum = (list: MonthlyObligation[]) => Money.sum(list.map((i) => i.amount)).toString();
   return {
     period,
     label: periodLabel(period),
     items,
-    total: sum(items),
-    paid: sum(items.filter((i) => i.paid)),
-    unpaid: sum(items.filter((i) => !i.paid)),
+    total: Money.sum(items.map((i) => i.amount)).toString(),
+    paid: Money.sum(items.map((i) => i.paidAmount)).toString(),
+    unpaid: Money.sum(items.map((i) => i.remainingAmount)).toString(),
   };
 }

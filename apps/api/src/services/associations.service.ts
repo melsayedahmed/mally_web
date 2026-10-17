@@ -2,10 +2,13 @@
  * Associations (جمعيات).
  *
  * current installment = installments paid before tracking (prior_paid_count)
- *                     + payments recorded in the app
- * Every payment recorded in the app is also an expense under the system
- * category "جمعيات" — created, edited and deleted together with it in one
- * transaction. Totals, the period schedule (monthly / biweekly / weekly),
+ *                     + installments whose recorded payments reach the installment amount
+ * An installment may be paid at once or in several partial payments; every
+ * payment recorded in the app is also an expense of the amount actually paid
+ * under the system category "جمعيات" — created, edited and deleted together
+ * with it in one transaction, after checking the wallet holds it (the
+ * association and the wallet rows are locked, so concurrent payments can
+ * neither overpay an installment nor spend the same balance twice). Totals, the period schedule (monthly / biweekly / weekly),
  * end date, status, today's period and monthly obligations all come from the
  * financial engine (engine/association.ts) — never computed here.
  */
@@ -13,6 +16,7 @@ import {
   ASSOCIATIONS_CATEGORY_NAME,
   type AssociationCreate,
   type AssociationDetail,
+  type AssociationInstallmentItem,
   type AssociationListItem,
   type AssociationPaymentCreate,
   type AssociationPaymentUpdate,
@@ -40,6 +44,7 @@ import {
   collectionTurnWeights,
   collectionTurnsProblem,
   installmentDueDate,
+  installmentPaymentState,
   installmentsBehind,
   monthlyObligations,
   resolveAssociationAmounts,
@@ -53,6 +58,7 @@ import { insertExpense } from '../repositories/ledger.repo';
 import { getSystemCategory } from '../repositories/reference.repo';
 import { assertNotOnClosedStatement } from './credit-card-guards';
 import { requireWallet, requireWalletForEdit } from './guards';
+import { assertWalletCovers } from './wallet.service';
 
 const NOT_FOUND = 'الجمعية غير موجودة';
 
@@ -80,10 +86,13 @@ function turnsOf(row: repo.AssociationRow, turnRows: repo.TurnRow[], todayDate: 
   );
 }
 
+/** Installments fully paid (a partly paid one doesn't count) and what was paid towards the next one. */
+const paidOf = (row: repo.AssociationRow) => ({ current: row.priorPaidCount + row.paidInstallmentsCount, openPaid: row.openInstallmentPaid });
+
 function toItem(row: repo.AssociationRow, todayDate: string, turnRows: repo.TurnRow[]): AssociationListItem {
   const terms = termsOf(row);
-  const current = row.priorPaidCount + row.recordedPaymentsCount;
-  const s = summarizeAssociation(terms, current);
+  const { current, openPaid } = paidOf(row);
+  const s = summarizeAssociation(terms, current, openPaid);
   const amounts = amountsOf(row);
   const turns = turnsOf(row, turnRows, todayDate);
   const pool = associationPoolPerPeriod(amounts.shareAmount, row.installmentsCount);
@@ -109,7 +118,8 @@ function toItem(row: repo.AssociationRow, todayDate: string, turnRows: repo.Turn
     turnAmount: pool,
     turnsRequired: collectionTurnWeights(amounts.shares).length,
     turns,
-    action: associationAction(terms, { currentInstallment: current, turns }),
+    openInstallmentPaid: Money.of(openPaid).toString(),
+    action: associationAction(terms, { currentInstallment: current, turns, openPaid }),
     ...associationPayoutSummary(terms, [row.receivedAmount]),
   };
 }
@@ -118,7 +128,7 @@ function toItem(row: repo.AssociationRow, todayDate: string, turnRows: repo.Turn
 async function refreshStatus(q: Queryable, id: number): Promise<void> {
   const row = (await repo.getAssociation(q, id))!;
   const terms = termsOf(row);
-  await repo.setStatus(q, id, associationStatus(terms, row.priorPaidCount + row.recordedPaymentsCount));
+  await repo.setStatus(q, id, associationStatus(terms, paidOf(row).current));
 }
 
 // ---------------------------------------------------------------- read
@@ -138,11 +148,24 @@ export async function getAssociation(q: Queryable, id: number): Promise<Associat
   const [payments, payouts, turnRows, todayDate] = await Promise.all([repo.listPayments(q, id), repo.listPayouts(q, id), repo.listTurns(q, [id]), today()]);
   const terms = termsOf(row);
   const item = toItem(row, todayDate, turnRows);
+  const items = payments.map((p) => ({ ...p, dueDate: installmentDueDate(terms, p.installmentNumber) }));
+  // The payments grouped by installment: one for a whole payment, several for partial ones.
+  const installments: AssociationInstallmentItem[] = [];
+  for (const p of items) {
+    let group = installments[installments.length - 1];
+    if (group?.installmentNumber !== p.installmentNumber) {
+      group = { installmentNumber: p.installmentNumber, dueDate: p.dueDate, ...installmentPaymentState(row.installmentAmount, '0'), payments: [] };
+      installments.push(group);
+    }
+    group.payments.push(p);
+    Object.assign(group, installmentPaymentState(row.installmentAmount, Money.sum(group.payments.map((x) => x.amount))));
+  }
   return {
     ...item,
-    payments: payments.map((p) => ({ ...p, dueDate: installmentDueDate(terms, p.installmentNumber) })),
+    payments: items,
+    installments,
     payouts,
-    timeline: associationTimeline(terms, { currentInstallment: item.currentInstallment, turns: item.turns, today: todayDate }),
+    timeline: associationTimeline(terms, { currentInstallment: item.currentInstallment, turns: item.turns, today: todayDate, openPaid: item.openInstallmentPaid }),
   };
 }
 
@@ -150,7 +173,7 @@ export async function getAssociation(q: Queryable, id: number): Promise<Associat
 export async function getMonthlyObligations(q: Queryable, period: Period): Promise<MonthlyObligations> {
   const rows = await repo.listAssociations(q);
   return monthlyObligations(
-    rows.map((r) => ({ id: r.id, name: r.name, ...termsOf(r), currentInstallment: r.priorPaidCount + r.recordedPaymentsCount })),
+    rows.map((r) => ({ id: r.id, name: r.name, ...termsOf(r), currentInstallment: paidOf(r).current, openPaid: r.openInstallmentPaid })),
     period,
   );
 }
@@ -185,7 +208,9 @@ export function updateAssociation(db: Database, id: number, patch: AssociationUp
   return db.transaction(async (tx) => {
     const existing = await repo.getAssociation(tx, id, true);
     if (!existing) throw new NotFoundError(NOT_FOUND);
-    const recorded = existing.recordedPaymentsCount;
+    // Fully paid recorded installments; a partly paid one follows them (so it needs a period of its own).
+    const recorded = existing.paidInstallmentsCount;
+    const open = existing.recordedInstallmentsCount - existing.paidInstallmentsCount;
 
     const count = patch.installmentsCount ?? existing.installmentsCount;
     const current = patch.currentInstallment ?? existing.priorPaidCount + recorded;
@@ -198,8 +223,12 @@ export function updateAssociation(db: Database, id: number, patch: AssociationUp
         { field: 'currentInstallment' },
       );
     }
-    if (current > count) {
-      throw new FinancialRuleError('INVALID_INPUT', 'رقم القسط الحالي لا يتجاوز عدد الأقساط', { field: 'currentInstallment' });
+    if (current + open > count) {
+      throw new FinancialRuleError(
+        'INVALID_INPUT',
+        open ? 'رقم القسط الحالي يجب أن يترك قسطاً للدفعة الجزئية المسجلة — لا يتجاوز عدد الأقساط' : 'رقم القسط الحالي لا يتجاوز عدد الأقساط',
+        { field: 'currentInstallment' },
+      );
     }
     // Shares × contribution per share = the installment (one consistent set, whichever of them changed).
     const amountsChanged = patch.shares !== undefined || patch.shareAmount !== undefined || patch.installmentAmount !== undefined;
@@ -211,7 +240,7 @@ export function updateAssociation(db: Database, id: number, patch: AssociationUp
           installmentAmount: patch.installmentAmount ?? (patch.shareAmount === undefined && patch.shares === undefined ? existing.installmentAmount : null),
         })
       : null;
-    if (amounts && !Money.of(amounts.installmentAmount).eq(existing.installmentAmount) && recorded > 0) {
+    if (amounts && !Money.of(amounts.installmentAmount).eq(existing.installmentAmount) && existing.recordedPaymentsCount > 0) {
       throw new FinancialRuleError(
         'INVALID_STATE',
         'لا يمكن تغيير قيمة القسط (عدد الأفراد أو قيمة الفرد) بعد تسجيل أقساط مدفوعة كمصروفات؛ احذف الأقساط المسجلة أولاً',
@@ -219,7 +248,7 @@ export function updateAssociation(db: Database, id: number, patch: AssociationUp
       );
     }
     const frequency = patch.frequency ?? existing.frequency;
-    if (frequency !== existing.frequency && recorded > 0) {
+    if (frequency !== existing.frequency && existing.recordedPaymentsCount > 0) {
       throw new FinancialRuleError('INVALID_STATE', 'لا يمكن تغيير نظام الجمعية بعد تسجيل أقساط مدفوعة؛ مواعيدها مرتبطة به', {
         field: 'frequency',
       });
@@ -296,32 +325,36 @@ export function deleteAssociation(db: Database, id: number): Promise<void> {
 // ---------------------------------------------------------------- write: payments
 
 /**
- * Pay the next installment. Atomically records an expense under "جمعيات",
- * the payment linked to it, and the derived status.
+ * Pay the next installment — all of what is left of it (the default) or part
+ * of it. Atomically records an expense of the amount paid under "جمعيات", the
+ * payment linked to it, and the derived status. The association row is
+ * locked first, so two payments can't both take the same remainder.
  */
 export function payNextInstallment(db: Database, id: number, input: AssociationPaymentCreate): Promise<AssociationDetail> {
   return db.transaction(async (tx) => {
     const a = await repo.getAssociation(tx, id, true);
     if (!a) throw new NotFoundError(NOT_FOUND);
     const terms = termsOf(a);
-    const current = a.priorPaidCount + a.recordedPaymentsCount;
-    const amount = input.amount ?? a.installmentAmount;
-    assertAssociationPaymentAllowed(terms, current, amount);
+    const { current, openPaid } = paidOf(a);
+    const amount = Money.of(input.amount ?? Money.of(a.installmentAmount).minus(openPaid)).toString();
+    assertAssociationPaymentAllowed(terms, current, amount, openPaid);
     if (input.date < a.startDate) {
       throw new FinancialRuleError('INVALID_INPUT', 'تاريخ دفع القسط لا يمكن أن يسبق تاريخ بداية الجمعية', { field: 'date' });
     }
-    await requireWallet(tx, input.walletId, input.date);
+    const wallet = await requireWallet(tx, input.walletId, input.date);
+    await assertWalletCovers(tx, wallet, amount, `قسط الجمعية «${a.name}»`);
 
     const category = await getSystemCategory(tx, ASSOCIATIONS_CATEGORY_NAME);
     if (!category) throw new FinancialRuleError('INVALID_STATE', 'تصنيف "جمعيات" غير موجود في النظام');
 
     const installmentNumber = current + 1;
+    const partial = Money.of(amount).lt(a.installmentAmount);
     const expense = await insertExpense(tx, {
       date: input.date,
       amount,
       walletId: input.walletId,
       categoryId: category.id,
-      description: `قسط جمعية "${a.name}" رقم ${installmentNumber}`,
+      description: partial ? `دفعة من قسط جمعية "${a.name}" رقم ${installmentNumber}` : `قسط جمعية "${a.name}" رقم ${installmentNumber}`,
       notes: input.notes,
     });
     await repo.insertPayment(tx, {
@@ -350,21 +383,23 @@ export function updatePayment(db: Database, id: number, paymentId: number, patch
     }
     const walletId = patch.walletId ?? payment.walletId;
     if (date !== payment.date || walletId !== payment.walletId) await assertNotOnClosedStatement(tx, 'expense', payment.expenseTransactionId);
-    await requireWalletForEdit(tx, walletId, date, walletId !== payment.walletId);
+    const wallet = await requireWalletForEdit(tx, walletId, date, walletId !== payment.walletId);
+    // Moving the payment to another wallet: that wallet must hold it.
+    if (walletId !== payment.walletId) await assertWalletCovers(tx, wallet, payment.amount, `قسط الجمعية «${a.name}»`);
     await repo.updatePaymentAndExpense(tx, payment, patch);
     return getAssociation(tx, id);
   });
 }
 
-/** Undo the most recent recorded installment (payment + its expense). */
+/** Undo the most recent recorded payment (payment + its expense); a fully paid installment becomes partly paid or unpaid again. */
 export function deletePayment(db: Database, id: number, paymentId: number): Promise<AssociationDetail> {
   return db.transaction(async (tx) => {
     const a = await repo.getAssociation(tx, id, true);
     if (!a) throw new NotFoundError(NOT_FOUND);
     const payment = await repo.getPayment(tx, id, paymentId);
     if (!payment) throw new NotFoundError('القسط غير موجود');
-    if (payment.installmentNumber !== a.priorPaidCount + a.recordedPaymentsCount) {
-      throw new FinancialRuleError('INVALID_STATE', 'يمكن حذف آخر قسط مسجل فقط');
+    if (payment.id !== (await repo.latestPaymentId(tx, id))) {
+      throw new FinancialRuleError('INVALID_STATE', 'يمكن حذف آخر دفعة مسجلة فقط');
     }
     await assertNotOnClosedStatement(tx, 'expense', payment.expenseTransactionId);
     await repo.deletePaymentAndExpense(tx, payment);

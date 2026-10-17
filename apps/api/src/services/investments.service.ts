@@ -79,6 +79,7 @@ import * as insightsRepo from '../repositories/investment-insights.repo';
 import * as subsRepo from '../repositories/investment-subscriptions.repo';
 import * as repo from '../repositories/investments.repo';
 import { requireWallet } from './guards';
+import { assertWalletCovers } from './wallet.service';
 
 // ---------------------------------------------------------------- reads
 
@@ -497,6 +498,7 @@ async function insertChecked(tx: Queryable, portfolio: InvestmentPortfolio, inpu
     }
     const wallet = await requireWallet(tx, walletId, input.tradeDate);
     if (wallet.type === 'card') throw new FinancialRuleError('INVALID_INPUT', 'لا يمكن تمويل الاستثمار من بطاقة ائتمان', { field: 'walletId' });
+    if (input.type === 'deposit') await assertWalletCovers(tx, wallet, Money.of(input.amount).toString(), 'إضافة رأس مال للمحفظة الاستثمارية');
   }
 
   const trade = input.type === 'buy' || input.type === 'sell';
@@ -555,6 +557,7 @@ export async function insertEntries(tx: Queryable, portfolio: InvestmentPortfoli
     }
     const wallet = await requireWallet(tx, e.walletId, e.tradeDate);
     if (wallet.type === 'card') throw new FinancialRuleError('INVALID_INPUT', 'لا يمكن تمويل الاستثمار من بطاقة ائتمان', { field: 'walletId' });
+    if (e.type === 'deposit') await assertWalletCovers(tx, wallet, e.netAmount, 'تمويل من المحفظة');
   }
   const names = new Map((await repo.listAssets(tx, portfolio.id)).map((a) => [a.id, a.name]));
   const history = await repo.listTransactions(tx, portfolio.id);

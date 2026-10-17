@@ -4,6 +4,7 @@
  * written comes from the session. Unknown query fields such as ?user_id=…
  * are ignored by the schemas.
  */
+import { type MarketData, NO_MARKET_DATA } from '../market-data/provider';
 import {
   EXPORT_SCOPES,
   IMPORT_DATASETS,
@@ -53,7 +54,7 @@ const reportQuery = z.object({ format: z.enum(['xlsx', 'csv']).default('csv') })
 /** JSON bodies with up to 5,000 rows. */
 const ROWS_BODY_LIMIT = 8 * 1024 * 1024;
 
-export function importExportRoutes(app: FastifyInstance, db: Database) {
+export function importExportRoutes(app: FastifyInstance, db: Database, market: MarketData = NO_MARKET_DATA) {
   // Raw file uploads (the browser sends the file's bytes as-is).
   app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: IMPORT_LIMITS.maxFileSize + 64 * 1024 }, (_req, body, done) =>
     done(null, body),
@@ -129,7 +130,7 @@ export function importExportRoutes(app: FastifyInstance, db: Database) {
     const datasets = EXPORT_SCOPES[q.scope].datasets;
     // The owner shown on the report comes from the signed-in session, like the data itself.
     const owner = { name: req.auth!.name?.trim() || req.auth!.email, email: req.auth!.email };
-    const bundle = await buildExport(db, { datasets, range, owner, summary: q.format !== 'csv' });
+    const bundle = await buildExport(db, { datasets, range, owner, summary: q.format !== 'csv', market });
     const stem = `finance-${q.scope}-${range.from && range.to ? `${range.from}_${range.to}` : `all-${todayDate}`}`;
 
     if (q.format === 'xlsx') return sendFile(reply, await exportWorkbook(bundle), 'xlsx', `${stem}.xlsx`);

@@ -461,7 +461,7 @@ async function planBetween(q: Queryable, schedule: SalarySchedule, deductions: S
   const recordsByRule = new Map<number, typeof recurring.records>();
   for (const r of recurring.records) recordsByRule.set(r.recurring_id, [...(recordsByRule.get(r.recurring_id) ?? []), r]);
   const installments: SalaryAssociationInstallment[] = associations.flatMap((m) =>
-    m.items.map((i) => ({ associationId: i.associationId, name: i.name, installmentNumber: i.installmentNumber, dueDate: i.dueDate, amount: i.amount, paid: i.paid })),
+    m.items.map((i) => ({ associationId: i.associationId, name: i.name, installmentNumber: i.installmentNumber, dueDate: i.dueDate, amount: i.amount, paid: i.paid, paidAmount: i.paidAmount })),
   );
 
   return buildSalaryPlan({

@@ -14,7 +14,11 @@ import {
   type WalletUpdate,
   type WalletWithBalance,
   computeWalletBalance,
+  formatMoney,
   isValidOpeningBalance,
+  Money,
+  type MoneyInput,
+  type Wallet,
   transferFeeRuleProblem,
   walletTransferFeeRule,
 } from '@pfm/shared';
@@ -57,6 +61,31 @@ export async function getWalletWithBalance(q: Queryable, id: number, asOf?: IsoD
     balance: computeWalletBalance(wallet.openingBalance, totals),
     usageCount: await ref.getWalletUsage(q, id),
   };
+}
+
+/**
+ * Money leaving a wallet for something that keeps it apart (a transfer paying
+ * a fee, a savings cloud, a stock portfolio, a subscription payment) must be in
+ * the wallet: its current balance (every movement recorded), plus `released`
+ * (what the record being edited already took out). The wallet row is locked
+ * for the rest of the database transaction, so two submissions at the same
+ * time can't both spend the same money. A card's ledger spends its credit line
+ * and is not checked here.
+ */
+export async function assertWalletCovers(q: Queryable, wallet: Pick<Wallet, 'id' | 'name' | 'type' | 'openingBalance'>, debit: MoneyInput, what: string, released: MoneyInput = '0'): Promise<void> {
+  if (wallet.type === 'card') return;
+  await q.query('SELECT id FROM wallets WHERE id = $1 FOR UPDATE', [wallet.id]);
+  const totals: WalletMovementTotals = {};
+  for (const t of await movementTotals(q, { walletId: wallet.id })) totals[t.kind] = t.total;
+  const available = Money.of(computeWalletBalance(wallet.openingBalance, totals).balance).plus(released);
+  if (available.compare(debit) < 0) {
+    throw new FinancialRuleError('INSUFFICIENT_FUNDS', `رصيد «${wallet.name}» (${formatMoney(available.toString())}) لا يكفي لخصم ${formatMoney(Money.of(debit).toString())} (${what})`, {
+      field: 'amount',
+      walletId: wallet.id,
+      available: available.toString(),
+      required: Money.of(debit).toString(),
+    });
+  }
 }
 
 /**

@@ -11,6 +11,7 @@ import {
   type CatalogOfferingInput,
   type OfferingPhase,
   type AdminMarketOverview,
+  type AdminStockActivity,
   type AdminMarketSecurity,
   type AdminMarketSecurityPage,
   FinancialRuleError,
@@ -84,6 +85,55 @@ export async function overview(q: Queryable, market: MarketData): Promise<AdminM
     lastSuccess,
     recentFailures: mapRows<MarketRun>(failures.rows),
     settings: await settings(q),
+    activity: await stockActivity(q),
+  };
+}
+
+/**
+ * How accounts use the stock market: counts over all accounts only (the API's
+ * own rights, admins only) — never an account, a name, a holding or an amount
+ * of money. Points are counted from the global ledger (stock rules).
+ */
+async function stockActivity(q: Queryable): Promise<AdminStockActivity> {
+  const one = async <T>(sql: string) => (await q.query<T>(sql)).rows[0]!;
+  const p = await one<{ users: number; active: number; archived: number; linked: number }>(
+    `SELECT count(DISTINCT user_id) FILTER (WHERE status = 'active')::int AS users, count(*) FILTER (WHERE status = 'active')::int AS active,
+            count(*) FILTER (WHERE status = 'archived')::int AS archived, count(*) FILTER (WHERE status = 'active' AND funding_mode = 'linked')::int AS linked
+       FROM investment_portfolios`,
+  );
+  const c = await one<{ active: number }>(`SELECT count(*)::int AS active FROM investment_clouds WHERE status = 'active'`);
+  const o = await one<{ published: number; archived: number; followed: number; entered: number; unverified: number }>(
+    `SELECT (SELECT count(*) FROM market_offerings WHERE status = 'published')::int AS published, (SELECT count(*) FROM market_offerings WHERE status = 'archived')::int AS archived,
+            count(*) FILTER (WHERE catalog_id IS NOT NULL)::int AS followed, count(*) FILTER (WHERE catalog_id IS NULL)::int AS entered,
+            count(*) FILTER (WHERE verification = 'unverified')::int AS unverified
+       FROM investment_offerings`,
+  );
+  const a = await one<{ draft: number; submitted: number; completed: number; rejected: number; cancelled: number; awaiting: number; refunds: number }>(
+    `WITH held AS (
+       SELECT subscription_id AS id,
+              sum(CASE type WHEN 'subscription_payment' THEN net_amount WHEN 'subscription_refund' THEN -net_amount WHEN 'fee' THEN -net_amount WHEN 'buy' THEN -net_amount ELSE 0 END) AS held
+         FROM investment_transactions WHERE subscription_id IS NOT NULL AND reversed_at IS NULL GROUP BY subscription_id)
+     SELECT count(*) FILTER (WHERE s.status = 'draft')::int AS draft, count(*) FILTER (WHERE s.status = 'submitted')::int AS submitted,
+            count(*) FILTER (WHERE s.status = 'completed')::int AS completed, count(*) FILTER (WHERE s.status = 'rejected')::int AS rejected,
+            count(*) FILTER (WHERE s.status = 'cancelled')::int AS cancelled,
+            count(*) FILTER (WHERE s.status = 'submitted' AND s.allocation_final_on IS NULL)::int AS awaiting,
+            count(*) FILTER (WHERE coalesce(h.held, 0) > 0 AND (s.allocation_final_on IS NOT NULL OR s.status IN ('rejected', 'cancelled')))::int AS refunds
+       FROM investment_subscription_applications s LEFT JOIN held h ON h.id = s.id`,
+  );
+  const r = await one<{ n: number }>(`SELECT count(*)::int AS n FROM investment_corporate_actions WHERE action_type = 'rights' AND status <> 'cancelled'`);
+  const pts = await one<{ users: number; awards: number; points: number; recent: number }>(
+    `SELECT count(DISTINCT user_id)::int AS users, count(*)::int AS awards, coalesce(sum(xp), 0)::int AS points,
+            coalesce(sum(xp) FILTER (WHERE created_at >= now() - interval '30 days'), 0)::int AS recent
+       FROM xp_transactions WHERE action LIKE 'stock\\_%'`,
+  );
+  return {
+    users: p.users,
+    portfolios: { active: p.active, archived: p.archived, linkedToWallets: p.linked },
+    clouds: { active: c.active },
+    offerings: { calendarPublished: o.published, calendarArchived: o.archived, followedCopies: o.followed, userEntered: o.entered, unverified: o.unverified },
+    applications: { draft: a.draft, submitted: a.submitted, completed: a.completed, rejected: a.rejected, cancelled: a.cancelled, awaitingResult: a.awaiting, refundsPending: a.refunds },
+    rightsPositions: r.n,
+    points: { users: pts.users, awards: pts.awards, points: pts.points, last30Days: pts.recent },
   };
 }
 

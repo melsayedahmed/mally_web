@@ -51,25 +51,28 @@ export const testPhone = () => `010${String(10_000_000 + ++phoneSeq).slice(-8)}`
  * Fresh database with all migrations, plus the HTTP app. In-memory PGlite by
  * default; with TEST_DATABASE_URL the same suite runs through the PostgreSQL
  * driver used in production (run files one at a time: the schema is reset
- * for every context).
+ * for every context). poolMax > 1 (PostgreSQL only) lets requests really run
+ * concurrently.
  */
-export async function openTestDatabase(): Promise<Database> {
+export async function openTestDatabase(poolMax = 1): Promise<Database> {
   const url = process.env.TEST_DATABASE_URL;
   if (!url) return openDatabase();
-  const db = await openDatabase({ databaseUrl: url, poolMax: 1 });
+  const db = await openDatabase({ databaseUrl: url, poolMax });
   await db.exec('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   return db;
 }
 
 export type TestContextOptions = Pick<BuildAppOptions, 'adminMinContributors' | 'rateLimits' | 'sessionIdleDays' | 'appUrl' | 'corsOrigin' | 'aiProvider' | 'aiLimits' | 'vapid' | 'mailDailyLimit' | 'marketData'> & {
+  /** Connections in the PostgreSQL pool (TEST_DATABASE_URL only). */
+  poolMax?: number;
   /** false: behave like production without an email provider. */
   mailerEnabled?: boolean;
   /** Notification emails fail (an email provider that is down). */
   failNotificationMail?: boolean;
 };
 
-export async function createTestContext({ mailerEnabled = true, failNotificationMail = false, ...options }: TestContextOptions = {}): Promise<TestContext> {
-  const rawDb = await openTestDatabase();
+export async function createTestContext({ mailerEnabled = true, failNotificationMail = false, poolMax, ...options }: TestContextOptions = {}): Promise<TestContext> {
+  const rawDb = await openTestDatabase(poolMax);
   await runMigrations(rawDb);
   const mail: PasswordResetMail[] = [];
   const verificationMail: EmailVerificationMail[] = [];

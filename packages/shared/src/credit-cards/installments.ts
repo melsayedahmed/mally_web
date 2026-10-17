@@ -37,9 +37,36 @@ export const INSTALLMENT_RATE_BASES = ['monthly', 'annual_nominal', 'annual_effe
 export type InstallmentRateBasis = (typeof INSTALLMENT_RATE_BASES)[number];
 export const INSTALLMENT_FEES_TIMINGS = ['first', 'spread'] as const;
 export type InstallmentFeesTiming = (typeof INSTALLMENT_FEES_TIMINGS)[number];
-/** How a plan uses the card's limit: the whole remaining amount (most issuers), or only what has been billed. */
+/**
+ * How a plan uses the card's limit (this app's model: the limit is used by the
+ * purchase's principal — interest and administrative fees are owed, but never
+ * use the limit):
+ * - full: the remaining principal uses the limit from the purchase date
+ *   (e.g. limit 10,000, purchase 4,000 repaid as 9,000: used 4,000, available
+ *   6,000, owed 9,000); paying principal frees it.
+ * - billed: only the principal of installments already billed uses it (some issuers).
+ * Either way the obligation (what is still owed) includes every interest and fee.
+ */
 export const INSTALLMENT_LIMIT_IMPACTS = ['full', 'billed'] as const;
 export type InstallmentLimitImpact = (typeof INSTALLMENT_LIMIT_IMPACTS)[number];
+
+/**
+ * The part of a plan line still owed that does NOT use the card's limit: its
+ * interest and fees still unpaid (payments on a line cover its interest and
+ * fees first, so its principal is what is left last) — and, for a "billed"
+ * plan, also the principal of an installment not billed yet.
+ */
+export function planLineLimitRelease(line: { principal: MoneyInput; interest: MoneyInput; fees: MoneyInput }, remaining: MoneyInput, impact: InstallmentLimitImpact, billed: boolean): Money {
+  const left = Money.max(Money.of(remaining), Money.zero());
+  if (impact === 'billed' && !billed) return left;
+  const costs = Money.of(line.interest).plus(line.fees);
+  return Money.min(costs, Money.max(left.minus(line.principal), Money.zero()));
+}
+
+/** What a new plan takes from the available credit on `today` (its lines are all unpaid). */
+export function planLimitTakenNow(lines: readonly { kind: string; billingDate: IsoDate; principal: MoneyInput; interest: MoneyInput; fees: MoneyInput; amount: MoneyInput }[], impact: InstallmentLimitImpact, today: IsoDate): Money {
+  return Money.sum(lines.map((l) => Money.of(l.amount).minus(planLineLimitRelease(l, l.amount, impact, !(l.kind === 'installment' && l.billingDate > today)))));
+}
 /** Early settlement: interest of installments not billed yet stays payable, or is waived — per the agreement. */
 export const INSTALLMENT_EARLY_POLICIES = ['charge_all', 'waive_unbilled'] as const;
 export type InstallmentEarlyPolicy = (typeof INSTALLMENT_EARLY_POLICIES)[number];

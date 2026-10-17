@@ -31,6 +31,7 @@ import type { ReactNode } from 'react';
 import { Badge, type BadgeTone, MoneyText } from '../../../components/ui/Card';
 import { cn } from '../../../lib/cn';
 import { formatShortDate } from '../../../lib/format';
+import { PriceText } from '../ui';
 
 export const panel = 'rounded-2xl bg-white shadow-xs ring-1 ring-slate-200/80 dark:bg-slate-900 dark:ring-slate-800';
 /** A quantity without trailing zeros ("300.0000" → "300"). */
@@ -154,7 +155,7 @@ export function OfferingTermsView({ o }: { o: OfferingTerms }) {
   return (
     <div className="grid gap-x-8 gap-y-1 md:grid-cols-2">
       <dl>
-        <Row label="سعر الطرح للسهم">{o.offerPrice ? <MoneyText value={o.offerPrice} /> : 'غير محدد'}</Row>
+        <Row label="سعر الطرح للسهم">{o.offerPrice ? <PriceText value={o.offerPrice} /> : 'غير محدد'}</Row>
         <Row label="الحد الأدنى / الأقصى للكمية">
           {o.minQuantity || o.maxQuantity ? (
             <span className="num">

@@ -1,4 +1,8 @@
-/** Associations and their recorded installment payments (each linked to an expense). */
+/**
+ * Associations and their recorded installment payments (each linked to an
+ * expense). An installment may take several payments; it is paid once they
+ * add up to the installment amount (at most the next one is partly paid).
+ */
 import type { Association, AssociationPayment, AssociationPaymentItem, AssociationPayout, AssociationPayoutItem, AssociationStatus } from '@pfm/shared';
 import type { Queryable } from '../db/client';
 import { buildUpdate, mapRow, mapRows } from '../lib/rows';
@@ -8,14 +12,30 @@ type Row = Record<string, unknown>;
 /** share_amount is NULL on associations created before shares existed (read as installment ÷ shares). */
 export type AssociationRow = Omit<Association, 'shareAmount'> & {
   shareAmount: string | null;
+  /** Payment rows (transactions). */
   recordedPaymentsCount: number;
+  /** Installments with at least one payment. */
+  recordedInstallmentsCount: number;
+  /** Installments whose payments reach the installment amount. */
+  paidInstallmentsCount: number;
+  /** Paid towards an installment not yet fully paid ("0.00" when none). */
+  openInstallmentPaid: string;
   receivedAmount: string;
   defaultWalletName: string | null;
 };
 
+/** Installments of association \`a\` whose recorded payments reach the installment amount (SQL, shared with reminders). */
+export const PAID_INSTALLMENTS_SQL = `(SELECT count(*)::int FROM (SELECT 1 FROM association_payments p WHERE p.association_id = a.id
+    GROUP BY p.installment_number HAVING sum(p.amount) >= a.installment_amount) paid_installments)`;
+
 const SELECT = `
   SELECT a.*, w.name AS default_wallet_name,
          (SELECT count(*)::int FROM association_payments p WHERE p.association_id = a.id) AS recorded_payments_count,
+         (SELECT count(DISTINCT p.installment_number)::int FROM association_payments p WHERE p.association_id = a.id) AS recorded_installments_count,
+         ${PAID_INSTALLMENTS_SQL} AS paid_installments_count,
+         COALESCE((SELECT sum(p.amount) FROM association_payments p WHERE p.association_id = a.id
+                    GROUP BY p.installment_number HAVING sum(p.amount) < a.installment_amount
+                    ORDER BY p.installment_number DESC LIMIT 1), 0)::numeric(20,2) AS open_installment_paid,
          (SELECT COALESCE(sum(o.amount), 0)::numeric(20,2) FROM association_payouts o WHERE o.association_id = a.id) AS received_amount
     FROM associations a
     LEFT JOIN wallets w ON w.id = a.default_wallet_id`;
@@ -28,8 +48,15 @@ export async function listAssociations(q: Queryable, status?: AssociationStatus)
   return mapRows<AssociationRow>(rows);
 }
 
+/**
+ * forUpdate locks the association row first, then reads it in a new
+ * statement: under READ COMMITTED that read sees every payment committed by a
+ * transaction that held the lock before (one SELECT … FOR UPDATE would wait
+ * for the lock but compute its payment totals from the older snapshot).
+ */
 export async function getAssociation(q: Queryable, id: number, forUpdate = false): Promise<AssociationRow | null> {
-  const { rows } = await q.query<Row>(`${SELECT} WHERE a.id = $1 ${forUpdate ? 'FOR UPDATE OF a' : ''}`, [id]);
+  if (forUpdate && !(await q.query('SELECT id FROM associations WHERE id = $1 FOR UPDATE', [id])).rows.length) return null;
+  const { rows } = await q.query<Row>(`${SELECT} WHERE a.id = $1`, [id]);
   return rows[0] ? mapRow<AssociationRow>(rows[0]) : null;
 }
 
@@ -73,7 +100,7 @@ export async function listPayments(q: Queryable, associationId: number): Promise
     `SELECT p.*, w.name AS wallet_name
        FROM association_payments p JOIN wallets w ON w.id = p.wallet_id
       WHERE p.association_id = $1
-      ORDER BY p.installment_number`,
+      ORDER BY p.installment_number, p.id`,
     [associationId],
   );
   return mapRows(rows);
@@ -111,15 +138,25 @@ export async function updatePaymentAndExpense(
   if (e) await q.query(e.sql, e.params);
 }
 
+/** The most recent payment (the only one that can be removed: installments are paid in order). */
+export async function latestPaymentId(q: Queryable, associationId: number): Promise<number | null> {
+  const { rows } = await q.query<{ id: number }>(
+    'SELECT id FROM association_payments WHERE association_id = $1 ORDER BY installment_number DESC, id DESC LIMIT 1',
+    [associationId],
+  );
+  return rows[0]?.id ?? null;
+}
+
 export async function deletePaymentAndExpense(q: Queryable, payment: AssociationPayment): Promise<void> {
   await q.query('DELETE FROM association_payments WHERE id = $1', [payment.id]);
   await q.query('DELETE FROM expense_transactions WHERE id = $1', [payment.expenseTransactionId]);
 }
 
 /**
- * Re-number recorded payments to follow the installments paid before tracking:
- * prior + 1, prior + 2, … Two passes (via a temporary +1000 offset, beyond the
- * 120-installment maximum) keep clear of the (association, number) unique key.
+ * Re-number recorded installments to follow the installments paid before
+ * tracking: prior + 1, prior + 2, … (the payments of one installment keep
+ * sharing its number). Two passes, via a temporary +1000 offset beyond the
+ * 120-installment maximum, so installments never mix while moving.
  */
 export async function renumberPayments(q: Queryable, associationId: number, priorPaidCount: number): Promise<void> {
   await q.query('UPDATE association_payments SET installment_number = installment_number + 1000 WHERE association_id = $1', [
@@ -127,7 +164,7 @@ export async function renumberPayments(q: Queryable, associationId: number, prio
   ]);
   await q.query(
     `UPDATE association_payments p SET installment_number = n.rn + $2
-       FROM (SELECT id, row_number() OVER (ORDER BY installment_number, id) AS rn
+       FROM (SELECT id, dense_rank() OVER (ORDER BY installment_number) AS rn
                FROM association_payments WHERE association_id = $1) n
       WHERE p.id = n.id`,
     [associationId, priorPaidCount],

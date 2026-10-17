@@ -171,7 +171,10 @@ export interface SalaryAssociationInstallment {
   installmentNumber: number;
   dueDate: IsoDate;
   amount: MoneyString;
+  /** Fully paid. */
   paid: boolean;
+  /** Paid towards it so far (partial payments); absent = all or nothing. */
+  paidAmount?: MoneyString;
 }
 
 /** A credit card payment (from the cards module): a projection until a repayment is recorded. */
@@ -542,10 +545,12 @@ export function buildSalaryPlan(input: SalaryPlanInput): SalaryPaymentPlan[] {
       const applies =
         timing === 'first_payment' ? p.ordinalInMonth === 1 && monthKey(a.dueDate) === monthKey(p.scheduledDate) : timing === 'due_date' ? inPeriod(a.dueDate) : false;
       if (!applies) continue;
+      // Partly paid: what is left is still planned (like a card's remaining due).
+      const part = !a.paid && a.paidAmount !== undefined && Money.of(a.paidAmount).isPositive();
       obligationLines.push({
         ...blankLine(`a:${a.associationId}:${a.installmentNumber}`, 'association', a.name, a.dueDate, p),
-        detail: `القسط ${a.installmentNumber}`,
-        amount: a.amount,
+        detail: part ? `القسط ${a.installmentNumber} — متبقٍ من ${Money.of(a.amount).toString()}` : `القسط ${a.installmentNumber}`,
+        amount: part ? Money.of(a.amount).minus(a.paidAmount!).toString() : a.amount,
         paidAmount: a.paid ? a.amount : null,
         status: a.paid ? 'paid' : 'planned',
         associationId: a.associationId,

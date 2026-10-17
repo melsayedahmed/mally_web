@@ -7,6 +7,7 @@ import {
   evaluateBudget,
   budgetTotals,
   CSV_BOM,
+  EMPTY_STOCK_INVESTMENTS,
   goldBookValue,
   monthlyReportRows,
   neutralizeCsvCell,
@@ -59,6 +60,7 @@ function overview(overrides: Partial<Parameters<typeof buildDashboardOverview>[0
       nextReturn: null,
       overdueReturns: 0,
     },
+    stocks: EMPTY_STOCK_INVESTMENTS,
     ...overrides,
   });
 }
@@ -80,9 +82,20 @@ describe('monthly report', () => {
       availableLiquidity: '38000.50', // 42000.50 − 4000 debts
       goldValue: '48900.00',
       certificatesValue: '100000.00', // only certificates still held
+      stocksValue: '0.00',
+      cloudsValue: '0.00',
       investmentValue: '148900.00',
       netFinancialPosition: '189400.50', // 42000.50 + 2500 + 148900 − 4000
     });
+  });
+
+  it('stock portfolios and savings clouds are investments — counted once, unrealized profit only as value', () => {
+    const stocks = { ...EMPTY_STOCK_INVESTMENTS, portfolios: 1, value: '20000.00', holdingsValue: '18000.00', cash: '2000.00', unrealized: '3000.00', clouds: { count: 1, value: '3000.00', estimatedReturns: '45.00' } };
+    const withStocks = buildMonthlyReport(overview({ stocks }));
+    expect(withStocks.money).toMatchObject({ stocksValue: '20000.00', cloudsValue: '3000.00', investmentValue: '171900.00', netFinancialPosition: '212400.50' });
+    // Income and the month's net never include unrealized profit.
+    expect(withStocks.summary).toEqual(r.summary);
+    expect(overview({ stocks }).investments.stocks).toEqual(stocks);
   });
 
   it('budget, loans, debts and associations come straight from the overview', () => {

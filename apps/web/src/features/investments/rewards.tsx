@@ -121,13 +121,17 @@ export function RewardsSummary({ v }: { v: StockRewardsView }) {
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0">
           <p className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
-            <Sparkles className="size-3.5 text-amber-500" aria-hidden /> نقاط البورصة
+            <Sparkles className="size-3.5 text-amber-500" aria-hidden /> نقاط من البورصة
           </p>
           <p className="num mt-1 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl dark:text-white">
             {count(s.totalPoints)} <span className="text-base font-bold text-slate-500">نقطة</span>
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            منها <span className="num font-semibold text-slate-700 dark:text-slate-200">{count(s.pointsThisMonth)}</span> لأنشطة هذا الشهر · النقاط للتشجيع فقط: ليست مالاً ولا تؤثر في أي رصيد أو عائد
+            جزء من رصيد نقاطك الكلي{' '}
+            <Link to="/progress" className="num font-semibold text-brand-700 hover:underline dark:text-brand-300">
+              {count(s.globalPoints)} نقطة
+            </Link>{' '}
+            · منها <span className="num font-semibold text-slate-700 dark:text-slate-200">{count(s.pointsThisMonth)}</span> لأنشطة هذا الشهر · النقاط للتشجيع فقط: ليست مالاً ولا تؤثر في أي رصيد أو عائد
           </p>
         </div>
         <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">

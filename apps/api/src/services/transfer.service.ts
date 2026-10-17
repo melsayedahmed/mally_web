@@ -34,9 +34,6 @@ import {
   type TransferListQuery,
   type TransferUpdate,
   type Wallet,
-  type WalletMovementTotals,
-  computeWalletBalance,
-  formatMoney,
   quoteTransferFee,
   resolveDateFilter,
   walletTransferFeeRule,
@@ -44,10 +41,10 @@ import {
 import type { Database, Queryable } from '../db/client';
 import { assertNotOnClosedStatement } from './credit-card-guards';
 import { NotFoundError } from '../lib/errors';
-import { movementTotals } from '../repositories/ledger.repo';
 import { findNameConflict, getSystemCategory } from '../repositories/reference.repo';
 import * as repo from '../repositories/transfers.repo';
 import { requireWallet, requireWalletForEdit } from './guards';
+import { assertWalletCovers } from './wallet.service';
 
 const SAME_WALLET = () =>
   new FinancialRuleError('SAME_WALLET_TRANSFER', 'لا يمكن التحويل إلى نفس المحفظة', { field: 'toWalletId' });
@@ -111,17 +108,7 @@ function sourceDebit(amount: string, fee: AppliedFee): Money {
  * spends its credit line.
  */
 async function assertCovers(q: Queryable, from: Wallet, debit: Money, released: Money = Money.zero()): Promise<void> {
-  if (from.type === 'card') return;
-  const totals: WalletMovementTotals = {};
-  for (const t of await movementTotals(q, { walletId: from.id })) totals[t.kind] = t.total;
-  const available = Money.of(computeWalletBalance(from.openingBalance, totals).balance).plus(released);
-  if (available.compare(debit) < 0) {
-    throw new FinancialRuleError(
-      'INSUFFICIENT_FUNDS',
-      `رصيد «${from.name}» (${formatMoney(available.toString())}) لا يكفي لخصم ${formatMoney(debit.toString())} (مبلغ التحويل + الرسوم)`,
-      { field: 'amount', walletId: from.id, available: available.toString(), required: debit.toString() },
-    );
-  }
+  await assertWalletCovers(q, from, debit, 'مبلغ التحويل + الرسوم', released);
 }
 
 /** Keep the linked fee expense equal to the transfer's recorded fee. */

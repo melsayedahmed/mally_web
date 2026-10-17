@@ -1,7 +1,8 @@
 /**
  * The financial dashboard. Pure composition of figures produced by the other
  * engines/services (cashflow, expenses, budgets, wallets, loans, debts,
- * associations, gold, certificates) — no business rule is re-implemented here.
+ * associations, gold, certificates, stock portfolios and savings clouds) — no
+ * business rule is re-implemented here.
  */
 import { type IsoDate, daysInMonth, formatIsoDate } from '../dates';
 import { FinanceDecimal, Money, type MoneyInput, type MoneyString, toPercentString } from '../money';
@@ -170,6 +171,57 @@ export function pickTopWallet(wallets: Iterable<WalletBalanceRow>): { walletId: 
   return top ? { walletId: top.walletId, name: top.name, balance: Money.of(top.balance).toString() } : null;
 }
 
+// ---------------------------------------------------------------- stock market (as the stock page computes it)
+
+/**
+ * The stock market part of the investments: the investments module's own
+ * figures (the same numbers as the stock page), never recomputed here.
+ * value = Σ portfolio values (cash + money held for subscriptions + holdings
+ * at the latest recorded price, unpriced holdings at cost); portfolios valued
+ * manually without a valuation yet are left out (counted in unvaluedPortfolios).
+ * Unrealized profit is part of the value, never income. Savings clouds count
+ * their actual balance (deposits − withdrawals + recorded returns); a simulated
+ * return is an estimate and is only reported.
+ */
+export interface StockInvestmentsSummary {
+  portfolios: number;
+  value: MoneyString;
+  holdingsValue: MoneyString;
+  pricedHoldingsValue: MoneyString;
+  unpricedCost: MoneyString;
+  costBasis: MoneyString;
+  cash: MoneyString;
+  subscriptionFunds: MoneyString;
+  realized: MoneyString;
+  unrealized: MoneyString;
+  dividends: MoneyString;
+  unvaluedPortfolios: number;
+  unpricedHoldings: number;
+  staleHoldings: number;
+  /** The most recent price date behind the holdings' value (null: no priced holding). */
+  latestPriceDate: IsoDate | null;
+  clouds: { count: number; value: MoneyString; estimatedReturns: MoneyString };
+}
+
+export const EMPTY_STOCK_INVESTMENTS: StockInvestmentsSummary = {
+  portfolios: 0,
+  value: '0.00',
+  holdingsValue: '0.00',
+  pricedHoldingsValue: '0.00',
+  unpricedCost: '0.00',
+  costBasis: '0.00',
+  cash: '0.00',
+  subscriptionFunds: '0.00',
+  realized: '0.00',
+  unrealized: '0.00',
+  dividends: '0.00',
+  unvaluedPortfolios: 0,
+  unpricedHoldings: 0,
+  staleHoldings: 0,
+  latestPriceDate: null,
+  clouds: { count: 0, value: '0.00', estimatedReturns: '0.00' },
+};
+
 // ---------------------------------------------------------------- overview
 
 export interface DashboardOverviewInput {
@@ -195,6 +247,7 @@ export interface DashboardOverviewInput {
   expenseCount: number;
   gold: GoldPortfolioSummary;
   certificates: CertificatesSummary & { nextReturn: { certificateNumber: string; dueDate: IsoDate; expectedAmount: MoneyString } | null; overdueReturns: number };
+  stocks: StockInvestmentsSummary;
 }
 
 export interface DashboardOverview {
@@ -220,7 +273,7 @@ export interface DashboardOverview {
   statistics: { averageDailySpending: MoneyString; incomeCount: number; expenseCount: number };
   calendar: MonthCalendar;
   expensesByCategory: DashboardOverviewInput['expensesByCategory'];
-  investments: { gold: GoldPortfolioSummary; certificates: DashboardOverviewInput['certificates'] };
+  investments: { gold: GoldPortfolioSummary; certificates: DashboardOverviewInput['certificates']; stocks: StockInvestmentsSummary };
 }
 
 export function buildDashboardOverview(input: DashboardOverviewInput): DashboardOverview {
@@ -256,6 +309,6 @@ export function buildDashboardOverview(input: DashboardOverviewInput): Dashboard
     },
     calendar: buildMonthCalendar(input.period, input.daily),
     expensesByCategory: input.expensesByCategory,
-    investments: { gold: input.gold, certificates: input.certificates },
+    investments: { gold: input.gold, certificates: input.certificates, stocks: input.stocks },
   };
 }

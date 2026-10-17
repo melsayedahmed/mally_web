@@ -187,8 +187,12 @@ describe('challenges', () => {
 
   it('weekly "track your week" needs expenses on 7 different days; progress and the near-complete notice', async () => {
     const week = weekStart(TODAY());
-    for (let i = 0; i < 6; i++) {
-      const r = await expense(String(10 + i));
+    // Every new expense is recorded today first, so today must be one of the six counted days: the missing day is another one.
+    const todayIdx = [0, 1, 2, 3, 4, 5, 6].find((i) => shift(week, i) === TODAY())!;
+    const missing = todayIdx === 6 ? 0 : 6;
+    const counted = [0, 1, 2, 3, 4, 5, 6].filter((i) => i !== missing);
+    for (const [k, i] of counted.entries()) {
+      const r = await expense(String(10 + k));
       await ctx.rawDb.query("UPDATE expense_transactions SET created_at = $1::date + interval '10 hours' WHERE id = $2", [shift(week, i), r.body.data.id]);
     }
     let s = (await ctx.get('/api/gamification')).body.data.challenges.find((c: { key: string }) => c.key === 'track_week');
@@ -196,11 +200,11 @@ describe('challenges', () => {
     expect((await ctx.get('/api/notifications?category=progress&limit=50')).body.data.items.some((n: { type: string }) => n.type === 'challenge_near')).toBe(true);
     // A second expense on an already-counted day doesn't help.
     const dup = await expense('99');
-    await ctx.rawDb.query("UPDATE expense_transactions SET created_at = $1::date + interval '11 hours' WHERE id = $2", [week, dup.body.data.id]);
+    await ctx.rawDb.query("UPDATE expense_transactions SET created_at = $1::date + interval '11 hours' WHERE id = $2", [shift(week, counted[0]!), dup.body.data.id]);
     s = (await ctx.get('/api/gamification')).body.data.challenges.find((c: { key: string }) => c.key === 'track_week');
     expect(s.completed).toBe(false);
     const last = await expense('77');
-    await ctx.rawDb.query("UPDATE expense_transactions SET created_at = $1::date + interval '10 hours' WHERE id = $2", [shift(week, 6), last.body.data.id]);
+    await ctx.rawDb.query("UPDATE expense_transactions SET created_at = $1::date + interval '10 hours' WHERE id = $2", [shift(week, missing), last.body.data.id]);
     await ctx.get('/api/gamification');
     expect(await count('challenge_track_week')).toBe(1);
     expect((await ledger()).find((r) => r.action === 'challenge_track_week')!.xp).toBe(150);

@@ -163,6 +163,20 @@ export interface AdminMarketOverview {
   lastSuccess: Record<string, string | null>;
   recentFailures: MarketRun[];
   settings: MarketSettings;
+  /** How accounts use the stock market — counts over all accounts, never who or how much. */
+  activity: AdminStockActivity;
+}
+
+export interface AdminStockActivity {
+  /** Accounts with at least one active portfolio. */
+  users: number;
+  portfolios: { active: number; archived: number; linkedToWallets: number };
+  clouds: { active: number };
+  offerings: { calendarPublished: number; calendarArchived: number; followedCopies: number; userEntered: number; unverified: number };
+  applications: { draft: number; submitted: number; completed: number; rejected: number; cancelled: number; awaitingResult: number; refundsPending: number };
+  rightsPositions: number;
+  /** Stock-market rewards in the global points ledger. */
+  points: { users: number; awards: number; points: number; last30Days: number };
 }
 
 export interface AdminMarketSecurityPage {

@@ -181,7 +181,19 @@ describe('collection turn and the main button (one share)', () => {
     });
     const tl = associationTimeline(terms('biweekly'), { currentInstallment: 2, turns, today: '2026-10-20' });
     expect(tl).toHaveLength(10);
-    expect(tl[0]).toEqual({ number: 1, label: 'الفترة 1', start: '2026-10-01', end: '2026-10-14', paid: true, isTurn: false, turn: null, isCurrent: false });
+    expect(tl[0]).toEqual({
+      number: 1,
+      label: 'الفترة 1',
+      start: '2026-10-01',
+      end: '2026-10-14',
+      paid: true,
+      paymentStatus: 'paid',
+      paidAmount: '1000.00',
+      remainingAmount: '0.00',
+      isTurn: false,
+      turn: null,
+      isCurrent: false,
+    });
     expect(tl[1]).toMatchObject({ number: 2, paid: true, isCurrent: true });
     expect(tl[5]).toMatchObject({
       number: 6,

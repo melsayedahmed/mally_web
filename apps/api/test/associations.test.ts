@@ -82,9 +82,9 @@ describe('expense integration', () => {
     expect(march.expensesByCategory[0]).toMatchObject({ name: 'جمعيات', amount: '2000.00' });
   });
 
-  it('only accepts the agreed installment amount', async () => {
+  it('never accepts more than the installment (part of it is a partial payment)', async () => {
     const { body } = await create();
-    expect((await pay(body.data.id, '2026-01-31', { amount: '1999.99' })).status).toBe(422);
+    expect((await pay(body.data.id, '2026-01-31', { amount: '2000.01' })).status).toBe(422);
     expect(await count(ctx, 'expense_transactions')).toBe(0);
   });
 
