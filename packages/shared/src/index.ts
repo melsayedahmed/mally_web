@@ -25,3 +25,4 @@ export * from './credit-cards';
 export * from './investments';
 export * from './ai';
 export * from './push';
+export * from './zakat';

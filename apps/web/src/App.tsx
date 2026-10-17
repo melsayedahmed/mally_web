@@ -42,6 +42,7 @@ import { SettingsPage } from './pages/SettingsPage';
 import { TransfersPage } from './pages/TransfersPage';
 import { RecurringTransactionsPage } from './pages/RecurringTransactionsPage';
 import { WalletsPage } from './pages/WalletsPage';
+import { ZakatPage } from './pages/ZakatPage';
 import { SettlementsPage } from './features/settlements/SettlementsPage';
 import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
 import { LoginPage } from './pages/auth/LoginPage';
@@ -140,6 +141,7 @@ export function App() {
                 <Route path="gold" element={<GoldPage />} />
                 <Route path="gold/report" element={<GoldReportPage />} />
                 <Route path="certificates" element={<CertificatesPage />} />
+                <Route path="zakat" element={<ZakatPage />} />
                 <Route path="investments" element={<InvestmentsPage />} />
                 <Route path="investments/goals" element={<InvestmentGoalsPage />} />
                 <Route path="investments/rewards" element={<InvestmentRewardsPage />} />

@@ -13,6 +13,7 @@ import { authRoutes } from './routes/auth.routes';
 import { notificationRoutes } from './routes/notifications.routes';
 import { onboardingRoutes } from './routes/onboarding.routes';
 import { certificateRoutes } from './routes/certificates.routes';
+import { zakatRoutes } from './routes/zakat.routes';
 import { gamificationEventFor } from './gamification/actions';
 import { onEvent } from './gamification/engine';
 import { gamificationRoutes } from './routes/gamification.routes';
@@ -303,6 +304,7 @@ export async function buildApp({
   incomeExpenseRoutes(app, tenantDb);
   goldRoutes(app, tenantDb);
   certificateRoutes(app, tenantDb);
+  zakatRoutes(app, tenantDb);
   transferRoutes(app, tenantDb);
   settlementRoutes(app, tenantDb);
   transactionRoutes(app, tenantDb);
