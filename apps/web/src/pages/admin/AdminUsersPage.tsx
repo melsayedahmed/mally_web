@@ -1,11 +1,12 @@
 import type { AdminUserRow } from '@pfm/shared';
 import { Users } from 'lucide-react';
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { Badge, Card } from '../../components/ui/Card';
 import { type Column, DataTable } from '../../components/ui/DataTable';
 import { SearchBox, filterControl, useDebounced } from '../../components/ui/Filters';
 import { EmptyState, ErrorState } from '../../components/ui/States';
+import { filtersFromUrl } from '../../features/admin/filters';
 import { type UserFilters, useAdminUsers } from '../../features/admin/hooks';
 import { count } from '../../features/admin/ui';
 import { formatTimestamp } from '../../lib/format';
@@ -43,8 +44,9 @@ const SORT_FOR: Record<string, UserFilters['sort']> = { created: 'newest', last_
 
 export function AdminUsersPage() {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const [search, setSearch] = useState('');
-  const [filters, setFilters] = useState<Omit<UserFilters, 'search'>>({ role: '', status: '', activity: '', sort: 'newest', page: 1 });
+  const [filters, setFilters] = useState<Omit<UserFilters, 'search'>>(() => ({ ...filtersFromUrl(params), sort: 'newest', page: 1 }));
   const debounced = useDebounced(search);
   const q = useAdminUsers({ ...filters, search: debounced });
   const set = <K extends keyof typeof filters>(k: K, v: (typeof filters)[K]) => setFilters((f) => ({ ...f, [k]: v, page: k === 'page' ? (v as number) : 1 }));
@@ -81,9 +83,14 @@ export function AdminUsersPage() {
               </select>
               <select aria-label="النشاط" className={filterControl} value={filters.activity} onChange={(e) => set('activity', e.target.value as UserFilters['activity'])}>
                 <option value="">كل النشاط</option>
-                <option value="active">نشط خلال 30 يوماً</option>
+                <option value="active">نشط (استُخدم خلال 30 يوماً وغير موقوف)</option>
                 <option value="inactive">غير نشط</option>
               </select>
+              {q.data && (
+                <span className="text-xs text-slate-500" aria-live="polite">
+                  {count(q.data.total)} حساب
+                </span>
+              )}
             </div>
           }
           server={{

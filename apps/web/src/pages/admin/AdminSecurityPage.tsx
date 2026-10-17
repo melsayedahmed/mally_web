@@ -4,61 +4,14 @@ import { ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { Button } from '../../components/ui/Button';
-import { Badge, type BadgeTone, Card, CardHeader } from '../../components/ui/Card';
+import { Badge, Card, CardHeader } from '../../components/ui/Card';
 import { SelectField } from '../../components/ui/Field';
 import { EmptyState, ErrorState, Skeleton } from '../../components/ui/States';
+import { KINDS, detailText } from '../../features/admin/security';
 import { api } from '../../lib/api';
 import { formatTimestamp } from '../../lib/format';
 
-export const KINDS: Record<string, { label: string; tone: BadgeTone }> = {
-  login_succeeded: { label: 'تسجيل دخول', tone: 'success' },
-  login_failed: { label: 'دخول فاشل', tone: 'warning' },
-  logout: { label: 'تسجيل خروج', tone: 'neutral' },
-  registered: { label: 'حساب جديد', tone: 'info' },
-  password_changed: { label: 'تغيير كلمة المرور', tone: 'info' },
-  password_reset_requested: { label: 'طلب استعادة كلمة المرور', tone: 'neutral' },
-  password_reset_completed: { label: 'استعادة كلمة المرور', tone: 'info' },
-  email_verification_sent: { label: 'إرسال رابط تأكيد البريد', tone: 'neutral' },
-  email_verified: { label: 'تأكيد البريد', tone: 'success' },
-  session_revoked: { label: 'إنهاء جلسة', tone: 'neutral' },
-  other_sessions_revoked: { label: 'إنهاء الجلسات الأخرى', tone: 'neutral' },
-  account_deleted: { label: 'حذف حساب', tone: 'danger' },
-  account_delete_failed: { label: 'محاولة حذف حساب فاشلة', tone: 'warning' },
-  rate_limited: { label: 'تجاوز حد المحاولات', tone: 'danger' },
-  request_rejected: { label: 'طلب مرفوض', tone: 'danger' },
-  admin_user_viewed: { label: 'مدير عرض حساباً', tone: 'brand' },
-  admin_announcement: { label: 'إعلان من الإدارة', tone: 'brand' },
-  admin_market_change: { label: 'تعديل بيانات البورصة', tone: 'brand' },
-  admin_user_suspended: { label: 'إيقاف حساب', tone: 'danger' },
-  admin_user_reactivated: { label: 'إعادة تفعيل حساب', tone: 'success' },
-};
-
 const PAGE = 50;
-
-const DETAIL_LABELS: Record<string, string> = {
-  device: 'الجهاز',
-  location: 'المكان',
-  revoked: 'جلسات منتهية',
-  role: 'الدور',
-  bucket: 'الحد',
-  reason: 'السبب',
-  method: 'الطلب',
-  route: 'المسار',
-  targetUserId: 'الحساب',
-  kind: 'النوع',
-  sessionId: 'رقم الجلسة',
-  otherSessionsRevoked: 'إنهاء الجلسات الأخرى',
-  sessionsRevoked: 'الجلسات المنتهية',
-  sessionsEnded: 'الجلسات المنتهية',
-};
-
-/** Short, non-secret context (device, bucket, reason…). */
-function detailText(d: Record<string, unknown>): string {
-  return Object.entries(d)
-    .filter(([, v]) => v !== null && v !== undefined && v !== '')
-    .map(([k, v]) => `${DETAIL_LABELS[k] ?? k}: ${typeof v === 'object' ? JSON.stringify(v) : String(v)}`)
-    .join(' · ');
-}
 
 /** /admin/security — the security log (sign-ins, password and session changes, blocked requests). Pseudonymous by design. */
 export function AdminSecurityPage() {

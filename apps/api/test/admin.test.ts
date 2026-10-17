@@ -126,13 +126,10 @@ describe('platform aggregates match the users\' own figures', () => {
     const o = await ok<any>(as(adminUser).get('/api/admin/overview'));
     const { rows } = await ctx.rawDb.query<{ n: number }>('SELECT count(*)::int AS n FROM users');
     expect(o.users.total).toBe(rows[0]!.n);
-    expect(o.users.total).toBe(3);
-    expect(o.users.newToday).toBe(3);
-    expect(o.users.newLast7Days).toBe(3);
-    expect(o.users.newThisMonth).toBe(3);
-    expect(o.users.active).toBe(3); // all signed in just now
-    expect(o.users.admins).toBe(1);
-    expect(o.users.plans).toEqual({ free: 3, trial: 0, pro: 0, premium: 0 });
+    expect(o.users).toEqual({ total: 3, active: 3, activeWindowDays: 30, admins: 1, suspended: 0 }); // all signed in just now
+    // New accounts are read from the growth chart (any period): all three registered today.
+    const week = await ok<any>(as(adminUser).get('/api/admin/analytics/user-growth?range=7d'));
+    expect(week.points.at(-1).registrations).toBe(3);
   });
 
   it('transaction totals', async () => {
@@ -145,7 +142,6 @@ describe('platform aggregates match the users\' own figures', () => {
       expenseTotal: '501.00',
       transferCount: 2,
       transferTotal: '2000.00',
-      activityTotal: '16501.00',
     });
   });
 

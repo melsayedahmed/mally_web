@@ -1,6 +1,10 @@
 /**
  * Platform analytics for administrators.
  *
+ * Money figures are the sum of what users recorded — their money, never the
+ * platform's own assets or revenue — and are withheld below the privacy
+ * threshold (financialPrivacy).
+ *
  * Every figure is computed in PostgreSQL as an aggregate and only the totals
  * leave the database — no user's records are sent to the browser. Queries run
  * with the API's own rights (outside any user's row-level-security scope), so
@@ -21,7 +25,6 @@
 import {
   type ActivityItem,
   type SecurityEventItem,
-  type AdminHealth,
   type AdminOverview,
   type AdminRange,
   type AdminTransactionStats,
@@ -35,14 +38,21 @@ import {
   type UserGrowth,
   WALLET_MOVEMENT_EFFECT,
   type WealthHistory,
-  appTimeZone,
   ADMIN_MIN_CONTRIBUTORS,
   type AdminFinancialPrivacy,
 } from '@pfm/shared';
 import type { Queryable } from '../db/client';
 import { HttpError } from '../lib/errors';
+import { type SystemEnv, systemStatus } from './admin-system.service';
 
 export const ACTIVE_WINDOW_DAYS = 30;
+
+/**
+ * An active account: not suspended, and signed in or used the app within the
+ * last ACTIVE_WINDOW_DAYS days. The overview's count and the users list's
+ * "active" / "inactive" filter both use this one rule (alias u = users).
+ */
+const ACTIVE_ACCOUNT = `(u.status = 'active' AND u.last_active_at >= now() - make_interval(days => ${ACTIVE_WINDOW_DAYS}))`;
 
 const SIGNED_AMOUNT = `CASE m.kind ${Object.entries(WALLET_MOVEMENT_EFFECT)
   .map(([kind, sign]) => `WHEN '${kind}' THEN ${sign}`)
@@ -143,9 +153,9 @@ export function financialPrivacy(contributors: number, min = ADMIN_MIN_CONTRIBUT
   return { minContributors: min, contributors, suppressed: contributors < min };
 }
 
-/** Record today's platform wealth (one row per day; later runs that day refresh it). */
-export async function snapshotWealth(q: Queryable): Promise<void> {
-  const w = await wealth(q);
+/** Record today's platform wealth (one row per day; later runs that day refresh it). Pass the totals when they were just computed. */
+export async function snapshotWealth(q: Queryable, computed?: PlatformWealth): Promise<void> {
+  const w = computed ?? (await wealth(q));
   await q.query(
     `INSERT INTO platform_wealth_snapshots (day, cash, bank, wallets, gold, certificates, total, users, contributors)
      VALUES (current_date, $1, $2, $3, $4, $5, $6, (SELECT count(*) FROM users), $7)
@@ -158,23 +168,14 @@ export async function snapshotWealth(q: Queryable): Promise<void> {
 // ---------------------------------------------------------------- overview
 
 async function userStats(q: Queryable): Promise<AdminUserStats> {
-  const { rows } = await q.query<Omit<AdminUserStats, 'activeWindowDays' | 'plans'> & { free: number; trial: number; pro: number; premium: number }>(
+  const { rows } = await q.query<Omit<AdminUserStats, 'activeWindowDays'>>(
     `SELECT count(*)::int AS total,
-            count(*) FILTER (WHERE status = 'active' AND last_active_at >= now() - make_interval(days => $1))::int AS active,
-            count(*) FILTER (WHERE created_at >= date_trunc('day', now()))::int AS "newToday",
-            count(*) FILTER (WHERE created_at >= now() - interval '7 days')::int AS "newLast7Days",
-            count(*) FILTER (WHERE created_at >= date_trunc('month', now()))::int AS "newThisMonth",
-            count(*) FILTER (WHERE role = 'admin')::int AS admins,
-            count(*) FILTER (WHERE status = 'suspended')::int AS suspended,
-            count(*) FILTER (WHERE plan = 'free')::int AS free,
-            count(*) FILTER (WHERE plan = 'trial')::int AS trial,
-            count(*) FILTER (WHERE plan = 'pro')::int AS pro,
-            count(*) FILTER (WHERE plan = 'premium')::int AS premium
-       FROM users`,
-    [ACTIVE_WINDOW_DAYS],
+            count(*) FILTER (WHERE ${ACTIVE_ACCOUNT})::int AS active,
+            count(*) FILTER (WHERE u.role = 'admin')::int AS admins,
+            count(*) FILTER (WHERE u.status = 'suspended')::int AS suspended
+       FROM users u`,
   );
-  const { free, trial, pro, premium, ...rest } = rows[0]!;
-  return { ...rest, activeWindowDays: ACTIVE_WINDOW_DAYS, plans: { free, trial, pro, premium } };
+  return { ...rows[0]!, activeWindowDays: ACTIVE_WINDOW_DAYS };
 }
 
 async function transactionStats(q: Queryable, userId: number | null = null): Promise<AdminTransactionStats> {
@@ -185,100 +186,41 @@ async function transactionStats(q: Queryable, userId: number | null = null): Pro
      SELECT (i.n + e.n + t.n) AS count,
             i.n AS "incomeCount", i.s::numeric(20,2) AS "incomeTotal",
             e.n AS "expenseCount", e.s::numeric(20,2) AS "expenseTotal",
-            t.n AS "transferCount", t.s::numeric(20,2) AS "transferTotal",
-            (i.s + e.s + t.s)::numeric(20,2) AS "activityTotal"
+            t.n AS "transferCount", t.s::numeric(20,2) AS "transferTotal"
        FROM i, e, t`,
     [userId],
   );
   return rows[0]!;
 }
 
-const FINANCIAL_TABLES = [
-  'income_transactions',
-  'expense_transactions',
-  'wallet_transfers',
-  'wallets',
-  'expense_categories',
-  'income_sources',
-  'loans',
-  'loan_repayments',
-  'debts',
-  'debt_repayments',
-  'associations',
-  'association_payments',
-  'association_payouts',
-  'budgets',
-  'income_plans',
-  'monthly_income_plans',
-  'payday_plans',
-  'payday_plan_items',
-  'gold_transactions',
-  'gold_pricing',
-  'gold_weight_prices',
-  'bank_certificates',
-  'certificate_returns',
-];
+export type OverviewTotals = Pick<AdminOverview, 'generatedAt' | 'wealth' | 'transactions' | 'financialPrivacy'>;
 
-async function health(q: Queryable, env: { emailConfigured: boolean; aiConfigured?: boolean; production: boolean }): Promise<AdminHealth> {
-  const started = performance.now();
-  let latency: number | null = null;
-  let ok = false;
-  try {
-    await q.query('SELECT 1');
-    latency = Number((performance.now() - started).toFixed(1));
-    ok = true;
-  } catch {
-    /* reported as degraded */
-  }
-  const { rows } = await q.query<{ records: number; version: string | null; size: string | null }>(
-    `SELECT (${FINANCIAL_TABLES.map((t) => `(SELECT count(*) FROM ${t})`).join(' + ')})::int AS records,
-            (SELECT max(id) FROM schema_migrations) AS version`,
-  );
-  let size: number | null = null;
-  try {
-    const s = await q.query<{ size: string }>('SELECT pg_database_size(current_database())::text AS size');
-    size = Number(s.rows[0]!.size);
-  } catch {
-    size = null; // not available on every PostgreSQL host
-  }
-  return {
-    status: ok ? 'ok' : 'degraded',
-    databaseLatencyMs: latency,
-    databaseSizeBytes: size,
-    records: rows[0]!.records,
-    schemaVersion: rows[0]!.version,
-    serverTime: new Date().toISOString(),
-    timezone: appTimeZone(),
-    emailConfigured: env.emailConfigured,
-    aiConfigured: env.aiConfigured ?? false,
-    environment: env.production ? 'production' : 'development',
-  };
-}
-
-export async function overview(q: Queryable, env: { emailConfigured: boolean; aiConfigured?: boolean; production: boolean }, minContributors = ADMIN_MIN_CONTRIBUTORS): Promise<AdminOverview> {
-  const users = await userStats(q);
+/**
+ * The overview's expensive part: the users' recorded money (withheld below
+ * the privacy threshold) and record totals. Routes may cache it briefly; it
+ * also refreshes today's wealth snapshot from the totals computed here.
+ */
+export async function overviewTotals(q: Queryable, minContributors = ADMIN_MIN_CONTRIBUTORS): Promise<OverviewTotals> {
   // Platform money totals only when no individual's finances could be inferred from them.
   const privacy = financialPrivacy(await financialContributors(q), minContributors);
   const w = privacy.suppressed ? null : await wealth(q);
+  await snapshotWealth(q, w ?? undefined);
   const stats = await transactionStats(q);
-  const transactions = privacy.suppressed
-    ? { ...stats, incomeTotal: null, expenseTotal: null, transferTotal: null, activityTotal: null }
-    : stats;
-  const { rows: subs } = await q.query<{ active: number; trialing: number; mrr: string }>(
-    `SELECT count(*) FILTER (WHERE status = 'active')::int AS active,
-            count(*) FILTER (WHERE status = 'trialing')::int AS trialing,
-            coalesce(sum(CASE WHEN status = 'active' THEN CASE billing_interval WHEN 'year' THEN amount / 12 ELSE amount END END), 0)::numeric(20,2) AS mrr
-       FROM subscriptions`,
-  );
-  const { rows: arr } = await q.query<{ arr: string }>('SELECT ($1::numeric * 12)::numeric(20,2) AS arr', [subs[0]!.mrr]);
+  const transactions = privacy.suppressed ? { ...stats, incomeTotal: null, expenseTotal: null, transferTotal: null } : stats;
+  return { generatedAt: new Date().toISOString(), wealth: w, transactions, financialPrivacy: privacy };
+}
+
+/**
+ * The overview: the totals above, plus what is always read fresh (cheap, and
+ * must reflect an action the moment it is taken): accounts, what needs
+ * attention and the latest administrator actions.
+ */
+export async function overview(q: Queryable, env: SystemEnv, totals: OverviewTotals): Promise<AdminOverview> {
   return {
-    generatedAt: new Date().toISOString(),
-    users,
-    wealth: w,
-    transactions,
-    financialPrivacy: privacy,
-    subscriptions: { ...subs[0]!, arr: arr[0]!.arr, billingEnabled: false },
-    health: await health(q, env),
+    ...totals,
+    users: await userStats(q),
+    warnings: (await systemStatus(q, env)).warnings,
+    adminActions: await securityEvents(q, { adminActions: true, limit: 8 }),
   };
 }
 
@@ -459,8 +401,8 @@ export async function listUsers(q: Queryable, f: UserListQuery): Promise<AdminUs
       AND ($3::text IS NULL OR u.status = $3)
       AND ($4::text IS NULL OR u.plan = $4)
       AND ($5::text IS NULL
-           OR ($5 = 'active' AND u.last_active_at >= now() - make_interval(days => ${ACTIVE_WINDOW_DAYS}))
-           OR ($5 = 'inactive' AND (u.last_active_at IS NULL OR u.last_active_at < now() - make_interval(days => ${ACTIVE_WINDOW_DAYS}))))`;
+           OR ($5 = 'active' AND ${ACTIVE_ACCOUNT})
+           OR ($5 = 'inactive' AND NOT coalesce(${ACTIVE_ACCOUNT}, false)))`;
   const term = f.search?.trim() ? `%${f.search.trim().replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
   const params = [term, f.role ?? null, f.status ?? null, f.plan ?? null, f.activity ?? null];
   const { rows } = await q.query<UserRowDb>(
@@ -538,13 +480,18 @@ export async function userDetail(q: Queryable, userId: number): Promise<AdminUse
 
 // ---------------------------------------------------------------- security log
 
+/**
+ * Actions administrators take (security-log kinds admin_*). Opening an
+ * account's page is logged too (admin_user_viewed) but is not an action.
+ */
+const ADMIN_ACTIONS = `e.kind LIKE 'admin\\_%' AND e.kind <> 'admin_user_viewed'`;
 
 /** Newest first, keyset-paged. Pseudonymous by design: no passwords, tokens or IP addresses exist in this table. */
-export async function securityEvents(q: Queryable, f: { kind?: string; before?: number; limit: number }): Promise<SecurityEventItem[]> {
+export async function securityEvents(q: Queryable, f: { kind?: string; adminActions?: boolean; before?: number; limit: number }): Promise<SecurityEventItem[]> {
   const { rows } = await q.query<{ id: number | string; kind: string; user_id: number | null; email: string | null; subject_hash: string | null; client_hash: string | null; detail: Record<string, unknown>; created_at: Date }>(
     `SELECT e.id, e.kind, e.user_id, u.email, e.subject_hash, e.client_hash, e.detail, e.created_at
        FROM security_events e LEFT JOIN users u ON u.id = e.user_id
-      WHERE ($1::text IS NULL OR e.kind = $1) AND ($2::bigint IS NULL OR e.id < $2)
+      WHERE ($1::text IS NULL OR e.kind = $1) AND ($2::bigint IS NULL OR e.id < $2)${f.adminActions ? ` AND ${ADMIN_ACTIONS}` : ''}
       ORDER BY e.id DESC LIMIT $3`,
     [f.kind ?? null, f.before ?? null, f.limit],
   );

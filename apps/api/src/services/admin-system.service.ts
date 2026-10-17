@@ -1,13 +1,14 @@
 /**
  * Operations for administrators: the record of scheduled-job runs, the
- * system-status view (jobs, delivery queues, configuration, schema) and
+ * system-status view (jobs, delivery queues, configuration, schema, the
+ * warnings an administrator should act on) and
  * account access (suspend / reactivate).
  *
  * Like admin.service, these run with the API's own rights and must only be
  * reachable from routes that verified the admin role server-side. Nothing
  * here returns a person's financial records: counts and states only.
  */
-import type { AdminAnnouncement, AdminJobRun, AdminSystemStatus, AdminUserStatusInput, JobStepResult } from '@pfm/shared';
+import { type AdminAnnouncement, type AdminJobRun, type AdminSystemStatus, type AdminUserStatusInput, type JobStepResult, adminWarnings, jobStalled } from '@pfm/shared';
 import type { Database, Queryable } from '../db/client';
 import { migrations } from '../db/migrations';
 import { FinancialRuleError } from '@pfm/shared';
@@ -18,15 +19,19 @@ import { logSecurityEvent } from '../lib/security-log';
 
 type JobRunRow = { id: number; job: string; status: AdminJobRun['status']; steps: Record<string, JobStepResult>; started_at: Date; finished_at: Date | null };
 
-const toJobRun = (r: JobRunRow): AdminJobRun => ({
-  id: r.id,
-  job: r.job,
-  status: r.status,
-  steps: r.steps ?? {},
-  startedAt: new Date(r.started_at).toISOString(),
-  finishedAt: r.finished_at ? new Date(r.finished_at).toISOString() : null,
-  durationMs: r.finished_at ? new Date(r.finished_at).getTime() - new Date(r.started_at).getTime() : null,
-});
+const toJobRun = (r: JobRunRow, now: Date): AdminJobRun => {
+  const startedAt = new Date(r.started_at).toISOString();
+  return {
+    id: r.id,
+    job: r.job,
+    status: r.status,
+    steps: r.steps ?? {},
+    startedAt,
+    finishedAt: r.finished_at ? new Date(r.finished_at).toISOString() : null,
+    durationMs: r.finished_at ? new Date(r.finished_at).getTime() - new Date(r.started_at).getTime() : null,
+    stalled: jobStalled({ status: r.status, startedAt }, now),
+  };
+};
 
 /** Record that a job started; returns the run id. Never throws (a missing log must not stop the job). */
 export async function startJobRun(q: Queryable, job: string): Promise<number | null> {
@@ -60,7 +65,22 @@ export interface SystemEnv {
   cronConfigured: boolean;
 }
 
+/** Live round trip to the database, and its size where the host reports it. */
+async function database(q: Queryable): Promise<AdminSystemStatus['database']> {
+  const started = performance.now();
+  await q.query('SELECT 1');
+  const latencyMs = Number((performance.now() - started).toFixed(1));
+  try {
+    const { rows } = await q.query<{ size: string }>('SELECT pg_database_size(current_database())::text AS size');
+    return { latencyMs, sizeBytes: Number(rows[0]!.size) };
+  } catch {
+    return { latencyMs, sizeBytes: null }; // not available on every PostgreSQL host
+  }
+}
+
 export async function systemStatus(q: Queryable, env: SystemEnv): Promise<AdminSystemStatus> {
+  const now = new Date();
+  const db = await database(q);
   const { rows: runs } = await q.query<JobRunRow>(`SELECT id, job, status, steps, started_at, finished_at FROM job_runs WHERE job = 'daily' ORDER BY started_at DESC, id DESC LIMIT 10`);
   const { rows: success } = await q.query<{ at: Date | null }>(`SELECT max(finished_at) AS at FROM job_runs WHERE job = 'daily' AND status = 'ok'`);
   const { rows: email } = await q.query<{ pending: number; sending: number; sent24h: number; failed7d: number; skipped7d: number }>(
@@ -77,14 +97,15 @@ export async function systemStatus(q: Queryable, env: SystemEnv): Promise<AdminS
   const { rows: security } = await q.query<{ kind: string; count: number }>(
     `SELECT kind, count(*)::int AS count FROM security_events WHERE created_at > now() - interval '1 day' GROUP BY kind ORDER BY count DESC, kind`,
   );
-  return {
-    generatedAt: new Date().toISOString(),
+  const { rows: market } = await q.query<{ n: number }>(`SELECT count(*)::int AS n FROM market_data_runs WHERE status = 'failed' AND finished_at > now() - interval '1 day'`);
+  const recent = runs.map((r) => toJobRun(r, now));
+  const status: Omit<AdminSystemStatus, 'warnings' | 'generatedAt'> = {
     environment: env.production ? 'production' : 'development',
     daily: {
       scheduled: env.cronConfigured,
-      lastRun: runs[0] ? toJobRun(runs[0]) : null,
+      lastRun: recent[0] ?? null,
       lastSuccessAt: success[0]?.at ? new Date(success[0].at).toISOString() : null,
-      recent: runs.map(toJobRun),
+      recent,
     },
     email: { configured: env.emailConfigured, dailyLimit: env.mailDailyLimit ?? null, ...email[0]! },
     push: { configured: env.pushConfigured, subscriptions: push[0]!.n },
@@ -95,8 +116,11 @@ export async function systemStatus(q: Queryable, env: SystemEnv): Promise<AdminS
       latest: applied.length ? applied[applied.length - 1]!.id : null,
       pending: migrations.map((m) => m.id).filter((id) => !appliedIds.has(id)),
     },
+    database: db,
+    market: { failed24h: market[0]!.n },
     security24h: security,
   };
+  return { generatedAt: now.toISOString(), ...status, warnings: adminWarnings(status, now) };
 }
 
 // ---------------------------------------------------------------- account access

@@ -1,4 +1,4 @@
-import { Activity, ArrowRight, CandlestickChart, Coins, CreditCard, Receipt, ScrollText, ShieldCheck, TrendingUp, UserRound, Wallet } from 'lucide-react';
+import { Activity, ArrowRight, CandlestickChart, Coins, CreditCard, Repeat, ScrollText, ShieldCheck, UserRound, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { Button } from '../../components/ui/Button';
@@ -89,14 +89,8 @@ export function AdminUserDetailPage() {
       </Card>
 
       <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
-        <AdminStat label="عدد المعاملات" icon={Activity} hint={`${count(finances.incomeCount)} دخل · ${count(finances.expenseCount)} مصروف · ${count(finances.transferCount)} تحويل`}>
+        <AdminStat label="سجلات الدخل والمصروفات والتحويلات" icon={Activity} hint={`${count(finances.incomeCount)} دخل · ${count(finances.expenseCount)} مصروف · ${count(finances.transferCount)} تحويل`}>
           {count(finances.transactions)}
-        </AdminStat>
-        <AdminStat label="عمليات الدخل" icon={TrendingUp} accent="emerald">
-          {count(finances.incomeCount)}
-        </AdminStat>
-        <AdminStat label="المصروفات" icon={Receipt} accent="rose">
-          {count(finances.expenseCount)}
         </AdminStat>
         <AdminStat label="المحافظ" icon={Wallet} accent="violet">
           {count(finances.wallets)}
@@ -116,7 +110,7 @@ export function AdminUserDetailPage() {
         <AdminStat label="محافظ البورصة" icon={CandlestickChart} accent="emerald" hint={`${count(finances.clouds)} سحابة ادخار`}>
           {count(finances.investmentPortfolios)}
         </AdminStat>
-        <AdminStat label="معاملات متكررة" icon={Activity} accent="sky">
+        <AdminStat label="معاملات متكررة" icon={Repeat} accent="sky">
           {count(finances.recurring)}
         </AdminStat>
       </div>

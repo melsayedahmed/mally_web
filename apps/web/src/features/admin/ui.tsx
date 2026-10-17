@@ -1,4 +1,4 @@
-import type { ActivityItem, AdminRange, AdminFinancialPrivacy } from '@pfm/shared';
+import type { ActivityItem, AdminRange, AdminFinancialPrivacy, AdminWarning, SecurityEventItem } from '@pfm/shared';
 import {
   Activity,
   BadgePlus,
@@ -11,14 +11,21 @@ import {
   ShieldAlert,
   Trash2,
   UserPlus,
-  UserRoundPen, ShieldCheck } from 'lucide-react';
+  UserRoundPen,
+  ShieldCheck,
+  CircleCheck,
+  TriangleAlert,
+  ChevronLeft,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import { Card } from '../../components/ui/Card';
+import { Badge, Card } from '../../components/ui/Card';
 import { segment, segmented } from '../../components/ui/Filters';
 import { EmptyState, Skeleton } from '../../components/ui/States';
 import { formatTimestamp } from '../../lib/format';
 import { cn } from '../../lib/cn';
+import { adminActionText } from './security';
+import { warningText } from './warnings';
 
 export const ACCENTS = {
   brand: 'bg-brand-500/10 text-brand-600 dark:text-brand-400',
@@ -36,15 +43,18 @@ export function AdminStat({
   accent = 'brand',
   children,
   hint,
+  to,
 }: {
   label: string;
   icon: LucideIcon;
   accent?: keyof typeof ACCENTS;
   children: ReactNode;
   hint?: ReactNode;
+  /** Where the figure's records are listed (the whole card becomes a link). */
+  to?: string;
 }) {
-  return (
-    <Card className="flex h-full flex-col p-4 sm:p-5">
+  const card = (
+    <Card interactive={Boolean(to)} className={cn('flex h-full flex-col p-4 sm:p-5', to && 'group-focus-visible:ring-2 group-focus-visible:ring-brand-500')}>
       <div className="flex items-center justify-between gap-2">
         <p className="text-xs font-semibold text-slate-500 sm:text-[13px] dark:text-slate-400">{label}</p>
         <span className={cn('grid size-7 shrink-0 place-items-center rounded-lg sm:size-8', ACCENTS[accent])}>
@@ -54,6 +64,13 @@ export function AdminStat({
       <div className="mt-2 text-lg font-extrabold leading-7 tracking-tight text-slate-900 sm:text-2xl sm:leading-8 dark:text-white">{children}</div>
       {hint && <div className="mt-1.5 text-[11px] leading-4 text-slate-500 sm:text-xs">{hint}</div>}
     </Card>
+  );
+  return to ? (
+    <Link to={to} className="group block h-full rounded-2xl outline-none">
+      {card}
+    </Link>
+  ) : (
+    card
   );
 }
 
@@ -155,6 +172,73 @@ export function ActivityList({ items, showUser = true, empty }: { items: Activit
         );
       })}
     </ol>
+  );
+}
+
+/** What needs attention (computed by the API), most severe first; each links to where it is handled. */
+export function WarningList({ warnings }: { warnings: AdminWarning[] }) {
+  if (!warnings.length) {
+    return (
+      <p className="flex items-center gap-2 px-5 py-4 text-sm text-slate-600 dark:text-slate-300">
+        <CircleCheck className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden />
+        لا يوجد ما يحتاج انتباهاً: المهام المجدولة وقاعدة البيانات والبريد ومزامنة الأسعار تعمل كما هو متوقع.
+      </p>
+    );
+  }
+  return (
+    <ul className="divide-y divide-slate-100 dark:divide-slate-800/80">
+      {warnings.map((w) => {
+        const t = warningText(w);
+        return (
+          <li key={w.code}>
+            <Link to={t.to} className="flex items-start gap-3 px-5 py-3 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/40">
+              <TriangleAlert className={cn('mt-0.5 size-4 shrink-0', w.severity === 'critical' ? 'text-rose-600 dark:text-rose-400' : 'text-amber-600 dark:text-amber-400')} aria-hidden />
+              <span className="min-w-0 flex-1">
+                <span className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                  {t.title}
+                  <Badge tone={w.severity === 'critical' ? 'danger' : 'warning'} dot={false}>
+                    {w.severity === 'critical' ? 'عاجل' : 'تنبيه'}
+                  </Badge>
+                </span>
+                <span className="mt-0.5 block break-words text-xs leading-5 text-slate-500">{t.detail}</span>
+              </span>
+              <ChevronLeft className="mt-0.5 size-4 shrink-0 text-slate-400" aria-hidden />
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Latest administrator actions (from the security log): who, what, which account, when. */
+export function AdminActionList({ items }: { items: SecurityEventItem[] }) {
+  if (!items.length) return <EmptyState compact icon={<ShieldCheck />} title="لم يُتخذ أي إجراء إداري بعد" description="إيقاف الحسابات وإعادة تفعيلها والإعلانات وتعديلات البورصة تظهر هنا." />;
+  return (
+    <ul className="divide-y divide-slate-100 dark:divide-slate-800/80">
+      {items.map((e) => {
+        const a = adminActionText(e);
+        return (
+          <li key={e.id} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-2.5 text-sm">
+            <span className="min-w-0 text-slate-700 dark:text-slate-200">
+              <span dir="ltr" className="font-semibold text-slate-900 dark:text-white">
+                {e.userEmail ?? '—'}
+              </span>{' '}
+              {a.text}
+              {a.targetUserId !== null && (
+                <>
+                  {' '}
+                  <Link to={`/admin/users/${a.targetUserId}`} className="font-semibold text-brand-700 hover:underline dark:text-brand-400">
+                    #{a.targetUserId}
+                  </Link>
+                </>
+              )}
+            </span>
+            <span className="text-xs text-slate-400">{formatTimestamp(e.createdAt)}</span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

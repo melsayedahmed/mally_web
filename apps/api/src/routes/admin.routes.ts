@@ -4,8 +4,8 @@
  * role 'admin' in the database. The role is read per request, never taken
  * from the client.
  *
- * Responses are short-lived cached per server instance, so a busy dashboard
- * doesn't re-run the aggregates on every refresh.
+ * Platform-wide aggregates are short-lived cached per server instance, so a
+ * busy dashboard doesn't re-run them on every refresh.
  */
 import { timingSafeEqual } from 'node:crypto';
 import { logSecurityEvent } from '../lib/security-log';
@@ -118,14 +118,22 @@ export function adminRoutes(
     });
   };
 
-  app.get('/api/admin/overview', ADMIN, async () =>
-    cached('overview', async () => {
-      const result = await admin.overview(db, { emailConfigured, aiConfigured, production }, minContributors);
-      // Keep today's point of the wealth-history chart current.
-      await admin.snapshotWealth(db);
-      return { data: result };
-    }),
-  );
+  /** What the system page and the overview's warnings are computed from (configuration flags only, never values). */
+  const systemEnv = {
+    production,
+    emailConfigured,
+    mailDailyLimit,
+    pushConfigured: vapid !== null,
+    aiConfigured,
+    cronConfigured: Boolean(cronSecret),
+  };
+
+  // Money totals are cached (they also keep today's point of the wealth-history chart current);
+  // accounts, warnings and admin actions are read on every request, so an action shows at once.
+  app.get('/api/admin/overview', ADMIN, async () => {
+    const totals = await cached('overview-totals', () => admin.overviewTotals(db, minContributors));
+    return { data: await admin.overview(db, systemEnv, totals) };
+  });
 
   app.get('/api/admin/analytics/user-growth', ADMIN, async (req) => {
     const { range } = validate(rangeQuery, req.query);
@@ -167,16 +175,7 @@ export function adminRoutes(
   });
 
   /** Operational status: scheduled-job runs, email / push queues, configuration flags and schema version (counts only, never secrets). */
-  app.get('/api/admin/system', ADMIN, async () => ({
-    data: await systemStatus(db, {
-      production,
-      emailConfigured,
-      mailDailyLimit,
-      pushConfigured: vapid !== null,
-      aiConfigured,
-      cronConfigured: Boolean(cronSecret),
-    }),
-  }));
+  app.get('/api/admin/system', ADMIN, async () => ({ data: await systemStatus(db, systemEnv) }));
 
   /** Security log (newest first; pseudonymous — no passwords, tokens or addresses are ever stored). */
   app.get('/api/admin/security-events', ADMIN, async (req) => ({ data: await admin.securityEvents(db, validate(securityEventsQuery, req.query)) }));

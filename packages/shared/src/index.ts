@@ -18,6 +18,7 @@ export * from './import-export/api';
 export * from './gamification/catalog';
 export * from './gamification/types';
 export { ADMIN_MIN_CONTRIBUTORS } from './types/admin';
+export * from './admin/warnings';
 export * from './recurring';
 export * from './salary';
 export * from './credit-cards';

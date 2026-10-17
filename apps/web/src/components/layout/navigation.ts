@@ -131,8 +131,8 @@ export const ADMIN_NAVIGATION: NavGroup = {
     { path: '/admin/system', label: 'حالة النظام', icon: ServerCog, description: 'المهام المجدولة وقوائم البريد والإشعارات والإعدادات وإصدار قاعدة البيانات.', ready: true },
     { path: '/admin/announcements', label: 'الإعلانات', icon: Megaphone, description: 'إرسال إعلان أو تنبيه صيانة لكل الحسابات النشطة وسجل ما أُرسل.', ready: true },
     { path: '/admin/security', label: 'سجل الأمان', icon: ShieldAlert, description: 'عمليات الدخول والجلسات والطلبات المرفوضة (بدون بيانات حساسة).', ready: true },
-    { path: '/admin/analytics', label: 'تحليلات المنصة', icon: Activity, description: 'نمو المستخدمين والنشاط والثروة واستخدام الميزات.', ready: true },
-    { path: '/admin', label: 'لوحة الإدارة', icon: ShieldCheck, description: 'إحصاءات المنصة المجمعة.', ready: true },
+    { path: '/admin/analytics', label: 'تحليلات المنصة', icon: Activity, description: 'النشاط الشهري وأموال المستخدمين المسجلة عبر الوقت واستخدام الميزات وسجل النشاط.', ready: true },
+    { path: '/admin', label: 'لوحة الإدارة', icon: ShieldCheck, description: 'ما يحتاج انتباهاً والحسابات والأرقام المجمعة وآخر الإجراءات الإدارية.', ready: true },
   ],
 };
 

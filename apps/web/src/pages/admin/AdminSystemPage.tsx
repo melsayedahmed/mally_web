@@ -1,14 +1,15 @@
 import type { AdminJobRun, JobStepResult } from '@pfm/shared';
-import { Bell, Bot, CalendarClock, Database, Mail, RefreshCw, ShieldAlert } from 'lucide-react';
+import { Bell, Bot, CalendarClock, Database, Mail, RefreshCw, ShieldAlert, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Button } from '../../components/ui/Button';
 import { Badge, type BadgeTone, Card, CardHeader } from '../../components/ui/Card';
 import { EmptyState, ErrorState, SkeletonCards } from '../../components/ui/States';
 import { useAdminSystem } from '../../features/admin/hooks';
-import { count } from '../../features/admin/ui';
+import { KINDS } from '../../features/admin/security';
+import { WarningList, count } from '../../features/admin/ui';
+import { JOB_STEPS as STEPS } from '../../features/admin/warnings';
 import { formatTimestamp } from '../../lib/format';
-import { KINDS } from './AdminSecurityPage';
 
 const RUN_STATUS: Record<AdminJobRun['status'], { label: string; tone: BadgeTone }> = {
   ok: { label: 'اكتمل بنجاح', tone: 'success' },
@@ -21,22 +22,6 @@ const STEP_RESULT: Record<JobStepResult, { label: string; tone: BadgeTone }> = {
   failed: { label: 'فشل', tone: 'danger' },
   skipped: { label: 'غير مفعّل', tone: 'neutral' },
 };
-const STEPS: Record<string, string> = {
-  snapshot: 'لقطة الثروة اليومية',
-  reminders: 'التذكيرات',
-  cardReminders: 'تذكيرات البطاقات',
-  leagues: 'الدوريات',
-  market: 'أسعار البورصة',
-  alerts: 'تنبيهات الأسعار',
-  concentration: 'تنبيهات التركّز',
-  recurring: 'المعاملات المتكررة',
-  push: 'إشعارات الأجهزة',
-  email: 'رسائل البريد',
-};
-
-/** A run still "running" after 15 minutes never finished (the function was stopped). */
-const stuck = (r: AdminJobRun) => r.status === 'running' && Date.now() - new Date(r.startedAt).getTime() > 15 * 60_000;
-
 function Flag({ on, onLabel = 'مُعدّ', offLabel = 'غير مُعدّ' }: { on: boolean; onLabel?: string; offLabel?: string }) {
   return <Badge tone={on ? 'success' : 'neutral'}>{on ? onLabel : offLabel}</Badge>;
 }
@@ -51,14 +36,15 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function RunStatus({ run }: { run: AdminJobRun }) {
-  const s = stuck(run) ? { label: 'لم يكتمل', tone: 'danger' as const } : RUN_STATUS[run.status];
+  const s = run.stalled ? { label: 'لم يكتمل', tone: 'danger' as const } : RUN_STATUS[run.status];
   return <Badge tone={s.tone}>{s.label}</Badge>;
 }
 
 /**
- * /admin/system — operational status: the daily scheduled job (each run and
- * its steps), email and push delivery, which integrations are configured
- * (flags only — no secret ever reaches the browser), and the database schema.
+ * /admin/system — operational status: what needs attention (the same list as
+ * the overview), the daily scheduled job (each run and its steps), email and
+ * push delivery, which integrations are configured (flags only — no secret
+ * ever reaches the browser), and the database.
  */
 export function AdminSystemPage() {
   const q = useAdminSystem();
@@ -66,8 +52,6 @@ export function AdminSystemPage() {
   if (q.isPending) return <SkeletonCards count={6} />;
   const s = q.data;
   const last = s.daily.lastRun;
-  const dayAgo = Date.now() - 26 * 3600_000;
-  const late = s.daily.scheduled && (!s.daily.lastSuccessAt || new Date(s.daily.lastSuccessAt).getTime() < dayAgo);
 
   return (
     <div className="flex flex-col gap-5">
@@ -81,22 +65,17 @@ export function AdminSystemPage() {
       </div>
 
       <Card>
+        <CardHeader title="يحتاج انتباهاً" icon={<TriangleAlert className="size-4" />} actions={s.warnings.length ? <Badge tone="warning">{count(s.warnings.length)}</Badge> : <Badge tone="success">لا شيء</Badge>} />
+        <WarningList warnings={s.warnings} />
+      </Card>
+
+      <Card>
         <CardHeader
           title="المهمة اليومية المجدولة"
           subtitle="لقطة الثروة والتذكيرات والمعاملات المتكررة وأسعار البورصة والتنبيهات والإشعارات — مرة يومياً"
           icon={<CalendarClock className="size-4" />}
         />
         <div className="flex flex-col gap-4 p-5 text-sm">
-          {!s.daily.scheduled && (
-            <p className="rounded-xl bg-amber-50 p-3 leading-6 text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
-              الجدولة غير مُعدّة على الخادم (CRON_SECRET)، لذلك لا تعمل المهمة اليومية تلقائياً: لا تُنشأ المعاملات المتكررة ولا التذكيرات ولا تُحدَّث الأسعار.
-            </p>
-          )}
-          {late && (
-            <p className="rounded-xl bg-rose-50 p-3 leading-6 text-rose-900 dark:bg-rose-500/10 dark:text-rose-200">
-              لم تكتمل المهمة اليومية بنجاح خلال آخر 26 ساعة{s.daily.lastSuccessAt ? ` (آخر نجاح ${formatTimestamp(s.daily.lastSuccessAt)})` : ''}. راجع سجلات الخادم.
-            </p>
-          )}
           {!last ? (
             <EmptyState compact icon={<CalendarClock />} title="لم تُسجَّل أي مرة تشغيل بعد" description="يظهر هنا كل تشغيل للمهمة اليومية ونتيجة كل خطوة فيها." />
           ) : (
@@ -196,6 +175,10 @@ export function AdminSystemPage() {
         <Card>
           <CardHeader title="قاعدة البيانات" subtitle="الترحيلات تُطبَّق تلقائياً مع أول طلب لكل نسخة جديدة" icon={<Database className="size-4" />} />
           <dl className="px-5 py-3 text-sm">
+            <Row label="زمن الاستجابة">
+              <span className="num">{s.database.latencyMs} مللي ثانية</span>
+            </Row>
+            <Row label="الحجم">{s.database.sizeBytes === null ? 'غير متاح' : <span className="num">{(s.database.sizeBytes / 1024 / 1024).toFixed(1)} ميجابايت</span>}</Row>
             <Row label="الترحيلات المطبقة">
               <span className="num">
                 {count(s.migrations.applied)} / {count(s.migrations.known)}

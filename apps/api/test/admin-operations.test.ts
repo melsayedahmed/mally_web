@@ -81,6 +81,11 @@ describe('system status', () => {
     expect(s.daily.lastRun.finishedAt).not.toBeNull();
     expect(s.daily.lastRun.steps).toMatchObject({ snapshot: 'ok', reminders: 'ok', recurring: 'ok', market: 'skipped', email: 'ok' });
     expect(s.daily.lastSuccessAt).toBe(s.daily.lastRun.finishedAt);
+    expect(s.daily.lastRun.stalled).toBe(false);
+    // Before the first run the job was overdue; after a complete run nothing needs attention.
+    expect(before.warnings.map((w: { code: string }) => w.code)).toEqual(['daily_overdue']);
+    expect(s.warnings).toEqual([]);
+    expect(s.database.latencyMs).toBeGreaterThanOrEqual(0);
     expect(s.security24h.some((e: { kind: string }) => e.kind === 'admin_user_suspended')).toBe(true);
     // Configuration is reported as flags; no secret value appears anywhere in the response.
     const raw = JSON.stringify(s);

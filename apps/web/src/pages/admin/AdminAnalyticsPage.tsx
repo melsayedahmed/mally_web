@@ -1,56 +1,43 @@
 import type { AdminRange } from '@pfm/shared';
-import { Activity, ChartLine, LayoutGrid, UserPlus } from 'lucide-react';
+import { Activity, ChartLine, LayoutGrid } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardHeader, MoneyText } from '../../components/ui/Card';
 import { EmptyState, ErrorState } from '../../components/ui/States';
-import { TimeBars, WealthLine } from '../../features/admin/charts';
-import { useActivity, useFeatureUsage, useUserGrowth, useWealthHistory } from '../../features/admin/hooks';
+import { GroupedBars, SeriesLegend, WealthLine } from '../../features/admin/charts';
+import { useActivity, useFeatureUsage, useMonthlyActivity, useWealthHistory } from '../../features/admin/hooks';
 import { ActivityList, ChartSkeleton, FEATURE_LABELS, PrivacyNotice, RangeTabs, count } from '../../features/admin/ui';
 import { formatDate } from '../../lib/format';
-import { cn } from '../../lib/cn';
-import { MonthlyActivityCard } from './AdminOverviewPage';
 
 const dayLabel = new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-const monthLabel = new Intl.DateTimeFormat('ar-EG', { month: 'short', year: '2-digit', timeZone: 'UTC' });
+const shortMonth = new Intl.DateTimeFormat('ar-EG', { month: 'short', timeZone: 'UTC' });
 const utc = (d: string) => new Date(`${d}T00:00:00Z`);
 
-function UserGrowthCard() {
-  const [range, setRange] = useState<AdminRange>('30d');
-  const q = useUserGrowth(range);
-  const bucket = q.data?.bucket ?? 'day';
-  const total = q.data?.points.reduce((s, p) => s + p.registrations, 0) ?? 0;
+const MONTHLY_SERIES = [
+  { key: 'income', label: 'الدخل', color: 'var(--color-chart-income)' },
+  { key: 'expenses', label: 'المصروفات', color: 'var(--color-chart-expense)' },
+  { key: 'transfers', label: 'التحويلات', color: 'var(--color-chart-net)' },
+];
+
+function MonthlyActivityCard() {
+  const monthly = useMonthlyActivity();
   return (
     <Card>
-      <CardHeader
-        title="نمو المستخدمين"
-        subtitle={q.data ? `${count(total)} تسجيل جديد · ${bucket === 'day' ? 'يومياً' : bucket === 'week' ? 'أسبوعياً' : 'شهرياً'} · الإجمالي ${count(q.data.points.at(-1)?.totalAccounts ?? 0)} حساب` : undefined}
-        icon={<UserPlus className="size-4" />}
-        actions={<RangeTabs value={range} onChange={setRange} options={['7d', '30d', '90d', '1y']} />}
-      />
-      <div className={cn('p-4 sm:p-5', q.isFetching && 'opacity-70 transition-opacity')}>
-        {q.isPending ? (
+      <CardHeader title="نشاط التسجيل الشهري" subtitle="عدد السجلات حسب تاريخ المعاملة — آخر 12 شهراً" icon={<Activity className="size-4" />} actions={<SeriesLegend series={MONTHLY_SERIES} />} />
+      <div className="p-4 sm:p-5">
+        {monthly.isPending ? (
           <ChartSkeleton />
-        ) : q.isError ? (
-          <ErrorState message="تعذر تحميل نمو المستخدمين" onRetry={() => q.refetch()} />
+        ) : monthly.isError ? (
+          <ErrorState message="تعذر تحميل النشاط الشهري" onRetry={() => monthly.refetch()} />
         ) : (
-          <TimeBars
-            ariaLabel="عدد التسجيلات الجديدة في كل فترة"
-            points={q.data.points.map((p) => {
-              const label = bucket === 'month' ? monthLabel.format(utc(p.start)) : dayLabel.format(utc(p.start));
-              return {
-                key: p.start,
-                label,
-                value: p.registrations,
-                tooltip: (
-                  <>
-                    <p className="font-semibold">{bucket === 'week' ? `أسبوع ${label}` : label}</p>
-                    <p className="mt-0.5">تسجيلات جديدة: {count(p.registrations)}</p>
-                    <p className="text-slate-300">إجمالي الحسابات: {count(p.totalAccounts)}</p>
-                  </>
-                ),
-              };
-            })}
+          <GroupedBars
+            ariaLabel="عدد سجلات الدخل والمصروفات والتحويلات لكل شهر"
+            series={MONTHLY_SERIES}
+            groups={monthly.data.map((m) => ({
+              key: m.month,
+              label: shortMonth.format(utc(m.month)),
+              values: { income: m.income, expenses: m.expenses, transfers: m.transfers },
+            }))}
           />
         )}
       </div>
@@ -64,8 +51,12 @@ function WealthHistoryCard() {
   return (
     <Card>
       <CardHeader
-        title="إجمالي الثروة المتتبَّعة"
-        subtitle={q.data?.trackingSince ? `لقطة يومية منذ ${formatDate(q.data.trackingSince)} — لا تُعاد صياغة أيام سابقة` : 'يبدأ التسجيل اليومي من اليوم'}
+        title="أموال المستخدمين المسجلة عبر الوقت"
+        subtitle={
+          q.data?.trackingSince
+            ? `مجموع النقدية والبنوك والمحافظ والذهب والشهادات لكل الحسابات · لقطة يومية منذ ${formatDate(q.data.trackingSince)} — لا تُعاد صياغة أيام سابقة`
+            : 'يبدأ التسجيل اليومي من اليوم'
+        }
         icon={<ChartLine className="size-4" />}
         actions={<RangeTabs value={range} onChange={setRange} options={['30d', '90d', '1y']} />}
       />
@@ -85,7 +76,7 @@ function WealthHistoryCard() {
                 أول لقطة: <MoneyText value={q.data.points[0]!.total} /> — يكتمل المنحنى مع تسجيل لقطة كل يوم.
               </p>
             )}
-            <WealthLine ariaLabel="إجمالي الثروة المتتبَّعة لكل يوم" points={q.data.points.map((p) => ({ key: p.day, label: dayLabel.format(utc(p.day)), value: p.total }))} />
+            <WealthLine ariaLabel="مجموع أموال المستخدمين المسجلة لكل يوم" points={q.data.points.map((p) => ({ key: p.day, label: dayLabel.format(utc(p.day)), value: p.total }))} />
           </>
         )}
       </div>
@@ -159,10 +150,9 @@ export function AdminAnalyticsPage() {
   return (
     <div className="flex flex-col gap-4">
       <div className="grid gap-4 xl:grid-cols-2">
-        <UserGrowthCard />
+        <MonthlyActivityCard />
         <WealthHistoryCard />
       </div>
-      <MonthlyActivityCard />
       <div className="grid gap-4 xl:grid-cols-2">
         <FeatureUsageCard />
         <ActivityTimelineCard />

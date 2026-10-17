@@ -290,13 +290,13 @@ describe('provider adapters and configuration', () => {
     expect((timeout as HttpError).status).toBe(504);
   });
 
-  it('the API never exposes the key: status, config and admin health', async () => {
+  it('the API never exposes the key: status, config, admin overview and system status', async () => {
     const { provider } = recordingProvider();
     await open({ aiProvider: Object.assign(provider, { apiKey: KEY }) as AiProvider });
     await ctx.rawDb.query(`UPDATE users SET role = 'admin' WHERE id = $1`, [ctx.user.id]);
-    const responses = [await ctx.get('/api/ai/status'), await ctx.get('/api/config'), await ctx.get('/api/admin/overview')];
+    const responses = [await ctx.get('/api/ai/status'), await ctx.get('/api/config'), await ctx.get('/api/admin/overview'), await ctx.get('/api/admin/system')];
     for (const r of responses) expect(JSON.stringify(r.body)).not.toContain(KEY);
-    expect(responses[2]!.body.data.health.aiConfigured).toBe(true);
+    expect(responses[3]!.body.data.ai.configured).toBe(true);
   });
 });
 

@@ -22,7 +22,12 @@ export interface AdminFinancialPrivacy {
   suppressed: boolean;
 }
 
-/** Tracked wealth, using the same rules as each user's own dashboard. */
+/**
+ * What all users have recorded, summed over every account (the same rules as
+ * each user's own screens). This is the users' money — not the platform's
+ * assets, liabilities or revenue — and it is not a net worth: stocks, loans
+ * given and debts are not included.
+ */
 export interface PlatformWealth {
   /** Wallet balances by wallet type (opening balance + every movement up to today). */
   cash: MoneyString;
@@ -46,15 +51,11 @@ export interface PlatformWealth {
 
 export interface AdminUserStats {
   total: number;
-  /** Signed in or used the app within the last 30 days. */
+  /** Not suspended, and signed in or used the app within the last activeWindowDays days (the users list's "active" filter is the same rule). */
   active: number;
   activeWindowDays: number;
-  newToday: number;
-  newLast7Days: number;
-  newThisMonth: number;
   admins: number;
   suspended: number;
-  plans: Record<UserPlan, number>;
 }
 
 export interface AdminTransactionStats {
@@ -66,45 +67,36 @@ export interface AdminTransactionStats {
   expenseTotal: MoneyString | null;
   transferCount: number;
   transferTotal: MoneyString | null;
-  /** income + expenses + transfers (money moved through the platform). */
-  activityTotal: MoneyString | null;
 }
 
-export interface AdminHealth {
-  /** "ok" only when the database answered the live check. */
-  status: 'ok' | 'degraded';
-  databaseLatencyMs: number | null;
-  databaseSizeBytes: number | null;
-  /** Rows across the financial tables. */
-  records: number;
-  schemaVersion: string | null;
-  serverTime: string;
-  timezone: string;
-  emailConfigured: boolean;
-  /** An AI provider is configured (the key itself is never exposed). */
-  aiConfigured: boolean;
-  environment: 'production' | 'development';
-}
-
-export interface AdminSubscriptionStats {
-  active: number;
-  trialing: number;
-  /** Monthly recurring revenue from active subscriptions (yearly plans ÷ 12). */
-  mrr: MoneyString;
-  arr: MoneyString;
-  /** No payment provider is connected yet. */
-  billingEnabled: boolean;
-}
+/**
+ * Something an administrator should act on, derived from recorded facts only
+ * (job runs, schema, delivery queues, market-data runs) by adminWarnings().
+ * The text is the web's; the API sends the code and its numbers.
+ */
+export type AdminWarning =
+  | { code: 'migrations_pending'; severity: 'critical'; ids: string[] }
+  | { code: 'daily_not_scheduled'; severity: 'warning' }
+  | { code: 'daily_stalled'; severity: 'critical'; startedAt: string }
+  | { code: 'daily_failed'; severity: 'critical'; at: string }
+  | { code: 'daily_partial'; severity: 'warning'; at: string; steps: string[] }
+  | { code: 'daily_overdue'; severity: 'warning'; lastRunAt: string | null }
+  | { code: 'email_not_configured'; severity: 'warning' }
+  | { code: 'email_failed'; severity: 'warning'; count: number }
+  | { code: 'market_sync_failed'; severity: 'warning'; count: number };
 
 export interface AdminOverview {
+  /** When the money totals were computed (they may be cached briefly); the other parts are read on every request. */
   generatedAt: string;
   users: AdminUserStats;
   /** null when withheld for privacy. */
   wealth: PlatformWealth | null;
   transactions: AdminTransactionStats;
   financialPrivacy: AdminFinancialPrivacy;
-  subscriptions: AdminSubscriptionStats;
-  health: AdminHealth;
+  /** The same list as the system page's. */
+  warnings: AdminWarning[];
+  /** Latest actions taken by administrators (suspensions, announcements, market changes), newest first. Views of accounts are left out. */
+  adminActions: SecurityEventItem[];
 }
 
 export interface GrowthPoint {
@@ -215,7 +207,8 @@ export interface AdminUserDetail {
   recentActivity: ActivityItem[];
 }
 
-/** One entry of the security log (admin only). Pseudonymous: hashes, never IP addresses, passwords or tokens. */export interface SecurityEventItem {
+/** One entry of the security log (admin only). Pseudonymous: hashes, never IP addresses, passwords or tokens. */
+export interface SecurityEventItem {
   id: number;
   kind: string;
   userId: number | null;
@@ -237,6 +230,8 @@ export interface AdminJobRun {
   startedAt: string;
   finishedAt: string | null;
   durationMs: number | null;
+  /** Still "running" long after it started: the function was stopped before it could record its end. */
+  stalled: boolean;
 }
 
 /** Operational status for administrators: jobs, delivery queues, configuration and schema. Counts only. */
@@ -263,8 +258,13 @@ export interface AdminSystemStatus {
   push: { configured: boolean; subscriptions: number };
   ai: { configured: boolean };
   migrations: { applied: number; known: number; latest: string | null; pending: string[] };
+  /** Live check of the database; size is null where the host doesn't report it. */
+  database: { latencyMs: number; sizeBytes: number | null };
+  /** Market-data runs that failed in the last 24 hours. */
+  market: { failed24h: number };
   /** Security-log entries of the last 24 hours, by kind. */
   security24h: { kind: string; count: number }[];
+  warnings: AdminWarning[];
 }
 
 /** A sent announcement with delivery counts (no recipient list). */

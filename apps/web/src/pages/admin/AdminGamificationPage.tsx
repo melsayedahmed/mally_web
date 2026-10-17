@@ -66,7 +66,7 @@ export function AdminGamificationPage() {
         <AdminStat label="نقاط اليوم" icon={Sparkles} accent="sky">
           {count(s.totals.xpToday)}
         </AdminStat>
-        <AdminStat label="متوسط النقاط لكل مستخدم نشط" icon={Users} accent="violet" hint={`${count(s.totals.activeUsers30d)} مستخدم نشط خلال 30 يوماً`}>
+        <AdminStat label="متوسط نقاط 30 يوماً لكل حساب كسب نقاطاً" icon={Users} accent="violet" hint={`${count(s.totals.activeUsers30d)} حساب كسب نقاطاً خلال 30 يوماً`}>
           {count(s.totals.avgXpPerActiveUser)}
         </AdminStat>
         <AdminStat label="سلاسل نشطة" icon={Flame} accent="amber" hint={`المتوسط ${s.streaks.averageActive} يوم · الأطول ${count(s.streaks.longestCurrent)}`}>

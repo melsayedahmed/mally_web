@@ -194,7 +194,11 @@ export async function buildApp({
   // response is about to be sent — and rolled back for an error response — so a
   // client never receives success for data that wasn't saved.
   app.addHook('onRoute', (route: RouteOptions) => {
-    const config = (route.config ?? {}) as { public?: boolean; tenant?: boolean };
+    const config = (route.config ?? {}) as { public?: boolean; tenant?: boolean; admin?: boolean };
+    // Fail closed: an /api/admin route that forgot `admin: true` would serve any signed-in user, so it never starts.
+    if (route.url.startsWith('/api/admin') && (config.admin !== true || config.public)) {
+      throw new Error(`Admin route ${route.method} ${route.url} must be declared with config.admin = true`);
+    }
     if (config.public || config.tenant === false) return;
     const handler = route.handler;
     route.handler = async function tenantHandler(req, reply) {

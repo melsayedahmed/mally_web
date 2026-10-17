@@ -480,7 +480,8 @@ describe('administrator isolation', () => {
     let o = (await as(A).get('/api/admin/overview')).body.data;
     expect(o.financialPrivacy).toEqual({ minContributors: 5, contributors: 2, suppressed: true });
     expect(o.wealth).toBeNull();
-    expect(o.transactions).toMatchObject({ incomeTotal: null, expenseTotal: null, transferTotal: null, activityTotal: null });
+    expect(o.transactions).toMatchObject({ incomeTotal: null, expenseTotal: null, transferTotal: null });
+    expect(o.transactions).not.toHaveProperty('activityTotal');
     expect(o.transactions.count).toBeGreaterThan(0);
     expect(JSON.stringify(o)).not.toMatch(/888\.88/);
     const history = (await as(A).get('/api/admin/analytics/wealth-history?range=30d')).body.data;
