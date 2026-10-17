@@ -2,15 +2,17 @@ import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as XLSX from 'xlsx';
-import { type TestContext, type TestUser, createTestContext, createWallet, testPhone } from './helpers';
+import { DEFAULT_RATE_LIMITS } from '../src/lib/rate-limit';
+import { type TestContext, type TestContextOptions, type TestUser, createTestContext, createWallet, testPhone } from './helpers';
 
 let ctx: TestContext;
-beforeEach(async () => {
-  ctx = await createTestContext();
+async function open(options?: TestContextOptions) {
+  ctx = await createTestContext(options);
   // Seeded wallets open this month; a wallet opened earlier takes the historical rows.
   await createWallet(ctx, 'البنك الأهلي', '50000.00', '2025-01-01');
   await createWallet(ctx, 'محفظة قديمة', '0.00', '2025-01-01');
-});
+}
+beforeEach(() => open());
 afterEach(() => ctx.close());
 
 const BOM = '﻿';
@@ -497,6 +499,231 @@ describe('export', () => {
     const pdf = await download('/api/exports?format=pdf&scope=expenses&range=all');
     expect(pdf.statusCode).toBe(200);
   }, 180_000);
+});
+
+// ---------------------------------------------------------------- export: every module, scope, format and range
+
+const created = async (p: Promise<{ status: number; body: { data: unknown } }>) => {
+  const res = await p;
+  expect([200, 201], JSON.stringify(res.body)).toContain(res.status);
+  return res.body.data as { id: number };
+};
+
+/** A certificate whose return per payout has more than 2 decimals: 3,000 × 21.25% ÷ 4 = 159.375 (the app shows it exactly). */
+const QUARTERLY_159_375 = { certificateNumber: 'Q-159', principal: '3000', annualRatePercent: '21.25', maturityDate: '2029-08-10', durationYears: 3, payoutFrequency: 'quarterly', bankName: 'بنك مصر' };
+
+/** seedData + a 159.375 certificate, a transfer, a loan with a repayment, a debt and a gold sale. */
+async function seedEveryModule(u: TestUser = ctx.user) {
+  if (u === ctx.user) await seedData();
+  const wallets = (await ctx.request('GET', '/api/wallets', undefined, u.cookie)).body.data as { id: number; name: string }[];
+  const bank = wallets.find((w) => w.name === 'البنك الأهلي')!.id;
+  const old = wallets.find((w) => w.name === 'محفظة قديمة')!.id;
+  const post = (url: string, body: unknown) => created(ctx.request('POST', url, body, u.cookie));
+  await post('/api/certificates', QUARTERLY_159_375);
+  await post('/api/transfers', { date: '2026-09-03', amount: '1234.56', fromWalletId: bank, toWalletId: old, notes: 'تحويل للمحفظة القديمة' });
+  const loan = await post('/api/loans', { date: '2026-09-04', borrowerName: 'أحمد علي', walletId: bank, principal: '1500.75' });
+  await post(`/api/loans/${loan.id}/repayments`, { date: '2026-09-20', amount: '500.25', walletId: bank });
+  await post('/api/debts', { date: '2026-09-05', lenderName: 'خالد السيد', walletId: bank, principal: '3000' });
+  const piece = await post('/api/gold', { date: '2026-08-01', karat: 21, weightGrams: '4', purchasePrice: '19000' });
+  await post('/api/gold/sales', { date: '2026-09-25', sourcePurchaseId: piece.id, weightGrams: '2', grossProceeds: '10000.50', saleFees: '100' });
+}
+
+const workbookOf = async (url: string, u: TestUser = ctx.user) => {
+  const res = await download(url, u);
+  expect(res.statusCode, `${url} → ${res.body.slice(0, 300)}`).toBe(200);
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(res.rawPayload as unknown as ArrayBuffer);
+  return wb;
+};
+const zipOf = async (url: string, u: TestUser = ctx.user) => {
+  const res = await download(url, u);
+  expect(res.statusCode, `${url} → ${res.body.slice(0, 300)}`).toBe(200);
+  expect(res.headers['content-type']).toBe('application/zip');
+  return JSZip.loadAsync(res.rawPayload);
+};
+/** Data rows of a sheet as objects keyed by header. */
+const sheetRows = (wb: ExcelJS.Workbook, name: string) => {
+  const ws = wb.getWorksheet(name)!;
+  expect(ws, name).toBeDefined();
+  const headers = (ws.getRow(1).values as unknown[]).slice(1).map(String);
+  const rows: Record<string, unknown>[] = [];
+  ws.eachRow((row, n) => {
+    if (n > 1) rows.push(Object.fromEntries(headers.map((h, i) => [h, row.getCell(i + 1).value])));
+  });
+  return rows;
+};
+
+/** Sheet titles and CSV files per dataset (gold adds a sales sheet when there are sales). */
+const SHEETS: Record<string, string[]> = {
+  transactions: ['المعاملات'],
+  income: ['الدخل'],
+  expenses: ['المصروفات'],
+  transfers: ['التحويلات'],
+  gold: ['الذهب', 'مبيعات الذهب'],
+  certificates: ['الشهادات البنكية'],
+  loans: ['السلف (أموال لك)'],
+  debts: ['الديون (أموال عليك)'],
+  accounts: ['المحافظ والحسابات'],
+  categories: ['تصنيفات المصروفات'],
+  income_sources: ['مصادر الدخل'],
+};
+const FILES: Record<string, string[]> = {
+  transactions: ['transactions.csv'],
+  income: ['income.csv'],
+  expenses: ['expenses.csv'],
+  transfers: ['transfers.csv'],
+  gold: ['gold.csv', 'gold-sales.csv'],
+  certificates: ['certificates.csv'],
+  loans: ['loans.csv'],
+  debts: ['debts.csv'],
+  accounts: ['accounts.csv'],
+  categories: ['categories.csv'],
+  income_sources: ['income-sources.csv'],
+};
+
+describe('export: all data (regression — a certificate return with more than 2 decimals broke it)', () => {
+  // These tests download far more files than the per-user export limit allows in 10 minutes.
+  beforeEach(async () => {
+    await ctx.close();
+    await open({ rateLimits: { ...DEFAULT_RATE_LIMITS, exports: { max: 1000, windowSec: 600 } } });
+  });
+
+  it('All Data → Excel, CSV and PDF all download; the 159.375 return is exported exactly', async () => {
+    await seedEveryModule();
+
+    const wb = await workbookOf('/api/exports?format=xlsx&scope=everything&range=all');
+    expect(wb.worksheets.map((w) => w.name)).toEqual(['الملخص', ...Object.values(SHEETS).flat()]);
+    const cert = sheetRows(wb, 'الشهادات البنكية').find((r) => r['رقم الشهادة'] === 'Q-159')!;
+    expect(cert).toMatchObject({ 'البنك': 'بنك مصر', 'قيمة الشهادة': 3000, 'دورية صرف العائد': 'ربع سنوي', 'العائد في كل صرفة': 159.375 });
+    // Shown exactly too: 2 decimals for ordinary amounts, more only when the value has them.
+    const certSheet = wb.getWorksheet('الشهادات البنكية')!;
+    const returnCol = (certSheet.getRow(1).values as unknown[]).indexOf('العائد في كل صرفة');
+    expect(certSheet.getRow(2).getCell(returnCol).numFmt).toBe('#,##0.00###### "ج.م";-#,##0.00###### "ج.م"');
+
+    const zip = await zipOf('/api/exports?format=csv&scope=everything&range=all');
+    expect(Object.keys(zip.files)).toEqual(Object.values(FILES).flat());
+    const certCsv = await zip.file('certificates.csv')!.async('string');
+    expect(certCsv.startsWith(BOM)).toBe(true);
+    expect(certCsv).toMatch(/Q-159,بنك مصر,3000\.00,21\.2500,2029-08-10,3,ربع سنوي,.*,159\.375,0\.00,/);
+
+    const pdf = await download('/api/exports?format=pdf&scope=everything&range=all');
+    expect(pdf.statusCode, pdf.body.slice(0, 300)).toBe(200);
+    expect(pdf.headers['content-type']).toBe('application/pdf');
+    expect(pdf.rawPayload.subarray(0, 5).toString()).toBe('%PDF-');
+  });
+
+  it('the quick exports (all data Excel, all CSV files, this month PDF) download', async () => {
+    await seedEveryModule();
+    await workbookOf('/api/exports?format=xlsx&scope=everything&range=all');
+    await zipOf('/api/exports?format=csv&scope=everything&range=all');
+    const pdf = await download('/api/exports?format=pdf&scope=everything&range=this_month');
+    expect(pdf.statusCode).toBe(200);
+    expect(pdf.rawPayload.subarray(0, 5).toString()).toBe('%PDF-');
+  });
+
+  it('every data choice in every format contains exactly the datasets it names — none silently left out', async () => {
+    await seedEveryModule();
+    const { EXPORT_SCOPES } = await import('@pfm/shared');
+    for (const [scope, { datasets }] of Object.entries(EXPORT_SCOPES)) {
+      const wb = await workbookOf(`/api/exports?format=xlsx&scope=${scope}&range=all`);
+      expect(wb.worksheets.map((w) => w.name), scope).toEqual(['الملخص', ...datasets.flatMap((d) => SHEETS[d]!)]);
+
+      const files = datasets.flatMap((d) => FILES[d]!);
+      const csvRes = await download(`/api/exports?format=csv&scope=${scope}&range=all`);
+      expect(csvRes.statusCode, scope).toBe(200);
+      if (files.length === 1) {
+        expect(csvRes.headers['content-type'], scope).toBe('text/csv; charset=utf-8');
+        expect(csvRes.body.startsWith(BOM), scope).toBe(true);
+      } else {
+        expect(Object.keys((await JSZip.loadAsync(csvRes.rawPayload)).files), scope).toEqual(files);
+      }
+
+      const pdf = await download(`/api/exports?format=pdf&scope=${scope}&range=all`);
+      expect(pdf.statusCode, scope).toBe(200);
+      expect(pdf.rawPayload.subarray(0, 5).toString(), scope).toBe('%PDF-');
+    }
+  }, 120_000);
+
+  it('every period choice works in every format; a custom period keeps exactly the records dated inside it', async () => {
+    await seedEveryModule();
+    const { EXPORT_RANGES } = await import('@pfm/shared');
+    for (const range of EXPORT_RANGES) {
+      const period = range === 'custom' ? 'range=custom&from=2026-09-01&to=2026-09-30' : `range=${range}`;
+      for (const format of ['xlsx', 'csv', 'pdf']) {
+        const res = await download(`/api/exports?format=${format}&scope=everything&${period}`);
+        expect(res.statusCode, `${range} ${format}`).toBe(200);
+      }
+    }
+
+    const sept = await zipOf('/api/exports?format=csv&scope=everything&range=custom&from=2026-09-01&to=2026-09-30');
+    const lines = async (f: string) => (await sept.file(f)!.async('string')).trim().split('\r\n').slice(1);
+    expect(await lines('expenses.csv')).toHaveLength(3); // the three September expenses, not July's
+    expect((await lines('expenses.csv')).join()).not.toContain('مشروب يوليو');
+    expect(await lines('transfers.csv')).toEqual(['2026-09-03,1234.56,البنك الأهلي,محفظة قديمة,تحويل للمحفظة القديمة,0.00,']);
+    expect(await lines('loans.csv')).toEqual(['2026-09-04,أحمد علي,البنك الأهلي,1500.75,500.25,1000.50,,لم تُرد,']);
+    expect(await lines('debts.csv')).toHaveLength(1);
+    expect(await lines('gold.csv')).toEqual([]); // bought in August
+    expect(await lines('gold-sales.csv')).toHaveLength(1); // sold in September
+    expect(await lines('certificates.csv')).toEqual([]); // issued in August (maturity − 3 years)
+
+    const aug = await zipOf('/api/exports?format=csv&scope=investments&range=custom&from=2026-08-01&to=2026-08-31');
+    expect(await aug.file('certificates.csv')!.async('string')).toContain('159.375');
+    expect(await aug.file('gold.csv')!.async('string')).toContain('19000.00');
+    // A period with no sales leaves the sales sheet out (it only lists what exists).
+    expect(Object.keys(aug.files)).toEqual(['gold.csv', 'certificates.csv']);
+  }, 120_000);
+
+  it('a partly filled account (only a certificate with a 159.375 return) exports in every format', async () => {
+    const b = await ctx.registerUser('cert.only@example.com', testPhone());
+    await created(ctx.request('POST', '/api/certificates', QUARTERLY_159_375, b.cookie));
+    for (const format of ['xlsx', 'csv', 'pdf']) {
+      const res = await download(`/api/exports?format=${format}&scope=everything&range=all`, b);
+      expect(res.statusCode, format).toBe(200);
+    }
+    const wb = await workbookOf('/api/exports?format=xlsx&scope=everything&range=all', b);
+    expect(sheetRows(wb, 'المصروفات')).toEqual([]);
+    expect(sheetRows(wb, 'الشهادات البنكية')).toHaveLength(1);
+
+    // A repeating return (1,000 × 10% ÷ 12 = 8.333…) is exported to 8 decimals, as the certificates page shows it.
+    await created(ctx.request('POST', '/api/certificates', { ...QUARTERLY_159_375, certificateNumber: 'M-8', principal: '1000', annualRatePercent: '10', payoutFrequency: 'monthly' }, b.cookie));
+    const certs = await download('/api/exports?format=csv&scope=certificates&range=all', b);
+    expect(certs.statusCode).toBe(200);
+    expect(certs.body).toMatch(/M-8,بنك مصر,1000\.00,10\.0000,2029-08-10,3,شهري,.*,8\.33333333,0\.00,/);
+    for (const format of ['xlsx', 'pdf']) expect((await download(`/api/exports?format=${format}&scope=everything&range=all`, b)).statusCode, format).toBe(200);
+  });
+
+  it('PDF amounts: thousands separators, 2 decimals, and the exact value when it has more', async () => {
+    const { formatMoney } = await import('../src/import-export/export-data');
+    expect(formatMoney('1234567.5')).toBe('1,234,567.50');
+    expect(formatMoney('-1000')).toBe('-1,000.00');
+    expect(formatMoney('0.00')).toBe('0.00');
+    expect(formatMoney('999.99')).toBe('999.99');
+    expect(formatMoney('159.375')).toBe('159.375');
+    expect(formatMoney('12345.6789')).toBe('12,345.6789');
+  });
+
+  it("an administrator's export holds only their own data, and other users' exports never hold theirs", async () => {
+    await seedEveryModule();
+    await ctx.rawDb.query(`UPDATE users SET role = 'admin' WHERE id = $1`, [ctx.user.id]);
+    const b = await ctx.registerUser('user.b@example.com', testPhone());
+    await created(ctx.request('POST', '/api/wallets', { name: 'البنك الأهلي', type: 'bank', openingBalance: '1000', openingDate: '2025-01-01' }, b.cookie));
+    await created(ctx.request('POST', '/api/wallets', { name: 'محفظة قديمة', type: 'cash', openingBalance: '0', openingDate: '2025-01-01' }, b.cookie));
+    await created(ctx.request('POST', '/api/certificates', { ...QUARTERLY_159_375, certificateNumber: 'B-ONLY', bankName: 'بنك القاهرة' }, b.cookie));
+
+    const dump = async (u: TestUser) => {
+      const zip = await zipOf('/api/exports?format=csv&scope=everything&range=all', u);
+      return (await Promise.all(Object.values(zip.files).map((f) => f.async('string')))).join('\n');
+    };
+    const admin = await dump(ctx.user);
+    expect(admin).toContain('Q-159');
+    expect(admin).not.toContain('B-ONLY');
+    expect(admin).not.toContain('بنك القاهرة');
+    const other = await dump(b);
+    expect(other).toContain('B-ONLY');
+    expect(other).not.toMatch(/Q-159|EXP-1|أحمد علي|خالد السيد|بقالة وخضار/);
+    const adminBook = await workbookOf('/api/exports?format=xlsx&scope=everything&range=all');
+    expect(sheetRows(adminBook, 'الشهادات البنكية').map((r) => r['رقم الشهادة']).sort()).toEqual(['EXP-1', 'Q-159']);
+  });
 });
 
 // ---------------------------------------------------------------- security

@@ -17,7 +17,8 @@ const BRAND = 'FF0B8A6D';
 const BRAND_LIGHT = 'FFECFDF7';
 const ZEBRA = 'FFF8FAFC';
 const BORDER = 'FFE2E8F0';
-const MONEY_FMT = '#,##0.00 "ج.م";-#,##0.00 "ج.م"';
+/** Two decimals; up to eight when the value has them (a certificate's exact return, e.g. 159.375), as on screen. */
+const MONEY_FMT = '#,##0.00###### "ج.م";-#,##0.00###### "ج.م"';
 
 type ExcelJSModule = typeof ExcelJSTypes;
 

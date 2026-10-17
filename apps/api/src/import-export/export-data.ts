@@ -22,6 +22,8 @@ import {
   DATASETS,
   DEBT_STATUS_LABELS,
   type ExportDatasetKey,
+  FinanceDecimal,
+  exactAmountString,
   type ExportRange,
   INCOME_SOURCE_TYPE_LABELS,
   type ImportDatasetKey,
@@ -84,11 +86,14 @@ export interface ExportBundle {
   tables: ExportTable[];
 }
 
-/** "1234567.5" → "1,234,567.50" (string arithmetic only). */
+/** Decimals kept for an exact amount (a repeating return like 8.333… is cut here, as on screen). */
+const EXACT_AMOUNT_DECIMALS = 8;
+
+/** "1234567.5" → "1,234,567.50"; an exact amount keeps its extra decimals ("159.375"). String arithmetic only. */
 export function formatMoney(v: string): string {
   const neg = v.startsWith('-');
   const [int = '0', frac = ''] = (neg ? v.slice(1) : v).split('.');
-  return `${neg ? '-' : ''}${int.replace(/B(?=(d{3})+(?!d))/g, ',')}.${(frac + '00').slice(0, 2)}`;
+  return `${neg ? '-' : ''}${int.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${frac.padEnd(2, '0')}`;
 }
 
 // ---------------------------------------------------------------- column helpers
@@ -342,7 +347,8 @@ export async function buildExport(q: Queryable, o: BuildOptions): Promise<Export
           issueDate: c.issueDate,
           status: c.redeemedDate ? 'تم الاسترداد' : CERTIFICATE_STATUS_LABELS[c.status],
           daysRemaining: c.daysRemaining,
-          periodicReturn: Money.of(c.periodicReturn).toString(),
+          // Exact, as the certificates page shows it (up to 8 decimals): "159.375" is not a 2-decimal Money value.
+          periodicReturn: exactAmountString(new FinanceDecimal(c.periodicReturn).toDecimalPlaces(EXACT_AMOUNT_DECIMALS)),
           receivedTotal: c.receivedTotal,
           redeemedDate: c.redeemedDate,
         })),
