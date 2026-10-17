@@ -31,6 +31,7 @@ import type {
 } from '../engine/association';
 import type { WalletStatement } from '../engine/statement';
 import type { GoldCalculatorRow, GoldPortfolioSummary, GoldPurchaseAnalysis, GoldValueSource, GramsString } from '../engine/gold';
+import type { GoldPiecePosition, GoldRealizedSummary, GoldReportFilters, GoldReportPeriod, GoldReportRow, GoldReportTotals, GoldSaleOutcome } from '../engine/gold-sales';
 import type { CertificateFigures, CertificatesSummary } from '../engine/certificate';
 import type { TransferFeeRule, WalletTransferFeeFields } from '../engine/transfer-fee';
 import type { NumberingSystem } from '../money';
@@ -453,20 +454,45 @@ export interface GoldTransaction extends Auditable {
   type: GoldTransactionType;
   karat: GoldKarat;
   weightGrams: GramsString;
-  /** Total amount paid. */
+  /** The cash that moved: total paid (buy) or net proceeds after sale fees (sell). */
   purchasePrice: MoneyString;
   /** Market gold price per gram at purchase; null when not recorded. */
   goldPricePerGram: MoneyString | null;
   walletId: number | null;
   description: string | null;
   notes: string | null;
+  /** Sell only: the purchase (piece) sold from; null for purchases and for sales recorded before sales named their piece. */
+  sourcePurchaseId: number | null;
+  /** Sell only: deductions from the sale (0 for purchases). */
+  saleFees: MoneyString;
 }
 
-/** A gold purchase with every derived figure (see engine/gold.ts analyzeGoldPurchase). */
-export interface GoldTransactionItem extends GoldTransaction, GoldPurchaseAnalysis {
+/**
+ * A gold purchase (a piece) with every derived figure (engine/gold.ts
+ * analyzeGoldPurchase) and what its sales left of it (engine/gold-sales.ts).
+ * pricePerGram and the commission describe the purchase as made; saleValue,
+ * profit and profitPercent describe what is still held (its remaining weight
+ * at its remaining cost) — the whole piece while nothing of it was sold, and
+ * null once it is sold in full.
+ */
+export interface GoldTransactionItem extends GoldTransaction, GoldPurchaseAnalysis, GoldPiecePosition {
   walletName: string | null;
   /** Where the sale value comes from: the calculator's sell price (24K, exact weight), the weight-price list, or none. */
   valueSource: GoldValueSource | null;
+}
+
+/** A gold sale with its proceeds, cost (from its piece) and realized profit. */
+export interface GoldSaleItem extends GoldSaleOutcome, Auditable {
+  date: IsoDate;
+  karat: GoldKarat;
+  weightGrams: GramsString;
+  sourcePurchaseId: number | null;
+  /** The piece sold from, as recorded (null when unknown). */
+  source: { date: IsoDate; weightGrams: GramsString; purchasePrice: MoneyString; description: string | null } | null;
+  walletId: number | null;
+  walletName: string | null;
+  description: string | null;
+  notes: string | null;
 }
 
 export interface GoldWeightPriceItem extends Auditable {
@@ -479,10 +505,32 @@ export interface GoldWeightPriceItem extends Auditable {
 }
 
 export interface GoldOverview {
+  /** Every purchase (piece), held or sold. */
   transactions: GoldTransactionItem[];
+  /** The gold held now: what remains of each piece (fully sold pieces are left out). */
   summary: GoldPortfolioSummary;
+  sales: GoldSaleItem[];
+  /** All sales so far (realized; separate from the unrealized profit in summary). */
+  realized: GoldRealizedSummary;
   /** Latest recorded market price per karat. */
   latestPrices: GoldPrice[];
+}
+
+/** The gold profit and loss report. */
+export interface GoldReport {
+  filters: GoldReportFilters;
+  /** Purchases and sales matching the filters, newest first. */
+  rows: GoldReportRow[];
+  /** Totals of those rows (purchases, sales, cost of the gold sold, realized profit). */
+  totals: GoldReportTotals;
+  /** The same totals per day / month / year, oldest first. */
+  periods: GoldReportPeriod[];
+  /** The gold held now (not filtered): grams, cost, value and unrealized profit, as on the gold page. */
+  holdings: Pick<GoldPortfolioSummary, 'totalGrams' | 'totalInvested' | 'estimatedCurrentValue' | 'totalProfit' | 'unvaluedCount' | 'unpricedCost'>;
+  /** Every sale so far (not filtered). */
+  realizedAllTime: GoldRealizedSummary;
+  /** realizedAllTime.realizedProfit + holdings.totalProfit: what has been made, kept apart in its two parts. */
+  combinedProfit: MoneyString;
 }
 
 /** A calculator row: weight, commission and cash back as stored; buy (R) and sell (S) from today's price (null without one). */

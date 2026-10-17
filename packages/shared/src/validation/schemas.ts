@@ -729,6 +729,8 @@ export const goldTransactionCreateSchema = z.object({
   walletId: optionalEntityId,
   description: optionalText(200),
   notes: optionalText(),
+  /** A retried submission with the same id returns the first purchase (never a second wallet deduction). */
+  requestId: z.uuid({ error: MSG.invalid }).optional(),
 });
 export type GoldTransactionCreateInput = z.input<typeof goldTransactionCreateSchema>;
 export type GoldTransactionCreate = z.infer<typeof goldTransactionCreateSchema>;
@@ -744,6 +746,59 @@ export const goldTransactionUpdateSchema = z.object({
   notes: optionalText().optional(),
 });
 export type GoldTransactionUpdate = z.infer<typeof goldTransactionUpdateSchema>;
+
+const goldSaleFields = {
+  date: isoDate,
+  /** The purchase (piece) sold from. */
+  sourcePurchaseId: entityId,
+  weightGrams: grams,
+  /** Total received before deductions. */
+  grossProceeds: positiveMoney,
+  /** Deductions from the sale (fees, charges); net proceeds = gross − fees. */
+  saleFees: nonNegativeMoney.default('0.00'),
+  /** The wallet the net proceeds go into; null: no wallet is touched. */
+  walletId: optionalEntityId,
+  description: optionalText(200),
+  notes: optionalText(),
+};
+const feesWithinGross = (v: { grossProceeds?: string; saleFees?: string }) =>
+  v.grossProceeds === undefined || v.saleFees === undefined || !Money.of(v.saleFees).gt(v.grossProceeds);
+const FEES_TOO_HIGH = { error: 'الخصومات لا يمكن أن تزيد على إجمالي البيع', path: ['saleFees'] };
+
+/** A gold sale from one piece; its cost and realized profit are derived. */
+export const goldSaleCreateSchema = z
+  .object({ ...goldSaleFields, requestId: z.uuid({ error: MSG.invalid }).optional() })
+  .refine(feesWithinGross, FEES_TOO_HIGH);
+export type GoldSaleCreateInput = z.input<typeof goldSaleCreateSchema>;
+export type GoldSaleCreate = z.infer<typeof goldSaleCreateSchema>;
+
+/** Edit a sale (the piece it comes from stays). Fees and gross are checked together on the server when only one changes. */
+export const goldSaleUpdateSchema = z
+  .object({
+    date: isoDate.optional(),
+    weightGrams: grams.optional(),
+    grossProceeds: positiveMoney.optional(),
+    saleFees: nonNegativeMoney.optional(),
+    walletId: entityId.nullable().optional(),
+    description: optionalText(200).optional(),
+    notes: optionalText().optional(),
+  })
+  .refine(feesWithinGross, FEES_TOO_HIGH);
+export type GoldSaleUpdate = z.infer<typeof goldSaleUpdateSchema>;
+
+/** Filters of the gold profit and loss report. */
+export const goldReportQuerySchema = z
+  .object({
+    from: isoDate.optional(),
+    to: isoDate.optional(),
+    type: z.enum(['all', 'buy', 'sell']).default('all'),
+    karat: z.coerce.number().pipe(goldKarat).optional(),
+    /** 'all', 'none' (no wallet involved) or a wallet id. */
+    wallet: z.union([z.enum(['all', 'none']), z.coerce.number().int().positive()]).default('all'),
+    granularity: z.enum(['day', 'month', 'year']).default('month'),
+  })
+  .refine((v) => !v.from || !v.to || v.from <= v.to, { error: 'تاريخ البداية بعد تاريخ النهاية', path: ['to'] });
+export type GoldReportQuery = z.infer<typeof goldReportQuerySchema>;
 
 /** Current sale price of a predefined piece (karat + exact weight). */
 export const goldWeightPriceUpsertSchema = z.object({

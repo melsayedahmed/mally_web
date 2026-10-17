@@ -15,6 +15,7 @@ import { CurrentMonthPage } from './pages/CurrentMonthPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { ExpensesPage } from './pages/ExpensesPage';
 import { GoldPage } from './pages/GoldPage';
+import { GoldReportPage } from './pages/GoldReportPage';
 import { HelpPage } from './pages/HelpPage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import { ImportExportPage } from './pages/ImportExportPage';
@@ -137,6 +138,7 @@ export function App() {
                 <Route path="income-planning" element={<IncomePlanningPage />} />
                 <Route path="payday" element={<PaydayPage />} />
                 <Route path="gold" element={<GoldPage />} />
+                <Route path="gold/report" element={<GoldReportPage />} />
                 <Route path="certificates" element={<CertificatesPage />} />
                 <Route path="investments" element={<InvestmentsPage />} />
                 <Route path="investments/goals" element={<InvestmentGoalsPage />} />

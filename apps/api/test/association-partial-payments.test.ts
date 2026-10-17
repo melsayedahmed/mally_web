@@ -279,7 +279,7 @@ describe('installments paid in full before partial payments existed', () => {
     const beforeBalance = (await call(cookie, 'GET', `/api/wallets/${w}`)).body.data.balance.balance;
     expect(before).toMatchObject({ currentInstallment: 3, paidAmount: '6000.00' });
 
-    expect((await runMigrations(db)).applied).toEqual(['0051_association_partial_payments', '0052_gold_calculator', '0053_gold_calculator_formulas']);
+    expect((await runMigrations(db)).applied).toEqual(['0051_association_partial_payments', '0052_gold_calculator', '0053_gold_calculator_formulas', '0054_gold_sales']);
     const after = (await call(cookie, 'GET', `/api/associations/${id}`)).body.data;
     expect(keep(after)).toEqual(before);
     expect(after.installments.map((i: { installmentNumber: number; status: string }) => [i.installmentNumber, i.status])).toEqual([

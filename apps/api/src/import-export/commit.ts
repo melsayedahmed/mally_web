@@ -100,7 +100,8 @@ async function insertOne(db: Database, r: Prepared): Promise<void> {
       await transfers.createTransfer(db, { ...r.input, applyFee: false }, { history: true });
       return;
     case 'gold':
-      await gold.createPurchase(db, r.input);
+      // Imported purchases are history: recorded as they were, with no funds check (as transfers).
+      await gold.createPurchase(db, r.input, { history: true });
       return;
     case 'certificate':
       await certificates.createCertificate(db, r.input);
@@ -323,6 +324,14 @@ export async function undoImport(db: Database, id: number): Promise<ImportBatchI
     ) {
       throw blocked('بعض العمليات المستوردة ضمن كشف حساب بطاقة ائتمان مغلق');
     }
+
+    // A sale recorded from an imported piece keeps that piece (its cost is the sale's cost).
+    const sold = await tx.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM gold_transactions s JOIN gold_transactions p ON p.id = s.source_purchase_id
+        WHERE p.import_batch_id = $1 AND (s.import_batch_id IS DISTINCT FROM $1)`,
+      [id],
+    );
+    if (sold.rows[0]!.n > 0) throw blocked('بِيع ذهب من مشتريات هذا الاستيراد؛ احذف عمليات البيع أولاً');
 
     // Records first, then the master data they used (the services refuse to delete master data still in use).
     await tx.query('DELETE FROM income_transactions WHERE import_batch_id = $1', [id]);

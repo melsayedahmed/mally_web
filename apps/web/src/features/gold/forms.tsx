@@ -15,11 +15,13 @@ import { Button } from '../../components/ui/Button';
 import { MoneyText } from '../../components/ui/Card';
 import { MoneyField, SelectField, TextAreaField, TextField } from '../../components/ui/Field';
 import { Modal } from '../../components/ui/Modal';
+import { useState } from 'react';
+import { newRequestId } from '../../lib/request-id';
 import { useMasterList } from '../settings/hooks';
-import { optionLabel, selectableOptions } from '../settings/options';
 import { useEntityForm } from '../settings/useEntityForm';
 import { CalculatorRowPicker } from './calculator';
 import { useGoldMutations } from './hooks';
+import { WalletImpactField, WalletImpactSummary } from './wallet-impact';
 
 const footer = (formId: string, busy: boolean, onClose: () => void, label = 'حفظ') => (
   <>
@@ -44,6 +46,11 @@ function KaratSelect({ value, onChange, error }: { value: string; onChange: (v: 
   );
 }
 
+/** "Yes, a wallet" requires choosing one (the API accepts no wallet as "no wallet"). */
+export function requireChosenWallet<S extends { refine: (check: (v: { walletId?: number | null }) => boolean, opts: { error: string; path: string[] }) => S }>(schema: S, useWallet: boolean): S {
+  return useWallet ? schema.refine((v) => v.walletId !== null && v.walletId !== undefined, { error: 'اختر المحفظة أو اختر «لا»', path: ['walletId'] }) : schema;
+}
+
 /** Purchase form: stores the inputs, shows the derived figures live (same engine as the server). */
 export function GoldPurchaseModal({
   purchase,
@@ -59,8 +66,11 @@ export function GoldPurchaseModal({
 }) {
   const wallets = useMasterList('wallets');
   const { create, update } = useGoldMutations();
+  // One id per opened form: a retried or double-sent save records (and deducts) once.
+  const [requestId] = useState(newRequestId);
   const latest24 = latestPrices.find((p) => p.karat === 24);
   const { form, set, errors, submit } = useEntityForm({
+    useWallet: purchase ? purchase.walletId !== null : true,
     date: purchase?.date ?? today(),
     karat: String(purchase?.karat ?? 24),
     weightGrams: purchase?.weightGrams ?? initial?.weightGrams ?? '',
@@ -71,15 +81,17 @@ export function GoldPurchaseModal({
     notes: purchase?.notes ?? '',
   });
   const busy = create.isPending || update.isPending;
-  const prepare = (f: typeof form) => ({
+  const prepare = ({ useWallet, ...f }: typeof form) => ({
     ...f,
     karat: Number(f.karat),
     goldPricePerGram: f.goldPricePerGram.trim() === '' ? null : f.goldPricePerGram,
-    walletId: f.walletId ? Number(f.walletId) : null,
+    walletId: useWallet && f.walletId ? Number(f.walletId) : null,
+    ...(purchase ? {} : { requestId }),
   });
   const onSubmit = purchase
-    ? submit(goldTransactionUpdateSchema, (data) => update.mutateAsync({ id: purchase.id, patch: data }), 'تم حفظ عملية الذهب', onClose, prepare)
-    : submit(goldTransactionCreateSchema, (data) => create.mutateAsync(data), 'تم تسجيل شراء الذهب', onClose, prepare);
+    ? submit(requireChosenWallet(goldTransactionUpdateSchema, form.useWallet), (data) => update.mutateAsync({ id: purchase.id, patch: data }), 'تم حفظ عملية الذهب', onClose, prepare)
+    : submit(requireChosenWallet(goldTransactionCreateSchema, form.useWallet), (data) => create.mutateAsync(data), 'تم تسجيل شراء الذهب', onClose, prepare);
+  const walletName = form.useWallet && form.walletId ? (wallets.data?.find((w) => w.id === Number(form.walletId))?.name ?? null) : null;
 
   let preview: ReturnType<typeof analyzeGoldPurchase> | null = null;
   try {
@@ -152,16 +164,18 @@ export function GoldPurchaseModal({
           </dl>
         )}
 
-        <SelectField label="الدفع من محفظة (اختياري)" value={form.walletId} onChange={(e) => set('walletId', e.target.value)} error={errors.walletId}>
-          <option value="">بدون — لا يؤثر على أي رصيد</option>
-          {selectableOptions(wallets.data, purchase?.walletId ?? undefined).map((o) => (
-            <option key={o.id} value={o.id}>
-              {optionLabel(o)}
-            </option>
-          ))}
-        </SelectField>
+        <WalletImpactField
+          direction="debit"
+          enabled={form.useWallet}
+          onEnabledChange={(v) => set('useWallet', v)}
+          walletId={form.walletId}
+          onWalletChange={(v) => set('walletId', v)}
+          keepWalletId={purchase?.walletId ?? undefined}
+          error={errors.walletId}
+        />
         <TextField label="الوصف" maxLength={200} value={form.description} onChange={(e) => set('description', e.target.value)} placeholder="مثال: جنيه ذهب، سبيكة 10 جرام" />
         <TextAreaField label="ملاحظات" value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
+        <WalletImpactSummary direction="debit" amount={form.purchasePrice.trim() || null} enabled={form.useWallet} walletName={walletName} />
       </form>
     </Modal>
   );

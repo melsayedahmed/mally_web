@@ -14,8 +14,9 @@
  * Valuation follows the same rules as each user's own dashboard:
  * - wallet balance = opening balance + Σ signed movements up to today
  *   (signs from the engine's WALLET_MOVEMENT_EFFECT, the single source);
- * - gold = each owner's gold current value (engine goldPurchaseSaleValue +
- *   summarizeGoldPortfolio, mirrored in SQL): a 24K purchase whose exact
+ * - gold = each owner's gold current value (engine allocateGoldSales +
+ *   goldPurchaseSaleValue + summarizeGoldPortfolio, mirrored in SQL), over
+ *   what remains of each piece after its sales: a 24K piece whose exact
  *   weight is in the owner's calculator is worth S = (latest 24K sell price +
  *   cash back) × weight, rounded half-up to the piaster; otherwise the
  *   owner's weight-price list (karat + exact weight); a purchase with no
@@ -81,6 +82,16 @@ export async function wealth(q: Queryable, userId: number | null = null): Promis
         WHERE w.status <> 'archived' AND ($1::int IS NULL OR w.user_id = $1)
         GROUP BY w.id
      ),
+     -- What remains of each piece after its sales, at its remaining cost (engine allocateGoldSales:
+     -- the cost of all grams sold so far is round(cost × sold ÷ weight, 2)); fully sold pieces drop out.
+     held AS (
+       SELECT b.user_id, b.karat, b.weight_grams - coalesce(s.sold, 0) AS weight_grams,
+              b.purchase_price - coalesce(round(b.purchase_price * s.sold / b.weight_grams, 2), 0) AS purchase_price
+         FROM gold_transactions b
+         LEFT JOIN (SELECT source_purchase_id, sum(weight_grams) AS sold FROM gold_transactions
+                     WHERE type = 'sell' AND source_purchase_id IS NOT NULL GROUP BY source_purchase_id) s ON s.source_purchase_id = b.id
+        WHERE b.type = 'buy' AND ($1::int IS NULL OR b.user_id = $1)
+     ),
      gold_values AS (
        SELECT g.weight_grams, g.purchase_price,
               COALESCE(
@@ -92,8 +103,8 @@ export async function wealth(q: Queryable, userId: number | null = null): Promis
                 (SELECT p.sale_price FROM gold_weight_prices p
                   WHERE p.user_id = g.user_id AND p.karat = g.karat AND p.weight_grams = g.weight_grams)
               ) AS sale_value
-         FROM gold_transactions g
-        WHERE g.type = 'buy' AND ($1::int IS NULL OR g.user_id = $1)
+         FROM held g
+        WHERE g.weight_grams > 0
      ),
      gold AS (
        SELECT coalesce(sum(coalesce(sale_value, purchase_price)), 0) AS value,

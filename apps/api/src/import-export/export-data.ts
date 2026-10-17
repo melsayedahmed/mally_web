@@ -266,8 +266,45 @@ export async function buildExport(q: Queryable, o: BuildOptions): Promise<Export
           profit: g.profit,
         })),
       sumColumn: 'purchasePrice',
-      note: 'القيمة الحالية من حاسبة الذهب (سعر البيع لنفس الوزن، عيار 24) أو قائمة أسعار الأوزان؛ القطع التي لا يوجد سعر لوزنها تظهر بدون قيمة هنا وتُحسب بسعر شرائها في المركز المالي.',
+      note: 'القيمة الحالية من حاسبة الذهب (سعر البيع لنفس الوزن، عيار 24) أو قائمة أسعار الأوزان؛ القطع التي لا يوجد سعر لوزنها تظهر بدون قيمة هنا وتُحسب بسعر شرائها في المركز المالي. القيمة والربح للجزء الذي لم يُبع من كل قطعة.',
     });
+    // Sales: realized results, apart from the purchases above (which are also the import format).
+    const sales = goldOverview.sales.filter((g) => inRange(g.date, r));
+    if (sales.length) {
+      tables.push({
+        key: 'gold',
+        title: 'مبيعات الذهب',
+        file: 'gold-sales',
+        columns: [
+          col('date', 'التاريخ', 'text', 1.1, 12),
+          col('karat', 'العيار', 'int', 0.6),
+          col('weightGrams', 'الوزن (جم)', 'text', 0.9, 12),
+          col('grossProceeds', 'إجمالي البيع', 'money', 1.1),
+          col('saleFees', 'الخصومات', 'money', 0.9),
+          col('netProceeds', 'صافي المتحصل', 'money', 1.1),
+          col('costOfSold', 'تكلفة الذهب المباع', 'money', 1.1),
+          col('realizedProfit', 'الربح المحقق', 'money', 1.1),
+          col('wallet', 'المحفظة', 'text', 1.2, 16),
+          col('description', 'الوصف', 'text', 1.4, 30),
+        ],
+        rows: [...sales]
+          .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.id - b.id))
+          .map((g) => ({
+            date: g.date,
+            karat: g.karat,
+            weightGrams: g.weightGrams,
+            grossProceeds: g.grossProceeds,
+            saleFees: g.saleFees,
+            netProceeds: g.netProceeds,
+            costOfSold: g.costOfSold,
+            realizedProfit: g.realizedProfit,
+            wallet: g.walletName,
+            description: g.description,
+          })),
+        sumColumn: 'netProceeds',
+        note: 'تكلفة الذهب المباع = تكلفة القطعة × الوزن المباع ÷ وزنها · الربح المحقق = صافي المتحصل − تكلفة الذهب المباع. البيع المسجل بدون قطعة معروفة يظهر بدون تكلفة أو ربح.',
+      });
+    }
   }
 
   const certOverview = want.has('certificates') || o.summary ? await certificates.getOverview(q, todayDate) : null;

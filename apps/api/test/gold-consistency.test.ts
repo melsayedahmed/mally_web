@@ -106,7 +106,7 @@ describe("the owner's gold, valued from the calculator", () => {
 
   it("each account's gold, prices and calculator are its own; valuation never touches a wallet", async () => {
     await setup();
-    const bank = await createWallet(ctx, 'البنك', '50000.00', '2026-01-01');
+    const bank = await createWallet(ctx, 'البنك', '80000.00', '2026-01-01');
     await ctx.post('/api/gold', { date: '2026-10-01', karat: 24, weightGrams: '10', purchasePrice: '70000', walletId: bank });
     const before = (await ctx.get(`/api/wallets/${bank}`)).body.data.balance.balance;
     const other = await ctx.registerUser('other.gold@example.com', testPhone());
@@ -120,6 +120,6 @@ describe("the owner's gold, valued from the calculator", () => {
     await ctx.request('PUT', '/api/gold/prices', { date: '2026-10-06', karat: 24, buyPricePerGram: '1', sellPricePerGram: '1' }, other.cookie);
     expect((await gold()).summary.estimatedCurrentValue).toBe('117392.00');
     expect((await ctx.get(`/api/wallets/${bank}`)).body.data.balance.balance).toBe(before);
-    expect(before).toBe('-20000.00'); // 50,000 − 70,000: the purchase itself, once
+    expect(before).toBe('10000.00'); // 80,000 − 70,000: the purchase itself, once
   });
 });

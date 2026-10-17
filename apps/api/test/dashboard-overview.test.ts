@@ -137,7 +137,8 @@ describe('position KPIs (current, not monthly)', () => {
 
 describe('investments are separate from consumption', () => {
   it('shows gold and certificates without counting them as expenses', async () => {
-    await ctx.post('/api/gold', { date: '2026-03-10', weightGrams: '8', purchasePrice: '28800', goldPricePerGram: '3500', walletId: bank });
+    // Bought with savings recorded before (no wallet): a wallet purchase must fit the wallet's balance.
+    await ctx.post('/api/gold', { date: '2026-03-10', weightGrams: '8', purchasePrice: '28800', goldPricePerGram: '3500' });
     await ctx.put('/api/gold/weight-prices', { weightGrams: '8', salePrice: '30400' });
     await ctx.post('/api/certificates', {
       certificateNumber: 'C1',

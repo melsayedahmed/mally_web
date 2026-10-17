@@ -1,0 +1,85 @@
+import { formatMoney } from '@pfm/shared';
+import { Wallet } from 'lucide-react';
+import { SelectField } from '../../components/ui/Field';
+import { segment, segmented } from '../../components/ui/Filters';
+import { cn } from '../../lib/cn';
+import { useMasterList } from '../settings/hooks';
+import { optionLabel, selectableOptions } from '../settings/options';
+
+/** Whether a gold purchase takes its price out of a wallet, or a sale puts its net proceeds into one. */
+export function WalletImpactField({
+  direction,
+  enabled,
+  onEnabledChange,
+  walletId,
+  onWalletChange,
+  keepWalletId,
+  error,
+}: {
+  direction: 'debit' | 'credit';
+  enabled: boolean;
+  onEnabledChange: (v: boolean) => void;
+  walletId: string;
+  onWalletChange: (v: string) => void;
+  /** An archived wallet the record already uses stays selectable. */
+  keepWalletId?: number;
+  error?: string;
+}) {
+  const wallets = useMasterList('wallets');
+  const question = direction === 'debit' ? 'خصم المبلغ من محفظة؟' : 'إيداع صافي المتحصل في محفظة؟';
+  return (
+    <fieldset className="flex flex-col gap-2.5">
+      <legend className="mb-1.5 text-sm font-medium text-slate-700 dark:text-slate-200">{question}</legend>
+      <div className={cn(segmented, 'w-fit')} role="radiogroup" aria-label={question}>
+        {[
+          { v: true, label: 'نعم' },
+          { v: false, label: 'لا' },
+        ].map((o) => (
+          <button key={o.label} type="button" role="radio" aria-checked={enabled === o.v} className={cn(segment(enabled === o.v), 'px-5')} onClick={() => onEnabledChange(o.v)}>
+            {o.label}
+          </button>
+        ))}
+      </div>
+      {enabled ? (
+        <SelectField label="المحفظة" required value={walletId} onChange={(e) => onWalletChange(e.target.value)} error={error}>
+          <option value="">اختر المحفظة…</option>
+          {selectableOptions(wallets.data, keepWalletId).map((o) => (
+            <option key={o.id} value={o.id}>
+              {optionLabel(o)}
+            </option>
+          ))}
+        </SelectField>
+      ) : (
+        <p className="text-xs leading-5 text-slate-500">
+          {direction === 'debit' ? 'لن يُخصم المبلغ من أي محفظة ولن يتغير أي رصيد؛ تُسجَّل القطعة ضمن ذهبك فقط.' : 'لن يُضاف المبلغ إلى أي محفظة ولن يتغير أي رصيد؛ يُحتسب البيع في الربح المحقق فقط.'}
+        </p>
+      )}
+    </fieldset>
+  );
+}
+
+/** What saving will do to wallet balances, in one line (shown before saving). */
+export function WalletImpactSummary({ direction, amount, enabled, walletName }: { direction: 'debit' | 'credit'; amount: string | null; enabled: boolean; walletName: string | null }) {
+  // An amount still being typed may not be a number yet: then the line names the wallet only.
+  let shown: string | null = null;
+  try {
+    shown = amount === null ? null : formatMoney(amount);
+  } catch {
+    shown = null;
+  }
+  const text = !enabled
+    ? 'لن يتغير رصيد أي محفظة.'
+    : walletName === null
+      ? `اختر المحفظة التي ${direction === 'debit' ? 'سيُخصم منها المبلغ' : 'سيُضاف إليها صافي المتحصل'}.`
+      : shown === null
+        ? `سيُ${direction === 'debit' ? 'خصم المبلغ من' : 'ضاف المبلغ إلى'} «${walletName}».`
+        : direction === 'debit'
+          ? `سيُخصم ${shown} من «${walletName}» كشراء ذهب (ليس مصروفاً).`
+          : `سيُضاف ${shown} إلى «${walletName}» كبيع ذهب (ليس دخلاً).`;
+  return (
+    <p className="flex items-start gap-2 rounded-xl bg-slate-50 px-3 py-2.5 text-xs leading-5 text-slate-600 dark:bg-slate-800/50 dark:text-slate-300" aria-live="polite">
+      <Wallet className="mt-0.5 size-3.5 shrink-0 text-brand-600" aria-hidden />
+      {text}
+    </p>
+  );
+}

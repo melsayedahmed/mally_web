@@ -11,6 +11,7 @@ export * from './loan';
 export * from './debt';
 export * from './association';
 export * from './gold';
+export * from './gold-sales';
 export * from './certificate';
 export * from './transfer-fee';
 export * from './dashboard';

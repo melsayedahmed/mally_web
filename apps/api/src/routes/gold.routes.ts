@@ -2,6 +2,9 @@ import {
   goldCalculatorRowSchema,
   goldCalculatorRowUpdateSchema,
   goldPriceUpsertSchema,
+  goldReportQuerySchema,
+  goldSaleCreateSchema,
+  goldSaleUpdateSchema,
   goldTransactionCreateSchema,
   goldTransactionUpdateSchema,
   goldWeightPriceUpsertSchema,
@@ -13,7 +16,7 @@ import { validate } from '../lib/validate';
 import * as gold from '../services/gold.service';
 
 export function goldRoutes(app: FastifyInstance, db: Database) {
-  /** Purchases with derived figures, portfolio summary and latest market prices. */
+  /** Purchases (pieces) and sales with derived figures, the gold held, realized profit and latest market prices. */
   app.get('/api/gold', async () => ({ data: await gold.getOverview(db) }));
   app.post('/api/gold', async (req, reply) =>
     reply.status(201).send({ data: await gold.createPurchase(db, validate(goldTransactionCreateSchema, req.body)) }),
@@ -26,6 +29,20 @@ export function goldRoutes(app: FastifyInstance, db: Database) {
     await gold.deletePurchase(db, validate(idParamSchema, req.params).id);
     return reply.status(204).send();
   });
+
+  /** Sales: each from one piece (purchase); net proceeds into a wallet or none. */
+  app.post('/api/gold/sales', async (req, reply) => reply.status(201).send({ data: await gold.createSale(db, validate(goldSaleCreateSchema, req.body)) }));
+  app.patch('/api/gold/sales/:id', async (req) => {
+    const { id } = validate(idParamSchema, req.params);
+    return { data: await gold.updateSale(db, id, validate(goldSaleUpdateSchema, req.body)) };
+  });
+  app.delete('/api/gold/sales/:id', async (req, reply) => {
+    await gold.deleteSale(db, validate(idParamSchema, req.params).id);
+    return reply.status(204).send();
+  });
+
+  /** Profit and loss report: purchases and sales by date, type, karat and wallet, with period totals, holdings and realized profit. */
+  app.get('/api/gold/report', async (req) => ({ data: await gold.getReport(db, validate(goldReportQuerySchema, req.query)) }));
 
   /** Sale-price list for predefined pieces (karat + exact weight). */
   app.get('/api/gold/weight-prices', async () => ({ data: await gold.listWeightPrices(db) }));

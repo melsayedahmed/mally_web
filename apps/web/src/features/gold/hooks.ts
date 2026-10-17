@@ -1,5 +1,5 @@
-import type { GoldCalculatorView, GoldOverview, GoldPrice, GoldTransactionItem, GoldWeightPriceItem } from '@pfm/shared';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { GoldCalculatorView, GoldOverview, GoldPrice, GoldReport, GoldSaleItem, GoldTransactionItem, GoldWeightPriceItem } from '@pfm/shared';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 
 export function useGold() {
@@ -10,7 +10,12 @@ export function useWeightPrices() {
   return useQuery({ queryKey: ['gold', 'weight-prices'], queryFn: () => api.get<GoldWeightPriceItem[]>('/gold/weight-prices') });
 }
 
-/** Purchases paid from a wallet change its balance, so wallets and the dashboard refresh too. */
+/** The profit and loss report for the given filters (unset ones are left out of the query). */
+export function useGoldReport(filters: Record<string, string | number | undefined>) {
+  return useQuery({ queryKey: ['gold', 'report', filters], queryFn: () => api.get<GoldReport>('/gold/report', filters), placeholderData: keepPreviousData });
+}
+
+/** Purchases and sales with a wallet change its balance, so wallets and the dashboard refresh too. */
 export function useGoldMutations() {
   const qc = useQueryClient();
   const invalidate = () => Promise.all(['gold', 'wallets', 'dashboard', 'reports'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
@@ -21,6 +26,12 @@ export function useGoldMutations() {
       onSuccess: invalidate,
     }),
     remove: useMutation({ mutationFn: (id: number) => api.delete(`/gold/${id}`), onSuccess: invalidate }),
+    createSale: useMutation({ mutationFn: (body: unknown) => api.post<GoldSaleItem>('/gold/sales', body), onSuccess: invalidate }),
+    updateSale: useMutation({
+      mutationFn: ({ id, patch }: { id: number; patch: unknown }) => api.patch<GoldSaleItem>(`/gold/sales/${id}`, patch),
+      onSuccess: invalidate,
+    }),
+    removeSale: useMutation({ mutationFn: (id: number) => api.delete(`/gold/sales/${id}`), onSuccess: invalidate }),
     setWeightPrice: useMutation({
       mutationFn: (body: unknown) => api.put<GoldWeightPriceItem[]>('/gold/weight-prices', body),
       onSuccess: invalidate,

@@ -275,6 +275,15 @@ The formulas follow the owner's workbook (transactions sheet, calculator sheet, 
   - empty: no average, no % (never a division by zero)
 - **Calculator panel (`goldCalculator`, `quoteFromCalculatorRow`):** manual (price + commission / cash back) × weight, or a table row for any weight; «تسجيل شراء بهذا السعر» pre-fills a purchase with R rounded to the piaster and F = L2.
 - **Admin totals** compute the same current value in SQL across accounts (`admin.service.ts`, mirrored from the engine; a test compares it with each account's own figure).
+- **Wallets are optional, both ways.** A purchase asks «خصم المبلغ من محفظة؟» and a sale «إيداع صافي المتحصل في محفظة؟». With "no", no balance changes. With "yes" a wallet is required. A purchase from a wallet must fit its balance (`assertWalletCovers`; a card spends its credit line). Imports and onboarding record history without that check. The gold row is itself the wallet movement (`gold_purchase` / `gold_sale` in `wallet_movements`), so the record and its wallet effect are saved, edited and deleted together, and counted once. A `request_id` makes a retried or double-sent save record once.
+- **Sales, per piece (migration 0054, `engine/gold-sales.ts`).** A sale names the purchase it comes from and sells all or part of its weight.
+  - net proceeds = gross − sale fees (stored: `purchase_price` = net, `sale_fees`)
+  - cost of the gold sold = the piece's cost × weight sold ÷ its weight, allocated cumulatively in date order (round(cost × grams sold so far ÷ weight)), so a piece sold in full allocates exactly its cost
+  - realized profit = net proceeds − cost of the gold sold. Purchase commission and making charges are inside the piece's cost; sale fees come off once. Today's price never enters it.
+  - What remains of a piece is held at its remaining cost and valued by its remaining weight (calculator / weight list, as above). The summary (current value, unrealized profit) covers only what is held; realized profit is reported separately. A fully sold piece drops out of the value.
+  - Rules: no sale beyond what is left of the piece, before its purchase date, or in another karat. A piece with sales keeps its karat, can't go below its sold weight and can't be deleted. A trigger (`assert_gold_piece_sales`) and a same-account foreign key enforce these in the database too.
+  - A sale recorded before 0054 has no piece: it is listed, still moves its wallet as before, and its realized profit is "unavailable" (never estimated).
+- **Profit and loss report (`/gold/report`, `GET /api/gold/report`):** purchases and sales filtered by date range, type, karat and wallet (or "no wallet"), with totals per day, month or year. The gold held now and all realized profit are shown alongside and are not filtered. The export adds a «مبيعات الذهب» table; the purchases table (also the import format) is unchanged.
 
 ### EGX stock portfolios (`/investments`, `/investments/:id`)
 - **Stand-alone by default.** Capital, purchases, sales, prices, dividends, gains and losses live inside the portfolio. Nothing creates a wallet movement, income or expense.

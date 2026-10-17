@@ -1,12 +1,23 @@
-/** Gold purchases, the weight-price list and daily market prices. */
-import type { GoldCalculatorRow, GoldPrice, GoldPriceUpsert, GoldTransaction, GoldWeightPriceItem, GoldWeightPriceUpsert } from '@pfm/shared';
+/** Gold purchases and sales, the weight-price list and daily market prices. */
+import type { GoldCalculatorRow, GoldPrice, GoldPriceUpsert, GoldTransaction, GoldTransactionType, GoldWeightPriceItem, GoldWeightPriceUpsert, IsoDate, GramsString, MoneyString } from '@pfm/shared';
 import type { Queryable } from '../db/client';
 import { buildInsert, buildUpdate, mapRow, mapRows } from '../lib/rows';
 
 type Row = Record<string, unknown>;
 export type GoldRow = GoldTransaction & { walletName: string | null };
+export type GoldSaleRow = GoldRow & {
+  sourceDate: IsoDate | null;
+  sourceWeightGrams: GramsString | null;
+  sourcePurchasePrice: MoneyString | null;
+  sourceDescription: string | null;
+};
 
 const SELECT = `SELECT g.*, w.name AS wallet_name FROM gold_transactions g LEFT JOIN wallets w ON w.id = g.wallet_id`;
+const SALE_SELECT = `SELECT g.*, w.name AS wallet_name, p.date AS source_date, p.weight_grams AS source_weight_grams,
+         p.purchase_price AS source_purchase_price, p.description AS source_description
+    FROM gold_transactions g
+    LEFT JOIN wallets w ON w.id = g.wallet_id
+    LEFT JOIN gold_transactions p ON p.id = g.source_purchase_id`;
 
 export async function listPurchases(q: Queryable): Promise<GoldRow[]> {
   const { rows } = await q.query<Row>(`${SELECT} WHERE g.type = 'buy' ORDER BY g.date DESC, g.id DESC`);
@@ -18,18 +29,48 @@ export async function getPurchase(q: Queryable, id: number, forUpdate = false): 
   return rows[0] ? mapRow<GoldRow>(rows[0]) : null;
 }
 
-export async function insertPurchase(q: Queryable, values: Record<string, unknown>): Promise<number> {
-  const { sql, params } = buildInsert('gold_transactions', { ...values, type: 'buy' });
-  const { rows } = await q.query<{ id: number }>(sql, params);
-  return rows[0]!.id;
+export async function listSales(q: Queryable): Promise<GoldSaleRow[]> {
+  const { rows } = await q.query<Row>(`${SALE_SELECT} WHERE g.type = 'sell' ORDER BY g.date DESC, g.id DESC`);
+  return mapRows<GoldSaleRow>(rows);
 }
 
-export async function updatePurchase(q: Queryable, id: number, values: Record<string, unknown>): Promise<void> {
+export async function getSale(q: Queryable, id: number, forUpdate = false): Promise<GoldSaleRow | null> {
+  const { rows } = await q.query<Row>(`${SALE_SELECT} WHERE g.id = $1 AND g.type = 'sell' ${forUpdate ? 'FOR UPDATE OF g' : ''}`, [id]);
+  return rows[0] ? mapRow<GoldSaleRow>(rows[0]) : null;
+}
+
+/** Weights of a piece's sales (to check what is left of it). */
+export async function salesOf(q: Queryable, purchaseId: number): Promise<{ id: number; weightGrams: GramsString; date: IsoDate }[]> {
+  const { rows } = await q.query<Row>(`SELECT id, weight_grams, date FROM gold_transactions WHERE type = 'sell' AND source_purchase_id = $1`, [purchaseId]);
+  return mapRows(rows);
+}
+
+/**
+ * Insert a purchase or a sale. With a request id, a retry of a submission
+ * already recorded inserts nothing and returns the first record's id.
+ */
+export async function insertOnce(q: Queryable, type: GoldTransactionType, values: Record<string, unknown>): Promise<{ id: number; type: GoldTransactionType; created: boolean }> {
+  const { sql, params } = buildInsert('gold_transactions', { ...values, type });
+  const { rows } = await q.query<{ id: number }>(
+    values.requestId ? sql.replace(' RETURNING *', ' ON CONFLICT (user_id, request_id) WHERE request_id IS NOT NULL DO NOTHING RETURNING id') : sql,
+    params,
+  );
+  if (rows[0]) return { id: rows[0].id, type, created: true };
+  const existing = await findByRequestId(q, String(values.requestId));
+  return { ...existing!, created: false };
+}
+
+export async function findByRequestId(q: Queryable, requestId: string): Promise<{ id: number; type: GoldTransactionType } | null> {
+  const { rows } = await q.query<{ id: number; type: GoldTransactionType }>('SELECT id, type FROM gold_transactions WHERE request_id = $1', [requestId]);
+  return rows[0] ?? null;
+}
+
+export async function updateRow(q: Queryable, id: number, values: Record<string, unknown>): Promise<void> {
   const stmt = buildUpdate('gold_transactions', id, values);
   if (stmt) await q.query(stmt.sql, stmt.params);
 }
 
-export async function deletePurchase(q: Queryable, id: number): Promise<void> {
+export async function deleteRow(q: Queryable, id: number): Promise<void> {
   await q.query('DELETE FROM gold_transactions WHERE id = $1', [id]);
 }
 

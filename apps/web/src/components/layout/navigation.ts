@@ -92,7 +92,7 @@ export const NAVIGATION: NavGroup[] = [
   {
     title: 'الاستثمار',
     items: [
-      { path: '/gold', label: 'الذهب', icon: Coins, description: 'مشتريات الذهب وعمولتها وقيمتها الحالية وربحها.', ready: true },
+      { path: '/gold', label: 'الذهب', icon: Coins, description: 'شراء وبيع الذهب وقيمته الحالية والربح المحقق وغير المحقق.', ready: true },
       { path: '/investments', label: 'البورصة المصرية', icon: CandlestickChart, description: 'محافظ الأسهم ورأس المال والأرباح المحققة وغير المحققة والتوزيعات — مستقلة عن محافظك افتراضياً.', ready: true },
       { path: '/certificates', label: 'الشهادات البنكية', icon: ScrollText, description: 'الشهادات وعوائدها (شهرية أو ربع سنوية أو نصف سنوية أو سنوية أو في نهاية المدة) ومواعيد استحقاقها.', ready: true },
     ],

@@ -66,6 +66,7 @@ interface Records {
   associationPayment: number;
   associationPayout: number;
   gold: number;
+  goldSale: number;
   weightPrice: number;
   certificate: number;
   certificateReturn: number;
@@ -100,8 +101,10 @@ async function seed(u: TestUser, tag: string, marker: string): Promise<Records> 
   const payoutD = await ok(c.post(`/api/associations/${assoc}/payouts`, { date: '2026-09-07', amount: '500', walletId: wallet }), 'association payout');
   await ok(c.put(`/api/budgets/${category}`, { year: 2026, month: 9, scope: 'month', amount: '700' }), 'budget');
   await ok(c.put('/api/income-plans/2026/9', { expectedAmount: '9000' }), 'income plan');
-  const gold = (await ok(c.post('/api/gold', { date: '2026-09-08', karat: 21, weightGrams: '5', purchasePrice: '20000', walletId: wallet }), 'gold')).id;
-  const prices = await ok(c.put('/api/gold/weight-prices', { karat: 21, weightGrams: '5', salePrice: '21000' }), 'weight price');
+  // Paid from the wallet, so within its balance (a gold purchase checks funds); 2 g of it sold into the second wallet.
+  const gold = (await ok(c.post('/api/gold', { date: '2026-09-08', karat: 21, weightGrams: '5', purchasePrice: '1000', walletId: wallet }), 'gold')).id;
+  const goldSale = (await ok(c.post('/api/gold/sales', { date: '2026-09-09', sourcePurchaseId: gold, weightGrams: '2', grossProceeds: '420', saleFees: '20', walletId: wallet2 }), 'gold sale')).id;
+  const prices = await ok(c.put('/api/gold/weight-prices', { karat: 21, weightGrams: '3', salePrice: '650' }), 'weight price');
   await ok(c.put('/api/gold/prices', { date: '2026-09-08', karat: 24, buyPricePerGram: '4000', sellPricePerGram: '3900' }), 'market price');
   const certD = await ok(
     c.post('/api/certificates', { certificateNumber: `${tag}-CERT`, principal: '10000', annualRatePercent: '20', maturityDate: '2026-12-31', durationYears: 1, walletId: wallet }),
@@ -150,6 +153,7 @@ async function seed(u: TestUser, tag: string, marker: string): Promise<Records> 
     associationPayment: assocD.payments[0].id,
     associationPayout: payoutD.payouts[0].id,
     gold,
+    goldSale,
     weightPrice: prices[0].id,
     certificate: certD.id,
     certificateReturn: certReturn,
@@ -225,6 +229,9 @@ function attacks(r: Records) {
     ['PUT', `/api/budgets/${r.category}`, { year: 2026, month: 9, scope: 'month', amount: '1' }],
     ['PATCH', `/api/gold/${r.gold}`, { purchasePrice: '1' }],
     ['DELETE', `/api/gold/${r.gold}`],
+    ['POST', '/api/gold/sales', { date: '2026-09-20', sourcePurchaseId: r.gold, weightGrams: '1', grossProceeds: '1' }],
+    ['PATCH', `/api/gold/sales/${r.goldSale}`, { grossProceeds: '1' }],
+    ['DELETE', `/api/gold/sales/${r.goldSale}`],
     ['DELETE', `/api/gold/weight-prices/${r.weightPrice}`],
     ['GET', `/api/certificates/${r.certificate}`],
     ['PATCH', `/api/certificates/${r.certificate}`, { notes: 'hacked' }],
