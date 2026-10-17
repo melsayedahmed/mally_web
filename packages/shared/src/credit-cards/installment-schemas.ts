@@ -217,7 +217,7 @@ export interface InstallmentPlanSummary {
 
 export interface InstallmentEvent {
   id: number;
-  kind: 'created' | 'edited' | 'rescheduled' | 'settled' | 'cancelled' | 'paid';
+  kind: 'created' | 'edited' | 'rescheduled' | 'settled' | 'cancelled' | 'paid' | 'payment_reversed';
   detail: Record<string, unknown>;
   createdAt: string;
 }
@@ -225,8 +225,15 @@ export interface InstallmentEvent {
 export interface InstallmentPlanDetail extends InstallmentPlanSummary {
   lines: InstallmentLine[];
   events: InstallmentEvent[];
-  /** Repayments to the card since the purchase (the card applies them oldest due first). */
-  payments: { transferId: number; date: IsoDate; amount: MoneyString; fromWalletName: string | null }[];
+  /** Repayments to the card since the purchase (the card applies them oldest due first); reversed ones stay listed, marked. */
+  payments: {
+    transferId: number;
+    date: IsoDate;
+    amount: MoneyString;
+    fromWalletName: string | null;
+    reversedAt: string | null;
+    reversalReason: string | null;
+  }[];
 }
 
 export interface InstallmentDue {

@@ -136,6 +136,10 @@ export const creditCardRepaymentSchema = z
   .strict();
 export type CreditCardRepayment = z.output<typeof creditCardRepaymentSchema>;
 
+/** التراجع عن سداد: the reason is optional. */
+export const creditCardRepaymentReverseSchema = z.object({ reason: optionalText(300) });
+export type CreditCardRepaymentReverse = z.output<typeof creditCardRepaymentReverseSchema>;
+
 export const creditCardQuerySchema = z.object({ date: isoDate.optional() });
 
 // ---------------------------------------------------------------- API types
@@ -216,6 +220,25 @@ export interface CreditCardCredit {
   description: string | null;
   fromWalletName: string | null;
   isRepayment: boolean;
+  /** The transfer's fee, when it had one (reversed with it). */
+  feeAmount: MoneyString;
+  /** A repayment can be reversed unless its transfer or fee sits on a closed statement of another card. */
+  canReverse: boolean;
+  reverseBlockedReason: string | null;
+}
+
+/** A card payment that was reversed: kept for the history, counted nowhere. */
+export interface CreditCardReversedPayment {
+  id: number;
+  transferId: number;
+  date: IsoDate;
+  amount: MoneyString;
+  feeAmount: MoneyString;
+  fromWalletName: string;
+  notes: string | null;
+  reason: string | null;
+  recordedAt: string;
+  reversedAt: string;
 }
 
 export interface CreditCardDetail extends CreditCardSummary {
@@ -223,6 +246,8 @@ export interface CreditCardDetail extends CreditCardSummary {
   statements: CreditCardStatementSummary[];
   charges: CreditCardCharge[];
   credits: CreditCardCredit[];
+  /** Reversed payments, newest first. */
+  reversedPayments: CreditCardReversedPayment[];
 }
 
 export interface CreditCardDue {

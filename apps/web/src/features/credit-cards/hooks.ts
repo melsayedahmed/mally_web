@@ -51,6 +51,12 @@ export function useCardMutations() {
       mutationFn: ({ id, body }: { id: number; body: unknown }) => api.post<{ card: CreditCardDetail; transferId: number }>(`/credit-cards/${id}/repayments`, body),
       onSuccess: invalidate,
     }),
+    /** التراجع عن سداد: the payment stays in the history; the wallet gets it back and the card owes it again. */
+    reverseRepayment: useMutation({
+      mutationFn: ({ id, transferId, body }: { id: number; transferId: number; body: unknown }) =>
+        api.post<CreditCardDetail>(`/credit-cards/${id}/repayments/${transferId}/reverse`, body),
+      onSuccess: invalidate,
+    }),
     removeRepayment: useMutation({
       mutationFn: ({ id, transferId }: { id: number; transferId: number }) => api.delete<CreditCardDetail>(`/credit-cards/${id}/repayments/${transferId}`),
       onSuccess: invalidate,

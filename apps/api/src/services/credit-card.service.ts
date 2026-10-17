@@ -29,6 +29,10 @@
  * "scheduled": part of the outstanding balance, shown as future obligations.
  *
  * Payments are allocated oldest due date first (engine allocatePayments).
+ * A payment can be reversed: its transfer (and fee) leaves the ledger, a
+ * record of it stays in credit_card_repayment_reversals, and every figure is
+ * recomputed from the payments still active — purchases, interest, fees and
+ * installment schedules are untouched.
  * All reads and writes are in the signed-in user's scope (Row Level
  * Security); a card's wallet is unique to it, so cards never share money.
  */
@@ -42,6 +46,8 @@ import {
   type CreditCardDue,
   type CreditCardPurchase,
   type CreditCardRepayment,
+  type CreditCardRepaymentReverse,
+  type CreditCardReversedPayment,
   type CreditCardStatementDetail,
   type CreditCardStatementInstallment,
   type CreditCardStatementSummary,
@@ -70,7 +76,7 @@ import {
 } from '@pfm/shared';
 import type { Database, Queryable } from '../db/client';
 import { runAsTenant } from '../db/tenant';
-import { NotFoundError } from '../lib/errors';
+import { HttpError, NotFoundError } from '../lib/errors';
 import * as ref from '../repositories/reference.repo';
 import { createExpense, deleteExpense } from './expense.service';
 import { requireCategory } from './guards';
@@ -551,18 +557,25 @@ export async function allCardDues(q: Queryable, today: IsoDate): Promise<CreditC
 
 export async function getCard(q: Queryable, id: number, today: IsoDate): Promise<CreditCardDetail> {
   const c = await load(q, await cardRow(q, id), today);
-  const [chargeInfo, creditInfo] = await Promise.all([
+  const [chargeInfo, creditInfo, reversed] = await Promise.all([
     q.query<{ kind: string; source_id: number; category_name: string | null }>(
       `SELECT 'expense' AS kind, e.id AS source_id, cat.name AS category_name FROM expense_transactions e
          JOIN expense_categories cat ON cat.id = e.category_id AND cat.user_id = e.user_id WHERE e.wallet_id = $1`,
       [c.state.card.wallet_id],
     ),
-    q.query<{ source_id: number; from_name: string }>(
-      `SELECT t.id AS source_id, w.name AS from_name FROM wallet_transfers t JOIN wallets w ON w.id = t.from_wallet_id AND w.user_id = t.user_id WHERE t.to_wallet_id = $1`,
+    q.query<{ source_id: number; from_name: string; fee_amount: string; locked: boolean }>(
+      `SELECT t.id AS source_id, w.name AS from_name, t.fee_amount,
+              EXISTS (SELECT 1 FROM credit_card_charges ch
+                       WHERE ch.statement_id IS NOT NULL
+                         AND ((ch.movement_kind = 'transfer_out' AND ch.source_id = t.id)
+                           OR (ch.movement_kind = 'expense' AND ch.source_id IN (SELECT f.id FROM expense_transactions f WHERE f.transfer_id = t.id)))) AS locked
+         FROM wallet_transfers t JOIN wallets w ON w.id = t.from_wallet_id AND w.user_id = t.user_id WHERE t.to_wallet_id = $1`,
       [c.state.card.wallet_id],
     ),
+    reversedPaymentsOf(q, id),
   ]);
   const category = new Map(chargeInfo.rows.map((r) => [r.source_id, r.category_name]));
+  const transferInfo = new Map(creditInfo.rows.map((r) => [r.source_id, r]));
   const fromWallet = new Map(creditInfo.rows.map((r) => [r.source_id, r.from_name]));
   const movement = new Map(c.state.movements.map((m) => [chargeKey(m.kind, m.source_id), m]));
   const charges: CreditCardCharge[] = c.state.charges
@@ -594,9 +607,12 @@ export async function getCard(q: Queryable, id: number, today: IsoDate): Promise
       description: m.description,
       fromWalletName: m.kind === 'transfer_in' ? (fromWallet.get(m.source_id) ?? null) : null,
       isRepayment: m.kind === 'transfer_in',
+      feeAmount: Money.of(m.kind === 'transfer_in' ? (transferInfo.get(m.source_id)?.fee_amount ?? '0') : '0').toString(),
+      canReverse: m.kind === 'transfer_in' && !transferInfo.get(m.source_id)?.locked,
+      reverseBlockedReason: m.kind !== 'transfer_in' ? null : transferInfo.get(m.source_id)?.locked ? REPAYMENT_LOCKED : null,
     }))
     .reverse();
-  return { ...c.summary, obligations: c.items, statements: [...c.statements].reverse(), charges, credits };
+  return { ...c.summary, obligations: c.items, statements: [...c.statements].reverse(), charges, credits, reversedPayments: reversed };
 }
 
 export async function getStatement(q: Queryable, id: number, statementId: number, today: IsoDate): Promise<CreditCardStatementDetail> {
@@ -816,6 +832,118 @@ export function deleteRepayment(db: Database, id: number, transferId: number, to
     const { rows } = await tx.query<{ id: number }>('SELECT id FROM wallet_transfers WHERE id = $1 AND to_wallet_id = $2', [transferId, card.wallet_id]);
     if (!rows[0]) throw new NotFoundError('السداد غير موجود على هذه البطاقة');
     await deleteTransfer(db, transferId);
+    return getCard(tx, id, today);
+  });
+}
+
+const REPAYMENT_LOCKED = 'هذا السداد ضمن كشف حساب مغلق للبطاقة التي دُفع منها — لا يمكن التراجع عنه';
+
+async function reversedPaymentsOf(q: Queryable, cardId: number): Promise<CreditCardReversedPayment[]> {
+  const { rows } = await q.query<{
+    id: number;
+    transfer_id: number;
+    date: string;
+    amount: string;
+    fee_amount: string;
+    from_wallet_name: string;
+    notes: string | null;
+    reason: string | null;
+    recorded_at: Date;
+    reversed_at: Date;
+  }>(
+    `SELECT id, transfer_id, date::text AS date, amount, fee_amount, from_wallet_name, notes, reason, recorded_at, reversed_at
+       FROM credit_card_repayment_reversals WHERE card_id = $1 ORDER BY reversed_at DESC, id DESC`,
+    [cardId],
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    transferId: r.transfer_id,
+    date: r.date,
+    amount: Money.of(r.amount).toString(),
+    feeAmount: Money.of(r.fee_amount).toString(),
+    fromWalletName: r.from_wallet_name,
+    notes: r.notes,
+    reason: r.reason,
+    recordedAt: new Date(r.recorded_at).toISOString(),
+    reversedAt: new Date(r.reversed_at).toISOString(),
+  }));
+}
+
+/**
+ * التراجع عن سداد: reverse ONE card payment. Its transfer leaves the ledger
+ * (with its fee expense, if any), so the source wallet gets back exactly what
+ * left it and the card owes the amount again; outstanding, available credit,
+ * statements and installment lines are recomputed from the payments still
+ * active (oldest due first, as always). The purchase, its interest and fees
+ * and every installment schedule stay as they are. The payment is kept in
+ * credit_card_repayment_reversals; plans whose lines lose paid amounts get a
+ * 'payment_reversed' event. The card row is locked, so of two concurrent
+ * reversals only one succeeds.
+ */
+export function reverseRepayment(db: Database, id: number, transferId: number, input: CreditCardRepaymentReverse, today: IsoDate): Promise<CreditCardDetail> {
+  return db.transaction(async (tx) => {
+    const card = await cardRow(tx, id, true);
+    const { rows } = await tx.query<{
+      id: number;
+      date: string;
+      amount: string;
+      fee_amount: string;
+      fee_payer: 'source' | 'destination' | null;
+      from_wallet_id: number;
+      from_name: string;
+      notes: string | null;
+      request_id: string | null;
+      created_at: Date;
+    }>(
+      `SELECT t.id, t.date::text AS date, t.amount, t.fee_amount, t.fee_payer, t.from_wallet_id, w.name AS from_name, t.notes, t.request_id, t.created_at
+         FROM wallet_transfers t JOIN wallets w ON w.id = t.from_wallet_id AND w.user_id = t.user_id
+        WHERE t.id = $1 AND t.to_wallet_id = $2 FOR UPDATE OF t`,
+      [transferId, card.wallet_id],
+    );
+    const t = rows[0];
+    if (!t) {
+      const done = await tx.query('SELECT 1 FROM credit_card_repayment_reversals WHERE card_id = $1 AND transfer_id = $2', [id, transferId]);
+      if (done.rows.length) throw new HttpError(409, 'CONFLICT', 'تم التراجع عن هذا السداد من قبل');
+      throw new NotFoundError('السداد غير موجود على هذه البطاقة');
+    }
+    const before = (await load(tx, card, today)).lineStates;
+    await tx.query(
+      `INSERT INTO credit_card_repayment_reversals (card_id, transfer_id, date, amount, fee_amount, fee_payer, from_wallet_id, from_wallet_name, notes, request_id, recorded_at, reason)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+      [id, t.id, t.date, t.amount, t.fee_amount, t.fee_payer, t.from_wallet_id, t.from_name, t.notes, t.request_id, t.created_at, input.reason],
+    );
+    // Refuses a transfer (or its fee) billed on a closed statement of the paying card; the fee expense goes with the transfer.
+    await deleteTransfer(db, t.id);
+    const after = (await load(tx, card, today)).lineStates;
+
+    // What each plan line lost: recorded on its plan's history.
+    const changed = [...before]
+      .map(([lineId, b]) => ({ lineId, paidBefore: b.paid, paidAfter: after.get(lineId)?.paid ?? '0.00' }))
+      .filter((x) => Money.of(x.paidAfter).lt(x.paidBefore));
+    if (changed.length) {
+      const { rows: lines } = await tx.query<{ id: number; plan_id: number; number: number; kind: string }>(
+        'SELECT id, plan_id, number, kind FROM credit_card_installments WHERE id = ANY($1::int[])',
+        [changed.map((x) => x.lineId)],
+      );
+      const byPlan = new Map<number, { number: number; kind: string; paidBefore: string; paidAfter: string }[]>();
+      for (const l of lines) {
+        const x = changed.find((c) => c.lineId === l.id)!;
+        byPlan.set(l.plan_id, [...(byPlan.get(l.plan_id) ?? []), { number: l.number, kind: l.kind, paidBefore: x.paidBefore, paidAfter: x.paidAfter }]);
+      }
+      for (const [planId, list] of byPlan) {
+        await tx.query(`INSERT INTO credit_card_installment_events (plan_id, kind, detail) VALUES ($1, 'payment_reversed', $2)`, [
+          planId,
+          JSON.stringify({
+            transferId: t.id,
+            date: t.date,
+            amount: Money.of(t.amount).toString(),
+            fromWalletName: t.from_name,
+            reason: input.reason,
+            lines: list.sort((a, b) => a.number - b.number),
+          }),
+        ]);
+      }
+    }
     return getCard(tx, id, today);
   });
 }

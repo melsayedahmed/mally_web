@@ -1,5 +1,5 @@
 import { CREDIT_CARD_REPAYMENT_MODE_LABELS, type CreditCardDetail, Money, formatMoney } from '@pfm/shared';
-import { ArrowRight, Archive, CalendarRange, Lock, Pause, Pencil, Play, ReceiptText, ShoppingBag, Trash2, Wallet } from 'lucide-react';
+import { ArrowRight, Archive, CalendarRange, Lock, Pause, Pencil, Play, ReceiptText, ShoppingBag, Trash2, Undo2, Wallet } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Button } from '../components/ui/Button';
@@ -8,13 +8,13 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { Modal } from '../components/ui/Modal';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
 import { useToast } from '../components/ui/Toast';
-import { CardFormModal, RepaymentModal } from '../features/credit-cards/forms';
+import { CardFormModal, RepaymentModal, type RepaymentToReverse, ReverseRepaymentModal } from '../features/credit-cards/forms';
 import { useCardMutations, useCardStatement, useCreditCard, useInstallmentPlans } from '../features/credit-cards/hooks';
 import { CardPurchaseDialog, PLAN_STATUS, PlanProgress, lineTitle } from '../features/credit-cards/installments';
 import { CARD_STATUS, CardFace, DUE_STATUS, UtilizationBar, daysText } from '../features/credit-cards/ui';
 import { ApiError } from '../lib/api';
 import { cn } from '../lib/cn';
-import { formatDate, formatShortDate } from '../lib/format';
+import { formatDate, formatShortDate, formatTimestamp } from '../lib/format';
 
 const errorText = (e: unknown) => (e instanceof ApiError ? e.message : 'حدث خطأ غير متوقع');
 
@@ -81,7 +81,7 @@ function StatementModal({ cardId, statementId, onClose }: { cardId: number; stat
   );
 }
 
-type Dialog = 'edit' | 'purchase' | 'installments' | 'repay' | 'archive' | 'delete' | { statement: number } | { removePurchase: number } | { removeRepayment: number };
+type Dialog = 'edit' | 'purchase' | 'installments' | 'repay' | 'archive' | 'delete' | { statement: number } | { removePurchase: number } | { reverse: RepaymentToReverse };
 
 /** This card's installment plans. */
 function CardPlans({ cardId, onAdd }: { cardId: number; onAdd?: () => void }) {
@@ -344,7 +344,7 @@ function Body({ d }: { d: CreditCardDetail }) {
 
         <Card>
           <CardHeader title="المدفوعات" subtitle="سداد من محافظك (ليس مصروفاً)" />
-          {d.credits.length === 0 ? (
+          {d.credits.length === 0 && d.reversedPayments.length === 0 ? (
             <EmptyState compact icon={<Wallet />} title="لا مدفوعات بعد" />
           ) : (
             <ul className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -355,7 +355,33 @@ function Body({ d }: { d: CreditCardDetail }) {
                     <span className="num text-xs text-slate-500">{formatShortDate(c.date)}</span>
                   </span>
                   <MoneyText value={c.amount} className="font-semibold text-emerald-700 dark:text-emerald-400" />
-                  {c.isRepayment && <Button size="icon-sm" variant="ghost" aria-label="حذف السداد" icon={<Trash2 className="size-4" />} onClick={() => setDialog({ removeRepayment: c.sourceId })} />}
+                  {c.isRepayment && (
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label="التراجع عن السداد"
+                      title={c.reverseBlockedReason ?? 'التراجع عن السداد'}
+                      disabled={!c.canReverse}
+                      icon={<Undo2 className="size-4" />}
+                      onClick={() => setDialog({ reverse: { transferId: c.sourceId, date: c.date, amount: c.amount, fromWalletName: c.fromWalletName, feeAmount: c.feeAmount } })}
+                    />
+                  )}
+                </li>
+              ))}
+              {d.reversedPayments.map((r) => (
+                <li key={`reversed-${r.id}`} className="flex items-center gap-3 bg-slate-50/70 px-4 py-2.5 text-sm dark:bg-slate-800/30">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium text-slate-600 dark:text-slate-300">سداد من {r.fromWalletName}</span>
+                    <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
+                      <span className="num">{formatShortDate(r.date)}</span>
+                      <Badge tone="neutral" dot={false}>
+                        <Undo2 className="me-0.5 size-3" aria-hidden /> تم التراجع عنه
+                      </Badge>
+                      <span>{formatTimestamp(r.reversedAt)}</span>
+                      {r.reason && <span className="min-w-0 break-words">السبب: {r.reason}</span>}
+                    </span>
+                  </span>
+                  <MoneyText value={r.amount} className="font-semibold text-slate-400 line-through dark:text-slate-500" />
                 </li>
               ))}
             </ul>
@@ -399,18 +425,7 @@ function Body({ d }: { d: CreditCardDetail }) {
           m.removePurchase.mutate({ id: d.id, expenseId: dialog.removePurchase }, { onSuccess: () => toast.success('تم حذف الشراء'), onError: fail, onSettled: close })
         }
       />
-      <ConfirmDialog
-        open={typeof dialog === 'object' && dialog !== null && 'removeRepayment' in dialog}
-        title="حذف السداد"
-        message="سيُحذف التحويل: يعود المبلغ إلى المحفظة ويزيد المستحق على البطاقة."
-        confirmLabel="حذف"
-        busy={m.removeRepayment.isPending}
-        onCancel={close}
-        onConfirm={() =>
-          typeof dialog === 'object' && dialog && 'removeRepayment' in dialog &&
-          m.removeRepayment.mutate({ id: d.id, transferId: dialog.removeRepayment }, { onSuccess: () => toast.success('تم حذف السداد'), onError: fail, onSettled: close })
-        }
-      />
+      {typeof dialog === 'object' && dialog !== null && 'reverse' in dialog && <ReverseRepaymentModal card={d} payment={dialog.reverse} onClose={close} />}
     </div>
   );
 }

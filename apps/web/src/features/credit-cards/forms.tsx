@@ -9,6 +9,7 @@ import {
   type CreditCardSummary,
   creditCardCreateSchema,
   creditCardPurchaseSchema,
+  creditCardRepaymentReverseSchema,
   creditCardRepaymentSchema,
   creditCardUpdateSchema,
   Money,
@@ -22,6 +23,7 @@ import {
 import { Info } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { Button } from '../../components/ui/Button';
+import { MoneyText } from '../../components/ui/Card';
 import { MoneyField, SelectField, TextAreaField, TextField } from '../../components/ui/Field';
 import { Modal } from '../../components/ui/Modal';
 import { cn } from '../../lib/cn';
@@ -439,6 +441,105 @@ export function RepaymentModal({ card, onClose }: { card: CreditCardSummary; onC
             ))}
         </SelectField>
         <TextAreaField label="ملاحظات" rows={2} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
+      </form>
+    </Modal>
+  );
+}
+
+/** The payment being reversed, as either history list shows it. */
+export interface RepaymentToReverse {
+  transferId: number;
+  date: string;
+  amount: string;
+  fromWalletName: string | null;
+  feeAmount?: string;
+}
+
+/**
+ * التراجع عن السداد: names the exact payment (date, amount, source wallet and,
+ * from a plan, the plan), says what happens to the wallet, the card's debt and
+ * the installments, and asks for an optional reason. Nothing else changes:
+ * purchases, interest, fees and schedules stay as they are.
+ */
+export function ReverseRepaymentModal({
+  card,
+  payment,
+  planDescription,
+  onClose,
+}: {
+  card: Pick<CreditCardSummary, 'id' | 'name' | 'figures'>;
+  payment: RepaymentToReverse;
+  planDescription?: string;
+  onClose: () => void;
+}) {
+  const { reverseRepayment } = useCardMutations();
+  const { form, set, errors, submit } = useEntityForm({ reason: '' });
+  const busy = reverseRepayment.isPending;
+  const wallet = payment.fromWalletName ?? 'المحفظة';
+  const fee = payment.feeAmount && Money.of(payment.feeAmount).isPositive() ? payment.feeAmount : null;
+  const onSubmit = submit(
+    creditCardRepaymentReverseSchema,
+    (data) => reverseRepayment.mutateAsync({ id: card.id, transferId: payment.transferId, body: data }),
+    `تم التراجع عن السداد وعاد ${formatMoney(payment.amount)} إلى «${wallet}»`,
+    onClose,
+  );
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      busy={busy}
+      size="sm"
+      title="التراجع عن السداد"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={busy}>
+            إلغاء
+          </Button>
+          <Button type="submit" form="reverse-repayment-form" variant="danger" loading={busy}>
+            التراجع عن السداد
+          </Button>
+        </>
+      }
+    >
+      <form id="reverse-repayment-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4 text-sm">
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-xl bg-slate-50 px-3 py-2.5 dark:bg-slate-800/50">
+          <dt className="text-slate-500">البطاقة</dt>
+          <dd className="text-end font-semibold">{card.name}</dd>
+          {planDescription && (
+            <>
+              <dt className="text-slate-500">خطة التقسيط</dt>
+              <dd className="text-end">{planDescription}</dd>
+            </>
+          )}
+          <dt className="text-slate-500">تاريخ السداد</dt>
+          <dd className="num text-end">{formatDate(payment.date)}</dd>
+          <dt className="text-slate-500">من محفظة</dt>
+          <dd className="text-end">{wallet}</dd>
+          <dt className="text-slate-500">المبلغ</dt>
+          <dd className="text-end">
+            <MoneyText value={payment.amount} className="font-bold" />
+          </dd>
+          {fee && (
+            <>
+              <dt className="text-slate-500">رسوم التحويل</dt>
+              <dd className="text-end">
+                <MoneyText value={fee} />
+              </dd>
+            </>
+          )}
+        </dl>
+        <ul className="flex list-disc flex-col gap-1 ps-5 text-slate-600 dark:text-slate-300">
+          <li>
+            يعود <MoneyText value={payment.amount} className="font-semibold" /> إلى «{wallet}»{fee ? '، وتُلغى رسوم التحويل المرتبطة به' : ''}.
+          </li>
+          <li>
+            يزيد المستحق على البطاقة بنفس المبلغ: من <MoneyText value={card.figures.outstanding} /> إلى{' '}
+            <MoneyText value={Money.of(card.figures.outstanding).plus(payment.amount).toString()} className="font-semibold" />، ويقل المتاح من الحد تبعاً لذلك.
+          </li>
+          <li>يُعاد توزيع المدفوعات الباقية على الأقدم استحقاقاً، فقد يعود قسط أو كشف غير مدفوع أو مدفوعاً جزئياً.</li>
+          <li>لا تتغير المشتريات ولا الفوائد ولا المصاريف ولا جداول الأقساط، ويبقى السداد في السجل موسوماً «تم التراجع عنه».</li>
+        </ul>
+        <TextAreaField label="سبب التراجع (اختياري)" value={form.reason} maxLength={300} onChange={(e) => set('reason', e.target.value)} error={errors.reason} />
       </form>
     </Modal>
   );

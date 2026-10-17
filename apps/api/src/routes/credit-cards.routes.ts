@@ -2,6 +2,7 @@ import {
   creditCardCreateSchema,
   creditCardPurchaseSchema,
   creditCardQuerySchema,
+  creditCardRepaymentReverseSchema,
   creditCardRepaymentSchema,
   creditCardStatusSchema,
   creditCardUpdateSchema,
@@ -72,6 +73,11 @@ export function creditCardRoutes(app: FastifyInstance, db: Database, ownerDb?: D
     const result = await cards.addRepayment(db, id, validate(creditCardRepaymentSchema, req.body), todayOf(req));
     await plans.recordPaidLines(db, id, todayOf(req));
     return reply.status(201).send({ data: result });
+  });
+  /** التراجع عن سداد: the payment leaves the ledger (kept as a reversal record); the card owes it again. */
+  app.post('/api/credit-cards/:id/repayments/:transferId/reverse', async (req) => {
+    const p = validate(childParams('transferId'), req.params) as { id: number; transferId: number };
+    return { data: await cards.reverseRepayment(db, p.id, p.transferId, validate(creditCardRepaymentReverseSchema, req.body ?? {}), todayOf(req)) };
   });
   app.delete('/api/credit-cards/:id/repayments/:transferId', async (req) => {
     const p = validate(childParams('transferId'), req.params) as { id: number; transferId: number };

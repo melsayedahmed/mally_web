@@ -1,10 +1,11 @@
 import { INSTALLMENT_METHOD_LABELS, INSTALLMENT_RATE_BASIS_LABELS, type InstallmentEvent, type InstallmentPlanDetail, Money, formatMoney } from '@pfm/shared';
-import { ArrowRight, Ban, CalendarCog, CircleCheck, History, Lock, Pencil, Wallet, Zap } from 'lucide-react';
+import { ArrowRight, Ban, CalendarCog, CircleCheck, History, Lock, Pencil, Undo2, Wallet, Zap } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { Button } from '../components/ui/Button';
 import { Badge, Card, CardHeader, MoneyText } from '../components/ui/Card';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
+import { type RepaymentToReverse, ReverseRepaymentModal } from '../features/credit-cards/forms';
 import { useCreditCard, useInstallmentPlan } from '../features/credit-cards/hooks';
 import { CancelPlanModal, EditPlanModal, LINE_STATUS, PLAN_STATUS, PayInstallmentsModal, PlanProgress, RescheduleModal, SettleModal, lineTitle } from '../features/credit-cards/installments';
 import { CardsSectionNav } from '../features/credit-cards/ui';
@@ -31,6 +32,7 @@ const EVENT_LABELS: Record<InstallmentEvent['kind'], string> = {
   settled: 'سداد مبكر',
   cancelled: 'إلغاء',
   paid: 'اكتمال سداد',
+  payment_reversed: 'تراجع عن سداد',
 };
 
 function eventText(e: InstallmentEvent, count: number): string {
@@ -51,10 +53,15 @@ function eventText(e: InstallmentEvent, count: number): string {
       return Number(d.number) === 0 ? 'الدفعة المقدمة' : `القسط ${String(d.number)} من ${count}`;
     case 'edited':
       return 'الوصف / التصنيف / الملاحظات';
+    case 'payment_reversed': {
+      const lines = Array.isArray(d.lines) ? (d.lines as { number: number; paidBefore: string; paidAfter: string }[]) : [];
+      const which = lines.map((l) => (l.number === 0 ? 'الدفعة المقدمة' : `القسط ${l.number}`)).join('، ');
+      return `سداد ${money(d.amount)} من ${String(d.fromWalletName ?? 'محفظة')}${which ? ` — تأثر: ${which}` : ''}${d.reason ? ` — ${String(d.reason)}` : ''}`;
+    }
   }
 }
 
-type Dialog = 'pay' | 'edit' | 'reschedule' | 'settle' | 'cancel' | { payLine: number };
+type Dialog = 'pay' | 'edit' | 'reschedule' | 'settle' | 'cancel' | { payLine: number } | { reverse: RepaymentToReverse };
 
 function Body({ p }: { p: InstallmentPlanDetail }) {
   const card = useCreditCard(p.cardId);
@@ -230,15 +237,39 @@ function Body({ p }: { p: InstallmentPlanDetail }) {
               <EmptyState compact icon={<Wallet />} title="لا مدفوعات بعد" />
             ) : (
               <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-                {p.payments.map((x) => (
-                  <li key={x.transferId} className="flex items-center gap-3 px-4 py-2.5 text-sm">
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium text-slate-800 dark:text-slate-100">من {x.fromWalletName ?? 'محفظة'}</span>
-                      <span className="num text-xs text-slate-500">{formatShortDate(x.date)}</span>
-                    </span>
-                    <MoneyText value={x.amount} className="font-semibold text-emerald-700 dark:text-emerald-400" />
-                  </li>
-                ))}
+                {p.payments.map((x) => {
+                  const credit = card.data?.credits.find((c) => c.isRepayment && c.sourceId === x.transferId);
+                  return (
+                    <li key={`${x.transferId}-${x.reversedAt ?? ''}`} className={cn('flex items-center gap-3 px-4 py-2.5 text-sm', x.reversedAt && 'bg-slate-50/70 dark:bg-slate-800/30')}>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-medium text-slate-800 dark:text-slate-100">من {x.fromWalletName ?? 'محفظة'}</span>
+                        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
+                          <span className="num">{formatShortDate(x.date)}</span>
+                          {x.reversedAt && (
+                            <>
+                              <Badge tone="neutral" dot={false}>
+                                <Undo2 className="me-0.5 size-3" aria-hidden /> تم التراجع عنه
+                              </Badge>
+                              {x.reversalReason && <span className="min-w-0 break-words">السبب: {x.reversalReason}</span>}
+                            </>
+                          )}
+                        </span>
+                      </span>
+                      <MoneyText value={x.amount} className={cn('font-semibold', x.reversedAt ? 'text-slate-400 line-through dark:text-slate-500' : 'text-emerald-700 dark:text-emerald-400')} />
+                      {!x.reversedAt && (
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label="التراجع عن السداد"
+                          title={credit?.reverseBlockedReason ?? 'التراجع عن السداد'}
+                          disabled={!credit?.canReverse}
+                          icon={<Undo2 className="size-4" />}
+                          onClick={() => setDialog({ reverse: { transferId: x.transferId, date: x.date, amount: x.amount, fromWalletName: x.fromWalletName, feeAmount: credit?.feeAmount } })}
+                        />
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </Card>
@@ -260,7 +291,10 @@ function Body({ p }: { p: InstallmentPlanDetail }) {
         </div>
       </div>
 
-      {(dialog === 'pay' || (typeof dialog === 'object' && dialog !== null)) && (
+      {typeof dialog === 'object' && dialog !== null && 'reverse' in dialog && card.data && (
+        <ReverseRepaymentModal card={card.data} payment={dialog.reverse} planDescription={p.description} onClose={close} />
+      )}
+      {(dialog === 'pay' || (typeof dialog === 'object' && dialog !== null && 'payLine' in dialog)) && (
         <PayInstallmentsModal plan={p} walletIdOfCard={walletId} preselected={typeof dialog === 'object' && dialog ? [dialog.payLine] : undefined} onClose={close} />
       )}
       {dialog === 'edit' && <EditPlanModal plan={p} onClose={close} />}

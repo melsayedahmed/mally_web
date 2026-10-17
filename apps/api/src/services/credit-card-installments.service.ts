@@ -320,12 +320,18 @@ export async function getPlan(q: Queryable, id: number, today: IsoDate): Promise
       'SELECT id, kind, detail, created_at FROM credit_card_installment_events WHERE plan_id = $1 ORDER BY id DESC',
       [id],
     ),
-    q.query<{ id: number; date: string; amount: string; from_name: string | null }>(
-      `SELECT t.id, t.date::text AS date, t.amount, w.name AS from_name
-         FROM wallet_transfers t
-         JOIN credit_cards c ON c.wallet_id = t.to_wallet_id AND c.user_id = t.user_id
-         LEFT JOIN wallets w ON w.id = t.from_wallet_id AND w.user_id = t.user_id
-        WHERE c.id = $1 AND t.date >= $2 ORDER BY t.date DESC, t.id DESC LIMIT 100`,
+    q.query<{ id: number; date: string; amount: string; from_name: string | null; reversed_at: Date | null; reason: string | null }>(
+      `SELECT * FROM (
+         SELECT t.id, t.date::text AS date, t.amount, w.name AS from_name, NULL::timestamptz AS reversed_at, NULL::text AS reason
+           FROM wallet_transfers t
+           JOIN credit_cards c ON c.wallet_id = t.to_wallet_id AND c.user_id = t.user_id
+           LEFT JOIN wallets w ON w.id = t.from_wallet_id AND w.user_id = t.user_id
+          WHERE c.id = $1 AND t.date >= $2
+         UNION ALL
+         SELECT r.transfer_id, r.date::text, r.amount, r.from_wallet_name, r.reversed_at, r.reason
+           FROM credit_card_repayment_reversals r
+          WHERE r.card_id = $1 AND r.date >= $2
+       ) x ORDER BY date DESC, id DESC LIMIT 100`,
       [plan.card_id, plan.purchase_date],
     ),
   ]);
@@ -333,7 +339,14 @@ export async function getPlan(q: Queryable, id: number, today: IsoDate): Promise
     ...summary,
     lines,
     events: events.rows.map((e) => ({ id: e.id, kind: e.kind, detail: e.detail, createdAt: new Date(e.created_at).toISOString() })),
-    payments: payments.rows.map((p) => ({ transferId: p.id, date: p.date, amount: Money.of(p.amount).toString(), fromWalletName: p.from_name })),
+    payments: payments.rows.map((p) => ({
+      transferId: p.id,
+      date: p.date,
+      amount: Money.of(p.amount).toString(),
+      fromWalletName: p.from_name,
+      reversedAt: p.reversed_at ? new Date(p.reversed_at).toISOString() : null,
+      reversalReason: p.reason,
+    })),
   };
 }
 
