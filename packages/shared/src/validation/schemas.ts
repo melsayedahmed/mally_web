@@ -633,6 +633,12 @@ export const associationPaymentUpdateSchema = z.object({
 });
 export type AssociationPaymentUpdate = z.infer<typeof associationPaymentUpdateSchema>;
 
+/** التراجع عن دفعة: the reason is optional. */
+export const associationPaymentReverseSchema = z.object({
+  reason: optionalText(300),
+});
+export type AssociationPaymentReverse = z.infer<typeof associationPaymentReverseSchema>;
+
 // ---------------------------------------------------------------- planning
 
 export const budgetUpsertSchema = z.object({

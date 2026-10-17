@@ -3,6 +3,7 @@ import {
   ASSOCIATION_FREQUENCY_LABELS,
   ASSOCIATION_PERIOD_NOUNS,
   type AssociationFrequency,
+  type AssociationInstallmentItem,
   type AssociationListItem,
   type AssociationPaymentItem,
   Money,
@@ -16,6 +17,7 @@ import {
   collectionTurnAmount,
   collectionTurnWeights,
   associationPaymentCreateSchema,
+  associationPaymentReverseSchema,
   associationTotal,
   associationPaymentUpdateSchema,
   associationPayoutCreateSchema,
@@ -589,6 +591,100 @@ export function TurnCollectModal({ association, turn, onClose }: { association: 
           ))}
         </SelectField>
         <TextAreaField label="ملاحظات" value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
+      </form>
+    </Modal>
+  );
+}
+
+/**
+ * التراجع عن دفعة: names the exact payment (date, amount, wallet, full or
+ * partial), says what will happen to the wallet, the expense and the
+ * installment, and asks for an optional reason. The payment stays in the
+ * history, marked as reversed.
+ */
+export function ReversePaymentModal({
+  association,
+  installment,
+  payment,
+  onClose,
+}: {
+  association: AssociationListItem;
+  installment: AssociationInstallmentItem;
+  payment: AssociationPaymentItem;
+  onClose: () => void;
+}) {
+  const { reversePayment } = useAssociationMutations();
+  const { form, set, errors, submit } = useEntityForm({ reason: '' });
+  const busy = reversePayment.isPending;
+  // The installment once this payment no longer counts.
+  const paidAfter = Money.max(Money.of(installment.paidAmount).minus(payment.amount), Money.of(0));
+  const remainingAfter = Money.of(installment.amount).minus(paidAfter);
+  const onSubmit = submit(
+    associationPaymentReverseSchema,
+    (data) => reversePayment.mutateAsync({ id: association.id, paymentId: payment.id, body: data }),
+    `تم التراجع عن الدفعة وعاد ${formatMoney(payment.amount)} إلى «${payment.walletName}»`,
+    onClose,
+  );
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      busy={busy}
+      size="sm"
+      title="التراجع عن الدفعة"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={busy}>
+            إلغاء
+          </Button>
+          <Button type="submit" form="reverse-payment-form" variant="danger" loading={busy}>
+            التراجع عن الدفعة
+          </Button>
+        </>
+      }
+    >
+      <form id="reverse-payment-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4 text-sm">
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-xl bg-slate-50 px-3 py-2.5 dark:bg-slate-800/50">
+          <dt className="text-slate-500">الجمعية</dt>
+          <dd className="text-end font-semibold">{association.name}</dd>
+          <dt className="text-slate-500">القسط</dt>
+          <dd className="text-end">{associationPeriodName(association.frequency, payment.installmentNumber)}</dd>
+          <dt className="text-slate-500">نوع الدفعة</dt>
+          <dd className="text-end">{payment.kind === 'full' ? 'قسط كامل' : 'دفعة جزئية'}</dd>
+          <dt className="text-slate-500">تاريخ الدفع</dt>
+          <dd className="num text-end">{formatDate(payment.date)}</dd>
+          <dt className="text-slate-500">المحفظة</dt>
+          <dd className="text-end">{payment.walletName}</dd>
+          <dt className="text-slate-500">المبلغ</dt>
+          <dd className="text-end">
+            <MoneyText value={payment.amount} className="font-bold" />
+          </dd>
+        </dl>
+        <ul className="flex list-disc flex-col gap-1 ps-5 text-slate-600 dark:text-slate-300">
+          <li>
+            يعود <MoneyText value={payment.amount} className="font-semibold" /> إلى «{payment.walletName}».
+          </li>
+          <li>يُلغى المصروف المرتبط بها تحت «جمعيات» فلا يُحتسب في المصروفات والتقارير.</li>
+          <li>
+            {paidAfter.isPositive() ? (
+              <>
+                يصبح القسط مدفوعاً جزئياً: المدفوع <MoneyText value={paidAfter.toString()} /> والمتبقي <MoneyText value={remainingAfter.toString()} />.
+              </>
+            ) : (
+              <>
+                يعود القسط غير مدفوع والمتبقي <MoneyText value={remainingAfter.toString()} />.
+              </>
+            )}
+          </li>
+          <li>تبقى الدفعة في السجل موسومة «تم التراجع»، ولا تتأثر الدفعات الأخرى.</li>
+        </ul>
+        <TextAreaField
+          label="سبب التراجع (اختياري)"
+          value={form.reason}
+          maxLength={300}
+          onChange={(e) => set('reason', e.target.value)}
+          error={errors.reason}
+        />
       </form>
     </Modal>
   );

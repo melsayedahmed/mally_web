@@ -2,6 +2,7 @@ import {
   ASSOCIATION_FREQUENCY_ADVERBS,
   ASSOCIATION_FREQUENCY_LABELS,
   type AssociationDetail,
+  type AssociationInstallmentItem,
   type AssociationListItem,
   type AssociationPaymentItem,
   type AssociationPayoutItem,
@@ -11,7 +12,7 @@ import {
   associationPeriodName,
   formatMoney,
 } from '@pfm/shared';
-import { CalendarCheck, CheckCircle2, Circle, CircleDashed, HandCoins, Info, Pencil, Plus, Star, Trash2, Users } from 'lucide-react';
+import { CalendarCheck, CheckCircle2, Circle, CircleDashed, HandCoins, Info, Pencil, Plus, Star, Trash2, Undo2, Users } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '../components/ui/Button';
 import { Badge, Card, CardHeader, MoneyText } from '../components/ui/Card';
@@ -19,7 +20,7 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { Modal } from '../components/ui/Modal';
 import { EmptyState, ErrorState, Skeleton, Spinner } from '../components/ui/States';
 import { useToast } from '../components/ui/Toast';
-import { AssociationFormModal, PaymentFormModal, PayoutFormModal, TurnCollectModal } from '../features/associations/forms';
+import { AssociationFormModal, PaymentFormModal, PayoutFormModal, ReversePaymentModal, TurnCollectModal } from '../features/associations/forms';
 import { useAssociationDetail, useAssociationMutations, useAssociations, useObligations } from '../features/associations/hooks';
 import { StatusBadge } from '../features/settings/components';
 import { ProgressBar } from '../features/settlements/SettlementDetailsModal';
@@ -27,7 +28,7 @@ import { StatTile } from '../features/transactions/charts';
 import { ApiError } from '../lib/api';
 import { cn } from '../lib/cn';
 import { segment, segmented } from '../components/ui/Filters';
-import { formatDate, formatShortDate } from '../lib/format';
+import { formatDate, formatShortDate, formatTimestamp } from '../lib/format';
 import { usePeriod } from '../state/period';
 
 type Filter = 'all' | 'active' | 'completed';
@@ -279,9 +280,9 @@ function DetailsModal({
 }) {
   const q = useAssociationDetail(id);
   const toast = useToast();
-  const { removePayment, removePayout } = useAssociationMutations();
+  const { removePayout } = useAssociationMutations();
   const [editPayment, setEditPayment] = useState<AssociationPaymentItem | null>(null);
-  const [toRemove, setToRemove] = useState<AssociationPaymentItem | null>(null);
+  const [toReverse, setToReverse] = useState<{ payment: AssociationPaymentItem; installment: AssociationInstallmentItem } | null>(null);
   const [receiving, setReceiving] = useState(false);
   const [collecting, setCollecting] = useState<CollectTarget | null>(null);
   const [payoutToRemove, setPayoutToRemove] = useState<AssociationPayoutItem | null>(null);
@@ -298,17 +299,8 @@ function DetailsModal({
     setPayoutToRemove(null);
   };
 
-  const confirmRemove = async () => {
-    if (!toRemove || !a) return;
-    try {
-      await removePayment.mutateAsync({ id: a.id, paymentId: toRemove.id });
-      toast.success('تم حذف الدفعة والمصروف المرتبط بها');
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'تعذر الحذف');
-    }
-    setToRemove(null);
-  };
-  const latest = a?.payments[a.payments.length - 1];
+  // Some active payment can't be reversed yet (an older installment): say why once, under the list.
+  const olderBlocked = !!a?.payments.some((p) => !p.reversedAt && !p.canReverse);
 
   return (
     <>
@@ -424,7 +416,9 @@ function DetailsModal({
               <h3 className="mb-1 font-semibold text-slate-800 dark:text-slate-100">
                 الأقساط المسجلة كمصروفات (<span className="num">{a.installments.length}</span>)
               </h3>
-              <p className="mb-2 text-xs leading-5 text-slate-500">كل دفعة مصروف مستقل بالمبلغ المدفوع فعلاً؛ يكتمل القسط عندما تبلغ دفعاته قيمته.</p>
+              <p className="mb-2 text-xs leading-5 text-slate-500">
+                كل دفعة مصروف مستقل بالمبلغ المدفوع فعلاً؛ يكتمل القسط عندما تبلغ دفعاته قيمته. التراجع عن دفعة يعيد مبلغها إلى محفظتها ويُبقيها في السجل.
+              </p>
               {a.installments.length === 0 ? (
                 <p className="rounded-xl border border-dashed border-slate-200 px-3 py-4 text-slate-500 dark:border-slate-700">لم يُسجل أي قسط من التطبيق بعد.</p>
               ) : (
@@ -440,7 +434,12 @@ function DetailsModal({
                             <PartialLine paid={i.paidAmount} amount={i.amount} remaining={i.remainingAmount} />
                           ) : (
                             <span className="text-xs text-slate-500">
-                              <MoneyText value={i.paidAmount} /> {i.payments.length > 1 && <>على <span className="num">{i.payments.length}</span> دفعات</>}
+                              <MoneyText value={i.paidAmount} />{' '}
+                              {i.payments.filter((p) => !p.reversedAt).length > 1 && (
+                                <>
+                                  على <span className="num">{i.payments.filter((p) => !p.reversedAt).length}</span> دفعات
+                                </>
+                              )}
                             </span>
                           )}
                         </span>
@@ -448,15 +447,35 @@ function DetailsModal({
                       </div>
                       <ul className="divide-y divide-slate-100 dark:divide-slate-800" aria-label={`دفعات ${associationPeriodName(a.frequency, i.installmentNumber)}`}>
                         {i.payments.map((p) => (
-                          <li key={p.id} className="flex items-center gap-2 px-3 py-2">
+                          <li key={p.id} className={cn('flex items-center gap-2 px-3 py-2', p.reversedAt && 'bg-slate-50/70 dark:bg-slate-800/30')}>
                             <span className="min-w-0 flex-1 text-slate-700 dark:text-slate-200">
-                              <span className="num">{formatShortDate(p.date)}</span> · {p.walletName}
+                              <span className="num">{formatShortDate(p.date)}</span> · {p.walletName} ·{' '}
+                              <span className="text-xs text-slate-500">{p.kind === 'full' ? 'قسط كامل' : 'دفعة جزئية'}</span>
+                              {p.reversedAt && (
+                                <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
+                                  <Badge tone="neutral" dot={false}>
+                                    <Undo2 className="me-0.5 size-3" aria-hidden /> تم التراجع
+                                  </Badge>
+                                  <span>{formatTimestamp(p.reversedAt)}</span>
+                                  {p.reversalReason && <span className="min-w-0 break-words">السبب: {p.reversalReason}</span>}
+                                </span>
+                              )}
                               {p.notes && <span className="block truncate text-xs text-slate-400">{p.notes}</span>}
                             </span>
-                            <MoneyText value={p.amount} className="font-semibold" />
-                            <Button size="sm" variant="ghost" aria-label="تعديل الدفعة" title="تعديل" onClick={() => setEditPayment(p)} icon={<Pencil className="size-4" />} />
-                            {p.id === latest?.id && (
-                              <Button size="sm" variant="ghost" aria-label="حذف الدفعة" title="حذف آخر دفعة" onClick={() => setToRemove(p)} icon={<Trash2 className="size-4" />} />
+                            <MoneyText value={p.amount} className={cn('font-semibold', p.reversedAt && 'text-slate-400 line-through dark:text-slate-500')} />
+                            {!p.reversedAt && (
+                              <>
+                                <Button size="sm" variant="ghost" aria-label="تعديل الدفعة" title="تعديل" onClick={() => setEditPayment(p)} icon={<Pencil className="size-4" />} />
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  aria-label="التراجع عن الدفعة"
+                                  title={p.reverseBlockedReason ?? 'التراجع عن الدفعة'}
+                                  disabled={!p.canReverse}
+                                  onClick={() => setToReverse({ payment: p, installment: i })}
+                                  icon={<Undo2 className="size-4" />}
+                                />
+                              </>
                             )}
                           </li>
                         ))}
@@ -465,6 +484,7 @@ function DetailsModal({
                   ))}
                 </ul>
               )}
+              {olderBlocked && <p className="mt-2 text-xs leading-5 text-slate-500">يمكن التراجع عن دفعات آخر قسط مسجل فقط؛ تراجع عن دفعات الأقساط الأحدث أولاً.</p>}
             </div>
             <div>
               <h3 className="mb-1 font-semibold text-slate-800 dark:text-slate-100">استلام الجمعية ({a.payouts.length})</h3>
@@ -506,19 +526,9 @@ function DetailsModal({
         onCancel={() => setPayoutToRemove(null)}
       />
       {editPayment && a && <PaymentFormModal association={a} payment={editPayment} onClose={() => setEditPayment(null)} />}
-      <ConfirmDialog
-        open={!!toRemove}
-        title="حذف الدفعة"
-        message={
-          toRemove
-            ? `سيتم حذف دفعة ${formatMoney(toRemove.amount)} من القسط رقم ${toRemove.installmentNumber} والمصروف المرتبط بها، ويعود المبلغ إلى "${toRemove.walletName}".`
-            : ''
-        }
-        confirmLabel="حذف"
-        busy={removePayment.isPending}
-        onConfirm={confirmRemove}
-        onCancel={() => setToRemove(null)}
-      />
+      {toReverse && a && (
+        <ReversePaymentModal association={a} installment={toReverse.installment} payment={toReverse.payment} onClose={() => setToReverse(null)} />
+      )}
     </>
   );
 }

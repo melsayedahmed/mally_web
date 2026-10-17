@@ -8,7 +8,9 @@
  * under the system category "جمعيات" — created, edited and deleted together
  * with it in one transaction, after checking the wallet holds it (the
  * association and the wallet rows are locked, so concurrent payments can
- * neither overpay an installment nor spend the same balance twice). Totals, the period schedule (monthly / biweekly / weekly),
+ * neither overpay an installment nor spend the same balance twice). A
+ * payment may be reversed: it stays in the history, marked, and its expense
+ * leaves the ledger (the wallet gets the amount back). Totals, the period schedule (monthly / biweekly / weekly),
  * end date, status, today's period and monthly obligations all come from the
  * financial engine (engine/association.ts) — never computed here.
  */
@@ -19,6 +21,8 @@ import {
   type AssociationInstallmentItem,
   type AssociationListItem,
   type AssociationPaymentCreate,
+  type AssociationPaymentItem,
+  type AssociationPaymentReverse,
   type AssociationPaymentUpdate,
   type AssociationPayoutCreate,
   type AssociationStatus,
@@ -52,7 +56,7 @@ import {
   today,
 } from '@pfm/shared';
 import type { Database, Queryable } from '../db/client';
-import { NotFoundError } from '../lib/errors';
+import { HttpError, NotFoundError } from '../lib/errors';
 import * as repo from '../repositories/associations.repo';
 import { insertExpense } from '../repositories/ledger.repo';
 import { getSystemCategory } from '../repositories/reference.repo';
@@ -61,6 +65,9 @@ import { requireWallet, requireWalletForEdit } from './guards';
 import { assertWalletCovers } from './wallet.service';
 
 const NOT_FOUND = 'الجمعية غير موجودة';
+const PAYMENT_NOT_FOUND = 'الدفعة غير موجودة';
+const REVERSED = 'تم التراجع عن هذه الدفعة';
+const REVERSE_LATEST_FIRST = 'يمكن التراجع عن دفعات آخر قسط مسجل فقط؛ تراجع عن دفعات الأقساط الأحدث أولاً';
 
 /** The schedule and amounts the engine works from. */
 const termsOf = (row: Pick<repo.AssociationRow, 'installmentAmount' | 'installmentsCount' | 'startDate' | 'frequency'>): AssociationTerms => ({
@@ -148,8 +155,19 @@ export async function getAssociation(q: Queryable, id: number): Promise<Associat
   const [payments, payouts, turnRows, todayDate] = await Promise.all([repo.listPayments(q, id), repo.listPayouts(q, id), repo.listTurns(q, [id]), today()]);
   const terms = termsOf(row);
   const item = toItem(row, todayDate, turnRows);
-  const items = payments.map((p) => ({ ...p, dueDate: installmentDueDate(terms, p.installmentNumber) }));
-  // The payments grouped by installment: one for a whole payment, several for partial ones.
+  // Only the payments of the latest installment with active payments can be reversed (installments are paid in order).
+  const latest = Math.max(0, ...payments.filter((p) => !p.reversedAt).map((p) => p.installmentNumber));
+  const items = payments.map(
+    (p): AssociationPaymentItem => ({
+      ...p,
+      dueDate: installmentDueDate(terms, p.installmentNumber),
+      kind: Money.of(p.amount).lt(row.installmentAmount) ? 'partial' : 'full',
+      canReverse: !p.reversedAt && p.installmentNumber === latest,
+      reverseBlockedReason: p.reversedAt ? REVERSED : p.installmentNumber === latest ? null : REVERSE_LATEST_FIRST,
+    }),
+  );
+  // The payments grouped by installment: one for a whole payment, several for partial ones. Reversed
+  // payments stay listed in their installment for the history; its amounts and status count active ones only.
   const installments: AssociationInstallmentItem[] = [];
   for (const p of items) {
     let group = installments[installments.length - 1];
@@ -158,7 +176,7 @@ export async function getAssociation(q: Queryable, id: number): Promise<Associat
       installments.push(group);
     }
     group.payments.push(p);
-    Object.assign(group, installmentPaymentState(row.installmentAmount, Money.sum(group.payments.map((x) => x.amount))));
+    Object.assign(group, installmentPaymentState(row.installmentAmount, Money.sum(group.payments.filter((x) => !x.reversedAt).map((x) => x.amount))));
   }
   return {
     ...item,
@@ -377,6 +395,7 @@ export function updatePayment(db: Database, id: number, paymentId: number, patch
     if (!a) throw new NotFoundError(NOT_FOUND);
     const payment = await repo.getPayment(tx, id, paymentId);
     if (!payment) throw new NotFoundError('القسط غير موجود');
+    if (payment.reversedAt || payment.expenseTransactionId === null) throw new FinancialRuleError('INVALID_STATE', `${REVERSED}؛ لا يمكن تعديلها`);
     const date = patch.date ?? payment.date;
     if (date < a.startDate) {
       throw new FinancialRuleError('INVALID_INPUT', 'تاريخ دفع القسط لا يمكن أن يسبق تاريخ بداية الجمعية', { field: 'date' });
@@ -398,11 +417,42 @@ export function deletePayment(db: Database, id: number, paymentId: number): Prom
     if (!a) throw new NotFoundError(NOT_FOUND);
     const payment = await repo.getPayment(tx, id, paymentId);
     if (!payment) throw new NotFoundError('القسط غير موجود');
+    if (payment.reversedAt) throw new FinancialRuleError('INVALID_STATE', `${REVERSED}؛ تبقى في السجل ولا تُحذف`);
     if (payment.id !== (await repo.latestPaymentId(tx, id))) {
       throw new FinancialRuleError('INVALID_STATE', 'يمكن حذف آخر دفعة مسجلة فقط');
     }
-    await assertNotOnClosedStatement(tx, 'expense', payment.expenseTransactionId);
+    await assertNotOnClosedStatement(tx, 'expense', payment.expenseTransactionId ?? []);
     await repo.deletePaymentAndExpense(tx, payment);
+    await refreshStatus(tx, id);
+    return getAssociation(tx, id);
+  });
+}
+
+/**
+ * التراجع عن دفعة: reverse ONE payment of the latest installment, keeping it in
+ * the history. Its expense leaves the ledger, so its wallet gets exactly the
+ * amount back and it stops counting as an expense; the installment and the
+ * association are recomputed from the payments still active. The association
+ * row is locked first, so of two concurrent reversals only one succeeds.
+ */
+export function reversePayment(db: Database, id: number, paymentId: number, input: AssociationPaymentReverse): Promise<AssociationDetail> {
+  return db.transaction(async (tx) => {
+    const a = await repo.getAssociation(tx, id, true);
+    if (!a) throw new NotFoundError(NOT_FOUND);
+    const payment = await repo.getPayment(tx, id, paymentId);
+    if (!payment) throw new NotFoundError(PAYMENT_NOT_FOUND);
+    if (payment.reversedAt) throw new HttpError(409, 'CONFLICT', 'تم التراجع عن هذه الدفعة من قبل');
+    if (payment.installmentNumber !== (await repo.latestActiveInstallment(tx, id))) throw new FinancialRuleError('INVALID_STATE', REVERSE_LATEST_FIRST);
+    // The expense must still be the one the payment created; anything else is reported, never guessed at.
+    const expense = payment.expenseTransactionId === null ? null : await repo.getPaymentExpense(tx, payment.expenseTransactionId);
+    if (!expense || !Money.of(expense.amount).eq(payment.amount) || expense.walletId !== payment.walletId) {
+      throw new FinancialRuleError(
+        'INVALID_STATE',
+        'المصروف المرتبط بهذه الدفعة غير موجود أو لا يطابقها في المبلغ أو المحفظة؛ لم يتم التراجع. راجع الدفعة والمصروف أولاً',
+      );
+    }
+    await assertNotOnClosedStatement(tx, 'expense', expense.id);
+    if (!(await repo.reversePayment(tx, payment, input.reason))) throw new HttpError(409, 'CONFLICT', 'تم التراجع عن هذه الدفعة من قبل');
     await refreshStatus(tx, id);
     return getAssociation(tx, id);
   });

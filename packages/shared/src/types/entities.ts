@@ -370,6 +370,11 @@ export interface AssociationListItem extends Association {
 export interface AssociationPaymentItem extends AssociationPayment {
   walletName: string;
   dueDate: IsoDate;
+  /** Whole installment in one payment, or part of it. */
+  kind: 'full' | 'partial';
+  /** Whether this payment can be reversed now, and why not when it can't. */
+  canReverse: boolean;
+  reverseBlockedReason: string | null;
 }
 
 /** One recorded installment with every payment made towards it (one, or several partial payments). */
@@ -380,9 +385,9 @@ export interface AssociationInstallmentItem extends InstallmentPaymentState {
 }
 
 export interface AssociationDetail extends AssociationListItem {
-  /** Every recorded payment, oldest first. */
+  /** Every recorded payment, oldest first — reversed ones included (marked) for the history. */
   payments: AssociationPaymentItem[];
-  /** The same payments grouped by installment (the open, partially paid installment included). */
+  /** The same payments grouped by installment (the open, partially paid installment included); amounts and status count active payments only. */
   installments: AssociationInstallmentItem[];
   payouts: AssociationPayoutItem[];
   /** Every period with its dates, paid state, the member's turn and today's period. */
@@ -410,8 +415,14 @@ export interface AssociationPayment extends Auditable {
   date: IsoDate;
   amount: MoneyString;
   walletId: number;
-  expenseTransactionId: number;
+  /** The expense this payment created (null once reversed — see reversedExpenseId). */
+  expenseTransactionId: number | null;
   notes: string | null;
+  /** When the payment was reversed (null: active). A reversed payment stays in the history and counts nowhere. */
+  reversedAt: string | null;
+  reversalReason: string | null;
+  /** The expense the payment had created, removed from the ledger by the reversal. */
+  reversedExpenseId: number | null;
 }
 
 export interface Budget extends Auditable {

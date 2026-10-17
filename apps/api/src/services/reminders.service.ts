@@ -139,7 +139,7 @@ export async function generateReminders(q: Queryable, today: IsoDate, userId: nu
   }>(
     `SELECT a.id, a.user_id, a.name, a.frequency, a.installments_count, a.installment_amount, a.start_date::text AS start_date,
             a.prior_paid_count + ${PAID_INSTALLMENTS_SQL} AS paid,
-            COALESCE((SELECT sum(p.amount) FROM association_payments p WHERE p.association_id = a.id
+            COALESCE((SELECT sum(p.amount) FROM association_payments p WHERE p.association_id = a.id AND p.reversed_at IS NULL
                        GROUP BY p.installment_number HAVING sum(p.amount) < a.installment_amount
                        ORDER BY p.installment_number DESC LIMIT 1), 0)::numeric(20,2)::text AS open_paid,
             (SELECT json_agg(json_build_object('n', t.turn_number, 'p', t.period_number, 'w', t.weight::float8) ORDER BY t.turn_number)

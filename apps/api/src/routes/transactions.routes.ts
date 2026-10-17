@@ -1,6 +1,7 @@
 import {
   associationCreateSchema,
   associationPaymentCreateSchema,
+  associationPaymentReverseSchema,
   associationPaymentUpdateSchema,
   associationPayoutCreateSchema,
   associationTurnCollectSchema,
@@ -53,6 +54,11 @@ export function transactionRoutes(app: FastifyInstance, db: Database) {
   app.patch('/api/associations/:id/payments/:paymentId', async (req) => {
     const { id, paymentId } = validate(paymentParams, req.params);
     return { data: await associations.updatePayment(db, id, paymentId, validate(associationPaymentUpdateSchema, req.body)) };
+  });
+  /** التراجع عن دفعة: the payment stays in the history, marked; its expense leaves the ledger. */
+  app.post('/api/associations/:id/payments/:paymentId/reverse', async (req) => {
+    const { id, paymentId } = validate(paymentParams, req.params);
+    return { data: await associations.reversePayment(db, id, paymentId, validate(associationPaymentReverseSchema, req.body ?? {})) };
   });
   app.delete('/api/associations/:id/payments/:paymentId', async (req) => {
     const { id, paymentId } = validate(paymentParams, req.params);

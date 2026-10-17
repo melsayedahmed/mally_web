@@ -43,6 +43,12 @@ export function useAssociationMutations() {
         api.patch<AssociationDetail>(`/associations/${id}/payments/${paymentId}`, patch),
       onSuccess: invalidate,
     }),
+    /** التراجع عن دفعة: the payment stays in the history, its expense leaves the ledger and the wallet gets the amount back. */
+    reversePayment: useMutation({
+      mutationFn: ({ id, paymentId, body }: { id: number; paymentId: number; body: unknown }) =>
+        api.post<AssociationDetail>(`/associations/${id}/payments/${paymentId}/reverse`, body),
+      onSuccess: invalidate,
+    }),
     removePayment: useMutation({
       mutationFn: ({ id, paymentId }: { id: number; paymentId: number }) => api.delete(`/associations/${id}/payments/${paymentId}`),
       onSuccess: invalidate,

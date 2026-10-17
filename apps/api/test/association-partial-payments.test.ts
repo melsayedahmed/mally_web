@@ -262,26 +262,43 @@ describe('installments paid in full before partial payments existed', () => {
     const reg = await app.inject({ method: 'POST', url: '/api/auth/register', payload: { email: 'm51@example.com', phone: testPhone(), password: TEST_PASSWORD, confirmPassword: TEST_PASSWORD } });
     const cookie = String(reg.headers['set-cookie']).split(';')[0]!;
     const w = (await call(cookie, 'POST', '/api/wallets', { name: 'محفظة اختبار', type: 'cash', openingBalance: '10000', openingDate: '2026-01-01' })).body.data.id;
-    const id = (await call(cookie, 'POST', '/api/associations', { name: 'قديمة', installmentAmount: '2000', installmentsCount: 5, startDate: '2026-08-01', currentInstallment: 1 })).body.data.id;
-    // Two whole installments recorded the way they were before.
-    expect((await call(cookie, 'POST', `/api/associations/${id}/payments`, { date: '2026-09-01', walletId: w })).status).toBe(201);
-    expect((await call(cookie, 'POST', `/api/associations/${id}/payments`, { date: '2026-10-01', walletId: w })).status).toBe(201);
-    const keep = (a: Record<string, unknown>) => ({
-      currentInstallment: a.currentInstallment,
-      paidAmount: a.paidAmount,
-      remainingAmount: a.remainingAmount,
-      status: a.status,
-      progressPercent: a.progressPercent,
-      installmentsBehind: a.installmentsBehind,
-      payments: (a.payments as { installmentNumber: number; date: string; amount: string; expenseTransactionId: number }[]).map((p) => [p.installmentNumber, p.date, p.amount, p.expenseTransactionId]),
+    // Two whole installments recorded the way the code before 0051 wrote them (today's code reads columns that
+    // schema doesn't have yet): one installment already paid before tracking, then installments 2 and 3, each an expense.
+    const user = (await db.query<{ id: number }>(`SELECT id FROM users WHERE email = 'm51@example.com'`)).rows[0]!.id;
+    const category = (await db.query<{ id: number }>(`SELECT id FROM expense_categories WHERE user_id = $1 AND name = 'جمعيات'`, [user])).rows[0]!.id;
+    const id = (
+      await db.query<{ id: number }>(
+        `INSERT INTO associations (user_id, name, installments_count, installment_amount, start_date, prior_paid_count) VALUES ($1, 'قديمة', 5, 2000, '2026-08-01', 1) RETURNING id`,
+        [user],
+      )
+    ).rows[0]!.id;
+    for (const [n, date] of [
+      [2, '2026-09-01'],
+      [3, '2026-10-01'],
+    ] as const) {
+      const e = (
+        await db.query<{ id: number }>(
+          'INSERT INTO expense_transactions (user_id, date, amount, wallet_id, category_id, description) VALUES ($1, $2, 2000, $3, $4, $5) RETURNING id',
+          [user, date, w, category, `قسط جمعية "قديمة" رقم ${n}`],
+        )
+      ).rows[0]!.id;
+      await db.query(
+        'INSERT INTO association_payments (user_id, association_id, installment_number, date, amount, wallet_id, expense_transaction_id) VALUES ($1, $2, $3, $4, 2000, $5, $6)',
+        [user, id, n, date, w, e],
+      );
+    }
+    const rowsOf = async () => ({
+      payments: (await db.query('SELECT id, installment_number, date::text, amount::text, wallet_id, expense_transaction_id FROM association_payments ORDER BY id')).rows,
+      expenses: (await db.query('SELECT id, date::text, amount::text, wallet_id FROM expense_transactions ORDER BY id')).rows,
     });
-    const before = keep((await call(cookie, 'GET', `/api/associations/${id}`)).body.data);
+    const before = await rowsOf();
     const beforeBalance = (await call(cookie, 'GET', `/api/wallets/${w}`)).body.data.balance.balance;
-    expect(before).toMatchObject({ currentInstallment: 3, paidAmount: '6000.00' });
+    expect(beforeBalance).toBe('6000.00');
 
-    expect((await runMigrations(db)).applied).toEqual(['0051_association_partial_payments', '0052_gold_calculator', '0053_gold_calculator_formulas', '0054_gold_sales']);
+    expect((await runMigrations(db)).applied).toEqual(['0051_association_partial_payments', '0052_gold_calculator', '0053_gold_calculator_formulas', '0054_gold_sales', '0055_association_payment_reversals']);
+    expect(await rowsOf()).toEqual(before);
     const after = (await call(cookie, 'GET', `/api/associations/${id}`)).body.data;
-    expect(keep(after)).toEqual(before);
+    expect(after).toMatchObject({ currentInstallment: 3, paidAmount: '6000.00', remainingAmount: '4000.00', openInstallmentPaid: '0.00' });
     expect(after.installments.map((i: { installmentNumber: number; status: string }) => [i.installmentNumber, i.status])).toEqual([
       [2, 'paid'],
       [3, 'paid'],

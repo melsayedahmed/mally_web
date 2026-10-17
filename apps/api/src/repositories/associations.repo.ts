@@ -2,6 +2,8 @@
  * Associations and their recorded installment payments (each linked to an
  * expense). An installment may take several payments; it is paid once they
  * add up to the installment amount (at most the next one is partly paid).
+ * A reversed payment stays in the table for the history but counts nowhere:
+ * every total below reads active payments only (reversed_at IS NULL).
  */
 import type { Association, AssociationPayment, AssociationPaymentItem, AssociationPayout, AssociationPayoutItem, AssociationStatus } from '@pfm/shared';
 import type { Queryable } from '../db/client';
@@ -25,15 +27,15 @@ export type AssociationRow = Omit<Association, 'shareAmount'> & {
 };
 
 /** Installments of association \`a\` whose recorded payments reach the installment amount (SQL, shared with reminders). */
-export const PAID_INSTALLMENTS_SQL = `(SELECT count(*)::int FROM (SELECT 1 FROM association_payments p WHERE p.association_id = a.id
+export const PAID_INSTALLMENTS_SQL = `(SELECT count(*)::int FROM (SELECT 1 FROM association_payments p WHERE p.association_id = a.id AND p.reversed_at IS NULL
     GROUP BY p.installment_number HAVING sum(p.amount) >= a.installment_amount) paid_installments)`;
 
 const SELECT = `
   SELECT a.*, w.name AS default_wallet_name,
-         (SELECT count(*)::int FROM association_payments p WHERE p.association_id = a.id) AS recorded_payments_count,
-         (SELECT count(DISTINCT p.installment_number)::int FROM association_payments p WHERE p.association_id = a.id) AS recorded_installments_count,
+         (SELECT count(*)::int FROM association_payments p WHERE p.association_id = a.id AND p.reversed_at IS NULL) AS recorded_payments_count,
+         (SELECT count(DISTINCT p.installment_number)::int FROM association_payments p WHERE p.association_id = a.id AND p.reversed_at IS NULL) AS recorded_installments_count,
          ${PAID_INSTALLMENTS_SQL} AS paid_installments_count,
-         COALESCE((SELECT sum(p.amount) FROM association_payments p WHERE p.association_id = a.id
+         COALESCE((SELECT sum(p.amount) FROM association_payments p WHERE p.association_id = a.id AND p.reversed_at IS NULL
                     GROUP BY p.installment_number HAVING sum(p.amount) < a.installment_amount
                     ORDER BY p.installment_number DESC LIMIT 1), 0)::numeric(20,2) AS open_installment_paid,
          (SELECT COALESCE(sum(o.amount), 0)::numeric(20,2) FROM association_payouts o WHERE o.association_id = a.id) AS received_amount
@@ -75,21 +77,23 @@ export async function updateAssociation(q: Queryable, id: number, values: Record
   if (stmt) await q.query(stmt.sql, stmt.params);
 }
 
-/** The expenses an association's recorded installments created. */
+/** The expenses an association's active installment payments created (a reversed payment's expense is already gone). */
 export async function paymentExpenseIds(q: Queryable, id: number): Promise<number[]> {
-  const { rows } = await q.query<{ id: number }>('SELECT expense_transaction_id AS id FROM association_payments WHERE association_id = $1', [id]);
+  const { rows } = await q.query<{ id: number }>(
+    'SELECT expense_transaction_id AS id FROM association_payments WHERE association_id = $1 AND expense_transaction_id IS NOT NULL',
+    [id],
+  );
   return rows.map((r) => r.id);
 }
 
 /** Delete an association with its payments and the expenses they created (reverses every wallet effect). */
 export async function deleteAssociation(q: Queryable, id: number): Promise<void> {
-  const { rows } = await q.query<{ expense_transaction_id: number }>(
+  const { rows } = await q.query<{ expense_transaction_id: number | null }>(
     'DELETE FROM association_payments WHERE association_id = $1 RETURNING expense_transaction_id',
     [id],
   );
-  if (rows.length) {
-    await q.query('DELETE FROM expense_transactions WHERE id = ANY($1::int[])', [rows.map((r) => r.expense_transaction_id)]);
-  }
+  const expenseIds = rows.flatMap((r) => (r.expense_transaction_id === null ? [] : [r.expense_transaction_id]));
+  if (expenseIds.length) await q.query('DELETE FROM expense_transactions WHERE id = ANY($1::int[])', [expenseIds]);
   await q.query('DELETE FROM associations WHERE id = $1', [id]);
 }
 
@@ -114,9 +118,12 @@ export async function getPayment(q: Queryable, associationId: number, id: number
   return rows[0] ? mapRow<AssociationPayment>(rows[0]) : null;
 }
 
+/** A new payment is always active, with the expense it created. */
+type NewPayment = Pick<AssociationPayment, 'associationId' | 'installmentNumber' | 'date' | 'amount' | 'walletId' | 'notes'> & { expenseTransactionId: number };
+
 export async function insertPayment(
   q: Queryable,
-  values: Omit<AssociationPayment, 'id' | 'createdAt' | 'updatedAt'>,
+  values: NewPayment,
 ): Promise<void> {
   await q.query(
     `INSERT INTO association_payments (association_id, installment_number, date, amount, wallet_id, expense_transaction_id, notes)
@@ -134,22 +141,56 @@ export async function updatePaymentAndExpense(
   const values = { date: patch.date, walletId: patch.walletId, notes: patch.notes };
   const p = buildUpdate('association_payments', payment.id, values);
   if (p) await q.query(p.sql, p.params);
-  const e = buildUpdate('expense_transactions', payment.expenseTransactionId, values);
+  const e = payment.expenseTransactionId === null ? null : buildUpdate('expense_transactions', payment.expenseTransactionId, values);
   if (e) await q.query(e.sql, e.params);
 }
 
-/** The most recent payment (the only one that can be removed: installments are paid in order). */
+/** The most recent active payment (the only one that can be removed: installments are paid in order). */
 export async function latestPaymentId(q: Queryable, associationId: number): Promise<number | null> {
   const { rows } = await q.query<{ id: number }>(
-    'SELECT id FROM association_payments WHERE association_id = $1 ORDER BY installment_number DESC, id DESC LIMIT 1',
+    'SELECT id FROM association_payments WHERE association_id = $1 AND reversed_at IS NULL ORDER BY installment_number DESC, id DESC LIMIT 1',
     [associationId],
   );
   return rows[0]?.id ?? null;
 }
 
+/** The installment the most recent active payments belong to (only its payments can be reversed). */
+export async function latestActiveInstallment(q: Queryable, associationId: number): Promise<number | null> {
+  const { rows } = await q.query<{ n: number | null }>(
+    'SELECT max(installment_number)::int AS n FROM association_payments WHERE association_id = $1 AND reversed_at IS NULL',
+    [associationId],
+  );
+  return rows[0]?.n ?? null;
+}
+
 export async function deletePaymentAndExpense(q: Queryable, payment: AssociationPayment): Promise<void> {
   await q.query('DELETE FROM association_payments WHERE id = $1', [payment.id]);
+  if (payment.expenseTransactionId !== null) await q.query('DELETE FROM expense_transactions WHERE id = $1', [payment.expenseTransactionId]);
+}
+
+/** The linked expense as it stands now (checked against the payment before a reversal). */
+export async function getPaymentExpense(q: Queryable, expenseId: number): Promise<{ id: number; amount: string; walletId: number } | null> {
+  const { rows } = await q.query<Row>('SELECT id, amount, wallet_id FROM expense_transactions WHERE id = $1 FOR UPDATE', [expenseId]);
+  return rows[0] ? mapRow(rows[0]) : null;
+}
+
+/**
+ * Reverse one payment: the row stays (marked, with the reason and the id of
+ * its expense) and the expense leaves the ledger — the audit trigger keeps
+ * its copy. Returns false when the payment was already reversed (a
+ * concurrent request got there first), in which case nothing changes.
+ */
+export async function reversePayment(q: Queryable, payment: AssociationPayment, reason: string | null): Promise<boolean> {
+  const { rows } = await q.query(
+    `UPDATE association_payments
+        SET reversed_at = now(), reversal_reason = $2, reversed_expense_id = expense_transaction_id, expense_transaction_id = NULL
+      WHERE id = $1 AND reversed_at IS NULL AND expense_transaction_id = $3
+      RETURNING id`,
+    [payment.id, reason, payment.expenseTransactionId],
+  );
+  if (!rows.length) return false;
   await q.query('DELETE FROM expense_transactions WHERE id = $1', [payment.expenseTransactionId]);
+  return true;
 }
 
 /**
@@ -172,7 +213,7 @@ export async function renumberPayments(q: Queryable, associationId: number, prio
 }
 
 export async function earliestPaymentDate(q: Queryable, associationId: number): Promise<string | null> {
-  const { rows } = await q.query<{ d: string | null }>('SELECT min(date) AS d FROM association_payments WHERE association_id = $1', [
+  const { rows } = await q.query<{ d: string | null }>('SELECT min(date) AS d FROM association_payments WHERE association_id = $1 AND reversed_at IS NULL', [
     associationId,
   ]);
   return rows[0]?.d ?? null;
