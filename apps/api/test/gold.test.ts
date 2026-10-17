@@ -48,7 +48,8 @@ describe('gold purchases', () => {
     await buy('7.5', '27000', '3500');
     const o = await overview();
     expect(o.transactions[0]).toMatchObject({ saleValue: null, profit: null, profitPercent: null });
-    expect(o.summary).toMatchObject({ estimatedCurrentValue: '0.00', totalProfit: '0.00', unvaluedCount: 1, unvaluedGrams: '7.500' });
+    // No price: no sale value or profit for the piece, and the gold's current value counts it at what was paid (never 0).
+    expect(o.summary).toMatchObject({ estimatedCurrentValue: '27000.00', pricedValue: '0.00', unpricedCost: '27000.00', totalProfit: '0.00', unvaluedCount: 1, unvaluedGrams: '7.500' });
   });
 
   it('matches the weight-price karat too', async () => {
@@ -62,18 +63,20 @@ describe('gold purchases', () => {
     await weightPrice('8', '30400');
     await buy('8', '28800', '3500');
     await buy('8', '29600', '3600');
-    await buy('5', '18500', '3600');
+    await buy('6', '18500', '3600'); // 6 g: in neither the calculator nor the weight list
     expect((await overview()).summary).toEqual({
       transactionCount: 3,
-      totalGrams: '21.000',
+      totalGrams: '22.000',
       totalInvested: '76900.00',
-      averagePricePerGram: '3661.90',
-      estimatedCurrentValue: '60800.00',
+      averagePricePerGram: '3495.45', // 76900 / 22 = 3495.4545…
+      estimatedCurrentValue: '79300.00', // 60800 priced + 18500 unpriced at cost
+      pricedValue: '60800.00',
+      unpricedCost: '18500.00',
       totalProfit: '2400.00',
-      profitPercent: '4.1096', // portfolio % has 4 decimals (workbook shows e.g. 7.1616%)
+      profitPercent: '4.1096', // 2400 / 58400 (priced pieces' cost); portfolio % has 4 decimals (workbook shows e.g. 7.1616%)
       valuedCount: 2,
       unvaluedCount: 1,
-      unvaluedGrams: '5.000',
+      unvaluedGrams: '6.000',
       currentGoldPrice: '3750.00',
     });
   });

@@ -5,7 +5,7 @@
  *
  *   Net                      = Income − Expenses                         (dashboard)
  *   Available liquidity      = Total wallet balance − Outstanding debts
- *   Investment value         = Gold (market value where a weight price exists,
+ *   Investment value         = Gold (sale value where a price exists,
  *                              purchase cost otherwise) + Certificates principal still held
  *                              + Stock portfolios (as the stock page values them) + Savings clouds (actual balance)
  *   Net financial position   = Wallets + Outstanding loans + Investments − Outstanding debts
@@ -48,17 +48,13 @@ export interface MonthlyReport {
   };
 }
 
-/** Gold at market value where priced, at cost otherwise: invested + profit of the valued part. */
-export function goldBookValue(gold: { totalInvested: MoneyString; totalProfit: MoneyString }): MoneyString {
-  return Money.of(gold.totalInvested).plus(gold.totalProfit).toString();
-}
-
 export function buildMonthlyReport(o: DashboardOverview): MonthlyReport {
   const range = periodRange(o.period);
   const wallets = Money.of(o.kpis.totalWalletBalance);
   const loans = Money.of(o.kpis.outstandingLoans);
   const debts = Money.of(o.kpis.outstandingDebts);
-  const goldValue = Money.of(goldBookValue(o.investments.gold));
+  // Gold's one current value (priced at sale value, unpriced at cost) — the same figure every screen shows.
+  const goldValue = Money.of(o.investments.gold.estimatedCurrentValue);
   const certificatesValue = Money.of(o.investments.certificates.heldPrincipal);
   const stocksValue = Money.of(o.investments.stocks.value);
   const cloudsValue = Money.of(o.investments.stocks.clouds.value);

@@ -1,4 +1,4 @@
-import type { GoldOverview, GoldPrice, GoldTransactionItem, GoldWeightPriceItem } from '@pfm/shared';
+import type { GoldCalculatorView, GoldOverview, GoldPrice, GoldTransactionItem, GoldWeightPriceItem } from '@pfm/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 
@@ -13,7 +13,7 @@ export function useWeightPrices() {
 /** Purchases paid from a wallet change its balance, so wallets and the dashboard refresh too. */
 export function useGoldMutations() {
   const qc = useQueryClient();
-  const invalidate = () => Promise.all(['gold', 'wallets', 'dashboard'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+  const invalidate = () => Promise.all(['gold', 'wallets', 'dashboard', 'reports'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
   return {
     create: useMutation({ mutationFn: (body: unknown) => api.post<GoldTransactionItem>('/gold', body), onSuccess: invalidate }),
     update: useMutation({
@@ -30,5 +30,29 @@ export function useGoldMutations() {
       onSuccess: invalidate,
     }),
     setMarketPrice: useMutation({ mutationFn: (body: unknown) => api.put<GoldPrice[]>('/gold/prices', body), onSuccess: invalidate }),
+  };
+}
+
+const CALCULATOR_KEY = ['gold', 'calculator'];
+
+/** The account's gold calculator (حاسبة الذهب): L2 / L3 and its rows with buy and sell prices. */
+export function useGoldCalculator() {
+  return useQuery({ queryKey: CALCULATOR_KEY, queryFn: () => api.get<GoldCalculatorView>('/gold/calculator') });
+}
+
+/** Rows value the gold (exact-weight 24K purchases), so the gold page, the dashboard and the reports refresh too. */
+export function useGoldCalculatorMutations() {
+  const qc = useQueryClient();
+  const refresh = (view: GoldCalculatorView) => {
+    qc.setQueryData(CALCULATOR_KEY, view);
+    return Promise.all(['gold', 'dashboard', 'reports'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+  };
+  return {
+    create: useMutation({ mutationFn: (body: unknown) => api.post<GoldCalculatorView>('/gold/calculator', body), onSuccess: refresh }),
+    update: useMutation({
+      mutationFn: ({ id, patch }: { id: number; patch: unknown }) => api.patch<GoldCalculatorView>(`/gold/calculator/${id}`, patch),
+      onSuccess: refresh,
+    }),
+    remove: useMutation({ mutationFn: (id: number) => api.delete<GoldCalculatorView>(`/gold/calculator/${id}`), onSuccess: refresh }),
   };
 }

@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { FinancialRuleError } from '../errors';
 import { collectionTurnsProblem, resolveAssociationAmounts } from '../engine/association';
 import { floatingRate } from '../engine/certificate';
+import { exactDecimal, isValidCalculatorAmount } from '../engine/gold';
 import { type WalletTransferFeeFields, transferFeeRuleProblem, walletTransferFeeRule } from '../engine/transfer-fee';
 import { FinanceDecimal, Money } from '../money';
 import {
@@ -761,6 +762,24 @@ export const goldPriceUpsertSchema = z.object({
   cashbackPerGram: nonNegativeMoney.default('0.00'),
 });
 export type GoldPriceUpsert = z.infer<typeof goldPriceUpsertSchema>;
+
+/** A calculator amount (commission / cash back per gram): a number ≥ 0 with at most 4 decimals, kept exactly as written. */
+const calculatorAmount = z
+  .union([z.string(), z.number()], { error: (issue) => (issue.input === undefined || issue.input === null ? 'هذا الحقل مطلوب' : 'رقم غير صالح') })
+  .transform((v) => String(v).trim())
+  .refine((v) => isValidCalculatorAmount(v), { error: 'أدخل رقماً موجباً أو صفراً بحد أقصى 4 منازل عشرية' })
+  .transform(exactDecimal);
+const calculatorGrams = grams.refine((v) => Number(v) < 1_000_000, { error: 'الوزن أقل من مليون جرام' }).transform(exactDecimal);
+
+/** One row of the gold calculator (حاسبة الذهب); its buy and sell prices are calculated from today's gold price. */
+export const goldCalculatorRowSchema = z.object({
+  weightGrams: calculatorGrams,
+  commissionPerGram: calculatorAmount,
+  cashbackPerGram: calculatorAmount,
+});
+export type GoldCalculatorRowInput = z.infer<typeof goldCalculatorRowSchema>;
+export const goldCalculatorRowUpdateSchema = goldCalculatorRowSchema.partial();
+export type GoldCalculatorRowUpdate = z.infer<typeof goldCalculatorRowUpdateSchema>;
 
 const durationYears = z
   .number({ error: MSG.required })

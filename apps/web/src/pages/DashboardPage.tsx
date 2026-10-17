@@ -770,7 +770,7 @@ export function DashboardPage() {
         </div>
         {investments.gold.unvaluedCount > 0 && (
           <p className="inline-flex items-center gap-1.5 self-start rounded-lg bg-amber-500/10 px-2.5 py-1.5 text-xs font-medium text-amber-700 dark:text-amber-400">
-            <AlertTriangle className="size-3.5" /> {investments.gold.unvaluedCount} عملية ذهب بدون سعر وزن (محسوبة بسعر الشراء)
+            <AlertTriangle className="size-3.5" /> {investments.gold.unvaluedCount} عملية ذهب بدون سعر لوزنها (محسوبة بسعر الشراء)
           </p>
         )}
         <StockMarketWidget />

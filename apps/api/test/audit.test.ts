@@ -353,7 +353,8 @@ describe('gold audit', () => {
     expect(p8).toMatchObject({ pricePerGram: '3600.00', commission: '800.00', saleValue: '30400.00', profit: '1600.00' });
     const p25 = g.transactions.find((p: { weightGrams: string }) => p.weightGrams === '2.500');
     expect(p25).toMatchObject({ pricePerGram: '3600.20', commission: '125.50', saleValue: null, profit: null });
-    expect(g.summary).toMatchObject({ totalGrams: '10.500', totalInvested: '37800.50', estimatedCurrentValue: '30400.00', totalProfit: '1600.00' });
+    // No 24K price is recorded, so the calculator prices nothing: 2.5 g has no price and counts at its cost.
+    expect(g.summary).toMatchObject({ totalGrams: '10.500', totalInvested: '37800.50', estimatedCurrentValue: '39400.50', pricedValue: '30400.00', unpricedCost: '9000.50', totalProfit: '1600.00' });
     await reconcile();
   });
 });

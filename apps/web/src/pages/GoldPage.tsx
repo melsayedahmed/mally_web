@@ -1,15 +1,15 @@
-import { FinanceDecimal, type GoldPrice, type GoldTransactionItem, type GoldWeightPriceItem, Money, formatMoney, goldCalculator } from '@pfm/shared';
-import { Calculator, Coins, Info, Pencil, Plus, Save, Trash2 } from 'lucide-react';
+import { FinanceDecimal, type GoldTransactionItem, type GoldWeightPriceItem, Money, formatMoney } from '@pfm/shared';
+import { Calculator, Coins, Info, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '../components/ui/Button';
 import { Card, CardHeader, MoneyText } from '../components/ui/Card';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { type Column, DataTable } from '../components/ui/DataTable';
-import { MoneyField, TextField } from '../components/ui/Field';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
 import { useToast } from '../components/ui/Toast';
+import { GoldCalculatorPanel, GoldCalculatorTable, type PurchaseInitial } from '../features/gold/calculator';
 import { GoldPurchaseModal, MarketPriceModal, WeightPriceModal } from '../features/gold/forms';
-import { useGold, useGoldMutations, useWeightPrices } from '../features/gold/hooks';
+import { useGold, useGoldCalculator, useGoldMutations, useWeightPrices } from '../features/gold/hooks';
 import { StatTile } from '../features/transactions/charts';
 import { ApiError } from '../lib/api';
 import { formatDate, formatShortDate, trimDecimal } from '../lib/format';
@@ -17,74 +17,16 @@ import { formatDate, formatShortDate, trimDecimal } from '../lib/format';
 const grams = (g: string) => <span className="num">{trimDecimal(g)} جم</span>;
 const none = <span className="text-xs text-slate-400">—</span>;
 
-function GoldCalculator({ latest, onSaveWeightPrice }: { latest: GoldPrice[]; onSaveWeightPrice: (weight: string, salePrice: string) => void }) {
-  const l24 = latest.find((p) => p.karat === 24);
-  const [v, setV] = useState({
-    weight: '',
-    purchaseGoldPrice: l24?.buyPricePerGram ?? '',
-    commission: '',
-    saleGoldPrice: l24?.sellPricePerGram ?? '',
-    cashback: l24?.cashbackPerGram && l24.cashbackPerGram !== '0.00' ? l24.cashbackPerGram : '',
-  });
-  const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV((s) => ({ ...s, [k]: e.target.value }));
-  const clean = (x: string) => (x.trim() === '' ? null : x.trim());
-
-  let result: ReturnType<typeof goldCalculator> | null = null;
-  let error = '';
-  if (v.weight.trim()) {
-    try {
-      result = goldCalculator({
-        weightGrams: v.weight.trim(),
-        purchaseGoldPrice: clean(v.purchaseGoldPrice),
-        commissionPerGram: clean(v.commission),
-        saleGoldPrice: clean(v.saleGoldPrice),
-        cashbackPerGram: clean(v.cashback),
-      });
-    } catch {
-      error = 'تأكد من الوزن والأسعار (أرقام موجبة، الوزن حتى 3 منازل والأسعار حتى منزلتين)';
-    }
-  }
-
-  return (
-    <Card>
-      <CardHeader title="حاسبة الذهب" subtitle="الشراء = (سعر الجرام + العمولة) × الوزن · البيع = (سعر الجرام + الكاش باك) × الوزن" />
-      <div className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-5">
-        <TextField label="الوزن (جرام)" dir="ltr" inputMode="decimal" placeholder="0.000" value={v.weight} onChange={set('weight')} />
-        <MoneyField compact label="سعر جرام الشراء" value={v.purchaseGoldPrice} onChange={set('purchaseGoldPrice')} />
-        <MoneyField compact label="العمولة/جرام" value={v.commission} onChange={set('commission')} />
-        <MoneyField compact label="سعر جرام البيع" value={v.saleGoldPrice} onChange={set('saleGoldPrice')} />
-        <MoneyField compact label="الكاش باك/جرام" value={v.cashback} onChange={set('cashback')} />
-      </div>
-      {error && <p className="px-5 pb-3 text-sm text-rose-600">{error}</p>}
-      <div className="grid gap-px border-t border-slate-100 bg-slate-100 sm:grid-cols-3 dark:border-slate-800 dark:bg-slate-800">
-        {[
-          { l: 'سعر الشراء', v: result?.purchasePrice ?? null },
-          { l: 'سعر البيع', v: result?.salePrice ?? null },
-          { l: 'الفرق', v: result?.difference ?? null, signed: true },
-        ].map((x) => (
-          <div key={x.l} className="bg-white px-5 py-3 text-center dark:bg-slate-900">
-            <p className="text-xs text-slate-500">{x.l}</p>
-            <div className="mt-1 text-lg font-bold text-slate-900 dark:text-white">{x.v === null ? none : <MoneyText value={x.v} signed={x.signed} colored={x.signed} />}</div>
-          </div>
-        ))}
-      </div>
-      {result?.salePrice && (
-        <div className="flex justify-end border-t border-slate-100 px-5 py-3 dark:border-slate-800">
-          <Button size="sm" variant="secondary" icon={<Save className="size-4" />} onClick={() => onSaveWeightPrice(v.weight.trim(), result!.salePrice!)}>
-            حفظ سعر البيع لهذا الوزن
-          </Button>
-        </div>
-      )}
-    </Card>
-  );
-}
-
 export function GoldPage() {
   const toast = useToast();
   const q = useGold();
   const weights = useWeightPrices();
   const { remove, removeWeightPrice } = useGoldMutations();
-  const [purchaseForm, setPurchaseForm] = useState<{ purchase?: GoldTransactionItem } | null>(null);
+  const calculator = useGoldCalculator();
+  const [purchaseForm, setPurchaseForm] = useState<{ purchase?: GoldTransactionItem; initial?: PurchaseInitial } | null>(null);
+  // The calculator row in use (by id: edits to the row apply to the next calculation).
+  const [rowId, setRowId] = useState<number | null>(null);
+  const activeRow = calculator.data?.rows.find((r) => r.id === rowId) ?? null;
   const [weightForm, setWeightForm] = useState<{ initial?: Partial<GoldWeightPriceItem> } | null>(null);
   const [marketForm, setMarketForm] = useState(false);
   const [toDelete, setToDelete] = useState<GoldTransactionItem | null>(null);
@@ -170,7 +112,15 @@ export function GoldPage() {
       key: 'sale',
       header: 'قيمة البيع الحالية',
       align: 'end',
-      render: (t) => (t.saleValue === null ? <span className="text-xs text-amber-600">لا يوجد سعر لهذا الوزن</span> : <MoneyText value={t.saleValue} className="font-semibold" />),
+      render: (t) =>
+        t.saleValue === null ? (
+          <span className="text-xs text-amber-600">لا يوجد سعر لهذا الوزن — محسوبة بسعر الشراء</span>
+        ) : (
+          <span className="flex flex-col items-end">
+            <MoneyText value={t.saleValue} className="font-semibold" />
+            <span className="text-[11px] text-slate-400">{t.valueSource === 'calculator' ? 'من حاسبة الذهب' : 'من قائمة الأوزان'}</span>
+          </span>
+        ),
     },
     {
       key: 'profit',
@@ -205,7 +155,7 @@ export function GoldPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="flex max-w-3xl items-start gap-2 text-sm leading-6 text-slate-500">
           <Info className="mt-1 size-4 shrink-0 text-brand-600" />
-          الذهب استثمار وليس مصروفاً استهلاكياً. القيمة الحالية تُحسب من جدول أسعار الأوزان بمطابقة الوزن تماماً، والأوزان غير الموجودة لا تُقيّم ولا يُخترع لها سعر.
+          الذهب استثمار وليس مصروفاً استهلاكياً. قيمة البيع الحالية لكل قطعة عيار 24 هي سعر البيع في حاسبة الذهب لنفس الوزن تماماً، وإلا من قائمة أسعار الأوزان؛ القطعة التي لا يوجد سعر لوزنها تُحسب بسعر شرائها ولا يُخترع لها سعر، ولا تدخل في الربح.
         </p>
         <div className="flex gap-2">
           <Button variant="secondary" onClick={() => setMarketForm(true)}>
@@ -222,10 +172,13 @@ export function GoldPage() {
         <StatTile label="رأس المال المستثمر">
           <MoneyText value={s.totalInvested} />
         </StatTile>
-        <StatTile label="القيمة الحالية التقديرية" hint={s.unvaluedCount ? `${s.unvaluedCount} عملية (${trimDecimal(s.unvaluedGrams)} جم) بدون سعر وزن` : undefined}>
+        <StatTile
+          label="القيمة الحالية التقديرية"
+          hint={s.unvaluedCount ? `منها ${formatMoney(s.unpricedCost)} بسعر الشراء لـ ${s.unvaluedCount} عملية (${trimDecimal(s.unvaluedGrams)} جم) بلا سعر` : undefined}
+        >
           <MoneyText value={s.estimatedCurrentValue} />
         </StatTile>
-        <StatTile label="إجمالي الربح" hint={s.profitPercent !== null ? `${s.profitPercent}% من رأس المال المُقيّم` : undefined}>
+        <StatTile label="الربح غير المحقق" hint={s.profitPercent !== null ? `${s.profitPercent}% من تكلفة القطع المُقيّمة` : undefined}>
           <MoneyText value={s.totalProfit} signed colored />
         </StatTile>
         <StatTile label="متوسط سعر الشراء/جرام">{s.averagePricePerGram === null ? none : <MoneyText value={s.averagePricePerGram} />}</StatTile>
@@ -264,13 +217,25 @@ export function GoldPage() {
         />
       </Card>
 
+      <GoldCalculatorTable
+        selectedId={activeRow?.id ?? null}
+        actions={{ onUse: (r) => setRowId(r.id), onBuy: (initial) => setPurchaseForm({ initial }), onSetPrice: () => setMarketForm(true) }}
+      />
+
       <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <GoldCalculator latest={latestPrices} onSaveWeightPrice={(weightGrams, salePrice) => setWeightForm({ initial: { weightGrams, salePrice } })} />
+        <GoldCalculatorPanel
+          latest={latestPrices}
+          prices={calculator.data?.prices ?? null}
+          row={activeRow}
+          onUnlink={() => setRowId(null)}
+          onSaveWeightPrice={(weightGrams, salePrice) => setWeightForm({ initial: { weightGrams, salePrice } })}
+          onBuy={(initial) => setPurchaseForm({ initial })}
+        />
 
         <Card>
           <CardHeader
             title="أسعار البيع حسب الوزن"
-            subtitle="تُستخدم لتقييم المشتريات بمطابقة الوزن والعيار"
+            subtitle="للأوزان أو الأعيرة غير الموجودة في حاسبة الذهب (مطابقة الوزن والعيار تماماً)"
             actions={
               <Button size="sm" variant="secondary" icon={<Plus className="size-4" />} onClick={() => setWeightForm({})}>
                 إضافة
@@ -305,7 +270,9 @@ export function GoldPage() {
         </Card>
       </div>
 
-      {purchaseForm && <GoldPurchaseModal key={purchaseForm.purchase?.id ?? 'new'} purchase={purchaseForm.purchase} latestPrices={latestPrices} onClose={() => setPurchaseForm(null)} />}
+      {purchaseForm && (
+        <GoldPurchaseModal key={purchaseForm.purchase?.id ?? 'new'} purchase={purchaseForm.purchase} initial={purchaseForm.initial} latestPrices={latestPrices} onClose={() => setPurchaseForm(null)} />
+      )}
       {weightForm && <WeightPriceModal key={weightForm.initial?.id ?? `w-${weightForm.initial?.weightGrams ?? 'new'}`} initial={weightForm.initial} onClose={() => setWeightForm(null)} />}
       {marketForm && <MarketPriceModal latest={latestPrices} onClose={() => setMarketForm(false)} />}
       <ConfirmDialog

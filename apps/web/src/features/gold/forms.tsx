@@ -18,6 +18,7 @@ import { Modal } from '../../components/ui/Modal';
 import { useMasterList } from '../settings/hooks';
 import { optionLabel, selectableOptions } from '../settings/options';
 import { useEntityForm } from '../settings/useEntityForm';
+import { CalculatorRowPicker } from './calculator';
 import { useGoldMutations } from './hooks';
 
 const footer = (formId: string, busy: boolean, onClose: () => void, label = 'حفظ') => (
@@ -46,10 +47,13 @@ function KaratSelect({ value, onChange, error }: { value: string; onChange: (v: 
 /** Purchase form: stores the inputs, shows the derived figures live (same engine as the server). */
 export function GoldPurchaseModal({
   purchase,
+  initial,
   latestPrices,
   onClose,
 }: {
   purchase?: GoldTransactionItem;
+  /** A new purchase pre-filled from the calculator table (24K). */
+  initial?: { weightGrams: string; purchasePrice: string; goldPricePerGram: string };
   latestPrices: GoldPrice[];
   onClose: () => void;
 }) {
@@ -59,9 +63,9 @@ export function GoldPurchaseModal({
   const { form, set, errors, submit } = useEntityForm({
     date: purchase?.date ?? today(),
     karat: String(purchase?.karat ?? 24),
-    weightGrams: purchase?.weightGrams ?? '',
-    purchasePrice: purchase?.purchasePrice ?? '',
-    goldPricePerGram: purchase?.goldPricePerGram ?? latest24?.buyPricePerGram ?? '',
+    weightGrams: purchase?.weightGrams ?? initial?.weightGrams ?? '',
+    purchasePrice: purchase?.purchasePrice ?? initial?.purchasePrice ?? '',
+    goldPricePerGram: purchase?.goldPricePerGram ?? initial?.goldPricePerGram ?? latest24?.buyPricePerGram ?? '',
     walletId: purchase?.walletId ? String(purchase.walletId) : '',
     description: purchase?.description ?? '',
     notes: purchase?.notes ?? '',
@@ -95,6 +99,16 @@ export function GoldPurchaseModal({
       footer={footer('gold-form', busy, onClose, purchase ? 'حفظ التعديلات' : 'حفظ')}
     >
       <form id="gold-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
+        {!purchase && (
+          <CalculatorRowPicker
+            onPick={(p) => {
+              set('karat', '24');
+              set('weightGrams', p.weightGrams);
+              set('purchasePrice', p.purchasePrice);
+              set('goldPricePerGram', p.goldPricePerGram);
+            }}
+          />
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField label="التاريخ" type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
           <KaratSelect value={form.karat} onChange={(v) => set('karat', v)} error={errors.karat} />

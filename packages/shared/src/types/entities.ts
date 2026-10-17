@@ -30,7 +30,7 @@ import type {
   NextInstallment,
 } from '../engine/association';
 import type { WalletStatement } from '../engine/statement';
-import type { GoldPortfolioSummary, GoldPurchaseAnalysis, GramsString } from '../engine/gold';
+import type { GoldCalculatorRow, GoldPortfolioSummary, GoldPurchaseAnalysis, GoldValueSource, GramsString } from '../engine/gold';
 import type { CertificateFigures, CertificatesSummary } from '../engine/certificate';
 import type { TransferFeeRule, WalletTransferFeeFields } from '../engine/transfer-fee';
 import type { NumberingSystem } from '../money';
@@ -465,6 +465,8 @@ export interface GoldTransaction extends Auditable {
 /** A gold purchase with every derived figure (see engine/gold.ts analyzeGoldPurchase). */
 export interface GoldTransactionItem extends GoldTransaction, GoldPurchaseAnalysis {
   walletName: string | null;
+  /** Where the sale value comes from: the calculator's sell price (24K, exact weight), the weight-price list, or none. */
+  valueSource: GoldValueSource | null;
 }
 
 export interface GoldWeightPriceItem extends Auditable {
@@ -481,6 +483,18 @@ export interface GoldOverview {
   summary: GoldPortfolioSummary;
   /** Latest recorded market price per karat. */
   latestPrices: GoldPrice[];
+}
+
+/** A calculator row: weight, commission and cash back as stored; buy (R) and sell (S) from today's price (null without one). */
+export interface GoldCalculatorRowItem extends GoldCalculatorRow, Auditable {
+  buyPrice: string | null;
+  sellPrice: string | null;
+}
+
+/** The calculator: L2 / L3 (the latest 24K «سعر الذهب اليوم», null when none is recorded) and its rows. */
+export interface GoldCalculatorView {
+  prices: { date: IsoDate; buyPricePerGram: MoneyString; sellPricePerGram: MoneyString } | null;
+  rows: GoldCalculatorRowItem[];
 }
 
 export interface GoldPrice extends Auditable {

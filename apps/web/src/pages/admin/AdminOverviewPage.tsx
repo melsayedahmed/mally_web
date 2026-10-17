@@ -106,7 +106,7 @@ export function AdminOverviewPage() {
               label="الذهب"
               icon={Coins}
               accent="amber"
-              hint={`${wealth.goldGrams} جم${wealth.goldUnvaluedCount ? ` · ${count(wealth.goldUnvaluedCount)} عملية بلا سعر وزن (غير مقيّمة)` : ''}`}
+              hint={`${wealth.goldGrams} جم${wealth.goldUnvaluedCount ? ` · ${count(wealth.goldUnvaluedCount)} عملية بلا سعر (محسوبة بسعر الشراء)` : ''}`}
             >
               <MoneyText value={wealth.gold} />
             </AdminStat>

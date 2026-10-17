@@ -258,17 +258,23 @@ A record belongs to a period when `YEAR(date) = year AND MONTH(date) = month`. S
   - Totals cover budgeted categories only; unbudgeted spending is reported separately.
 
 ### Gold (`/gold`)
-- **Gold is an asset.** A purchase paid from a wallet is recorded as `gold_purchase`, never as an expense.
-- **Stored inputs:** weight (3 dp), purchase price, gold price per gram at purchase, karat, and an optional wallet.
-- **Derived by the engine (`analyzeGoldPurchase`):**
-  - price/gram = price ÷ weight
-  - commission/gram = price/gram − gold price
-  - commission = commission/gram × weight, computed from the unrounded per-gram values, i.e. exactly price − gold price × weight
-  - profit = sale value − price
-- **Sale value comes only from `gold_weight_prices`,** matched on karat + exact weight (`lookupWeightPrice`). No match gives null and is excluded from value and profit totals, never estimated.
-- **Calculator (`goldCalculator`):**
-  - purchase = (purchase gold price + commission) × weight
-  - sale = (sale gold price + cashback) × weight
+The formulas follow the owner's workbook (transactions sheet, calculator sheet, summary); each one was checked against it in `packages/shared/test/gold-formulas.test.ts`.
+- **Gold is an asset.** A purchase paid from a wallet is recorded as `gold_purchase`, never as an expense. Valuation never moves a wallet.
+- **Stored inputs (a purchase):** date, weight B (grams, 3 dp, > 0), purchase cost C (total paid), F = the market gold price per gram when buying (optional), karat, optional wallet. A recorded purchase keeps these values: nothing in the calculator or today's price changes them.
+- **Per purchase (`analyzeGoldPurchase`):**
+  - E price of 1 gram = C ÷ B (shown to the piaster)
+  - H commission per gram = E − F; G commission = (E − F) × B, from the unrounded E (exactly C − F × B); unknown (not guessed) without F
+  - D sale value: see below; I profit = D − C (unrealized: nothing is sold), with its % of C
+- **Calculator (حاسبة الذهب, `gold_calculator_rows`; migrations 0052, 0053):** L2 / L3 are the latest 24K «سعر الذهب اليوم» (buy / sell per gram). Each row is a weight N with commission O and cash back P per gram (exact decimals, up to 4 places; one row per weight; each account its own rows, seeded once with the owner's nine weights). Buy R = (L2 + O) × N and sell S = (L3 + P) × N are calculated, never typed: a new price recalculates every row. With L2 = 7,251.50 and L3 = 7,308.50 the nine rows give exactly the owner's table (1 g: 7,436.5 / 7,337 … 116.65 g: 853,469.725 / 854,519.575). Without a 24K price the rows have no buy or sell price.
+- **Sale value D (`goldPurchaseSaleValue`):** S of the calculator row with exactly the purchase's weight (24K), rounded half-up to the piaster; otherwise the «أسعار البيع حسب الوزن» list (karat + exact weight, for weights or karats the calculator doesn't have); otherwise none. Weights match exactly (5 = 5.000; 4.999 matches nothing). The workbook formula `INDEX($R:$R, MATCH(B, $N:$N, 0))` points at the calculator's buy column; the owner's own figures (1 g → 7,337, 5 g → 36,685) are its sell column, so S is used.
+- **Summary (`summarizeGoldPortfolio`), one rule for every screen:**
+  - total cost L5 = Σ C; total weight L10 = Σ B; average cost per gram L11 = L5 ÷ L10 (all pieces)
+  - priced value = Σ D of the pieces with a price (the workbook's L6 `SUM(IFERROR(D, 0))`)
+  - **current value = priced value + the cost of the pieces without a price** — the gold page, the dashboard, the monthly report, the export and the admin totals all show this one figure (a piece without a price is never worth 0)
+  - unrealized profit = Σ (D − C) and profit % = profit ÷ cost, both over the priced pieces only (the workbook's L7 = L6 − L5 and L8 = L7 ÷ L5 would count an unpriced piece as a total loss); shown as a percentage with 4 decimals (7.1616%)
+  - empty: no average, no % (never a division by zero)
+- **Calculator panel (`goldCalculator`, `quoteFromCalculatorRow`):** manual (price + commission / cash back) × weight, or a table row for any weight; «تسجيل شراء بهذا السعر» pre-fills a purchase with R rounded to the piaster and F = L2.
+- **Admin totals** compute the same current value in SQL across accounts (`admin.service.ts`, mirrored from the engine; a test compares it with each account's own figure).
 
 ### EGX stock portfolios (`/investments`, `/investments/:id`)
 - **Stand-alone by default.** Capital, purchases, sales, prices, dividends, gains and losses live inside the portfolio. Nothing creates a wallet movement, income or expense.

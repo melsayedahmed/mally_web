@@ -8,7 +8,6 @@ import {
   budgetTotals,
   CSV_BOM,
   EMPTY_STOCK_INVESTMENTS,
-  goldBookValue,
   monthlyReportRows,
   neutralizeCsvCell,
   summarizeGoldPortfolio,
@@ -76,7 +75,8 @@ describe('monthly report', () => {
 
   it('money: wallets, liquidity, investments and net position', () => {
     // gold: 28800 + 18500 invested + 1600 profit on the valued piece = 48900
-    expect(goldBookValue(o.investments.gold)).toBe('48900.00');
+    expect(o.investments.gold.estimatedCurrentValue).toBe('48900.00');
+    expect(r.money.goldValue).toBe(o.investments.gold.estimatedCurrentValue);
     expect(r.money).toEqual({
       totalWalletBalance: '42000.50',
       availableLiquidity: '38000.50', // 42000.50 − 4000 debts

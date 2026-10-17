@@ -297,14 +297,23 @@ export interface GoldPortfolioSummary {
   totalInvested: MoneyString;
   /** totalInvested ÷ totalGrams; null when there is no gold. */
   averagePricePerGram: MoneyString | null;
-  /** Σ sale value of transactions whose weight has a price. */
+  /**
+   * Current value of all the gold: priced pieces at their sale value, pieces
+   * without a price at what was paid (never a misleading zero). The one gold
+   * value of the gold page, the dashboard, the monthly report, the export and
+   * the admin totals.
+   */
   estimatedCurrentValue: MoneyString;
-  /** Σ (sale value − purchase price) over valued transactions. */
+  /** Σ sale value of the priced pieces only (the workbook's «إجمالي سعر بيع الذهب», SUM(IFERROR(D, 0))). */
+  pricedValue: MoneyString;
+  /** Σ purchase price of the pieces without a price (counted at cost in estimatedCurrentValue). */
+  unpricedCost: MoneyString;
+  /** Σ (sale value − purchase price) over valued transactions (unrealized: nothing was sold). */
   totalProfit: MoneyString;
   /** totalProfit ÷ invested capital of valued transactions × 100, 4 decimals (e.g. 7.1616). */
   profitPercent: string | null;
   valuedCount: number;
-  /** Transactions without a matching weight price (excluded from value and profit). */
+  /** Transactions without a price for their weight (at cost in the value; excluded from profit and profit %). */
   unvaluedCount: number;
   unvaluedGrams: GramsString;
   /** Latest market price per gram, when one is recorded. */
@@ -333,12 +342,15 @@ export function summarizeGoldPortfolio(rows: Iterable<GoldPortfolioRow>, current
     investedValued = investedValued.plus(r.purchasePrice);
   }
   const profit = value.minus(investedValued);
+  const unpricedCost = invested.minus(investedValued);
   return {
     transactionCount: count,
     totalGrams: gramsString(totalGrams),
     totalInvested: invested.toString(),
     averagePricePerGram: totalGrams.isZero() ? null : Money.fromDecimal(invested.toDecimal().dividedBy(totalGrams)).toString(),
-    estimatedCurrentValue: value.toString(),
+    estimatedCurrentValue: value.plus(unpricedCost).toString(),
+    pricedValue: value.toString(),
+    unpricedCost: unpricedCost.toString(),
     totalProfit: profit.toString(),
     profitPercent: valued ? toPercentString(profit.ratioTo(investedValued), 4) : null,
     valuedCount: valued,
@@ -347,3 +359,129 @@ export function summarizeGoldPortfolio(rows: Iterable<GoldPortfolioRow>, current
     currentGoldPrice: currentGoldPrice === null ? null : Money.of(currentGoldPrice).toString(),
   };
 }
+
+// =====================================================================
+// Gold calculator (حاسبة الذهب) — the workbook's calculator sheet
+// =====================================================================
+//
+//   L2 = gold buy price per gram, L3 = gold sell price per gram (24K, the
+//        latest «سعر الذهب اليوم»)
+//   per weight N: commission O and cash back P per gram
+//   buy  R = (L2 + O) × N        sell S = (L3 + P) × N
+//
+// A purchase's current sale value (the workbook's column D) is S of the row
+// with exactly its weight. The workbook formula INDEX($R:$R, …) points at the
+// buy column; the owner's own figures (1 g → 7,337, 5 g → 36,685) are the
+// sell column, so S is used. Values are exact decimals; a purchase's sale
+// value is rounded half-up to the piaster.
+
+/** At most 4 decimals for commission and cash back; grams keep 3 (milligrams). */
+export const GOLD_CALCULATOR_AMOUNT_SCALE = 4;
+const CALCULATOR_AMOUNT_PATTERN = /^\d{1,12}(\.\d{1,4})?$/;
+
+export function isValidCalculatorAmount(value: unknown): value is string {
+  return typeof value === 'string' && CALCULATOR_AMOUNT_PATTERN.test(value);
+}
+
+/** A decimal as written, without trailing zeros or exponent: "28.50" → "28.5", "7337.000" → "7337". */
+export function exactDecimal(value: string): string {
+  return new FinanceDecimal(value).toFixed();
+}
+
+/** One row of the calculator as stored: a weight with its commission and cash back per gram. */
+export interface GoldCalculatorRow {
+  weightGrams: string;
+  commissionPerGram: string;
+  cashbackPerGram: string;
+}
+
+/** L2 / L3: the gold price per gram the calculator works from (the latest 24K «سعر الذهب اليوم»). */
+export interface GoldCalculatorPrices {
+  buyPricePerGram: MoneyInput;
+  sellPricePerGram: MoneyInput;
+}
+
+/** R and S of a row, exact; null without today's price (never guessed). */
+export function calculatorRowTotals(row: GoldCalculatorRow, prices: GoldCalculatorPrices | null): { buyPrice: string | null; sellPrice: string | null } {
+  if (!prices) return { buyPrice: null, sellPrice: null };
+  const w = grams(row.weightGrams);
+  return {
+    buyPrice: new FinanceDecimal(prices.buyPricePerGram.toString()).plus(row.commissionPerGram).times(w).toFixed(),
+    sellPrice: new FinanceDecimal(prices.sellPricePerGram.toString()).plus(row.cashbackPerGram).times(w).toFixed(),
+  };
+}
+
+export interface GoldCalculatorRowQuote {
+  weightGrams: string;
+  /** (L2 + commission) × weight, exact. At the row's own weight: R. */
+  purchasePrice: string;
+  /** (L3 + cash back) × weight, exact. At the row's own weight: S. */
+  salePrice: string;
+  /** salePrice − purchasePrice, exact. */
+  difference: string;
+  /** L2 */
+  buyGoldPricePerGram: MoneyString;
+  /** L3 */
+  sellGoldPricePerGram: MoneyString;
+  /** purchasePrice in piasters (half-up): what a purchase records. */
+  purchaseAmount: MoneyString;
+  /** salePrice in piasters (half-up). */
+  saleAmount: MoneyString;
+}
+
+/** A row's buy and sell amounts for its weight or another one (its per-gram commission and cash back apply). */
+export function quoteFromCalculatorRow(row: GoldCalculatorRow, prices: GoldCalculatorPrices, weightGrams: string = row.weightGrams): GoldCalculatorRowQuote {
+  const w = grams(weightGrams);
+  if (!w.greaterThan(0)) throw new FinancialRuleError('INVALID_INPUT', 'الوزن يجب أن يكون أكبر من صفر', { field: 'weightGrams' });
+  const totals = calculatorRowTotals({ ...row, weightGrams: gramsString(w) }, prices);
+  const purchase = new FinanceDecimal(totals.buyPrice!);
+  const sale = new FinanceDecimal(totals.sellPrice!);
+  return {
+    weightGrams: gramsString(w),
+    purchasePrice: purchase.toFixed(),
+    salePrice: sale.toFixed(),
+    difference: sale.minus(purchase).toFixed(),
+    buyGoldPricePerGram: Money.of(prices.buyPricePerGram).toString(),
+    sellGoldPricePerGram: Money.of(prices.sellPricePerGram).toString(),
+    purchaseAmount: Money.fromDecimal(purchase).toString(),
+    saleAmount: Money.fromDecimal(sale).toString(),
+  };
+}
+
+export type GoldValueSource = 'calculator' | 'weight_list';
+
+/**
+ * A purchase's current sale value (the workbook's column D): S of the
+ * calculator row with exactly its weight (24K, with today's price), otherwise
+ * the weight-price list (karat + exact weight), otherwise none — never an
+ * estimate. Weights compare as exact decimals ("5" = "5.000"; 4.999 matches
+ * nothing).
+ */
+export function goldPurchaseSaleValue(
+  purchase: { karat: GoldKarat; weightGrams: GramsString },
+  sources: { calculator: Iterable<GoldCalculatorRow>; prices: GoldCalculatorPrices | null; weightPrices: Iterable<GoldWeightPrice> },
+): { saleValue: MoneyString | null; valueSource: GoldValueSource | null } {
+  if (purchase.karat === 24 && sources.prices) {
+    const w = grams(purchase.weightGrams);
+    for (const row of sources.calculator) {
+      if (grams(row.weightGrams).equals(w)) {
+        return { saleValue: Money.fromDecimal(calculatorRowTotals(row, sources.prices).sellPrice!).toString(), valueSource: 'calculator' };
+      }
+    }
+  }
+  const listed = lookupWeightPrice(purchase.karat, purchase.weightGrams, sources.weightPrices);
+  return listed === null ? { saleValue: null, valueSource: null } : { saleValue: listed, valueSource: 'weight_list' };
+}
+
+/** The calculator's starting rows (seeded per account by migration 0052, exactly once). */
+export const GOLD_CALCULATOR_SEED: readonly GoldCalculatorRow[] = [
+  { weightGrams: '1', commissionPerGram: '185', cashbackPerGram: '28.5' },
+  { weightGrams: '2.5', commissionPerGram: '110', cashbackPerGram: '28.5' },
+  { weightGrams: '5', commissionPerGram: '85', cashbackPerGram: '28.5' },
+  { weightGrams: '10', commissionPerGram: '82', cashbackPerGram: '28.5' },
+  { weightGrams: '20', commissionPerGram: '80', cashbackPerGram: '28.5' },
+  { weightGrams: '31.1', commissionPerGram: '79', cashbackPerGram: '28.5' },
+  { weightGrams: '50', commissionPerGram: '77', cashbackPerGram: '28.5' },
+  { weightGrams: '100', commissionPerGram: '75', cashbackPerGram: '28.5' },
+  { weightGrams: '116.65', commissionPerGram: '65', cashbackPerGram: '17' },
+];

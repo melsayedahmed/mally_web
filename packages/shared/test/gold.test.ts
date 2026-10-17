@@ -116,7 +116,9 @@ describe('portfolio summary', () => {
       totalGrams: '21.000',
       totalInvested: '76900.00',
       averagePricePerGram: '3661.90', // 76900 / 21 = 3661.904…
-      estimatedCurrentValue: '60800.00',
+      estimatedCurrentValue: '79300.00', // priced 60800 + the unpriced piece at its cost 18500
+      pricedValue: '60800.00',
+      unpricedCost: '18500.00',
       totalProfit: '2400.00', // (30400 − 28800) + (30400 − 29600)
       profitPercent: '4.1096', // 2400 / 58400, 4 decimals
       valuedCount: 2,

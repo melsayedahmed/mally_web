@@ -162,7 +162,7 @@ describe('platform aggregates match the users\' own figures', () => {
     }
     expect(sum(w.cash, w.bank, w.wallets)).toBe(walletCents);
     expect(cents(w.gold)).toBe(goldCents);
-    expect(w.gold).toBe('36685.00'); // the 2 g purchase has no weight price, so it isn't valued
+    expect(w.gold).toBe('49685.00'); // 36,685 priced + the 2 g purchase (no price for its weight) at its cost, 13,000
     expect(w.goldUnvaluedCount).toBe(1);
     expect(w.goldGrams).toBe('7.000');
     expect(cents(w.certificates)).toBe(certCents);

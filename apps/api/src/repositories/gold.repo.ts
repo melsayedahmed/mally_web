@@ -1,5 +1,5 @@
 /** Gold purchases, the weight-price list and daily market prices. */
-import type { GoldPrice, GoldPriceUpsert, GoldTransaction, GoldWeightPriceItem, GoldWeightPriceUpsert } from '@pfm/shared';
+import type { GoldCalculatorRow, GoldPrice, GoldPriceUpsert, GoldTransaction, GoldWeightPriceItem, GoldWeightPriceUpsert } from '@pfm/shared';
 import type { Queryable } from '../db/client';
 import { buildInsert, buildUpdate, mapRow, mapRows } from '../lib/rows';
 
@@ -77,4 +77,55 @@ export async function upsertPrice(q: Queryable, input: GoldPriceUpsert): Promise
     ),
     params,
   );
+}
+
+// ---------------------------------------------------------------- calculator table (حاسبة الذهب)
+
+/** NUMERIC without a scale: every value comes back exactly as stored. (buy_price / sell_price are unused since 0053.) */
+const CALCULATOR_SELECT = `SELECT id, weight_grams::text AS weight_grams, commission_per_gram::text AS commission_per_gram,
+         cashback_per_gram::text AS cashback_per_gram, created_at, updated_at
+    FROM gold_calculator_rows`;
+
+export type CalculatorRowRecord = GoldCalculatorRow & { id: number; createdAt: string; updatedAt: string };
+
+/** The account's starting rows, the first time only (no-op once seeded, even if every row was deleted). */
+export async function seedCalculator(q: Queryable): Promise<void> {
+  await q.query('SELECT seed_gold_calculator()');
+}
+
+export async function listCalculatorRows(q: Queryable): Promise<CalculatorRowRecord[]> {
+  const { rows } = await q.query<Row>(`${CALCULATOR_SELECT} ORDER BY gold_calculator_rows.weight_grams, gold_calculator_rows.id`);
+  return mapRows<CalculatorRowRecord>(rows);
+}
+
+export async function getCalculatorRow(q: Queryable, id: number): Promise<CalculatorRowRecord | null> {
+  const { rows } = await q.query<Row>(`${CALCULATOR_SELECT} WHERE id = $1 FOR UPDATE`, [id]);
+  return rows[0] ? mapRow<CalculatorRowRecord>(rows[0]) : null;
+}
+
+/** Another row of the same weight (2.5 = 2.50), if any. */
+export async function calculatorWeightTaken(q: Queryable, weightGrams: string, exceptId: number | null): Promise<boolean> {
+  const { rows } = await q.query('SELECT 1 FROM gold_calculator_rows WHERE weight_grams = $1::numeric AND id <> COALESCE($2::int, 0)', [weightGrams, exceptId]);
+  return rows.length > 0;
+}
+
+export async function insertCalculatorRow(q: Queryable, r: GoldCalculatorRow): Promise<void> {
+  await q.query(
+    `INSERT INTO gold_calculator_rows (weight_grams, commission_per_gram, cashback_per_gram) VALUES ($1::numeric, $2::numeric, $3::numeric)`,
+    [r.weightGrams, r.commissionPerGram, r.cashbackPerGram],
+  );
+}
+
+export async function updateCalculatorRow(q: Queryable, id: number, r: GoldCalculatorRow): Promise<void> {
+  await q.query('UPDATE gold_calculator_rows SET weight_grams = $2::numeric, commission_per_gram = $3::numeric, cashback_per_gram = $4::numeric WHERE id = $1', [
+    id,
+    r.weightGrams,
+    r.commissionPerGram,
+    r.cashbackPerGram,
+  ]);
+}
+
+export async function deleteCalculatorRow(q: Queryable, id: number): Promise<boolean> {
+  const { rows } = await q.query('DELETE FROM gold_calculator_rows WHERE id = $1 RETURNING id', [id]);
+  return rows.length > 0;
 }

@@ -29,7 +29,7 @@ export interface PlatformWealth {
   bank: MoneyString;
   /** E-wallets, cards and other wallets. */
   wallets: MoneyString;
-  /** Σ sale value of gold purchases whose weight has a price in the owner's weight-price table. */
+  /** Σ each owner's gold current value: priced purchases at sale value (calculator, then weight list), unpriced at cost. */
   gold: MoneyString;
   /** Σ principal of certificates not yet redeemed. */
   certificates: MoneyString;
@@ -39,7 +39,7 @@ export interface PlatformWealth {
   investments: MoneyString;
   total: MoneyString;
   goldGrams: string;
-  /** Gold purchases with no matching weight price (not valued, as in the user dashboard). */
+  /** Gold purchases with no price for their weight (counted at cost, as in the user dashboard). */
   goldUnvaluedCount: number;
   certificatesCount: number;
 }

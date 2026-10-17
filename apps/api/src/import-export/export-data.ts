@@ -266,7 +266,7 @@ export async function buildExport(q: Queryable, o: BuildOptions): Promise<Export
           profit: g.profit,
         })),
       sumColumn: 'purchasePrice',
-      note: 'القيمة الحالية من قائمة أسعار الأوزان في التطبيق؛ القطع التي لا يوجد سعر لوزنها تظهر بدون قيمة.',
+      note: 'القيمة الحالية من حاسبة الذهب (سعر البيع لنفس الوزن، عيار 24) أو قائمة أسعار الأوزان؛ القطع التي لا يوجد سعر لوزنها تظهر بدون قيمة هنا وتُحسب بسعر شرائها في المركز المالي.',
     });
   }
 
@@ -400,6 +400,7 @@ export async function buildExport(q: Queryable, o: BuildOptions): Promise<Export
     const period = periodOf(todayDate);
     const [loans, debts] = await Promise.all([settlementOverview(q, 'loan', period), settlementOverview(q, 'debt', period)]);
     const walletTotal = Money.sum(walletList.filter((w) => w.status !== 'archived').map((w) => w.balance.balance));
+    // Gold's one current value (priced pieces at their sale value, unpriced ones at cost), as on every screen.
     const goldValue = Money.of(goldOverview?.summary.estimatedCurrentValue ?? '0');
     const certPrincipal = Money.of(certOverview?.summary.heldPrincipal ?? '0');
     const receivables = Money.of(loans.outstanding);
@@ -428,7 +429,7 @@ export async function buildExport(q: Queryable, o: BuildOptions): Promise<Export
           label: 'الذهب (القيمة الحالية)',
           value: goldValue.toString(),
           type: 'money',
-          note: unvalued > 0 ? `${unvalued} قطعة بدون سعر لوزنها غير محسوبة` : undefined,
+          note: unvalued > 0 ? `${unvalued} قطعة بدون سعر لوزنها محسوبة بسعر شرائها` : undefined,
         },
         { label: 'الشهادات البنكية (الأصل القائم)', value: certPrincipal.toString(), type: 'money' },
         {

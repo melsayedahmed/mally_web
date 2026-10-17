@@ -1,4 +1,6 @@
 import {
+  goldCalculatorRowSchema,
+  goldCalculatorRowUpdateSchema,
   goldPriceUpsertSchema,
   goldTransactionCreateSchema,
   goldTransactionUpdateSchema,
@@ -32,6 +34,19 @@ export function goldRoutes(app: FastifyInstance, db: Database) {
   }));
   app.delete('/api/gold/weight-prices/:id', async (req) => ({
     data: await gold.removeWeightPrice(db, validate(idParamSchema, req.params).id),
+  }));
+
+  /** The account's gold calculator (حاسبة الذهب): L2 / L3 and each weight's commission, cash back, buy and sell price. */
+  app.get('/api/gold/calculator', async () => ({ data: await gold.getCalculator(db) }));
+  app.post('/api/gold/calculator', async (req, reply) =>
+    reply.status(201).send({ data: await gold.createCalculatorRow(db, validate(goldCalculatorRowSchema, req.body)) }),
+  );
+  app.patch('/api/gold/calculator/:id', async (req) => {
+    const { id } = validate(idParamSchema, req.params);
+    return { data: await gold.updateCalculatorRow(db, id, validate(goldCalculatorRowUpdateSchema, req.body)) };
+  });
+  app.delete('/api/gold/calculator/:id', async (req) => ({
+    data: await gold.deleteCalculatorRow(db, validate(idParamSchema, req.params).id),
   }));
 
   /** Market price per gram (per karat, per day); the latest feeds the calculator and summary. */
