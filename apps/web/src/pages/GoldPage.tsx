@@ -57,6 +57,8 @@ export function GoldPage() {
   }
 
   const { transactions, summary: s, latestPrices, sales, realized } = q.data;
+  // The price in "current price" (the server's choice: the latest 24K, else the first karat recorded).
+  const currentShown = latestPrices.find((p) => p.karat === 24) ?? latestPrices[0] ?? null;
   const isHeld = (t: GoldTransactionItem) => !new FinanceDecimal(t.remainingGrams).isZero();
   const anyHeld = transactions.some(isHeld);
   const run = async (fn: () => Promise<unknown>, ok: string) => {
@@ -286,7 +288,7 @@ export function GoldPage() {
           <MoneyText value={realized.realizedProfit} signed colored />
         </StatTile>
         <StatTile label="متوسط سعر الشراء/جرام">{s.averagePricePerGram === null ? none : <MoneyText value={s.averagePricePerGram} />}</StatTile>
-        <StatTile label="سعر الذهب الحالي/جرام" hint={latestPrices[0] ? `آخر تحديث ${formatShortDate((latestPrices.find((p) => p.karat === 24) ?? latestPrices[0]).date)}` : 'لم يُسجل سعر بعد'}>
+        <StatTile label="سعر الذهب الحالي/جرام" hint={currentShown ? `عيار ${currentShown.karat} · آخر تحديث ${formatShortDate(currentShown.date)}` : 'لم يُسجل سعر بعد'}>
           {s.currentGoldPrice === null ? none : <MoneyText value={s.currentGoldPrice} />}
         </StatTile>
         <StatTile label="القطع المملوكة" hint={transactions.length > s.transactionCount ? `من ${transactions.length} قطعة مشتراة` : undefined}>

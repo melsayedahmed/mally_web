@@ -16,12 +16,24 @@ import { MoneyText } from '../../components/ui/Card';
 import { MoneyField, SelectField, TextAreaField, TextField } from '../../components/ui/Field';
 import { Modal } from '../../components/ui/Modal';
 import { useState } from 'react';
+import { formatShortDate } from '../../lib/format';
 import { newRequestId } from '../../lib/request-id';
 import { useMasterList } from '../settings/hooks';
 import { useEntityForm } from '../settings/useEntityForm';
 import { CalculatorRowPicker } from './calculator';
 import { useGoldMutations } from './hooks';
 import { WalletImpactField, WalletImpactSummary } from './wallet-impact';
+
+/** The latest recorded market price of exactly this karat (never another karat's), or null. */
+export function latestPriceOf(latest: readonly GoldPrice[], karat: number | string): GoldPrice | null {
+  return latest.find((p) => p.karat === Number(karat)) ?? null;
+}
+
+/** The price form's fields for a karat: its own latest price, or empty when it has none (nothing is borrowed or derived). */
+export function marketPriceFields(latest: readonly GoldPrice[], karat: number | string) {
+  const p = latestPriceOf(latest, karat);
+  return { buyPricePerGram: p?.buyPricePerGram ?? '', sellPricePerGram: p?.sellPricePerGram ?? '', cashbackPerGram: p?.cashbackPerGram ?? '0.00' };
+}
 
 const footer = (formId: string, busy: boolean, onClose: () => void, label = 'حفظ') => (
   <>
@@ -68,14 +80,14 @@ export function GoldPurchaseModal({
   const { create, update } = useGoldMutations();
   // One id per opened form: a retried or double-sent save records (and deducts) once.
   const [requestId] = useState(newRequestId);
-  const latest24 = latestPrices.find((p) => p.karat === 24);
   const { form, set, errors, submit } = useEntityForm({
     useWallet: purchase ? purchase.walletId !== null : true,
     date: purchase?.date ?? today(),
     karat: String(purchase?.karat ?? 24),
     weightGrams: purchase?.weightGrams ?? initial?.weightGrams ?? '',
     purchasePrice: purchase?.purchasePrice ?? initial?.purchasePrice ?? '',
-    goldPricePerGram: purchase?.goldPricePerGram ?? initial?.goldPricePerGram ?? latest24?.buyPricePerGram ?? '',
+    // Editing keeps what was recorded (never fills in today's price); a new purchase starts from its karat's latest price.
+    goldPricePerGram: purchase ? (purchase.goldPricePerGram ?? '') : (initial?.goldPricePerGram ?? latestPriceOf(latestPrices, 24)?.buyPricePerGram ?? ''),
     walletId: purchase?.walletId ? String(purchase.walletId) : '',
     description: purchase?.description ?? '',
     notes: purchase?.notes ?? '',
@@ -123,7 +135,15 @@ export function GoldPurchaseModal({
         )}
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField label="التاريخ" type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
-          <KaratSelect value={form.karat} onChange={(v) => set('karat', v)} error={errors.karat} />
+          <KaratSelect
+            value={form.karat}
+            onChange={(v) => {
+              // A gold price still showing the previous karat's latest price follows the new karat (or empties when it has none).
+              if (form.goldPricePerGram === (latestPriceOf(latestPrices, form.karat)?.buyPricePerGram ?? '')) set('goldPricePerGram', latestPriceOf(latestPrices, v)?.buyPricePerGram ?? '');
+              set('karat', v);
+            }}
+            error={errors.karat}
+          />
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField
@@ -230,17 +250,18 @@ export function WeightPriceModal({
   );
 }
 
-/** Record today's market price per gram for a karat. */
+/** Record today's market price per gram for a karat. Choosing a karat loads that karat's own latest price. */
 export function MarketPriceModal({ latest, onClose }: { latest: GoldPrice[]; onClose: () => void }) {
   const { setMarketPrice } = useGoldMutations();
-  const l24 = latest.find((p) => p.karat === 24);
-  const { form, set, errors, submit } = useEntityForm({
-    date: today(),
-    karat: '24',
-    buyPricePerGram: l24?.buyPricePerGram ?? '',
-    sellPricePerGram: l24?.sellPricePerGram ?? '',
-    cashbackPerGram: l24?.cashbackPerGram ?? '0.00',
-  });
+  const { form, set, errors, submit } = useEntityForm({ date: today(), karat: '24', ...marketPriceFields(latest, 24) });
+  const current = latestPriceOf(latest, form.karat);
+  const chooseKarat = (karat: string) => {
+    set('karat', karat);
+    const fields = marketPriceFields(latest, karat);
+    set('buyPricePerGram', fields.buyPricePerGram);
+    set('sellPricePerGram', fields.sellPricePerGram);
+    set('cashbackPerGram', fields.cashbackPerGram);
+  };
   const onSubmit = submit(goldPriceUpsertSchema, (data) => setMarketPrice.mutateAsync(data), 'تم حفظ سعر الذهب', onClose, (f) => ({
     ...f,
     karat: Number(f.karat),
@@ -250,8 +271,13 @@ export function MarketPriceModal({ latest, onClose }: { latest: GoldPrice[]; onC
       <form id="market-price-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField label="التاريخ" type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
-          <KaratSelect value={form.karat} onChange={(v) => set('karat', v)} error={errors.karat} />
+          <KaratSelect value={form.karat} onChange={chooseKarat} error={errors.karat} />
         </div>
+        <p className="text-xs leading-5 text-slate-500" role="status">
+          {current
+            ? `آخر سعر مسجل لعيار ${form.karat} (${formatShortDate(current.date)}): شراء ${current.buyPricePerGram} · بيع ${current.sellPricePerGram} ج.م للجرام`
+            : `لا يوجد سعر مسجل لعيار ${form.karat} بعد — أدخل سعره.`}
+        </p>
         <div className="grid gap-4 sm:grid-cols-2">
           <MoneyField label="سعر الشراء للجرام" required value={form.buyPricePerGram} onChange={(e) => set('buyPricePerGram', e.target.value)} error={errors.buyPricePerGram} />
           <MoneyField label="سعر البيع للجرام" required value={form.sellPricePerGram} onChange={(e) => set('sellPricePerGram', e.target.value)} error={errors.sellPricePerGram} />
