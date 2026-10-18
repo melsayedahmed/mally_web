@@ -4,8 +4,9 @@
  * the server's own response, never from anything the client claims.
  *
  * - `action`: the xp_rules action to award (amount, scope and caps are in the database).
- * - `ref`: the table of the created record (its id comes from the response;
- *   award_xp() checks it exists and belongs to the user).
+ * - `ref`: the table of the created record (its id comes from the response —
+ *   `data.id`, or the field `refId` names; award_xp() checks it exists and
+ *   belongs to the user).
  * - `feature`: counts as a meaningful activity for the day (streak, challenges).
  *   Deleting is never rewarded and never counts as activity.
  */
@@ -19,6 +20,8 @@ export interface GamificationEvent {
 interface RouteRule {
   action?: string;
   ref?: string;
+  /** The response field holding the record's id, when it isn't `id` (a dotted path for a nested one). */
+  refId?: string;
   feature: string;
   /** Award only when this returns true for the response data. */
   when?: (data: Record<string, unknown>) => boolean;
@@ -68,10 +71,33 @@ const RULES: Record<string, RouteRule> = {
   'GET /api/debts': { feature: 'debts_review' },
   'POST /api/gamification/reviews/monthly': { feature: 'monthly_review' },
   'PUT /api/gamification/goals': { feature: 'planning' },
-  // Credit cards: a purchase is tracking, a repayment is settling (the expense / transfer behind them earn nothing extra).
-  'POST /api/credit-cards': { feature: 'accounts' },
-  'POST /api/credit-cards/:id/purchases': { feature: 'transactions' },
+  // Credit cards: a card is a wallet and a purchase is an expense — the same rules, keys and caps (0066), so a
+  // record is never counted twice. A repayment is settling (the transfer behind it earns nothing).
+  'POST /api/credit-cards': { action: 'wallet_created', ref: 'wallets', refId: 'walletId', feature: 'accounts' },
+  'POST /api/credit-cards/:id/purchases': { action: 'expense_created', ref: 'expense_transactions', refId: 'expenseId', feature: 'transactions' },
   'POST /api/credit-cards/:id/repayments': { feature: 'settlements' },
+  'POST /api/credit-cards/:id/installments': { action: 'installment_plan_created', ref: 'credit_card_installment_plans', refId: 'plan.id', feature: 'planning' },
+  // Paying or collecting against something already recorded is activity, not a new record — as with loan
+  // repayments, association payments and certificate returns — so it earns no XP of its own (a payment or
+  // receipt can be reversed and recorded again).
+  'POST /api/credit-cards/installments/:id/pay': { feature: 'settlements' },
+  'POST /api/credit-cards/installments/:id/settle': { feature: 'settlements' },
+  'POST /api/credit-cards/installment-lines/:id/pay': { feature: 'settlements' },
+  'POST /api/income-sources': { action: 'income_source_created', ref: 'income_sources', feature: 'organizing' },
+  'POST /api/gold/sales': { action: 'gold_sale_recorded', ref: 'gold_transactions', feature: 'investments' },
+  'POST /api/certificates/:id/redeem': { feature: 'investments' },
+  'POST /api/associations/:id/payouts': { feature: 'planning' },
+  'POST /api/associations/:id/turns/:turnId/collect': { feature: 'planning' },
+  'POST /api/investments/clouds': { action: 'cloud_created', ref: 'investment_clouds', refId: 'cloudId', feature: 'planning' },
+  'POST /api/investments/clouds/:id/transactions': { feature: 'planning' },
+  // Zakat is calculated rarely: XP once a month, like setting a budget.
+  'POST /api/zakat/calculations': { action: 'zakat_calculated', feature: 'planning' },
+  'POST /api/zakat/payments': { feature: 'planning' },
+  'POST /api/recurring-transactions/occurrences/:id/confirm': { feature: 'planning' },
+  'POST /api/freelance/clients': { action: 'freelance_client_created', ref: 'freelance_clients', feature: 'organizing' },
+  'POST /api/freelance/projects': { action: 'freelance_project_created', ref: 'freelance_projects', feature: 'planning' },
+  'POST /api/freelance/projects/:id/obligations': { feature: 'planning' },
+  'POST /api/freelance/projects/:id/receipts': { feature: 'transactions' },
 };
 
 /** The gamification event for a finished request, or null. */
@@ -90,7 +116,7 @@ export function gamificationEventFor(method: string, routeUrl: string | undefine
   }
   if (rule.when && !rule.when(data)) return { feature: rule.feature };
   if (rule.ref) {
-    const id = data.id;
+    const id = (rule.refId ?? 'id').split('.').reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined), data);
     if (typeof id !== 'number' || !Number.isSafeInteger(id)) return { feature: rule.feature };
     return { action: rule.action, refType: rule.ref, refId: String(id), feature: rule.feature };
   }

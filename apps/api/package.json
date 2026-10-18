@@ -11,7 +11,8 @@
     "db:migrate": "tsx src/db/migrate-cli.ts",
     "db:copy": "tsx src/db/copy-cli.ts",
     "account:claim-owner": "tsx src/db/claim-owner-cli.ts",
-    "rewards:backfill": "tsx src/db/stock-rewards-backfill-cli.ts"
+    "rewards:backfill": "tsx src/db/stock-rewards-backfill-cli.ts",
+    "xp:backfill": "tsx src/db/xp-backfill-cli.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.3.0",

@@ -347,7 +347,7 @@ describe('payments recorded before reversals existed', () => {
     });
     const before = await rows();
 
-    expect((await runMigrations(db)).applied).toEqual(['0056_credit_card_repayment_reversals', '0057_zakat', '0058_gold_price_updates', '0059_market_index_observations', '0060_market_index_manual_closes', '0061_cloud_portfolio_cash', '0062_installment_line_control', '0063_installment_external_payments', '0064_certificate_return_receipt_method', '0065_freelance']);
+    expect((await runMigrations(db)).applied).toEqual(['0056_credit_card_repayment_reversals', '0057_zakat', '0058_gold_price_updates', '0059_market_index_observations', '0060_market_index_manual_closes', '0061_cloud_portfolio_cash', '0062_installment_line_control', '0063_installment_external_payments', '0064_certificate_return_receipt_method', '0065_freelance', '0066_xp_coverage']);
     expect(await rows()).toEqual(before);
     expect((await call('GET', `/api/wallets/${from}`)).body.data.balance.balance).toBe('3800.00');
     expect((await db.query('SELECT count(*)::int AS n FROM credit_card_repayment_reversals')).rows[0]).toEqual({ n: 0 });
