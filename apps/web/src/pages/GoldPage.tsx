@@ -10,6 +10,7 @@ import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
 import { useToast } from '../components/ui/Toast';
 import { GoldCalculatorPanel, GoldCalculatorTable, type PurchaseInitial } from '../features/gold/calculator';
 import { GoldPurchaseModal, MarketPriceModal, WeightPriceModal } from '../features/gold/forms';
+import { GoldPriceHistoryPanel } from '../features/gold/price-history';
 import { useGold, useGoldCalculator, useGoldMutations, useWeightPrices } from '../features/gold/hooks';
 import { GoldSaleModal, pieceLabel } from '../features/gold/sale-form';
 import { StatTile } from '../features/transactions/charts';
@@ -295,6 +296,8 @@ export function GoldPage() {
           <span className="num">{s.transactionCount}</span>
         </StatTile>
       </div>
+
+      <GoldPriceHistoryPanel />
 
       <Card>
         <CardHeader

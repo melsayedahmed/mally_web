@@ -1,4 +1,4 @@
-import type { GoldCalculatorView, GoldOverview, GoldPrice, GoldReport, GoldSaleItem, GoldTransactionItem, GoldWeightPriceItem } from '@pfm/shared';
+import type { GoldCalculatorView, GoldKarat, GoldOverview, GoldPrice, GoldPriceHistory, GoldReport, GoldSaleItem, GoldTransactionItem, GoldWeightPriceItem } from '@pfm/shared';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 
@@ -13,6 +13,11 @@ export function useWeightPrices() {
 /** The profit and loss report for the given filters (unset ones are left out of the query). */
 export function useGoldReport(filters: Record<string, string | number | undefined>) {
   return useQuery({ queryKey: ['gold', 'report', filters], queryFn: () => api.get<GoldReport>('/gold/report', filters), placeholderData: keepPreviousData });
+}
+
+/** One karat's recorded prices (refreshed with every gold change, as it sits under the ['gold'] key). */
+export function useGoldPriceHistory(karat: GoldKarat) {
+  return useQuery({ queryKey: ['gold', 'price-history', karat], queryFn: () => api.get<GoldPriceHistory>('/gold/prices/history', { karat }), placeholderData: keepPreviousData });
 }
 
 /** Purchases and sales with a wallet change its balance, so wallets and the dashboard refresh too. */

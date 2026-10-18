@@ -1,6 +1,7 @@
 import {
   goldCalculatorRowSchema,
   goldCalculatorRowUpdateSchema,
+  goldPriceHistoryQuerySchema,
   goldPriceUpsertSchema,
   goldReportQuerySchema,
   goldSaleCreateSchema,
@@ -68,4 +69,7 @@ export function goldRoutes(app: FastifyInstance, db: Database) {
 
   /** Market price per gram (per karat, per day); the latest feeds the calculator and summary. */
   app.put('/api/gold/prices', async (req) => ({ data: await gold.setMarketPrice(db, validate(goldPriceUpsertSchema, req.body)) }));
+
+  /** One karat's price history (EGP per gram), oldest first: the chart on the gold page. */
+  app.get('/api/gold/prices/history', async (req) => ({ data: await gold.getPriceHistory(db, validate(goldPriceHistoryQuerySchema, req.query).karat) }));
 }

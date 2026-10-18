@@ -8,7 +8,7 @@
  */
 import { PRICE_CHART_RANGES, PRICE_CHART_RANGE_LABELS, type PriceChartPoint, type PriceChartRange, QUOTE_DATA_TYPE_LABELS, priceChartWindow, today } from '@pfm/shared';
 import { LineChart } from 'lucide-react';
-import { type PointerEvent, useMemo, useState } from 'react';
+import { type PointerEvent, type ReactNode, useMemo, useState } from 'react';
 import { segment, segmented } from '../../components/ui/Filters';
 import { EmptyState, ErrorState, Skeleton } from '../../components/ui/States';
 import { ApiError } from '../../lib/api';
@@ -88,7 +88,7 @@ export function PriceChartPanel({ assetId }: { assetId: number }) {
           }
         />
       ) : (
-        <Chart window={w} averageCost={h.averageCost} trades={h.trades} />
+        <PriceLineChart window={w} averageCost={h.averageCost} trades={h.trades} />
       )}
 
       <p className="text-xs leading-5 text-slate-500">
@@ -100,9 +100,34 @@ export function PriceChartPanel({ assetId }: { assetId: number }) {
   );
 }
 
-type Window = Extract<ReturnType<typeof priceChartWindow>, { available: true }>;
+export type PriceChartShownWindow = Extract<ReturnType<typeof priceChartWindow>, { available: true }>;
 
-function Chart({ window: w, averageCost, trades, height = 220 }: { window: Window; averageCost: string | null; trades: { id: number; date: string; type: 'buy' | 'sell'; quantity: string; unitPrice: string }[]; height?: number }) {
+/**
+ * The price line chart (also used by the gold price history). The optional
+ * props let another price series reuse it as is: its unit, legend, what the
+ * tooltip and the table say about a point, and the chart's accessible name.
+ */
+export function PriceLineChart({
+  window: w,
+  averageCost = null,
+  trades = [],
+  height = 220,
+  unit = 'ج.م',
+  legend,
+  describe = sourceLabel,
+  subject = 'سعر السهم',
+}: {
+  window: PriceChartShownWindow;
+  averageCost?: string | null;
+  trades?: { id: number; date: string; type: 'buy' | 'sell'; quantity: string; unitPrice: string }[];
+  height?: number;
+  unit?: string;
+  /** Legend text of the line (default: manual price / provider close). */
+  legend?: string;
+  /** What the tooltip and the table say about a point (default: its source). */
+  describe?: (p: PriceChartPoint, index: number) => ReactNode;
+  subject?: string;
+}) {
   const [ref, width] = useWidth();
   const [active, setActive] = useState<number | null>(null);
   const points = w.points;
@@ -142,7 +167,7 @@ function Chart({ window: w, averageCost, trades, height = 220 }: { window: Windo
             <line x1="0" x2="22" y1="5" y2="5" stroke={LINE} strokeWidth="2" />
             <circle cx="11" cy="5" r="3.5" stroke={LINE} strokeWidth="2" fill={points.some((p) => p.source === 'manual') ? undefined : LINE} className={points.some((p) => p.source === 'manual') ? 'fill-white dark:fill-slate-900' : undefined} />
           </svg>
-          {points.some((p) => p.source === 'provider') ? 'سعر الإغلاق (المزود)' : 'سعر يدوي'}
+          {legend ?? (points.some((p) => p.source === 'provider') ? 'سعر الإغلاق (المزود)' : 'سعر يدوي')}
         </li>
         {averageCost && (
           <li className="flex items-center gap-1.5">
@@ -162,7 +187,7 @@ function Chart({ window: w, averageCost, trades, height = 220 }: { window: Windo
         )}
       </ul>
       <div ref={ref} className="relative touch-pan-y" onMouseLeave={() => setActive(null)}>
-        <svg width={width} height={height} role="img" aria-label={`سعر السهم من ${formatShortDate(points[0]!.date)} إلى ${formatShortDate(points[points.length - 1]!.date)}`} className="block overflow-visible">
+        <svg width={width} height={height} role="img" aria-label={`${subject} من ${formatShortDate(points[0]!.date)} إلى ${formatShortDate(points[points.length - 1]!.date)}`} className="block overflow-visible">
           {ticks.map((v) => (
             <g key={v}>
               <line x1={M.left} x2={M.left + plotW} y1={y(v)} y2={y(v)} className="stroke-slate-100 dark:stroke-slate-800" strokeDasharray="3 3" />
@@ -238,8 +263,10 @@ function Chart({ window: w, averageCost, trades, height = 220 }: { window: Windo
             style={{ right: width - x(a.date) }}
           >
             <p className="font-semibold">{formatShortDate(a.date)}</p>
-            <p className="num mt-0.5 text-sm font-bold">{formatPrice(a.price)} ج.م</p>
-            <p className="opacity-80">{sourceLabel(a)}</p>
+            <p className="num mt-0.5 text-sm font-bold">
+              {formatPrice(a.price)} {unit}
+            </p>
+            <div className="opacity-80">{describe(a, active!)}</div>
             {tradesThatDay.map((tr) => (
               <p key={tr.id} className="mt-0.5">
                 {tr.type === 'buy' ? 'شراء' : 'بيع'} <span className="num">{formatQty(tr.quantity)}</span> × <span className="num">{formatPrice(tr.unitPrice)}</span>
@@ -254,18 +281,18 @@ function Chart({ window: w, averageCost, trades, height = 220 }: { window: Windo
           <thead>
             <tr className="text-slate-400">
               <th className="py-1 text-start font-medium">التاريخ</th>
-              <th className="py-1 text-end font-medium">السعر (ج.م)</th>
+              <th className="py-1 text-end font-medium">السعر ({unit})</th>
               <th className="py-1 text-end font-medium">المصدر</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-            {[...points].reverse().map((p) => (
+            {points.map((p, i) => (
               <tr key={p.date}>
                 <td className="py-1">{formatShortDate(p.date)}</td>
                 <td className="num [direction:rtl] py-1 text-end font-semibold text-slate-700 dark:text-slate-200">{formatPrice(p.price)}</td>
-                <td className="py-1 text-end">{sourceLabel(p)}</td>
+                <td className="py-1 text-end">{describe(p, i)}</td>
               </tr>
-            ))}
+            )).reverse()}
           </tbody>
         </table>
       </details>

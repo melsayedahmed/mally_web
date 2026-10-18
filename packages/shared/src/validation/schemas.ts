@@ -824,6 +824,9 @@ export const goldPriceUpsertSchema = z.object({
 });
 export type GoldPriceUpsert = z.infer<typeof goldPriceUpsertSchema>;
 
+/** GET /api/gold/prices/history?karat=21 */
+export const goldPriceHistoryQuerySchema = z.object({ karat: z.coerce.number({ error: MSG.required }).pipe(goldKarat) });
+
 /** A calculator amount (commission / cash back per gram): a number ≥ 0 with at most 4 decimals, kept exactly as written. */
 const calculatorAmount = z
   .union([z.string(), z.number()], { error: (issue) => (issue.input === undefined || issue.input === null ? 'هذا الحقل مطلوب' : 'رقم غير صالح') })

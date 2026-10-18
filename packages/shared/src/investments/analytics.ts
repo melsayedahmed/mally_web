@@ -11,7 +11,8 @@ import { type PricePoint, type QuoteDataType, resolvePrice } from './engine';
 // ---------------------------------------------------------------- price chart
 
 export const PRICE_CHART_RANGES = ['1d', '1w', '1m', '3m', '6m', '1y'] as const;
-export type PriceChartRange = (typeof PRICE_CHART_RANGES)[number];
+/** 'all': every recorded price (offered by charts that list it, e.g. gold prices). */
+export type PriceChartRange = (typeof PRICE_CHART_RANGES)[number] | 'all';
 export const PRICE_CHART_RANGE_LABELS: Readonly<Record<PriceChartRange, string>> = {
   '1d': 'يوم',
   '1w': 'أسبوع',
@@ -19,8 +20,11 @@ export const PRICE_CHART_RANGE_LABELS: Readonly<Record<PriceChartRange, string>>
   '3m': '3 أشهر',
   '6m': '6 أشهر',
   '1y': 'سنة',
+  all: 'الكل',
 };
-const RANGE_DAYS: Readonly<Record<Exclude<PriceChartRange, '1d'>, number>> = { '1w': 7, '1m': 30, '3m': 91, '6m': 182, '1y': 365 };
+/** The gold price chart's periods (daily recorded prices: no one-day view, plus all history). */
+export const GOLD_PRICE_CHART_RANGES = ['1w', '1m', '3m', '6m', '1y', 'all'] as const satisfies readonly PriceChartRange[];
+const RANGE_DAYS: Readonly<Record<Exclude<PriceChartRange, '1d' | 'all'>, number>> = { '1w': 7, '1m': 30, '3m': 91, '6m': 182, '1y': 365 };
 
 /** One recorded price (one per date): a price you entered, or a provider's quote. */
 export interface PriceChartPoint {
@@ -53,8 +57,9 @@ export type PriceChartWindow =
  */
 export function priceChartWindow(points: readonly PriceChartPoint[], range: PriceChartRange, today: IsoDate): PriceChartWindow {
   if (range === '1d') return { available: false, range, reason: 'intraday_required' };
-  const from = addDays(today, -RANGE_DAYS[range]);
   const sorted = [...points].filter((p) => p.date <= today).sort((a, b) => a.date.localeCompare(b.date));
+  // 'all' starts the day before the first recorded price, so every price is inside.
+  const from = range === 'all' ? addDays(sorted[0]?.date ?? today, -1) : addDays(today, -RANGE_DAYS[range]);
   const inside = sorted.filter((p) => p.date > from);
   const before = sorted.filter((p) => p.date <= from).at(-1);
   const shown = before ? [before, ...inside] : inside;

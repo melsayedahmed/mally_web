@@ -21,6 +21,10 @@
  */
 import {
   FinancialRuleError,
+  GOLD_KARATS,
+  type GoldKarat,
+  type GoldPriceHistory,
+  type GoldPriceUpdate,
   type GoldCalculatorRowInput,
   type GoldCalculatorRowUpdate,
   type GoldCalculatorView,
@@ -417,9 +421,30 @@ export async function removeWeightPrice(db: Database, id: number): Promise<GoldW
   return repo.listWeightPrices(db);
 }
 
-export async function setMarketPrice(db: Database, input: GoldPriceUpsert) {
-  await repo.upsertPrice(db, input);
-  return repo.latestPrices(db);
+/**
+ * Save a karat's price for a day (the day's latest; other days and karats are
+ * untouched) and keep the update in the price history. Repeating the day's
+ * current figures writes nothing, so one update is never recorded twice.
+ */
+export function setMarketPrice(db: Database, input: GoldPriceUpsert) {
+  return db.transaction(async (tx) => {
+    if (await repo.upsertPrice(tx, input)) await repo.insertPriceUpdate(tx, input);
+    return repo.latestPrices(tx);
+  });
+}
+
+/** One karat's recorded prices, oldest first (EGP per gram), each day with the updates recorded for it. */
+export async function getPriceHistory(q: Queryable, karat: GoldKarat): Promise<GoldPriceHistory> {
+  const [days, updates, counts] = await Promise.all([repo.priceDays(q, karat), repo.priceUpdates(q, karat), repo.priceDaysByKarat(q)]);
+  const byDay = new Map<string, GoldPriceUpdate[]>();
+  for (const { date, ...u } of updates) byDay.set(date, [...(byDay.get(date) ?? []), u]);
+  return {
+    karat,
+    currency: 'EGP',
+    unit: 'gram',
+    points: days.map((d) => ({ ...d, updates: byDay.get(d.date) ?? [] })),
+    daysByKarat: Object.fromEntries(GOLD_KARATS.map((k) => [k, counts.find((c) => c.karat === k)?.days ?? 0])) as Record<GoldKarat, number>,
+  };
 }
 
 export function listWeightPrices(q: Queryable): Promise<GoldWeightPriceItem[]> {

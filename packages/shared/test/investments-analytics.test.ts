@@ -148,3 +148,17 @@ describe('sale results', () => {
     expect(state.realized.toString()).toBe('-5.00');
   });
 });
+
+describe("priceChartWindow 'all' (gold price history)", () => {
+  const p = (date: string, price: string) => ({ date, price, source: 'manual' as const, dataType: 'manual' as const, provider: null });
+  it('covers every recorded price, measured from the first; increases and decreases', () => {
+    const pts = [p('2025-01-10', '5000'), p('2026-09-01', '6000'), p('2026-10-17', '5800')];
+    expect(priceChartWindow(pts, 'all', '2026-10-18')).toMatchObject({ available: true, from: '2025-01-09', change: '800.0000', changePercent: '16.00', baseline: { date: '2025-01-10' }, last: { date: '2026-10-17' } });
+    expect(priceChartWindow(pts, 'all', '2026-10-18')).toHaveProperty('points.length', 3);
+    expect(priceChartWindow(pts, '1m', '2026-10-18')).toMatchObject({ change: '-200.0000', changePercent: '-3.33' });
+    expect(priceChartWindow([pts[0]!], 'all', '2026-10-18')).toMatchObject({ available: false, reason: 'insufficient_data' });
+    expect(priceChartWindow([], 'all', '2026-10-18')).toMatchObject({ available: false, reason: 'insufficient_data' });
+    // Out of order, and a price dated after "today" is never shown.
+    expect(priceChartWindow([pts[2]!, pts[0]!, p('2026-11-01', '9999')], 'all', '2026-10-18')).toMatchObject({ change: '800.0000', last: { date: '2026-10-17' } });
+  });
+});

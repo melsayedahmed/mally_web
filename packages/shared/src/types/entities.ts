@@ -565,6 +565,37 @@ export interface GoldPrice extends Auditable {
   cashbackPerGram: MoneyString;
 }
 
+/** One price update as entered (gold_price_updates; recorded since migration 0058). */
+export interface GoldPriceUpdate {
+  recordedAt: Timestamp;
+  buyPricePerGram: MoneyString;
+  sellPricePerGram: MoneyString;
+  cashbackPerGram: MoneyString;
+  source: 'manual';
+}
+
+/** A karat's price on one day: the day's latest (what the gold module uses), with that day's recorded updates. */
+export interface GoldPriceHistoryPoint {
+  date: IsoDate;
+  buyPricePerGram: MoneyString;
+  sellPricePerGram: MoneyString;
+  cashbackPerGram: MoneyString;
+  /** When the day's price was last saved. */
+  savedAt: Timestamp;
+  /** Updates recorded for this day, oldest first (empty for prices saved before updates were recorded). */
+  updates: GoldPriceUpdate[];
+}
+
+/** One karat's recorded market prices, oldest first, in EGP per gram. */
+export interface GoldPriceHistory {
+  karat: GoldKarat;
+  currency: 'EGP';
+  unit: 'gram';
+  points: GoldPriceHistoryPoint[];
+  /** Days with a recorded price, per karat (to show which karats have history). */
+  daysByKarat: Record<GoldKarat, number>;
+}
+
 export interface BankCertificate extends Auditable {
   certificateNumber: string;
   bankName: string | null;

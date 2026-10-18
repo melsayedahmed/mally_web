@@ -1,5 +1,5 @@
 /** Gold purchases and sales, the weight-price list and daily market prices. */
-import type { GoldCalculatorRow, GoldPrice, GoldPriceUpsert, GoldTransaction, GoldTransactionType, GoldWeightPriceItem, GoldWeightPriceUpsert, IsoDate, GramsString, MoneyString } from '@pfm/shared';
+import type { GoldCalculatorRow, GoldKarat, GoldPrice, GoldPriceUpsert, GoldTransaction, GoldTransactionType, GoldWeightPriceItem, GoldWeightPriceUpsert, IsoDate, GramsString, MoneyString } from '@pfm/shared';
 import type { Queryable } from '../db/client';
 import { buildInsert, buildUpdate, mapRow, mapRows } from '../lib/rows';
 
@@ -108,16 +108,55 @@ export async function latestPrices(q: Queryable): Promise<GoldPrice[]> {
   return mapRows<GoldPrice>(rows);
 }
 
-export async function upsertPrice(q: Queryable, input: GoldPriceUpsert): Promise<void> {
-  const { sql, params } = buildInsert('gold_pricing', { ...input });
-  await q.query(
-    sql.replace(
-      ' RETURNING *',
-      ` ON CONFLICT (user_id, date, karat) DO UPDATE SET buy_price_per_gram = EXCLUDED.buy_price_per_gram,
-        sell_price_per_gram = EXCLUDED.sell_price_per_gram, cashback_per_gram = EXCLUDED.cashback_per_gram RETURNING *`,
-    ),
-    params,
+/**
+ * Save the day's price of a karat. Returns false when the day already has
+ * exactly these figures (nothing written — a repeated or double-sent update
+ * is not a new price).
+ */
+export async function upsertPrice(q: Queryable, input: GoldPriceUpsert): Promise<boolean> {
+  const { rows } = await q.query(
+    `INSERT INTO gold_pricing (date, karat, buy_price_per_gram, sell_price_per_gram, cashback_per_gram) VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (user_id, date, karat) DO UPDATE SET buy_price_per_gram = EXCLUDED.buy_price_per_gram,
+       sell_price_per_gram = EXCLUDED.sell_price_per_gram, cashback_per_gram = EXCLUDED.cashback_per_gram
+     WHERE (gold_pricing.buy_price_per_gram, gold_pricing.sell_price_per_gram, gold_pricing.cashback_per_gram)
+       IS DISTINCT FROM (EXCLUDED.buy_price_per_gram, EXCLUDED.sell_price_per_gram, EXCLUDED.cashback_per_gram)
+     RETURNING id`,
+    [input.date, input.karat, input.buyPricePerGram, input.sellPricePerGram, input.cashbackPerGram],
   );
+  return rows.length > 0;
+}
+
+/** Keep the update as entered (append-only history). */
+export async function insertPriceUpdate(q: Queryable, input: GoldPriceUpsert): Promise<void> {
+  await q.query(
+    `INSERT INTO gold_price_updates (date, karat, buy_price_per_gram, sell_price_per_gram, cashback_per_gram, source) VALUES ($1, $2, $3, $4, $5, 'manual')`,
+    [input.date, input.karat, input.buyPricePerGram, input.sellPricePerGram, input.cashbackPerGram],
+  );
+}
+
+/** One karat's daily prices, oldest first. */
+export async function priceDays(q: Queryable, karat: GoldKarat): Promise<{ date: IsoDate; buyPricePerGram: MoneyString; sellPricePerGram: MoneyString; cashbackPerGram: MoneyString; savedAt: string }[]> {
+  const { rows } = await q.query<Row>(
+    'SELECT date, buy_price_per_gram, sell_price_per_gram, cashback_per_gram, updated_at AS saved_at FROM gold_pricing WHERE karat = $1 ORDER BY date',
+    [karat],
+  );
+  return mapRows(rows);
+}
+
+/** One karat's recorded updates, by day then in the order they were made. */
+export async function priceUpdates(q: Queryable, karat: GoldKarat): Promise<{ date: IsoDate; recordedAt: string; buyPricePerGram: MoneyString; sellPricePerGram: MoneyString; cashbackPerGram: MoneyString; source: 'manual' }[]> {
+  const { rows } = await q.query<Row>(
+    `SELECT date, recorded_at, buy_price_per_gram, sell_price_per_gram, cashback_per_gram, source
+       FROM gold_price_updates WHERE karat = $1 ORDER BY date, recorded_at, id`,
+    [karat],
+  );
+  return mapRows(rows);
+}
+
+/** Days with a recorded price, per karat. */
+export async function priceDaysByKarat(q: Queryable): Promise<{ karat: GoldKarat; days: number }[]> {
+  const { rows } = await q.query<{ karat: GoldKarat; days: number }>('SELECT karat, count(*)::int AS days FROM gold_pricing GROUP BY karat');
+  return rows;
 }
 
 // ---------------------------------------------------------------- calculator table (حاسبة الذهب)
