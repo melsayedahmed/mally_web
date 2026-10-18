@@ -420,7 +420,10 @@ export async function updatePortfolio(db: Database, id: number, input: Investmen
   });
 }
 
-/** Explicit only (the request must carry confirm: true). Existing wallet links stay as recorded history. */
+/**
+ * Kept for older clients only: the funding of each deposit / withdrawal is
+ * chosen on the transaction, so this setting no longer restricts anything.
+ */
 export async function setFundingMode(db: Database, id: number, mode: InvestmentFundingMode): Promise<void> {
   await db.transaction(async (tx) => {
     await requirePortfolio(tx, id, true);
@@ -533,11 +536,9 @@ async function insertChecked(tx: Queryable, portfolio: InvestmentPortfolio, inpu
   const assetNames = new Map((await repo.listAssets(tx, portfolio.id)).map((a) => [a.id, a.name]));
   if (assetId !== null && !assetNames.has(assetId)) throw new FinancialRuleError('INVALID_REFERENCE', 'السهم المحدد لا يخص هذه المحفظة', { field: 'assetId' });
 
+  // How each deposit / withdrawal is funded is chosen on the transaction itself: a wallet named here pays / receives it, none = independent.
   const walletId = 'walletId' in input ? input.walletId : null;
   if (walletId) {
-    if (portfolio.fundingMode !== 'linked') {
-      throw new FinancialRuleError('INVALID_STATE', 'هذه المحفظة الاستثمارية مستقلة عن محافظك؛ فعّل وضع «مرتبط بمحفظة» أولاً لخصم أو إيداع مبالغ في محفظة', { field: 'walletId' });
-    }
     const wallet = await requireWallet(tx, walletId, input.tradeDate);
     if (wallet.type === 'card') throw new FinancialRuleError('INVALID_INPUT', 'لا يمكن تمويل الاستثمار من بطاقة ائتمان', { field: 'walletId' });
     if (input.type === 'deposit') await assertWalletCovers(tx, wallet, Money.of(input.amount).toString(), 'إضافة رأس مال للمحفظة الاستثمارية');
@@ -594,9 +595,6 @@ export async function insertEntries(tx: Queryable, portfolio: InvestmentPortfoli
   if (portfolio.status !== 'active') throw new FinancialRuleError('INVALID_STATE', 'المحفظة الاستثمارية مؤرشفة؛ أعد تفعيلها لتسجيل عمليات جديدة');
   for (const e of entries) {
     if (!e.walletId) continue;
-    if (portfolio.fundingMode !== 'linked') {
-      throw new FinancialRuleError('INVALID_STATE', 'هذه المحفظة الاستثمارية مستقلة عن محافظك؛ فعّل وضع «مرتبط بمحفظة» أولاً لخصم أو إيداع مبالغ في محفظة', { field: 'walletId' });
-    }
     const wallet = await requireWallet(tx, e.walletId, e.tradeDate);
     if (wallet.type === 'card') throw new FinancialRuleError('INVALID_INPUT', 'لا يمكن تمويل الاستثمار من بطاقة ائتمان', { field: 'walletId' });
     if (e.type === 'deposit') await assertWalletCovers(tx, wallet, e.netAmount, 'تمويل من المحفظة');

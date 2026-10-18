@@ -357,8 +357,6 @@ export function CloudFormModal({
     monthlyTarget: cloud?.monthlyTarget ?? '',
     plannedWithdrawalDate: cloud?.plannedWithdrawalDate ?? '',
   });
-  const portfolio = portfolios.find((p) => String(p.portfolio.id) === form.portfolioId)?.portfolio;
-  const linked = portfolio?.fundingMode === 'linked';
   const busy = createCloud.isPending || updateCloud.isPending;
   const settings = (f: typeof form) => ({
     name: f.name,
@@ -389,7 +387,7 @@ export function CloudFormModal({
           }),
         'تم إنشاء السحابة',
         done,
-        (f) => ({ ...settings(f), portfolioId: Number(f.portfolioId) || undefined, apy: f.apy, startDate: f.startDate, startingBalance: f.startingBalance, ...(f.startingBalance ? cloudSourceFields(f.source, linked) : { fromPortfolioCash: false, walletId: null }), requestId: requestId.current }),
+        (f) => ({ ...settings(f), portfolioId: Number(f.portfolioId) || undefined, apy: f.apy, startDate: f.startDate, startingBalance: f.startingBalance, ...(f.startingBalance ? cloudSourceFields(f.source) : { fromPortfolioCash: false, walletId: null }), requestId: requestId.current }),
       );
 
   // Live preview with the shared engine (the server computes the saved figures the same way).
@@ -490,7 +488,6 @@ export function CloudFormModal({
             direction="deposit"
             value={form.source}
             onChange={(v) => set('source', v)}
-            linked={linked}
             cash={portfolios.find((p) => String(p.portfolio.id) === form.portfolioId)?.account.cash ?? null}
             amount={form.startingBalance}
             error={errors.walletId || errors.fromPortfolioCash}
@@ -529,12 +526,12 @@ export function CloudFormModal({
 
 // ---------------------------------------------------------------- where the money comes from / goes
 
-/** 'cash' = the portfolio's cash (the investment wallet), 'outside' = a record only, or a personal wallet's id (linked portfolios). */
+/** 'cash' = the portfolio's cash (the investment wallet), 'outside' = a record only, or a personal wallet's id (chosen per transaction). */
 type CloudSource = string;
 
 /** The request fields of a source choice (one source only, as the server requires). */
-export function cloudSourceFields(source: CloudSource, linked: boolean): { fromPortfolioCash: boolean; walletId: number | null } {
-  return { fromPortfolioCash: source === 'cash', walletId: linked && /^\d+$/.test(source) ? Number(source) : null };
+export function cloudSourceFields(source: CloudSource): { fromPortfolioCash: boolean; walletId: number | null } {
+  return { fromPortfolioCash: source === 'cash', walletId: /^\d+$/.test(source) ? Number(source) : null };
 }
 
 /**
@@ -546,7 +543,6 @@ function CloudSourceField({
   direction,
   value,
   onChange,
-  linked,
   cash,
   amount,
   error,
@@ -554,7 +550,6 @@ function CloudSourceField({
   direction: 'deposit' | 'withdrawal';
   value: CloudSource;
   onChange: (v: CloudSource) => void;
-  linked: boolean;
   /** The portfolio's cash now (null while loading). */
   cash: string | null;
   amount: string;
@@ -571,8 +566,7 @@ function CloudSourceField({
         <option value="cash">
           {deposit ? 'من' : 'إلى'} نقدية المحفظة الاستثمارية{cash !== null ? ` — ${formatMoney(cash)} متاحة` : ''}
         </option>
-        {linked &&
-          selectableOptions(wallets.data)
+        {selectableOptions(wallets.data)
             .filter((w) => w.type !== 'card')
             .map((o) => (
               <option key={o.id} value={o.id}>
@@ -610,7 +604,6 @@ export function CloudMoveModal({ view, type, onClose }: { view: CloudView; type:
   const overview = useInvestments();
   const requestId = useRef(newRequestId());
   const c = view.cloud;
-  const linked = c.fundingMode === 'linked';
   const cash = overview.data?.portfolios.find((p) => p.portfolio.id === c.portfolioId)?.account.cash ?? null;
   const { form, set, errors, submit } = useEntityForm({ type, amount: '', date: today(), source: 'cash' as CloudSource, notes: '' });
   const t = form.type;
@@ -619,7 +612,7 @@ export function CloudMoveModal({ view, type, onClose }: { view: CloudView; type:
     type: f.type,
     amount: f.amount,
     date: f.date,
-    ...(f.type === 'return' ? { fromPortfolioCash: false, walletId: null } : cloudSourceFields(f.source, linked)),
+    ...(f.type === 'return' ? { fromPortfolioCash: false, walletId: null } : cloudSourceFields(f.source)),
     notes: f.notes,
     requestId: requestId.current,
   }));
@@ -656,7 +649,7 @@ export function CloudMoveModal({ view, type, onClose }: { view: CloudView; type:
           <TextField label="التاريخ" type="date" required min={c.startDate} max={today()} value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
         </div>
         {t !== 'return' && (
-          <CloudSourceField direction={t} value={form.source} onChange={(v) => set('source', v)} linked={linked} cash={cash} amount={form.amount} error={errors.walletId || errors.fromPortfolioCash} />
+          <CloudSourceField direction={t} value={form.source} onChange={(v) => set('source', v)} cash={cash} amount={form.amount} error={errors.walletId || errors.fromPortfolioCash} />
         )}
         {t === 'return' && <p className="text-xs leading-5 text-slate-500">العائد الذي أُضيف لك فعلاً (من كشف الحساب). عائد واحد لكل يوم؛ يُضاف لرصيد السحابة كربح فعلي.</p>}
         <TextField label="ملاحظة (اختياري)" maxLength={300} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />

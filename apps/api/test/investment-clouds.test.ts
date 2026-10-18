@@ -146,33 +146,35 @@ describe('clouds', () => {
     expect((await ctx.put(`/api/investments/clouds/${id}`, { name: 'فعلي', returnMode: 'simulated' })).status).toBe(422);
   });
 
-  it('wallets: stand-alone portfolios refuse a wallet; linked ones move it once through the explicit link, and reversal gives it back', async () => {
+  it('wallets: any portfolio may name a wallet on a cloud deposit / withdrawal; it moves once through the explicit link, and reversal gives it back', async () => {
     const { bank, p } = await setup();
-    expect((await ctx.post('/api/investments/clouds', { portfolioId: p, name: 'س', apy: '10', startDate: d(1), startingBalance: '100', walletId: bank })).status).toBe(422);
+    expect((await ctx.post('/api/investments/clouds', { portfolioId: p, name: 'س', apy: '10', startDate: d(1), startingBalance: '100', walletId: bank })).status).toBe(201);
+    expect(await balanceOf(ctx, bank)).toBe('49900.00');
 
     const linked = await ctx.post('/api/investments/portfolios', { name: 'مرتبطة', fundingMode: 'linked', initialDate: d(5) });
     const lp = linked.body.data.portfolio.id;
     const c = await create({ portfolioId: lp, name: 'من البنك', apy: '10', startDate: d(5), startingBalance: '2000', walletId: bank });
-    expect(await balanceOf(ctx, bank)).toBe('48000.00');
+    expect(await balanceOf(ctx, bank)).toBe('47900.00');
     const res = await move(c.cloud.id, { type: 'withdrawal', amount: '500', date: d(1), walletId: bank });
     expect(res.status, JSON.stringify(res.body)).toBe(201);
-    expect(await balanceOf(ctx, bank)).toBe('48500.00');
+    expect(await balanceOf(ctx, bank)).toBe('48400.00');
     // Without a wallet: inside the cloud only.
     expect((await move(c.cloud.id, { type: 'deposit', amount: '100', date: d(1) })).status).toBe(201);
-    expect(await balanceOf(ctx, bank)).toBe('48500.00');
+    expect(await balanceOf(ctx, bank)).toBe('48400.00');
     // The wallet's history shows each move once, as a cloud move.
-    const kinds = (await ctx.rawDb.query<{ kind: string; amount: string }>(`SELECT kind, amount::text FROM wallet_movements WHERE wallet_id = $1 AND kind LIKE 'cloud_%' ORDER BY kind`, [bank])).rows;
+    const kinds = (await ctx.rawDb.query<{ kind: string; amount: string }>(`SELECT kind, amount::text FROM wallet_movements WHERE wallet_id = $1 AND kind LIKE 'cloud_%' ORDER BY kind, amount`, [bank])).rows;
     expect(kinds).toEqual([
+      { kind: 'cloud_funding', amount: '100.00' },
       { kind: 'cloud_funding', amount: '2000.00' },
       { kind: 'cloud_return', amount: '500.00' },
     ]);
     const w = (await detail(c.cloud.id)).transactions.find((t: any) => t.type === 'withdrawal');
     await ctx.post(`/api/investments/cloud-transactions/${w.id}/reverse`, { reason: 'خطأ' });
-    expect(await balanceOf(ctx, bank)).toBe('48000.00');
+    expect(await balanceOf(ctx, bank)).toBe('47900.00');
     // Deleting the cloud (or its portfolio) while a wallet move stands: refused.
     expect((await ctx.del(`/api/investments/clouds/${c.cloud.id}`)).status).toBe(422);
     expect((await ctx.del(`/api/investments/portfolios/${lp}`)).status).toBe(422);
-    expect(await balanceOf(ctx, bank)).toBe('48000.00');
+    expect(await balanceOf(ctx, bank)).toBe('47900.00');
   });
 
   it('archive needs an empty cloud; delete removes a stand-alone cloud; edits keep the history', async () => {

@@ -274,15 +274,29 @@ function DetailsModal({ id, onClose, onEdit, onDelete }: { id: number; onClose: 
                       <td className="px-3 py-2 text-end">{r.actualAmount ? <MoneyText value={r.actualAmount} className="font-semibold" /> : '—'}</td>
                       <td className="px-3 py-2 text-end">{r.difference ? <MoneyText value={r.difference} signed colored /> : '—'}</td>
                       <td className="px-3 py-2 text-xs">
-                        {r.status === 'received' ? r.walletName : <span className="text-slate-400">{r.destinationWalletName ?? '—'}</span>}
+                        {r.status === 'received' ? (
+                          r.receiptMethod === 'no_wallet' ? (
+                            <Badge tone="neutral" dot={false}>
+                              بدون محفظة
+                            </Badge>
+                          ) : (
+                            r.walletName
+                          )
+                        ) : (
+                          <span className="text-slate-400">{r.destinationWalletName ?? '—'}</span>
+                        )}
                       </td>
                       <td className="px-3 py-2 text-xs text-slate-500">
                         {r.receivedDate ? (
                           <>
                             {formatShortDate(r.receivedDate)}
-                            <span className="num block text-[10px] text-slate-400" title="رقم معاملة الدخل">
-                              مرجع #{r.incomeTransactionId}
-                            </span>
+                            {r.incomeTransactionId !== null ? (
+                              <span className="num block text-[10px] text-slate-400" title="رقم معاملة الدخل">
+                                مرجع #{r.incomeTransactionId}
+                              </span>
+                            ) : (
+                              <span className="block text-[10px] text-slate-400">لم يُضف لأي محفظة</span>
+                            )}
                           </>
                         ) : (
                           '—'
@@ -301,7 +315,7 @@ function DetailsModal({ id, onClose, onEdit, onDelete }: { id: number; onClose: 
                             size="sm"
                             variant="ghost"
                             aria-label="إلغاء الاستلام"
-                            title="إلغاء الاستلام (يحذف الدخل المرتبط)"
+                            title={r.receiptMethod === 'no_wallet' ? 'إلغاء الاستلام' : 'إلغاء الاستلام (يحذف الدخل المرتبط)'}
                             icon={<Undo2 className="size-4" />}
                             onClick={() => run(() => unreceive.mutateAsync({ id: c.id, returnId: r.id }), 'تم إلغاء استلام العائد')}
                           />

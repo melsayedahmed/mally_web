@@ -23,6 +23,7 @@ import {
   CERTIFICATE_RECORDED_RATE_TYPES,
   CERTIFICATE_RETURNS_SOURCE_NAME,
   type CertificateCreate,
+  type CertificateReceiptMethod,
   type CertificateDetail,
   type CertificateListItem,
   type CertificatePlanTerms,
@@ -369,24 +370,31 @@ async function certificateReturnsSource(tx: Queryable): Promise<number> {
 }
 
 /**
- * Record one return as received: income under "عائد شهادات" in the chosen
- * wallet (else the return's planned destination, else the certificate's),
- * linked to the return. The return row is locked, so it can't be received twice.
+ * Record one return as received, by the method chosen for it:
+ * - 'wallet': income under "عائد شهادات" in the chosen wallet (else the
+ *   return's planned destination, else the certificate's), linked to it;
+ * - 'no_wallet': the receipt (date, amount) only — no income, no wallet moves.
+ * The return row is locked, so it can't be received twice.
  */
 async function recordReturn(
   tx: Queryable,
   c: repo.CertificateRow,
   r: repo.ReturnRow,
-  input: { receivedDate: IsoDate; walletId?: number; actualAmount?: string; notes?: string | null },
+  input: { receiptMethod?: CertificateReceiptMethod; receivedDate: IsoDate; walletId?: number; actualAmount?: string; notes?: string | null },
 ): Promise<void> {
   if (r.status === 'received') throw new FinancialRuleError('INVALID_STATE', 'هذا العائد مسجل كمستلم بالفعل');
   if (input.receivedDate < c.startDate) {
     throw new FinancialRuleError('INVALID_INPUT', 'تاريخ الاستلام لا يمكن أن يسبق تاريخ إصدار الشهادة', { field: 'receivedDate' });
   }
+  const actual = input.actualAmount ?? r.amount;
+  if (input.receiptMethod === 'no_wallet') {
+    if (input.walletId !== undefined) throw new FinancialRuleError('INVALID_INPUT', 'الاستلام بدون محفظة لا يضيف المبلغ لأي محفظة', { field: 'walletId' });
+    await repo.markReceived(tx, r.id, { actualAmount: actual, receivedDate: input.receivedDate, incomeTransactionId: null, notes: input.notes ?? null });
+    return;
+  }
   const walletId = input.walletId ?? r.destinationWalletId ?? c.returnWalletId;
   if (!walletId) throw new FinancialRuleError('INVALID_INPUT', 'اختر المحفظة التي استلمت فيها العائد', { field: 'walletId' });
   await requireWallet(tx, walletId, input.receivedDate);
-  const actual = input.actualAmount ?? r.amount;
   const income = await insertIncome(tx, {
     date: input.receivedDate,
     amount: actual,
@@ -410,14 +418,15 @@ export function receiveReturn(db: Database, id: number, returnId: number, input:
   });
 }
 
-/** Undo a received return: removes its income and makes it expected again. */
+/** Undo a received return: removes its income (if it was received into a wallet) and makes it expected again. */
 export function unreceiveReturn(db: Database, id: number, returnId: number): Promise<CertificateDetail> {
   return db.transaction(async (tx) => {
     const r = await repo.getReturn(tx, id, returnId);
     if (!r) throw new NotFoundError('العائد غير موجود');
     if (r.status !== 'received') throw new FinancialRuleError('INVALID_STATE', 'هذا العائد لم يُستلم بعد');
     await repo.markExpected(tx, returnId);
-    await tx.query('DELETE FROM income_transactions WHERE id = $1', [r.incomeTransactionId]);
+    // A no-wallet receipt has no income: nothing else to undo.
+    if (r.incomeTransactionId !== null) await tx.query('DELETE FROM income_transactions WHERE id = $1', [r.incomeTransactionId]);
     return getCertificate(tx, id);
   });
 }

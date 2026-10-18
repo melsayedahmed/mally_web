@@ -11,7 +11,7 @@ import { MarketIndexCharts } from '../features/investments/index-charts';
 import { useInvestments } from '../features/investments/hooks';
 import { PerformanceStrip, ProfitBreakdown, QuickActions } from '../features/investments/overview';
 import { InvestmentSectionNav } from '../features/investments/section-nav';
-import { ChangeText, Detail, FundingBadge, MarketStatusLine, PercentPill, PortfolioSwitcher, SummaryPanel, formatQty } from '../features/investments/ui';
+import { ChangeText, Detail, MarketStatusLine, PercentPill, PortfolioSwitcher, SummaryPanel, formatQty } from '../features/investments/ui';
 import { ApiError } from '../lib/api';
 import { formatShortDate } from '../lib/format';
 
@@ -98,7 +98,6 @@ function PortfoliosTable({ items, onAdd }: { items: InvestmentPortfolioSummary[]
                         {s.portfolio.name}
                       </Link>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
-                        <FundingBadge mode={s.portfolio.fundingMode} />
                         {s.portfolio.valuationMode === 'manual' && <span>تقييم يدوي{s.figures.valuationDate ? ` ${formatShortDate(s.figures.valuationDate)}` : ''}</span>}
                         {s.figures.unpricedHoldings > 0 && <span className="text-amber-700 dark:text-amber-300">{s.figures.unpricedHoldings} بدون سعر</span>}
                         {s.figures.staleHoldings > 0 && <span className="text-amber-700 dark:text-amber-300">{s.figures.staleHoldings} سعر قديم</span>}

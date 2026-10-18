@@ -346,7 +346,7 @@ describe('migration 0059_market_index_observations', () => {
     await runMigrations(db, migrations.filter((m) => m.id < '0059'));
     await db.query(`INSERT INTO market_benchmark_closes (benchmark, provider, data_type, close, market_date, retrieved_at) VALUES ('EGX30', 'eodhd', 'end_of_day', 41000.5, '2026-10-11', '2026-10-11T16:00:00Z')`);
     const before = (await db.query('SELECT id, benchmark, provider, data_type, close, currency, market_date, retrieved_at FROM market_benchmark_closes')).rows;
-    expect((await runMigrations(db)).applied).toEqual(['0059_market_index_observations', '0060_market_index_manual_closes', '0061_cloud_portfolio_cash']);
+    expect((await runMigrations(db)).applied).toEqual(['0059_market_index_observations', '0060_market_index_manual_closes', '0061_cloud_portfolio_cash', '0062_installment_line_control', '0063_installment_external_payments', '0064_certificate_return_receipt_method']);
     expect((await db.query('SELECT id, benchmark, provider, data_type, close, currency, market_date, retrieved_at FROM market_benchmark_closes')).rows).toEqual(before);
     expect((await db.query('SELECT open, high, low, verification, checked_at, conflict_close FROM market_benchmark_closes')).rows).toEqual([{ open: null, high: null, low: null, verification: 'unverified', checked_at: null, conflict_close: null }]);
     await db.close();

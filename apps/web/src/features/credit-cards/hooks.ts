@@ -128,5 +128,18 @@ export function useInstallmentMutations() {
       mutationFn: ({ id, body }: { id: number; body: unknown }) => api.post<{ plan: InstallmentPlanDetail; transferId: number }>(`/credit-cards/installments/${id}/pay`, body),
       onSuccess: invalidate,
     }),
+    // One installment: pay it, mark it unpaid, correct / assign a payment, change its number.
+    payLine: useMutation({ mutationFn: ({ lineId, body }: { lineId: number; body: unknown }) => api.post<InstallmentPlanDetail>(`/credit-cards/installment-lines/${lineId}/pay`, body), onSuccess: invalidate }),
+    unpayLine: useMutation({ mutationFn: ({ lineId, reason }: { lineId: number; reason: string }) => api.post<InstallmentPlanDetail>(`/credit-cards/installment-lines/${lineId}/unpay`, { reason }), onSuccess: invalidate }),
+    correctLinePayment: useMutation({
+      mutationFn: ({ lineId, paymentId, body }: { lineId: number; paymentId: number; body: unknown }) =>
+        api.post<InstallmentPlanDetail>(`/credit-cards/installment-lines/${lineId}/payments/${paymentId}/correct`, body),
+      onSuccess: invalidate,
+    }),
+    assignLinePayment: useMutation({
+      mutationFn: ({ lineId, transferId }: { lineId: number; transferId: number }) => api.post<InstallmentPlanDetail>(`/credit-cards/installment-lines/${lineId}/assign`, { transferId }),
+      onSuccess: invalidate,
+    }),
+    renumberLine: useMutation({ mutationFn: ({ lineId, number }: { lineId: number; number: number }) => api.put<InstallmentPlanDetail>(`/credit-cards/installment-lines/${lineId}/number`, { number }), onSuccess: invalidate }),
   };
 }

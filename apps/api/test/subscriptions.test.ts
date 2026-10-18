@@ -207,9 +207,7 @@ describe('wallet funding and undo', () => {
     const o = await offering({ ...IPO, minQuantity: null, quantityStep: null, maxQuantity: null });
     const a = await application({ offeringId: o, portfolioId: p, applicationDate: d(8), requestedQuantity: '200' });
     await submit(a);
-    // A stand-alone portfolio never touches a wallet.
-    expect((await ctx.post(`${appUrl(a)}/payments`, { date: d(7), amount: '2000', source: 'wallet', walletId: bank })).status).toBe(422);
-    ok(await ctx.post(`/api/investments/portfolios/${p}/funding-mode`, { fundingMode: 'linked', confirm: true }));
+    // A wallet is chosen on the payment itself, whatever the portfolio was created as.
     const before = await detail(p);
     let v = ok(await ctx.post(`${appUrl(a)}/payments`, { date: d(7), amount: '2000', source: 'wallet', walletId: bank }));
     expect(await balanceOf(ctx, bank)).toBe('48000.00');

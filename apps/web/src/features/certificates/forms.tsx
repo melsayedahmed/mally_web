@@ -2,6 +2,8 @@ import {
   CERTIFICATE_RATE_TYPES,
   CERTIFICATE_RATE_TYPE_HINTS,
   CERTIFICATE_RATE_TYPE_LABELS,
+  CERTIFICATE_RECEIPT_METHOD_LABELS,
+  type CertificateReceiptMethod,
   type CertificateListItem,
   type CertificatePlanTerms,
   type CertificateRateType,
@@ -22,11 +24,13 @@ import {
   formatMoney,
   today,
 } from '@pfm/shared';
+import { type FormEvent, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { ExactAmountText } from '../../components/ui/Card';
 import { MoneyField, SelectField, TextAreaField, TextField } from '../../components/ui/Field';
 import { Modal } from '../../components/ui/Modal';
 import { formatDate, trimDecimal } from '../../lib/format';
+import { Segmented } from '../payday/forms';
 import { useMasterList } from '../settings/hooks';
 import { optionLabel, selectableOptions } from '../settings/options';
 import { useEntityForm } from '../settings/useEntityForm';
@@ -415,7 +419,16 @@ export function RateChangeModal({ certificate, onClose }: { certificate: Certifi
   );
 }
 
-/** Record a scheduled return as received — it becomes income under "عائد شهادات". */
+const RECEIPT_HINTS: Record<CertificateReceiptMethod, string> = {
+  wallet: 'سيتم تسجيل العائد كمستلم وإضافة قيمته إلى المحفظة التي تختارها.',
+  no_wallet: 'سيتم تسجيل العائد كمستلم دون إضافة أي مبلغ إلى المحافظ المسجلة في التطبيق.',
+};
+
+/**
+ * Record a scheduled return as received, choosing how for this return only:
+ * into a wallet (income under "عائد شهادات") or without affecting any wallet.
+ * Two steps: the details, then a summary to confirm.
+ */
 export function ReceiveReturnModal({
   certificate,
   ret,
@@ -426,20 +439,42 @@ export function ReceiveReturnModal({
   onClose: () => void;
 }) {
   const { receive } = useCertificateMutations();
+  const wallets = useMasterList('wallets');
   const destination = ret.destinationWalletId ?? certificate.returnWalletId ?? certificate.walletId;
+  const [confirming, setConfirming] = useState(false);
   const { form, set, errors, submit } = useEntityForm({
+    receiptMethod: 'wallet' as CertificateReceiptMethod,
     receivedDate: today(),
     walletId: destination ? String(destination) : '',
     actualAmount: ret.amount,
     notes: '',
   });
-  const onSubmit = submit(
+  const prepare = (f: typeof form) => ({
+    receiptMethod: f.receiptMethod,
+    receivedDate: f.receivedDate,
+    // Only a wallet receipt names a wallet, and it must be chosen (never a silent default).
+    walletId: f.receiptMethod === 'wallet' ? (f.walletId ? Number(f.walletId) : 0) : undefined,
+    actualAmount: f.actualAmount,
+    notes: f.notes,
+  });
+  const save = submit(
     certificateReturnReceiveSchema,
     (data) => receive.mutateAsync({ id: certificate.id, returnId: ret.id, body: data }),
-    'تم تسجيل العائد كدخل',
+    form.receiptMethod === 'wallet' ? 'تم استلام العائد وإضافته إلى المحفظة' : 'تم تسجيل استلام العائد بدون التأثير على المحفظة',
     onClose,
-    (f) => ({ ...f, walletId: f.walletId ? Number(f.walletId) : undefined }),
+    prepare,
   );
+  const onSubmit = (e: FormEvent) => {
+    // Step 1 checks the details (errors shown by the shared submit), step 2 records the receipt.
+    if (!confirming && certificateReturnReceiveSchema.safeParse(prepare(form)).success) {
+      e.preventDefault();
+      setConfirming(true);
+      return;
+    }
+    void save(e);
+  };
+  const walletName = wallets.data?.find((w) => String(w.id) === form.walletId)?.name;
+  const toWallet = form.receiptMethod === 'wallet';
   return (
     <Modal
       open
@@ -447,16 +482,70 @@ export function ReceiveReturnModal({
       busy={receive.isPending}
       size="sm"
       title={`استلام العائد ${ret.sequence} — شهادة ${certificate.certificateNumber}`}
-      description={`المتوقع ${formatMoney(ret.amount)} بتاريخ ${formatDate(ret.dueDate)}. يُسجل دخلاً تحت «عائد شهادات».`}
-      footer={footer('receive-form', receive.isPending, onClose, 'تسجيل الاستلام')}
+      description={`المتوقع ${formatMoney(ret.amount)} بتاريخ ${formatDate(ret.dueDate)}.`}
+      footer={
+        confirming ? (
+          <>
+            <Button variant="secondary" onClick={() => setConfirming(false)} disabled={receive.isPending}>
+              رجوع
+            </Button>
+            <Button type="submit" form="receive-form" loading={receive.isPending}>
+              تأكيد الاستلام
+            </Button>
+          </>
+        ) : (
+          footer('receive-form', receive.isPending, onClose, 'متابعة')
+        )
+      }
     >
       <form id="receive-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <MoneyField label="المبلغ الفعلي" required value={form.actualAmount} onChange={(e) => set('actualAmount', e.target.value)} error={errors.actualAmount} />
-          <TextField label="تاريخ الاستلام" type="date" required value={form.receivedDate} onChange={(e) => set('receivedDate', e.target.value)} error={errors.receivedDate} />
-        </div>
-        <WalletSelect label="المحفظة المستلم فيها" value={form.walletId} onChange={(v) => set('walletId', v)} error={errors.walletId} keepId={destination ?? undefined} />
-        <TextAreaField label="ملاحظات" value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
+        {confirming ? (
+          <div className="flex flex-col gap-3 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700" role="status" aria-label="مراجعة الاستلام">
+            <p className="font-semibold text-slate-800 dark:text-slate-100">راجع قبل التأكيد</p>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
+              <dt className="text-slate-500">المبلغ المستلم</dt>
+              <dd className="font-semibold">{formatMoney(form.actualAmount)}</dd>
+              <dt className="text-slate-500">تاريخ الاستلام</dt>
+              <dd>{formatDate(form.receivedDate)}</dd>
+              <dt className="text-slate-500">طريقة الاستلام</dt>
+              <dd>{CERTIFICATE_RECEIPT_METHOD_LABELS[form.receiptMethod]}</dd>
+              {toWallet && (
+                <>
+                  <dt className="text-slate-500">المحفظة</dt>
+                  <dd>{walletName ?? '—'}</dd>
+                </>
+              )}
+            </dl>
+            <p className="text-xs leading-5 text-slate-500">
+              {toWallet
+                ? `يُضاف ${formatMoney(form.actualAmount)} إلى «${walletName ?? 'المحفظة'}» مرة واحدة ويُسجل دخلاً تحت «عائد شهادات».`
+                : 'لن يُضاف أي مبلغ إلى أي محفظة ولن يُسجل دخل في التطبيق؛ يُسجل العائد كمستلم فقط.'}{' '}
+              أصل الشهادة لا يتغير.
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="flex flex-col gap-1.5">
+              <Segmented
+                label="طريقة الاستلام"
+                value={form.receiptMethod}
+                onChange={(v) => set('receiptMethod', v)}
+                options={[
+                  { value: 'wallet', label: CERTIFICATE_RECEIPT_METHOD_LABELS.wallet },
+                  { value: 'no_wallet', label: CERTIFICATE_RECEIPT_METHOD_LABELS.no_wallet },
+                ]}
+                className="[&>button]:whitespace-normal [&>button]:py-1.5"
+              />
+              <p className="text-xs leading-5 text-slate-500">{RECEIPT_HINTS[form.receiptMethod]}</p>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <MoneyField label="المبلغ الفعلي" required value={form.actualAmount} onChange={(e) => set('actualAmount', e.target.value)} error={errors.actualAmount} />
+              <TextField label="تاريخ الاستلام" type="date" required value={form.receivedDate} onChange={(e) => set('receivedDate', e.target.value)} error={errors.receivedDate} />
+            </div>
+            {toWallet && <WalletSelect label="المحفظة المستلم فيها" value={form.walletId} onChange={(v) => set('walletId', v)} error={errors.walletId} keepId={destination ?? undefined} />}
+            <TextAreaField label="ملاحظات" value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
+          </>
+        )}
       </form>
     </Modal>
   );

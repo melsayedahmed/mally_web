@@ -215,10 +215,10 @@ describe('existing certificates', () => {
       expect((await db.query('SELECT rate_type, reference_rate_percent, rate_margin_percent, annual_rate_percent FROM bank_certificates')).rows).toEqual([
         { rate_type: 'fixed', reference_rate_percent: null, rate_margin_percent: null, annual_rate_percent: '20.0000' },
       ]);
-      // Later migrations may add columns (e.g. destination_wallet_id, NULL for existing returns); the data is unchanged.
+      // Later migrations may add columns (e.g. destination_wallet_id, receipt_method: NULL for existing returns); the data is unchanged.
       const after = (await db.query<Record<string, unknown>>('SELECT * FROM certificate_returns ORDER BY id')).rows;
-      expect(after.map((r) => r.destination_wallet_id ?? null)).toEqual(after.map(() => null));
-      expect(after.map(({ destination_wallet_id: _, ...r }) => r)).toEqual(before);
+      expect(after.map((r) => [r.destination_wallet_id ?? null, r.receipt_method ?? null])).toEqual(after.map(() => [null, null]));
+      expect(after.map(({ destination_wallet_id: _, receipt_method: __, ...r }) => r)).toEqual(before);
       expect((await db.query('SELECT count(*)::int AS n FROM certificate_rate_changes')).rows[0]).toEqual({ n: 0 });
     } finally {
       await db.close();

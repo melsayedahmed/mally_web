@@ -252,6 +252,17 @@ export const CERTIFICATE_RETURN_STATUS_LABELS: Record<CertificateReturnStatus, s
 };
 
 /**
+ * How ONE return was received, chosen at each receipt: into a wallet (income
+ * under «عائد شهادات») or recorded without touching any wallet.
+ */
+export const CERTIFICATE_RECEIPT_METHODS = ['wallet', 'no_wallet'] as const;
+export type CertificateReceiptMethod = (typeof CERTIFICATE_RECEIPT_METHODS)[number];
+export const CERTIFICATE_RECEIPT_METHOD_LABELS: Record<CertificateReceiptMethod, string> = {
+  wallet: 'استلام العائد وإضافته إلى محفظة',
+  no_wallet: 'تسجيل الاستلام بدون التأثير على المحفظة',
+};
+
+/**
  * How a wallet's transfer fee is worked out (the variable part; an optional
  * fixed fee is added and the result is held between the minimum and maximum):
  * - fixed: only the fixed fee.

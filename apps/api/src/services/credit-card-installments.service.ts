@@ -35,7 +35,12 @@ import {
   type InstallmentDue,
   type InstallmentEvent,
   type InstallmentLine,
+  type InstallmentLinePay,
+  type InstallmentLinePayment,
+  type InstallmentLineUnpay,
   type InstallmentPay,
+  type InstallmentPaymentCorrect,
+  type InstallmentPaymentMethod,
   type InstallmentPlanCreate,
   type InstallmentPlanCreated,
   type InstallmentPlanDetail,
@@ -62,9 +67,9 @@ import {
 import type { Database, Queryable } from '../db/client';
 import { NotFoundError } from '../lib/errors';
 import { findNameConflict, getSystemCategory } from '../repositories/reference.repo';
-import { type CardRow, type Computed, type LineState, addRepayment, cardRow, lineAmount, load } from './credit-card.service';
+import { type CardRow, type Computed, type LineState, addRepayment, cardRow, lineAmount, load, reverseRepayment } from './credit-card.service';
 import { createExpense, deleteExpense } from './expense.service';
-import { requireCategory } from './guards';
+import { requireCategory, requireWallet } from './guards';
 
 // ---------------------------------------------------------------- rows
 
@@ -224,7 +229,53 @@ async function insertLines(
 
 const NO_STATE: LineState = { paid: '0.00', remaining: '0.00', billed: false, dueDate: '1970-01-01' };
 
-function lineView(l: AnyLineRow, states: Map<number, LineState>, today: IsoDate): InstallmentLine {
+/**
+ * The payments assigned to each line: card repayments still in the ledger (a
+ * reversed one's link goes with it) and payments recorded without a wallet
+ * that were not reversed.
+ */
+async function linePayments(q: Queryable, lineIds: readonly number[]): Promise<Map<number, InstallmentLinePayment[]>> {
+  const out = new Map<number, InstallmentLinePayment[]>();
+  if (!lineIds.length) return out;
+  const { rows } = await q.query<{
+    id: number;
+    line_id: number;
+    method: InstallmentPaymentMethod;
+    transfer_id: number | null;
+    date: string;
+    amount: string;
+    from_wallet_id: number | null;
+    from_name: string | null;
+    notes: string | null;
+  }>(
+    `SELECT a.id, a.line_id, a.method, a.transfer_id, COALESCE(t.date, a.date)::text AS date, COALESCE(t.amount, a.amount) AS amount,
+            t.from_wallet_id, w.name AS from_name, a.notes
+       FROM credit_card_installment_payments a
+       LEFT JOIN wallet_transfers t ON t.id = a.transfer_id AND t.user_id = a.user_id
+       LEFT JOIN wallets w ON w.id = t.from_wallet_id AND w.user_id = t.user_id
+      WHERE a.line_id = ANY($1::int[]) AND a.reversed_at IS NULL AND (a.method = 'external' OR t.id IS NOT NULL)
+      ORDER BY COALESCE(t.date, a.date), a.id`,
+    [lineIds],
+  );
+  for (const r of rows) {
+    out.set(r.line_id, [
+      ...(out.get(r.line_id) ?? []),
+      {
+        id: r.id,
+        method: r.method,
+        transferId: r.transfer_id,
+        date: r.date,
+        amount: Money.of(r.amount).toString(),
+        fromWalletId: r.from_wallet_id,
+        fromWalletName: r.from_name,
+        notes: r.notes,
+      },
+    ]);
+  }
+  return out;
+}
+
+function lineView(l: AnyLineRow, states: Map<number, LineState>, today: IsoDate, payments: Map<number, InstallmentLinePayment[]> = new Map()): InstallmentLine {
   const superseded = l.status !== 'scheduled';
   const st = superseded ? NO_STATE : (states.get(l.id) ?? { ...NO_STATE, remaining: lineAmount(l).toString() });
   const dueDate = superseded ? l.due_date : st.dueDate === NO_STATE.dueDate ? l.due_date : st.dueDate;
@@ -244,11 +295,18 @@ function lineView(l: AnyLineRow, states: Map<number, LineState>, today: IsoDate)
     statementId: l.statement_id,
     locked: superseded || !isOpen(l, today),
     superseded,
+    payments: payments.get(l.id) ?? [],
   };
 }
 
-function summarize(plan: PlanRow, all: AnyLineRow[], states: Map<number, LineState>, today: IsoDate): { summary: InstallmentPlanSummary; lines: InstallmentLine[] } {
-  const lines = all.map((l) => lineView(l, states, today));
+function summarize(
+  plan: PlanRow,
+  all: AnyLineRow[],
+  states: Map<number, LineState>,
+  today: IsoDate,
+  payments: Map<number, InstallmentLinePayment[]> = new Map(),
+): { summary: InstallmentPlanSummary; lines: InstallmentLine[] } {
+  const lines = all.map((l) => lineView(l, states, today, payments));
   const live = lines.filter((l) => !l.superseded);
   const sum = (list: InstallmentLine[], pick: (l: InstallmentLine) => string) => Money.sum(list.map(pick));
   const counted = live.filter((l) => l.kind !== 'down_payment');
@@ -314,25 +372,31 @@ async function statesFor(q: Queryable, cardIds: Iterable<number>, today: IsoDate
 export async function getPlan(q: Queryable, id: number, today: IsoDate): Promise<InstallmentPlanDetail> {
   const plan = await planRow(q, id);
   const states = await statesFor(q, [plan.card_id], today);
-  const { summary, lines } = summarize(plan, await linesOfPlans(q, [id]), states, today);
+  const rows = await linesOfPlans(q, [id]);
+  const { summary, lines } = summarize(plan, rows, states, today, await linePayments(q, rows.map((l) => l.id)));
+  const assignedTo = new Map(lines.flatMap((l) => l.payments.filter((p) => p.transferId !== null).map((p) => [p.transferId!, { lineId: l.id, paymentId: p.id }] as const)));
   const [events, payments] = await Promise.all([
     q.query<{ id: number; kind: InstallmentEvent['kind']; detail: Record<string, unknown>; created_at: Date }>(
       'SELECT id, kind, detail, created_at FROM credit_card_installment_events WHERE plan_id = $1 ORDER BY id DESC',
       [id],
     ),
-    q.query<{ id: number; date: string; amount: string; from_name: string | null; reversed_at: Date | null; reason: string | null }>(
+    q.query<{ id: number; method: InstallmentPaymentMethod; date: string; amount: string; from_name: string | null; reversed_at: Date | null; reason: string | null; line_id: number | null }>(
       `SELECT * FROM (
-         SELECT t.id, t.date::text AS date, t.amount, w.name AS from_name, NULL::timestamptz AS reversed_at, NULL::text AS reason
+         SELECT t.id, 'wallet' AS method, t.date::text AS date, t.amount, w.name AS from_name, NULL::timestamptz AS reversed_at, NULL::text AS reason, NULL::int AS line_id
            FROM wallet_transfers t
            JOIN credit_cards c ON c.wallet_id = t.to_wallet_id AND c.user_id = t.user_id
            LEFT JOIN wallets w ON w.id = t.from_wallet_id AND w.user_id = t.user_id
           WHERE c.id = $1 AND t.date >= $2
          UNION ALL
-         SELECT r.transfer_id, r.date::text, r.amount, r.from_wallet_name, r.reversed_at, r.reason
+         SELECT r.transfer_id, 'wallet', r.date::text, r.amount, r.from_wallet_name, r.reversed_at, r.reason, NULL
            FROM credit_card_repayment_reversals r
           WHERE r.card_id = $1 AND r.date >= $2
+         UNION ALL
+         SELECT e.id, 'external', e.date::text, e.amount, NULL, e.reversed_at, e.reversal_reason, e.line_id
+           FROM credit_card_installment_payments e JOIN credit_card_installments l ON l.id = e.line_id
+          WHERE l.plan_id = $3 AND e.method = 'external'
        ) x ORDER BY date DESC, id DESC LIMIT 100`,
-      [plan.card_id, plan.purchase_date],
+      [plan.card_id, plan.purchase_date, plan.id],
     ),
   ]);
   return {
@@ -340,12 +404,15 @@ export async function getPlan(q: Queryable, id: number, today: IsoDate): Promise
     lines,
     events: events.rows.map((e) => ({ id: e.id, kind: e.kind, detail: e.detail, createdAt: new Date(e.created_at).toISOString() })),
     payments: payments.rows.map((p) => ({
-      transferId: p.id,
+      method: p.method,
+      transferId: p.method === 'wallet' ? p.id : null,
+      paymentId: p.method === 'external' ? p.id : p.reversed_at ? null : (assignedTo.get(p.id)?.paymentId ?? null),
       date: p.date,
       amount: Money.of(p.amount).toString(),
       fromWalletName: p.from_name,
       reversedAt: p.reversed_at ? new Date(p.reversed_at).toISOString() : null,
       reversalReason: p.reason,
+      lineId: p.reversed_at ? null : p.method === 'external' ? p.line_id : (assignedTo.get(p.id)?.lineId ?? null),
     })),
   };
 }
@@ -773,5 +840,233 @@ export function payInstallments(db: Database, id: number, input: InstallmentPay,
     const res = await addRepayment(db, plan.card_id, { fromWalletId: input.fromWalletId, date: input.date, amount, notes: `أقساط — ${plan.description}`, requestId: input.requestId }, today);
     await recordPaidLines(tx, plan.card_id, today);
     return { plan: await getPlan(tx, id, today), transferId: res.transferId };
+  });
+}
+
+// ---------------------------------------------------------------- one installment
+
+/**
+ * Control over ONE installment line. Paid status always comes from card
+ * payments (never a flag). Paying records a payment assigned to the line (it
+ * pays that line first), either from a wallet (a card repayment: its wallet
+ * transfer) or without any wallet (an 'external' payment: the card's debt
+ * falls, no wallet moves). Marking unpaid reverses the line's payments (a
+ * wallet payment with the card's own reversal; an external one is marked
+ * reversed): kept in history with the reason, the card (and the wallet) back
+ * once. Correcting reverses one and records the corrected payment,
+ * atomically. The plan row is locked, so concurrent changes to one plan run
+ * one at a time.
+ */
+async function lineForUpdate(q: Queryable, lineId: number): Promise<{ line: AnyLineRow; plan: PlanRow }> {
+  const { rows } = await q.query<AnyLineRow>(
+    `SELECT id, plan_id, number, kind, billing_date::text AS billing_date, due_date::text AS due_date, principal, interest, fees, statement_id, status
+       FROM credit_card_installments WHERE id = $1`,
+    [lineId],
+  );
+  if (!rows[0]) throw new NotFoundError('القسط غير موجود');
+  const plan = await planRow(q, rows[0].plan_id, true);
+  if (plan.status === 'cancelled') throw new FinancialRuleError('INVALID_STATE', 'الخطة ملغاة');
+  if (rows[0].status !== 'scheduled') throw new FinancialRuleError('INVALID_STATE', 'هذا القسط استُبدل بإعادة جدولة أو سداد مبكر؛ لا يُعدَّل');
+  return { line: rows[0], plan };
+}
+
+const lineName = (l: Pick<AnyLineRow, 'kind' | 'number'>) => (l.kind === 'down_payment' ? 'الدفعة المقدمة' : l.kind === 'settlement' ? 'السداد المبكر' : `القسط ${l.number}`);
+
+async function lineDetail(q: Queryable, planId: number, lineId: number, today: IsoDate): Promise<{ detail: InstallmentPlanDetail; line: InstallmentLine }> {
+  const detail = await getPlan(q, planId, today);
+  return { detail, line: detail.lines.find((l) => l.id === lineId)! };
+}
+
+async function assign(q: Queryable, lineId: number, transferId: number): Promise<number> {
+  const { rows } = await q.query<{ id: number }>('INSERT INTO credit_card_installment_payments (line_id, transfer_id) VALUES ($1, $2) RETURNING id', [lineId, transferId]);
+  return rows[0]!.id;
+}
+
+/** A request already recorded on this card (either method): a retry returns the first payment. */
+async function recordedRequest(q: Queryable, cardId: number, requestId: string): Promise<boolean> {
+  const { rows } = await q.query(
+    `SELECT 1 FROM wallet_transfers t JOIN credit_cards c ON c.wallet_id = t.to_wallet_id AND c.user_id = t.user_id WHERE t.request_id = $1 AND c.id = $2
+     UNION ALL
+     SELECT 1 FROM credit_card_installment_payments WHERE request_id = $1`,
+    [requestId, cardId],
+  );
+  return rows.length > 0;
+}
+
+interface LinePaymentInput {
+  method: InstallmentPaymentMethod;
+  fromWalletId: number | null;
+  date: IsoDate;
+  amount: MoneyString;
+  notes: string | null;
+  requestId?: string;
+}
+
+/**
+ * Record one payment of a line. 'wallet': a card repayment (the wallet is
+ * deducted once, by its transfer) assigned to the line. 'external': no
+ * transfer, no wallet — the payment row itself pays the line and lowers the
+ * card's debt (the card's 'card_external_payment' movement). Both follow the
+ * card's rules: an active card, not before its opening, not above what it owes.
+ */
+async function recordLinePayment(
+  db: Database,
+  q: Queryable,
+  plan: PlanRow,
+  line: AnyLineRow,
+  input: LinePaymentInput,
+  correction: boolean,
+  today: IsoDate,
+): Promise<{ paymentId: number; transferId: number | null }> {
+  const label = `${lineName(line)} — ${plan.description}${correction ? ' (تصحيح)' : ''}`;
+  if (input.method === 'wallet') {
+    const notes = input.notes ? `${label} — ${input.notes}` : label;
+    const res = await addRepayment(db, plan.card_id, { fromWalletId: input.fromWalletId!, date: input.date, amount: input.amount, notes, requestId: input.requestId }, today);
+    return { paymentId: await assign(q, line.id, res.transferId), transferId: res.transferId };
+  }
+  const card = await cardRow(q, plan.card_id, true);
+  if (card.status === 'archived') throw new FinancialRuleError('INVALID_STATE', 'البطاقة مؤرشفة');
+  await requireWallet(q, card.wallet_id, input.date, `البطاقة "${card.name}"`);
+  const { summary } = await load(q, card, today);
+  if (Money.of(input.amount).gt(summary.figures.outstanding)) {
+    throw new FinancialRuleError('INVALID_INPUT', `المبلغ أكبر من المستحق على البطاقة (${formatMoney(summary.figures.outstanding)})`, { field: 'amount' });
+  }
+  const { rows } = await q.query<{ id: number }>(
+    `INSERT INTO credit_card_installment_payments (line_id, method, date, amount, notes, request_id) VALUES ($1, 'external', $2, $3, $4, $5) RETURNING id`,
+    [line.id, input.date, input.amount, input.notes, input.requestId ?? null],
+  );
+  return { paymentId: rows[0]!.id, transferId: null };
+}
+
+/** Undo one payment of a line: a wallet payment by the card's reversal (money back to its wallet once); an external one is marked reversed (kept). */
+async function reverseLinePayment(db: Database, q: Queryable, plan: PlanRow, p: InstallmentLinePayment, reason: string, today: IsoDate): Promise<void> {
+  if (p.method === 'wallet') {
+    await reverseRepayment(db, plan.card_id, p.transferId!, { reason }, today);
+    return;
+  }
+  await cardRow(q, plan.card_id, true);
+  const { rows } = await q.query('UPDATE credit_card_installment_payments SET reversed_at = now(), reversal_reason = $2 WHERE id = $1 AND reversed_at IS NULL RETURNING id', [p.id, reason]);
+  if (!rows.length) throw new FinancialRuleError('DUPLICATE', 'تم التراجع عن هذا السداد من قبل');
+}
+
+const paymentLog = (p: InstallmentLinePayment) => ({ method: p.method, paymentId: p.id, transferId: p.transferId, date: p.date, amount: p.amount, fromWalletName: p.fromWalletName });
+
+/** Pay ONE installment (its remaining amount, or part of it), from a wallet or without any wallet. A retried request returns the first payment. */
+export function payLine(db: Database, lineId: number, input: InstallmentLinePay, today: IsoDate): Promise<InstallmentPlanDetail> {
+  return db.transaction(async (tx) => {
+    const { line, plan } = await lineForUpdate(tx, lineId);
+    if (input.requestId && (await recordedRequest(tx, plan.card_id, input.requestId))) return getPlan(tx, plan.id, today);
+    const { line: view } = await lineDetail(tx, plan.id, lineId, today);
+    if (!Money.of(view.remaining).isPositive()) throw new FinancialRuleError('DUPLICATE', `${lineName(line)} مدفوع بالكامل`, { field: 'amount' });
+    const amount = input.amount ?? view.remaining;
+    if (Money.of(amount).gt(view.remaining)) throw new FinancialRuleError('INVALID_INPUT', `المبلغ أكبر من المتبقي على ${lineName(line)} (${formatMoney(view.remaining)})`, { field: 'amount' });
+    const paid = await recordLinePayment(db, tx, plan, line, { ...input, amount }, false, today);
+    await event(tx, plan.id, 'payment_assigned', { action: 'paid', lineId, number: line.number, method: input.method, ...paid, amount: Money.of(amount).toString(), date: input.date });
+    await recordPaidLines(tx, plan.card_id, today);
+    return getPlan(tx, plan.id, today);
+  });
+}
+
+/** Mark an installment unpaid: every payment assigned to it is reversed (kept with the reason; the card, and a wallet, back once). */
+export function unpayLine(db: Database, lineId: number, input: InstallmentLineUnpay, today: IsoDate): Promise<InstallmentPlanDetail> {
+  return db.transaction(async (tx) => {
+    const { line, plan } = await lineForUpdate(tx, lineId);
+    const { line: view } = await lineDetail(tx, plan.id, lineId, today);
+    if (!view.payments.length) {
+      if (Money.of(view.paid).isPositive()) {
+        throw new FinancialRuleError(
+          'LINKED_RECORD',
+          `${lineName(line)} مسدد ضمن سداد عام للبطاقة (يُوزَّع على الأقدم استحقاقاً). اربط ذلك السداد بهذا القسط أولاً، أو تراجع عنه من صفحة البطاقة`,
+        );
+      }
+      throw new FinancialRuleError('INVALID_STATE', `${lineName(line)} غير مدفوع`);
+    }
+    for (const p of view.payments) await reverseLinePayment(db, tx, plan, p, input.reason, today);
+    await event(tx, plan.id, 'payment_assigned', { action: 'unpaid', lineId, number: line.number, reason: input.reason, payments: view.payments.map(paymentLog) });
+    return getPlan(tx, plan.id, today);
+  });
+}
+
+/** Correct one payment of an installment (date, amount, method, source): reversed and recorded again in one step. */
+export function correctLinePayment(db: Database, lineId: number, paymentId: number, input: InstallmentPaymentCorrect, today: IsoDate): Promise<InstallmentPlanDetail> {
+  return db.transaction(async (tx) => {
+    const { line, plan } = await lineForUpdate(tx, lineId);
+    if (input.requestId && (await recordedRequest(tx, plan.card_id, input.requestId))) return getPlan(tx, plan.id, today);
+    const before = (await lineDetail(tx, plan.id, lineId, today)).line.payments.find((p) => p.id === paymentId);
+    if (!before) throw new NotFoundError('هذا السداد غير مرتبط بهذا القسط');
+    await reverseLinePayment(db, tx, plan, before, input.reason, today);
+    const { line: view } = await lineDetail(tx, plan.id, lineId, today);
+    if (Money.of(input.amount).gt(view.remaining)) throw new FinancialRuleError('INVALID_INPUT', `المبلغ أكبر من المتبقي على ${lineName(line)} (${formatMoney(view.remaining)})`, { field: 'amount' });
+    const paid = await recordLinePayment(db, tx, plan, line, input, true, today);
+    await event(tx, plan.id, 'payment_assigned', {
+      action: 'corrected',
+      lineId,
+      number: line.number,
+      reason: input.reason,
+      from: paymentLog(before),
+      to: { method: input.method, ...paid, date: input.date, amount: Money.of(input.amount).toString() },
+    });
+    await recordPaidLines(tx, plan.card_id, today);
+    return getPlan(tx, plan.id, today);
+  });
+}
+
+/** Assign an existing card payment to this installment (or move it here from another one): no money moves. */
+export function assignLinePayment(db: Database, lineId: number, transferId: number, today: IsoDate): Promise<InstallmentPlanDetail> {
+  return db.transaction(async (tx) => {
+    const { line, plan } = await lineForUpdate(tx, lineId);
+    const { rows } = await tx.query<{ amount: string; line_id: number | null; plan_id: number | null }>(
+      `SELECT t.amount, a.line_id, l.plan_id FROM wallet_transfers t
+         JOIN credit_cards c ON c.wallet_id = t.to_wallet_id AND c.user_id = t.user_id
+         LEFT JOIN credit_card_installment_payments a ON a.transfer_id = t.id
+         LEFT JOIN credit_card_installments l ON l.id = a.line_id
+        WHERE t.id = $1 AND c.id = $2`,
+      [transferId, plan.card_id],
+    );
+    const t = rows[0];
+    if (!t) throw new NotFoundError('السداد غير موجود على بطاقة هذه الخطة');
+    if (t.line_id === lineId) return getPlan(tx, plan.id, today);
+    // What is already assigned to this line plus this payment must fit in the installment.
+    const { line: view } = await lineDetail(tx, plan.id, lineId, today);
+    const assignedHere = Money.sum(view.payments.map((p) => p.amount));
+    if (assignedHere.plus(t.amount).gt(view.amount)) {
+      throw new FinancialRuleError('INVALID_INPUT', `السداد (${formatMoney(t.amount)}) أكبر مما بقي من ${lineName(line)} لربطه (${formatMoney(Money.of(view.amount).minus(assignedHere))})`, { field: 'transferId' });
+    }
+    if (t.line_id === null) await assign(tx, lineId, transferId);
+    else await tx.query('UPDATE credit_card_installment_payments SET line_id = $2 WHERE transfer_id = $1', [transferId, lineId]);
+    await event(tx, plan.id, 'payment_assigned', { action: 'assigned', lineId, number: line.number, transferId, amount: Money.of(t.amount).toString(), fromLineId: t.line_id });
+    if (t.plan_id !== null && t.plan_id !== plan.id) await event(tx, t.plan_id, 'payment_assigned', { action: 'moved_out', lineId: t.line_id, transferId, toPlanId: plan.id });
+    await recordPaidLines(tx, plan.card_id, today);
+    return getPlan(tx, plan.id, today);
+  });
+}
+
+/**
+ * Change an installment's number (a label: its due date, amount and payments
+ * stay). Numbers stay unique: the installment holding the new number takes this
+ * one's old number. Only regular installments, within 1 … the plan's count.
+ */
+export function renumberLine(db: Database, lineId: number, number: number, today: IsoDate): Promise<InstallmentPlanDetail> {
+  return db.transaction(async (tx) => {
+    const { line, plan } = await lineForUpdate(tx, lineId);
+    if (line.kind !== 'installment') throw new FinancialRuleError('INVALID_INPUT', `${lineName(line)} ليس قسطاً مرقماً`, { field: 'number' });
+    const { rows } = await tx.query<{ id: number; number: number }>(
+      `SELECT id, number FROM credit_card_installments WHERE plan_id = $1 AND status = 'scheduled' AND kind = 'installment' ORDER BY number`,
+      [plan.id],
+    );
+    const max = Math.max(plan.installment_count, ...rows.map((r) => r.number));
+    if (number < 1 || number > max) throw new FinancialRuleError('INVALID_INPUT', `رقم القسط بين 1 و${max} في هذه الخطة`, { field: 'number' });
+    if (number === line.number) return getPlan(tx, plan.id, today);
+    const holder = rows.find((r) => r.number === number && r.id !== lineId);
+    if (holder) {
+      // Swap through a free number (installment numbers are unique per plan at every step).
+      await tx.query('UPDATE credit_card_installments SET number = 32000 WHERE id = $1', [holder.id]);
+      await tx.query('UPDATE credit_card_installments SET number = $2 WHERE id = $1', [lineId, number]);
+      await tx.query('UPDATE credit_card_installments SET number = $2 WHERE id = $1', [holder.id, line.number]);
+    } else {
+      await tx.query('UPDATE credit_card_installments SET number = $2 WHERE id = $1', [lineId, number]);
+    }
+    await event(tx, plan.id, 'renumbered', { lineId, from: line.number, to: number, swappedWith: holder ? { lineId: holder.id, from: number, to: line.number } : null });
+    return getPlan(tx, plan.id, today);
   });
 }

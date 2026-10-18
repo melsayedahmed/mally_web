@@ -9,7 +9,7 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { segment, segmented } from '../components/ui/Filters';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
 import { useToast } from '../components/ui/Toast';
-import { AssetFormModal, FundingModeModal, NotesModal, PortfolioFormModal, PriceModal, ReverseModal, TransactionModal, ValuationModal, ValuationModeModal } from '../features/investments/forms';
+import { AssetFormModal, NotesModal, PortfolioFormModal, PriceModal, ReverseModal, TransactionModal, ValuationModal, ValuationModeModal } from '../features/investments/forms';
 import { AlertModal, AlertsPanel } from '../features/investments/alerts';
 import { AllocationSection } from '../features/investments/allocation';
 import { CloudsPanel } from '../features/investments/clouds';
@@ -27,7 +27,7 @@ import { PerformanceSummary } from '../features/investments/summary';
 import { InvestmentSectionNav } from '../features/investments/section-nav';
 import { PORTFOLIO_TAB_GROUPS, type PortfolioTab, groupOfTab, tabFromParam } from '../features/investments/tabs';
 import { TransactionsTable } from '../features/investments/transactions';
-import { ActionsMenu, FundingBadge, FundingExplainer, MarketStatusLine, MarketStatusNote, PortfolioSwitcher, PriceText, ValuationBadge } from '../features/investments/ui';
+import { ActionsMenu, FundingExplainer, MarketStatusLine, MarketStatusNote, PortfolioSwitcher, PriceText, ValuationBadge } from '../features/investments/ui';
 import { ApiError } from '../lib/api';
 import { cn } from '../lib/cn';
 import { formatShortDate } from '../lib/format';
@@ -46,7 +46,6 @@ type Dialog =
   | { type: 'valuation'; record?: InvestmentValuation }
   | { type: 'edit' }
   | { type: 'new' }
-  | { type: 'funding' }
   | { type: 'valuationMode' }
   | { type: 'delete' }
   | { type: 'deleteValuation'; id: number; date: string }
@@ -178,7 +177,6 @@ export function InvestmentDetailPage() {
           <div className="min-w-0">
             <h2 className="truncate text-lg font-bold text-slate-900 dark:text-white">{d.portfolio.name}</h2>
             <div className="mt-1 flex flex-wrap gap-1.5">
-              <FundingBadge mode={d.portfolio.fundingMode} />
               <ValuationBadge mode={d.portfolio.valuationMode} />
               {!active && <Badge tone="neutral">مؤرشفة</Badge>}
               {d.linkedWallets.map((w) => (
@@ -378,7 +376,7 @@ export function InvestmentDetailPage() {
                     </div>
                   )}
                 </dl>
-                <FundingExplainer mode={d.portfolio.fundingMode} />
+                <FundingExplainer />
               </div>
 
               <div className="flex flex-col gap-2">
@@ -441,9 +439,6 @@ export function InvestmentDetailPage() {
                 <Button size="sm" variant="secondary" onClick={() => setDialog({ type: 'edit' })}>
                   تعديل الاسم والوصف
                 </Button>
-                <Button size="sm" variant="secondary" onClick={() => setDialog({ type: 'funding' })}>
-                  {d.portfolio.fundingMode === 'standalone' ? 'ربط بمحفظة' : 'جعلها مستقلة'}
-                </Button>
                 <Button size="sm" variant="secondary" onClick={() => setDialog({ type: 'valuationMode' })}>
                   {byHoldings ? 'التحويل للتقييم اليدوي' : 'التحويل للقيمة من الأسهم'}
                 </Button>
@@ -471,7 +466,6 @@ export function InvestmentDetailPage() {
       {dialog?.type === 'valuation' && <ValuationModal detail={d} record={dialog.record} onClose={close} />}
       {dialog?.type === 'edit' && <PortfolioFormModal portfolio={d.portfolio} onClose={close} />}
       {dialog?.type === 'new' && <PortfolioFormModal onClose={close} onSaved={(n) => navigate(`/investments/${n.portfolio.id}`)} />}
-      {dialog?.type === 'funding' && <FundingModeModal detail={d} onClose={close} />}
       {dialog?.type === 'valuationMode' && <ValuationModeModal detail={d} onClose={close} />}
       <ConfirmDialog
         open={dialog?.type === 'deletePrice'}

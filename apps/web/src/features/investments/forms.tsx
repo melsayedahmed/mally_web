@@ -2,7 +2,6 @@ import {
   FinanceDecimal,
   INVESTMENT_TX_LABELS,
   type InvestmentAsset,
-  type InvestmentFundingMode,
   type InvestmentPortfolio,
   type InvestmentPortfolioDetail,
   type InvestmentPriceRecord,
@@ -40,8 +39,87 @@ import { useMasterList } from '../settings/hooks';
 import { optionLabel, selectableOptions } from '../settings/options';
 import { useEntityForm } from '../settings/useEntityForm';
 import { useInvestmentMutations, useSecuritySearch } from './hooks';
-import { FundingExplainer, PriceSource, PriceText, formatQty } from './ui';
+import { PriceSource, PriceText, formatQty } from './ui';
 import { newRequestId } from '../../lib/request-id';
+
+/**
+ * How one deposit / withdrawal is funded — asked on every transaction, never
+ * fixed for the portfolio: independently (no wallet of the app moves) or with
+ * a wallet chosen now (it pays the deposit / receives the withdrawal).
+ */
+export function FundingMethodField({
+  direction,
+  useWallet,
+  onUseWallet,
+  walletId,
+  onWallet,
+  amount,
+  error,
+  keepWalletId,
+  walletBase,
+}: {
+  direction: 'deposit' | 'withdrawal';
+  useWallet: boolean;
+  onUseWallet: (v: boolean) => void;
+  walletId: string;
+  onWallet: (id: string) => void;
+  /** The amount moved (for the before → after line), or null while invalid. */
+  amount: string | null;
+  error?: string | undefined;
+  /** A wallet already used by the record being corrected stays selectable even if archived. */
+  keepWalletId?: number | undefined;
+  /** The chosen wallet's balance before this transaction (a correction first returns the original's effect). */
+  walletBase?: Money | null;
+}) {
+  const wallets = useMasterList('wallets');
+  const wallet = wallets.data?.find((w) => String(w.id) === walletId);
+  const deposit = direction === 'deposit';
+  const base = walletBase ?? (wallet ? Money.of(wallet.balance.balance) : null);
+  return (
+    <fieldset className="flex flex-col gap-2 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+      <legend className="px-1 text-[13px] font-bold text-slate-800 dark:text-slate-100">طريقة التمويل</legend>
+      <Segmented
+        label="طريقة التمويل"
+        value={useWallet ? 'wallet' : 'independent'}
+        onChange={(v) => onUseWallet(v === 'wallet')}
+        options={[
+          { value: 'independent', label: 'مستقل' },
+          { value: 'wallet', label: deposit ? 'من محفظة' : 'إلى محفظة' },
+        ]}
+      />
+      <p className="text-xs leading-5 text-slate-500">
+        {useWallet
+          ? deposit
+            ? 'يُخصم المبلغ من المحفظة التي تختارها ويُضاف لنقدية المحفظة الاستثمارية.'
+            : 'يُخصم المبلغ من نقدية المحفظة الاستثمارية ويُضاف للمحفظة التي تختارها.'
+          : deposit
+            ? 'يُضاف المبلغ لنقدية المحفظة الاستثمارية دون خصمه من أي محفظة في التطبيق (مال من خارج التطبيق).'
+            : 'يُخصم المبلغ من نقدية المحفظة الاستثمارية دون إضافته لأي محفظة في التطبيق.'}
+      </p>
+      {useWallet && (
+        <SelectField label={deposit ? 'المحفظة التي يُخصم منها' : 'المحفظة التي يُضاف إليها'} required value={walletId} onChange={(e) => onWallet(e.target.value)} error={error}>
+          <option value="">اختر المحفظة…</option>
+          {selectableOptions(wallets.data, keepWalletId)
+            .filter((w) => w.type !== 'card')
+            .map((o) => (
+              <option key={o.id} value={o.id}>
+                {optionLabel(o)} — {formatMoney(o.balance.balance)}
+              </option>
+            ))}
+        </SelectField>
+      )}
+      {useWallet && wallet && base && amount && (
+        <p className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
+          <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+          {deposit ? 'سيُخصم' : 'سيُضاف'} {formatMoney(amount)} {deposit ? 'من' : 'إلى'} «{wallet.name}»: الرصيد {formatMoney(base)} ← {formatMoney(deposit ? base.minus(amount) : base.plus(amount))}
+        </p>
+      )}
+    </fieldset>
+  );
+}
+
+/** The request's walletId for a funding choice: a wallet only when chosen; 'missing' fails validation instead of silently recording it as independent. */
+export const fundingWalletId = (useWallet: boolean, walletId: string): number | null | 'missing' => (useWallet ? (walletId ? Number(walletId) : 'missing') : null);
 
 
 function Footer({ onClose, busy, form, label, variant = 'primary' }: { onClose: () => void; busy: boolean; form: string; label: string; variant?: 'primary' | 'danger' | 'success' }) {
@@ -74,14 +152,12 @@ function Summary({ rows }: { rows: [string, ReactNode][] }) {
 
 export function PortfolioFormModal({ portfolio, onClose, onSaved }: { portfolio?: InvestmentPortfolio; onClose: () => void; onSaved?: (d: InvestmentPortfolioDetail) => void }) {
   const { createPortfolio, updatePortfolio } = useInvestmentMutations();
-  const wallets = useMasterList('wallets');
   const [requestId] = useState(newRequestId);
   const { form, set, errors, submit } = useEntityForm({
     name: portfolio?.name ?? '',
     description: portfolio?.description ?? '',
     initialCapital: '',
     initialDate: today(),
-    fundingMode: 'standalone' as InvestmentFundingMode,
     fromWallet: false,
     initialWalletId: '',
     valuationMode: 'holdings' as InvestmentValuationMode,
@@ -103,13 +179,11 @@ export function PortfolioFormModal({ portfolio, onClose, onSaved }: { portfolio?
           description: f.description,
           initialCapital: f.initialCapital,
           initialDate: f.initialDate,
-          fundingMode: f.fundingMode,
           valuationMode: f.valuationMode,
-          initialWalletId: f.fundingMode === 'linked' && f.fromWallet && f.initialWalletId ? Number(f.initialWalletId) : null,
+          initialWalletId: f.initialCapital ? fundingWalletId(f.fromWallet, f.initialWalletId) : null,
           requestId,
         }),
       );
-  const wallet = wallets.data?.find((w) => String(w.id) === form.initialWalletId);
   const capitalOk = Money.isValid(form.initialCapital) && Money.of(form.initialCapital).isPositive();
 
   return (
@@ -131,45 +205,17 @@ export function PortfolioFormModal({ portfolio, onClose, onSaved }: { portfolio?
               <MoneyField label="رأس المال المبدئي (اختياري)" value={form.initialCapital} onChange={(e) => set('initialCapital', e.target.value)} error={errors.initialCapital} hint="مثال: 50,000" />
               <TextField label="تاريخه" type="date" required max={today()} value={form.initialDate} onChange={(e) => set('initialDate', e.target.value)} error={errors.initialDate} />
             </div>
-            <fieldset className="flex flex-col gap-2">
-              <legend className="mb-1.5 text-[13px] font-bold text-slate-800 dark:text-slate-100">طريقة التمويل</legend>
-              <Segmented
-                label="طريقة التمويل"
-                value={form.fundingMode}
-                onChange={(v) => set('fundingMode', v)}
-                options={[
-                  { value: 'standalone', label: 'مستقلة (لا تمس محافظي)' },
-                  { value: 'linked', label: 'مرتبطة بمحفظة' },
-                ]}
+            {form.initialCapital && (
+              <FundingMethodField
+                direction="deposit"
+                useWallet={form.fromWallet}
+                onUseWallet={(v) => set('fromWallet', v)}
+                walletId={form.initialWalletId}
+                onWallet={(v) => set('initialWalletId', v)}
+                amount={capitalOk ? form.initialCapital : null}
+                error={errors.initialWalletId}
               />
-              <FundingExplainer mode={form.fundingMode} />
-              {form.fundingMode === 'linked' && (
-                <div className="flex flex-col gap-2 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
-                  <label className="flex items-start gap-2 text-sm text-slate-700 dark:text-slate-200">
-                    <input type="checkbox" className="mt-1 size-4 accent-brand-600" checked={form.fromWallet} onChange={(e) => set('fromWallet', e.target.checked)} />
-                    <span>اخصم رأس المال المبدئي من محفظة</span>
-                  </label>
-                  {form.fromWallet && (
-                    <SelectField label="المحفظة" required value={form.initialWalletId} onChange={(e) => set('initialWalletId', e.target.value)} error={errors.initialWalletId}>
-                      <option value="">اختر المحفظة…</option>
-                      {selectableOptions(wallets.data)
-                        .filter((w) => w.type !== 'card')
-                        .map((o) => (
-                          <option key={o.id} value={o.id}>
-                            {optionLabel(o)} — {formatMoney(o.balance.balance)}
-                          </option>
-                        ))}
-                    </SelectField>
-                  )}
-                  {form.fromWallet && wallet && capitalOk && (
-                    <p className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
-                      <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-                      سيُخصم {formatMoney(form.initialCapital)} من «{wallet.name}»: الرصيد {formatMoney(wallet.balance.balance)} ← {formatMoney(Money.of(wallet.balance.balance).minus(form.initialCapital))}
-                    </p>
-                  )}
-                </div>
-              )}
-            </fieldset>
+            )}
             <fieldset className="flex flex-col gap-2">
               <legend className="mb-1.5 text-[13px] font-bold text-slate-800 dark:text-slate-100">طريقة حساب القيمة</legend>
               <Segmented
@@ -331,7 +377,6 @@ export function TransactionModal({
   const wallets = useMasterList('wallets');
   const [requestId] = useState(newRequestId);
   const [confirming, setConfirming] = useState(false);
-  const linked = detail.portfolio.fundingMode === 'linked';
   const c = correcting;
   const { form, set, errors, submit } = useEntityForm({
     type: (c?.type ?? initialType) as InvestmentTxType,
@@ -362,7 +407,7 @@ export function TransactionModal({
       return { ...base, assetId: Number(f.assetId) || undefined, quantity: f.quantity, unitPrice: f.unitPrice, fees: f.fees || '0', taxes: f.taxes || '0', ...(f.type === 'buy' ? { fundFromNewCapital: f.fundFromNewCapital } : {}) };
     }
     if (f.type === 'dividend') return { ...base, assetId: Number(f.assetId) || undefined, amount: f.amount, fees: f.fees || '0', taxes: f.taxes || '0' };
-    if (f.type === 'deposit' || f.type === 'withdrawal') return { ...base, amount: f.amount, walletId: linked && f.useWallet && f.walletId ? Number(f.walletId) : null };
+    if (f.type === 'deposit' || f.type === 'withdrawal') return { ...base, amount: f.amount, walletId: fundingWalletId(f.useWallet, f.walletId) };
     return { ...base, amount: f.amount, assetId: f.assetId ? Number(f.assetId) : null };
   };
 
@@ -373,7 +418,7 @@ export function TransactionModal({
   const gross = trade ? (qtyOk && priceOk ? tradeGross(form.quantity, form.unitPrice) : null) : Money.isValid(form.amount) && form.amount ? Money.of(form.amount).toString() : null;
   const net = gross ? transactionNet(t, gross, t === 'buy' || t === 'sell' || t === 'dividend' ? m(form.fees) : '0', t === 'buy' || t === 'sell' || t === 'dividend' ? m(form.taxes) : '0') : null;
   const wallet = wallets.data?.find((w) => String(w.id) === form.walletId);
-  const walletMove = capital && linked && form.useWallet && wallet && net;
+  const walletMove = capital && form.useWallet && wallet && net;
   // A correction first returns the original's effect on its wallet, then applies the corrected amount.
   const walletBase = wallet ? (c?.walletId === wallet.id ? (c.type === 'deposit' ? Money.of(wallet.balance.balance).plus(c.netAmount) : Money.of(wallet.balance.balance).minus(c.netAmount)) : Money.of(wallet.balance.balance)) : null;
   const oversell = t === 'sell' && holding && qtyOk && new FinanceDecimal(form.quantity).gt(holding.quantity);
@@ -484,30 +529,18 @@ export function TransactionModal({
           </label>
         )}
 
-        {capital &&
-          (linked ? (
-            <div className="flex flex-col gap-2 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
-              <label className="flex items-start gap-2 text-sm text-slate-700 dark:text-slate-200">
-                <input type="checkbox" className="mt-1 size-4 accent-brand-600" checked={form.useWallet} onChange={(e) => (set('useWallet', e.target.checked), setConfirming(false))} />
-                <span>{t === 'deposit' ? 'اخصم المبلغ من محفظة' : 'أضف المبلغ إلى محفظة'}</span>
-              </label>
-              {form.useWallet && (
-                <SelectField label="المحفظة" required value={form.walletId} onChange={(e) => (set('walletId', e.target.value), setConfirming(false))} error={err('walletId')}>
-                  <option value="">اختر المحفظة…</option>
-                  {selectableOptions(wallets.data, c?.walletId ?? undefined)
-                    .filter((w) => w.type !== 'card')
-                    .map((o) => (
-                      <option key={o.id} value={o.id}>
-                        {optionLabel(o)} — {formatMoney(o.balance.balance)}
-                      </option>
-                    ))}
-                </SelectField>
-              )}
-              {!form.useWallet && <p className="text-xs text-slate-500">بدون محفظة: يُسجَّل داخل المحفظة الاستثمارية فقط.</p>}
-            </div>
-          ) : (
-            <p className="text-xs leading-5 text-slate-500">هذه المحفظة مستقلة: {t === 'deposit' ? 'لن يُخصم المبلغ من أي محفظة.' : 'لن يُضاف المبلغ إلى أي محفظة.'}</p>
-          ))}
+        {capital && (
+          <FundingMethodField
+            direction={t}
+            useWallet={form.useWallet}
+            onUseWallet={(v) => (set('useWallet', v), setConfirming(false))}
+            walletId={form.walletId}
+            onWallet={(v) => (set('walletId', v), setConfirming(false))}
+            amount={null}
+            error={err('walletId')}
+            keepWalletId={c?.walletId ?? undefined}
+          />
+        )}
 
         {gross && net && (
           <Summary
@@ -680,40 +713,6 @@ export function ValuationModal({ detail, record, onClose }: { detail: Investment
 }
 
 // ---------------------------------------------------------------- modes
-
-export function FundingModeModal({ detail, onClose }: { detail: InvestmentPortfolioDetail; onClose: () => void }) {
-  const { setFundingMode } = useInvestmentMutations();
-  const next: InvestmentFundingMode = detail.portfolio.fundingMode === 'standalone' ? 'linked' : 'standalone';
-  const busy = setFundingMode.isPending;
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      busy={busy}
-      size="sm"
-      title={next === 'linked' ? 'ربط المحفظة بمحافظك؟' : 'جعل المحفظة مستقلة؟'}
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
-            إلغاء
-          </Button>
-          <Button loading={busy} onClick={() => setFundingMode.mutateAsync({ id: detail.portfolio.id, fundingMode: next }).then(onClose, () => undefined)}>
-            {next === 'linked' ? 'نعم، اربطها' : 'نعم، اجعلها مستقلة'}
-          </Button>
-        </>
-      }
-    >
-      <div className="flex flex-col gap-3 text-sm leading-6 text-slate-600 dark:text-slate-300">
-        <FundingExplainer mode={next} />
-        <p>
-          {next === 'linked'
-            ? 'لن يتغير أي شيء الآن ولن يُخصم أي مبلغ. الربط يسمح لك لاحقاً — عند كل إضافة أو سحب لرأس المال — باختيار محفظة بشكل صريح.'
-            : 'العمليات السابقة المرتبطة بمحافظ تبقى كما هي في السجل (ويمكنك عكسها). العمليات الجديدة لن تمس أي محفظة.'}
-        </p>
-      </div>
-    </Modal>
-  );
-}
 
 export function ValuationModeModal({ detail, onClose }: { detail: InvestmentPortfolioDetail; onClose: () => void }) {
   const { setValuationMode } = useInvestmentMutations();

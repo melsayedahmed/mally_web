@@ -295,7 +295,7 @@ describe('installments paid in full before partial payments existed', () => {
     const beforeBalance = (await call(cookie, 'GET', `/api/wallets/${w}`)).body.data.balance.balance;
     expect(beforeBalance).toBe('6000.00');
 
-    expect((await runMigrations(db)).applied).toEqual(['0051_association_partial_payments', '0052_gold_calculator', '0053_gold_calculator_formulas', '0054_gold_sales', '0055_association_payment_reversals', '0056_credit_card_repayment_reversals', '0057_zakat', '0058_gold_price_updates', '0059_market_index_observations', '0060_market_index_manual_closes', '0061_cloud_portfolio_cash']);
+    expect((await runMigrations(db)).applied).toEqual(['0051_association_partial_payments', '0052_gold_calculator', '0053_gold_calculator_formulas', '0054_gold_sales', '0055_association_payment_reversals', '0056_credit_card_repayment_reversals', '0057_zakat', '0058_gold_price_updates', '0059_market_index_observations', '0060_market_index_manual_closes', '0061_cloud_portfolio_cash', '0062_installment_line_control', '0063_installment_external_payments', '0064_certificate_return_receipt_method']);
     expect(await rowsOf()).toEqual(before);
     const after = (await call(cookie, 'GET', `/api/associations/${id}`)).body.data;
     expect(after).toMatchObject({ currentInstallment: 3, paidAmount: '6000.00', remainingAmount: '4000.00', openInstallmentPaid: '0.00' });

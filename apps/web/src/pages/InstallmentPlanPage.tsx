@@ -7,6 +7,7 @@ import { Badge, Card, CardHeader, MoneyText } from '../components/ui/Card';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
 import { type RepaymentToReverse, ReverseRepaymentModal } from '../features/credit-cards/forms';
 import { useCreditCard, useInstallmentPlan } from '../features/credit-cards/hooks';
+import { InstallmentLineModal } from '../features/credit-cards/installment-line';
 import { CancelPlanModal, EditPlanModal, LINE_STATUS, PLAN_STATUS, PayInstallmentsModal, PlanProgress, RescheduleModal, SettleModal, lineTitle } from '../features/credit-cards/installments';
 import { CardsSectionNav } from '../features/credit-cards/ui';
 import { ApiError } from '../lib/api';
@@ -33,6 +34,8 @@ const EVENT_LABELS: Record<InstallmentEvent['kind'], string> = {
   cancelled: 'إلغاء',
   paid: 'اكتمال سداد',
   payment_reversed: 'تراجع عن سداد',
+  renumbered: 'تغيير رقم قسط',
+  payment_assigned: 'سداد قسط محدد',
 };
 
 function eventText(e: InstallmentEvent, count: number): string {
@@ -53,6 +56,22 @@ function eventText(e: InstallmentEvent, count: number): string {
       return Number(d.number) === 0 ? 'الدفعة المقدمة' : `القسط ${String(d.number)} من ${count}`;
     case 'edited':
       return 'الوصف / التصنيف / الملاحظات';
+    case 'renumbered': {
+      const swap = d.swappedWith as { from: number; to: number } | null;
+      return `القسط ${String(d.from)} ← ${String(d.to)}${swap ? ` (والقسط ${swap.from} ← ${swap.to})` : ''}`;
+    }
+    case 'payment_assigned': {
+      const n = `القسط ${String(d.number)}`;
+      const how = (x: Record<string, unknown>) => (x.method === 'external' ? ' بدون محفظة' : '');
+      if (d.action === 'paid') return `${n}: سداد ${money(d.amount)}${how(d)}`;
+      if (d.action === 'unpaid') return `${n}: غير مدفوع${d.reason ? ` — ${String(d.reason)}` : ''}`;
+      if (d.action === 'corrected') {
+        const to = (d.to ?? {}) as Record<string, unknown>;
+        return `${n}: تصحيح السداد إلى ${money(to.amount)}${how(to)}${d.reason ? ` — ${String(d.reason)}` : ''}`;
+      }
+      if (d.action === 'assigned') return `${n}: رُبط به سداد ${money(d.amount)}`;
+      return 'نُقل سداد إلى خطة أخرى';
+    }
     case 'payment_reversed': {
       const lines = Array.isArray(d.lines) ? (d.lines as { number: number; paidBefore: string; paidAfter: string }[]) : [];
       const which = lines.map((l) => (l.number === 0 ? 'الدفعة المقدمة' : `القسط ${l.number}`)).join('، ');
@@ -61,7 +80,7 @@ function eventText(e: InstallmentEvent, count: number): string {
   }
 }
 
-type Dialog = 'pay' | 'edit' | 'reschedule' | 'settle' | 'cancel' | { payLine: number } | { reverse: RepaymentToReverse };
+type Dialog = 'pay' | 'edit' | 'reschedule' | 'settle' | 'cancel' | { payLine: number } | { manageLine: number } | { reverse: RepaymentToReverse };
 
 function Body({ p }: { p: InstallmentPlanDetail }) {
   const card = useCreditCard(p.cardId);
@@ -175,9 +194,9 @@ function Body({ p }: { p: InstallmentPlanDetail }) {
                   </span>
                   {!l.superseded && Money.of(l.paid).isPositive() && Money.of(l.remaining).isPositive() && <span className="shrink-0">المتبقي {formatMoney(l.remaining)}</span>}
                 </div>
-                {canPay && !l.superseded && Money.of(l.remaining).isPositive() && (
-                  <Button size="sm" variant="secondary" className="self-start" onClick={() => setDialog({ payLine: l.id })}>
-                    سداد هذا القسط
+                {p.status !== 'cancelled' && !l.superseded && (
+                  <Button size="sm" variant="secondary" className="self-start" onClick={() => setDialog({ manageLine: l.id })} aria-label={`إدارة ${lineTitle(l, p.count)}`}>
+                    إدارة هذا القسط
                   </Button>
                 )}
               </li>
@@ -217,9 +236,9 @@ function Body({ p }: { p: InstallmentPlanDetail }) {
                       <Badge tone={LINE_STATUS[l.status].tone}>{l.superseded ? 'مستبدل' : LINE_STATUS[l.status].label}</Badge>
                     </td>
                     <td className="px-2 py-2">
-                      {canPay && !l.superseded && Money.of(l.remaining).isPositive() && (
-                        <Button size="sm" variant="ghost" onClick={() => setDialog({ payLine: l.id })}>
-                          سداد
+                      {p.status !== 'cancelled' && !l.superseded && (
+                        <Button size="sm" variant="ghost" onClick={() => setDialog({ manageLine: l.id })} aria-label={`إدارة ${lineTitle(l, p.count)}`}>
+                          إدارة
                         </Button>
                       )}
                     </td>
@@ -238,13 +257,17 @@ function Body({ p }: { p: InstallmentPlanDetail }) {
             ) : (
               <ul className="divide-y divide-slate-100 dark:divide-slate-800">
                 {p.payments.map((x) => {
-                  const credit = card.data?.credits.find((c) => c.isRepayment && c.sourceId === x.transferId);
+                  const credit = x.method === 'wallet' ? card.data?.credits.find((c) => c.isRepayment && c.sourceId === x.transferId) : undefined;
                   return (
-                    <li key={`${x.transferId}-${x.reversedAt ?? ''}`} className={cn('flex items-center gap-3 px-4 py-2.5 text-sm', x.reversedAt && 'bg-slate-50/70 dark:bg-slate-800/30')}>
+                    <li key={`${x.method}-${x.transferId ?? x.paymentId}-${x.reversedAt ?? ''}`} className={cn('flex items-center gap-3 px-4 py-2.5 text-sm', x.reversedAt && 'bg-slate-50/70 dark:bg-slate-800/30')}>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate font-medium text-slate-800 dark:text-slate-100">من {x.fromWalletName ?? 'محفظة'}</span>
+                        <span className="block truncate font-medium text-slate-800 dark:text-slate-100">{x.method === 'external' ? 'بدون محفظة' : `من ${x.fromWalletName ?? 'محفظة'}`}</span>
                         <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
                           <span className="num">{formatShortDate(x.date)}</span>
+                          {x.lineId !== null && (() => {
+                            const assigned = p.lines.find((l) => l.id === x.lineId);
+                            return assigned ? <Badge tone="info" dot={false}>لـ{lineTitle(assigned, p.count)}</Badge> : null;
+                          })()}
                           {x.reversedAt && (
                             <>
                               <Badge tone="neutral" dot={false}>
@@ -256,7 +279,7 @@ function Body({ p }: { p: InstallmentPlanDetail }) {
                         </span>
                       </span>
                       <MoneyText value={x.amount} className={cn('font-semibold', x.reversedAt ? 'text-slate-400 line-through dark:text-slate-500' : 'text-emerald-700 dark:text-emerald-400')} />
-                      {!x.reversedAt && (
+                      {!x.reversedAt && x.method === 'wallet' && x.transferId !== null && (
                         <Button
                           size="icon-sm"
                           variant="ghost"
@@ -264,7 +287,7 @@ function Body({ p }: { p: InstallmentPlanDetail }) {
                           title={credit?.reverseBlockedReason ?? 'التراجع عن السداد'}
                           disabled={!credit?.canReverse}
                           icon={<Undo2 className="size-4" />}
-                          onClick={() => setDialog({ reverse: { transferId: x.transferId, date: x.date, amount: x.amount, fromWalletName: x.fromWalletName, feeAmount: credit?.feeAmount } })}
+                          onClick={() => setDialog({ reverse: { transferId: x.transferId!, date: x.date, amount: x.amount, fromWalletName: x.fromWalletName, feeAmount: credit?.feeAmount } })}
                         />
                       )}
                     </li>
@@ -297,6 +320,7 @@ function Body({ p }: { p: InstallmentPlanDetail }) {
       {(dialog === 'pay' || (typeof dialog === 'object' && dialog !== null && 'payLine' in dialog)) && (
         <PayInstallmentsModal plan={p} walletIdOfCard={walletId} preselected={typeof dialog === 'object' && dialog ? [dialog.payLine] : undefined} onClose={close} />
       )}
+      {typeof dialog === 'object' && dialog !== null && 'manageLine' in dialog && <InstallmentLineModal plan={p} lineId={dialog.manageLine} walletIdOfCard={walletId} onClose={close} />}
       {dialog === 'edit' && <EditPlanModal plan={p} onClose={close} />}
       {dialog === 'reschedule' && <RescheduleModal plan={p} onClose={close} />}
       {dialog === 'settle' && <SettleModal plan={p} walletIdOfCard={walletId} onClose={close} />}

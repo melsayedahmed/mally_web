@@ -4,7 +4,6 @@
  * end-of-day close — and never described as live.
  */
 import {
-  type InvestmentFundingMode,
   type InvestmentPortfolioSummary,
   type InvestmentValuationMode,
   type MarketDataStatus,
@@ -14,7 +13,7 @@ import {
   QUOTE_DATA_TYPE_LABELS,
   type ResolvedPrice,
 } from '@pfm/shared';
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, Clock, Info, Layers, Link2, Minus, MoreHorizontal, PenLine, Plus, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, Clock, Layers, Link2, Minus, MoreHorizontal, PenLine, Plus, ShieldCheck } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
@@ -53,10 +52,6 @@ export function PriceSource({ price, compact = false }: { price: ResolvedPrice |
       {!compact && price.retrievedAt && <span>· جُلب {formatTimestamp(price.retrievedAt)}</span>}
     </span>
   );
-}
-
-export function FundingBadge({ mode }: { mode: InvestmentFundingMode }) {
-  return mode === 'standalone' ? <Badge tone="neutral">مستقلة عن محافظك</Badge> : <Badge tone="brand">مرتبطة بمحفظة</Badge>;
 }
 
 export function ValuationBadge({ mode }: { mode: InvestmentValuationMode }) {
@@ -483,13 +478,12 @@ export function MarketStatusNote({ market }: { market: MarketDataStatus }) {
   );
 }
 
-export function FundingExplainer({ mode }: { mode: InvestmentFundingMode }) {
+/** How money reaches / leaves the portfolio: chosen on each deposit and withdrawal, never fixed for the portfolio. */
+export function FundingExplainer() {
   return (
     <p className="flex items-start gap-2 text-xs leading-5 text-slate-500">
-      {mode === 'standalone' ? <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden /> : <Link2 className="mt-0.5 size-3.5 shrink-0" aria-hidden />}
-      {mode === 'standalone'
-        ? 'مستقلة: تتابع رأس المال والأسهم والأرباح داخل المحفظة فقط. لا يُخصم أي مبلغ من محافظك ولا تُسجَّل الأرباح دخلاً ولا الخسائر مصروفاً.'
-        : 'مرتبطة: عند إضافة رأس مال يمكنك اختيار محفظة ليُخصم منها المبلغ، وعند السحب يمكنك اختيار محفظة يُضاف إليها. الشراء والبيع والأسعار لا تمس محافظك.'}
+      <Link2 className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+      طريقة التمويل تُختار مع كل إضافة رأس مال أو سحب: «مستقل» لا يمس محافظك، و«من محفظة / إلى محفظة» يخصم من المحفظة التي تختارها أو يضيف إليها. الشراء والبيع والأسعار لا تمس محافظك، ولا تُسجَّل الأرباح دخلاً ولا الخسائر مصروفاً.
     </p>
   );
 }

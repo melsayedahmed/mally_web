@@ -59,6 +59,7 @@ export const investmentPortfolioCreateSchema = z
   .object({
     name: requiredText(60),
     description: optionalText(500),
+    /** Older clients only: each deposit / withdrawal now chooses its own funding (initialWalletId for the starting capital). */
     fundingMode: choice(INVESTMENT_FUNDING_MODES).default('standalone'),
     valuationMode: choice(INVESTMENT_VALUATION_MODES).default('holdings'),
     /** Optional starting capital (a deposit on initialDate). */
@@ -67,12 +68,11 @@ export const investmentPortfolioCreateSchema = z
       .optional()
       .transform((v) => (v ? v : null)),
     initialDate: isoDate,
-    /** Linked mode only: the wallet that pays the starting capital. */
+    /** The wallet that pays the starting capital (none = independent funding). */
     initialWalletId: optionalEntityId,
     requestId,
   })
   .superRefine((v, ctx) => {
-    if (v.initialWalletId && v.fundingMode !== 'linked') ctx.addIssue({ code: 'custom', path: ['initialWalletId'], message: 'الخصم من محفظة متاح فقط في وضع «مرتبط بمحفظة»' });
     if (v.initialWalletId && !v.initialCapital) ctx.addIssue({ code: 'custom', path: ['initialCapital'], message: 'حدد رأس المال الذي سيُخصم من المحفظة' });
   });
 export type InvestmentPortfolioCreate = z.output<typeof investmentPortfolioCreateSchema>;

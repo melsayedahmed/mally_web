@@ -39,6 +39,7 @@ export const WALLET_MOVEMENT_KINDS = [
   'investment_return',
   'cloud_funding',
   'cloud_return',
+  'card_external_payment',
 ] as const;
 export type WalletMovementKind = (typeof WALLET_MOVEMENT_KINDS)[number];
 
@@ -61,6 +62,7 @@ export const WALLET_MOVEMENT_EFFECT: Readonly<Record<WalletMovementKind, 1 | -1>
   investment_return: 1,
   cloud_funding: -1,
   cloud_return: 1,
+  card_external_payment: 1,
 };
 
 /**
@@ -90,6 +92,8 @@ export const WALLET_MOVEMENT_CLASS: Readonly<Record<WalletMovementKind, Movement
   /** Money moved to / from a savings cloud of a linked portfolio (an asset, never income or expense). */
   cloud_funding: 'investment',
   cloud_return: 'investment',
+  /** An installment paid from money outside the app: only the card's debt falls (no money wallet moves; never income). */
+  card_external_payment: 'liability',
 };
 
 export const WALLET_MOVEMENT_LABELS: Readonly<Record<WalletMovementKind, string>> = {
@@ -110,6 +114,7 @@ export const WALLET_MOVEMENT_LABELS: Readonly<Record<WalletMovementKind, string>
   investment_return: 'عائد من محفظة استثمار',
   cloud_funding: 'إيداع في سحابة ادخار',
   cloud_return: 'سحب من سحابة ادخار',
+  card_external_payment: 'سداد قسط بدون محفظة',
 };
 
 export function isCountedAsIncome(kind: WalletMovementKind): boolean {

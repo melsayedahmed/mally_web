@@ -83,17 +83,20 @@ const RETURN_SELECT = `
     LEFT JOIN wallets w ON w.id = i.wallet_id
     LEFT JOIN wallets dw ON dw.id = r.destination_wallet_id`;
 
+/** Returns received before the method was recorded each have their income: they were received into a wallet. */
+const withMethod = (r: ReturnRow): ReturnRow => ({ ...r, receiptMethod: r.receiptMethod ?? (r.status === 'received' ? 'wallet' : null) });
+
 export async function listReturns(q: Queryable, certificateId?: number): Promise<ReturnRow[]> {
   const { rows } = await q.query<Row>(
     `${RETURN_SELECT} WHERE ($1::int IS NULL OR r.certificate_id = $1) ORDER BY r.certificate_id, r.sequence`,
     [certificateId ?? null],
   );
-  return mapRows<ReturnRow>(rows);
+  return mapRows<ReturnRow>(rows).map(withMethod);
 }
 
 export async function getReturn(q: Queryable, certificateId: number, id: number): Promise<ReturnRow | null> {
   const { rows } = await q.query<Row>(`${RETURN_SELECT} WHERE r.id = $1 AND r.certificate_id = $2 FOR UPDATE OF r`, [id, certificateId]);
-  return rows[0] ? mapRow<ReturnRow>(rows[0]) : null;
+  return rows[0] ? withMethod(mapRow<ReturnRow>(rows[0])) : null;
 }
 
 export async function countReceived(q: Queryable, certificateId: number): Promise<number> {
@@ -136,11 +139,13 @@ export async function setReturnDestination(q: Queryable, certificateId: number, 
 export async function markReceived(
   q: Queryable,
   id: number,
-  values: { actualAmount: string; receivedDate: string; incomeTransactionId: number; notes: string | null },
+  values: { actualAmount: string; receivedDate: string; incomeTransactionId: number | null; notes: string | null },
 ): Promise<void> {
+  // The method follows the income: a receipt with an income is 'wallet', one without is 'no_wallet' (the database checks both).
   await q.query(
     `UPDATE certificate_returns
-        SET status = 'received', actual_amount = $1, received_date = $2, income_transaction_id = $3, notes = $4
+        SET status = 'received', actual_amount = $1, received_date = $2, income_transaction_id = $3, notes = $4,
+            receipt_method = CASE WHEN $3::int IS NULL THEN 'no_wallet' ELSE 'wallet' END
       WHERE id = $5`,
     [values.actualAmount, values.receivedDate, values.incomeTransactionId, values.notes, id],
   );
@@ -149,7 +154,7 @@ export async function markReceived(
 export async function markExpected(q: Queryable, id: number): Promise<void> {
   await q.query(
     `UPDATE certificate_returns
-        SET status = 'expected', actual_amount = NULL, received_date = NULL, income_transaction_id = NULL
+        SET status = 'expected', actual_amount = NULL, received_date = NULL, income_transaction_id = NULL, receipt_method = NULL
       WHERE id = $1`,
     [id],
   );

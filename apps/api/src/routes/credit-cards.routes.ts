@@ -8,7 +8,12 @@ import {
   creditCardUpdateSchema,
   idParamSchema,
   installmentCancelSchema,
+  installmentLineNumberSchema,
+  installmentLinePaySchema,
+  installmentLineUnpaySchema,
   installmentPaySchema,
+  installmentPaymentAssignSchema,
+  installmentPaymentCorrectSchema,
   installmentPlanCreateSchema,
   installmentPlanUpdateSchema,
   installmentPlansQuerySchema,
@@ -122,4 +127,23 @@ export function creditCardRoutes(app: FastifyInstance, db: Database, ownerDb?: D
   app.post('/api/credit-cards/installments/:id/pay', notifyAfter, async (req, reply) =>
     reply.status(201).send({ data: await plans.payInstallments(db, planId(req), validate(installmentPaySchema, req.body), planToday(req)) }),
   );
+
+  // One installment: pay it, mark it unpaid, correct or assign a payment, change its number.
+  const lineId = (req: FastifyRequest) => validate(idParamSchema, req.params).id;
+  app.post('/api/credit-cards/installment-lines/:id/pay', notifyAfter, async (req, reply) =>
+    reply.status(201).send({ data: await plans.payLine(db, lineId(req), validate(installmentLinePaySchema, req.body), todayOf(req)) }),
+  );
+  app.post('/api/credit-cards/installment-lines/:id/unpay', async (req) => ({
+    data: await plans.unpayLine(db, lineId(req), validate(installmentLineUnpaySchema, req.body), todayOf(req)),
+  }));
+  app.post('/api/credit-cards/installment-lines/:id/payments/:paymentId/correct', notifyAfter, async (req) => {
+    const { id, paymentId } = validate(childParams('paymentId'), req.params) as { id: number; paymentId: number };
+    return { data: await plans.correctLinePayment(db, id, paymentId, validate(installmentPaymentCorrectSchema, req.body), todayOf(req)) };
+  });
+  app.post('/api/credit-cards/installment-lines/:id/assign', notifyAfter, async (req) => ({
+    data: await plans.assignLinePayment(db, lineId(req), validate(installmentPaymentAssignSchema, req.body).transferId, todayOf(req)),
+  }));
+  app.put('/api/credit-cards/installment-lines/:id/number', async (req) => ({
+    data: await plans.renumberLine(db, lineId(req), validate(installmentLineNumberSchema, req.body).number, todayOf(req)),
+  }));
 }

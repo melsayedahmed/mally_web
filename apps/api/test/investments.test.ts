@@ -212,12 +212,14 @@ describe('reversals, corrections and audit', () => {
 });
 
 describe('linked wallet funding (explicit)', () => {
-  it('a stand-alone portfolio refuses any wallet; switching needs an explicit confirmation', async () => {
+  it('funding is chosen per transaction: any portfolio takes a wallet on a deposit or none; the old portfolio setting still needs an explicit confirmation', async () => {
     const p = await portfolio();
-    const refused = await record(p.portfolio.id, { type: 'deposit', tradeDate: '2026-02-01', amount: '1000', walletId: bank });
-    expect(refused.status).toBe(422);
-    expect(refused.body.error.fields.walletId).toBeTruthy();
-    expect(await balanceOf(ctx, bank)).toBe('100000.00');
+    // Created without a funding choice (the stored default no longer restricts anything).
+    const funded = await record(p.portfolio.id, { type: 'deposit', tradeDate: '2026-02-01', amount: '1000', walletId: bank });
+    expect(funded.status, JSON.stringify(funded.body)).toBe(201);
+    expect(await balanceOf(ctx, bank)).toBe('99000.00');
+    expect((await record(p.portfolio.id, { type: 'deposit', tradeDate: '2026-02-02', amount: '500' })).status).toBe(201);
+    expect(await balanceOf(ctx, bank)).toBe('99000.00');
     expect((await ctx.post(`/api/investments/portfolios/${p.portfolio.id}/funding-mode`, { fundingMode: 'linked' })).status).toBe(400);
     const switched = await ctx.post(`/api/investments/portfolios/${p.portfolio.id}/funding-mode`, { fundingMode: 'linked', confirm: true });
     expect(switched.body.data.portfolio.fundingMode).toBe('linked');

@@ -8,6 +8,7 @@ import type {
   AssociationStatus,
   CategoryKind,
   CertificateRateType,
+  CertificateReceiptMethod,
   CertificateReturnStatus,
   CertificateStatus,
   GoldKarat,
@@ -666,6 +667,8 @@ export interface CertificateReturn extends Auditable {
   status: CertificateReturnStatus;
   receivedDate: IsoDate | null;
   incomeTransactionId: number | null;
+  /** How it was received: 'wallet' (its income), 'no_wallet' (no wallet, no income); null while expected. Older receipts are 'wallet'. */
+  receiptMethod: CertificateReceiptMethod | null;
   /** Planned destination of a return not yet received (the received wallet is the income's). */
   destinationWalletId: number | null;
   notes: string | null;

@@ -13,6 +13,7 @@ import {
   ASSOCIATION_FREQUENCIES,
   CATEGORY_KINDS,
   CERTIFICATE_RATE_TYPES,
+  CERTIFICATE_RECEIPT_METHODS,
   MASTER_STATUSES,
   GOLD_KARATS,
   INCOME_SOURCE_TYPES,
@@ -977,14 +978,21 @@ export const certificateRateChangeCreateSchema = z
 export type CertificateRateChangeCreate = z.infer<typeof certificateRateChangeCreateSchema>;
 
 /** Record a return as received: it becomes income under "عائد شهادات". */
-export const certificateReturnReceiveSchema = z.object({
-  receivedDate: isoDate,
-  /** Defaults to the return's planned destination. */
-  walletId: entityId.optional(),
-  /** Defaults to the expected return. */
-  actualAmount: positiveMoney.optional(),
-  notes: optionalText(),
-});
+export const certificateReturnReceiveSchema = z
+  .object({
+    /** Chosen for this return only: into a wallet (income), or without affecting any wallet. Older clients: 'wallet'. */
+    receiptMethod: z.enum(CERTIFICATE_RECEIPT_METHODS, { error: 'اختر طريقة الاستلام' }).default('wallet'),
+    receivedDate: isoDate,
+    /** Wallet receipts: defaults to the return's planned destination. */
+    walletId: entityId.optional(),
+    /** Defaults to the expected return. */
+    actualAmount: positiveMoney.optional(),
+    notes: optionalText(),
+  })
+  .refine((v) => v.receiptMethod === 'wallet' || v.walletId === undefined, {
+    error: 'الاستلام بدون محفظة لا يضيف المبلغ لأي محفظة — لا تختر محفظة',
+    path: ['walletId'],
+  });
 export type CertificateReturnReceive = z.infer<typeof certificateReturnReceiveSchema>;
 
 /** Principal returned to a wallet (at maturity or early). */

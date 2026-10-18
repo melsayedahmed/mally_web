@@ -619,11 +619,10 @@ export function SubmitModal({ d, onClose }: { d: ApplicationDetail; onClose: () 
 export function PaymentModal({ d, onClose }: { d: ApplicationDetail; onClose: () => void }) {
   const { applicationStep } = useSubscriptionMutations();
   const [requestId] = useState(newRequestId);
-  const linked = d.portfolio.fundingMode === 'linked';
   const [form, setForm] = useState({ date: today(), amount: Money.of(d.financials.outstanding).isPositive() ? d.financials.outstanding : '', reference: '', source: 'portfolio_cash' as PaymentSource, walletId: '', notes: '' });
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => setForm((f) => ({ ...f, [k]: v }));
   const { errors, error, busy, submit } = useSubmit(subscriptionPaymentSchema, (body) => applicationStep.mutateAsync({ id: d.application.id, step: 'payments', body }), 'تم تسجيل الدفع', onClose);
-  const sources = (['portfolio_cash', ...(linked ? ['wallet'] : []), 'new_capital'] as PaymentSource[]).map((v) => ({ value: v, label: PAYMENT_SOURCE_LABELS[v].split(' (')[0]! }));
+  const sources = (['portfolio_cash', 'wallet', 'new_capital'] as PaymentSource[]).map((v) => ({ value: v, label: PAYMENT_SOURCE_LABELS[v].split(' (')[0]! }));
   return (
     <FormModal
       title="تسجيل دفع الاكتتاب"
@@ -640,7 +639,7 @@ export function PaymentModal({ d, onClose }: { d: ApplicationDetail; onClose: ()
       </div>
       <Segmented label="مصدر المبلغ" value={form.source} options={sources} onChange={(v) => set('source', v)} />
       <p className="text-xs text-slate-500">
-        {PAYMENT_SOURCE_LABELS[form.source]}. نقدية المحفظة الآن {formatMoney(d.portfolio.cash)}.{!linked && ' للدفع من إحدى محافظك اجعل المحفظة الاستثمارية «مرتبطة بمحفظة» أولاً.'}
+        {PAYMENT_SOURCE_LABELS[form.source]}. نقدية المحفظة الآن {formatMoney(d.portfolio.cash)}.
       </p>
       {form.source === 'wallet' && <WalletSelect value={form.walletId} onChange={(v) => set('walletId', v)} error={errors.walletId} />}
       <TextField label="ملاحظة" value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
@@ -651,7 +650,6 @@ export function PaymentModal({ d, onClose }: { d: ApplicationDetail; onClose: ()
 export function RefundModal({ d, onClose }: { d: ApplicationDetail; onClose: () => void }) {
   const { applicationStep } = useSubscriptionMutations();
   const [requestId] = useState(newRequestId);
-  const linked = d.portfolio.fundingMode === 'linked';
   const [form, setForm] = useState({ date: today(), amount: d.financials.expectedRefund && Money.of(d.financials.expectedRefund).isPositive() ? d.financials.expectedRefund : '', reference: '', destination: 'portfolio_cash' as RefundDestination, walletId: '', notes: '' });
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => setForm((f) => ({ ...f, [k]: v }));
   const { errors, error, busy, submit } = useSubmit(subscriptionRefundSchema, (body) => applicationStep.mutateAsync({ id: d.application.id, step: 'refunds', body }), 'تم تسجيل الاسترداد', onClose);
@@ -669,14 +667,13 @@ export function RefundModal({ d, onClose }: { d: ApplicationDetail; onClose: () 
         <MoneyField label="المبلغ المستلم" required value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} />
         <TextField label="مرجع البنك / السمسار" value={form.reference} onChange={(e) => set('reference', e.target.value)} error={errors.reference} />
       </div>
-      {linked && (
-        <Segmented
-          label="وجهة المبلغ"
-          value={form.destination}
-          options={(['portfolio_cash', 'wallet'] as RefundDestination[]).map((v) => ({ value: v, label: REFUND_DESTINATION_LABELS[v].split(' (')[0]! }))}
-          onChange={(v) => set('destination', v)}
-        />
-      )}
+      <Segmented
+        label="وجهة المبلغ"
+        value={form.destination}
+        options={(['portfolio_cash', 'wallet'] as RefundDestination[]).map((v) => ({ value: v, label: REFUND_DESTINATION_LABELS[v].split(' (')[0]! }))}
+        onChange={(v) => set('destination', v)}
+      />
+
       {form.destination === 'wallet' && <WalletSelect value={form.walletId} onChange={(v) => set('walletId', v)} error={errors.walletId} />}
       <TextField label="ملاحظة" value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
     </FormModal>

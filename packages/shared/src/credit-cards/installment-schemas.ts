@@ -140,6 +140,63 @@ export const installmentPaySchema = z
   .refine((v) => v.lineIds.length > 0 || v.amount !== null, { error: 'اختر الأقساط أو اكتب المبلغ', path: ['lineIds'] });
 export type InstallmentPay = z.output<typeof installmentPaySchema>;
 
+// ---------------------------------------------------------------- one installment
+
+/**
+ * How ONE installment payment is recorded: 'wallet' — a card repayment from a
+ * wallet of the app (deducted from it); 'external' — «تسجيل السداد بدون التأثير
+ * على المحفظة»: the installment and the card's debt are paid, no wallet moves.
+ */
+export const INSTALLMENT_PAYMENT_METHODS = ['wallet', 'external'] as const;
+export type InstallmentPaymentMethod = (typeof INSTALLMENT_PAYMENT_METHODS)[number];
+
+const paymentSource = {
+  method: z.enum(INSTALLMENT_PAYMENT_METHODS, { error: 'اختر طريقة السداد' }).default('wallet'),
+  fromWalletId: z
+    .union([entityId, z.literal(''), z.null()])
+    .optional()
+    .transform((v) => (v === '' || v === undefined ? null : v)),
+  notes: optionalText(300),
+};
+const refineSource = (v: { method: InstallmentPaymentMethod; fromWalletId: number | null }, ctx: z.RefinementCtx) => {
+  if (v.method === 'wallet' && v.fromWalletId === null) issue(ctx, 'fromWalletId', 'اختر المحفظة التي تسدد منها');
+  if (v.method === 'external' && v.fromWalletId !== null) issue(ctx, 'fromWalletId', 'السداد بدون محفظة لا يُخصم من أي محفظة — لا تختر محفظة');
+};
+
+/** Pay ONE installment (its remaining amount by default, or part of it): from a wallet (a card repayment assigned to it), or without any wallet. */
+export const installmentLinePaySchema = z
+  .object({
+    ...paymentSource,
+    date: isoDate,
+    amount: z
+      .union([positiveMoney, z.literal(''), z.null()])
+      .optional()
+      .transform((v) => (v === '' || v === undefined ? null : v)),
+    requestId,
+  })
+  .strict()
+  .superRefine(refineSource);
+export type InstallmentLinePay = z.output<typeof installmentLinePaySchema>;
+
+/** Mark an installment unpaid: its assigned payments are reversed (kept in history with the reason). */
+export const installmentLineUnpaySchema = z.object({ reason: requiredText(300) }).strict();
+export type InstallmentLineUnpay = z.output<typeof installmentLineUnpaySchema>;
+
+/** Correct a payment of an installment: reverse it and record the corrected one (date, amount, method and source), atomically. */
+export const installmentPaymentCorrectSchema = z
+  .object({ reason: requiredText(300), ...paymentSource, date: isoDate, amount: positiveMoney, requestId })
+  .strict()
+  .superRefine(refineSource);
+export type InstallmentPaymentCorrect = z.output<typeof installmentPaymentCorrectSchema>;
+
+/** Assign an existing card payment to this installment (moves no money). */
+export const installmentPaymentAssignSchema = z.object({ transferId: entityId }).strict();
+
+/** A new number for an installment (a label; another installment holding it gets this one's number). */
+export const installmentLineNumberSchema = z
+  .object({ number: z.coerce.number({ error: 'رقم القسط غير صالح' }).int({ error: 'رقم القسط عدد صحيح' }).min(1, { error: 'رقم القسط من 1' }).max(MAX_INSTALLMENTS, { error: `رقم القسط حتى ${MAX_INSTALLMENTS}` }) })
+  .strict();
+
 export const installmentPlansQuerySchema = z.object({
   date: isoDate.optional(),
   cardId: z.coerce.number().int().positive().optional(),
@@ -174,6 +231,22 @@ export interface InstallmentLine {
   locked: boolean;
   /** Replaced by a reschedule / settlement, or cancelled with the plan (kept for history). */
   superseded: boolean;
+  /** Card payments assigned to this installment (each pays it first). Other payments reach it oldest due first. */
+  payments: InstallmentLinePayment[];
+}
+
+export interface InstallmentLinePayment {
+  /** The payment record (the installment's payment, either method). */
+  id: number;
+  method: InstallmentPaymentMethod;
+  /** The card repayment (wallet payments only). */
+  transferId: number | null;
+  date: IsoDate;
+  amount: MoneyString;
+  /** The wallet it was paid from (null: paid without any wallet). */
+  fromWalletId: number | null;
+  fromWalletName: string | null;
+  notes: string | null;
 }
 
 export interface InstallmentPlanSummary {
@@ -217,7 +290,7 @@ export interface InstallmentPlanSummary {
 
 export interface InstallmentEvent {
   id: number;
-  kind: 'created' | 'edited' | 'rescheduled' | 'settled' | 'cancelled' | 'paid' | 'payment_reversed';
+  kind: 'created' | 'edited' | 'rescheduled' | 'settled' | 'cancelled' | 'paid' | 'payment_reversed' | 'renumbered' | 'payment_assigned';
   detail: Record<string, unknown>;
   createdAt: string;
 }
@@ -225,14 +298,20 @@ export interface InstallmentEvent {
 export interface InstallmentPlanDetail extends InstallmentPlanSummary {
   lines: InstallmentLine[];
   events: InstallmentEvent[];
-  /** Repayments to the card since the purchase (the card applies them oldest due first); reversed ones stay listed, marked. */
+  /** Repayments to the card since the purchase (the card applies them oldest due first), and this plan's installments paid without a wallet; reversed ones stay listed, marked. */
   payments: {
-    transferId: number;
+    method: InstallmentPaymentMethod;
+    /** The card repayment (wallet payments); null for a payment recorded without a wallet. */
+    transferId: number | null;
+    /** The installment payment record (payments recorded without a wallet). */
+    paymentId: number | null;
     date: IsoDate;
     amount: MoneyString;
     fromWalletName: string | null;
     reversedAt: string | null;
     reversalReason: string | null;
+    /** The installment this payment is assigned to (pays it first); null = applied oldest due first. */
+    lineId: number | null;
   }[];
 }
 
