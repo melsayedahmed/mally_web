@@ -1,4 +1,5 @@
 import { Money, ZAKAT_PRICE_SIDE_LABELS, ZAKAT_REFERENCES, type ZakatCondition, type ZakatResult, type ZakatStatus } from '@pfm/shared';
+import { formatPrice } from '../investments/ui';
 import { AlertTriangle, CheckCircle2, CircleHelp, ExternalLink, XCircle } from 'lucide-react';
 import { Badge, type BadgeTone, Card, CardHeader, ExactAmountText, MoneyText } from '../../components/ui/Card';
 import { StatTile } from '../transactions/charts';
@@ -75,7 +76,7 @@ export function ZakatResultView({ result: r, saved = false }: { result: ZakatRes
         </StatTile>
         <StatTile
           label={`النصاب (${trimDecimal(r.nisab.grams)} جم عيار ${r.nisab.karat})`}
-          hint={r.nisab.price ? `${PRICE_METHOD[r.nisab.price.method]} ${formatShortDate(r.nisab.price.date)} · ${r.nisab.price.pricePerGram} ج.م/جم` : 'لا يوجد سعر — النصاب غير معروف'}
+          hint={r.nisab.price ? `${PRICE_METHOD[r.nisab.price.method]} ${formatShortDate(r.nisab.price.date)} · ${formatPrice(r.nisab.price.pricePerGram)} ج.م/جم` : 'لا يوجد سعر — النصاب غير معروف'}
         >
           {r.nisab.value ? <MoneyText value={r.nisab.value} /> : <span className="text-sm text-amber-600">غير معروف</span>}
         </StatTile>
@@ -279,7 +280,7 @@ export function ZakatResultView({ result: r, saved = false }: { result: ZakatRes
           </dd>
           <dt className="font-semibold">النصاب</dt>
           <dd>
-            {trimDecimal(r.nisab.grams)} جم × سعر جرام عيار {r.nisab.karat} {r.nisab.price ? `(${r.nisab.price.pricePerGram} ج.م، ${r.nisab.price.source}، ${formatShortDate(r.nisab.price.date)})` : '(غير متاح)'}
+            {trimDecimal(r.nisab.grams)} جم × سعر جرام عيار {r.nisab.karat} {r.nisab.price ? `(${formatPrice(r.nisab.price.pricePerGram)} ج.م، ${r.nisab.price.source}، ${formatShortDate(r.nisab.price.date)})` : '(غير متاح)'}
           </dd>
           <dt className="font-semibold">الحول</dt>
           <dd>

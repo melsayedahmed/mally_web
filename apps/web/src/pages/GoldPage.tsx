@@ -1,4 +1,5 @@
-import { FinanceDecimal, type GoldSaleItem, type GoldTransactionItem, type GoldWeightPriceItem, Money, formatMoney } from '@pfm/shared';
+import { FinanceDecimal, type GoldSaleItem, type GoldTransactionItem, type GoldWeightPriceItem, Money } from '@pfm/shared';
+import { formatMoney } from '../lib/money';
 import { Calculator, ChartColumn, Coins, HandCoins, Info, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';

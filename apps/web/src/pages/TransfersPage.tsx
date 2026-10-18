@@ -1,4 +1,5 @@
-import { Money, type TransferListItem, formatMoney, periodLabel } from '@pfm/shared';
+import { Money, type TransferListItem, periodLabel } from '@pfm/shared';
+import { formatMoney } from '../lib/money';
 import { ArrowLeft, ArrowLeftRight, Info, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '../components/ui/Button';

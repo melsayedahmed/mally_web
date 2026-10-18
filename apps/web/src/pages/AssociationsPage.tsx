@@ -10,8 +10,8 @@ import {
   type InstallmentPaymentStatus,
   Money,
   associationPeriodName,
-  formatMoney,
 } from '@pfm/shared';
+import { formatMoney } from '../lib/money';
 import { CalendarCheck, CheckCircle2, Circle, CircleDashed, HandCoins, Info, Pencil, Plus, Star, Trash2, Undo2, Users } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '../components/ui/Button';

@@ -1,4 +1,5 @@
-import { CREDIT_CARD_REPAYMENT_MODE_LABELS, type CreditCardDetail, Money, formatMoney } from '@pfm/shared';
+import { CREDIT_CARD_REPAYMENT_MODE_LABELS, type CreditCardDetail, Money } from '@pfm/shared';
+import { formatMoney } from '../lib/money';
 import { ArrowRight, Archive, CalendarRange, Lock, Pause, Pencil, Play, ReceiptText, ShoppingBag, Trash2, Undo2, Wallet } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';

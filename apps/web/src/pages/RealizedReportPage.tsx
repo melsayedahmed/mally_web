@@ -1,4 +1,5 @@
 import { Money, type RealizedGroup, type RealizedSale, addMonths, today } from '@pfm/shared';
+import { formatMoney } from '../lib/money';
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Coins, Download, Receipt } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
@@ -306,7 +307,7 @@ export function RealizedReportPage() {
             <Kpi label="رسوم وضرائب البيع" hint={`رسوم ${Number(t.fees).toFixed(2)} · ضرائب ${Number(t.taxes).toFixed(2)}`}>
               <MoneyText value={Money.of(t.fees).plus(t.taxes).toString()} />
             </Kpi>
-            <Kpi label="عمليات البيع" hint={`إجمالي البيع ${Number(t.gross).toLocaleString('ar-EG-u-nu-latn', { minimumFractionDigits: 2 })} ج.م`}>
+            <Kpi label="عمليات البيع" hint={`إجمالي البيع ${formatMoney(t.gross)}`}>
               <span className="num">{t.sales}</span>
             </Kpi>
           </section>

@@ -1,6 +1,8 @@
-import { type MoneyInput, Money, formatMoney } from '@pfm/shared';
+import { type MoneyInput, Money } from '@pfm/shared';
+import { formatMoney } from '../../lib/money';
 import type { HTMLAttributes, ReactNode } from 'react';
 import { cn } from '../../lib/cn';
+import { decoyFigure, usePrivacy } from '../../lib/privacy';
 
 /** Surface for every panel. `interactive` adds the hover lift used by linked cards. */
 export function Card({ className, interactive, ...rest }: HTMLAttributes<HTMLDivElement> & { interactive?: boolean }) {
@@ -85,6 +87,9 @@ export function Badge({ tone = 'neutral', children, dot = true }: { tone?: Badge
 /**
  * Money display. Formatting is exact — the decimal string is never converted
  * to a float. The figure carries the weight; the currency is a quieter suffix.
+ * In privacy mode the figure is blurred — a stand-in of the same shape, so
+ * the real figure, its sign and its gain / loss colour are not in the page —
+ * and read as «مبلغ مخفي»; the currency label stays sharp.
  */
 export function MoneyText({
   value,
@@ -97,7 +102,9 @@ export function MoneyText({
   signed?: boolean;
   colored?: boolean;
 }) {
+  const hidden = usePrivacy();
   const m = Money.of(value);
+  if (hidden) return <HiddenAmount shape={formatShape(m.abs())} className={className} />;
   const figure = formatMoney(m.abs(), { withCurrency: false });
   const sign = m.isNegative() ? '−' : signed && m.isPositive() ? '+' : '';
   return (
@@ -127,10 +134,35 @@ const exactFormatter = new Intl.NumberFormat('ar-EG-u-nu-latn', { minimumFractio
  * decimal string is formatted, never converted to a float or rounded.
  */
 export function ExactAmountText({ value, className }: { value: string; className?: string }) {
+  const hidden = usePrivacy();
+  if (hidden) return <HiddenAmount shape={exactFormatter.format(value as Intl.StringNumericLiteral)} className={className} />;
   return (
     <span dir="rtl" className={cn('inline-flex items-baseline gap-1 whitespace-nowrap', className)}>
       <span className="num">{exactFormatter.format(value as Intl.StringNumericLiteral)}</span>
       <span className="text-[0.72em] font-medium opacity-60">ج.م</span>
+    </span>
+  );
+}
+
+/** The figure as it would be formatted (its shape only: never rendered as is while hidden). */
+const shapeFormatter = new Intl.NumberFormat('ar-EG-u-nu-latn', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const formatShape = (m: Money) => shapeFormatter.format(m.toString() as Intl.StringNumericLiteral);
+
+/**
+ * A hidden amount: a blurred stand-in with the shape of the figure (every
+ * digit a 0: same width and alignment), the currency label sharp. Nothing of
+ * the value in the text, the selection or the accessibility tree.
+ */
+export function HiddenAmount({ shape, className }: { shape: string; className?: string | undefined }) {
+  return (
+    <span dir="rtl" className={cn('inline-flex items-baseline gap-1 whitespace-nowrap', className)}>
+      <span className="num privacy-blur" aria-hidden>
+        {decoyFigure(shape)}
+      </span>
+      <span className="sr-only">مبلغ مخفي</span>
+      <span className="text-[0.72em] font-medium opacity-60" aria-hidden>
+        ج.م
+      </span>
     </span>
   );
 }

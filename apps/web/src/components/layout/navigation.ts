@@ -3,6 +3,7 @@ import {
   ArrowLeftRight,
   Bell,
   Bot,
+  Briefcase,
   CalendarClock,
   CandlestickChart,
   CalendarDays,
@@ -80,6 +81,12 @@ export const NAVIGATION: NavGroup[] = [
       { path: '/debts', label: 'الديون', icon: Landmark, description: 'الأموال المقترضة ومتابعة سدادها.', usesPeriod: true, ready: true },
       { path: '/credit-cards', label: 'بطاقات الائتمان', icon: CreditCard, description: 'حدود البطاقات ومشترياتها وكشوفها ومواعيد سدادها.', ready: true },
       { path: '/associations', label: 'الجمعيات', icon: Users, description: 'الجمعيات وأقساطها ودورك في القبض.', usesPeriod: true, ready: true },
+    ],
+  },
+  {
+    title: 'الفريلانس',
+    items: [
+      { path: '/freelance', label: 'الفريلانس', icon: Briefcase, description: 'العملاء والمشاريع ومراحلها والدفعات المستحقة والتحصيل الفعلي.', ready: true },
     ],
   },
   {

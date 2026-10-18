@@ -1,4 +1,4 @@
-import { formatMoney } from '@pfm/shared';
+import { formatMoney } from '../../lib/money';
 import { Wallet } from 'lucide-react';
 import { SelectField } from '../../components/ui/Field';
 import { segment, segmented } from '../../components/ui/Filters';

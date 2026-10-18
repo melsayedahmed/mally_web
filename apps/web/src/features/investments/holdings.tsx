@@ -5,7 +5,8 @@
  * actions menu per row. Gains and losses carry an arrow and a sign, never
  * colour alone; a missing or old price is said in words next to the price.
  */
-import { INVESTMENT_TX_LABELS, type InvestmentHolding, type InvestmentPortfolioDetail, type InvestmentTransaction, Money, formatMoney, toPercentString } from '@pfm/shared';
+import { INVESTMENT_TX_LABELS, type InvestmentHolding, type InvestmentPortfolioDetail, type InvestmentTransaction, Money, toPercentString } from '@pfm/shared';
+import { formatMoney } from '../../lib/money';
 import { ArrowDown, ArrowUp, ArrowUpDown, BadgeCheck, Bell, BellPlus, Coins, Eye, Pencil, Plus, Receipt, SearchX, ShoppingCart, Tag, Trash2, TrendingDown, Undo2 } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
 import { Button } from '../../components/ui/Button';
@@ -503,8 +504,8 @@ export function TxList({ items, onReverse, onCorrect, showAsset = true }: { item
                   {formatQty(t.quantity)} × <PriceText value={t.unitPrice} />
                 </>
               ) : null}
-              {Money.of(t.fees).isPositive() ? ` · رسوم ${t.fees}` : ''}
-              {Money.of(t.taxes).isPositive() ? ` · ضرائب ${t.taxes}` : ''}
+              {Money.of(t.fees).isPositive() ? ` · رسوم ${formatMoney(t.fees)}` : ''}
+              {Money.of(t.taxes).isPositive() ? ` · ضرائب ${formatMoney(t.taxes)}` : ''}
               {t.walletName ? ` · ${t.type === 'deposit' ? 'خُصم من' : 'أُضيف إلى'} «${t.walletName}»` : ''}
             </p>
             {t.reversedAt && <p className="text-xs text-rose-600 dark:text-rose-400">معكوسة: {t.reversalReason}</p>}

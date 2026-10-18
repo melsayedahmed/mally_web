@@ -1,4 +1,5 @@
-import { type EligibilityRow, formatMoney } from '@pfm/shared';
+import { type EligibilityRow } from '@pfm/shared';
+import { formatMoney } from '../lib/money';
 import { ArrowRight, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';

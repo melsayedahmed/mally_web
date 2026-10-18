@@ -1,4 +1,5 @@
-import { type CreditCardDue, type CreditCardSummary, Money, formatMoney } from '@pfm/shared';
+import { type CreditCardDue, type CreditCardSummary, Money } from '@pfm/shared';
+import { formatMoney } from '../lib/money';
 import { CalendarClock, CalendarRange, CreditCard, Eye, Plus, ShoppingBag, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';

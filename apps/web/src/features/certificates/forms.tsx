@@ -21,9 +21,9 @@ import {
   certificateUpdateSchema,
   decliningRateChanges,
   floatingRate,
-  formatMoney,
   today,
 } from '@pfm/shared';
+import { formatMoney } from '../../lib/money';
 import { type FormEvent, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { ExactAmountText } from '../../components/ui/Card';

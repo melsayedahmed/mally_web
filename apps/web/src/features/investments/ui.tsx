@@ -9,10 +9,10 @@ import {
   type MarketDataStatus,
   Money,
   type PerformancePoint,
-  formatMoney,
   QUOTE_DATA_TYPE_LABELS,
   type ResolvedPrice,
 } from '@pfm/shared';
+import { formatMoney } from '../../lib/money';
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, Clock, Layers, Link2, Minus, MoreHorizontal, PenLine, Plus, ShieldCheck } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -20,7 +20,9 @@ import { Link } from 'react-router';
 import { buttonClass } from '../../components/ui/Button';
 import { Badge, MoneyText } from '../../components/ui/Card';
 import { menuKeyTarget } from '../../components/ui/FloatingActionMenu';
+import { PrivacyBlur } from '../../components/ui/PrivateChart';
 import { cn } from '../../lib/cn';
+import { MASK, amountsHidden, usePrivacy } from '../../lib/privacy';
 import { formatShortDate, formatTimestamp } from '../../lib/format';
 
 const qtyFormat = new Intl.NumberFormat('ar-EG-u-nu-latn', { maximumFractionDigits: 4 });
@@ -29,7 +31,10 @@ const priceFormat = new Intl.NumberFormat('ar-EG-u-nu-latn', { minimumFractionDi
 /** Shares, e.g. "1,250" or "10.5". */
 export const formatQty = (q: string) => qtyFormat.format(q as Intl.StringNumericLiteral);
 /** A share price without the currency (2–4 decimals). */
-export const formatPrice = (p: string) => priceFormat.format(p as Intl.StringNumericLiteral);
+/** Index points (not money): never masked. */
+export const formatIndexPoints = (p: string) => priceFormat.format(p as Intl.StringNumericLiteral);
+/** A share / gold price (money): masked in privacy mode. */
+export const formatPrice = (p: string) => (amountsHidden() ? MASK : formatIndexPoints(p));
 
 export function PriceText({ value, className }: { value: string; className?: string }) {
   return (
@@ -542,7 +547,17 @@ const PORTFOLIO_LABELS: ChartLabels = {
   note: 'على التواريخ التي سُجلت فيها عمليات أو أسعار أو تقييمات فقط — بدون تقدير لما بينها.',
 };
 
-export function PerformanceChart({ points, height = 240, labels = PORTFOLIO_LABELS }: { points: PerformancePoint[]; height?: number; labels?: ChartLabels }) {
+/** Value over time; in privacy mode drawn blurred and inert. */
+export function PerformanceChart(props: Parameters<typeof PerformanceChartPlot>[0]) {
+  const hidden = usePrivacy();
+  return (
+    <PrivacyBlur active={hidden}>
+      <PerformanceChartPlot {...props} />
+    </PrivacyBlur>
+  );
+}
+
+function PerformanceChartPlot({ points, height = 240, labels = PORTFOLIO_LABELS }: { points: PerformancePoint[]; height?: number; labels?: ChartLabels }) {
   const [ref, width] = useWidth();
   const [active, setActive] = useState<number | null>(null);
   const values = points.flatMap((p) => [Number(p.netInvested), ...(p.value === null ? [] : [Number(p.value)])]);
@@ -590,7 +605,7 @@ export function PerformanceChart({ points, height = 240, labels = PORTFOLIO_LABE
             <g key={t}>
               <line x1={M.left} x2={M.left + plotW} y1={y(t)} y2={y(t)} className="stroke-slate-100 dark:stroke-slate-800" strokeDasharray={t === 0 ? undefined : '3 3'} />
               <text x={M.left + plotW + 8} y={y(t)} dy="0.32em" className="fill-slate-400 text-[11px]" textAnchor="start" direction="ltr">
-                {compact.format(t)}
+                {amountsHidden() ? MASK : compact.format(t)}
               </text>
             </g>
           ))}
@@ -623,7 +638,7 @@ export function PerformanceChart({ points, height = 240, labels = PORTFOLIO_LABE
               onMouseEnter={() => setActive(i)}
               onFocus={() => setActive(i)}
               onBlur={() => setActive(null)}
-              aria-label={`${formatShortDate(p.date)}: ${labels.value} ${p.value ?? 'غير مسجلة'}، ${labels.invested} ${p.netInvested}`}
+              aria-label={`${formatShortDate(p.date)}: ${labels.value} ${p.value === null ? 'غير مسجلة' : formatMoney(p.value)}، ${labels.invested} ${formatMoney(p.netInvested)}`}
             />
           ))}
         </svg>

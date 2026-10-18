@@ -24,6 +24,11 @@ import { IncomePage } from './pages/IncomePage';
 import { IncomePlanningPage } from './pages/IncomePlanningPage';
 import { MonthlyReportPage } from './pages/MonthlyReportPage';
 import { CreditCardDetailPage } from './pages/CreditCardDetailPage';
+import { FreelanceClientDetailPage, FreelanceClientsPage } from './pages/freelance/FreelanceClientsPage';
+import { FreelanceOverviewPage } from './pages/freelance/FreelanceOverviewPage';
+import { FreelancePaymentsPage, FreelanceTagsPage } from './pages/freelance/FreelancePaymentsPage';
+import { FreelanceProjectDetailPage } from './pages/freelance/FreelanceProjectDetailPage';
+import { FreelanceProjectsPage } from './pages/freelance/FreelanceProjectsPage';
 import { CreditCardInstallmentsPage } from './pages/CreditCardInstallmentsPage';
 import { InstallmentPlanPage } from './pages/InstallmentPlanPage';
 import { CreditCardsPage } from './pages/CreditCardsPage';
@@ -163,6 +168,13 @@ export function App() {
                 <Route path="credit-cards/installments" element={<CreditCardInstallmentsPage />} />
                 <Route path="credit-cards/installments/:id" element={<InstallmentPlanPage />} />
                 <Route path="credit-cards/:id" element={<CreditCardDetailPage />} />
+                <Route path="freelance" element={<FreelanceOverviewPage />} />
+                <Route path="freelance/clients" element={<FreelanceClientsPage />} />
+                <Route path="freelance/clients/:id" element={<FreelanceClientDetailPage />} />
+                <Route path="freelance/projects" element={<FreelanceProjectsPage />} />
+                <Route path="freelance/projects/:id" element={<FreelanceProjectDetailPage />} />
+                <Route path="freelance/payments" element={<FreelancePaymentsPage />} />
+                <Route path="freelance/tags" element={<FreelanceTagsPage />} />
                 {/* Platform administration (role checked again by the API on every request). */}
                 <Route path="admin" element={<RequireAdmin forbidden={<AdminForbidden />} />}>
                   <Route index element={<AdminOverviewPage />} />

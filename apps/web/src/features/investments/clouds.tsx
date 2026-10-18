@@ -26,9 +26,9 @@ import {
   cloudReverseSchema,
   cloudTransactionSchema,
   cloudUpdateSchema,
-  formatMoney,
   today,
 } from '@pfm/shared';
+import { formatMoney } from '../../lib/money';
 import {
   ArrowDownToLine,
   ArrowUpFromLine,

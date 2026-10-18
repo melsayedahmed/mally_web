@@ -22,7 +22,6 @@ import {
   type PlanPreview,
   addMonths,
   buildSchedule,
-  formatMoney,
   installmentCancelSchema,
   installmentPaySchema,
   installmentPlanCreateSchema,
@@ -33,6 +32,7 @@ import {
   regularChargeDates,
   today,
 } from '@pfm/shared';
+import { formatMoney } from '../../lib/money';
 import { AlertTriangle, ChevronDown, Info } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { Button } from '../../components/ui/Button';

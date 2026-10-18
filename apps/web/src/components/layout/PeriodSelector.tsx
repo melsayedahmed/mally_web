@@ -22,7 +22,7 @@ export function PeriodSelector({ mode = 'month' }: { mode?: 'month' | 'year' }) 
       <button
         type="button"
         onClick={yearly ? () => stepYear(-1) : goPrevious}
-        className="grid size-8 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white"
+        className="grid size-7 place-items-center rounded-lg text-slate-500 sm:size-8 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white"
         aria-label={yearly ? 'السنة السابقة' : 'الشهر السابق'}
       >
         <ChevronRight className="size-4" />
@@ -64,7 +64,7 @@ export function PeriodSelector({ mode = 'month' }: { mode?: 'month' | 'year' }) 
       <button
         type="button"
         onClick={yearly ? () => stepYear(1) : goNext}
-        className="grid size-8 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white"
+        className="grid size-7 place-items-center rounded-lg text-slate-500 sm:size-8 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white"
         aria-label={yearly ? 'السنة التالية' : 'الشهر التالي'}
       >
         <ChevronLeft className="size-4" />

@@ -11,7 +11,10 @@ import { Info } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { Link } from 'react-router';
 import { MoneyText } from '../../components/ui/Card';
+import { PrivacyBlur } from '../../components/ui/PrivateChart';
 import { formatShortDate } from '../../lib/format';
+import { formatMoney } from '../../lib/money';
+import { usePrivacy } from '../../lib/privacy';
 import { ChangeText, PercentPill, useWidth } from './ui';
 
 const DAY_REASONS: Record<DayChangeReason, string> = {
@@ -40,7 +43,17 @@ function Figure({ label, children, note, info }: { label: string; children: Reac
 }
 
 /** Portfolio value over time on recorded dates only: a compact line with a hover / tap readout. */
+/** In privacy mode the curve (it shows the value) is drawn blurred and inert. */
 function Sparkline({ points }: { points: PerformancePoint[] }) {
+  const hidden = usePrivacy();
+  return (
+    <PrivacyBlur active={hidden}>
+      <SparklinePlot points={points} />
+    </PrivacyBlur>
+  );
+}
+
+function SparklinePlot({ points }: { points: PerformancePoint[] }) {
   const pts = points.filter((p) => p.value !== null);
   const [ref, width] = useWidth(160);
   const [active, setActive] = useState<number | null>(null);
@@ -67,7 +80,7 @@ function Sparkline({ points }: { points: PerformancePoint[] }) {
           width={width}
           height={height}
           role="img"
-          aria-label={`قيمة المحفظة من ${formatShortDate(first.date)} إلى ${formatShortDate(last.date)}: تغيرت ${change.toString()} ج.م`}
+          aria-label={`قيمة المحفظة من ${formatShortDate(first.date)} إلى ${formatShortDate(last.date)}: تغيرت ${formatMoney(change)}`}
           className="block overflow-visible"
           onPointerMove={(e) => {
             const box = e.currentTarget.getBoundingClientRect();

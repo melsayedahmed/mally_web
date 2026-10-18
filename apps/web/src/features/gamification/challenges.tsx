@@ -16,11 +16,11 @@ import {
   type ChallengeState,
   type GamificationSummary,
   type LockedChallenge,
-  formatMoney,
   periodLabel,
   savingsGoalsSchema,
   today,
 } from '@pfm/shared';
+import { formatMoney } from '../../lib/money';
 import { CalendarCheck2, CheckCircle2, ClipboardCheck, Clock, History, Lock, PiggyBank, ShieldCheck, Target } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';

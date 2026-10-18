@@ -1,4 +1,5 @@
-import { INSTALLMENT_METHOD_LABELS, INSTALLMENT_RATE_BASIS_LABELS, type InstallmentEvent, type InstallmentPlanDetail, Money, formatMoney } from '@pfm/shared';
+import { INSTALLMENT_METHOD_LABELS, INSTALLMENT_RATE_BASIS_LABELS, type InstallmentEvent, type InstallmentPlanDetail, Money } from '@pfm/shared';
+import { formatMoney } from '../lib/money';
 import { ArrowRight, Ban, CalendarCog, CircleCheck, History, Lock, Pencil, Trash2, Undo2, Wallet, Zap } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { Link, useParams } from 'react-router';

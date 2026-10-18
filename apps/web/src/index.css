@@ -177,3 +177,19 @@
     @apply bg-white text-slate-900;
   }
 }
+
+/*
+ * Privacy mode (visual only, not a security boundary). Unlayered, so it wins
+ * over the text-colour utilities of the elements it applies to.
+ * An amount: a soft blur that scales with the text; never selectable.
+ * An amount field keeps its real value (typed, validated, submitted as is);
+ * its text is blurred until focused for editing.
+ */
+.privacy-blur {
+  filter: blur(0.32em);
+  user-select: none;
+}
+.privacy-mask:not(:focus) {
+  color: transparent;
+  text-shadow: 0 0 0.45em rgb(100 116 139 / 0.95);
+}

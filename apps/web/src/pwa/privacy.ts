@@ -8,8 +8,11 @@
  *   (it never stores API data — this is a safety net) and to close
  *   notifications still on screen.
  * - Device preferences that aren't personal (theme, sidebar, install banner)
- *   stay in localStorage.
+ *   stay in localStorage, and each account's privacy-mode choice (a single
+ *   boolean, no financial data — pfm.privacy.<id>).
  */
+import { PRIVACY_KEY_PREFIX } from '../lib/privacy';
+
 const PREFIX = 'pfm.';
 const DEVICE_PREFERENCES = new Set(['pfm.theme', 'pfm.sidebarCollapsed', 'pfm.install.dismissedAt']);
 
@@ -46,7 +49,7 @@ function clearServiceWorker(): Promise<void> {
 export async function clearPrivateData(): Promise<void> {
   const w = typeof window !== 'undefined' ? window : undefined;
   clearStorage(safe(() => w?.sessionStorage), () => false);
-  clearStorage(safe(() => w?.localStorage), (key) => DEVICE_PREFERENCES.has(key));
+  clearStorage(safe(() => w?.localStorage), (key) => DEVICE_PREFERENCES.has(key) || key.startsWith(PRIVACY_KEY_PREFIX));
   await clearServiceWorker();
 }
 

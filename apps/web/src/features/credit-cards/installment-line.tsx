@@ -7,7 +7,8 @@
  * to it, or change its number. Paid status always comes from card payments;
  * nothing here is a stand-alone flag.
  */
-import { type InstallmentPaymentMethod, type InstallmentPlanDetail, Money, formatMoney, installmentLinePaySchema, installmentPaymentCorrectSchema, today } from '@pfm/shared';
+import { type InstallmentPaymentMethod, type InstallmentPlanDetail, Money, installmentLinePaySchema, installmentPaymentCorrectSchema, today } from '@pfm/shared';
+import { formatMoney } from '../../lib/money';
 import { AlertTriangle, Hash, Link2, Pencil, Undo2, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '../../components/ui/Button';

@@ -1,4 +1,5 @@
-import { INSTALLMENT_PLAN_STATUS_LABELS, type InstallmentDue, type InstallmentPlanSummary, Money, formatMoney } from '@pfm/shared';
+import { INSTALLMENT_PLAN_STATUS_LABELS, type InstallmentDue, type InstallmentPlanSummary, Money } from '@pfm/shared';
+import { formatMoney } from '../lib/money';
 import { AlertTriangle, CalendarClock, CalendarRange, Eye, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';

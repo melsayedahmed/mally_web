@@ -4,6 +4,7 @@ import type { LucideIcon } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { cn } from '../../lib/cn';
 import { formatTimestamp } from '../../lib/format';
+import { maskAmountsInText, usePrivacy } from '../../lib/privacy';
 import { useNotificationActions } from './hooks';
 
 export const CATEGORY: Record<NotificationCategory, { label: string; icon: LucideIcon; tone: string }> = {
@@ -30,6 +31,7 @@ function ago(iso: string): string {
  * paths only — action URLs are validated server-side to start with "/").
  */
 export function NotificationItemView({ n, compact = false, onNavigate }: { n: NotificationItem; compact?: boolean; onNavigate?: () => void }) {
+  usePrivacy(); // amounts written in the text are masked in privacy mode
   const navigate = useNavigate();
   const { markRead, remove } = useNotificationActions();
   const meta = CATEGORY[n.category] ?? { label: '', icon: Bell, tone: 'bg-slate-100 text-slate-500' };
@@ -56,8 +58,8 @@ export function NotificationItemView({ n, compact = false, onNavigate }: { n: No
         <Icon className="size-4" aria-hidden />
       </span>
       <button type="button" onClick={open} className="min-w-0 flex-1 text-start focus-visible:outline-none">
-        <p className={cn('text-sm leading-6', unread ? 'font-bold text-slate-900 dark:text-white' : 'font-semibold text-slate-700 dark:text-slate-200')}>{n.title}</p>
-        <p className={cn('text-[13px] leading-6 text-slate-500 dark:text-slate-400', compact && 'line-clamp-2')}>{n.message}</p>
+        <p className={cn('text-sm leading-6', unread ? 'font-bold text-slate-900 dark:text-white' : 'font-semibold text-slate-700 dark:text-slate-200')}>{maskAmountsInText(n.title)}</p>
+        <p className={cn('text-[13px] leading-6 text-slate-500 dark:text-slate-400', compact && 'line-clamp-2')}>{maskAmountsInText(n.message)}</p>
         <p className="mt-0.5 text-[11px] text-slate-400">
           {meta.label} · {ago(n.createdAt)}
         </p>

@@ -1,4 +1,5 @@
-import { type SettlementListItem, formatMoney, periodLabel } from '@pfm/shared';
+import { type SettlementListItem, periodLabel } from '@pfm/shared';
+import { formatMoney } from '../../lib/money';
 import { HandCoins, Info, Landmark, Pencil, Plus, Trash2, Undo2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '../../components/ui/Button';

@@ -8,9 +8,9 @@ import {
   type ZakatConfirmations,
   type ZakatPaymentItem,
   Money,
-  formatMoney,
   today,
 } from '@pfm/shared';
+import { formatMoney } from '../lib/money';
 import { BookOpen, Eye, HandHeart, Pencil, Plus, Save, Settings2, ShieldAlert, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '../components/ui/Button';

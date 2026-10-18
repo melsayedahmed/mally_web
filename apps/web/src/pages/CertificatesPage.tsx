@@ -7,8 +7,8 @@ import {
   Money,
   PAYOUT_FREQUENCY_LABELS,
   certificateReturnLabel,
-  formatMoney,
 } from '@pfm/shared';
+import { formatMoney } from '../lib/money';
 import { CalendarClock, Info, Landmark, Pencil, Plus, Trash2, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';

@@ -1,4 +1,5 @@
-import { type IncomePlanMonth, type IncomePlanYear, formatMoney, monthlyIncomePlanSetSchema } from '@pfm/shared';
+import { type IncomePlanMonth, type IncomePlanYear, monthlyIncomePlanSetSchema } from '@pfm/shared';
+import { formatMoney } from '../lib/money';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarRange, Info, Pencil } from 'lucide-react';
 import { useState } from 'react';

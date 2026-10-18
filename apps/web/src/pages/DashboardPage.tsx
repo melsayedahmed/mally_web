@@ -14,8 +14,8 @@ import {
   WALLET_MOVEMENT_CLASS,
   WALLET_MOVEMENT_EFFECT,
   WALLET_MOVEMENT_LABELS,
-  formatMoney,
 } from '@pfm/shared';
+import { formatMoney } from '../lib/money';
 import {
   CandlestickChart,
   AlertTriangle,

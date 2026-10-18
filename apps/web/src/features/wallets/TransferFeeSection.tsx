@@ -12,10 +12,10 @@ import {
   type WalletTransferFeeFields,
   FinanceDecimal,
   Money,
-  formatMoney,
   quoteTransferFee,
   walletTransferFeeRule,
 } from '@pfm/shared';
+import { formatMoney } from '../../lib/money';
 import { useState } from 'react';
 import { MoneyText } from '../../components/ui/Card';
 import { MoneyField, SelectField, TextField } from '../../components/ui/Field';

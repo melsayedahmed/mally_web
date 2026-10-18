@@ -1,4 +1,5 @@
-import { GOLD_KARATS, type GoldReportGranularity, type GoldReportPeriod, type GoldReportRow, Money, formatMoney, today } from '@pfm/shared';
+import { GOLD_KARATS, type GoldReportGranularity, type GoldReportPeriod, type GoldReportRow, Money, today } from '@pfm/shared';
+import { formatMoney } from '../lib/money';
 import { ArrowRight, ChartColumn } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';

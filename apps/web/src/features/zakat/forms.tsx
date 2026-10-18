@@ -10,12 +10,12 @@ import {
   type ZakatPaymentItem,
   type ZakatResult,
   type ZakatSettings,
-  formatMoney,
   today,
   zakatCalculationCreateSchema,
   zakatPaymentCreateSchema,
   zakatSettingsUpdateSchema,
 } from '@pfm/shared';
+import { formatMoney } from '../../lib/money';
 import type { ReactNode } from 'react';
 import { Button } from '../../components/ui/Button';
 import { Badge, MoneyText } from '../../components/ui/Card';

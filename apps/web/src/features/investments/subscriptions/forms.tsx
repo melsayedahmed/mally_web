@@ -31,7 +31,6 @@ import {
   applicationSchema,
   applicationUpdateSchema,
   catalogOfferingSchema,
-  formatMoney,
   issuesToFieldErrors,
   offeringEntitlementSchema,
   offeringPhaseSchema,
@@ -46,6 +45,7 @@ import {
   subscriptionRefundSchema,
   today,
 } from '@pfm/shared';
+import { formatMoney } from '../../../lib/money';
 import { AlertTriangle } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import type { ZodType } from 'zod';

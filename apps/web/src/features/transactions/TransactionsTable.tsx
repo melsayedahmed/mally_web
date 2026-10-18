@@ -1,4 +1,5 @@
-import { Money, formatMoney, periodLabel } from '@pfm/shared';
+import { Money, periodLabel } from '@pfm/shared';
+import { formatMoney } from '../../lib/money';
 import { Lock, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '../../components/ui/Button';

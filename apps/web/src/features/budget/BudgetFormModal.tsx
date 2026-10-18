@@ -1,4 +1,5 @@
-import { type MonthlyBudgetLine, type Period, budgetSetSchema, formatMoney, periodLabel } from '@pfm/shared';
+import { type MonthlyBudgetLine, type Period, budgetSetSchema, periodLabel } from '@pfm/shared';
+import { formatMoney } from '../../lib/money';
 import { Button } from '../../components/ui/Button';
 import { MoneyField } from '../../components/ui/Field';
 import { Modal } from '../../components/ui/Modal';

@@ -20,8 +20,8 @@ import {
   type RightsPositionView,
   SUBSCRIPTION_CASH_ROLE_LABELS,
   type SubscriptionCashRole,
-  formatMoney,
 } from '@pfm/shared';
+import { formatMoney } from '../../../lib/money';
 import { ArrowLeft, CalendarClock, ExternalLink, FileSearch, Plus, Ticket, Undo2 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { Link } from 'react-router';

@@ -1,6 +1,7 @@
 import { AlertCircle, ChevronDown, Eye, EyeOff } from 'lucide-react';
 import { type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes, useId, useState } from 'react';
 import { cn } from '../../lib/cn';
+import { usePrivacy } from '../../lib/privacy';
 
 /** Shared control styling: quiet at rest, a clear brand ring on focus, rose on error. */
 const control =
@@ -47,7 +48,9 @@ export function FieldShell({ label, error, hint, required, children }: FieldShel
 
 type Common = { label: string; error?: string; hint?: string };
 
-export function TextField({ label, error, hint, className, required, ...rest }: Common & InputHTMLAttributes<HTMLInputElement>) {
+/** `money`: a price / amount typed as text (e.g. 4 decimals) — shown as discs in privacy mode until focused, its value untouched. */
+export function TextField({ label, error, hint, className, required, money = false, ...rest }: Common & InputHTMLAttributes<HTMLInputElement> & { money?: boolean }) {
+  const hidden = usePrivacy();
   return (
     <FieldShell label={label} error={error} hint={hint} required={required}>
       {(id, describedBy) => (
@@ -56,7 +59,7 @@ export function TextField({ label, error, hint, className, required, ...rest }: 
           aria-invalid={!!error}
           aria-describedby={describedBy}
           required={required}
-          className={cn(control, 'h-11 sm:h-10', error ? errBorder : okBorder, className)}
+          className={cn(control, 'h-11 sm:h-10', error ? errBorder : okBorder, money && hidden && 'privacy-mask', className)}
           {...rest}
         />
       )}
@@ -105,6 +108,8 @@ export function PasswordField({ label, error, hint, className, required, ...rest
  * left-aligned digits with the currency as a fixed chip.
  */
 export function MoneyField({ label, error, hint, required, compact = false, ...rest }: Common & InputHTMLAttributes<HTMLInputElement> & { compact?: boolean }) {
+  // Privacy mode: the value stays real (never masked text); it shows as discs until focused.
+  const hidden = usePrivacy();
   return (
     <FieldShell label={label} error={error} hint={hint} required={required}>
       {(id, describedBy) => (
@@ -124,6 +129,7 @@ export function MoneyField({ label, error, hint, required, compact = false, ...r
               // Compact: for dense rows of several amounts (e.g. the gold calculator).
               compact ? 'h-10 pe-2 ps-11 text-sm' : 'h-12 pe-3 ps-16 text-lg',
               error ? errBorder : okBorder,
+              hidden && 'privacy-mask',
             )}
             {...rest}
           />

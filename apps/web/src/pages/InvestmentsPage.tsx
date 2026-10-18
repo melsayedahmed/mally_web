@@ -1,4 +1,5 @@
-import { INVESTMENT_TX_LABELS, type InvestmentPortfolioSummary, type InvestmentTransaction, formatMoney } from '@pfm/shared';
+import { INVESTMENT_TX_LABELS, type InvestmentPortfolioSummary, type InvestmentTransaction } from '@pfm/shared';
+import { formatMoney } from '../lib/money';
 import { BarChart3, CandlestickChart, ChevronLeft, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';

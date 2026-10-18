@@ -10,7 +10,10 @@ import { BarChart3, Table2 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { Card, CardHeader, MoneyText } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/States';
+import { PrivacyBlur } from '../../components/ui/PrivateChart';
 import { cn } from '../../lib/cn';
+import { formatMoney } from '../../lib/money';
+import { usePrivacy } from '../../lib/privacy';
 import { segment, segmented } from '../../components/ui/Filters';
 import { formatDate, formatShortDate, formatWeekday } from '../../lib/format';
 
@@ -26,6 +29,8 @@ export function DailyChart({ title, subtitle, days, barClass }: { title: string;
   const ticks = days.map((d, i) => ({ d, i })).filter(({ i }) => i === 0 || i === n - 1 || ((i + 1) % 5 === 0 && i < n - 3));
   const activeDay = active === null ? null : days[active];
   const hasData = !max.isZero();
+  // Privacy mode: the bars' heights are the daily amounts — the plot is blurred and inert (the table view blurs each amount).
+  const hidden = usePrivacy();
 
   return (
     <Card>
@@ -58,66 +63,68 @@ export function DailyChart({ title, subtitle, days, barClass }: { title: string;
       {!hasData ? (
         <EmptyState title="لا توجد عمليات في هذا الشهر" />
       ) : view === 'chart' ? (
-        <div className="px-5 pb-4 pt-6">
-          <div className="relative h-44">
-            {/* Recessive scale: top gridline labelled with the maximum, solid baseline. */}
-            <div className="pointer-events-none absolute inset-x-0 top-0 border-t border-dashed border-slate-200 dark:border-slate-700" />
-            <span className="pointer-events-none absolute -top-5 start-0 text-[11px] text-slate-400">
-              <MoneyText value={max} />
-            </span>
-            <div className="absolute inset-0 flex items-end gap-[2px] border-b border-slate-300 dark:border-slate-600" onMouseLeave={() => setActive(null)}>
-              {days.map((d, i) => (
-                <button
-                  key={d.date}
-                  type="button"
-                  className="group flex h-full min-w-0 flex-1 items-end focus:outline-none"
-                  onMouseEnter={() => setActive(i)}
-                  onFocus={() => setActive(i)}
-                  onBlur={() => setActive(null)}
-                  aria-label={`${formatDate(d.date)}: ${d.total} جنيه، ${d.count} عملية`}
+        <PrivacyBlur active={hidden}>
+          <div className="px-5 pb-4 pt-6">
+            <div className="relative h-44">
+              {/* Recessive scale: top gridline labelled with the maximum, solid baseline. */}
+              <div className="pointer-events-none absolute inset-x-0 top-0 border-t border-dashed border-slate-200 dark:border-slate-700" />
+              <span className="pointer-events-none absolute -top-5 start-0 text-[11px] text-slate-400">
+                <MoneyText value={max} />
+              </span>
+              <div className="absolute inset-0 flex items-end gap-[2px] border-b border-slate-300 dark:border-slate-600" onMouseLeave={() => setActive(null)}>
+                {days.map((d, i) => (
+                  <button
+                    key={d.date}
+                    type="button"
+                    className="group flex h-full min-w-0 flex-1 items-end focus:outline-none"
+                    onMouseEnter={() => setActive(i)}
+                    onFocus={() => setActive(i)}
+                    onBlur={() => setActive(null)}
+                    aria-label={`${formatDate(d.date)}: ${formatMoney(d.total)}، ${d.count} عملية`}
+                  >
+                    <span
+                      className={cn(
+                        'block w-full rounded-t-[4px] transition-opacity',
+                        barClass,
+                        active !== null && active !== i && 'opacity-40',
+                        Money.of(d.total).isPositive() ? 'min-h-[2px]' : 'h-0',
+                      )}
+                      style={{ height: `${pct(d.total, max)}%` }}
+                    />
+                  </button>
+                ))}
+              </div>
+              {activeDay && active !== null && (
+                <div
+                  role="tooltip"
+                  className={cn(
+                    'pointer-events-none absolute -top-2 z-10 w-max -translate-y-full rounded-lg bg-slate-900 px-3 py-2 text-xs text-white shadow-pop dark:bg-slate-700',
+                    // Keep the tooltip inside the card near either edge (RTL: day 1 is on the right).
+                    active < 3 ? 'translate-x-0' : active > n - 4 ? 'translate-x-full' : 'translate-x-1/2',
+                  )}
+                  style={{ right: `${((active + 0.5) / n) * 100}%` }}
                 >
-                  <span
-                    className={cn(
-                      'block w-full rounded-t-[4px] transition-opacity',
-                      barClass,
-                      active !== null && active !== i && 'opacity-40',
-                      Money.of(d.total).isPositive() ? 'min-h-[2px]' : 'h-0',
-                    )}
-                    style={{ height: `${pct(d.total, max)}%` }}
-                  />
-                </button>
+                  <p className="text-slate-300">
+                    {formatWeekday(activeDay.date)} · {formatShortDate(activeDay.date)}
+                  </p>
+                  <p className="mt-0.5 text-sm font-semibold">
+                    <MoneyText value={activeDay.total} />
+                  </p>
+                  <p className="text-slate-300">
+                    <span className="num">{activeDay.count}</span> عملية
+                  </p>
+                </div>
+              )}
+            </div>
+            <div className="relative mt-1.5 h-4 text-[11px] text-slate-400">
+              {ticks.map(({ d, i }) => (
+                <span key={d.date} className="num absolute translate-x-1/2" style={{ right: `${((i + 0.5) / n) * 100}%` }}>
+                  {Number(d.date.slice(8))}
+                </span>
               ))}
             </div>
-            {activeDay && active !== null && (
-              <div
-                role="tooltip"
-                className={cn(
-                  'pointer-events-none absolute -top-2 z-10 w-max -translate-y-full rounded-lg bg-slate-900 px-3 py-2 text-xs text-white shadow-pop dark:bg-slate-700',
-                  // Keep the tooltip inside the card near either edge (RTL: day 1 is on the right).
-                  active < 3 ? 'translate-x-0' : active > n - 4 ? 'translate-x-full' : 'translate-x-1/2',
-                )}
-                style={{ right: `${((active + 0.5) / n) * 100}%` }}
-              >
-                <p className="text-slate-300">
-                  {formatWeekday(activeDay.date)} · {formatShortDate(activeDay.date)}
-                </p>
-                <p className="mt-0.5 text-sm font-semibold">
-                  <MoneyText value={activeDay.total} />
-                </p>
-                <p className="text-slate-300">
-                  <span className="num">{activeDay.count}</span> عملية
-                </p>
-              </div>
-            )}
           </div>
-          <div className="relative mt-1.5 h-4 text-[11px] text-slate-400">
-            {ticks.map(({ d, i }) => (
-              <span key={d.date} className="num absolute translate-x-1/2" style={{ right: `${((i + 0.5) / n) * 100}%` }}>
-                {Number(d.date.slice(8))}
-              </span>
-            ))}
-          </div>
-        </div>
+        </PrivacyBlur>
       ) : (
         <div className="max-h-72 overflow-y-auto">
           <table className="w-full text-sm">

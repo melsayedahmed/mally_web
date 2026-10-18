@@ -15,13 +15,13 @@ import {
   Money,
   addDays,
   dividendGross,
-  formatMoney,
   investmentDividendCorrectSchema,
   investmentDividendSchema,
   investmentDividendUpdateSchema,
   replayInvestments,
   today,
 } from '@pfm/shared';
+import { formatMoney } from '../../lib/money';
 import { CheckCircle2, CircleDollarSign, Coins, Pencil, Plus, Trash2, Undo2 } from 'lucide-react';
 import { type ReactNode, useMemo, useRef, useState } from 'react';
 import { Button } from '../../components/ui/Button';
@@ -389,7 +389,7 @@ export function DividendModal({ detail, record, assetId, onClose }: { detail: In
               </option>
             ))}
           </SelectField>
-          <TextField label="التوزيع للسهم (ج.م)" required inputMode="decimal" dir="ltr" value={form.perShare} onChange={(e) => set('perShare', e.target.value)} error={errors.perShare} placeholder="0.00" />
+          <TextField money label="التوزيع للسهم (ج.م)" required inputMode="decimal" dir="ltr" value={form.perShare} onChange={(e) => set('perShare', e.target.value)} error={errors.perShare} placeholder="0.00" />
           <TextField
             label="عدد الأسهم المستحقة"
             required

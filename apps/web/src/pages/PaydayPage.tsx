@@ -13,13 +13,13 @@ import {
   type SalaryRecurringItem,
   addDays,
   deductionAmountLabel,
-  formatMoney,
   nextPeriod,
   periodLabel,
   periodOf,
   previousPeriod,
   today,
 } from '@pfm/shared';
+import { formatMoney } from '../lib/money';
 import {
   AlertTriangle,
   ArrowLeftRight,

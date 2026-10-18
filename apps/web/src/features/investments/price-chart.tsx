@@ -15,7 +15,9 @@ import { ApiError } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { formatShortDate } from '../../lib/format';
 import { usePriceHistory } from './hooks';
-import { PercentPill, formatPrice, formatQty, niceTicks, useWidth } from './ui';
+import { PrivacyBlur } from '../../components/ui/PrivateChart';
+import { usePrivacy } from '../../lib/privacy';
+import { PercentPill, formatIndexPoints, formatPrice, formatQty, niceTicks, useWidth } from './ui';
 
 const LINE = 'var(--color-chart-income)';
 const COST = 'var(--color-chart-expense)';
@@ -107,7 +109,17 @@ export type PriceChartShownWindow = Extract<ReturnType<typeof priceChartWindow>,
  * props let another price series reuse it as is: its unit, legend, what the
  * tooltip and the table say about a point, and the chart's accessible name.
  */
-export function PriceLineChart({
+/** A price line; in privacy mode a money chart (sensitive) is drawn blurred and inert. */
+export function PriceLineChart(props: Parameters<typeof PriceLineChartPlot>[0]) {
+  const hidden = usePrivacy();
+  return (
+    <PrivacyBlur active={hidden && props.sensitive !== false}>
+      <PriceLineChartPlot {...props} />
+    </PrivacyBlur>
+  );
+}
+
+function PriceLineChartPlot({
   window: w,
   averageCost = null,
   trades = [],
@@ -117,6 +129,7 @@ export function PriceLineChart({
   describe = sourceLabel,
   subject = 'سعر السهم',
   valueLabel = 'السعر',
+  sensitive = true,
 }: {
   window: PriceChartShownWindow;
   averageCost?: string | null;
@@ -130,7 +143,10 @@ export function PriceLineChart({
   subject?: string;
   /** What the value is called in the table and the hint (default: السعر). */
   valueLabel?: string;
+  /** Money (a share or gold price: hidden in privacy mode). False for index points. */
+  sensitive?: boolean;
 }) {
+  const fmt = sensitive ? formatPrice : formatIndexPoints;
   const [ref, width] = useWidth();
   const [active, setActive] = useState<number | null>(null);
   const points = w.points;
@@ -177,7 +193,7 @@ export function PriceLineChart({
             <svg width="22" height="6" aria-hidden>
               <line x1="0" x2="22" y1="3" y2="3" stroke={COST} strokeWidth="2" strokeDasharray="4 3" />
             </svg>
-            متوسط تكلفتك <span className="num">{formatPrice(averageCost)}</span>
+            متوسط تكلفتك <span className="num">{fmt(averageCost)}</span>
           </li>
         )}
         {shownTrades.length > 0 && (
@@ -195,7 +211,7 @@ export function PriceLineChart({
             <g key={v}>
               <line x1={M.left} x2={M.left + plotW} y1={y(v)} y2={y(v)} className="stroke-slate-100 dark:stroke-slate-800" strokeDasharray="3 3" />
               <text x={M.left + plotW + 8} y={y(v)} dy="0.32em" className="fill-slate-400 text-[11px]" textAnchor="start" direction="ltr">
-                {formatPrice(String(v))}
+                {fmt(String(v))}
               </text>
             </g>
           ))}
@@ -267,12 +283,12 @@ export function PriceLineChart({
           >
             <p className="font-semibold">{formatShortDate(a.date)}</p>
             <p className="num mt-0.5 text-sm font-bold">
-              {formatPrice(a.price)} {unit}
+              {fmt(a.price)} {unit}
             </p>
             <div className="opacity-80">{describe(a, active!)}</div>
             {tradesThatDay.map((tr) => (
               <p key={tr.id} className="mt-0.5">
-                {tr.type === 'buy' ? 'شراء' : 'بيع'} <span className="num">{formatQty(tr.quantity)}</span> × <span className="num">{formatPrice(tr.unitPrice)}</span>
+                {tr.type === 'buy' ? 'شراء' : 'بيع'} <span className="num">{formatQty(tr.quantity)}</span> × <span className="num">{fmt(tr.unitPrice)}</span>
               </p>
             ))}
           </div>
@@ -296,7 +312,7 @@ export function PriceLineChart({
             {points.map((p, i) => (
               <tr key={p.date}>
                 <td className="py-1">{formatShortDate(p.date)}</td>
-                <td className="num [direction:rtl] py-1 text-end font-semibold text-slate-700 dark:text-slate-200">{formatPrice(p.price)}</td>
+                <td className="num [direction:rtl] py-1 text-end font-semibold text-slate-700 dark:text-slate-200">{fmt(p.price)}</td>
                 <td className="py-1 text-end">{describe(p, i)}</td>
               </tr>
             )).reverse()}

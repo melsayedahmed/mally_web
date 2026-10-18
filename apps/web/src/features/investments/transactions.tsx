@@ -7,7 +7,8 @@
  * replay the whole history and are refused if a later sale would oversell.
  * A note alone is edited in place (nothing financial changes).
  */
-import { CLOUD_TRANSFER_TX_TYPES, INVESTMENT_TX_LABELS, type InvestmentPortfolioDetail, type InvestmentTransaction, type InvestmentTxType, Money, formatMoney } from '@pfm/shared';
+import { CLOUD_TRANSFER_TX_TYPES, INVESTMENT_TX_LABELS, type InvestmentPortfolioDetail, type InvestmentTransaction, type InvestmentTxType, Money } from '@pfm/shared';
+import { formatMoney } from '../../lib/money';
 import { BookOpenText, Cloud, History, NotebookPen, Pencil, Plus, Receipt, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';

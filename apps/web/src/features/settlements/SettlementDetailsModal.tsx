@@ -1,4 +1,5 @@
-import { type RepaymentItem, type SettlementDetail, formatMoney } from '@pfm/shared';
+import { type RepaymentItem, type SettlementDetail } from '@pfm/shared';
+import { formatMoney } from '../../lib/money';
 import { CalendarClock, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '../../components/ui/Button';

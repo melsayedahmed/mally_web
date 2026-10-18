@@ -1,4 +1,5 @@
-import { type AllocationRecord, FinanceDecimal, Money, SUBSCRIPTION_CASH_ROLE_LABELS, type SubscriptionCashRecord, formatMoney } from '@pfm/shared';
+import { type AllocationRecord, FinanceDecimal, Money, SUBSCRIPTION_CASH_ROLE_LABELS, type SubscriptionCashRecord } from '@pfm/shared';
+import { formatMoney } from '../lib/money';
 import { ArrowRight, CheckCircle2, ExternalLink, Link2, ListChecks, PackageCheck, Pencil, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';

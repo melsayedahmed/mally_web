@@ -5,7 +5,8 @@
  * touches no wallet) — or why it can't be deleted yet. Nothing changes until
  * the user confirms with a reason.
  */
-import { type InstallmentPlanDetail, formatMoney, installmentDeleteSchema } from '@pfm/shared';
+import { type InstallmentPlanDetail, installmentDeleteSchema } from '@pfm/shared';
+import { formatMoney } from '../../lib/money';
 import { AlertTriangle, Trash2 } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { MoneyText } from '../../components/ui/Card';

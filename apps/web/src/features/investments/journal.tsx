@@ -387,7 +387,7 @@ function JournalModal({ detail, entry, initial, onClose }: { detail: InvestmentP
               </option>
             ))}
           </SelectField>
-          <TextField label="هدفك السعري (اختياري، ج.م)" inputMode="decimal" dir="ltr" value={form.priceTarget} onChange={(e) => set('priceTarget', e.target.value)} error={errors.priceTarget} />
+          <TextField money label="هدفك السعري (اختياري، ج.م)" inputMode="decimal" dir="ltr" value={form.priceTarget} onChange={(e) => set('priceTarget', e.target.value)} error={errors.priceTarget} />
           <SelectField label="المدة المتوقعة للاحتفاظ" value={form.horizon} onChange={(e) => set('horizon', e.target.value as JournalHorizon | '')} error={errors.horizon}>
             <option value="">غير محددة</option>
             {JOURNAL_HORIZONS.map((h) => (

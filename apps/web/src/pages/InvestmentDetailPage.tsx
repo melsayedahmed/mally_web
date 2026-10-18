@@ -1,5 +1,6 @@
 import { AccountBreakdown } from '../features/investments/account';
-import { INVESTMENT_TX_LABELS, type InvestmentPriceRecord, type InvestmentTransaction, type InvestmentTxType, type InvestmentValuation, formatMoney } from '@pfm/shared';
+import { INVESTMENT_TX_LABELS, type InvestmentPriceRecord, type InvestmentTransaction, type InvestmentTxType, type InvestmentValuation } from '@pfm/shared';
+import { formatMoney } from '../lib/money';
 import { ArrowDownToLine, ArrowUpFromLine, BellPlus, Coins, FileBarChart, History, LineChart, MoreHorizontal, Pencil, Receipt, Settings2, ShoppingCart, Tag, Trash2, TrendingDown, Undo2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';

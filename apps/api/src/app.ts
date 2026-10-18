@@ -20,6 +20,7 @@ import { gamificationRoutes } from './routes/gamification.routes';
 import { recurringRoutes } from './routes/recurring.routes';
 import { salaryRoutes } from './routes/salary.routes';
 import { creditCardRoutes } from './routes/credit-cards.routes';
+import { freelanceRoutes } from './routes/freelance.routes';
 import { aiRoutes } from './routes/ai.routes';
 import { pushRoutes } from './routes/push.routes';
 import type { VapidConfig } from './lib/web-push';
@@ -315,6 +316,7 @@ export async function buildApp({
   recurringRoutes(app, tenantDb);
   salaryRoutes(app, tenantDb);
   creditCardRoutes(app, tenantDb, db);
+  freelanceRoutes(app, tenantDb);
   investmentRoutes(app, tenantDb, marketData);
   investmentInsightsRoutes(app, tenantDb, marketData);
   investmentPlanningRoutes(app, tenantDb, marketData);

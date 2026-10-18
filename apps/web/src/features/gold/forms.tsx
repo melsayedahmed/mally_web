@@ -11,6 +11,7 @@ import {
   goldWeightPriceUpsertSchema,
   today,
 } from '@pfm/shared';
+import { formatPrice } from '../investments/ui';
 import { Button } from '../../components/ui/Button';
 import { MoneyText } from '../../components/ui/Card';
 import { MoneyField, SelectField, TextAreaField, TextField } from '../../components/ui/Field';
@@ -275,7 +276,7 @@ export function MarketPriceModal({ latest, onClose }: { latest: GoldPrice[]; onC
         </div>
         <p className="text-xs leading-5 text-slate-500" role="status">
           {current
-            ? `آخر سعر مسجل لعيار ${form.karat} (${formatShortDate(current.date)}): شراء ${current.buyPricePerGram} · بيع ${current.sellPricePerGram} ج.م للجرام`
+            ? `آخر سعر مسجل لعيار ${form.karat} (${formatShortDate(current.date)}): شراء ${formatPrice(current.buyPricePerGram)} · بيع ${formatPrice(current.sellPricePerGram)} ج.م للجرام`
             : `لا يوجد سعر مسجل لعيار ${form.karat} بعد — أدخل سعره.`}
         </p>
         <div className="grid gap-4 sm:grid-cols-2">

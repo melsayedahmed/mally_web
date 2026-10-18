@@ -27,11 +27,12 @@ import {
   type HoldingSnapshot,
   corporateActionSchema,
   entitlementDate,
-  formatMoney,
   issuesToFieldErrors,
   rightsExerciseSchema,
   today,
 } from '@pfm/shared';
+import { formatPrice } from './ui';
+import { formatMoney } from '../../lib/money';
 import { ArrowLeft, BadgeCheck, ChevronLeft, ChevronRight, ExternalLink, Layers3, Plus } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
@@ -454,7 +455,7 @@ function ExerciseModal({ d, onClose }: { d: CorporateActionDetail; onClose: () =
       onClose={onClose}
       busy={actionStep.isPending}
       title="تسجيل الاكتتاب والدفع"
-      description={`يُسجَّل شراء بسعر الاكتتاب ${q4(price)} ج.م للسهم ويُخصم من نقدية المحفظة. الحد الأقصى ${q4(max)} سهم.`}
+      description={`يُسجَّل شراء بسعر الاكتتاب ${formatPrice(price)} ج.م للسهم ويُخصم من نقدية المحفظة. الحد الأقصى ${q4(max)} سهم.`}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={actionStep.isPending}>
@@ -610,7 +611,7 @@ export function ActionDetailModal({ id, onClose, onEdit }: { id: number; onClose
               </Field>
               {a.eligibleQuantity && <Field label="الأسهم المستحقة">{q4(a.eligibleQuantity)}</Field>}
               {a.actionType !== 'rights' && <Field label="الكسور">{FRACTION_TREATMENT_LABELS[a.fractionTreatment]}</Field>}
-              {a.subscriptionPrice && <Field label="سعر الاكتتاب">{q4(a.subscriptionPrice)} ج.م</Field>}
+              {a.subscriptionPrice && <Field label="سعر الاكتتاب">{formatPrice(a.subscriptionPrice)} ج.م</Field>}
               {(a.subscriptionStart || a.subscriptionEnd) && (
                 <Field label="فترة الاكتتاب">
                   {a.subscriptionStart ? formatShortDate(a.subscriptionStart) : '—'} – {a.subscriptionEnd ? formatShortDate(a.subscriptionEnd) : '—'}
@@ -966,7 +967,7 @@ export function ActionFormModal({
 
         {t === 'rights' && (
           <div className="grid gap-3 sm:grid-cols-3">
-            <TextField label="سعر الاكتتاب للسهم (ج.م)" required inputMode="decimal" dir="ltr" value={form.subscriptionPrice} onChange={(e) => set('subscriptionPrice', e.target.value)} error={errors.subscriptionPrice} />
+            <TextField money label="سعر الاكتتاب للسهم (ج.م)" required inputMode="decimal" dir="ltr" value={form.subscriptionPrice} onChange={(e) => set('subscriptionPrice', e.target.value)} error={errors.subscriptionPrice} />
             <TextField type="date" label="بداية الاكتتاب" value={form.subscriptionStart} onChange={(e) => set('subscriptionStart', e.target.value)} error={errors.subscriptionStart} />
             <TextField type="date" label="نهاية الاكتتاب" value={form.subscriptionEnd} onChange={(e) => set('subscriptionEnd', e.target.value)} error={errors.subscriptionEnd} />
           </div>

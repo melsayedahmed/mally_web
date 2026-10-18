@@ -38,7 +38,7 @@ import { useEntityForm } from '../settings/useEntityForm';
 import { STATE_TEXT } from './analysis';
 import { useIndexCloseMutations, useIndexHistory } from './hooks';
 import { PriceLineChart } from './price-chart';
-import { PercentPill, formatPrice } from './ui';
+import { PercentPill, formatIndexPoints } from './ui';
 
 type IndexRange = (typeof INDEX_CHART_RANGES)[number];
 const UNIT = 'نقطة';
@@ -59,7 +59,7 @@ export function indexChartSource(providerActive: boolean, providerPoints: number
   return manualPoints > 0 ? 'manual' : null;
 }
 
-const signed = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${formatPrice(String(Math.abs(v)))}`;
+const signed = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${formatIndexPoints(String(Math.abs(v)))}`;
 
 /** Both indices, side by side on wide screens. */
 export function MarketIndexCharts() {
@@ -113,11 +113,11 @@ function IndexChartCard({ id }: { id: MarketBenchmarkId }) {
         )}
         {o?.open && (
           <span className="num block" dir="ltr">
-            O {formatPrice(o.open)} · H {formatPrice(o.high!)} · L {formatPrice(o.low!)}
+            O {formatIndexPoints(o.open)} · H {formatIndexPoints(o.high!)} · L {formatIndexPoints(o.low!)}
           </span>
         )}
         {o && <span className="block">{INDEX_VERIFICATION_LABELS[o.verification]}</span>}
-        {o?.conflictClose && <span className="block text-amber-300">القيمة الأخرى: {formatPrice(o.conflictClose)}</span>}
+        {o?.conflictClose && <span className="block text-amber-300">القيمة الأخرى: {formatIndexPoints(o.conflictClose)}</span>}
         {o && <span className="block">جُلب {formatTimestamp(o.retrievedAt)}</span>}
         {m && <span className="block">قيمة يدوية · حُفظت {formatTimestamp(m.updatedAt)}</span>}
         {m && m.updates.filter((u) => u.action === 'set').length > 1 && <span className="block">عُدّلت {m.updates.filter((u) => u.action === 'set').length - 1} مرة</span>}
@@ -182,12 +182,13 @@ function IndexChartCard({ id }: { id: MarketBenchmarkId }) {
                 title="لا توجد قيمتا إغلاق في هذه الفترة"
                 description={
                   series.length === 1
-                    ? `قيمة واحدة فقط مسجلة (${formatPrice(series[0]!.price)} ${UNIT} بتاريخ ${formatShortDate(series[0]!.date)}). يظهر الرسم بعد تسجيل قيمة في يوم آخر.`
+                    ? `قيمة واحدة فقط مسجلة (${formatIndexPoints(series[0]!.price)} ${UNIT} بتاريخ ${formatShortDate(series[0]!.date)}). يظهر الرسم بعد تسجيل قيمة في يوم آخر.`
                     : 'اختر فترة أطول.'
                 }
               />
             ) : (
               <PriceLineChart
+                sensitive={false}
                 key={`${id}-${source}-${range}`}
                 window={w}
                 unit={UNIT}
@@ -288,9 +289,9 @@ function IndexCloseModal({ id, name, manual, onClose }: { id: MarketBenchmarkId;
         </div>
         <p className="text-xs leading-5 text-slate-500" role="status">
           {existing
-            ? `مسجل لهذا اليوم: ${formatPrice(existing.close)} نقطة — الحفظ يعدّله، والقيمة السابقة تبقى في سجل التعديلات.`
+            ? `مسجل لهذا اليوم: ${formatIndexPoints(existing.close)} نقطة — الحفظ يعدّله، والقيمة السابقة تبقى في سجل التعديلات.`
             : latest
-              ? `لا توجد قيمة لهذا اليوم. آخر قيمة مسجلة: ${formatPrice(latest.close)} نقطة (${formatShortDate(latest.date)}).`
+              ? `لا توجد قيمة لهذا اليوم. آخر قيمة مسجلة: ${formatIndexPoints(latest.close)} نقطة (${formatShortDate(latest.date)}).`
               : 'لم تسجل أي قيمة لهذا المؤشر بعد.'}{' '}
           قيمة يدوية للمتابعة فقط؛ لا تؤثر على محافظك.
         </p>
@@ -312,7 +313,7 @@ function IndexCloseModal({ id, name, manual, onClose }: { id: MarketBenchmarkId;
                         form.date === m.date ? 'bg-brand-50 text-brand-800 ring-brand-300 dark:bg-brand-500/10 dark:text-brand-300 dark:ring-brand-500/40' : 'text-slate-600 ring-slate-200 hover:bg-slate-50 dark:text-slate-300 dark:ring-slate-700 dark:hover:bg-slate-800',
                       )}
                     >
-                      {formatShortDate(m.date)} · <span className="num">{formatPrice(m.close)}</span>
+                      {formatShortDate(m.date)} · <span className="num">{formatIndexPoints(m.close)}</span>
                     </button>
                   </li>
                 ))}

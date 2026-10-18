@@ -12,7 +12,6 @@ import {
   associationPaid,
   associationPeriodName,
   associationPoolPerPeriod,
-  formatMoney,
   associationShareName,
   collectionTurnAmount,
   collectionTurnWeights,
@@ -29,6 +28,7 @@ import {
   resolveAssociationAmounts,
   today,
 } from '@pfm/shared';
+import { formatMoney } from '../../lib/money';
 import { Button } from '../../components/ui/Button';
 import { MoneyText } from '../../components/ui/Card';
 import { FieldShell, MoneyField, SelectField, TextAreaField, TextField } from '../../components/ui/Field';

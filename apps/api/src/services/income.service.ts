@@ -28,6 +28,9 @@ function assertEditable(row: IncomeListItem): void {
   if (row.linkedTo === 'certificate') {
     throw new FinancialRuleError('LINKED_RECORD', 'هذا الدخل ناتج عن عائد شهادة بنكية ويُدار من شاشة الشهادات');
   }
+  if (row.linkedTo === 'freelance') {
+    throw new FinancialRuleError('LINKED_RECORD', 'هذا الدخل تحصيل من مشروع فريلانس ويُدار من شاشة الفريلانس (التراجع عن التحصيل يحذفه)');
+  }
 }
 
 export function listIncome(q: Queryable, query: IncomeListQuery) {

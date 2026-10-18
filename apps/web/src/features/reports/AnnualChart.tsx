@@ -9,7 +9,10 @@
 import type { AnnualReportMonth } from '@pfm/shared';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { MoneyText } from '../../components/ui/Card';
+import { PrivacyBlur } from '../../components/ui/PrivateChart';
 import { cn } from '../../lib/cn';
+import { formatMoney } from '../../lib/money';
+import { MASK, amountsHidden, usePrivacy } from '../../lib/privacy';
 
 const HEIGHT = 280;
 const M = { top: 16, bottom: 28, left: 8, right: 64 };
@@ -58,7 +61,17 @@ export function AnnualChartLegend() {
   );
 }
 
+/** In privacy mode the bars and their scale (the amounts) are drawn blurred and inert. */
 export function AnnualChart({ months }: { months: AnnualReportMonth[] }) {
+  const hidden = usePrivacy();
+  return (
+    <PrivacyBlur active={hidden}>
+      <AnnualChartPlot months={months} />
+    </PrivacyBlur>
+  );
+}
+
+function AnnualChartPlot({ months }: { months: AnnualReportMonth[] }) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(720);
   const [active, setActive] = useState<number | null>(null);
@@ -96,7 +109,7 @@ export function AnnualChart({ months }: { months: AnnualReportMonth[] }) {
           <g key={t}>
             <line x1={M.left} x2={M.left + plotW} y1={y(t)} y2={y(t)} className="stroke-slate-100 dark:stroke-slate-800" strokeDasharray={t === 0 ? undefined : '3 3'} />
             <text x={M.left + plotW + 8} y={y(t)} dy="0.32em" className="fill-slate-400 text-[11px]" textAnchor="start" direction="ltr">
-              {compact.format(t)}
+              {amountsHidden() ? MASK : compact.format(t)}
             </text>
           </g>
         ))}
@@ -151,7 +164,7 @@ export function AnnualChart({ months }: { months: AnnualReportMonth[] }) {
             onMouseEnter={() => setActive(i)}
             onFocus={() => setActive(i)}
             onBlur={() => setActive(null)}
-            aria-label={`${m.label}: دخل ${m.totalIncome}، مصروفات ${m.totalExpenses}، صافي ${m.net}`}
+            aria-label={`${m.label}: دخل ${formatMoney(m.totalIncome)}، مصروفات ${formatMoney(m.totalExpenses)}، صافي ${formatMoney(m.net)}`}
           />
         ))}
       </svg>

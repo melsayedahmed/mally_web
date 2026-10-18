@@ -4,9 +4,9 @@ import {
   type RecurringItem,
   type RecurringOccurrence,
   type RecurringStatus,
-  formatMoney,
   frequencyLabel,
 } from '@pfm/shared';
+import { formatMoney } from '../lib/money';
 import { AlertTriangle, ArrowLeft, Check, Info, Pause, Pencil, Play, Plus, Repeat, SkipForward, Square, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';

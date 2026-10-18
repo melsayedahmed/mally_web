@@ -13,13 +13,13 @@ import {
   creditCardRepaymentSchema,
   creditCardUpdateSchema,
   Money,
-  formatMoney,
   isValidIsoDate,
   purchaseDueDate,
   statementCycleFor,
   statementDueDate,
   today,
 } from '@pfm/shared';
+import { formatMoney } from '../../lib/money';
 import { Info } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { Button } from '../../components/ui/Button';

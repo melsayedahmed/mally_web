@@ -7,11 +7,12 @@ import { Modal } from '../../components/ui/Modal';
 import { formatDate, formatTimestamp, formatWeekday } from '../../lib/format';
 import { TX_CONFIG, type TxKind, type TxRow, refOf } from './config';
 
-const LINK_TEXT: Record<'association' | 'certificate' | 'transfer' | 'expense_fee' | 'installment_plan', string> = {
+const LINK_TEXT: Record<'association' | 'certificate' | 'freelance' | 'transfer' | 'expense_fee' | 'installment_plan', string> = {
   expense_fee: 'هذه رسوم عملية على مصروف وتُدار مع المصروف الأصلي: تتغير أو تُحذف معه.',
   association: 'هذا المصروف ناتج عن قسط جمعية ويُدار من شاشة الجمعيات.',
   transfer: 'هذا المصروف رسوم تحويل ويُدار من شاشة التحويلات: يتغير أو يُحذف مع التحويل.',
   certificate: 'هذا الدخل ناتج عن عائد شهادة بنكية ويُدار من شاشة الشهادات.',
+  freelance: 'هذا الدخل تحصيل من مشروع فريلانس ويُدار من شاشة الفريلانس: التراجع عن التحصيل يحذفه.',
   installment_plan: 'هذا المصروف جزء من خطة تقسيط على بطاقة ائتمان ويُدار من صفحة الخطة في البطاقات.',
 };
 

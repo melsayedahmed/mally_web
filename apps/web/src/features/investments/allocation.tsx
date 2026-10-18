@@ -15,6 +15,7 @@ import {
   type InvestmentPortfolioDetail,
   investmentConcentrationSettingsSchema,
 } from '@pfm/shared';
+import { formatMoney } from '../../lib/money';
 import { AlertTriangle, BellRing, CheckCheck, Info, PieChart, Settings2 } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '../../components/ui/Button';
@@ -187,7 +188,7 @@ export function AllocationSection({ detail }: { detail: InvestmentPortfolioDetai
           compact
           icon={<PieChart />}
           title="لا توجد أسهم مسعّرة لحساب التوزيع"
-          description={r.unpriced.holdings ? `${r.unpriced.holdings} سهم بدون سعر (تكلفتها ${Number(r.unpriced.cost).toLocaleString('ar-EG-u-nu-latn', { minimumFractionDigits: 2 })} ج.م) — سجّل أسعارها ليظهر التوزيع.` : 'سجّل شراء أسهم وأسعارها ليظهر توزيع المحفظة.'}
+          description={r.unpriced.holdings ? `${r.unpriced.holdings} سهم بدون سعر (تكلفتها ${formatMoney(r.unpriced.cost)}) — سجّل أسعارها ليظهر التوزيع.` : 'سجّل شراء أسهم وأسعارها ليظهر توزيع المحفظة.'}
         />
       ) : (
         <div className="grid gap-5 p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_16rem]">

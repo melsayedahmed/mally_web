@@ -12,7 +12,6 @@ import {
   Money,
   PRICE_PATTERN,
   QUANTITY_PATTERN,
-  formatMoney,
   investmentAssetSchema,
   investmentCorrectSchema,
   investmentPortfolioCreateSchema,
@@ -26,6 +25,7 @@ import {
   tradeGross,
   transactionNet,
 } from '@pfm/shared';
+import { formatMoney } from '../../lib/money';
 import { AlertTriangle, Search } from 'lucide-react';
 import { type ReactNode, useRef, useState } from 'react';
 import { Button } from '../../components/ui/Button';
@@ -499,7 +499,7 @@ export function TransactionModal({
                 error={err('quantity') || (oversell ? `المتاح ${formatQty(holding!.quantity)} سهم فقط` : undefined)}
                 hint={t === 'sell' && holding ? `المتاح: ${formatQty(holding.quantity)} سهم` : undefined}
               />
-              <TextField label="سعر السهم (ج.م)" required inputMode="decimal" dir="ltr" value={form.unitPrice} onChange={(e) => set('unitPrice', e.target.value)} error={err('unitPrice')} hint="حتى 4 منازل عشرية" />
+              <TextField money label="سعر السهم (ج.م)" required inputMode="decimal" dir="ltr" value={form.unitPrice} onChange={(e) => set('unitPrice', e.target.value)} error={err('unitPrice')} hint="حتى 4 منازل عشرية" />
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <MoneyField label="العمولة والرسوم" value={form.fees} onChange={(e) => set('fees', e.target.value)} error={err('fees')} />
@@ -672,7 +672,7 @@ export function PriceModal({ detail, assetId, record, onClose }: { detail: Inves
           </div>
         )}
         <div className="grid gap-3 sm:grid-cols-2">
-          <TextField label="السعر (ج.م)" required inputMode="decimal" dir="ltr" value={form.price} onChange={(e) => set('price', e.target.value)} error={errors.price} hint="حتى 4 منازل عشرية" />
+          <TextField money label="السعر (ج.م)" required inputMode="decimal" dir="ltr" value={form.price} onChange={(e) => set('price', e.target.value)} error={errors.price} hint="حتى 4 منازل عشرية" />
           <TextField label="تاريخ السعر" type="date" required max={today()} value={form.priceDate} onChange={(e) => set('priceDate', e.target.value)} error={errors.priceDate} />
         </div>
         <TextField label="ملاحظة (اختياري)" maxLength={300} value={form.note} onChange={(e) => set('note', e.target.value)} error={errors.note} placeholder="مثال: سعر الإغلاق من تطبيق السمسرة" />

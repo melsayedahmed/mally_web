@@ -265,7 +265,7 @@ export function AlertModal({ detail, alert, assetId, onClose }: { detail: Invest
           ))}
         </SelectField>
         {byPrice(form.condition) ? (
-          <TextField label="السعر المستهدف (ج.م)" required inputMode="decimal" dir="ltr" value={form.targetPrice} onChange={(e) => set('targetPrice', e.target.value)} error={errors.targetPrice} placeholder="0.00" />
+          <TextField money label="السعر المستهدف (ج.م)" required inputMode="decimal" dir="ltr" value={form.targetPrice} onChange={(e) => set('targetPrice', e.target.value)} error={errors.targetPrice} placeholder="0.00" />
         ) : (
           <div className="grid gap-3 sm:grid-cols-2">
             <TextField
