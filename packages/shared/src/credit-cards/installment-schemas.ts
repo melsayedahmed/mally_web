@@ -124,6 +124,31 @@ export type InstallmentSettle = z.output<typeof installmentSettleSchema>;
 
 export const installmentCancelSchema = z.object({ reason: requiredText(300) }).strict();
 
+/** «حذف عملية الشراء»: the purchase and every payment tied to it are reversed (the plan stays in history, cancelled). */
+export const installmentDeleteSchema = z.object({ reason: requiredText(300) }).strict();
+
+/** What deleting a purchase would do, or why it can't (nothing changes until it is confirmed). */
+export interface InstallmentDeletePreview {
+  planId: number;
+  description: string;
+  cardName: string;
+  purchaseAmount: MoneyString;
+  count: number;
+  paidLines: number;
+  unpaidLines: number;
+  totalInterest: MoneyString;
+  totalFees: MoneyString;
+  /** The plan's expenses removed from the card (purchase, interest, fees). */
+  expensesTotal: MoneyString;
+  /** Payments tied to this purchase, each reversed once by its own method. */
+  reversals: { lineId: number; lineTitle: string; method: InstallmentPaymentMethod; amount: MoneyString; date: IsoDate; fromWalletName: string | null }[];
+  /** Money that goes back to each wallet (wallet payments only). */
+  walletRefunds: { walletName: string; amount: MoneyString }[];
+  /** Why it can't be deleted now (empty: it can). */
+  blockers: string[];
+  canDelete: boolean;
+}
+
 export const installmentPaySchema = z
   .object({
     fromWalletId: entityId,

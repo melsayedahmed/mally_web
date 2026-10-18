@@ -1,5 +1,5 @@
 import { INSTALLMENT_METHOD_LABELS, INSTALLMENT_RATE_BASIS_LABELS, type InstallmentEvent, type InstallmentPlanDetail, Money, formatMoney } from '@pfm/shared';
-import { ArrowRight, Ban, CalendarCog, CircleCheck, History, Lock, Pencil, Undo2, Wallet, Zap } from 'lucide-react';
+import { ArrowRight, Ban, CalendarCog, CircleCheck, History, Lock, Pencil, Trash2, Undo2, Wallet, Zap } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { Button } from '../components/ui/Button';
@@ -7,6 +7,7 @@ import { Badge, Card, CardHeader, MoneyText } from '../components/ui/Card';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
 import { type RepaymentToReverse, ReverseRepaymentModal } from '../features/credit-cards/forms';
 import { useCreditCard, useInstallmentPlan } from '../features/credit-cards/hooks';
+import { DeletePurchaseModal } from '../features/credit-cards/delete-purchase';
 import { InstallmentLineModal } from '../features/credit-cards/installment-line';
 import { CancelPlanModal, EditPlanModal, LINE_STATUS, PLAN_STATUS, PayInstallmentsModal, PlanProgress, RescheduleModal, SettleModal, lineTitle } from '../features/credit-cards/installments';
 import { CardsSectionNav } from '../features/credit-cards/ui';
@@ -51,6 +52,11 @@ function eventText(e: InstallmentEvent, count: number): string {
     case 'settled':
       return `مبلغ السداد المبكر ${money(d.total)}${Money.of(String(d.interestWaived ?? '0')).isPositive() ? ` — فوائد مُعفاة ${money(d.interestWaived)}` : ''}`;
     case 'cancelled':
+      if (d.action === 'deleted') {
+        const back = Array.isArray(d.walletRefunds) ? (d.walletRefunds as { walletName: string; amount: string }[]) : [];
+        const n = Array.isArray(d.reversedPayments) ? d.reversedPayments.length : 0;
+        return `حذف عملية الشراء — ${String(d.reason ?? '')}${n ? ` · تراجع عن ${n} سداد` : ''}${back.map((w) => ` · عاد ${money(w.amount)} إلى ${w.walletName}`).join('')}`;
+      }
       return String(d.reason ?? '');
     case 'paid':
       return Number(d.number) === 0 ? 'الدفعة المقدمة' : `القسط ${String(d.number)} من ${count}`;
@@ -80,7 +86,7 @@ function eventText(e: InstallmentEvent, count: number): string {
   }
 }
 
-type Dialog = 'pay' | 'edit' | 'reschedule' | 'settle' | 'cancel' | { payLine: number } | { manageLine: number } | { reverse: RepaymentToReverse };
+type Dialog = 'pay' | 'edit' | 'reschedule' | 'settle' | 'cancel' | 'delete' | { payLine: number } | { manageLine: number } | { reverse: RepaymentToReverse };
 
 function Body({ p }: { p: InstallmentPlanDetail }) {
   const card = useCreditCard(p.cardId);
@@ -149,6 +155,11 @@ function Body({ p }: { p: InstallmentPlanDetail }) {
           {p.canCancel && (
             <Button size="sm" variant="ghost" icon={<Ban className="size-4" />} onClick={() => setDialog('cancel')}>
               إلغاء الخطة
+            </Button>
+          )}
+          {p.status !== 'cancelled' && (
+            <Button size="sm" variant="ghost" className="text-rose-700 dark:text-rose-300" icon={<Trash2 className="size-4" />} onClick={() => setDialog('delete')}>
+              حذف عملية الشراء
             </Button>
           )}
         </div>
@@ -325,6 +336,7 @@ function Body({ p }: { p: InstallmentPlanDetail }) {
       {dialog === 'reschedule' && <RescheduleModal plan={p} onClose={close} />}
       {dialog === 'settle' && <SettleModal plan={p} walletIdOfCard={walletId} onClose={close} />}
       {dialog === 'cancel' && <CancelPlanModal plan={p} onClose={close} />}
+      {dialog === 'delete' && <DeletePurchaseModal plan={p} onClose={close} />}
     </div>
   );
 }

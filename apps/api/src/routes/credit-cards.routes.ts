@@ -8,6 +8,7 @@ import {
   creditCardUpdateSchema,
   idParamSchema,
   installmentCancelSchema,
+  installmentDeleteSchema,
   installmentLineNumberSchema,
   installmentLinePaySchema,
   installmentLineUnpaySchema,
@@ -123,6 +124,11 @@ export function creditCardRoutes(app: FastifyInstance, db: Database, ownerDb?: D
   }));
   app.post('/api/credit-cards/installments/:id/cancel', async (req) => ({
     data: await plans.cancelPlan(db, planId(req), validate(installmentCancelSchema, req.body).reason, planToday(req)),
+  }));
+  /** «حذف عملية الشراء»: what it would reverse (or why it can't), then the deletion itself. */
+  app.get('/api/credit-cards/installments/:id/delete-preview', async (req) => ({ data: await plans.previewDeletePurchase(db, planId(req), planToday(req)) }));
+  app.post('/api/credit-cards/installments/:id/delete', async (req) => ({
+    data: await plans.deletePurchase(db, planId(req), validate(installmentDeleteSchema, req.body).reason, planToday(req)),
   }));
   app.post('/api/credit-cards/installments/:id/pay', notifyAfter, async (req, reply) =>
     reply.status(201).send({ data: await plans.payInstallments(db, planId(req), validate(installmentPaySchema, req.body), planToday(req)) }),

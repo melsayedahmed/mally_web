@@ -32,6 +32,7 @@ import {
   type CardBillingRules,
   FinancialRuleError,
   INSTALLMENT_COSTS_CATEGORY_NAME,
+  type InstallmentDeletePreview,
   type InstallmentDue,
   type InstallmentEvent,
   type InstallmentLine,
@@ -65,9 +66,9 @@ import {
   settlementQuote,
 } from '@pfm/shared';
 import type { Database, Queryable } from '../db/client';
-import { NotFoundError } from '../lib/errors';
+import { HttpError, NotFoundError } from '../lib/errors';
 import { findNameConflict, getSystemCategory } from '../repositories/reference.repo';
-import { type CardRow, type Computed, type LineState, addRepayment, cardRow, lineAmount, load, reverseRepayment } from './credit-card.service';
+import { type CardRow, type Computed, type LineState, addRepayment, cardRow, getCard, lineAmount, load, reverseRepayment } from './credit-card.service';
 import { createExpense, deleteExpense } from './expense.service';
 import { requireCategory, requireWallet } from './guards';
 
@@ -779,16 +780,130 @@ export function cancelPlan(db: Database, id: number, reason: string, today: IsoD
     await load(tx, card, today); // bill what is due first
     const billed = (await linesOfPlans(tx, [id])).filter((l) => l.status === 'scheduled' && l.statement_id !== null);
     if (billed.length) throw new FinancialRuleError('LINKED_RECORD', 'بعض أقساط الخطة ضمن كشف حساب مغلق — لا يمكن إلغاؤها؛ استخدم السداد المبكر');
-    const expenses = [plan.purchase_expense_id, plan.interest_expense_id, plan.fees_expense_id].filter((e): e is number => e !== null);
-    const amounts = (await tx.query<{ amount: string }>('SELECT amount FROM expense_transactions WHERE id = ANY($1::int[])', [expenses])).rows;
-    await tx.query(
-      `UPDATE credit_card_installment_plans SET status = 'cancelled', cancelled_at = now(), cancel_reason = $2,
-              purchase_expense_id = NULL, interest_expense_id = NULL, fees_expense_id = NULL WHERE id = $1`,
-      [id, reason],
+    const removed = await cancelCore(db, tx, plan, reason);
+    await event(tx, id, 'cancelled', { reason, ...removed });
+    await load(tx, card, today);
+    return getPlan(tx, id, today);
+  });
+}
+
+/** Cancel a plan's records: its expenses (purchase, interest, fees) leave the card, its scheduled lines are kept as cancelled. */
+async function cancelCore(db: Database, tx: Queryable, plan: PlanRow, reason: string): Promise<{ removedExpenses: number; removedTotal: MoneyString }> {
+  const expenses = [plan.purchase_expense_id, plan.interest_expense_id, plan.fees_expense_id].filter((e): e is number => e !== null);
+  const amounts = (await tx.query<{ amount: string }>('SELECT amount FROM expense_transactions WHERE id = ANY($1::int[])', [expenses])).rows;
+  await tx.query(
+    `UPDATE credit_card_installment_plans SET status = 'cancelled', cancelled_at = now(), cancel_reason = $2,
+            purchase_expense_id = NULL, interest_expense_id = NULL, fees_expense_id = NULL WHERE id = $1`,
+    [plan.id, reason],
+  );
+  await tx.query("UPDATE credit_card_installments SET status = 'cancelled' WHERE plan_id = $1 AND status = 'scheduled'", [plan.id]);
+  for (const e of expenses) await deleteExpense(db, e);
+  return { removedExpenses: expenses.length, removedTotal: Money.sum(amounts.map((a) => a.amount)).toString() };
+}
+
+// ---------------------------------------------------------------- delete the purchase
+
+/**
+ * What deleting a purchase («حذف عملية الشراء») would do. Every payment tied
+ * to the purchase is reversed by its own method (a wallet payment with the
+ * card's reversal — the money back to its wallet once; a payment recorded
+ * without a wallet marked reversed — no wallet touched), then the plan is
+ * cancelled as by «إلغاء» (its purchase, interest and fees expenses leave the
+ * card; the plan and its lines stay in history). Blocked, with the reason,
+ * when something can't be reversed safely:
+ * - an installment paid by a general card payment (applied oldest due first:
+ *   its share is not this purchase's alone) — link it to the installment
+ *   («إدارة» → ربط سداد مسجل) or reverse it from the card page first;
+ * - an installment on a closed statement (history);
+ * - a wallet payment that the card's reversal refuses (e.g. paid from another
+ *   card, billed on that card's closed statement);
+ * - a plan settled early (its settlement was a general payment).
+ */
+async function deletePreview(q: Queryable, id: number, today: IsoDate): Promise<InstallmentDeletePreview> {
+  const plan = await planRow(q, id);
+  const detail = await getPlan(q, id, today);
+  const blockers: string[] = [];
+  if (plan.status === 'cancelled') blockers.push((await deletedEvent(q, id)) ? 'تم حذف عملية الشراء هذه من قبل' : 'الخطة ملغاة بالفعل — لا شيء لحذفه');
+  if (plan.status === 'settled') blockers.push('سُددت هذه الخطة مبكراً بسداد عام للبطاقة — لا يمكن حذف الشراء تلقائياً؛ تراجع عن سداد التسوية من صفحة البطاقة ثم احذف');
+  const live = detail.lines.filter((l) => !l.superseded);
+  if (plan.status === 'active' && live.some((l) => l.statementId !== null)) blockers.push('بعض أقساط الخطة ضمن كشف حساب مغلق للبطاقة (سجل لا يُعدَّل) — لا يمكن حذف الشراء');
+  const title = (l: InstallmentLine) => lineName(l);
+  const pooled = detail.lines.filter((l) => Money.of(l.paid).minus(Money.sum(l.payments.map((x) => x.amount))).isPositive());
+  if (pooled.length) {
+    blockers.push(
+      `${pooled.map(title).join('، ')}: مسدد ضمن سداد عام للبطاقة (يُوزَّع على الأقدم استحقاقاً، فلا يخص هذا الشراء وحده). اربط ذلك السداد بالقسط من «إدارة» ← «ربط سداد مسجل»، أو تراجع عنه من صفحة البطاقة، ثم احذف`,
     );
-    await tx.query("UPDATE credit_card_installments SET status = 'cancelled' WHERE plan_id = $1 AND status = 'scheduled'", [id]);
-    for (const e of expenses) await deleteExpense(db, e);
-    await event(tx, id, 'cancelled', { reason, removedExpenses: expenses.length, removedTotal: Money.sum(amounts.map((a) => a.amount)).toString() });
+  }
+  const reversals = detail.lines.flatMap((l) =>
+    l.payments.map((x) => ({ lineId: l.id, lineTitle: title(l), method: x.method, amount: x.amount, date: x.date, fromWalletName: x.fromWalletName, transferId: x.transferId })),
+  );
+  if (reversals.some((r) => r.method === 'wallet')) {
+    const credits = (await getCard(q, plan.card_id, today)).credits;
+    for (const r of reversals.filter((x) => x.method === 'wallet')) {
+      const credit = credits.find((c) => c.isRepayment && c.sourceId === r.transferId);
+      if (credit && !credit.canReverse) blockers.push(`سداد ${r.lineTitle} (${formatMoney(r.amount)} من ${r.fromWalletName ?? 'محفظة'}): ${credit.reverseBlockedReason ?? 'لا يمكن التراجع عنه'}`);
+    }
+  }
+  const refunds = new Map<string, Money>();
+  for (const r of reversals) if (r.method === 'wallet') refunds.set(r.fromWalletName ?? 'محفظة', (refunds.get(r.fromWalletName ?? 'محفظة') ?? Money.zero()).plus(r.amount));
+  const expenses = [plan.purchase_expense_id, plan.interest_expense_id, plan.fees_expense_id].filter((e): e is number => e !== null);
+  const amounts = (await q.query<{ amount: string }>('SELECT amount FROM expense_transactions WHERE id = ANY($1::int[])', [expenses])).rows;
+  return {
+    planId: id,
+    description: detail.description,
+    cardName: detail.cardName,
+    purchaseAmount: detail.purchaseAmount,
+    count: detail.count,
+    paidLines: live.filter((l) => l.status === 'paid').length,
+    unpaidLines: live.filter((l) => l.status !== 'paid').length,
+    totalInterest: detail.totalInterest,
+    totalFees: detail.totalFees,
+    expensesTotal: Money.sum(amounts.map((a) => a.amount)).toString(),
+    reversals: reversals.map(({ transferId: _, ...r }) => r),
+    walletRefunds: [...refunds].map(([walletName, amount]) => ({ walletName, amount: amount.toString() })),
+    blockers,
+    canDelete: blockers.length === 0,
+  };
+}
+
+async function deletedEvent(q: Queryable, planId: number): Promise<boolean> {
+  const { rows } = await q.query("SELECT 1 FROM credit_card_installment_events WHERE plan_id = $1 AND kind = 'cancelled' AND detail->>'action' = 'deleted'", [planId]);
+  return rows.length > 0;
+}
+
+export function previewDeletePurchase(db: Database, id: number, today: IsoDate): Promise<InstallmentDeletePreview> {
+  return db.transaction((tx) => deletePreview(tx, id, today));
+}
+
+/**
+ * Delete the purchase: in one transaction (the plan and card locked), reverse
+ * every payment tied to it, then cancel it. Refused, with nothing changed,
+ * when the preview has a blocker; a repeated request finds it deleted.
+ */
+export function deletePurchase(db: Database, id: number, reason: string, today: IsoDate): Promise<InstallmentPlanDetail> {
+  return db.transaction(async (tx) => {
+    const plan = await planRow(tx, id, true);
+    if (plan.status === 'cancelled' && (await deletedEvent(tx, id))) throw new HttpError(409, 'CONFLICT', 'تم حذف عملية الشراء هذه من قبل');
+    const card = await cardRow(tx, plan.card_id, true);
+    await load(tx, card, today); // bill what is due first
+    const preview = await deletePreview(tx, id, today);
+    if (!preview.canDelete) throw new FinancialRuleError('LINKED_RECORD', preview.blockers.join(' — '));
+    const detail = await getPlan(tx, id, today);
+    for (const l of detail.lines) for (const p of l.payments) await reverseLinePayment(db, tx, plan, p, `حذف عملية الشراء: ${reason}`, today);
+    // Nothing of the purchase may stay paid by another payment (it would be moved to other charges unseen).
+    const after = await getPlan(tx, id, today);
+    if (Money.of(after.paidTotal).isPositive()) {
+      throw new FinancialRuleError('LINKED_RECORD', `بقي ${formatMoney(after.paidTotal)} من هذا الشراء مسدداً بسداد عام للبطاقة — اربطه بالقسط أو تراجع عنه أولاً`);
+    }
+    const removed = await cancelCore(db, tx, plan, reason);
+    await event(tx, id, 'cancelled', {
+      action: 'deleted',
+      reason,
+      ...removed,
+      purchaseAmount: preview.purchaseAmount,
+      reversedPayments: preview.reversals,
+      walletRefunds: preview.walletRefunds,
+    });
     await load(tx, card, today);
     return getPlan(tx, id, today);
   });

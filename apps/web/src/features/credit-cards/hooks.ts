@@ -2,6 +2,7 @@ import type {
   CreditCardDetail,
   CreditCardStatementDetail,
   CreditCardsOverview,
+  InstallmentDeletePreview,
   InstallmentPlanCreated,
   InstallmentPlanDetail,
   InstallmentSettlementPreview,
@@ -114,6 +115,16 @@ export const useSettlementPreview = (planId: number, body: unknown, enabled: boo
     retry: false,
   });
 
+/** What deleting a purchase would reverse, or why it can't (always fresh: payments may have changed). */
+export const useDeletePreview = (planId: number) =>
+  useQuery({
+    queryKey: [CARDS_KEY, 'delete-preview', planId],
+    queryFn: () => api.get<InstallmentDeletePreview>(`/credit-cards/installments/${planId}/delete-preview`),
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  });
+
 /** Plans change the card's ledger (expenses, repayments), so every financial view is refreshed. */
 export function useInstallmentMutations() {
   const qc = useQueryClient();
@@ -124,6 +135,10 @@ export function useInstallmentMutations() {
     reschedule: useMutation({ mutationFn: ({ id, body }: { id: number; body: unknown }) => api.post<InstallmentPlanDetail>(`/credit-cards/installments/${id}/reschedule`, body), onSuccess: invalidate }),
     settle: useMutation({ mutationFn: ({ id, body }: { id: number; body: unknown }) => api.post<InstallmentPlanDetail>(`/credit-cards/installments/${id}/settle`, body), onSuccess: invalidate }),
     cancel: useMutation({ mutationFn: ({ id, reason }: { id: number; reason: string }) => api.post<InstallmentPlanDetail>(`/credit-cards/installments/${id}/cancel`, { reason }), onSuccess: invalidate }),
+    deletePurchase: useMutation({
+      mutationFn: ({ id, reason }: { id: number; reason: string }) => api.post<InstallmentPlanDetail>(`/credit-cards/installments/${id}/delete`, { reason }),
+      onSuccess: invalidate,
+    }),
     pay: useMutation({
       mutationFn: ({ id, body }: { id: number; body: unknown }) => api.post<{ plan: InstallmentPlanDetail; transferId: number }>(`/credit-cards/installments/${id}/pay`, body),
       onSuccess: invalidate,
