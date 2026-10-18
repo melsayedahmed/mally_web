@@ -116,6 +116,7 @@ export function PriceLineChart({
   legend,
   describe = sourceLabel,
   subject = 'سعر السهم',
+  valueLabel = 'السعر',
 }: {
   window: PriceChartShownWindow;
   averageCost?: string | null;
@@ -127,6 +128,8 @@ export function PriceLineChart({
   /** What the tooltip and the table say about a point (default: its source). */
   describe?: (p: PriceChartPoint, index: number) => ReactNode;
   subject?: string;
+  /** What the value is called in the table and the hint (default: السعر). */
+  valueLabel?: string;
 }) {
   const [ref, width] = useWidth();
   const [active, setActive] = useState<number | null>(null);
@@ -240,7 +243,7 @@ export function PriceLineChart({
             height={plotH}
             fill="transparent"
             tabIndex={0}
-            aria-label="مرّر أو المس لعرض السعر والتاريخ؛ الأسهم لتغيير النقطة"
+            aria-label={`مرّر أو المس لعرض ${valueLabel} والتاريخ؛ الأسهم لتغيير النقطة`}
             className="cursor-crosshair outline-none"
             onPointerMove={pick}
             onPointerDown={pick}
@@ -276,12 +279,16 @@ export function PriceLineChart({
         )}
       </div>
       <details className="mt-2 text-xs text-slate-500">
-        <summary className="cursor-pointer select-none">عرض الأسعار كجدول ({points.length})</summary>
+        <summary className="cursor-pointer select-none">
+          {valueLabel === 'السعر' ? 'عرض الأسعار كجدول' : 'عرض القيم كجدول'} ({points.length})
+        </summary>
         <table className="mt-2 w-full text-start">
           <thead>
             <tr className="text-slate-400">
               <th className="py-1 text-start font-medium">التاريخ</th>
-              <th className="py-1 text-end font-medium">السعر ({unit})</th>
+              <th className="py-1 text-end font-medium">
+                {valueLabel} ({unit})
+              </th>
               <th className="py-1 text-end font-medium">المصدر</th>
             </tr>
           </thead>

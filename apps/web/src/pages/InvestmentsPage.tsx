@@ -6,6 +6,7 @@ import { Button, buttonClass } from '../components/ui/Button';
 import { MoneyText } from '../components/ui/Card';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
 import { PortfolioFormModal } from '../features/investments/forms';
+import { MarketIndexCharts } from '../features/investments/index-charts';
 import { useInvestments } from '../features/investments/hooks';
 import { PerformanceStrip, ProfitBreakdown, QuickActions } from '../features/investments/overview';
 import { InvestmentSectionNav } from '../features/investments/section-nav';
@@ -186,18 +187,21 @@ export function InvestmentsPage() {
       {portfolios.length > 0 && <PortfolioSwitcher portfolios={portfolios} currentId={null} onAdd={() => setAdding(true)} />}
 
       {portfolios.length === 0 ? (
-        <div className="rounded-2xl bg-white ring-1 ring-slate-200/80 dark:bg-slate-900 dark:ring-slate-800">
-          <EmptyState
-            icon={<CandlestickChart />}
-            title="ابدأ بمتابعة استثماراتك في البورصة"
-            description="أنشئ محفظة أو أكثر بالأسماء التي تناسبك (مثلاً: استثمار طويل الأجل، تداول قصير الأجل، أسهم توزيعات). لكل محفظة أسهمها وعملياتها وأرباحها الخاصة، وتبقى افتراضياً مستقلة عن محافظك النقدية."
-            action={
-              <Button icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>
-                إنشاء أول محفظة
-              </Button>
-            }
-          />
-        </div>
+        <>
+          <div className="rounded-2xl bg-white ring-1 ring-slate-200/80 dark:bg-slate-900 dark:ring-slate-800">
+            <EmptyState
+              icon={<CandlestickChart />}
+              title="ابدأ بمتابعة استثماراتك في البورصة"
+              description="أنشئ محفظة أو أكثر بالأسماء التي تناسبك (مثلاً: استثمار طويل الأجل، تداول قصير الأجل، أسهم توزيعات). لكل محفظة أسهمها وعملياتها وأرباحها الخاصة، وتبقى افتراضياً مستقلة عن محافظك النقدية."
+              action={
+                <Button icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>
+                  إنشاء أول محفظة
+                </Button>
+              }
+            />
+          </div>
+          <MarketIndexCharts />
+        </>
       ) : (
         <>
           {live.length > 0 && (
@@ -228,6 +232,7 @@ export function InvestmentsPage() {
           {live.length > 0 && <PerformanceStrip />}
           <PortfoliosTable items={live} onAdd={() => setAdding(true)} />
           <MarketStatusLine market={market} />
+          <MarketIndexCharts />
           <section aria-labelledby="recent-heading" className="rounded-2xl bg-white shadow-xs ring-1 ring-slate-200/80 dark:bg-slate-900 dark:ring-slate-800">
             <h2 id="recent-heading" className="px-4 pb-2 pt-4 text-base font-bold text-slate-900 sm:px-5 dark:text-white">
               أحدث العمليات <span className="text-xs font-normal text-slate-500">في كل المحافظ</span>

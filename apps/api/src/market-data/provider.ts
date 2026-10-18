@@ -46,7 +46,24 @@ export interface MarketDataProvider {
   /** Permitted daily history, oldest first. */
   history(symbol: string, from: IsoDate, to: IsoDate): Promise<ProviderQuote[]>;
   /** Daily closes of an index, by the provider's own index symbol, oldest first (optional). */
-  indexHistory?(symbol: string, from: IsoDate, to: IsoDate): Promise<{ date: IsoDate; close: string }[]>;
+  indexHistory?(symbol: string, from: IsoDate, to: IsoDate): Promise<ProviderIndexClose[]>;
+}
+
+/** One trading day of an index in points; open / high / low only when the provider supplies all three consistently. */
+export interface ProviderIndexClose {
+  date: IsoDate;
+  close: string;
+  open?: string | null;
+  high?: string | null;
+  low?: string | null;
+}
+
+/** Open / high / low of a day when all three are usable and consistent with the close (low ≤ open, close ≤ high); otherwise none. */
+export function indexRange(close: string, open: unknown, high: unknown, low: unknown): { open: string; high: string; low: string } | null {
+  const [o, h, l] = [priceString(open), priceString(high), priceString(low)];
+  if (!o || !h || !l) return null;
+  const [c, O, H, L] = [close, o, h, l].map((v) => new FinanceDecimal(v));
+  return L!.lte(H!) && L!.lte(O!) && O!.lte(H!) && L!.lte(c!) && c!.lte(H!) ? { open: o, high: h, low: l } : null;
 }
 
 /** An article as a news source returns it; every field is checked before anything is stored (see news.ts). */

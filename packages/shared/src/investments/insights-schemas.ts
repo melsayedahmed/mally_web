@@ -254,8 +254,30 @@ export const MARKET_BENCHMARKS = [
     kind: 'price_index',
     description: 'مؤشر أكبر 30 شركة في البورصة المصرية من حيث السيولة والنشاط — مؤشر أسعار لا يشمل توزيعات الأرباح',
   },
+  {
+    id: 'EGX70EWI',
+    name: 'EGX 70 EWI',
+    currency: 'EGP',
+    kind: 'price_index',
+    description: 'مؤشر 70 شركة تلي شركات EGX30 في البورصة المصرية، بأوزان متساوية — مؤشر أسعار لا يشمل توزيعات الأرباح',
+  },
 ] as const;
 export type MarketBenchmarkId = (typeof MARKET_BENCHMARKS)[number]['id'];
+export const marketBenchmarkIdSchema = z.enum(MARKET_BENCHMARKS.map((b) => b.id) as [MarketBenchmarkId, ...MarketBenchmarkId[]], { error: 'مؤشر غير معروف' });
+/** :id of an index route (case-insensitive). */
+export const marketIndexParamSchema = z.object({ id: z.string().trim().toUpperCase().pipe(marketBenchmarkIdSchema) });
+
+/**
+ * How far a stored index close has been checked against the provider: seen
+ * once; returned again unchanged by a later refresh; or returned later with a
+ * different value (the first stored value is kept and the other one shown).
+ */
+export const INDEX_VERIFICATION_LABELS = {
+  unverified: 'كما وصل من المزود',
+  confirmed: 'أكده المزود في تحديث لاحق',
+  conflict: 'المزود أعاد لاحقاً قيمة مختلفة',
+} as const;
+export type IndexVerification = keyof typeof INDEX_VERIFICATION_LABELS;
 
 // ---------------------------------------------------------------- API types
 
@@ -361,6 +383,31 @@ export interface BenchmarkStatus {
   changePercent: string | null;
   /** When the closes were last retrieved. */
   retrievedAt: string | null;
+}
+
+/** One stored index close (index points), as the provider reported it. */
+export interface MarketIndexObservation {
+  date: IsoDate;
+  close: string;
+  /** Only when the provider supplies them. */
+  open: string | null;
+  high: string | null;
+  low: string | null;
+  dataType: QuoteDataType;
+  /** When the value was first retrieved (it is never rewritten). */
+  retrievedAt: string;
+  /** When a later refresh last compared it with the provider. */
+  checkedAt: string | null;
+  verification: IndexVerification;
+  /** The different value a later refresh returned (verification = conflict). */
+  conflictClose: string | null;
+}
+
+/** An index's stored closes, oldest first (trading days only: nothing is filled in). */
+export interface MarketIndexHistory {
+  status: BenchmarkStatus;
+  unit: 'points';
+  points: MarketIndexObservation[];
 }
 
 export interface InvestmentPeriodComparison extends PeriodReturn {

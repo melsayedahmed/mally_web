@@ -24,6 +24,8 @@ export const PRICE_CHART_RANGE_LABELS: Readonly<Record<PriceChartRange, string>>
 };
 /** The gold price chart's periods (daily recorded prices: no one-day view, plus all history). */
 export const GOLD_PRICE_CHART_RANGES = ['1w', '1m', '3m', '6m', '1y', 'all'] as const satisfies readonly PriceChartRange[];
+/** Market index charts: daily closes, so the same ranges as the gold history (no one-day range). */
+export const INDEX_CHART_RANGES = GOLD_PRICE_CHART_RANGES;
 const RANGE_DAYS: Readonly<Record<Exclude<PriceChartRange, '1d' | 'all'>, number>> = { '1w': 7, '1m': 30, '3m': 91, '6m': 182, '1y': 365 };
 
 /** One recorded price (one per date): a price you entered, or a provider's quote. */

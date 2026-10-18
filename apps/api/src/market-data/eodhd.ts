@@ -5,7 +5,7 @@
  *   GET /exchange-symbol-list/EGX           listed symbols (Code, Name, Currency, Type, Isin)
  *   GET /eod-bulk-last-day/EGX?symbols=…    last trading day per symbol (code, date, close, …)
  *   GET /eod/{CODE}.EGX?from&to             daily history (date, close, …)
- *   GET /eod/{INDEX SYMBOL}?from&to         an index's daily closes (symbol from MARKET_DATA_BENCHMARKS)
+ *   GET /eod/{INDEX SYMBOL}?from&to         an index's daily open / high / low / close (symbol from MARKET_DATA_BENCHMARKS)
  *   GET /news?s={CODE}.EGX&from&limit       headlines (date, title, link, symbols)
  * Only end-of-day closes are used and they are labelled as such, never as
  * live prices. Responses are validated row by row; a row without a usable
@@ -18,7 +18,7 @@
  */
 import { type IsoDate, isValidIsoDate } from '@pfm/shared';
 import { z } from 'zod';
-import { type FetchOptions, type MarketDataConfig, MarketDataError, type MarketDataProvider, type NewsProvider, type ProviderQuote, type ProviderSecurity, type RawArticle, getJson, priceString } from './provider';
+import { type FetchOptions, type MarketDataConfig, MarketDataError, type MarketDataProvider, type NewsProvider, type ProviderIndexClose, type ProviderQuote, type ProviderSecurity, type RawArticle, getJson, indexRange, priceString } from './provider';
 
 const EXCHANGE = 'EGX';
 
@@ -31,6 +31,7 @@ const symbolRow = z.object({
 });
 const bulkRow = z.object({ code: z.string(), date: z.string(), close: z.unknown(), volume: z.unknown().optional() });
 const historyRow = z.object({ date: z.string(), close: z.unknown(), volume: z.unknown().optional() });
+const indexRow = z.object({ date: z.string(), close: z.unknown(), open: z.unknown().optional(), high: z.unknown().optional(), low: z.unknown().optional() });
 
 const array = (data: unknown) => {
   if (!Array.isArray(data)) throw new MarketDataError('bad_response', 'رد غير مفهوم من مزود الأسعار');
@@ -104,14 +105,20 @@ export function eodhdProvider(config: MarketDataConfig, fetchOptions: FetchOptio
     async indexHistory(symbol, from, to) {
       if (!/^[A-Za-z0-9._^-]{1,30}$/.test(symbol)) throw new MarketDataError('not_found', 'رمز المؤشر غير صالح');
       const rows = array(await getJson(url(`/eod/${encodeURIComponent(symbol)}`, { from, to, order: 'a' }), fetchOptions));
-      const out: { date: IsoDate; close: string }[] = [];
+      const days = new Map<string, ProviderIndexClose>();
       for (const raw of rows) {
-        const r = historyRow.safeParse(raw);
+        const r = indexRow.safeParse(raw);
         if (!r.success) continue;
         const close = priceString(r.data.close);
-        if (close && isValidIsoDate(r.data.date)) out.push({ date: r.data.date as IsoDate, close });
+        // A day reported twice is ambiguous: neither value is kept.
+        if (!close || !isValidIsoDate(r.data.date)) continue;
+        if (days.has(r.data.date)) {
+          days.set(r.data.date, { date: r.data.date as IsoDate, close: '' });
+          continue;
+        }
+        days.set(r.data.date, { date: r.data.date as IsoDate, close, ...(indexRange(close, r.data.open, r.data.high, r.data.low) ?? {}) });
       }
-      return out.sort((a, b) => a.date.localeCompare(b.date));
+      return [...days.values()].filter((d) => d.close).sort((a, b) => a.date.localeCompare(b.date));
     },
   };
 }

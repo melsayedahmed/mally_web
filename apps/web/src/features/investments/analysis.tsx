@@ -30,7 +30,7 @@ import { formatShortDate, formatTimestamp } from '../../lib/format';
 import { useAnalysis } from './hooks';
 import { ChangeText, Kpi, PercentPill, PerformanceChart, niceTicks, useWidth } from './ui';
 
-const STATE_TEXT: Record<BenchmarkStatus['state'], string> = {
+export const STATE_TEXT: Record<BenchmarkStatus['state'], string> = {
   not_configured: 'لا يوجد مزود بيانات سوق مُفعّل على هذا الخادم، لذلك لا تتوفر أسعار إغلاق المؤشر. لا تُعرض أي قيم تقديرية بدلاً منها.',
   pending_license: 'مزود البيانات مُعدّ لكن لم يُؤكَّد ترخيص عرض بياناته بعد، لذلك لا يُستخدم.',
   no_symbol: 'المزود مُفعّل لكن لم يُحدَّد رمز المؤشر لديه (MARKET_DATA_BENCHMARKS).',

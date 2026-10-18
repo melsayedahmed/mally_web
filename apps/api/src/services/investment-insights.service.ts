@@ -37,6 +37,7 @@ import {
   type IsoDate,
   MARKET_BENCHMARKS,
   type MarketBenchmarkId,
+  type MarketIndexHistory,
   type MarketNewsView,
   Money,
   type PerformancePoint,
@@ -578,6 +579,18 @@ export async function benchmarkStatuses(q: Queryable, market: MarketData): Promi
 async function benchmarkPoints(q: Queryable, market: MarketData, id: MarketBenchmarkId, since: IsoDate): Promise<BenchmarkPoint[]> {
   if (market.state !== 'active' || !market.providerId || !market.benchmarks?.some((b) => b.id === id)) return [];
   return (await repo.benchmarkCloses(q, id, market.providerId, since)).map((r) => ({ date: r.date, close: r.close }));
+}
+
+/**
+ * An index's history for its chart: every stored close (index points),
+ * oldest first — trading days only, nothing filled in — with the status that
+ * explains an empty chart. Shown only while the provider is active and
+ * licensed, like every other provider figure.
+ */
+export async function indexHistory(q: Queryable, market: MarketData, id: MarketBenchmarkId): Promise<MarketIndexHistory> {
+  const status = (await benchmarkStatuses(q, market)).find((b) => b.id === id)!;
+  const points = status.state === 'active' && market.providerId ? await repo.indexObservations(q, id, market.providerId) : [];
+  return { status, unit: 'points', points };
 }
 
 // ---------------------------------------------------------------- performance and risk

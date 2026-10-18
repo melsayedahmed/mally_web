@@ -14,6 +14,7 @@ import type {
   IsoDate,
   JournalHorizon,
   JournalKind,
+  MarketIndexObservation,
   QuoteDataType,
 } from '@pfm/shared';
 import type { Queryable } from '../db/client';
@@ -319,6 +320,16 @@ export async function latestBenchmarkCloses(q: Queryable, benchmark: string, pro
     [benchmark, provider],
   );
   return mapRows<BenchmarkCloseRow>(rows).reverse();
+}
+
+/** Every stored close of an index from one provider, oldest first. */
+export async function indexObservations(q: Queryable, benchmark: string, provider: string): Promise<MarketIndexObservation[]> {
+  const { rows } = await q.query(
+    `SELECT market_date AS date, close, open, high, low, data_type, retrieved_at, checked_at, verification, conflict_close
+       FROM market_benchmark_closes WHERE benchmark = $1 AND provider = $2 ORDER BY market_date`,
+    [benchmark, provider],
+  );
+  return mapRows(rows);
 }
 
 export interface NewsRow {

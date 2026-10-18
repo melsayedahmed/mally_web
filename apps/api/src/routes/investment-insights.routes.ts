@@ -10,6 +10,7 @@ import {
   investmentRebalancePlanSchema,
   investmentReinvestmentQuerySchema,
   investmentScenarioSchema,
+  marketIndexParamSchema,
   marketNewsQuerySchema,
   today,
 } from '@pfm/shared';
@@ -44,6 +45,8 @@ export function investmentInsightsRoutes(app: FastifyInstance, db: Database, mar
     return { data };
   });
   app.get('/api/investments/benchmarks', async () => ({ data: await ins.benchmarkStatuses(db, market) }));
+  /** One index's stored closes (EGX30, EGX70EWI) for its chart — reference data, never part of any portfolio. */
+  app.get('/api/investments/indices/:id/history', async (req) => ({ data: await ins.indexHistory(db, market, validate(marketIndexParamSchema, req.params).id) }));
 
   // Dividends
   app.get('/api/investments/portfolios/:id/dividends', async (req) => {

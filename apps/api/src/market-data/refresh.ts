@@ -15,16 +15,18 @@
  *   data type and retrieval time. A failure stores nothing — the last valid
  *   quote stays — and is recorded in market_data_runs without any key.
  * - Benchmarks: closes of the configured indices (MARKET_DATA_BENCHMARKS)
- *   from the last stored date (or about 13 months back).
+ *   from the last stored date (or about 13 months back). A stored day is
+ *   never rewritten: a repeat confirms it, a different value is recorded
+ *   beside it as a conflict.
  * - News (separately licensed): headlines for the verified tickers that
  *   portfolios hold, checked and de-duplicated (news.ts); older than 180
  *   days are removed.
  * - Never touches transactions, quantities, cost basis or wallets.
  */
-import { addDays, today } from '@pfm/shared';
+import { addDays, isValidIsoDate, today } from '@pfm/shared';
 import type { Database } from '../db/client';
 import { normalizeArticles } from './news';
-import { MarketDataError, type MarketData } from './provider';
+import { MarketDataError, type MarketData, indexRange, priceString } from './provider';
 
 const QUOTE_BATCH = 100;
 
@@ -32,7 +34,7 @@ export interface RefreshOutcome {
   skipped?: 'not_active' | 'paused';
   symbols?: { status: 'ok' | 'failed' | 'fresh'; count?: number; error?: string };
   quotes?: { status: 'ok' | 'partial' | 'failed' | 'none'; stored: number; missing: number; error?: string };
-  benchmarks?: { status: 'ok' | 'partial' | 'failed' | 'none'; stored: number; error?: string };
+  benchmarks?: { status: 'ok' | 'partial' | 'failed' | 'none'; stored: number; confirmed?: number; conflicts?: number; rejected?: number; error?: string };
   news?: { status: 'ok' | 'partial' | 'failed' | 'none' | 'not_active'; stored: number; dropped?: number; error?: string };
 }
 
@@ -137,27 +139,59 @@ export async function refreshBenchmarks(db: Database, market: MarketData, asOf =
   if (!list.length || !provider.indexHistory) return { status: 'none', stored: 0 };
   const started = new Date();
   let stored = 0;
+  let confirmed = 0;
+  let conflicts = 0;
+  let rejected = 0;
   const errors: string[] = [];
   for (const b of list) {
     try {
       const { rows } = await db.query<{ last: string | null }>('SELECT max(market_date)::text AS last FROM market_benchmark_closes WHERE benchmark = $1 AND provider = $2', [b.id, provider.id]);
       const from = rows[0]?.last ? addDays(rows[0].last, -7) : addDays(asOf, -400);
-      for (const c of await provider.indexHistory(b.symbol, from, asOf)) {
-        if (c.date > asOf) continue;
-        await db.query(
-          `INSERT INTO market_benchmark_closes (benchmark, provider, data_type, close, market_date, retrieved_at) VALUES ($1, $2, $3, $4, $5, now())
-           ON CONFLICT (benchmark, provider, market_date) DO UPDATE SET close = EXCLUDED.close, data_type = EXCLUDED.data_type, retrieved_at = now()`,
-          [b.id, provider.id, provider.dataType, c.close, c.date],
+      const days = await provider.indexHistory(b.symbol, from, asOf);
+      if (!Array.isArray(days)) throw new MarketDataError('bad_response', 'رد غير مفهوم من مزود الأسعار');
+      // Checked again here, whatever the adapter: a real past or current day, a positive close, one value per day.
+      const counts = new Map<string, number>();
+      for (const c of days) counts.set(String(c?.date), (counts.get(String(c?.date)) ?? 0) + 1);
+      for (const c of days) {
+        const close = priceString(c?.close);
+        if (!close || typeof c.date !== 'string' || !isValidIsoDate(c.date) || c.date > asOf || counts.get(c.date)! > 1) {
+          rejected++;
+          continue;
+        }
+        const range = indexRange(close, c.open, c.high, c.low);
+        // A stored day is never rewritten: a new day is added; a stored one is confirmed (open / high / low
+        // filled in only if missing) or, when the provider now reports another close, marked with that value.
+        const added = await db.query(
+          `INSERT INTO market_benchmark_closes (benchmark, provider, data_type, close, open, high, low, market_date, retrieved_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())
+           ON CONFLICT (benchmark, provider, market_date) DO NOTHING RETURNING id`,
+          [b.id, provider.id, provider.dataType, close, range?.open ?? null, range?.high ?? null, range?.low ?? null, c.date],
         );
-        stored++;
+        if (added.rows.length) {
+          stored++;
+          continue;
+        }
+        const same = await db.query(
+          `UPDATE market_benchmark_closes SET checked_at = now(),
+                  verification = CASE WHEN verification = 'conflict' THEN 'conflict' ELSE 'confirmed' END,
+                  open = COALESCE(open, $5), high = CASE WHEN open IS NULL THEN $6 ELSE high END, low = CASE WHEN open IS NULL THEN $7 ELSE low END
+            WHERE benchmark = $1 AND provider = $2 AND market_date = $3 AND close = $4 RETURNING id`,
+          [b.id, provider.id, c.date, close, range?.open ?? null, range?.high ?? null, range?.low ?? null],
+        );
+        if (same.rows.length) {
+          confirmed++;
+          continue;
+        }
+        await db.query(`UPDATE market_benchmark_closes SET checked_at = now(), verification = 'conflict', conflict_close = $4 WHERE benchmark = $1 AND provider = $2 AND market_date = $3`, [b.id, provider.id, c.date, close]);
+        conflicts++;
       }
     } catch (err) {
       errors.push(message(err));
     }
   }
   const status = errors.length === list.length ? 'failed' : errors.length ? 'partial' : 'ok';
-  await logRun(db, provider.id, 'benchmarks', status, started, errors[0] ?? null, { benchmarks: list.length, stored });
-  return { status, stored, ...(errors[0] ? { error: errors[0] } : {}) };
+  const notes = [errors[0], conflicts ? `${conflicts} إغلاق أعاده المزود بقيمة مختلفة (احتُفظ بالقيمة الأولى)` : null, rejected ? `${rejected} صف مرفوض` : null].filter(Boolean).join(' · ');
+  await logRun(db, provider.id, 'benchmarks', status, started, notes || null, { benchmarks: list.length, stored, confirmed, conflicts, rejected });
+  return { status, stored, confirmed, conflicts, rejected, ...(errors[0] ? { error: errors[0] } : {}) };
 }
 
 const NEWS_DAYS = 14;

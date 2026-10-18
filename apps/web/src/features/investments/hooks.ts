@@ -33,6 +33,8 @@ import type {
   RightsPositionView,
   SubscriptionCashRow,
   SubscriptionsOverview,
+  MarketBenchmarkId,
+  MarketIndexHistory,
 } from '@pfm/shared';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
@@ -60,6 +62,10 @@ export const useAlerts = (portfolioId?: number) =>
   useQuery({ queryKey: [INVESTMENTS_KEY, 'alerts', portfolioId ?? 'all'], queryFn: () => api.get<InvestmentAlert[]>('/investments/alerts', portfolioId ? { portfolioId } : undefined) });
 
 /** The dashboard's investment widget (one request; same totals as the stock page). */
+/** An index's stored closes (reference data: no investment change invalidates it). */
+export const useIndexHistory = (id: MarketBenchmarkId) =>
+  useQuery({ queryKey: ['market-index-history', id], queryFn: () => api.get<MarketIndexHistory>(`/investments/indices/${id}/history`), staleTime: 5 * 60_000 });
+
 export const useInvestmentDashboard = () => useQuery({ queryKey: [INVESTMENTS_KEY, 'dashboard'], queryFn: () => api.get<InvestmentDashboard>('/investments/dashboard') });
 
 export const useDividends = (portfolioId: number) =>

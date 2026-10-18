@@ -143,7 +143,7 @@ describe('migrations 0052 and 0053', () => {
     expect((await runMigrations(db, migrations.filter((m) => m.id < '0053'))).applied).toEqual(['0052_gold_calculator']);
     const typed = await db.query<{ buy: string; sell: string }>("SELECT buy_price::text AS buy, sell_price::text AS sell FROM gold_calculator_rows WHERE weight_grams = 116.65 ORDER BY id LIMIT 1");
     expect(typed.rows[0]).toEqual({ buy: '853469.725', sell: '854519.575' });
-    expect((await runMigrations(db)).applied).toEqual(['0053_gold_calculator_formulas', '0054_gold_sales', '0055_association_payment_reversals', '0056_credit_card_repayment_reversals', '0057_zakat', '0058_gold_price_updates']);
+    expect((await runMigrations(db)).applied).toEqual(['0053_gold_calculator_formulas', '0054_gold_sales', '0055_association_payment_reversals', '0056_credit_card_repayment_reversals', '0057_zakat', '0058_gold_price_updates', '0059_market_index_observations']);
     // Nothing was deleted: the typed totals are still there (unused), every row kept.
     expect((await db.query("SELECT buy_price::text AS buy, sell_price::text AS sell FROM gold_calculator_rows WHERE weight_grams = 116.65 ORDER BY id LIMIT 1")).rows[0]).toEqual(typed.rows[0]);
     for (const cookie of [a, b]) expect(values((await call(cookie, 'GET', '/api/gold/calculator')).data.rows)).toEqual(WITHOUT_PRICES);
