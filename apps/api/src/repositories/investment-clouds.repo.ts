@@ -78,7 +78,7 @@ export async function upsertRate(q: Queryable, cloudId: number, effectiveFrom: I
 
 // ---------------------------------------------------------------- transactions
 
-const TX = `t.id, t.cloud_id, t.type, t.date, t.amount, t.wallet_id, w.name AS wallet_name, t.notes, t.reversed_at, t.reversal_reason, t.created_at`;
+const TX = `t.id, t.cloud_id, t.type, t.date, t.amount, t.wallet_id, w.name AS wallet_name, t.from_portfolio_cash, t.notes, t.reversed_at, t.reversal_reason, t.created_at`;
 
 export async function listTransactions(q: Queryable, cloudIds: readonly number[]): Promise<CloudTransaction[]> {
   if (!cloudIds.length) return [];
@@ -101,8 +101,8 @@ export async function findTransactionByRequest(q: Queryable, requestId: string):
 
 export async function insertTransaction(q: Queryable, cloudId: number, v: Omit<CloudTransactionInput, 'requestId'> & { requestId: string | null }): Promise<number> {
   const { rows } = await q.query<{ id: number }>(
-    'INSERT INTO investment_cloud_transactions (cloud_id, type, date, amount, wallet_id, notes, request_id) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id',
-    [cloudId, v.type, v.date, v.amount, v.walletId, v.notes, v.requestId],
+    'INSERT INTO investment_cloud_transactions (cloud_id, type, date, amount, wallet_id, from_portfolio_cash, notes, request_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id',
+    [cloudId, v.type, v.date, v.amount, v.walletId, v.fromPortfolioCash ?? false, v.notes, v.requestId],
   );
   return rows[0]!.id;
 }
@@ -110,6 +110,12 @@ export async function insertTransaction(q: Queryable, cloudId: number, v: Omit<C
 export async function reverseTransaction(q: Queryable, id: number, reason: string): Promise<boolean> {
   const { rows } = await q.query('UPDATE investment_cloud_transactions SET reversed_at = now(), reversal_reason = $1 WHERE id = $2 AND reversed_at IS NULL RETURNING id', [reason, id]);
   return rows.length > 0;
+}
+
+/** Transfers with the portfolio's cash on record (reversed ones too: the ledger keeps pointing at them). */
+export async function hasPortfolioCashMoves(q: Queryable, cloudId: number): Promise<boolean> {
+  const { rows } = await q.query<{ linked: boolean }>('SELECT EXISTS (SELECT 1 FROM investment_cloud_transactions WHERE cloud_id = $1 AND from_portfolio_cash) AS linked', [cloudId]);
+  return rows[0]!.linked;
 }
 
 export async function hasLinkedWalletMoves(q: Queryable, cloudId: number): Promise<boolean> {

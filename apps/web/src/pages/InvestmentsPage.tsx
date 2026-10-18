@@ -5,6 +5,7 @@ import { Link, useNavigate } from 'react-router';
 import { Button, buttonClass } from '../components/ui/Button';
 import { MoneyText } from '../components/ui/Card';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
+import { AccountBreakdown } from '../features/investments/account';
 import { PortfolioFormModal } from '../features/investments/forms';
 import { MarketIndexCharts } from '../features/investments/index-charts';
 import { useInvestments } from '../features/investments/hooks';
@@ -227,6 +228,7 @@ export function InvestmentsPage() {
               }
             />
           )}
+          {live.length > 0 && <AccountBreakdown account={totals.account} />}
           <QuickActions portfolios={portfolios} />
           {live.length > 0 && <ProfitBreakdown totals={totals} />}
           {live.length > 0 && <PerformanceStrip />}

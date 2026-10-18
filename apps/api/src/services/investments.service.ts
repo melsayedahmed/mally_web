@@ -36,7 +36,13 @@ import {
   dayChange,
   portfolioAllocation,
   FinancialRuleError,
+  CLOUD_TRANSFER_TX_TYPES,
+  type CloudAccountPart,
   INVESTMENT_TX_LABELS,
+  NO_CLOUDS,
+  investmentAccount,
+  replayCloud,
+  sumAccounts,
   type InvestmentAsset,
   type InvestmentAssetInput,
   type InvestmentFundingMode,
@@ -218,10 +224,45 @@ function compute(l: Loaded, today: IsoDate) {
 /** The portfolio's thresholds (the stock warning is the existing concentration limit). */
 export const concentrationSettings = (p: InvestmentPortfolio) => ({ stockWarning: p.concentrationLimit, stockHigh: p.concentrationHighLimit, sectorWarning: p.sectorLimit });
 
-function summaryOf(l: Loaded, figures: InvestmentPortfolioSummary['figures'], holdings: InvestmentHolding[], wallets: { portfolioId: number; id: number; name: string }[]): InvestmentPortfolioSummary {
+/**
+ * Each portfolio's savings clouds as part of its account: actual balances
+ * (deposits − withdrawals + recorded returns; the simulated estimate apart)
+ * and the money that came from / went to outside the account (portfolio-cash
+ * transfers are moves inside it). Replayed from the clouds' live records.
+ */
+export async function cloudParts(q: Queryable, today: IsoDate, portfolioId?: number): Promise<Map<number, CloudAccountPart>> {
+  const clouds = await cloudsRepo.listClouds(q, portfolioId);
+  const ids = clouds.map((c) => c.id);
+  const [txs, rates] = await Promise.all([cloudsRepo.listTransactions(q, ids), cloudsRepo.listRates(q, ids)]);
+  const parts = new Map<number, { count: number; value: Money; estimated: Money; external: Money }>();
+  for (const c of clouds) {
+    const own = txs.filter((t) => t.cloudId === c.id);
+    const r = replayCloud({ transactions: own, rates: rates.filter((x) => x.cloudId === c.id), mode: c.returnMode, asOf: today });
+    const p = parts.get(c.portfolioId) ?? { count: 0, value: Money.zero(), estimated: Money.zero(), external: Money.zero() };
+    p.count += c.status === 'active' ? 1 : 0;
+    p.value = p.value.plus(Money.max(Money.of(r.balance).minus(r.simulatedAccrued), Money.zero()));
+    p.estimated = p.estimated.plus(r.simulatedAccrued);
+    for (const t of own) {
+      if (t.reversedAt || t.fromPortfolioCash || t.date > today) continue;
+      if (t.type === 'deposit') p.external = p.external.plus(t.amount);
+      if (t.type === 'withdrawal') p.external = p.external.minus(t.amount);
+    }
+    parts.set(c.portfolioId, p);
+  }
+  return new Map([...parts].map(([id, p]) => [id, { count: p.count, value: p.value.toString(), estimatedReturns: p.estimated.toString(), externalNet: p.external.toString() }]));
+}
+
+function summaryOf(
+  l: Loaded,
+  figures: InvestmentPortfolioSummary['figures'],
+  holdings: InvestmentHolding[],
+  wallets: { portfolioId: number; id: number; name: string }[],
+  clouds: CloudAccountPart = NO_CLOUDS,
+): InvestmentPortfolioSummary {
   return {
     portfolio: l.portfolio,
     figures,
+    account: investmentAccount(figures, clouds),
     openHoldings: holdings.filter((h) => h.open).length,
     linkedWallets: wallets.filter((w) => w.portfolioId === l.portfolio.id).map(({ id, name }) => ({ id, name })),
   };
@@ -241,14 +282,14 @@ export async function getOverview(q: Queryable, market: MarketData, today: IsoDa
 
 /** The overview and every portfolio it was computed from (the dashboard reuses both, so its totals are the same numbers). */
 export async function overviewWith(q: Queryable, market: MarketData, today: IsoDate): Promise<{ overview: InvestmentsOverview; items: { l: Loaded; c: Computed }[] }> {
-  const [portfolios, wallets, all] = await Promise.all([repo.listPortfolios(q), repo.linkedWallets(q), repo.listAllTransactions(q)]);
+  const [portfolios, wallets, all, clouds] = await Promise.all([repo.listPortfolios(q), repo.linkedWallets(q), repo.listAllTransactions(q), cloudParts(q, today)]);
   const summaries: InvestmentPortfolioSummary[] = [];
   const items: { l: Loaded; c: Computed }[] = [];
   for (const p of portfolios) {
     const l = await load(q, market, p);
     const c = compute(l, today);
     items.push({ l, c });
-    summaries.push(summaryOf(l, c.figures, c.holdings, wallets));
+    summaries.push(summaryOf(l, c.figures, c.holdings, wallets, clouds.get(p.id)));
   }
   const active = summaries.filter((s) => s.portfolio.status === 'active');
   const valued = active.filter((s) => s.figures.value !== null);
@@ -273,6 +314,7 @@ export async function overviewWith(q: Queryable, market: MarketData, today: IsoD
       cash: sum(active, (s) => s.figures.cash).toString(),
       subscriptionFunds: sum(active, (s) => s.figures.subscriptionFunds).toString(),
       unvalued: active.length - valued.length,
+      account: sumAccounts(active.map((s) => s.account)),
     },
     recent: all.slice(0, 8),
     market: await marketStatus(q, market),
@@ -289,9 +331,9 @@ export async function requirePortfolio(q: Queryable, id: number, forUpdate = fal
 export async function getPortfolioDetail(q: Queryable, market: MarketData, id: number, today: IsoDate): Promise<InvestmentPortfolioDetail> {
   const l = await load(q, market, await requirePortfolio(q, id));
   const c = compute(l, today);
-  const wallets = await repo.linkedWallets(q, id);
+  const [wallets, clouds] = await Promise.all([repo.linkedWallets(q, id), cloudParts(q, today, id)]);
   return {
-    ...summaryOf(l, c.figures, c.holdings, wallets),
+    ...summaryOf(l, c.figures, c.holdings, wallets, clouds.get(id)),
     assets: l.assets,
     holdings: c.holdings,
     transactions: l.transactions,
@@ -620,6 +662,13 @@ async function requireTransaction(q: Queryable, id: number): Promise<InvestmentT
   return t;
 }
 
+/** A cash ↔ cloud transfer moves with its cloud transaction: it is reversed from the cloud, never on its own. */
+function refuseCloudTransfer(t: InvestmentTransaction): void {
+  if (CLOUD_TRANSFER_TX_TYPES.includes(t.type)) {
+    throw new FinancialRuleError('LINKED_RECORD', 'هذه العملية تحويل بين النقدية وسحابة ادخار؛ اعكسها من صفحة السحابة فتُعكس من الطرفين معاً');
+  }
+}
+
 export async function reverseChecked(tx: Queryable, t: InvestmentTransaction, reason: string): Promise<void> {
   if (t.reversedAt) throw new FinancialRuleError('INVALID_STATE', 'هذه العملية معكوسة بالفعل');
   const history = (await repo.listTransactions(tx, t.portfolioId)).filter((x) => x.id !== t.id);
@@ -653,6 +702,7 @@ export async function reverseTransaction(db: Database, id: number, reason: strin
   return db.transaction(async (tx) => {
     const t = await requireTransaction(tx, id);
     await requirePortfolio(tx, t.portfolioId, true);
+    refuseCloudTransfer(t);
     await reverseChecked(tx, await requireTransaction(tx, id), reason);
     return t.portfolioId;
   });
@@ -669,6 +719,7 @@ export async function correctTransaction(db: Database, id: number, reason: strin
     const portfolio = await requirePortfolio(tx, t.portfolioId, true);
     notFuture(input.tradeDate, today, 'tradeDate');
     if (t.reversedAt) throw new FinancialRuleError('INVALID_STATE', 'هذه العملية معكوسة بالفعل');
+    refuseCloudTransfer(t);
     if (await insightsRepo.dividendForTransaction(tx, t.id)) {
       throw new FinancialRuleError('LINKED_RECORD', 'هذا التوزيع مرتبط بسجل في قسم التوزيعات؛ ألغِ الاستلام من هناك ثم عدّل السجل');
     }

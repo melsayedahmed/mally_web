@@ -19,6 +19,7 @@ import {
   type QuoteDataType,
   type SaleResult,
 } from './engine';
+import type { InvestmentAccountFigures } from './account';
 import type { CorporateEvent } from './engine';
 import type { ConcentrationReport } from './planning';
 import { type DayChange, INVESTMENT_ALERT_CONDITIONS, type InvestmentAlertCondition, type PortfolioAllocation, type PriceChartPoint } from './analytics';
@@ -276,6 +277,8 @@ export interface InvestmentTransaction {
   subscriptionId: number | null;
   /** Bank / broker reference of a subscription payment or refund, or a rights sale. */
   externalReference: string | null;
+  /** cloud_deposit / cloud_withdrawal: the savings-cloud transaction this cash transfer belongs to. */
+  cloudTransactionId: number | null;
 }
 
 export interface InvestmentPriceRecord {
@@ -320,6 +323,8 @@ export interface InvestmentHolding extends HoldingFigures {
 export interface InvestmentPortfolioSummary {
   portfolio: InvestmentPortfolio;
   figures: PortfolioFigures;
+  /** The account as one whole: cash, reserved, stocks and savings clouds (see account.ts). */
+  account: InvestmentAccountFigures;
   openHoldings: number;
   /** Wallets money moved to / from (linked mode). */
   linkedWallets: { id: number; name: string }[];
@@ -414,6 +419,8 @@ export interface InvestmentsOverview {
     subscriptionFunds: MoneyString;
     /** Portfolios left out of value / return (manual mode without a valuation yet). */
     unvalued: number;
+    /** Active portfolios' accounts combined (cash + reserved + stocks + clouds). */
+    account: InvestmentAccountFigures & { unvalued: number };
   };
   recent: InvestmentTransaction[];
   market: MarketDataStatus;

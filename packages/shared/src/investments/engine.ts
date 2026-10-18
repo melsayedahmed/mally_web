@@ -32,12 +32,20 @@
  *   never go below zero per application.
  * - A sale of subscription rights received for free is realized in full on
  *   the stock it came from (no cost is allocated to rights).
+ * - Savings clouds funded from the portfolio's cash: cloud_deposit moves cash
+ *   into a cloud, cloud_withdrawal brings it back (recorded only by the
+ *   clouds workflow, one ledger entry per cloud transaction). Cash can never
+ *   go below zero for it, as for a purchase. For the stock side's own figures
+ *   these are flows out / in, like a withdrawal / deposit (net invested moves
+ *   with them, so moving money never reads as a gain or a loss); they are not
+ *   new capital: the account-level figures (investmentAccount) count the
+ *   cloud's value beside the cash, stocks and held money.
  */
 import type { IsoDate } from '../dates';
 import { FinancialRuleError } from '../errors';
 import { FinanceDecimal, Money, type MoneyString, toPercentString } from '../money';
 
-export const INVESTMENT_TX_TYPES = ['deposit', 'withdrawal', 'buy', 'sell', 'dividend', 'fee', 'tax', 'subscription_payment', 'subscription_refund', 'rights_sale'] as const;
+export const INVESTMENT_TX_TYPES = ['deposit', 'withdrawal', 'buy', 'sell', 'dividend', 'fee', 'tax', 'subscription_payment', 'subscription_refund', 'rights_sale', 'cloud_deposit', 'cloud_withdrawal'] as const;
 export type InvestmentTxType = (typeof INVESTMENT_TX_TYPES)[number];
 
 export const INVESTMENT_TX_LABELS: Readonly<Record<InvestmentTxType, string>> = {
@@ -51,9 +59,13 @@ export const INVESTMENT_TX_LABELS: Readonly<Record<InvestmentTxType, string>> = 
   subscription_payment: 'دفع اكتتاب',
   subscription_refund: 'استرداد اكتتاب',
   rights_sale: 'بيع حقوق اكتتاب',
+  cloud_deposit: 'تحويل إلى سحابة ادخار',
+  cloud_withdrawal: 'تحويل من سحابة ادخار',
 };
 /** Recorded only by the subscriptions and rights workflows (never from the general transaction form). */
 export const SUBSCRIPTION_TX_TYPES: readonly InvestmentTxType[] = ['subscription_payment', 'subscription_refund', 'rights_sale'];
+/** Recorded only by the savings-clouds workflow (cash ↔ cloud), each with its cloud transaction. */
+export const CLOUD_TRANSFER_TX_TYPES: readonly InvestmentTxType[] = ['cloud_deposit', 'cloud_withdrawal'];
 
 /** standalone: tracking only — no wallet is ever touched. linked: deposits / withdrawals may move money from / to a chosen wallet. */
 export const INVESTMENT_FUNDING_MODES = ['standalone', 'linked'] as const;
@@ -115,7 +127,7 @@ export interface InvestmentTxInput {
 }
 
 /** Same-day order: money in before money out, payments before the purchases they fund, purchases before sales (quantity is checked per transaction, cash and held money at the end of each day). */
-const DAY_ORDER: Record<InvestmentTxType, number> = { deposit: 0, dividend: 1, rights_sale: 2, subscription_payment: 3, buy: 4, sell: 5, subscription_refund: 6, fee: 7, tax: 8, withdrawal: 9 };
+const DAY_ORDER: Record<InvestmentTxType, number> = { deposit: 0, cloud_withdrawal: 0.5, dividend: 1, rights_sale: 2, subscription_payment: 3, buy: 4, sell: 5, subscription_refund: 6, fee: 7, tax: 8, cloud_deposit: 8.5, withdrawal: 9 };
 
 export function sortInvestmentTransactions<T extends InvestmentTxInput>(txs: readonly T[]): T[] {
   return [...txs].sort(
@@ -277,6 +289,9 @@ export interface PortfolioState {
   subscriptionHeld: Money;
   /** Each sale of subscription rights, by transaction id (realized in full: rights carry no cost). */
   rightsSales: Map<number, RightsSaleResult>;
+  /** Cash moved into savings clouds / brought back from them. */
+  toClouds: Money;
+  fromClouds: Money;
 }
 
 export interface RightsSaleResult {
@@ -337,7 +352,18 @@ function emptyState(): PortfolioState {
     subscriptionFunds: new Map(),
     subscriptionHeld: z,
     rightsSales: new Map(),
+    toClouds: z,
+    fromClouds: z,
   };
+}
+
+/**
+ * Net invested in the stock side: capital deposits − withdrawals − cash moved
+ * to savings clouds + cash brought back from them (a move between cash and a
+ * cloud is a flow of the stock side, never a gain or a loss).
+ */
+export function stockNetInvested(state: Pick<PortfolioState, 'contributions' | 'withdrawals' | 'toClouds' | 'fromClouds'>): Money {
+  return state.contributions.minus(state.withdrawals).minus(state.toClouds).plus(state.fromClouds);
 }
 
 /** Move money into (+) or out of (−) the money held for one application. */
@@ -480,6 +506,14 @@ export function replayInvestments(txs: readonly InvestmentTxInput[], options: Re
       case 'withdrawal':
         state.cash = state.cash.minus(net);
         state.withdrawals = state.withdrawals.plus(net);
+        break;
+      case 'cloud_deposit':
+        state.cash = state.cash.minus(net);
+        state.toClouds = state.toClouds.plus(net);
+        break;
+      case 'cloud_withdrawal':
+        state.cash = state.cash.plus(net);
+        state.fromClouds = state.fromClouds.plus(net);
         break;
       case 'buy': {
         const h = holding(state, t.assetId!);
@@ -725,6 +759,8 @@ export interface PortfolioFigures {
   pricedHoldingsValue: MoneyString;
   /** Cost basis of the open holdings without any price (they count at cost in holdingsValue and value). */
   unpricedCost: MoneyString;
+  /** Cash moved into savings clouds − cash brought back from them (net invested already excludes it). */
+  movedToClouds: MoneyString;
   /** value − net invested. */
   totalReturn: MoneyString | null;
   /** totalReturn ÷ contributions × 100 (simple return, not annualised or time-weighted). */
@@ -754,7 +790,7 @@ export function portfolioFigures(
   const open = holdings.filter((h) => h.open);
   const holdingsValue = Money.sum(open.map((h) => h.marketValue));
   const costBasis = Money.sum(open.map((h) => h.costBasis));
-  const netInvested = state.contributions.minus(state.withdrawals);
+  const netInvested = stockNetInvested(state);
   let value: Money | null = null;
   let valueSource: PortfolioFigures['valueSource'] = 'none';
   let valuationDate: IsoDate | null = null;
@@ -791,6 +827,7 @@ export function portfolioFigures(
     standaloneCosts: state.standaloneFees.plus(state.standaloneTaxes).toString(),
     pricedHoldingsValue: Money.sum(open.filter((h) => h.priced).map((h) => h.marketValue)).toString(),
     unpricedCost: Money.sum(open.filter((h) => !h.priced).map((h) => h.costBasis)).toString(),
+    movedToClouds: state.toClouds.minus(state.fromClouds).toString(),
     totalReturn: totalReturn?.toString() ?? null,
     returnPercent: totalReturn ? toPercentString(totalReturn.ratioTo(state.contributions)) : null,
     unpricedHoldings: open.filter((h) => !h.price).length,
@@ -799,13 +836,13 @@ export function portfolioFigures(
   };
 }
 
-/** Deposits − withdrawals dated after `from` up to `to` (inclusive). */
+/** Deposits − withdrawals (cash brought back from / moved to savings clouds included) dated after `from` up to `to` (inclusive). */
 function capitalFlowSince(txs: readonly InvestmentTxInput[], from: IsoDate, to: IsoDate): Money {
   let flow = Money.zero();
   for (const t of txs) {
     if (t.reversedAt || t.tradeDate <= from || t.tradeDate > to) continue;
-    if (t.type === 'deposit') flow = flow.plus(t.netAmount);
-    if (t.type === 'withdrawal') flow = flow.minus(t.netAmount);
+    if (t.type === 'deposit' || t.type === 'cloud_withdrawal') flow = flow.plus(t.netAmount);
+    if (t.type === 'withdrawal' || t.type === 'cloud_deposit') flow = flow.minus(t.netAmount);
   }
   return flow;
 }
@@ -863,7 +900,7 @@ export function performanceSeries(
   const points: PerformancePoint[] = [];
   for (const date of sorted) {
     const { state } = replayInvestments(txs, { upTo: date, events });
-    const netInvested = state.contributions.minus(state.withdrawals).toString();
+    const netInvested = stockNetInvested(state).toString();
     let value: Money | null = null;
     if (mode === 'holdings') {
       value = state.cash.plus(state.subscriptionHeld);

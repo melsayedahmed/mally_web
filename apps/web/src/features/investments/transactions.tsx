@@ -7,10 +7,10 @@
  * replay the whole history and are refused if a later sale would oversell.
  * A note alone is edited in place (nothing financial changes).
  */
-import { INVESTMENT_TX_LABELS, type InvestmentPortfolioDetail, type InvestmentTransaction, type InvestmentTxType, Money, formatMoney } from '@pfm/shared';
-import { BookOpenText, History, NotebookPen, Pencil, Plus, Receipt, Trash2 } from 'lucide-react';
+import { CLOUD_TRANSFER_TX_TYPES, INVESTMENT_TX_LABELS, type InvestmentPortfolioDetail, type InvestmentTransaction, type InvestmentTxType, Money, formatMoney } from '@pfm/shared';
+import { BookOpenText, Cloud, History, NotebookPen, Pencil, Plus, Receipt, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Card';
 import { filterControl, segment, segmented } from '../../components/ui/Filters';
@@ -19,15 +19,16 @@ import { cn } from '../../lib/cn';
 import { formatShortDate } from '../../lib/format';
 import { ActionsMenu, ChangeText, formatPrice, formatQty } from './ui';
 
-type Kind = 'all' | 'trades' | 'dividends' | 'capital' | 'costs' | 'subscriptions';
+type Kind = 'all' | 'trades' | 'dividends' | 'capital' | 'costs' | 'subscriptions' | 'clouds';
 const KIND_TYPES: Record<Exclude<Kind, 'all'>, InvestmentTxType[]> = {
   trades: ['buy', 'sell'],
   dividends: ['dividend'],
   capital: ['deposit', 'withdrawal'],
   costs: ['fee', 'tax'],
   subscriptions: ['subscription_payment', 'subscription_refund', 'rights_sale'],
+  clouds: ['cloud_deposit', 'cloud_withdrawal'],
 };
-const KIND_LABELS: Record<Kind, string> = { all: 'الكل', trades: 'شراء وبيع', dividends: 'توزيعات', capital: 'رأس المال', costs: 'رسوم وضرائب', subscriptions: 'اكتتابات' };
+const KIND_LABELS: Record<Kind, string> = { all: 'الكل', trades: 'شراء وبيع', dividends: 'توزيعات', capital: 'رأس المال', costs: 'رسوم وضرائب', subscriptions: 'اكتتابات', clouds: 'السحابات' };
 /** Money coming into the portfolio's cash is positive (a subscription payment leaves cash for the held money; a refund returns it). */
 const INFLOW: Record<InvestmentTxType, boolean> = {
   deposit: true,
@@ -40,6 +41,8 @@ const INFLOW: Record<InvestmentTxType, boolean> = {
   subscription_payment: false,
   subscription_refund: true,
   rights_sale: true,
+  cloud_deposit: false,
+  cloud_withdrawal: true,
 };
 
 
@@ -72,21 +75,28 @@ export function TransactionsTable({
   const active = detail.portfolio.status === 'active';
   const sales = useMemo(() => new Map(detail.sales.map((s) => [s.transactionId, s])), [detail.sales]);
   const symbols = useMemo(() => new Map(detail.assets.map((a) => [a.id, a.symbol])), [detail.assets]);
+  const navigate = useNavigate();
   const reversedCount = detail.transactions.filter((t) => t.reversedAt).length;
   const rows = detail.transactions.filter(
     (t) => (showReversed || !t.reversedAt) && (kind === 'all' || KIND_TYPES[kind].includes(t.type)) && (!assetId || String(t.assetId) === assetId),
   );
   // A deleted (reversed) entry keeps only its history: it can't be edited again.
+  // A cash ↔ cloud transfer is changed from its cloud (both sides together), never here.
   const menu = (t: InvestmentTransaction) => [
     ...(t.reversedAt
       ? []
-      : [
+      : CLOUD_TRANSFER_TX_TYPES.includes(t.type)
+        ? [
+            { key: 'cloud', label: 'تُعدَّل أو تُعكس من صفحة السحابات', icon: <Cloud />, onSelect: () => navigate('/investments/clouds') },
+            ...(onNotes ? [{ key: 'notes', label: 'تعديل الملاحظة فقط', icon: <NotebookPen />, onSelect: () => onNotes(t) }] : []),
+          ]
+        : [
           { key: 'edit', label: 'تعديل المبلغ أو التاريخ أو الكمية', icon: <Pencil />, onSelect: () => onCorrect(t), disabled: !active },
           ...(onNotes ? [{ key: 'notes', label: 'تعديل الملاحظة فقط', icon: <NotebookPen />, onSelect: () => onNotes(t) }] : []),
           ...(onJournal ? [{ key: 'journal', label: 'ملاحظة عن القرار', icon: <BookOpenText />, onSelect: () => onJournal(t) }] : []),
         ]),
     ...(onHistory ? [{ key: 'history', label: 'سجل التعديلات', icon: <History />, onSelect: () => onHistory(t) }] : []),
-    ...(t.reversedAt ? [] : [{ key: 'delete', label: 'حذف (يبقى في السجل)', icon: <Trash2 />, onSelect: () => onReverse(t), danger: true, disabled: !active }]),
+    ...(t.reversedAt || CLOUD_TRANSFER_TX_TYPES.includes(t.type) ? [] : [{ key: 'delete', label: 'حذف (يبقى في السجل)', icon: <Trash2 />, onSelect: () => onReverse(t), danger: true, disabled: !active }]),
   ];
 
   return (

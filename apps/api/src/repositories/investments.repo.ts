@@ -96,7 +96,7 @@ export async function assetHasTransactions(q: Queryable, id: number): Promise<bo
 
 const TX = `t.id, t.portfolio_id, t.asset_id, a.name AS asset_name, t.type, t.trade_date, to_char(t.trade_time, 'HH24:MI') AS trade_time,
   t.quantity, t.unit_price, t.gross_amount, t.fees, t.taxes, t.net_amount, t.notes, t.wallet_id, w.name AS wallet_name,
-  t.corrects_id, t.reversed_at, t.reversal_reason, t.created_at, t.subscription_id, t.external_reference`;
+  t.corrects_id, t.reversed_at, t.reversal_reason, t.created_at, t.subscription_id, t.external_reference, t.cloud_transaction_id`;
 const TX_FROM = `investment_transactions t
   LEFT JOIN investment_assets a ON a.id = t.asset_id AND a.user_id = t.user_id
   LEFT JOIN wallets w ON w.id = t.wallet_id AND w.user_id = t.user_id`;
@@ -135,20 +135,28 @@ export interface TransactionValues {
   /** Subscriptions: the application, and the bank / broker reference. */
   subscriptionId?: number | null;
   externalReference?: string | null;
+  /** Savings clouds: the cloud transaction a cash ↔ cloud transfer belongs to. */
+  cloudTransactionId?: number | null;
 }
 
 /** Insert once per request id: a retried request returns the first record (created = false). */
 export async function insertTransactionOnce(q: Queryable, v: TransactionValues): Promise<{ id: number; created: boolean }> {
   const { rows } = await q.query<{ id: number }>(
-    `INSERT INTO investment_transactions (portfolio_id, asset_id, type, trade_date, trade_time, quantity, unit_price, gross_amount, fees, taxes, net_amount, notes, wallet_id, request_id, corrects_id, subscription_id, external_reference)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+    `INSERT INTO investment_transactions (portfolio_id, asset_id, type, trade_date, trade_time, quantity, unit_price, gross_amount, fees, taxes, net_amount, notes, wallet_id, request_id, corrects_id, subscription_id, external_reference, cloud_transaction_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
      ON CONFLICT (user_id, request_id) WHERE request_id IS NOT NULL DO NOTHING
      RETURNING id`,
-    [v.portfolioId, v.assetId, v.type, v.tradeDate, v.tradeTime, v.quantity, v.unitPrice, v.grossAmount, v.fees, v.taxes, v.netAmount, v.notes, v.walletId, v.requestId, v.correctsId, v.subscriptionId ?? null, v.externalReference ?? null],
+    [v.portfolioId, v.assetId, v.type, v.tradeDate, v.tradeTime, v.quantity, v.unitPrice, v.grossAmount, v.fees, v.taxes, v.netAmount, v.notes, v.walletId, v.requestId, v.correctsId, v.subscriptionId ?? null, v.externalReference ?? null, v.cloudTransactionId ?? null],
   );
   if (rows[0]) return { id: rows[0].id, created: true };
   const found = await q.query<{ id: number }>('SELECT id FROM investment_transactions WHERE request_id = $1', [v.requestId]);
   return { id: found.rows[0]!.id, created: false };
+}
+
+/** The ledger entry that moved the cash of a cloud transaction (cash ↔ cloud), if any. */
+export async function transactionForCloudTransaction(q: Queryable, cloudTransactionId: number): Promise<number | null> {
+  const { rows } = await q.query<{ id: number }>('SELECT id FROM investment_transactions WHERE cloud_transaction_id = $1', [cloudTransactionId]);
+  return rows[0]?.id ?? null;
 }
 
 export async function findTransactionByRequestId(q: Queryable, requestId: string): Promise<{ id: number; portfolioId: number } | null> {

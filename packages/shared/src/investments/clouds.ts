@@ -285,7 +285,12 @@ export const cloudCreateSchema = z.object({
   startingBalance: optionalMoney,
   /** Linked portfolios only: the wallet that pays the starting balance (explicit). */
   walletId: optionalEntityId,
+  /** The starting balance comes from the portfolio's cash (the investment wallet). */
+  fromPortfolioCash: z.boolean({ error: 'قيمة غير صالحة' }).optional().default(false),
   requestId,
+}).superRefine((v, ctx) => {
+  if (v.fromPortfolioCash && v.walletId) ctx.addIssue({ code: 'custom', path: ['walletId'], message: 'اختر مصدراً واحداً: نقدية المحفظة الاستثمارية أو محفظة شخصية' });
+  if (v.fromPortfolioCash && !v.startingBalance) ctx.addIssue({ code: 'custom', path: ['startingBalance'], message: 'حدد الرصيد الابتدائي الذي سيُحوَّل من النقدية' });
 });
 export type CloudCreateInput = z.output<typeof cloudCreateSchema>;
 
@@ -302,11 +307,15 @@ export const cloudTransactionSchema = z
     amount: positiveMoney,
     date: isoDate,
     walletId: optionalEntityId,
+    /** Deposit from / withdrawal to the portfolio's cash (the investment wallet), checked against it. */
+    fromPortfolioCash: z.boolean({ error: 'قيمة غير صالحة' }).optional().default(false),
     notes: optionalText(300),
     requestId,
   })
   .superRefine((v, ctx) => {
     if (v.type === 'return' && v.walletId) ctx.addIssue({ code: 'custom', path: ['walletId'], message: 'العائد يُضاف للسحابة نفسها؛ لا يرتبط بمحفظة' });
+    if (v.type === 'return' && v.fromPortfolioCash) ctx.addIssue({ code: 'custom', path: ['fromPortfolioCash'], message: 'العائد يُضاف للسحابة نفسها؛ لا يأتي من النقدية' });
+    if (v.fromPortfolioCash && v.walletId) ctx.addIssue({ code: 'custom', path: ['walletId'], message: 'اختر مصدراً واحداً: نقدية المحفظة الاستثمارية أو محفظة شخصية' });
   });
 export type CloudTransactionInput = z.output<typeof cloudTransactionSchema>;
 
@@ -344,6 +353,8 @@ export interface CloudTransaction {
   amount: MoneyString;
   walletId: number | null;
   walletName: string | null;
+  /** Moved from / to the portfolio's cash (a matching cloud_deposit / cloud_withdrawal is in the portfolio's ledger). */
+  fromPortfolioCash: boolean;
   notes: string | null;
   reversedAt: string | null;
   reversalReason: string | null;

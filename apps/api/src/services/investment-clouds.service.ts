@@ -9,10 +9,14 @@
  * - A rate change applies from its date (today or later): earlier days keep
  *   their rate. Recorded returns (recorded mode) are at most one per day and
  *   are never rewritten — reversed with a reason.
- * - Money reaches a personal wallet only when the user names one on a
- *   deposit / withdrawal of a linked portfolio (wallet_movements counts it
- *   once). Clouds are kept out of the stock figures of their portfolio (no
- *   double counting); they are summed on their own.
+ * - Where a deposit comes from / a withdrawal goes, explicitly, one of:
+ *   the portfolio's cash (the investment wallet: a cloud_deposit /
+ *   cloud_withdrawal entry in the portfolio's ledger moves it once, checked
+ *   like a purchase — cash never below zero), a personal wallet of a linked
+ *   portfolio (wallet_movements counts it once), or outside the app (a
+ *   record only). Clouds are kept out of the stock figures of their
+ *   portfolio (no double counting); the account figures add them beside.
+ * - Locks: the portfolio first, then the cloud (as every portfolio write).
  */
 import {
   type CloudCreateInput,
@@ -34,9 +38,10 @@ import {
 import type { Database, Queryable } from '../db/client';
 import { NotFoundError } from '../lib/errors';
 import * as repo from '../repositories/investment-clouds.repo';
+import * as invRepo from '../repositories/investments.repo';
 import { requireWallet } from './guards';
 import { assertWalletCovers } from './wallet.service';
-import { requirePortfolio } from './investments.service';
+import { insertEntries, requirePortfolio, reverseChecked } from './investments.service';
 
 const fmt = (v: string) => Money.of(v).toString();
 
@@ -130,6 +135,42 @@ async function checkWallet(q: Queryable, cloud: CloudRecord, walletId: number | 
   if (deposit) await assertWalletCovers(q, wallet, deposit, 'إيداع في سحابة الادخار');
 }
 
+/**
+ * The portfolio's side of a cloud deposit / withdrawal made with its cash: one
+ * ledger entry pointing at the cloud transaction. The whole history is replayed
+ * with it and a cash shortfall refuses it (inside the caller's transaction,
+ * portfolio locked) — nothing is then recorded on either side.
+ */
+async function moveCash(tx: Queryable, portfolioId: number, cloud: Pick<CloudRecord, 'name'>, cloudTransactionId: number, type: 'deposit' | 'withdrawal', date: IsoDate, amount: string) {
+  const portfolio = await requirePortfolio(tx, portfolioId, true);
+  await insertEntries(tx, portfolio, [
+    {
+      portfolioId,
+      assetId: null,
+      type: type === 'deposit' ? 'cloud_deposit' : 'cloud_withdrawal',
+      tradeDate: date,
+      tradeTime: null,
+      quantity: null,
+      unitPrice: null,
+      grossAmount: amount,
+      fees: '0.00',
+      taxes: '0.00',
+      netAmount: amount,
+      notes: `سحابة «${cloud.name}»`,
+      walletId: null,
+      requestId: null,
+      correctsId: null,
+      cloudTransactionId,
+    },
+  ]);
+}
+
+/** Lock the cloud's portfolio, then the cloud (the order every portfolio write uses). */
+async function lockCloud(tx: Queryable, id: number): Promise<CloudRecord> {
+  await requirePortfolio(tx, (await requireCloud(tx, id)).portfolioId, true);
+  return requireCloud(tx, id, true);
+}
+
 // ---------------------------------------------------------------- writes
 
 export async function createCloud(db: Database, input: CloudCreateInput, today: IsoDate): Promise<{ id: number; created: boolean }> {
@@ -148,7 +189,16 @@ export async function createCloud(db: Database, input: CloudCreateInput, today: 
     if (input.startingBalance) {
       const cloud = (await repo.getCloud(tx, id))!;
       await checkWallet(tx, cloud, input.walletId, input.startDate, input.startingBalance);
-      await repo.insertTransaction(tx, id, { type: 'deposit', amount: input.startingBalance, date: input.startDate, walletId: input.walletId, notes: 'الرصيد الابتدائي', requestId: null });
+      const deposit = await repo.insertTransaction(tx, id, {
+        type: 'deposit',
+        amount: input.startingBalance,
+        date: input.startDate,
+        walletId: input.walletId,
+        fromPortfolioCash: input.fromPortfolioCash,
+        notes: 'الرصيد الابتدائي',
+        requestId: null,
+      });
+      if (input.fromPortfolioCash) await moveCash(tx, input.portfolioId, cloud, deposit, 'deposit', input.startDate, input.startingBalance);
     }
     return { id, created: true };
   });
@@ -191,7 +241,7 @@ export async function addTransaction(db: Database, id: number, input: CloudTrans
         return { transactionId: existing.id, created: false };
       }
     }
-    const c = await requireCloud(tx, id, true);
+    const c = await lockCloud(tx, id);
     activeOnly(c);
     notFuture(input.date, today, 'date');
     if (input.date < c.startDate) throw new FinancialRuleError('INVALID_INPUT', `التاريخ قبل بداية السحابة (${c.startDate})`, { field: 'date' });
@@ -205,6 +255,7 @@ export async function addTransaction(db: Database, id: number, input: CloudTrans
     await checkWallet(tx, c, input.walletId, input.date, input.type === 'deposit' ? input.amount : null);
     await checkHistory(tx, c, [...txs, { id: Number.MAX_SAFE_INTEGER, type: input.type, date: input.date, amount: input.amount, reversedAt: null }], today);
     const transactionId = await repo.insertTransaction(tx, id, { ...input, requestId: input.requestId ?? null });
+    if (input.fromPortfolioCash && input.type !== 'return') await moveCash(tx, c.portfolioId, c, transactionId, input.type, input.date, input.amount);
     return { transactionId, created: true };
   });
 }
@@ -214,7 +265,7 @@ export async function reverseTransaction(db: Database, transactionId: number, re
   return db.transaction(async (tx) => {
     const t = await repo.getTransaction(tx, transactionId);
     if (!t) throw new NotFoundError('العملية غير موجودة');
-    const c = await requireCloud(tx, t.cloudId, true);
+    const c = await lockCloud(tx, t.cloudId);
     if (t.reversedAt) throw new FinancialRuleError('INVALID_STATE', 'هذه العملية معكوسة بالفعل');
     const rest = (await repo.listTransactions(tx, [c.id])).filter((x) => x.id !== t.id);
     try {
@@ -223,6 +274,10 @@ export async function reverseTransaction(db: Database, transactionId: number, re
       if (!(err instanceof FinancialRuleError)) throw err;
       throw new FinancialRuleError(err.code, `لا يمكن عكس العملية لأن سحباً لاحقاً يعتمد عليها. ${err.message}`, err.details);
     }
+    // Moved with the portfolio's cash: its ledger entry is reversed with it (refused if later operations used that cash).
+    const ledgerId = t.fromPortfolioCash ? await invRepo.transactionForCloudTransaction(tx, t.id) : null;
+    const ledger = ledgerId ? await invRepo.getTransaction(tx, ledgerId) : null;
+    if (ledger && !ledger.reversedAt) await reverseChecked(tx, ledger, reason);
     if (!(await repo.reverseTransaction(tx, t.id, reason))) throw new FinancialRuleError('INVALID_STATE', 'هذه العملية معكوسة بالفعل');
     return c.id;
   });
@@ -247,9 +302,13 @@ export async function setStatus(db: Database, id: number, status: 'active' | 'ar
 /** Delete a cloud with its history; refused while money moved to / from a wallet is on record. */
 export async function deleteCloud(db: Database, id: number): Promise<number> {
   return db.transaction(async (tx) => {
-    const c = await requireCloud(tx, id, true);
+    const c = await lockCloud(tx, id);
     if (await repo.hasLinkedWalletMoves(tx, id)) {
       throw new FinancialRuleError('LINKED_RECORD', 'لهذه السحابة إيداعات أو سحوبات مرتبطة بمحافظك؛ اعكسها أولاً أو أرشف السحابة بدلاً من حذفها');
+    }
+    // Its transfers stay in the portfolio's ledger (reversed ones too): the cloud is kept for them.
+    if (await repo.hasPortfolioCashMoves(tx, id)) {
+      throw new FinancialRuleError('LINKED_RECORD', 'لهذه السحابة تحويلات مع نقدية المحفظة الاستثمارية مسجلة في سجلها؛ أرشف السحابة بدلاً من حذفها');
     }
     await repo.deleteCloud(tx, id);
     return c.portfolioId;

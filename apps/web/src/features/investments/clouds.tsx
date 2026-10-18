@@ -337,7 +337,6 @@ export function CloudFormModal({
   onSaved?: (id: number) => void;
 }) {
   const { createCloud, updateCloud } = useInvestmentMutations();
-  const wallets = useMasterList('wallets');
   const requestId = useRef(newRequestId());
   // After a successful save: open the saved cloud (instead of only closing the form).
   const saved = useRef<number | null>(null);
@@ -351,7 +350,7 @@ export function CloudFormModal({
     apy: '',
     startDate: today(),
     startingBalance: '',
-    walletId: '',
+    source: 'cash' as CloudSource,
     displayMode: (cloud?.displayMode ?? 'daily') as CloudDisplayMode,
     returnMode: (cloud?.returnMode ?? 'simulated') as CloudReturnMode,
     goalAmount: cloud?.goalAmount ?? '',
@@ -390,7 +389,7 @@ export function CloudFormModal({
           }),
         'تم إنشاء السحابة',
         done,
-        (f) => ({ ...settings(f), portfolioId: Number(f.portfolioId) || undefined, apy: f.apy, startDate: f.startDate, startingBalance: f.startingBalance, walletId: linked && f.walletId ? Number(f.walletId) : null, requestId: requestId.current }),
+        (f) => ({ ...settings(f), portfolioId: Number(f.portfolioId) || undefined, apy: f.apy, startDate: f.startDate, startingBalance: f.startingBalance, ...(f.startingBalance ? cloudSourceFields(f.source, linked) : { fromPortfolioCash: false, walletId: null }), requestId: requestId.current }),
       );
 
   // Live preview with the shared engine (the server computes the saved figures the same way).
@@ -486,22 +485,17 @@ export function CloudFormModal({
             <p className="mt-1.5 text-[11px] leading-4 text-slate-500">{SIMULATED_NOTE}</p>
           </section>
         )}
-        {!cloud &&
-          form.startingBalance &&
-          (linked ? (
-            <SelectField label="خصم الرصيد الابتدائي من محفظة (اختياري)" value={form.walletId} onChange={(e) => set('walletId', e.target.value)} error={errors.walletId}>
-              <option value="">لا — داخل السحابة فقط</option>
-              {selectableOptions(wallets.data)
-                .filter((w) => w.type !== 'card')
-                .map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {optionLabel(o)} — {formatMoney(o.balance.balance)}
-                  </option>
-                ))}
-            </SelectField>
-          ) : (
-            <p className="text-xs leading-5 text-slate-500">المحفظة الاستثمارية مستقلة: لن يُخصم الرصيد الابتدائي من أي محفظة.</p>
-          ))}
+        {!cloud && form.startingBalance && (
+          <CloudSourceField
+            direction="deposit"
+            value={form.source}
+            onChange={(v) => set('source', v)}
+            linked={linked}
+            cash={portfolios.find((p) => String(p.portfolio.id) === form.portfolioId)?.account.cash ?? null}
+            amount={form.startingBalance}
+            error={errors.walletId || errors.fromPortfolioCash}
+          />
+        )}
         <div>
           <p className="mb-1.5 text-sm font-medium text-slate-700 dark:text-slate-200">طريقة العرض</p>
           <div role="radiogroup" aria-label="طريقة العرض" className={cn(segmented, 'w-max')}>
@@ -533,28 +527,104 @@ export function CloudFormModal({
   );
 }
 
+// ---------------------------------------------------------------- where the money comes from / goes
+
+/** 'cash' = the portfolio's cash (the investment wallet), 'outside' = a record only, or a personal wallet's id (linked portfolios). */
+type CloudSource = string;
+
+/** The request fields of a source choice (one source only, as the server requires). */
+export function cloudSourceFields(source: CloudSource, linked: boolean): { fromPortfolioCash: boolean; walletId: number | null } {
+  return { fromPortfolioCash: source === 'cash', walletId: linked && /^\d+$/.test(source) ? Number(source) : null };
+}
+
+/**
+ * Where a deposit comes from / a withdrawal goes. The portfolio's cash comes
+ * first: like an investment wallet, the money moves between cash and the
+ * cloud — counted once, and refused by the server if the cash is not there.
+ */
+function CloudSourceField({
+  direction,
+  value,
+  onChange,
+  linked,
+  cash,
+  amount,
+  error,
+}: {
+  direction: 'deposit' | 'withdrawal';
+  value: CloudSource;
+  onChange: (v: CloudSource) => void;
+  linked: boolean;
+  /** The portfolio's cash now (null while loading). */
+  cash: string | null;
+  amount: string;
+  error?: string | undefined;
+}) {
+  const wallets = useMasterList('wallets');
+  const amountOk = /^\d{1,12}(\.\d{1,2})?$/.test(amount) && Number(amount) > 0;
+  const wallet = wallets.data?.find((w) => String(w.id) === value);
+  const deposit = direction === 'deposit';
+  const after = cash !== null && amountOk ? (deposit ? Money.of(cash).minus(amount) : Money.of(cash).plus(amount)) : null;
+  return (
+    <div className="flex flex-col gap-2">
+      <SelectField label={deposit ? 'من أين يأتي المبلغ؟' : 'إلى أين يذهب المبلغ؟'} value={value} onChange={(e) => onChange(e.target.value)} error={error}>
+        <option value="cash">
+          {deposit ? 'من' : 'إلى'} نقدية المحفظة الاستثمارية{cash !== null ? ` — ${formatMoney(cash)} متاحة` : ''}
+        </option>
+        {linked &&
+          selectableOptions(wallets.data)
+            .filter((w) => w.type !== 'card')
+            .map((o) => (
+              <option key={o.id} value={o.id}>
+                {deposit ? 'من' : 'إلى'} محفظة شخصية: {optionLabel(o)} — {formatMoney(o.balance.balance)}
+              </option>
+            ))}
+        <option value="outside">{deposit ? 'من خارج التطبيق (تسجيل فقط — رأس مال جديد)' : 'إلى خارج التطبيق (تسجيل فقط)'}</option>
+      </SelectField>
+      {value === 'cash' && after && (
+        <p className={cn('rounded-xl px-3 py-2 text-sm', after.isNegative() ? 'bg-rose-50 text-rose-800 dark:bg-rose-500/10 dark:text-rose-200' : 'bg-sky-50 text-sky-900 dark:bg-sky-500/10 dark:text-sky-100')} role="status">
+          {after.isNegative()
+            ? `النقدية المتاحة ${formatMoney(cash!)} لا تكفي لهذا المبلغ. بِع أسهماً أو اسحب من سحابة أو أضف رأس مال أولاً.`
+            : `نقدية المحفظة: ${formatMoney(cash!)} ← ${formatMoney(after)}. المبلغ ينتقل بين النقدية والسحابة ولا يُحسب مرتين.`}
+        </p>
+      )}
+      {wallet && amountOk && (
+        <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
+          {deposit ? 'سيُخصم' : 'سيُضاف'} {formatMoney(amount)} {deposit ? 'من' : 'إلى'} «{wallet.name}»: {formatMoney(wallet.balance.balance)} ←{' '}
+          {formatMoney(deposit ? Money.of(wallet.balance.balance).minus(amount) : Money.of(wallet.balance.balance).plus(amount))}
+        </p>
+      )}
+      {value === 'outside' && (
+        <p className="text-xs leading-5 text-slate-500">
+          {deposit ? 'لا تتحرك نقدية المحفظة ولا أي محفظة شخصية؛ يُحسب المبلغ رأس مال جديداً دخل الحساب.' : 'لا تتحرك نقدية المحفظة ولا أي محفظة شخصية؛ يُحسب المبلغ خارجاً من الحساب.'}
+        </p>
+      )}
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------- deposit / withdraw / return
 
 export function CloudMoveModal({ view, type, onClose }: { view: CloudView; type: CloudTxType; onClose: () => void }) {
   const { cloudMove } = useInvestmentMutations();
-  const wallets = useMasterList('wallets');
+  const overview = useInvestments();
   const requestId = useRef(newRequestId());
   const c = view.cloud;
   const linked = c.fundingMode === 'linked';
-  const { form, set, errors, submit } = useEntityForm({ type, amount: '', date: today(), walletId: '', notes: '' });
+  const cash = overview.data?.portfolios.find((p) => p.portfolio.id === c.portfolioId)?.account.cash ?? null;
+  const { form, set, errors, submit } = useEntityForm({ type, amount: '', date: today(), source: 'cash' as CloudSource, notes: '' });
   const t = form.type;
   const types: CloudTxType[] = c.returnMode === 'recorded' ? ['deposit', 'withdrawal', 'return'] : ['deposit', 'withdrawal'];
   const onSubmit = submit(cloudTransactionSchema, (data) => cloudMove.mutateAsync({ id: c.id, body: data }), `تم تسجيل ${CLOUD_TX_LABELS[t]}`, onClose, (f) => ({
     type: f.type,
     amount: f.amount,
     date: f.date,
-    walletId: linked && f.type !== 'return' && f.walletId ? Number(f.walletId) : null,
+    ...(f.type === 'return' ? { fromPortfolioCash: false, walletId: null } : cloudSourceFields(f.source, linked)),
     notes: f.notes,
     requestId: requestId.current,
   }));
   const amountOk = /^\d{1,12}(\.\d{1,2})?$/.test(form.amount) && Number(form.amount) > 0;
   const over = t === 'withdrawal' && amountOk && form.date === today() && Money.of(form.amount).gt(view.replay.balance);
-  const wallet = wallets.data?.find((w) => String(w.id) === form.walletId);
   return (
     <Modal
       open
@@ -585,26 +655,8 @@ export function CloudMoveModal({ view, type, onClose }: { view: CloudView; type:
           <MoneyField label="المبلغ" required value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount || (over ? `الرصيد ${formatMoney(view.replay.balance)} فقط` : undefined)} />
           <TextField label="التاريخ" type="date" required min={c.startDate} max={today()} value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
         </div>
-        {t !== 'return' &&
-          (linked ? (
-            <SelectField label={t === 'deposit' ? 'اخصم من محفظة (اختياري)' : 'أضف إلى محفظة (اختياري)'} value={form.walletId} onChange={(e) => set('walletId', e.target.value)} error={errors.walletId}>
-              <option value="">لا — داخل السحابة فقط</option>
-              {selectableOptions(wallets.data)
-                .filter((w) => w.type !== 'card')
-                .map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {optionLabel(o)} — {formatMoney(o.balance.balance)}
-                  </option>
-                ))}
-            </SelectField>
-          ) : (
-            <p className="text-xs leading-5 text-slate-500">المحفظة الاستثمارية مستقلة: {t === 'deposit' ? 'لن يُخصم المبلغ من أي محفظة.' : 'لن يُضاف المبلغ إلى أي محفظة.'}</p>
-          ))}
-        {wallet && amountOk && t !== 'return' && (
-          <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
-            {t === 'deposit' ? 'سيُخصم' : 'سيُضاف'} {formatMoney(form.amount)} {t === 'deposit' ? 'من' : 'إلى'} «{wallet.name}»: {formatMoney(wallet.balance.balance)} ←{' '}
-            {formatMoney(t === 'deposit' ? Money.of(wallet.balance.balance).minus(form.amount) : Money.of(wallet.balance.balance).plus(form.amount))}
-          </p>
+        {t !== 'return' && (
+          <CloudSourceField direction={t} value={form.source} onChange={(v) => set('source', v)} linked={linked} cash={cash} amount={form.amount} error={errors.walletId || errors.fromPortfolioCash} />
         )}
         {t === 'return' && <p className="text-xs leading-5 text-slate-500">العائد الذي أُضيف لك فعلاً (من كشف الحساب). عائد واحد لكل يوم؛ يُضاف لرصيد السحابة كربح فعلي.</p>}
         <TextField label="ملاحظة (اختياري)" maxLength={300} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
