@@ -6,6 +6,7 @@
  * a portfolio, holding, transaction or wallet. Index values here are
  * illustrative test numbers from a mock provider, not real market data.
  */
+import { addDays, today } from '@pfm/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 import { runMigrations } from '../src/db/migrate';
 import { migrations } from '../src/db/migrations';
@@ -230,6 +231,86 @@ describe('index history: separation from money', () => {
   });
 });
 
+describe('index values you enter yourself', () => {
+  type Manual = { date: string; close: string; updatedAt: string; updates: { action: string; close: string | null; recordedAt: string }[] };
+  const put = (id: string, body: Record<string, unknown>) => ctx.put(`/api/investments/indices/${id}/closes`, body);
+
+  it('enter, correct and remove a day; each index apart, oldest first; every change is kept', async () => {
+    ctx = await createTestContext();
+    expect((await put('EGX30', { date: '2026-10-12', close: '41250.5' })).status).toBe(200);
+    expect((await put('EGX30', { date: '2026-10-08', close: '40890' })).status).toBe(200);
+    expect((await put('egx70ewi', { date: '2026-10-12', close: '11640.1234' })).status).toBe(200);
+    // A correction of the 12th, a repeat of the same figure (nothing recorded), then another correction.
+    await put('EGX30', { date: '2026-10-12', close: '41300' });
+    const same = await put('EGX30', { date: '2026-10-12', close: '41300.0000' });
+    expect(same.status).toBe(200);
+    const res = await put('EGX30', { date: '2026-10-12', close: '41290.75' });
+    const h = res.body.data as History & { manual: Manual[] };
+    // Without a provider the status says so, and only your values exist.
+    expect(h.status.state).toBe('not_configured');
+    expect(h.points).toEqual([]);
+    expect(h.manual.map((m) => [m.date, m.close])).toEqual([
+      ['2026-10-08', '40890.0000'],
+      ['2026-10-12', '41290.7500'],
+    ]);
+    expect(h.manual[1]!.updates.map((u) => [u.action, u.close])).toEqual([
+      ['set', '41250.5000'],
+      ['set', '41300.0000'],
+      ['set', '41290.7500'],
+    ]);
+    expect(h.manual[1]!.updatedAt).toMatch(/Z$/);
+    expect(((await history('EGX70EWI')) as History & { manual: Manual[] }).manual.map((m) => [m.date, m.close])).toEqual([['2026-10-12', '11640.1234']]);
+
+    const removed = await ctx.del('/api/investments/indices/EGX30/closes/2026-10-08');
+    expect(removed.status).toBe(200);
+    expect((removed.body.data.manual as Manual[]).map((m) => m.date)).toEqual(['2026-10-12']);
+    expect((await ctx.del('/api/investments/indices/EGX30/closes/2026-10-08')).status).toBe(404);
+    // The removal and the value before it stay in the history table.
+    const log = await ctx.rawDb.query<{ action: string; close: string | null }>(`SELECT action, close FROM market_index_manual_updates WHERE market_date = '2026-10-08' ORDER BY id`);
+    expect(log.rows).toEqual([
+      { action: 'set', close: '40890.0000' },
+      { action: 'remove', close: null },
+    ]);
+  });
+
+  it('validation: a positive value up to 4 decimals, a real date not in the future, a known index', async () => {
+    ctx = await createTestContext();
+    for (const close of ['0', '-5', 'abc', '1.12345', '', null]) expect((await put('EGX30', { date: '2026-10-12', close })).status, String(close)).toBe(400);
+    for (const date of ['2026-02-30', '12/10/2026', '']) expect((await put('EGX30', { date, close: '41000' })).status, date).toBe(400);
+    expect((await put('EGX30', { date: addDays(today(), 3), close: '41000' })).status).toBe(422);
+    expect((await put('EGX100', { date: '2026-10-12', close: '41000' })).status).toBe(400);
+    expect((await ctx.del('/api/investments/indices/EGX30/closes/not-a-date')).status).toBe(400);
+    expect((await ctx.request('PUT', '/api/investments/indices/EGX30/closes', { date: '2026-10-12', close: '41000' }, '')).status).toBe(401);
+    expect(await ctx.rawDb.query('SELECT 1 FROM market_index_manual_closes')).toMatchObject({ rows: [] });
+  });
+
+  it('each account sees and edits only its own values; the history table is append-only', async () => {
+    ctx = await createTestContext();
+    await put('EGX30', { date: '2026-10-12', close: '41000' });
+    const other = await ctx.registerUser('index.b@example.com', '01055500003');
+    expect((await ctx.request('GET', '/api/investments/indices/EGX30/history', undefined, other.cookie)).body.data.manual).toEqual([]);
+    expect((await ctx.request('DELETE', '/api/investments/indices/EGX30/closes/2026-10-12', undefined, other.cookie)).status).toBe(404);
+    await ctx.request('PUT', '/api/investments/indices/EGX30/closes', { date: '2026-10-12', close: '99999' }, other.cookie);
+    expect(((await history('EGX30')) as History & { manual: Manual[] }).manual.map((m) => m.close)).toEqual(['41000.0000']);
+    const grants = await ctx.rawDb.query<{ p: string }>(`SELECT privilege_type AS p FROM information_schema.role_table_grants WHERE grantee = 'pfm_app' AND table_name = 'market_index_manual_updates' ORDER BY 1`);
+    expect(grants.rows.map((g) => g.p)).toEqual(['INSERT', 'SELECT']);
+  });
+
+  it("kept apart from the provider's closes, and from money", async () => {
+    const market = mockMarket({ 'EGX30.MOCK': [c('2026-10-11', '41000')] }, { EGX30: 'EGX30.MOCK' });
+    ctx = await createTestContext({ marketData: market });
+    await refreshBenchmarks(ctx.rawDb, market, AS_OF);
+    const wallet = await createWallet(ctx, 'البنك', '100000', '2026-01-01');
+    const before = { wallet: (await ctx.get(`/api/wallets/${wallet}`)).body.data.balance, totals: (await ctx.get('/api/investments')).body.data.totals };
+    await put('EGX30', { date: '2026-10-11', close: '45000' });
+    const h = (await history('EGX30')) as History & { manual: Manual[] };
+    expect(h.points.map((p) => p.close)).toEqual(['41000.0000']);
+    expect(h.manual.map((m) => m.close)).toEqual(['45000.0000']);
+    expect((await rows())[0]!.close).toBe('41000.0000');
+    expect({ wallet: (await ctx.get(`/api/wallets/${wallet}`)).body.data.balance, totals: (await ctx.get('/api/investments')).body.data.totals }).toEqual(before);
+  });
+});
+
 describe('EODHD adapter: index rows', () => {
   const respond = (body: unknown) => ({ fetchImpl: (async () => new Response(JSON.stringify(body), { status: 200 })) as typeof fetch, retries: 0 });
   const config = { provider: 'eodhd' as const, apiKey: 'test-key', licenseConfirmed: true };
@@ -265,7 +346,7 @@ describe('migration 0059_market_index_observations', () => {
     await runMigrations(db, migrations.filter((m) => m.id < '0059'));
     await db.query(`INSERT INTO market_benchmark_closes (benchmark, provider, data_type, close, market_date, retrieved_at) VALUES ('EGX30', 'eodhd', 'end_of_day', 41000.5, '2026-10-11', '2026-10-11T16:00:00Z')`);
     const before = (await db.query('SELECT id, benchmark, provider, data_type, close, currency, market_date, retrieved_at FROM market_benchmark_closes')).rows;
-    expect((await runMigrations(db)).applied).toEqual(['0059_market_index_observations']);
+    expect((await runMigrations(db)).applied).toEqual(['0059_market_index_observations', '0060_market_index_manual_closes']);
     expect((await db.query('SELECT id, benchmark, provider, data_type, close, currency, market_date, retrieved_at FROM market_benchmark_closes')).rows).toEqual(before);
     expect((await db.query('SELECT open, high, low, verification, checked_at, conflict_close FROM market_benchmark_closes')).rows).toEqual([{ open: null, high: null, low: null, verification: 'unverified', checked_at: null, conflict_close: null }]);
     await db.close();

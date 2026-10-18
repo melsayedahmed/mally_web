@@ -14,6 +14,7 @@ import type {
   IsoDate,
   JournalHorizon,
   JournalKind,
+  MarketIndexManualClose,
   MarketIndexObservation,
   QuoteDataType,
 } from '@pfm/shared';
@@ -330,6 +331,44 @@ export async function indexObservations(q: Queryable, benchmark: string, provide
     [benchmark, provider],
   );
   return mapRows(rows);
+}
+
+/** Your entered values of an index, oldest first, each with its recorded changes. */
+export async function manualIndexCloses(q: Queryable, benchmark: string): Promise<MarketIndexManualClose[]> {
+  const days = await q.query(`SELECT market_date AS date, close, updated_at FROM market_index_manual_closes WHERE benchmark = $1 ORDER BY market_date`, [benchmark]);
+  const updates = await q.query(
+    `SELECT market_date AS date, recorded_at, action, close FROM market_index_manual_updates WHERE benchmark = $1 ORDER BY market_date, recorded_at, id`,
+    [benchmark],
+  );
+  const byDay = new Map<string, MarketIndexManualClose['updates']>();
+  for (const u of mapRows<{ date: string; recordedAt: string; action: 'set' | 'remove'; close: string | null }>(updates.rows)) {
+    const list = byDay.get(u.date) ?? [];
+    list.push({ recordedAt: u.recordedAt, action: u.action, close: u.close });
+    byDay.set(u.date, list);
+  }
+  return mapRows<Omit<MarketIndexManualClose, 'updates'>>(days.rows).map((d) => ({ ...d, updates: byDay.get(d.date) ?? [] }));
+}
+
+/** Set a day's value; true when something changed (the change is then recorded). */
+export async function setManualIndexClose(q: Queryable, benchmark: string, date: IsoDate, close: string): Promise<boolean> {
+  const { rows } = await q.query(
+    `INSERT INTO market_index_manual_closes (benchmark, market_date, close) VALUES ($1, $2, $3)
+     ON CONFLICT (user_id, benchmark, market_date) DO UPDATE SET close = EXCLUDED.close
+       WHERE market_index_manual_closes.close IS DISTINCT FROM EXCLUDED.close
+     RETURNING id`,
+    [benchmark, date, close],
+  );
+  if (!rows.length) return false;
+  await q.query(`INSERT INTO market_index_manual_updates (benchmark, market_date, action, close) VALUES ($1, $2, 'set', $3)`, [benchmark, date, close]);
+  return true;
+}
+
+/** Remove a day's value; false when there was none (the removal is recorded otherwise). */
+export async function removeManualIndexClose(q: Queryable, benchmark: string, date: IsoDate): Promise<boolean> {
+  const { rows } = await q.query(`DELETE FROM market_index_manual_closes WHERE benchmark = $1 AND market_date = $2 RETURNING id`, [benchmark, date]);
+  if (!rows.length) return false;
+  await q.query(`INSERT INTO market_index_manual_updates (benchmark, market_date, action) VALUES ($1, $2, 'remove')`, [benchmark, date]);
+  return true;
 }
 
 export interface NewsRow {

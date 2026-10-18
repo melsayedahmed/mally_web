@@ -10,6 +10,8 @@ import {
   investmentRebalancePlanSchema,
   investmentReinvestmentQuerySchema,
   investmentScenarioSchema,
+  marketIndexDayParamSchema,
+  marketIndexManualCloseSchema,
   marketIndexParamSchema,
   marketNewsQuerySchema,
   today,
@@ -47,6 +49,14 @@ export function investmentInsightsRoutes(app: FastifyInstance, db: Database, mar
   app.get('/api/investments/benchmarks', async () => ({ data: await ins.benchmarkStatuses(db, market) }));
   /** One index's stored closes (EGX30, EGX70EWI) for its chart — reference data, never part of any portfolio. */
   app.get('/api/investments/indices/:id/history', async (req) => ({ data: await ins.indexHistory(db, market, validate(marketIndexParamSchema, req.params).id) }));
+  /** Your own value of an index for a day (no provider needed); every change is kept. */
+  app.put('/api/investments/indices/:id/closes', async (req) => ({
+    data: await ins.setManualIndexClose(db, market, validate(marketIndexParamSchema, req.params).id, validate(marketIndexManualCloseSchema, req.body), today()),
+  }));
+  app.delete('/api/investments/indices/:id/closes/:date', async (req) => {
+    const { id, date } = validate(marketIndexDayParamSchema, req.params);
+    return { data: await ins.removeManualIndexClose(db, market, id, date) };
+  });
 
   // Dividends
   app.get('/api/investments/portfolios/:id/dividends', async (req) => {

@@ -35,6 +35,7 @@ import type {
   SubscriptionsOverview,
   MarketBenchmarkId,
   MarketIndexHistory,
+  MarketIndexManualCloseInput,
 } from '@pfm/shared';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
@@ -65,6 +66,16 @@ export const useAlerts = (portfolioId?: number) =>
 /** An index's stored closes (reference data: no investment change invalidates it). */
 export const useIndexHistory = (id: MarketBenchmarkId) =>
   useQuery({ queryKey: ['market-index-history', id], queryFn: () => api.get<MarketIndexHistory>(`/investments/indices/${id}/history`), staleTime: 5 * 60_000 });
+
+/** Enter, correct or remove your own value of an index for a day; the chart updates from the response. */
+export function useIndexCloseMutations(id: MarketBenchmarkId) {
+  const qc = useQueryClient();
+  const onSuccess = (data: MarketIndexHistory) => qc.setQueryData(['market-index-history', id], data);
+  return {
+    setClose: useMutation({ mutationFn: (input: MarketIndexManualCloseInput) => api.put<MarketIndexHistory>(`/investments/indices/${id}/closes`, input), onSuccess }),
+    removeClose: useMutation({ mutationFn: (date: string) => api.delete<MarketIndexHistory>(`/investments/indices/${id}/closes/${date}`), onSuccess }),
+  };
+}
 
 export const useInvestmentDashboard = () => useQuery({ queryKey: [INVESTMENTS_KEY, 'dashboard'], queryFn: () => api.get<InvestmentDashboard>('/investments/dashboard') });
 

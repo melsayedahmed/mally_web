@@ -37,6 +37,8 @@ const decimal = (pattern: RegExp, message: string) =>
 export const shareQuantity = decimal(QUANTITY_PATTERN, 'عدد الأسهم رقم موجب بحد أقصى 4 منازل عشرية');
 /** Price per share in EGP: positive, up to 4 decimal places. */
 export const sharePrice = decimal(PRICE_PATTERN, 'السعر رقم موجب بحد أقصى 4 منازل عشرية');
+/** An index value in points: positive, up to 4 decimal places. */
+export const indexPoints = decimal(PRICE_PATTERN, 'قيمة المؤشر رقم موجب بحد أقصى 4 منازل عشرية');
 
 /** Ticker as listed on EGX (letters, digits, dot), stored upper-case; empty → none. */
 export const tickerSymbol = z

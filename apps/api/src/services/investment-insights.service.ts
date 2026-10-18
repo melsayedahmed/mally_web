@@ -38,6 +38,7 @@ import {
   MARKET_BENCHMARKS,
   type MarketBenchmarkId,
   type MarketIndexHistory,
+  type MarketIndexManualCloseInput,
   type MarketNewsView,
   Money,
   type PerformancePoint,
@@ -590,7 +591,24 @@ async function benchmarkPoints(q: Queryable, market: MarketData, id: MarketBench
 export async function indexHistory(q: Queryable, market: MarketData, id: MarketBenchmarkId): Promise<MarketIndexHistory> {
   const status = (await benchmarkStatuses(q, market)).find((b) => b.id === id)!;
   const points = status.state === 'active' && market.providerId ? await repo.indexObservations(q, id, market.providerId) : [];
-  return { status, unit: 'points', points };
+  return { status, unit: 'points', points, manual: await repo.manualIndexCloses(q, id) };
+}
+
+/** Enter or correct your own value of an index for a day (index points); the change is recorded. */
+export async function setManualIndexClose(db: Database, market: MarketData, id: MarketBenchmarkId, input: MarketIndexManualCloseInput, today: IsoDate): Promise<MarketIndexHistory> {
+  notFuture(input.date, today, 'date');
+  return db.transaction(async (tx) => {
+    await repo.setManualIndexClose(tx, id, input.date, input.close);
+    return indexHistory(tx, market, id);
+  });
+}
+
+/** Remove your value of an index for a day; the removal is recorded. */
+export async function removeManualIndexClose(db: Database, market: MarketData, id: MarketBenchmarkId, date: IsoDate): Promise<MarketIndexHistory> {
+  return db.transaction(async (tx) => {
+    if (!(await repo.removeManualIndexClose(tx, id, date))) throw new NotFoundError('لا توجد قيمة مسجلة لهذا اليوم');
+    return indexHistory(tx, market, id);
+  });
 }
 
 // ---------------------------------------------------------------- performance and risk

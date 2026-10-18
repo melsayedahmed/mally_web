@@ -1,7 +1,7 @@
 /** EGX30 / EGX70 EWI charts: stored closes only, each index on its own, periods measured between actual closes. Illustrative numbers. */
 import { INDEX_CHART_RANGES, MARKET_BENCHMARKS, type MarketIndexObservation, marketIndexParamSchema, priceChartWindow } from '@pfm/shared';
 import { describe, expect, it } from 'vitest';
-import { indexChartPoints } from '../src/features/investments/index-charts';
+import { indexChartPoints, indexChartSource, manualIndexPoints } from '../src/features/investments/index-charts';
 
 const obs = (date: string, close: string): MarketIndexObservation => ({
   date,
@@ -57,5 +57,14 @@ describe('index charts', () => {
     const b = indexChartPoints([obs('2026-10-01', '12000'), obs('2026-10-11', '11400')], 'eodhd');
     expect(priceChartWindow(a, 'all', '2026-10-12')).toMatchObject({ changePercent: '2.50' });
     expect(priceChartWindow(b, 'all', '2026-10-12')).toMatchObject({ changePercent: '-5.00' });
+  });
+
+  it('your entered values are drawn (as manual points) only when the provider supplies none', () => {
+    const manual = [{ date: '2026-10-08' as const, close: '40890.0000', updatedAt: '2026-10-08T18:00:00.000Z', updates: [] }];
+    expect(manualIndexPoints(manual)).toEqual([{ date: '2026-10-08', price: '40890.0000', source: 'manual', dataType: 'manual', provider: null }]);
+    expect(indexChartSource(true, 5, 3)).toBe('provider');
+    expect(indexChartSource(true, 0, 3)).toBe('manual');
+    expect(indexChartSource(false, 5, 3)).toBe('manual'); // stored closes of an inactive provider are not shown
+    expect(indexChartSource(false, 0, 0)).toBeNull();
   });
 });

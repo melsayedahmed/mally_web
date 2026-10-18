@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { IsoDate } from '../dates';
 import { FinanceDecimal, Money, type MoneyString } from '../money';
 import { entityId, isoDate, nonNegativeMoney, optionalEntityId, optionalIsoDate, optionalText, requiredText } from '../validation/primitives';
-import type { InvestmentsOverview, MarketDataState, MarketDataStatus } from './schemas';
+import { type InvestmentsOverview, type MarketDataState, type MarketDataStatus, indexPoints } from './schemas';
 import { PRICE_PATTERN, QUANTITY_PATTERN, type QuoteDataType } from './engine';
 import {
   DIVIDEND_PENDING_STATUSES,
@@ -264,6 +264,12 @@ export const MARKET_BENCHMARKS = [
 ] as const;
 export type MarketBenchmarkId = (typeof MARKET_BENCHMARKS)[number]['id'];
 export const marketBenchmarkIdSchema = z.enum(MARKET_BENCHMARKS.map((b) => b.id) as [MarketBenchmarkId, ...MarketBenchmarkId[]], { error: 'مؤشر غير معروف' });
+/** A value you enter for an index on a trading day (index points, up to 4 decimals). */
+export const marketIndexManualCloseSchema = z.object({ date: isoDate, close: indexPoints });
+export type MarketIndexManualCloseInput = z.output<typeof marketIndexManualCloseSchema>;
+/** :id and :date of an entered value. */
+export const marketIndexDayParamSchema = z.object({ id: z.string().trim().toUpperCase().pipe(marketBenchmarkIdSchema), date: isoDate });
+
 /** :id of an index route (case-insensitive). */
 export const marketIndexParamSchema = z.object({ id: z.string().trim().toUpperCase().pipe(marketBenchmarkIdSchema) });
 
@@ -403,11 +409,24 @@ export interface MarketIndexObservation {
   conflictClose: string | null;
 }
 
-/** An index's stored closes, oldest first (trading days only: nothing is filled in). */
+/** A value you entered for an index on a day; its changes are kept in order. */
+export interface MarketIndexManualClose {
+  date: IsoDate;
+  close: string;
+  updatedAt: string;
+  updates: { recordedAt: string; action: 'set' | 'remove'; close: string | null }[];
+}
+
+/**
+ * An index's stored closes, oldest first (trading days only: nothing is
+ * filled in): the provider's (points, while it is active and licensed) and
+ * the values you entered yourself (manual), kept apart.
+ */
 export interface MarketIndexHistory {
   status: BenchmarkStatus;
   unit: 'points';
   points: MarketIndexObservation[];
+  manual: MarketIndexManualClose[];
 }
 
 export interface InvestmentPeriodComparison extends PeriodReturn {
