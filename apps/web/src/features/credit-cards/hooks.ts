@@ -8,6 +8,8 @@ import type {
   InstallmentSettlementPreview,
   InstallmentsOverview,
   PlanPreview,
+  InstallmentPurchaseDeleted,
+  InstallmentDownPaymentUndoPreview,
 } from '@pfm/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
@@ -125,6 +127,16 @@ export const useDeletePreview = (planId: number) =>
     retry: false,
   });
 
+/** What undoing the down payment would do, or why it can't (always fresh). */
+export const useDownPaymentUndoPreview = (planId: number) =>
+  useQuery({
+    queryKey: [CARDS_KEY, 'down-payment-undo', planId],
+    queryFn: () => api.get<InstallmentDownPaymentUndoPreview>(`/credit-cards/installments/${planId}/down-payment-undo`),
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  });
+
 /** Plans change the card's ledger (expenses, repayments), so every financial view is refreshed. */
 export function useInstallmentMutations() {
   const qc = useQueryClient();
@@ -136,7 +148,19 @@ export function useInstallmentMutations() {
     settle: useMutation({ mutationFn: ({ id, body }: { id: number; body: unknown }) => api.post<InstallmentPlanDetail>(`/credit-cards/installments/${id}/settle`, body), onSuccess: invalidate }),
     cancel: useMutation({ mutationFn: ({ id, reason }: { id: number; reason: string }) => api.post<InstallmentPlanDetail>(`/credit-cards/installments/${id}/cancel`, { reason }), onSuccess: invalidate }),
     deletePurchase: useMutation({
-      mutationFn: ({ id, reason }: { id: number; reason: string }) => api.post<InstallmentPlanDetail>(`/credit-cards/installments/${id}/delete`, { reason }),
+      mutationFn: ({ id, reason }: { id: number; reason: string }) => api.post<InstallmentPurchaseDeleted>(`/credit-cards/installments/${id}/delete`, { reason }),
+      // The plan no longer exists: drop its queries (no refetch of a deleted plan), refresh everything else.
+      onSuccess: (res) => {
+        qc.removeQueries({ queryKey: [CARDS_KEY, 'installment', res.planId] });
+        return invalidate();
+      },
+    }),
+    undoDownPayment: useMutation({
+      mutationFn: ({ id, reason }: { id: number; reason: string }) => api.post<InstallmentPlanDetail>(`/credit-cards/installments/${id}/down-payment-undo`, { reason }),
+      onSuccess: invalidate,
+    }),
+    moveLineDueDate: useMutation({
+      mutationFn: ({ lineId, dueDate }: { lineId: number; dueDate: string }) => api.put<InstallmentPlanDetail>(`/credit-cards/installment-lines/${lineId}/due-date`, { dueDate }),
       onSuccess: invalidate,
     }),
     pay: useMutation({

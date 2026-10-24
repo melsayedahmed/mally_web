@@ -197,16 +197,24 @@ describe('statements', () => {
     ]);
   });
 
-  it('closed statements keep their figures; their purchases can’t be edited or deleted; settings apply to new cycles only', async () => {
+  it('closed statements keep their figures; their purchases can’t be edited (deleting one from the card credits its statement); settings apply to new cycles only', async () => {
     const b = await statementCard();
     const before = (await card(b.id, '2026-10-25')).statements;
     const locked = (await card(b.id, '2026-10-25')).charges.find((c: { amount: string }) => c.amount === '2000.00');
     expect((await ctx.patch(`/api/expenses/${locked.sourceId}`, { amount: '1' })).status).toBe(422);
+    // Only the card's own «حذف عملية الشراء نهائياً» may remove it (it credits the statement); the expenses screen can't.
     expect((await ctx.del(`/api/expenses/${locked.sourceId}`)).status).toBe(422);
-    expect((await ctx.del(`/api/credit-cards/${b.id}/purchases/${locked.sourceId}`)).status).toBe(422);
     await ctx.put(`/api/credit-cards/${b.id}`, statementMode({ statementClosingDay: 5, paymentDueDays: 25 }));
     const after = (await card(b.id, '2026-10-25')).statements;
     expect(after.map((s: Record<string, unknown>) => [s.periodEnd, s.dueDate, s.balance])).toEqual(before.map((s: Record<string, unknown>) => [s.periodEnd, s.dueDate, s.balance]));
+    const outstanding = Number((await card(b.id, '2026-10-25')).figures.outstanding);
+    expect((await ctx.del(`/api/credit-cards/${b.id}/purchases/${locked.sourceId}?date=2026-10-25`)).status).toBe(200);
+    const removed = await card(b.id, '2026-10-25');
+    expect(removed.statements.map((s: Record<string, unknown>) => [s.periodEnd, s.balance])).toEqual(before.map((s: Record<string, unknown>) => [s.periodEnd, s.balance]));
+    expect(removed.statements.reduce((t: number, s: { credited: string }) => t + Number(s.credited), 0)).toBe(2000);
+    expect(Number(removed.figures.outstanding)).toBe(outstanding - 2000);
+    expect(removed.charges.some((c: { sourceId: number }) => c.sourceId === locked.sourceId)).toBe(false);
+    expect((await ctx.del(`/api/credit-cards/${b.id}/purchases/${locked.sourceId}?date=2026-10-25`)).status).toBe(404);
     // An unbilled purchase can be removed (expense and charge go together).
     await buy(b.id, '40', '2026-10-24', {}, '2026-10-25');
     const open = (await card(b.id, '2026-10-25')).charges.find((c: { amount: string }) => c.amount === '40.00');

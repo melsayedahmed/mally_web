@@ -21,6 +21,7 @@ import {
   DEFAULT_UTILIZATION_THRESHOLDS,
 } from './engine';
 import { t } from '../i18n';
+import { CARD_COLOR_PRESET_KEYS, CARD_NETWORKS, CARD_NUMBER_DISPLAYS, type CardColor, type CardNetwork, type CardNumberDisplay } from './appearance';
 
 const choice = <T extends readonly [string, ...string[]]>(values: T) => z.enum(values, { error: t('اختر قيمة من القائمة') });
 const int = (min: number, max: number, message: string) => z.coerce.number({ error: message }).int(message).min(min, message).max(max, message);
@@ -29,6 +30,36 @@ const nullableInt = (min: number, max: number, message: string) =>
     .union([int(min, max, message), z.literal(''), z.null()])
     .optional()
     .transform((v) => (v === '' || v === undefined ? null : v));
+/**
+ * A field of the card's look. Omitted from an update = kept as it is (an older
+ * app that doesn't know these fields never wipes them); '' or null = cleared
+ * (back to the default).
+ */
+const lookField = <T extends z.ZodType>(schema: T) =>
+  z
+    .union([schema, z.literal(''), z.null()])
+    .optional()
+    .transform((v) => (v === '' ? null : v) as z.output<T> | null | undefined);
+
+/** A preset key or a #rrggbb colour (stored lower-case). */
+const cardColor = z
+  .union([z.enum(CARD_COLOR_PRESET_KEYS), z.string().trim().regex(/^#[0-9a-fA-F]{6}$/)], { error: t('لون غير صالح') })
+  .transform((v) => v.toLowerCase() as CardColor);
+const accentColor = z
+  .string()
+  .trim()
+  .regex(/^#[0-9a-fA-F]{6}$/, { error: t('لون غير صالح') })
+  .transform((v) => v.toLowerCase());
+
+const appearance = {
+  /** A short personal name shown under the card's name (e.g. «بطاقة السفر»). */
+  nickname: lookField(z.string().trim().max(40, { error: t('40 حرفاً على الأكثر') }).refine((v) => !v.includes('\u0000'), { error: t('قيمة غير صالحة') })),
+  network: lookField(choice(CARD_NETWORKS)),
+  color: lookField(cardColor),
+  accentColor: lookField(accentColor),
+  numberDisplay: lookField(choice(CARD_NUMBER_DISPLAYS)),
+};
+
 const issue = (ctx: z.RefinementCtx, path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message });
 
 const settings = {
@@ -44,7 +75,11 @@ const settings = {
   repaymentDays: nullableInt(1, 120, t('عدد الأيام بين 1 و 120')),
   purchaseDayCounts: z.boolean().default(false),
   statementClosingDay: nullableInt(1, 31, t('اليوم بين 1 و 31')),
-  dueRule: choice(CREDIT_CARD_DUE_RULES).default('days_after_close'),
+  // null: what normalize() gives a purchase-days card — the form sends its parsed values, so they must parse again.
+  dueRule: z
+    .union([choice(CREDIT_CARD_DUE_RULES), z.null()])
+    .optional()
+    .transform((v) => v ?? 'days_after_close'),
   paymentDueDays: nullableInt(1, 60, t('عدد الأيام بين 1 و 60')),
   paymentDueDay: nullableInt(1, 31, t('اليوم بين 1 و 31')),
   minPaymentType: choice(CREDIT_CARD_MIN_PAYMENT_TYPES).default('none'),
@@ -64,6 +99,7 @@ const settings = {
     .transform((v) => [...new Set(v)].sort((a, b) => a - b)),
   overLimitPolicy: choice(CREDIT_CARD_OVER_LIMIT_POLICIES).default('block'),
   notes: optionalText(),
+  ...appearance,
 };
 
 function refineSettings(v: Record<string, unknown>, ctx: z.RefinementCtx) {
@@ -147,8 +183,14 @@ export const creditCardQuerySchema = z.object({ date: isoDate.optional() });
 
 export interface CreditCardSettings {
   name: string;
+  nickname: string | null;
   issuer: string | null;
+  network: CardNetwork | null;
   lastFour: string | null;
+  /** A preset key or #rrggbb; null = the default look (every card created before colours existed). */
+  color: CardColor | null;
+  accentColor: string | null;
+  numberDisplay: CardNumberDisplay;
   creditLimit: MoneyString;
   repaymentMode: CreditCardRepaymentMode;
   repaymentDays: number | null;
@@ -170,12 +212,24 @@ export interface CreditCardStatementSummary {
   periodStart: IsoDate;
   periodEnd: IsoDate;
   dueDate: IsoDate;
+  /** As printed when the statement closed — never changes. */
   balance: MoneyString;
   minimumPayment: MoneyString | null;
+  /** Reversed after closing (a deleted / cancelled purchase it billed): what it owes is balance − credited. */
+  credited: MoneyString;
   paid: MoneyString;
   remaining: MoneyString;
   status: CardObligation['status'];
   charges: number;
+}
+
+/** A purchase, plan or down payment the statement billed and that was reversed after it closed. */
+export interface CreditCardStatementCredit {
+  id: number;
+  amount: MoneyString;
+  kind: 'purchase_deleted' | 'plan_cancelled' | 'down_payment_undone';
+  description: string;
+  createdAt: string;
 }
 
 export interface CreditCardSummary extends CreditCardSettings {
@@ -289,8 +343,10 @@ export interface CreditCardStatementDetail extends CreditCardStatementSummary {
   cardId: number;
   /** Regular charges (purchases, withdrawals, fees). */
   items: CreditCardCharge[];
-  /** Installment dues billed on this statement (with the items, they add up to its balance). */
+  /** Installment dues billed on this statement (with the items and the credits, they add up to its balance). */
   installments: CreditCardStatementInstallment[];
+  /** What was reversed after it closed (the printed balance stays; these reduce what it owes). */
+  credits: CreditCardStatementCredit[];
 }
 
 /** Display: "**** 1234". */

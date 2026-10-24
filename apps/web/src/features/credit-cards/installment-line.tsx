@@ -9,7 +9,7 @@
  */
 import { type InstallmentPaymentMethod, type InstallmentPlanDetail, Money, installmentLinePaySchema, installmentPaymentCorrectSchema, today } from '@pfm/shared';
 import { formatMoney } from '../../lib/money';
-import { AlertTriangle, Hash, Link2, Pencil, Undo2, Wallet } from 'lucide-react';
+import { AlertTriangle, CalendarClock, Hash, Link2, Pencil, Undo2, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { Badge, MoneyText } from '../../components/ui/Card';
@@ -72,7 +72,9 @@ export function InstallmentLineModal({ plan, lineId, walletIdOfCard, onClose }: 
   const m = useInstallmentMutations();
   const toast = useToast();
   const active = plan.status !== 'cancelled' && !line.superseded;
-  const busy = m.payLine.isPending || m.unpayLine.isPending || m.correctLinePayment.isPending || m.assignLinePayment.isPending || m.renumberLine.isPending;
+  const busy = m.payLine.isPending || m.unpayLine.isPending || m.correctLinePayment.isPending || m.assignLinePayment.isPending || m.renumberLine.isPending || m.moveLineDueDate.isPending;
+  // Move the due date (an unpaid installment not billed yet; the server sets its billing date by the card's rule).
+  const [dueDate, setDueDate] = useState(line.dueDate);
   const fail = (err: unknown) => toast.error(err instanceof ApiError ? err.message : t('تعذر الحفظ'));
   // One id per payment: a double click or a retry is recorded once; the next payment gets a new one.
   const [requestId, setRequestId] = useState(newRequestId);
@@ -306,6 +308,45 @@ export function InstallmentLineModal({ plan, lineId, walletIdOfCard, onClose }: 
                 {t('ربط')}
               </Button>
             </div>
+          </section>
+        )}
+
+        {active && line.kind === 'installment' && (
+          <section className={section} aria-label={t('موعد الاستحقاق')}>
+            <p className={heading}>
+              <CalendarClock className="size-4" aria-hidden />{' '}{t('موعد الاستحقاق')}
+            </p>
+            {line.dueDateEditable ? (
+              <>
+                <div className="flex flex-wrap items-end gap-2">
+                  <div className="w-48">
+                    <TextField label={t('الموعد الجديد')} type="date" min={today()} value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+                  </div>
+                  <Button
+                    variant="secondary"
+                    disabled={busy || !dueDate || dueDate === line.dueDate}
+                    loading={m.moveLineDueDate.isPending}
+                    onClick={() =>
+                      m.moveLineDueDate.mutateAsync({ lineId, dueDate }).then((p) => {
+                        const moved = p.lines.find((l) => l.id === lineId);
+                        toast.success(t('تم نقل موعد {0} إلى {1}', [lineTitle(line, plan.count), formatShortDate(moved?.dueDate ?? dueDate)]));
+                      }, fail)
+                    }
+                  >
+                    {t('حفظ الموعد')}
+                  </Button>
+                </div>
+                <p className="text-xs leading-5 text-slate-500">
+                  {t('يتغير موعد هذا القسط وحده؛ المبلغ والأقساط الأخرى والمدفوعات لا تتغير. في بطاقة الكشف يُضبط الموعد على تاريخ استحقاق الكشف الذي يُفوتر فيه.')}
+                </p>
+              </>
+            ) : (
+              <p className="text-xs leading-5 text-slate-500">
+                {Money.of(line.paid).isPositive() || line.payments.length
+                  ? t('لا يتغير موعد قسط عليه سداد — تراجع عن السداد أولاً.')
+                  : t('هذا القسط مُفوتر أو حل موعد فوترته — يبقى موعده كما هو.')}
+              </p>
+            )}
           </section>
         )}
 

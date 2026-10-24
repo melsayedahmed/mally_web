@@ -9,6 +9,7 @@ import {
   idParamSchema,
   installmentCancelSchema,
   installmentDeleteSchema,
+  installmentLineDueDateSchema,
   installmentLineNumberSchema,
   installmentLinePaySchema,
   installmentLineUnpaySchema,
@@ -20,6 +21,7 @@ import {
   installmentPlansQuerySchema,
   installmentRescheduleSchema,
   installmentSettleSchema,
+  installmentUndoDownPaymentSchema,
   today,
 } from '@pfm/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -125,10 +127,15 @@ export function creditCardRoutes(app: FastifyInstance, db: Database, ownerDb?: D
   app.post('/api/credit-cards/installments/:id/cancel', async (req) => ({
     data: await plans.cancelPlan(db, planId(req), validate(installmentCancelSchema, req.body).reason, planToday(req)),
   }));
-  /** «حذف عملية الشراء»: what it would reverse (or why it can't), then the deletion itself. */
+  /** «حذف عملية الشراء نهائياً»: what it would reverse and credit (or why it can't), then the permanent deletion. */
   app.get('/api/credit-cards/installments/:id/delete-preview', async (req) => ({ data: await plans.previewDeletePurchase(db, planId(req), planToday(req)) }));
   app.post('/api/credit-cards/installments/:id/delete', async (req) => ({
     data: await plans.deletePurchase(db, planId(req), validate(installmentDeleteSchema, req.body).reason, planToday(req)),
+  }));
+  /** «التراجع عن تسجيل المقدم»: what it would do (or why it can't), then the undo. */
+  app.get('/api/credit-cards/installments/:id/down-payment-undo', async (req) => ({ data: await plans.previewUndoDownPayment(db, planId(req), planToday(req)) }));
+  app.post('/api/credit-cards/installments/:id/down-payment-undo', async (req) => ({
+    data: await plans.undoDownPayment(db, planId(req), validate(installmentUndoDownPaymentSchema, req.body).reason, planToday(req)),
   }));
   app.post('/api/credit-cards/installments/:id/pay', notifyAfter, async (req, reply) =>
     reply.status(201).send({ data: await plans.payInstallments(db, planId(req), validate(installmentPaySchema, req.body), planToday(req)) }),
@@ -148,6 +155,9 @@ export function creditCardRoutes(app: FastifyInstance, db: Database, ownerDb?: D
   });
   app.post('/api/credit-cards/installment-lines/:id/assign', notifyAfter, async (req) => ({
     data: await plans.assignLinePayment(db, lineId(req), validate(installmentPaymentAssignSchema, req.body).transferId, todayOf(req)),
+  }));
+  app.put('/api/credit-cards/installment-lines/:id/due-date', async (req) => ({
+    data: await plans.moveLineDueDate(db, lineId(req), validate(installmentLineDueDateSchema, req.body), todayOf(req)),
   }));
   app.put('/api/credit-cards/installment-lines/:id/number', async (req) => ({
     data: await plans.renumberLine(db, lineId(req), validate(installmentLineNumberSchema, req.body).number, todayOf(req)),

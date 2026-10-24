@@ -1,14 +1,17 @@
 /**
- * «حذف عملية الشراء»: deleting an installment purchase reverses every
+ * «حذف عملية الشراء نهائياً»: deleting an installment purchase reverses every
  * financial effect it has — its expenses (purchase, interest, fees) leave the
  * card, each payment tied to it is reversed once by its own method (money
- * back to its wallet; a payment made without a wallet touches no wallet) —
- * and keeps the plan in history, cancelled. Refused with nothing changed when
- * a payment can't be attributed or reversed safely. Illustrative amounts.
+ * back to its wallet; a payment made without a wallet touches no wallet),
+ * closed statements that billed it keep their printed figures and are
+ * credited — and then deletes the plan, its schedule and its history
+ * (audit_log keeps the rows). General card payments are not the purchase's:
+ * they stay on the card. Refused with nothing changed when a payment's own
+ * reversal is refused. Illustrative amounts.
  */
 import type { InstallmentLine } from '@pfm/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { type TestContext, balanceOf, createTestContext, createWallet } from './helpers';
+import { type TestContext, balanceOf, createTestContext, createWallet, enteredOnTheirDates } from './helpers';
 
 let ctx: TestContext;
 let bank: number;
@@ -55,6 +58,13 @@ const line = (id: number, action: string, body: Record<string, unknown> = {}) =>
 const preview = async (id: number) => (await ctx.get(`/api/credit-cards/installments/${id}/delete-preview?date=${T}`)).body.data;
 const del = (id: number, reason = 'سجلتها بالخطأ') => ctx.post(`/api/credit-cards/installments/${id}/delete?date=${T}`, { reason });
 const n = async (sql: string) => (await ctx.rawDb.query<{ n: number }>(sql)).rows[0]!.n;
+/** The plan and every row of it are gone. */
+const gone = async (id: number) => {
+  expect((await ctx.get(`/api/credit-cards/installments/${id}?date=${T}`)).status).toBe(404);
+  expect(await n(`SELECT count(*)::int AS n FROM credit_card_installment_plans WHERE id = ${id}`)).toBe(0);
+  expect(await n(`SELECT count(*)::int AS n FROM credit_card_installments WHERE plan_id = ${id}`)).toBe(0);
+  expect(await n(`SELECT count(*)::int AS n FROM credit_card_installment_events WHERE plan_id = ${id}`)).toBe(0);
+};
 /** Every figure a deletion could touch. */
 const state = async (cardId: number) => ({
   card: (({ outstanding, available }) => ({ outstanding, available }))(await figures(cardId)),
@@ -75,10 +85,9 @@ describe('deleting an installment purchase', () => {
     expect(p).toMatchObject({ canDelete: true, blockers: [], purchaseAmount: '6000.00', cardName: 'بطاقة', count: 3, paidLines: 0, unpaidLines: 3, expensesTotal: '6000.00', reversals: [], walletRefunds: [] });
     const res = await del(id);
     expect(res.status, JSON.stringify(res.body)).toBe(200);
-    expect(res.body.data).toMatchObject({ status: 'cancelled', cancelReason: 'سجلتها بالخطأ', paidTotal: '0.00' });
+    expect(res.body.data).toEqual({ deleted: true, planId: id, cardId: c, creditedTotal: '0.00' });
     expect(await state(c)).toEqual(before);
-    expect((await lines(id)).length).toBe(0);
-    expect((await detail(id)).lines.every((l: InstallmentLine) => l.superseded)).toBe(true);
+    await gone(id);
   });
 
   it('some paid from a wallet, some unpaid: the wallet gets its money back once, debt and limit back to before', async () => {
@@ -112,10 +121,9 @@ describe('deleting an installment purchase', () => {
     expect((await preview(id)).walletRefunds).toEqual([]);
     expect((await del(id)).status).toBe(200);
     expect(await state(c)).toEqual(before);
-    expect((await ctx.rawDb.query('SELECT method, reversed_at IS NOT NULL AS reversed, reversal_reason FROM credit_card_installment_payments')).rows).toEqual([
-      { method: 'external', reversed: true, reversal_reason: 'حذف عملية الشراء: سجلتها بالخطأ' },
-    ]);
+    expect(await n('SELECT count(*)::int AS n FROM credit_card_installment_payments')).toBe(0);
     expect(await n(`SELECT count(*)::int AS n FROM wallet_movements WHERE kind = 'card_external_payment'`)).toBe(0);
+    await gone(id);
   });
 
   it('interest and fees: their expenses leave the card with the purchase (the existing cancellation rule)', async () => {
@@ -163,37 +171,46 @@ describe('deleting an installment purchase', () => {
   });
 });
 
-describe('blocked when it cannot be reversed safely — nothing changes', () => {
-  it('an installment paid by a general card payment (shared, applied oldest first): blocked until linked; then deleted', async () => {
+describe('payments that are not the purchase’s own, and closed statements', () => {
+  it('an installment reached by a general card payment: the purchase is deleted, the payment stays on the card', async () => {
     const c = await card();
     const id = await plan(c);
     const rep = await ctx.post(`/api/credit-cards/${c}/repayments?date=${T}`, { fromWalletId: bank, date: '2026-10-05', amount: '2000' });
     expect(rep.status).toBe(201);
-    const before = await state(c);
+    const transfers = await n('SELECT count(*)::int AS n FROM wallet_transfers');
     const p = await preview(id);
-    expect(p.canDelete).toBe(false);
-    expect(p.blockers.join(' ')).toContain('سداد عام للبطاقة');
-    const res = await del(id);
-    expect(res.status).toBe(422);
-    expect(res.body.error.rule).toBe('LINKED_RECORD');
-    expect(await state(c)).toEqual(before);
-    expect((await detail(id)).status).toBe('active');
-    // Linked to the installment it paid: now the purchase's own payment, reversed with it.
-    expect((await line((await lines(id))[0]!.id, 'assign', { transferId: rep.body.data.transferId })).status).toBe(200);
+    expect(p).toMatchObject({ canDelete: true, blockers: [], pooledPaid: '2000.00', reversals: [], walletRefunds: [] });
     expect((await del(id)).status).toBe(200);
-    expect(await balanceOf(ctx, bank)).toBe('100000.00');
-    expect(await figures(c)).toMatchObject({ outstanding: '0.00', available: '50000.00' });
+    await gone(id);
+    // The payment was made to the card, not to this purchase: it stays, and the card now holds it as credit.
+    expect(await n('SELECT count(*)::int AS n FROM wallet_transfers')).toBe(transfers);
+    expect(await balanceOf(ctx, bank)).toBe('98000.00');
+    expect(await figures(c)).toMatchObject({ outstanding: '0.00', creditBalance: '2000.00', available: '50000.00' });
   });
 
-  it('an installment on a closed statement (history): blocked, nothing changes', async () => {
+  it('installments on closed statements: the statements stay as printed and are credited; the card is back to before', async () => {
     const c = await card('statement');
-    const id = await plan(c);
     const before = await state(c);
+    const id = await plan(c);
+    const cardOf = async () => (await ctx.get(`/api/credit-cards/${c}?date=${T}`)).body.data;
+    const printed = (await cardOf()).statements.map((s: { id: number; balance: string }) => [s.id, s.balance]);
+    expect(printed.length).toBeGreaterThan(0);
+    const billed = (await lines(id)).filter((l) => l.statementId !== null);
+    expect(billed.length).toBeGreaterThan(0);
     const p = await preview(id);
-    expect(p.canDelete).toBe(false);
-    expect(p.blockers.join(' ')).toContain('كشف حساب مغلق');
-    expect((await del(id)).status).toBe(422);
+    expect(p.canDelete).toBe(true);
+    expect(p.statementCredits.reduce((t: number, x: { amount: string }) => t + Number(x.amount), 0)).toBe(billed.reduce((t, l) => t + Number(l.amount), 0));
+    const res = await del(id);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(Number(res.body.data.creditedTotal)).toBe(billed.reduce((t, l) => t + Number(l.amount), 0));
     expect(await state(c)).toEqual(before);
+    await gone(id);
+    const after = await cardOf();
+    // Printed balances never change; each credited statement owes nothing more.
+    expect(after.statements.map((s: { id: number; balance: string }) => [s.id, s.balance])).toEqual(printed);
+    for (const s of after.statements) expect(Number(s.credited)).toBe(Number(s.balance));
+    const st = (await ctx.get(`/api/credit-cards/${c}/statements/${after.statements[0].id}?date=${T}`)).body.data;
+    expect(st.credits).toEqual([expect.objectContaining({ kind: 'purchase_deleted', amount: after.statements[0].balance, description: expect.stringContaining('ثلاجة') })]);
   });
 
   it('a reversal that fails mid-way rolls everything back', async () => {
@@ -214,6 +231,27 @@ describe('blocked when it cannot be reversed safely — nothing changes', () => 
     expect(await n('SELECT count(*)::int AS n FROM credit_card_repayment_reversals')).toBe(0);
     expect((await detail(id)).status).toBe('active');
   });
+
+  it("a payment whose own reversal is refused blocks the deletion, and nothing changes", async () => {
+    const c = await card();
+    const id = await plan(c);
+    // Paid from another card whose statement is closed: that card's reversal refuses it.
+    const payer = (
+      await ctx.post('/api/credit-cards', { name: 'بطاقة الدفع', creditLimit: '20000', repaymentMode: 'statement', statementClosingDay: 20, dueRule: 'days_after_close', paymentDueDays: 15, openingDate: '2025-01-01' })
+    ).body.data;
+    expect((await line((await lines(id))[0]!.id, 'pay', { method: 'wallet', fromWalletId: payer.walletId, date: '2026-09-10' })).status).toBe(201);
+    await enteredOnTheirDates(ctx);
+    await ctx.get(`/api/credit-cards/${payer.id}?date=${T}`); // closes the paying card's statement of 20 September
+    const before = await state(c);
+    const p = await preview(id);
+    expect(p.canDelete).toBe(false);
+    expect(p.blockers.join(' ')).toContain('كشف حساب مغلق');
+    const res = await del(id);
+    expect(res.status).toBe(422);
+    expect(res.body.error.rule).toBe('LINKED_RECORD');
+    expect(await state(c)).toEqual(before);
+    expect((await detail(id)).status).toBe('active');
+  });
 });
 
 describe('repeats, concurrency, isolation, history', () => {
@@ -223,13 +261,12 @@ describe('repeats, concurrency, isolation, history', () => {
     const id = await plan(c);
     await line((await lines(id))[0]!.id, 'pay', { method: 'wallet', fromWalletId: bank, date: '2026-10-05' });
     const [a, b] = await Promise.all([del(id), del(id)]);
-    expect([a.status, b.status].sort()).toEqual([200, 409]);
+    expect([a.status, b.status].sort()).toEqual([200, 404]);
     const again = await del(id);
-    expect(again.status).toBe(409);
-    expect(again.body.error.code).toBe('CONFLICT');
+    expect(again.status).toBe(404);
     expect(await state(c)).toEqual(before);
     expect(await n('SELECT count(*)::int AS n FROM credit_card_repayment_reversals')).toBe(1);
-    expect((await preview(id)).blockers).toEqual(['تم حذف عملية الشراء هذه من قبل']);
+    expect((await ctx.get(`/api/credit-cards/installments/${id}/delete-preview?date=${T}`)).status).toBe(404);
   });
 
   it("another account can't preview or delete it", async () => {
@@ -242,18 +279,18 @@ describe('repeats, concurrency, isolation, history', () => {
     expect(await figures(c)).toMatchObject({ outstanding: '6000.00' });
   });
 
-  it('history: the plan stays (cancelled) with every step; the reason is required', async () => {
+  it('history: the plan is deleted; the card keeps the payment reversal with the reason and audit_log keeps the rows; the reason is required', async () => {
     const c = await card();
     const id = await plan(c);
     await line((await lines(id))[0]!.id, 'pay', { method: 'wallet', fromWalletId: bank, date: '2026-10-05' });
     expect((await ctx.post(`/api/credit-cards/installments/${id}/delete?date=${T}`, { reason: '' })).status).toBe(400);
-    await del(id, 'أُرجعت للمتجر');
-    const d = await detail(id);
-    const kinds = d.events.map((e: { kind: string }) => e.kind);
-    expect(kinds).toEqual(expect.arrayContaining(['created', 'payment_assigned', 'payment_reversed', 'cancelled']));
-    const deleted = d.events.find((e: { kind: string; detail: { action?: string } }) => e.kind === 'cancelled');
-    expect(deleted.detail).toMatchObject({ action: 'deleted', reason: 'أُرجعت للمتجر', purchaseAmount: '6000.00', walletRefunds: [{ walletName: 'البنك', amount: '2000.00' }], removedExpenses: 1, removedTotal: '6000.00' });
-    expect(d.payments).toEqual([expect.objectContaining({ amount: '2000.00', reversedAt: expect.any(String), reversalReason: 'حذف عملية الشراء: أُرجعت للمتجر' })]);
-    expect(d.lines.length).toBe(3);
+    expect((await detail(id)).status).toBe('active');
+    expect((await del(id, 'أُرجعت للمتجر')).status).toBe(200);
+    await gone(id);
+    expect((await ctx.get(`/api/credit-cards/${c}?date=${T}`)).body.data.reversedPayments).toEqual([
+      expect.objectContaining({ amount: '2000.00', reason: 'حذف عملية الشراء: أُرجعت للمتجر' }),
+    ]);
+    expect(await n(`SELECT count(*)::int AS n FROM audit_log WHERE table_name = 'credit_card_installment_plans' AND action = 'DELETE'`)).toBe(1);
+    expect(await n(`SELECT count(*)::int AS n FROM audit_log WHERE table_name = 'credit_card_installments' AND action = 'DELETE'`)).toBe(3);
   });
 });

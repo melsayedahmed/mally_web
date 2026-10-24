@@ -8,7 +8,7 @@ import { Badge, Card, CardHeader, MoneyText } from '../components/ui/Card';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
 import { type RepaymentToReverse, ReverseRepaymentModal } from '../features/credit-cards/forms';
 import { useCreditCard, useInstallmentPlan } from '../features/credit-cards/hooks';
-import { DeletePurchaseModal } from '../features/credit-cards/delete-purchase';
+import { DeletePurchaseModal, UndoDownPaymentModal } from '../features/credit-cards/delete-purchase';
 import { InstallmentLineModal } from '../features/credit-cards/installment-line';
 import { CancelPlanModal, EditPlanModal, LINE_STATUS, PLAN_STATUS, PayInstallmentsModal, PlanProgress, RescheduleModal, SettleModal, lineTitle } from '../features/credit-cards/installments';
 import { CardsSectionNav } from '../features/credit-cards/ui';
@@ -48,6 +48,9 @@ function eventText(e: InstallmentEvent, count: number): string {
     case 'created':
       return t('{0} على {1} قسط ({2} للقسط)', [money(d.totalPayable), String(d.count), money(d.regularAmount)]);
     case 'rescheduled': {
+      if (d.action === 'down_payment_undone') {
+        return t('التراجع عن المقدم {0}: عاد إلى المبلغ الممول{1}', [money(d.downPayment), d.reason ? ` — ${String(d.reason)}` : '']);
+      }
       const after = (d.after ?? {}) as Record<string, unknown>;
       return t('{0} قسط جديد بقيمة {1}{2}', [String(after.count), money(after.regularAmount), d.reason ? ` — ${String(d.reason)}` : '']);
     }
@@ -62,8 +65,14 @@ function eventText(e: InstallmentEvent, count: number): string {
       return String(d.reason ?? '');
     case 'paid':
       return Number(d.number) === 0 ? t('الدفعة المقدمة') : t('القسط {0} من {1}', [String(d.number), count]);
-    case 'edited':
+    case 'edited': {
+      if (d.action === 'due_date_changed') {
+        const from = (d.before ?? {}) as Record<string, unknown>;
+        const to = (d.after ?? {}) as Record<string, unknown>;
+        return t('القسط {0}: موعد الاستحقاق {1} ← {2}', [String(d.number), formatShortDate(String(from.dueDate)), formatShortDate(String(to.dueDate))]);
+      }
       return t('الوصف / التصنيف / الملاحظات');
+    }
     case 'renumbered': {
       const swap = d.swappedWith as { from: number; to: number } | null;
       return t('القسط {0} ← {1}{2}', [String(d.from), String(d.to), swap ? t(' (والقسط {0} ← {1})', [swap.from, swap.to]) : '']);
@@ -88,7 +97,7 @@ function eventText(e: InstallmentEvent, count: number): string {
   }
 }
 
-type Dialog = 'pay' | 'edit' | 'reschedule' | 'settle' | 'cancel' | 'delete' | { payLine: number } | { manageLine: number } | { reverse: RepaymentToReverse };
+type Dialog = 'pay' | 'edit' | 'reschedule' | 'settle' | 'cancel' | 'delete' | 'undoDownPayment' | { payLine: number } | { manageLine: number } | { reverse: RepaymentToReverse };
 
 function Body({ p }: { p: InstallmentPlanDetail }) {
   const card = useCreditCard(p.cardId);
@@ -153,17 +162,23 @@ function Body({ p }: { p: InstallmentPlanDetail }) {
               {t('تعديل البيانات')}
             </Button>
           )}
+          {p.canUndoDownPayment && (
+            <Button size="sm" variant="ghost" icon={<Undo2 className="size-4" />} onClick={() => setDialog('undoDownPayment')}>
+              {t('التراجع عن تسجيل المقدم')}
+            </Button>
+          )}
           {p.canCancel && (
             <Button size="sm" variant="ghost" icon={<Ban className="size-4" />} onClick={() => setDialog('cancel')}>
               {t('إلغاء الخطة')}
             </Button>
           )}
-          {p.status !== 'cancelled' && (
-            <Button size="sm" variant="ghost" className="text-rose-700 dark:text-rose-300" icon={<Trash2 className="size-4" />} onClick={() => setDialog('delete')}>
-              {t('حذف عملية الشراء')}
-            </Button>
-          )}
+          <Button size="sm" variant="ghost" className="text-rose-700 dark:text-rose-300" icon={<Trash2 className="size-4" />} onClick={() => setDialog('delete')}>
+            {t('حذف عملية الشراء نهائياً')}
+          </Button>
         </div>
+        {!p.canCancel && p.status === 'settled' && p.cancelBlockedReason && (
+          <p className="mt-3 rounded-xl bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">{p.cancelBlockedReason}</p>
+        )}
         {p.status === 'cancelled' && <p className="mt-3 rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">{t('أُلغيت الخطة: {0}', [p.cancelReason])}</p>}
         {p.notes && <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">{p.notes}</p>}
       </Card>
@@ -338,6 +353,7 @@ function Body({ p }: { p: InstallmentPlanDetail }) {
       {dialog === 'settle' && <SettleModal plan={p} walletIdOfCard={walletId} onClose={close} />}
       {dialog === 'cancel' && <CancelPlanModal plan={p} onClose={close} />}
       {dialog === 'delete' && <DeletePurchaseModal plan={p} onClose={close} />}
+      {dialog === 'undoDownPayment' && <UndoDownPaymentModal plan={p} onClose={close} />}
     </div>
   );
 }

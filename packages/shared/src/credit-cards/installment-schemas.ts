@@ -125,8 +125,45 @@ export type InstallmentSettle = z.output<typeof installmentSettleSchema>;
 
 export const installmentCancelSchema = z.object({ reason: requiredText(300) }).strict();
 
-/** «حذف عملية الشراء»: the purchase and every payment tied to it are reversed (the plan stays in history, cancelled). */
+/**
+ * «حذف عملية الشراء نهائياً»: every payment tied to the purchase is reversed, closed statements that billed
+ * it are credited, and the purchase, its plan and its schedule are deleted.
+ */
 export const installmentDeleteSchema = z.object({ reason: requiredText(300) }).strict();
+
+/** «التراجع عن تسجيل المقدم»: the down payment returns to the financed amount (the unbilled installments carry it). */
+export const installmentUndoDownPaymentSchema = z.object({ reason: requiredText(300) }).strict();
+
+/** A new due date for ONE unpaid installment not billed yet. */
+export const installmentLineDueDateSchema = z.object({ dueDate: isoDate }).strict();
+export type InstallmentLineDueDate = z.output<typeof installmentLineDueDateSchema>;
+
+/** A closed statement credited by a correction (the printed statement stays; what it owes drops). */
+export interface StatementCreditPreview {
+  statementId: number;
+  periodEnd: IsoDate;
+  amount: MoneyString;
+}
+
+/** What undoing the down payment would do, or why it can't (nothing changes until it is confirmed). */
+export interface InstallmentDownPaymentUndoPreview {
+  planId: number;
+  downPayment: MoneyString;
+  /** Payments made to the down payment itself, each reversed once by its own method. */
+  reversals: { method: InstallmentPaymentMethod; amount: MoneyString; date: IsoDate; fromWalletName: string | null }[];
+  /** The down payment was billed on a closed statement: that statement is credited. */
+  statementCredits: StatementCreditPreview[];
+  /** Paid by general card payments: they stay on the card (applied to other dues or kept as credit). */
+  pooledPaid: MoneyString;
+  /** The installments not billed yet that carry the amount, before and after. */
+  openInstallments: number;
+  regularBefore: MoneyString | null;
+  regularAfter: MoneyString | null;
+  interestBefore: MoneyString;
+  interestAfter: MoneyString;
+  blockers: string[];
+  canUndo: boolean;
+}
 
 /** What deleting a purchase would do, or why it can't (nothing changes until it is confirmed). */
 export interface InstallmentDeletePreview {
@@ -145,9 +182,21 @@ export interface InstallmentDeletePreview {
   reversals: { lineId: number; lineTitle: string; method: InstallmentPaymentMethod; amount: MoneyString; date: IsoDate; fromWalletName: string | null }[];
   /** Money that goes back to each wallet (wallet payments only). */
   walletRefunds: { walletName: string; amount: MoneyString }[];
+  /** Closed statements that billed part of it: they are credited (their printed balance stays). */
+  statementCredits: StatementCreditPreview[];
+  /** Paid by general card payments: they stay on the card (applied to other dues or kept as credit). */
+  pooledPaid: MoneyString;
   /** Why it can't be deleted now (empty: it can). */
   blockers: string[];
   canDelete: boolean;
+}
+
+/** Answer of a permanent deletion: the plan no longer exists. */
+export interface InstallmentPurchaseDeleted {
+  deleted: true;
+  planId: number;
+  cardId: number;
+  creditedTotal: MoneyString;
 }
 
 export const installmentPaySchema = z
@@ -255,6 +304,8 @@ export interface InstallmentLine {
   statementId: number | null;
   /** Billed or due already: rescheduling and settlement leave it as it is. */
   locked: boolean;
+  /** An unpaid installment not billed yet: its due date can be moved. */
+  dueDateEditable: boolean;
   /** Replaced by a reschedule / settlement, or cancelled with the plan (kept for history). */
   superseded: boolean;
   /** Card payments assigned to this installment (each pays it first). Other payments reach it oldest due first. */
@@ -310,7 +361,11 @@ export interface InstallmentPlanSummary {
   settledOn: IsoDate | null;
   cancelReason: string | null;
   canCancel: boolean;
+  /** Why it can't be cancelled (null when it can). */
+  cancelBlockedReason: string | null;
   canReschedule: boolean;
+  /** A down payment that can be returned to the financed amount (details: the undo preview). */
+  canUndoDownPayment: boolean;
   createdAt: string;
 }
 

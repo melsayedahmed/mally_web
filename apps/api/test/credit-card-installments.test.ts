@@ -198,8 +198,17 @@ describe('statements', () => {
     expect((await ctx.post(`/api/credit-cards/installments/${p.id}/reschedule?date=2026-10-25`, { count: 4, firstDueDate: '2026-12-05', method: 'interest_free' })).status).toBe(200);
     const after = await card(b.id, '2026-10-25');
     expect(after.statements[0]).toMatchObject({ balance: '4000.00', charges: 2 });
-    // A billed plan can't be cancelled.
-    expect((await ctx.post(`/api/credit-cards/installments/${p.id}/cancel?date=2026-10-25`, { reason: 'إرجاع' })).status).toBe(422);
+    // A billed plan can be cancelled: its closed statement stays as printed and is credited with the billed installment.
+    const cancelled = await ctx.post(`/api/credit-cards/installments/${p.id}/cancel?date=2026-10-25`, { reason: 'إرجاع' });
+    expect(cancelled.status, JSON.stringify(cancelled.body)).toBe(200);
+    expect(cancelled.body.data).toMatchObject({ status: 'cancelled', cancelReason: 'إرجاع', canCancel: false });
+    const final = await card(b.id, '2026-10-25');
+    // Its live items: the regular purchase (the cancelled installment is listed as the credit).
+    expect(final.statements[0]).toMatchObject({ balance: '4000.00', credited: '3000.00', charges: 1 });
+    // Ledger: 1000 purchase − 4000 paid = 3000 in the card's favour.
+    expect(final.figures).toMatchObject({ outstanding: '0.00', creditBalance: '3000.00', scheduledInstallments: '0.00' });
+    const credited = (await ctx.get(`/api/credit-cards/${b.id}/statements/${final.statements[0].id}?date=2026-10-25`)).body.data;
+    expect(credited.credits).toEqual([expect.objectContaining({ kind: 'plan_cancelled', amount: '3000.00' })]);
   });
 });
 

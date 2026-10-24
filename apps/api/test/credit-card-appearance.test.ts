@@ -1,0 +1,200 @@
+/**
+ * A card's look (colour, accent, nickname, network, masked-number display):
+ * saved per card and read back, the default for cards saved before colours
+ * existed (migration 0073 changes no row), validation, an update that leaves a
+ * field out keeping it, the card's wallet wearing its colour, and isolation
+ * between accounts. Readability of every face is checked on the palette.
+ */
+import { CARD_COLOR_PRESETS, CARD_MIN_CONTRAST, DARK_INK, LIGHT_INK, cardLook, cardNumberText, contrastRatio, creditCardCreateSchema, creditCardUpdateSchema, mutedContrast } from '@pfm/shared';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { buildApp } from '../src/app';
+import { runMigrations } from '../src/db/migrate';
+import { databaseForUser } from '../src/db/tenant';
+import { migrations } from '../src/db/migrations';
+import { TEST_PASSWORD, type TestContext, createTestContext, openTestDatabase, testPhone } from './helpers';
+
+let ctx: TestContext;
+beforeEach(async () => {
+  ctx = await createTestContext();
+});
+afterEach(() => ctx.close());
+
+const settings = (extra: Record<string, unknown> = {}) => ({ name: 'بطاقة أ', issuer: 'بنك مصر', lastFour: '4321', creditLimit: '30000', repaymentMode: 'purchase_days', repaymentDays: 55, ...extra });
+const create = async (extra: Record<string, unknown> = {}) => {
+  const res = await ctx.post('/api/credit-cards', { ...settings(extra), openingDate: '2025-01-01' });
+  expect(res.status, JSON.stringify(res.body)).toBe(201);
+  return res.body.data;
+};
+const card = async (id: number) => (await ctx.get(`/api/credit-cards/${id}`)).body.data;
+const walletColor = async (walletId: number) => (await ctx.get(`/api/wallets/${walletId}`)).body.data.color;
+
+describe('saving a card’s look', () => {
+  it('a card created without a look gets the default (the face every card had before colours existed)', async () => {
+    const a = await create();
+    expect(a).toMatchObject({ color: null, accentColor: null, nickname: null, network: null, numberDisplay: 'last_four' });
+    expect(await walletColor(a.walletId)).toBe('#7c3aed');
+  });
+
+  it('each card keeps its own colour, accent, nickname, network and number display — after reloading too', async () => {
+    const a = await create({ color: 'gold', accentColor: '#FBBF24', nickname: 'بطاقة السفر', network: 'visa', numberDisplay: 'grouped' });
+    const b = await create({ name: 'بطاقة ب', color: '#1E40AF', network: 'meeza', numberDisplay: 'hidden' });
+    expect(await card(a.id)).toMatchObject({ color: 'gold', accentColor: '#fbbf24', nickname: 'بطاقة السفر', network: 'visa', numberDisplay: 'grouped' });
+    expect(await card(b.id)).toMatchObject({ color: '#1e40af', accentColor: null, nickname: null, network: 'meeza', numberDisplay: 'hidden' });
+    const overview = (await ctx.get('/api/credit-cards')).body.data.cards;
+    expect(overview.map((c: { color: string }) => c.color).sort()).toEqual(['#1e40af', 'gold']);
+    // The card's wallet wears the card's colour.
+    expect(await walletColor(a.walletId)).toBe(cardLook('gold').base);
+    expect(await walletColor(b.walletId)).toBe('#1e40af');
+  });
+
+  it('editing changes the look; reset to default clears it; a field left out of an update is kept', async () => {
+    const a = await create({ color: 'teal', accentColor: '#22d3ee', nickname: 'اليومية', network: 'mastercard', numberDisplay: 'grouped' });
+    expect((await ctx.put(`/api/credit-cards/${a.id}`, settings({ color: 'red', nickname: 'المشتريات', network: 'amex', accentColor: '#ffffff', numberDisplay: 'last_four' }))).status).toBe(200);
+    expect(await card(a.id)).toMatchObject({ color: 'red', nickname: 'المشتريات', network: 'amex', accentColor: '#ffffff', numberDisplay: 'last_four' });
+    expect(await walletColor(a.walletId)).toBe(cardLook('red').base);
+
+    // An older app that doesn't send the look never wipes it.
+    expect((await ctx.put(`/api/credit-cards/${a.id}`, settings({ creditLimit: '35000' }))).status).toBe(200);
+    expect(await card(a.id)).toMatchObject({ creditLimit: '35000.00', color: 'red', nickname: 'المشتريات', network: 'amex', accentColor: '#ffffff' });
+
+    // Reset to default: '' / null clears.
+    expect((await ctx.put(`/api/credit-cards/${a.id}`, settings({ color: '', accentColor: null, numberDisplay: 'last_four', nickname: '', network: null }))).status).toBe(200);
+    expect(await card(a.id)).toMatchObject({ color: null, accentColor: null, nickname: null, network: null, numberDisplay: 'last_four' });
+    expect(await walletColor(a.walletId)).toBe('#7c3aed');
+  });
+
+  it('changing the look never touches the card’s money', async () => {
+    const a = await create({ color: 'blue' });
+    const food = (await ctx.get('/api/categories')).body.data[0].id;
+    expect((await ctx.post(`/api/credit-cards/${a.id}/purchases`, { date: '2026-10-01', amount: '1250.50', categoryId: food })).status).toBe(201);
+    const before = (await card(a.id)).figures;
+    expect((await ctx.put(`/api/credit-cards/${a.id}`, settings({ color: '#123456', network: 'visa' }))).status).toBe(200);
+    expect((await card(a.id)).figures).toEqual(before);
+  });
+});
+
+describe('what the settings form sends', () => {
+  // The form validates with the shared schema and sends its output, which the API validates again.
+  const statement = { name: 'بطاقة كشف', creditLimit: '50000', repaymentMode: 'statement', statementClosingDay: 20, dueRule: 'days_after_close', paymentDueDays: 15 };
+  it.each([
+    ['purchase days', settings({ color: 'emerald', nickname: 'اليومية' })],
+    ['statement', { ...statement, color: '#123456', network: 'visa' }],
+  ])('a %s card: the form’s parsed values are accepted when creating and editing (nothing fails silently)', async (_mode, input) => {
+    const body = creditCardCreateSchema.parse({ ...input, openingDate: '2025-01-01' });
+    expect(creditCardCreateSchema.parse(body)).toEqual(body);
+    const res = await ctx.post('/api/credit-cards', body);
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    const update = creditCardUpdateSchema.parse({ ...input, creditLimit: '60000', color: 'red' });
+    expect(creditCardUpdateSchema.parse(update)).toEqual(update);
+    const saved = await ctx.put(`/api/credit-cards/${res.body.data.id}`, update);
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    expect(saved.body.data).toMatchObject({ creditLimit: '60000.00', color: 'red', repaymentMode: input.repaymentMode });
+  });
+});
+
+describe('validation', () => {
+  it('refuses an unknown colour, a malformed accent, an unknown network or display, and a long nickname — and saves nothing', async () => {
+    const a = await create({ color: 'emerald' });
+    for (const [field, value] of [
+      ['color', 'pink'],
+      ['color', '#12345'],
+      ['color', 'url(javascript:alert(1))'],
+      ['accentColor', 'red'],
+      ['accentColor', '#zzzzzz'],
+      ['network', 'diners'],
+      ['numberDisplay', 'full'],
+      ['nickname', 'ن'.repeat(41)],
+    ] as const) {
+      const res = await ctx.put(`/api/credit-cards/${a.id}`, settings({ [field]: value }));
+      expect(res.status, `${field}=${value}`).toBe(400);
+      expect(res.body.error.fields?.[field], `${field}=${value}`).toBeTruthy();
+      expect((await ctx.post('/api/credit-cards', { ...settings({ name: 'بطاقة جديدة', [field]: value }), openingDate: '2025-01-01' })).status).toBe(400);
+    }
+    expect(await card(a.id)).toMatchObject({ color: 'emerald', network: null, nickname: null });
+    expect((await ctx.get('/api/credit-cards')).body.data.cards).toHaveLength(1);
+  });
+
+  it('the database refuses a malformed look even past the API (defence in depth)', async () => {
+    const a = await create();
+    await expect(ctx.db.query("UPDATE credit_cards SET color = 'pink' WHERE id = $1", [a.id])).rejects.toThrow();
+    await expect(ctx.db.query("UPDATE credit_cards SET accent_color = '#FFF' WHERE id = $1", [a.id])).rejects.toThrow();
+    await expect(ctx.db.query("UPDATE credit_cards SET number_display = 'all' WHERE id = $1", [a.id])).rejects.toThrow();
+  });
+
+  it('never accepts a full card number — only the last four digits', async () => {
+    expect((await ctx.post('/api/credit-cards', { ...settings({ lastFour: '4111111111111111' }), openingDate: '2025-01-01' })).status).toBe(400);
+  });
+});
+
+describe('isolation', () => {
+  it('another account can’t see or change a card’s look, and its own cards are unaffected', async () => {
+    const a = await create({ color: 'gold', nickname: 'خاصة' });
+    const other = await ctx.registerUser('look.b@example.com', testPhone());
+    const as = (method: 'GET' | 'POST' | 'PUT', url: string, body?: unknown) => ctx.request(method, url, body, other.cookie);
+    expect((await as('GET', `/api/credit-cards/${a.id}`)).status).toBe(404);
+    expect((await as('PUT', `/api/credit-cards/${a.id}`, settings({ color: 'red' }))).status).toBe(404);
+    const own = (await as('POST', '/api/credit-cards', { ...settings({ color: 'graphite' }), openingDate: '2025-01-01' })).body.data;
+    expect(own.color).toBe('graphite');
+    expect(await card(a.id)).toMatchObject({ color: 'gold', nickname: 'خاصة' });
+    expect((await as('GET', '/api/credit-cards')).body.data.cards.map((c: { id: number }) => c.id)).toEqual([own.id]);
+  });
+});
+
+describe('migration 0073', () => {
+  it('cards saved before it keep their settings and get the default look; nothing else changes', async () => {
+    const db = await openTestDatabase();
+    await runMigrations(db, migrations.filter((m) => m.id < '0073'));
+    const app = await buildApp({ db, failureDelayMs: 0, adminCacheMs: 0 });
+    const res = await app.inject({ method: 'POST', url: '/api/auth/register', payload: { email: 'm73@example.com', phone: testPhone(), password: TEST_PASSWORD, confirmPassword: TEST_PASSWORD } });
+    const cookie = String(res.headers['set-cookie']).split(';')[0]!;
+    const mine = databaseForUser(db, res.json().data.user.id);
+    const call = async (method: 'GET', url: string, payload?: object) => (await app.inject({ method, url, headers: { cookie }, ...(payload ? { payload } : {}) })).json();
+    // A card as the app stored it before 0073 (the old columns only).
+    const wallet = await mine.query<{ id: number }>("INSERT INTO wallets (name, type, opening_balance, opening_date, color) VALUES ('بطاقة أ', 'card', -1500, '2025-01-01', '#7c3aed') RETURNING id");
+    await mine.query(
+      `INSERT INTO credit_cards (wallet_id, name, issuer, last_four, credit_limit, repayment_mode, repayment_days, initial_due_date)
+       VALUES ($1, 'بطاقة أ', 'بنك مصر', '4321', 30000, 'purchase_days', 55, '2025-01-01')`,
+      [wallet.rows[0]!.id],
+    );
+    const before = await mine.query('SELECT * FROM credit_cards ORDER BY id');
+    expect(before.rows).toHaveLength(1);
+
+    expect((await runMigrations(db)).applied).toEqual(['0073_credit_card_appearance']);
+    const after = await mine.query('SELECT * FROM credit_cards ORDER BY id');
+    const added = ['nickname', 'network', 'color', 'accent_color', 'number_display'];
+    expect(after.rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !added.includes(k))))).toEqual(before.rows);
+    expect(after.rows[0]).toMatchObject({ nickname: null, network: null, color: null, accent_color: null, number_display: 'last_four' });
+    const [legacy] = (await call('GET', '/api/credit-cards')).data.cards;
+    expect(legacy).toMatchObject({ name: 'بطاقة أ', issuer: 'بنك مصر', lastFour: '4321', creditLimit: '30000.00', color: null, accentColor: null, nickname: null, network: null, numberDisplay: 'last_four' });
+    expect(legacy.figures.outstanding).toBe('1500.00');
+    // Running again changes nothing.
+    expect((await runMigrations(db)).applied).toEqual([]);
+    await app.close();
+    await db.close();
+  });
+});
+
+describe('readability of every face', () => {
+  const custom = ['#ffffff', '#000000', '#808080', '#777777', '#767676', '#ff0000', '#00ff00', '#0000ff', '#ffff00', '#00ffff', '#ff00ff', '#3b82f6', '#e11d48', '#fdba74', '#94a3b8', '#334155', '#16a34a'];
+  it.each([...CARD_COLOR_PRESETS.map((p) => p.key), ...custom])('%s: name, issuer, nickname and number stay at least 4.5:1 on every colour stop', (color) => {
+    const look = cardLook(color);
+    expect([LIGHT_INK, DARK_INK]).toContain(look.ink);
+    for (const stop of look.stops) {
+      expect(contrastRatio(look.ink, stop)).toBeGreaterThanOrEqual(CARD_MIN_CONTRAST);
+      expect(mutedContrast(stop, look.ink)).toBeGreaterThanOrEqual(CARD_MIN_CONTRAST);
+    }
+  });
+
+  it('curated colours render exactly as listed (no readability correction needed); the default is the original violet', () => {
+    for (const p of CARD_COLOR_PRESETS) expect(cardLook(p.key).stops).toEqual([...p.stops]);
+    expect(cardLook(null).stops).toEqual(['#7c3aed', '#4f46e5', '#1e293b']);
+    expect(cardLook('not-a-colour').preset).toBe('violet');
+  });
+
+  it('the masked number shows at most the last four digits', () => {
+    expect(cardNumberText('4321', 'last_four')).toBe('•••• 4321');
+    expect(cardNumberText('4321', 'grouped')).toBe('•••• •••• •••• 4321');
+    expect(cardNumberText('4321', 'hidden')).toBeNull();
+    expect(cardNumberText(null, 'last_four')).toBe('•••• ••••');
+  });
+});

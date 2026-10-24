@@ -1,5 +1,6 @@
 /** Shared pieces of the credit card screens. */
-import { type CardObligationStatus, type CreditCardSummary, maskedCard } from '@pfm/shared';
+import { CARD_NETWORK_LABELS, type CardNetwork, type CardObligationStatus, type CreditCardSummary, cardLook, cardNumberText } from '@pfm/shared';
+import type { CSSProperties } from 'react';
 import { CalendarRange, CreditCard } from 'lucide-react';
 import { Link, useLocation } from 'react-router';
 import type { BadgeTone } from '../../components/ui/Card';
@@ -45,28 +46,64 @@ export function UtilizationBar({ card, className }: { card: CreditCardSummary; c
   );
 }
 
-/** The card's face: name, issuer, last four digits. */
-export function CardFace({ card, compact }: { card: CreditCardSummary; compact?: boolean }) {
+/** What the face needs — a saved card, or the settings form's live values. */
+export type CardFaceData = Pick<CreditCardSummary, 'name' | 'nickname' | 'issuer' | 'network' | 'lastFour' | 'color' | 'accentColor' | 'numberDisplay' | 'status'>;
+
+/** The network as a plain wordmark in the card's ink (no brand artwork). */
+function NetworkMark({ network, compact }: { network: CardNetwork | null; compact?: boolean }) {
+  if (!network || network === 'other') return <CreditCard className={cn('shrink-0 opacity-90', compact ? 'size-5' : 'size-6')} aria-hidden />;
+  const text = { visa: 'VISA', mastercard: 'mastercard', meeza: 'meeza', amex: 'AMEX' }[network];
+  return (
+    <span dir="ltr" className={cn('shrink-0 font-black leading-none tracking-tight', network === 'visa' && 'italic', compact ? 'text-sm' : 'text-base')} aria-label={CARD_NETWORK_LABELS[network]} role="img">
+      {text}
+    </span>
+  );
+}
+
+/**
+ * The card's face: its own colour (readable ink computed for it), name,
+ * nickname, issuer, network and masked number. A disabled / archived card
+ * keeps its colour, muted.
+ */
+export function CardFace({ card, compact }: { card: CardFaceData; compact?: boolean }) {
+  const look = cardLook(card.color, card.accentColor);
+  const number = cardNumberText(card.lastFour, card.numberDisplay);
+  const style = {
+    '--card-from': look.stops[0],
+    '--card-via': look.stops[1] ?? look.stops[0],
+    '--card-to': look.stops.at(-1),
+    color: look.ink,
+  } as CSSProperties;
   return (
     <div
-      className={cn(
-        'relative overflow-hidden rounded-2xl bg-gradient-to-br text-white shadow-raised',
-        card.status === 'archived' ? 'from-slate-500 to-slate-700' : card.status === 'disabled' ? 'from-slate-600 to-slate-800' : 'from-violet-600 via-indigo-600 to-slate-800',
-        compact ? 'p-4' : 'p-5',
-      )}
+      className={cn('card-face relative isolate overflow-hidden rounded-2xl shadow-raised', card.status !== 'active' && 'grayscale-[70%]', compact ? 'p-4' : 'p-5')}
+      style={style}
+      data-card-color={look.preset}
     >
-      <span className="absolute -left-6 -top-10 size-32 rounded-full bg-white/10" aria-hidden />
-      <span className="absolute -bottom-12 left-16 size-28 rounded-full bg-white/5" aria-hidden />
-      <div className="relative flex items-start justify-between gap-2">
+      <span className="absolute -end-6 -top-10 -z-10 size-32 rounded-full bg-white/10" aria-hidden />
+      <span className="absolute -bottom-12 end-16 -z-10 size-28 rounded-full bg-white/5" aria-hidden />
+      <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="truncate text-xs text-white/70">{card.issuer ?? t('بطاقة ائتمان')}</p>
-          <p className={cn('truncate font-bold', compact ? 'text-base' : 'text-lg')}>{card.name}</p>
+          <p className="truncate text-xs" style={{ color: look.inkMuted }}>
+            {card.issuer || t('بطاقة ائتمان')}
+          </p>
+          <p className={cn('truncate font-bold leading-snug', compact ? 'text-base' : 'text-lg')}>{card.name || t('اسم البطاقة')}</p>
+          {card.nickname && (
+            <p className="truncate text-xs" style={{ color: look.inkMuted }}>
+              {card.nickname}
+            </p>
+          )}
         </div>
-        <CreditCard className="size-6 shrink-0 text-white/80" aria-hidden />
+        <NetworkMark network={card.network} compact={compact} />
       </div>
-      <p className="relative mt-4 font-mono text-sm tracking-widest text-white/80" dir="ltr">
-        {maskedCard(card.lastFour) ?? '•••• ••••'}
-      </p>
+      <div className={cn('flex items-end justify-between gap-3', compact ? 'mt-3' : 'mt-5')}>
+        <span className={cn('block rounded-md', compact ? 'h-6 w-8' : 'h-7 w-10')} style={{ background: look.accent }} aria-hidden />
+        {number && (
+          <p className="font-mono text-sm tracking-widest" style={{ color: look.inkMuted }} dir="ltr">
+            {number}
+          </p>
+        )}
+      </div>
     </div>
   );
 }

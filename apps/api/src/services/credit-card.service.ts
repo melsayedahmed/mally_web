@@ -37,6 +37,9 @@
  * Security); a card's wallet is unique to it, so cards never share money.
  */
 import {
+  type CardColor,
+  type CardNetwork,
+  type CardNumberDisplay,
   type CardObligation,
   type CardObligationInput,
   type CreditCardCharge,
@@ -48,6 +51,7 @@ import {
   type CreditCardRepayment,
   type CreditCardRepaymentReverse,
   type CreditCardReversedPayment,
+  type CreditCardStatementCredit,
   type CreditCardStatementDetail,
   type CreditCardStatementInstallment,
   type CreditCardStatementSummary,
@@ -65,6 +69,7 @@ import {
   addDays,
   allocatePayments,
   cardFigures,
+  cardLook,
   formatMoney,
   minimumPayment,
   nextStatementCycle,
@@ -92,6 +97,11 @@ export interface CardRow {
   name: string;
   issuer: string | null;
   last_four: string | null;
+  nickname: string | null;
+  network: CardNetwork | null;
+  color: CardColor | null;
+  accent_color: string | null;
+  number_display: CardNumberDisplay;
   credit_limit: string;
   repayment_mode: 'purchase_days' | 'statement';
   repayment_days: number | null;
@@ -115,7 +125,7 @@ export interface CardRow {
 }
 
 const CARD_SELECT = `
-  SELECT c.id, c.wallet_id, c.name, c.issuer, c.last_four, c.credit_limit, c.repayment_mode, c.repayment_days, c.purchase_day_counts,
+  SELECT c.id, c.wallet_id, c.name, c.issuer, c.last_four, c.nickname, c.network, c.color, c.accent_color, c.number_display, c.credit_limit, c.repayment_mode, c.repayment_days, c.purchase_day_counts,
          c.statement_closing_day, c.due_rule, c.payment_due_days, c.payment_due_day, c.min_payment_type, c.min_payment_value,
          c.reminder_days, c.utilization_thresholds, c.over_limit_policy, c.initial_due_date::text AS initial_due_date, c.status, c.notes,
          c.created_at, c.updated_at, w.opening_balance, w.opening_date::text AS opening_date
@@ -188,6 +198,8 @@ interface StatementRow {
   due_date: string;
   balance: string;
   minimum_payment: string | null;
+  /** Credits recorded against it after it closed (credit_card_statement_credits). */
+  credited: string;
 }
 
 const cardNotFound = () => new NotFoundError('البطاقة غير موجودة');
@@ -334,8 +346,9 @@ async function syncCard(q: Queryable, card: CardRow, today: IsoDate): Promise<Ca
 
 async function loadStatements(q: Queryable, cardId: number): Promise<StatementRow[]> {
   const { rows } = await q.query<StatementRow>(
-    `SELECT id, period_start::text AS period_start, period_end::text AS period_end, due_date::text AS due_date, balance, minimum_payment
-       FROM credit_card_statements WHERE card_id = $1 ORDER BY period_end`,
+    `SELECT s.id, s.period_start::text AS period_start, s.period_end::text AS period_end, s.due_date::text AS due_date, s.balance, s.minimum_payment,
+            coalesce((SELECT sum(c.amount) FROM credit_card_statement_credits c WHERE c.statement_id = s.id), 0)::numeric(14,2) AS credited
+       FROM credit_card_statements s WHERE s.card_id = $1 ORDER BY s.period_end`,
     [cardId],
   );
   return rows;
@@ -407,9 +420,11 @@ function compute(state: CardState, today: IsoDate): Computed {
     }
   } else {
     for (const s of statements) {
-      // A statement owes its balance less what was paid to its own installment lines directly.
+      // A statement owes its balance less what was reversed after it closed (credits) and what was paid to its own
+      // installment lines directly.
       const own = Money.sum(lines.filter((l) => l.statement_id === s.id).map((l) => (ownPaid.get(l.id) ?? Money.zero()).toString()));
-      obligations.push({ key: `statement:${s.id}`, kind: 'statement', dueDate: s.due_date, amount: Money.of(s.balance).minus(own).toString(), order: s.period_end, label: s.period_end, statementId: s.id });
+      const owed = Money.max(Money.zero(), Money.of(s.balance).minus(s.credited).minus(own));
+      obligations.push({ key: `statement:${s.id}`, kind: 'statement', dueDate: s.due_date, amount: owed.toString(), order: s.period_end, label: s.period_end, statementId: s.id });
     }
     for (const c of charges) {
       if (c.statement_id !== null) addMember(`statement:${c.statement_id}`, { lineId: null, date: c.posting_date, order: c.id, amount: Money.of(amountOf.get(chargeKey(c.movement_kind, c.source_id)) ?? '0') });
@@ -487,6 +502,7 @@ function compute(state: CardState, today: IsoDate): Computed {
       dueDate: s.due_date,
       balance: Money.of(s.balance).toString(),
       minimumPayment: s.minimum_payment === null ? null : Money.of(s.minimum_payment).toString(),
+      credited: Money.of(s.credited).toString(),
       paid: o.paid,
       remaining: o.remaining,
       status: o.status,
@@ -497,8 +513,13 @@ function compute(state: CardState, today: IsoDate): Computed {
     id: card.id,
     walletId: card.wallet_id,
     name: card.name,
+    nickname: card.nickname,
     issuer: card.issuer,
+    network: card.network,
     lastFour: card.last_four,
+    color: card.color,
+    accentColor: card.accent_color,
+    numberDisplay: card.number_display,
     creditLimit: Money.of(card.credit_limit).toString(),
     repaymentMode: card.repayment_mode,
     repaymentDays: card.repayment_days,
@@ -623,6 +644,8 @@ export async function getCard(q: Queryable, id: number, today: IsoDate): Promise
   const fromWallet = new Map(creditInfo.rows.map((r) => [r.source_id, r.from_name]));
   const movement = new Map(c.state.movements.map((m) => [chargeKey(m.kind, m.source_id), m]));
   const charges: CreditCardCharge[] = c.state.charges
+    // A charge whose record was deleted after its statement closed lives on as that statement's credit.
+    .filter((ch) => movement.has(chargeKey(ch.movement_kind, ch.source_id)))
     .map((ch) => {
       const m = movement.get(chargeKey(ch.movement_kind, ch.source_id));
       return {
@@ -673,7 +696,7 @@ export async function getStatement(q: Queryable, id: number, statementId: number
   const { rows } = await q.query<{ id: number; plan_id: number; description: string; number: number; count: number; kind: CreditCardStatementInstallment['kind']; principal: string; interest: string; fees: string }>(
     `SELECT l.id, l.plan_id, p.description, l.number, p.installment_count AS count, l.kind, l.principal, l.interest, l.fees
        FROM credit_card_installments l JOIN credit_card_installment_plans p ON p.id = l.plan_id AND p.user_id = l.user_id
-      WHERE l.statement_id = $1 ORDER BY l.billing_date, l.id`,
+      WHERE l.statement_id = $1 AND l.status = 'scheduled' AND p.status <> 'cancelled' ORDER BY l.billing_date, l.id`,
     [statementId],
   );
   const installments: CreditCardStatementInstallment[] = rows.map((r) => ({
@@ -688,7 +711,48 @@ export async function getStatement(q: Queryable, id: number, statementId: number
     fees: Money.of(r.fees).toString(),
     amount: lineAmount(r).toString(),
   }));
-  return { ...s, cardId: id, items: detail.charges.filter((c) => c.statementId === statementId), installments };
+  const credits = await q.query<{ id: number; amount: string; kind: CreditCardStatementCredit['kind']; description: string; created_at: Date }>(
+    'SELECT id, amount, kind, description, created_at FROM credit_card_statement_credits WHERE statement_id = $1 ORDER BY id',
+    [statementId],
+  );
+  return {
+    ...s,
+    cardId: id,
+    items: detail.charges.filter((c) => c.statementId === statementId),
+    installments,
+    credits: credits.rows.map((r) => ({ id: r.id, amount: Money.of(r.amount).toString(), kind: r.kind, description: r.description, createdAt: new Date(r.created_at).toISOString() })),
+  };
+}
+
+// ---------------------------------------------------------------- corrections that reach closed statements
+
+/**
+ * What closed statements billed of these card expenses (a purchase and its fee row): statement → amount.
+ * Their deletion keeps the statements as printed and credits them instead (creditStatements).
+ */
+export async function closedBilling(q: Queryable, expenseIds: readonly number[]): Promise<Map<number, Money>> {
+  const out = new Map<number, Money>();
+  if (!expenseIds.length) return out;
+  const { rows } = await q.query<{ statement_id: number; amount: string }>(
+    `SELECT ch.statement_id, e.amount FROM credit_card_charges ch
+       JOIN expense_transactions e ON e.id = ch.source_id AND e.user_id = ch.user_id
+      WHERE ch.movement_kind = 'expense' AND ch.statement_id IS NOT NULL
+        AND (e.id = ANY($1::int[]) OR e.fee_for_expense_id = ANY($1::int[]))`,
+    [expenseIds],
+  );
+  for (const r of rows) out.set(r.statement_id, (out.get(r.statement_id) ?? Money.zero()).plus(r.amount));
+  return out;
+}
+
+/** Record what was reversed against each closed statement (amounts ≤ 0 are skipped). */
+export async function creditStatements(q: Queryable, amounts: ReadonlyMap<number, Money>, kind: CreditCardStatementCredit['kind'], description: string): Promise<MoneyString> {
+  let total = Money.zero();
+  for (const [statementId, amount] of amounts) {
+    if (!amount.isPositive()) continue;
+    await q.query('INSERT INTO credit_card_statement_credits (statement_id, amount, kind, description) VALUES ($1, $2, $3, $4)', [statementId, amount.toString(), kind, description.slice(0, 300)]);
+    total = total.plus(amount);
+  }
+  return total.toString();
 }
 
 // ---------------------------------------------------------------- settings
@@ -713,6 +777,20 @@ const settingsValues = (s: CreditCardUpdate) => [
   s.notes,
 ];
 
+/** The card's look as saved: on an update, a field the request left out keeps its current value. */
+function lookOf(input: CreditCardUpdate, card?: CardRow) {
+  const pick = <K extends 'nickname' | 'network' | 'color' | 'accentColor' | 'numberDisplay'>(k: K, current: unknown) =>
+    input[k] === undefined ? current : input[k];
+  const look = {
+    nickname: pick('nickname', card?.nickname ?? null) as string | null,
+    network: pick('network', card?.network ?? null) as CardNetwork | null,
+    color: pick('color', card?.color ?? null) as CardColor | null,
+    accentColor: pick('accentColor', card?.accent_color ?? null) as string | null,
+    numberDisplay: (pick('numberDisplay', card?.number_display ?? null) ?? 'last_four') as CardNumberDisplay,
+  };
+  return { ...look, values: [look.nickname, look.network, look.color, look.accentColor, look.numberDisplay] };
+}
+
 export function createCard(db: Database, input: CreditCardCreate, today: IsoDate): Promise<CreditCardDetail> {
   return db.transaction(async (tx) => {
     await assertNameAvailable(tx, 'wallets', input.name, { effectiveStatus: 'active' });
@@ -724,16 +802,18 @@ export function createCard(db: Database, input: CreditCardCreate, today: IsoDate
         type: 'card',
         openingBalance: Money.of(input.initialBalance).negated().toString(),
         openingDate: input.openingDate,
-        color: '#7c3aed',
+        // Wherever the card's wallet shows, it wears the card's colour.
+        color: cardLook(lookOf(input).color).base,
         notes: 'محفظة البطاقة الائتمانية — تُدار من صفحة البطاقات',
       }),
     );
     const { rows } = await tx.query<{ id: number }>(
       `INSERT INTO credit_cards (wallet_id, name, issuer, last_four, credit_limit, repayment_mode, repayment_days, purchase_day_counts,
                                  statement_closing_day, due_rule, payment_due_days, payment_due_day, min_payment_type, min_payment_value,
-                                 reminder_days, utilization_thresholds, over_limit_policy, notes, initial_due_date)
-       VALUES ($18, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb, $15::jsonb, $16, $17, $19) RETURNING id`,
-      [...settingsValues(input), wallet.id, Money.of(input.initialBalance).isPositive() ? (input.initialDueDate ?? input.openingDate) : null],
+                                 reminder_days, utilization_thresholds, over_limit_policy, notes, initial_due_date,
+                                 nickname, network, color, accent_color, number_display)
+       VALUES ($18, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb, $15::jsonb, $16, $17, $19, $20, $21, $22, $23, $24) RETURNING id`,
+      [...settingsValues(input), wallet.id, Money.of(input.initialBalance).isPositive() ? (input.initialDueDate ?? input.openingDate) : null, ...lookOf(input).values],
     );
     return getCard(tx, rows[0]!.id, today);
   });
@@ -749,6 +829,7 @@ export function updateCard(db: Database, id: number, input: CreditCardUpdate, to
         throw new FinancialRuleError('INVALID_STATE', 'لا يمكن تغيير طريقة السداد والبطاقة عليها مبلغ مستحق — سدّد الرصيد أولاً', { field: 'repaymentMode' });
       }
     }
+    const look = lookOf(input, card);
     if (input.name !== card.name) {
       await assertNameAvailable(tx, 'wallets', input.name, { excludeId: card.wallet_id, effectiveStatus: 'active' });
       await tx.query('UPDATE wallets SET name = $2 WHERE id = $1', [card.wallet_id, input.name]);
@@ -756,10 +837,12 @@ export function updateCard(db: Database, id: number, input: CreditCardUpdate, to
     await tx.query(
       `UPDATE credit_cards SET name = $1, issuer = $2, last_four = $3, credit_limit = $4, repayment_mode = $5, repayment_days = $6, purchase_day_counts = $7,
               statement_closing_day = $8, due_rule = $9, payment_due_days = $10, payment_due_day = $11, min_payment_type = $12, min_payment_value = $13,
-              reminder_days = $14::jsonb, utilization_thresholds = $15::jsonb, over_limit_policy = $16, notes = $17
+              reminder_days = $14::jsonb, utilization_thresholds = $15::jsonb, over_limit_policy = $16, notes = $17,
+              nickname = $19, network = $20, color = $21, accent_color = $22, number_display = $23
         WHERE id = $18`,
-      [...settingsValues(input), id],
+      [...settingsValues(input), id, ...look.values],
     );
+    if (look.color !== card.color) await tx.query('UPDATE wallets SET color = $2 WHERE id = $1', [card.wallet_id, cardLook(look.color).base]);
     return getCard(tx, id, today);
   });
 }
@@ -833,9 +916,22 @@ export function addPurchase(db: Database, id: number, input: CreditCardPurchase,
 export function deletePurchase(db: Database, id: number, expenseId: number, today: IsoDate): Promise<CreditCardDetail> {
   return db.transaction(async (tx) => {
     const card = await cardRow(tx, id, true);
-    const { rows } = await tx.query<{ id: number }>('SELECT id FROM expense_transactions WHERE id = $1 AND wallet_id = $2', [expenseId, card.wallet_id]);
+    const { rows } = await tx.query<{ id: number; date: string; description: string | null; amount: string }>(
+      'SELECT id, date::text AS date, description, amount FROM expense_transactions WHERE id = $1 AND wallet_id = $2 FOR UPDATE',
+      [expenseId, card.wallet_id],
+    );
     if (!rows[0]) throw new NotFoundError('المشتريات غير موجودة على هذه البطاقة');
-    await deleteExpense(db, expenseId); // refuses one on a closed statement
+    const plan = await tx.query<{ id: number }>(
+      'SELECT id FROM credit_card_installment_plans WHERE $1 IN (purchase_expense_id, interest_expense_id, fees_expense_id)',
+      [expenseId],
+    );
+    if (plan.rows[0]) throw new FinancialRuleError('LINKED_RECORD', 'هذا الشراء مقسط — احذفه من صفحة خطة التقسيط (تُعكس أقساطه وسداداته معه)');
+    await load(tx, card, today); // bill what is due first
+    // On a closed statement: the statement stays as printed and is credited with what it billed (a refund).
+    const billed = await closedBilling(tx, [expenseId]);
+    const e = rows[0];
+    await creditStatements(tx, billed, 'purchase_deleted', `حذف عملية الشراء: ${e.description ?? formatMoney(e.amount)} (${e.date})`);
+    await deleteExpense(db, expenseId, { closedStatementsCredited: billed.size > 0 });
     return getCard(tx, id, today);
   });
 }

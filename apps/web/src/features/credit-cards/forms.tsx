@@ -32,7 +32,8 @@ import { Segmented } from '../payday/forms';
 import { useMasterList } from '../settings/hooks';
 import { optionLabel, selectableOptions } from '../settings/options';
 import { useEntityForm } from '../settings/useEntityForm';
-import { useCardMutations } from './hooks';
+import { type AppearanceValues, CardAppearanceFields, appearanceOf, firstUnusedColor } from './appearance';
+import { useCardMutations, useCreditCards } from './hooks';
 import { newRequestId } from '../../lib/request-id';
 import { t } from '@pfm/shared';
 
@@ -57,7 +58,12 @@ const num = (v: string) => (v === '' ? null : Number(v));
 
 export function CardFormModal({ card, onClose, onSaved }: { card?: CreditCardSummary; onClose: () => void; onSaved?: (c: CreditCardDetail) => void }) {
   const { create, update } = useCardMutations();
+  const others = useCreditCards().data?.cards ?? [];
+  const look = appearanceOf(card);
   const { form, set, errors, submit } = useEntityForm({
+    ...look,
+    // A new card starts on a colour no other card wears yet.
+    color: card ? look.color : firstUnusedColor(others).replace(/^violet$/, ''),
     name: card?.name ?? '',
     issuer: card?.issuer ?? '',
     lastFour: card?.lastFour ?? '',
@@ -82,6 +88,11 @@ export function CardFormModal({ card, onClose, onSaved }: { card?: CreditCardSum
   const busy = create.isPending || update.isPending;
   const prepare = (f: typeof form) => ({
     name: f.name,
+    nickname: f.nickname,
+    network: f.network,
+    color: f.color,
+    accentColor: f.accentColor,
+    numberDisplay: f.numberDisplay,
     issuer: f.issuer,
     lastFour: f.lastFour,
     creditLimit: f.creditLimit,
@@ -164,6 +175,15 @@ export function CardFormModal({ card, onClose, onSaved }: { card?: CreditCardSum
               hint={t('للتمييز فقط.')}
             />
           </div>
+        </Section>
+
+        <Section title={t('مظهر البطاقة')} hint={t('لكل بطاقة لونها الخاص — يظهر أينما ظهرت البطاقة.')}>
+          <CardAppearanceFields
+            value={form}
+            face={{ name: form.name.trim(), issuer: form.issuer.trim() || null, lastFour: /^\d{4}$/.test(form.lastFour) ? form.lastFour : null, status: card?.status ?? 'active' }}
+            onChange={(patch) => (Object.entries(patch) as [keyof AppearanceValues, string][]).forEach(([k, v]) => set(k, v as never))}
+            errors={errors}
+          />
         </Section>
 
         <Section title={t('طريقة حساب موعد السداد')} hint={t('قاعدة تحددها أنت لهذه البطاقة — وليست سياسة البنك الرسمية. راجع اتفاقية بطاقتك.')}>

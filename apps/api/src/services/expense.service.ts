@@ -169,12 +169,16 @@ export function updateExpense(db: Database, id: number, patch: ExpenseUpdate): P
   });
 }
 
-export function deleteExpense(db: Database, id: number): Promise<void> {
+/**
+ * `closedStatementsCredited`: only the card service passes it, after recording a credit on every closed
+ * statement that billed this expense (the statements stay as printed; credit_card_statement_credits).
+ */
+export function deleteExpense(db: Database, id: number, opts: { closedStatementsCredited?: boolean } = {}): Promise<void> {
   return db.transaction(async (tx) => {
     const existing = await repo.getExpense(tx, id, true);
     if (!existing) throw new NotFoundError('المصروف غير موجود');
     assertEditable(existing);
-    await assertNotBilled(tx, existing);
+    if (!opts.closedStatementsCredited) await assertNotBilled(tx, existing);
     // Its fee row goes with it (fee_for_expense_id cascades).
     await repo.deleteExpense(tx, id);
   });

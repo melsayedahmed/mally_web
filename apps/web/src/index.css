@@ -160,6 +160,46 @@
   }
 }
 
+/*
+ * A credit card's face. Its colour stops are registered colour properties, so
+ * changing a card's colour (live in the settings preview) fades smoothly
+ * instead of jumping; a browser without @property simply switches.
+ */
+@property --card-from {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: #7c3aed;
+}
+@property --card-via {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: #4f46e5;
+}
+@property --card-to {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: #1e293b;
+}
+@layer components {
+  .card-face {
+    background: linear-gradient(135deg, var(--card-from) 0%, var(--card-via) 55%, var(--card-to) 100%);
+    transition:
+      --card-from 450ms ease,
+      --card-via 450ms ease,
+      --card-to 450ms ease,
+      color 300ms ease,
+      transform 200ms ease,
+      box-shadow 200ms ease,
+      filter 300ms ease;
+  }
+  /* A gentle lift when the card is a link. */
+  a:hover > .card-face,
+  a:focus-visible > .card-face {
+    transform: translateY(-2px);
+    box-shadow: 0 14px 30px -12px rgb(15 23 42 / 0.45);
+  }
+}
+
 /* Motion is decoration only: honour the user's reduced-motion setting. */
 @media (prefers-reduced-motion: reduce) {
   *,

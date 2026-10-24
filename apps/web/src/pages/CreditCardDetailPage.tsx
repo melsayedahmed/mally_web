@@ -43,6 +43,7 @@ function StatementModal({ cardId, statementId, onClose }: { cardId: number; stat
             <Figure label={t('رصيد الكشف')} value={<MoneyText value={s.balance} />} />
             <Figure label={t('موعد السداد')} value={<span className="num">{formatShortDate(s.dueDate)}</span>} />
             <Figure label={t('الحد الأدنى')} value={s.minimumPayment ? <MoneyText value={s.minimumPayment} /> : '—'} />
+            {Money.of(s.credited).isPositive() && <Figure label={t('أرصدة دائنة بعد الإغلاق')} value={<MoneyText value={s.credited} />} tone="good" />}
             <Figure label={t('المدفوع')} value={<MoneyText value={s.paid} />} tone="good" />
             <Figure label={t('المتبقي')} value={<MoneyText value={s.remaining} />} tone={Money.of(s.remaining).isPositive() ? 'danger' : undefined} />
             <Figure label={t('الحالة')} value={<Badge tone={DUE_STATUS[s.status].tone}>{DUE_STATUS[s.status].label}</Badge>} />
@@ -75,7 +76,21 @@ function StatementModal({ cardId, statementId, onClose }: { cardId: number; stat
                 <MoneyText value={i.amount} className="font-semibold" />
               </li>
             ))}
+            {s.credits.map((c) => (
+              <li key={`credit-${c.id}`} className="flex items-center justify-between gap-3 bg-emerald-50/60 px-3 py-2 text-sm dark:bg-emerald-500/10">
+                <span className="min-w-0">
+                  <span className="block truncate font-medium text-slate-800 dark:text-slate-100">{c.description}</span>
+                  <span className="text-xs text-slate-500">
+                    {t('رصيد دائن بعد إغلاق الكشف')} · <span className="num">{formatShortDate(c.createdAt.slice(0, 10))}</span>
+                  </span>
+                </span>
+                <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+                  −<MoneyText value={c.amount} />
+                </span>
+              </li>
+            ))}
           </ul>
+          {s.credits.length > 0 && <p className="text-xs text-slate-500">{t('الكشف يبقى كما صدر؛ الأرصدة الدائنة تخص عمليات حُذفت أو أُلغيت بعد إغلاقه وتُخصم مما يستحقه.')}</p>}
           {s.installments.length > 0 && <p className="text-xs text-slate-500">{t('أقساط التقسيط تظهر بقيمة القسط فقط — لا يُضاف مبلغ الشراء الأصلي للكشف.')}</p>}
         </div>
       )}
@@ -83,7 +98,7 @@ function StatementModal({ cardId, statementId, onClose }: { cardId: number; stat
   );
 }
 
-type Dialog = 'edit' | 'purchase' | 'installments' | 'repay' | 'archive' | 'delete' | { statement: number } | { removePurchase: number } | { reverse: RepaymentToReverse };
+type Dialog = 'edit' | 'purchase' | 'installments' | 'repay' | 'archive' | 'delete' | { statement: number } | { removePurchase: number; onStatement: boolean } | { reverse: RepaymentToReverse };
 
 /** This card's installment plans. */
 function CardPlans({ cardId, onAdd }: { cardId: number; onAdd?: () => void }) {
@@ -333,10 +348,15 @@ function Body({ d }: { d: CreditCardDetail }) {
                     </Link>
                   )}
                   <MoneyText value={c.amount} className="font-semibold" />
-                  {c.locked ? (
-                    <Lock className="size-4 text-slate-400" aria-label={t('ضمن كشف مغلق')} />
-                  ) : (
-                    c.isPurchase && <Button size="icon-sm" variant="ghost" aria-label={t('حذف الشراء')} icon={<Trash2 className="size-4" />} onClick={() => setDialog({ removePurchase: c.sourceId })} />
+                  {c.locked && <Lock className="size-4 text-slate-400" aria-label={t('ضمن كشف مغلق')} />}
+                  {c.isPurchase && (
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={t('حذف عملية الشراء نهائياً')}
+                      icon={<Trash2 className="size-4" />}
+                      onClick={() => setDialog({ removePurchase: c.sourceId, onStatement: c.locked })}
+                    />
                   )}
                 </li>
               ))}
@@ -417,14 +437,18 @@ function Body({ d }: { d: CreditCardDetail }) {
       />
       <ConfirmDialog
         open={typeof dialog === 'object' && dialog !== null && 'removePurchase' in dialog}
-        title={t('حذف الشراء')}
-        message={t('سيُحذف المصروف المرتبط ويقل المستحق على البطاقة بنفس المبلغ.')}
-        confirmLabel={t('حذف')}
+        title={t('حذف عملية الشراء نهائياً')}
+        message={
+          typeof dialog === 'object' && dialog && 'removePurchase' in dialog && dialog.onStatement
+            ? t('هذا الشراء ضمن كشف مغلق: يبقى الكشف كما صدر، ويُسجَّل عليه رصيد دائن بقيمة الشراء فيقل المستحق بنفس المبلغ. يُحذف المصروف نهائياً ولا يمكن التراجع.')
+            : t('سيُحذف المصروف المرتبط نهائياً ويقل المستحق على البطاقة بنفس المبلغ. لا يمكن التراجع.')
+        }
+        confirmLabel={t('حذف نهائياً')}
         busy={m.removePurchase.isPending}
         onCancel={close}
         onConfirm={() =>
           typeof dialog === 'object' && dialog && 'removePurchase' in dialog &&
-          m.removePurchase.mutate({ id: d.id, expenseId: dialog.removePurchase }, { onSuccess: () => toast.success(t('تم حذف الشراء')), onError: fail, onSettled: close })
+          m.removePurchase.mutate({ id: d.id, expenseId: dialog.removePurchase }, { onSuccess: () => toast.success(t('تم حذف عملية الشراء نهائياً')), onError: fail, onSettled: close })
         }
       />
       {typeof dialog === 'object' && dialog !== null && 'reverse' in dialog && <ReverseRepaymentModal card={d} payment={dialog.reverse} onClose={close} />}
