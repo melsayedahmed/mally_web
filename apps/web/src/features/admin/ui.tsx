@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
+import { APP_HOME } from '../../components/layout/navigation';
 import { Badge, Card } from '../../components/ui/Card';
 import { segment, segmented } from '../../components/ui/Filters';
 import { EmptyState, Skeleton } from '../../components/ui/States';
@@ -256,7 +257,7 @@ export function AdminForbidden() {
         title={tl('غير مصرح لك بالوصول')}
         description={tl('هذه الصفحة متاحة لمديري المنصة فقط.')}
         action={
-          <Link to="/" className="text-sm font-medium text-brand-700 hover:underline dark:text-brand-400">
+          <Link to={APP_HOME} className="text-sm font-medium text-brand-700 hover:underline dark:text-brand-400">
             {tl('العودة إلى لوحة التحكم')}
           </Link>
         }

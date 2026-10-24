@@ -17,7 +17,7 @@ function pngSize(path: string): string {
 
 describe('web app manifest', () => {
   it('has what browsers need to install the app', () => {
-    expect(manifest).toMatchObject({ id: '/', start_url: '/', scope: '/', display: 'standalone', lang: 'ar', dir: 'rtl', short_name: 'مالي', prefer_related_applications: false });
+    expect(manifest).toMatchObject({ id: '/', start_url: '/app', scope: '/', display: 'standalone', lang: 'ar', dir: 'rtl', short_name: 'مالي', prefer_related_applications: false });
     expect(manifest.theme_color).toMatch(/^#[0-9a-f]{6}$/i);
     expect(manifest.background_color).toMatch(/^#[0-9a-f]{6}$/i);
     const purposes = manifest.icons.map((i: { sizes: string; purpose: string }) => `${i.sizes}:${i.purpose}`);

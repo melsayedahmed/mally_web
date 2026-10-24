@@ -172,7 +172,7 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const url = event.notification.data?.url === '/notifications' ? '/notifications' : '/';
+  const url = event.notification.data?.url === '/notifications' ? '/notifications' : '/app';
   event.waitUntil(
     (async () => {
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });

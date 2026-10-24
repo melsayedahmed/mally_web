@@ -6,7 +6,7 @@ import { t } from '@pfm/shared';
 
 export function Spinner({ label = t('جارٍ التحميل…') }: { label?: string }) {
   return (
-    <div role="status" className="flex items-center justify-center gap-2 py-10 text-sm text-slate-500">
+    <div role="status" data-state="loading" className="flex items-center justify-center gap-2 py-10 text-sm text-slate-500">
       <Loader2 className="size-5 animate-spin text-brand-500" aria-hidden />
       {label}
     </div>
@@ -15,7 +15,7 @@ export function Spinner({ label = t('جارٍ التحميل…') }: { label?: s
 
 /** Placeholder block with a soft shimmer; size it like the content it replaces so nothing jumps. */
 export function Skeleton({ className }: { className?: string }) {
-  return <div className={cn('skeleton rounded-lg bg-slate-200/70 dark:bg-slate-800/80', className)} aria-hidden />;
+  return <div data-state="loading" className={cn('skeleton rounded-lg bg-slate-200/70 dark:bg-slate-800/80', className)} aria-hidden />;
 }
 
 /** Card-shaped skeleton grid used while a page's first data loads. */
@@ -62,7 +62,7 @@ export function EmptyState({
 
 export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
-    <div role="alert" className="flex flex-col items-center justify-center px-6 py-12 text-center">
+    <div role="alert" data-state="error" className="flex flex-col items-center justify-center px-6 py-12 text-center">
       <div className="mb-4 grid size-12 place-items-center rounded-xl border border-rose-200 bg-rose-50 text-rose-500 dark:border-rose-500/20 dark:bg-rose-500/10">
         <AlertCircle className="size-6" />
       </div>

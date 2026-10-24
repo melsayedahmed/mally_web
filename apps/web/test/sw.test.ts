@@ -171,6 +171,6 @@ describe('service worker', () => {
     open.windows.push(win);
     await open.dispatch('notificationclick', { notification: { data: { url: 'https://evil.example' }, close: () => undefined } });
     expect(win.focused).toBe(true);
-    expect(win.navigatedTo).toBe('/');
+    expect(win.navigatedTo).toBe('/app');
   });
 });

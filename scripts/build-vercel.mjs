@@ -22,6 +22,10 @@ const fn = join(out, 'functions', 'api.func');
 rmSync(out, { recursive: true, force: true });
 mkdirSync(fn, { recursive: true });
 
+// 0. Product guide: nothing missing or broken is published (a missing topic or
+//    screenshot fails the deploy; screenshots older than their page are warned about).
+execSync('npx tsx scripts/docs/check.ts --deploy', { cwd: root, stdio: 'inherit' });
+
 // 1. Web app.
 execSync('npm run build -w @pfm/web', { cwd: root, stdio: 'inherit' });
 cpSync(join(root, 'apps', 'web', 'dist'), join(out, 'static'), { recursive: true });

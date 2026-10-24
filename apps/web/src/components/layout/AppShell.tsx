@@ -50,7 +50,7 @@ export function AppShell() {
   const current = ALL_NAV_ITEMS.find(
     (i) =>
       (user?.role === 'admin' || !i.path.startsWith('/admin')) &&
-      (i.path === '/' ? location.pathname === '/' : location.pathname === i.path || location.pathname.startsWith(`${i.path}/`)),
+      (location.pathname === i.path || location.pathname.startsWith(`${i.path}/`)),
   );
   const group = current ? navGroupOf(current.path) : undefined;
 

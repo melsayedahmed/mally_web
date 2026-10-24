@@ -22,7 +22,7 @@ export class PageErrorBoundary extends Component<{ children: ReactNode }, { fail
   override render(): ReactNode {
     if (!this.state.failed) return this.props.children;
     return (
-      <div className="rounded-2xl bg-white ring-1 ring-slate-200/80 dark:bg-slate-900 dark:ring-slate-800">
+      <div data-state="error" className="rounded-2xl bg-white ring-1 ring-slate-200/80 dark:bg-slate-900 dark:ring-slate-800">
         <ErrorState message={t('تعذر عرض هذه الصفحة. لم يتغير أي من بياناتك — أعد المحاولة أو عد إلى الصفحة السابقة.')} onRetry={() => this.setState({ failed: false })} />
       </div>
     );

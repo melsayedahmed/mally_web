@@ -5,7 +5,7 @@
   "description": "إدارة الأموال الشخصية بالجنيه المصري: الدخل والمصروفات والمحافظ والجمعيات والذهب والشهادات والتقارير.",
   "lang": "ar",
   "dir": "rtl",
-  "start_url": "/",
+  "start_url": "/app",
   "scope": "/",
   "display": "standalone",
   "display_override": [

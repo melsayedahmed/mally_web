@@ -9,6 +9,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
 import { type ReactNode, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo } from 'react';
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router';
+import { APP_HOME } from '../components/layout/navigation';
 import { Button } from '../components/ui/Button';
 import { ApiError, UNAUTHORIZED_EVENT, api } from '../lib/api';
 import { pageCurrency, pageLanguage, syncAccountLocale } from '../lib/locale';
@@ -19,7 +20,7 @@ import { t } from '@pfm/shared';
 export const SESSION_KEY = ['auth', 'session'] as const;
 const signedOut: SessionState = { authenticated: false, user: null };
 
-interface AuthApi {
+export interface AuthApi {
   user: AccountProfile | null;
   /** Store a fresh session (after sign-in / registration) and drop any cached data of a previous account. */
   signedIn: (session: SessionState) => void;
@@ -31,7 +32,8 @@ interface AuthApi {
   loggingOut: boolean;
 }
 
-const AuthContext = createContext<AuthApi | null>(null);
+/** Exported for tests that render a page needing the signed-in state. */
+export const AuthContext = createContext<AuthApi | null>(null);
 
 export function useAuth(): AuthApi {
   const ctx = useContext(AuthContext);
@@ -142,7 +144,7 @@ export function RequireAuth() {
   const location = useLocation();
   if (!user) {
     const next = `${location.pathname}${location.search}`;
-    return <Navigate to={next === '/' ? '/login' : `/login?next=${encodeURIComponent(next)}`} replace />;
+    return <Navigate to={next === APP_HOME ? '/login' : `/login?next=${encodeURIComponent(next)}`} replace />;
   }
   // New accounts finish the first-run wizard first (state stored on the server).
   if (!user.onboarding.completed && location.pathname !== '/onboarding') return <Navigate to="/onboarding" replace />;
@@ -171,5 +173,5 @@ export function PublicOnly() {
 /** Where to go after signing in: the page that sent the user to /login, if it is inside the app. */
 export function safeNext(search: string): string {
   const next = new URLSearchParams(search).get('next');
-  return next && next.startsWith('/') && !next.startsWith('//') ? next : '/';
+  return next && next.startsWith('/') && !next.startsWith('//') ? next : APP_HOME;
 }

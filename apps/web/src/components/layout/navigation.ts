@@ -37,6 +37,9 @@ import {
 } from 'lucide-react';
 import { t } from '@pfm/shared';
 
+/** The signed-in app's home (the dashboard); "/" is the public landing page. Every other page keeps its own path. */
+export const APP_HOME = '/app';
+
 export interface NavItem {
   path: string;
   label: string;
@@ -59,7 +62,7 @@ export const NAVIGATION: NavGroup[] = [
   {
     title: t('نظرة عامة'),
     items: [
-      { path: '/', label: t('لوحة التحكم'), icon: LayoutDashboard, description: t('ملخص الشهر المحدد'), usesPeriod: true, ready: true },
+      { path: APP_HOME, label: t('لوحة التحكم'), icon: LayoutDashboard, description: t('ملخص الشهر المحدد'), usesPeriod: true, ready: true },
       { path: '/ai-assistant', label: t('المساعد الذكي'), icon: Bot, description: t('اسأل عن أموالك واحصل على إجابات من أرقامك.'), ready: true },
       { path: '/progress', label: t('رحلتي المالية'), icon: Trophy, description: t('المستوى والتحديات والإنجازات ولوحة المتصدرين.'), ready: true },
       { path: '/current-month', label: t('معاملات الشهر'), icon: CalendarDays, description: t('دخل ومصروفات الشهر المحدد مباشرة من قاعدة البيانات.'), usesPeriod: true, ready: true },

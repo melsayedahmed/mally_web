@@ -8,6 +8,7 @@ import { PRIVACY_POLICY_EFFECTIVE, PRIVACY_POLICY_UPDATED, type PolicyBlock, typ
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, ShieldCheck } from 'lucide-react';
 import { Link } from 'react-router';
+import { APP_HOME } from '../components/layout/navigation';
 import { Brand } from '../components/layout/Sidebar';
 import { Card } from '../components/ui/Card';
 import { LanguageSwitch } from '../features/auth/components';
@@ -87,7 +88,7 @@ export function PrivacyPolicyPage() {
     <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:py-12">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <Brand />
-        <Link to={signedIn ? '/' : '/login'} className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700 hover:underline dark:text-brand-300">
+        <Link to={signedIn ? APP_HOME : '/login'} className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700 hover:underline dark:text-brand-300">
           <ArrowRight className="size-4" aria-hidden />
           {signedIn ? t('العودة إلى التطبيق') : t('تسجيل الدخول')}
         </Link>

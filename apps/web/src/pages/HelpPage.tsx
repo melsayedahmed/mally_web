@@ -203,6 +203,16 @@ export function HelpPage() {
         </div>
       </Card>
 
+      <Link to="/guide" className="group block focus-visible:outline-none">
+        <Card interactive className="flex flex-wrap items-center justify-between gap-3 p-5 group-focus-visible:ring-2 group-focus-visible:ring-brand-500">
+          <div>
+            <h2 className="font-bold text-slate-900 dark:text-white">{t('الدليل المصوّر')}</h2>
+            <p className="mt-1 text-sm leading-6 text-slate-500">{t('شرح لكل صفحة بصورتها الحقيقية على الكمبيوتر والموبايل، مع خطوات المهام المهمة.')}</p>
+          </div>
+          <span className="text-sm font-semibold text-brand-700 group-hover:underline dark:text-brand-300">{t('افتح الدليل')}</span>
+        </Card>
+      </Link>
+
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {TOPICS.map(({ icon: Icon, title, to, points }) => (
           <Link key={title} to={to} className="group block focus-visible:outline-none">

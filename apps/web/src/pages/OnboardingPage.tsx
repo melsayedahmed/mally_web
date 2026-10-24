@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, BellRing, Check, Coins, Landmark, LogOut, PartyPopper, ScrollText, Sparkles, TrendingUp, UserRound, Users, Wallet } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router';
+import { APP_HOME } from '../components/layout/navigation';
 import { Brand } from '../components/layout/Sidebar';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
@@ -142,12 +143,12 @@ export function OnboardingPage() {
     onSuccess: (s) => {
       qc.setQueryData(STATE_KEY, s);
       if (user) updateUser({ ...user, onboarding: { completed: true, step: 6 } });
-      navigate('/', { replace: true });
+      navigate(APP_HOME, { replace: true });
     },
     onError: (e) => setError(e instanceof ApiError ? e.message : tl('تعذر الحفظ، حاول مرة أخرى')),
   });
 
-  if (user?.onboarding.completed) return <Navigate to="/" replace />;
+  if (user?.onboarding.completed) return <Navigate to={APP_HOME} replace />;
   if (q.isPending) return <FullPageSpinner />;
   if (q.isError) return <ErrorState message={tl('تعذر تحميل الإعداد')} onRetry={() => q.refetch()} />;
 

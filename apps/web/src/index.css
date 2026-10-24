@@ -69,6 +69,7 @@
   --animate-sheet-in: sheet-in 260ms var(--ease-out-soft);
   --animate-drawer-in: drawer-in 240ms var(--ease-out-soft);
   --animate-shimmer: shimmer 1.4s ease-in-out infinite;
+  --animate-float: float 7s ease-in-out infinite;
 
   @keyframes fade-in {
     from { opacity: 0; }
@@ -95,6 +96,11 @@
   @keyframes sheet-in {
     from { transform: translateY(100%); }
     to { transform: none; }
+  }
+  /* The landing page's phone preview drifts gently (stopped under reduced motion). */
+  @keyframes float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-10px); }
   }
   @keyframes shimmer {
     from { background-position: 150% 0; }

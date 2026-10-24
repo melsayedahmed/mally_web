@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { NavLink } from 'react-router';
 import { cn } from '../../lib/cn';
 import { useAuth } from '../../state/auth';
-import { ADMIN_NAVIGATION, NAVIGATION, type NavItem, SECONDARY_NAVIGATION } from './navigation';
+import { ADMIN_NAVIGATION, APP_HOME, NAVIGATION, type NavItem, SECONDARY_NAVIGATION } from './navigation';
 import { t } from '@pfm/shared';
 
 /**
@@ -79,7 +79,7 @@ function NavEntry({ item, collapsed, onNavigate }: { item: NavItem; collapsed: b
   return (
     <NavLink
       to={path}
-      end={path === '/' || path === '/admin'}
+      end={path === APP_HOME || path === '/admin'}
       onClick={onNavigate}
       {...tipProps}
       aria-label={collapsed ? label : undefined}

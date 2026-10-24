@@ -88,6 +88,15 @@ Code never passes a timezone:
 - SQL calendar logic (`current_date`, `::date`) runs in the app timezone because of the session setting.
 - `todayIn(zone)` exists only for tests and explicit conversions.
 
+## Landing page and illustrated guide
+`/` is the public marketing landing page (signed in or out; signed-in visitors get "Open the app"), and the app's dashboard is `/app`. Every other app page keeps its own path (`/wallets`, `/budget`…) so saved notification links, e-mail links, the widget's deep links and bookmarks keep working; `/app/<page>` forwards to `/<page>`. `/guide` and `/guide/<topic>` are the public illustrated guide. The public pages load as their own bundle.
+
+- **Single source of truth:** `apps/web/src/features/guide/` — one topic per documented page (`topics/*.ts`): the app routes it covers, Arabic / English text (purpose, what's on screen, step-by-step tasks, rules, cautions, related topics), the source files whose changes can make it stale, and how to take its screenshot. The landing page's copy is in `apps/web/src/features/landing/content.ts` and links to topics by id.
+- **Screenshots:** `npm run docs:capture` starts a throwaway API (empty local database in a temp dir, clean environment — no keys, never production) and the web dev server, seeds two invented demo accounts (Arabic and English), and saves desktop (1440×900) and phone (390×844 @2x) JPEGs in both languages to `apps/web/public/guide/shots/` (committed, served as static files). It retakes only topics whose sources changed (`--all`, `--only id,id`, `--prune`; `--data-dir` for the temp database, `--chrome <path>` if Chrome isn't installed in the default place). A page that shows an error state or throws isn't saved: the run fails and names it. `screenshots.json` records each topic's source hash and the app version.
+- **Checks:** `npm run docs:check` (part of `npm run verify`) fails on a route in `App.tsx` / the settings tabs with no topic (or not listed in `UNDOCUMENTED_ROUTES` with a reason), a missing screenshot, a topic pointing at a route / source / related topic that no longer exists, text missing a language, a landing link to a missing topic — and on screenshots or text older than their page's code. The Vercel build runs it with `--deploy`: missing or broken content fails the deploy; staleness is printed as a warning.
+- **Public site in a browser:** `npm run test:site` starts the same throwaway stack and checks the landing page and guide in Arabic / English, light / dark, desktop / tablet / phone (overflow, images, script errors, untranslated text), every link, the calls to action, the feature tabs and FAQ accordion (mouse and keyboard), and sign-up / sign-in / `/app` redirects.
+- **When you change a page:** run `npm run docs:capture`, read the topic against the page and update its text, then `npm run docs:review -- <topic>` (records that a person confirmed it — text never updates itself). **When you add a page:** add a topic (or an `UNDOCUMENTED_ROUTES` entry with the reason), then capture.
+
 ## Architecture
 
 ```

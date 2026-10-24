@@ -1,0 +1,232 @@
+/**
+ * The demo account the guide's screenshots are taken from. Every name and
+ * amount is invented; dates are relative to today so the screens look
+ * current. The same records are created for the Arabic and the English
+ * account (names in each language). Each request goes through the real API
+ * (same validation as the app); a failed step is reported, never hidden.
+ */
+import type { Page } from 'playwright-core';
+import type { Lang } from './lib';
+
+export interface DemoIds {
+  card?: number;
+  plan?: number;
+  portfolio?: number;
+  client?: number;
+  project?: number;
+}
+
+const iso = (d: Date) => d.toISOString().slice(0, 10);
+const daysFromToday = (n: number) => {
+  const d = new Date();
+  d.setUTCHours(12, 0, 0, 0);
+  d.setUTCDate(d.getUTCDate() + n);
+  return iso(d);
+};
+/** Day `day` of the month `monthOffset` months from now (clamped to today for the current month). */
+const monthDay = (monthOffset: number, day: number) => {
+  const d = new Date();
+  d.setUTCHours(12, 0, 0, 0);
+  d.setUTCDate(1);
+  d.setUTCMonth(d.getUTCMonth() + monthOffset);
+  d.setUTCDate(Math.min(day, 28));
+  const today = daysFromToday(0);
+  return iso(d) > today ? today : iso(d);
+};
+
+const N = {
+  ar: {
+    bank: 'البنك الأهلي',
+    savings: 'حساب التوفير',
+    lender: 'خالد منصور',
+    borrower: 'أحمد سمير',
+    association: 'جمعية العائلة',
+    card: 'بطاقة السفر',
+    cardIssuer: 'بنك مصر',
+    cardNick: 'الرحلات',
+    tv: 'شاشة تلفزيون',
+    groceries: 'سوبر ماركت',
+    restaurant: 'عشاء مع الأصدقاء',
+    fuel: 'بنزين',
+    pharmacy: 'صيدلية',
+    internet: 'باقة الإنترنت',
+    coffee: 'قهوة الصباح',
+    water: 'مياه وعصائر',
+    rent: 'إيجار الشقة',
+    certificate: 'شهادة البنك الأهلي',
+    portfolio: 'محفظة البورصة',
+    stockA: 'البنك التجاري الدولي',
+    stockB: 'طلعت مصطفى',
+    cloud: 'سحابة الطوارئ',
+    client: 'شركة النور للتجارة',
+    project: 'موقع المتجر الإلكتروني',
+    salaryNote: 'راتب الشهر',
+    freelanceNote: 'دفعة تصميم',
+  },
+  en: {
+    bank: 'National Bank',
+    savings: 'Savings account',
+    lender: 'Khaled Mansour',
+    borrower: 'Ahmed Samir',
+    association: 'Family association',
+    card: 'Travel card',
+    cardIssuer: 'Banque Misr',
+    cardNick: 'Trips',
+    tv: 'TV screen',
+    groceries: 'Supermarket',
+    restaurant: 'Dinner with friends',
+    fuel: 'Fuel',
+    pharmacy: 'Pharmacy',
+    internet: 'Internet bundle',
+    coffee: 'Morning coffee',
+    water: 'Water and juice',
+    rent: 'Apartment rent',
+    certificate: 'National Bank certificate',
+    portfolio: 'EGX portfolio',
+    stockA: 'Commercial International Bank',
+    stockB: 'Talaat Moustafa',
+    cloud: 'Emergency cloud',
+    client: 'Al Nour Trading',
+    project: 'Online store website',
+    salaryNote: 'Monthly salary',
+    freelanceNote: 'Design payment',
+  },
+} as const;
+
+export async function seedDemo(page: Page, lang: Lang, password: string): Promise<{ ids: DemoIds; problems: string[] }> {
+  const n = N[lang];
+  const problems: string[] = [];
+  const ids: DemoIds = {};
+  const api = async <T = { id: number }>(method: string, url: string, body?: unknown): Promise<T | undefined> => {
+    const r = await page.evaluate(
+      async ({ method, url, body }) => {
+        const res = await fetch(url, { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+        const text = await res.text();
+        return { status: res.status, text };
+      },
+      { method, url, body },
+    );
+    if (r.status >= 400) {
+      problems.push(`${method} ${url} → ${r.status} ${r.text.slice(0, 160)}`);
+      return undefined;
+    }
+    return r.text ? (JSON.parse(r.text).data as T) : undefined;
+  };
+
+  await api('POST', '/api/auth/register', { email: `guide.demo.${lang}@example.com`, phone: lang === 'ar' ? '01000000101' : '01000000202', password, confirmPassword: password, language: lang });
+  await api('PUT', '/api/onboarding', { step: 2, profile: { fullName: lang === 'ar' ? 'سارة محمود' : 'Sara Mahmoud', displayName: lang === 'ar' ? 'سارة' : 'Sara', country: 'EG' } });
+  await api('POST', '/api/onboarding/complete', {});
+
+  const wallets = (await api<{ id: number; name: string; type: string }[]>('GET', '/api/wallets')) ?? [];
+  const cash = wallets.find((w) => w.type === 'cash')?.id;
+  const bank = (await api('POST', '/api/wallets', { name: n.bank, type: 'bank', openingBalance: '85000', openingDate: daysFromToday(-900) }))?.id;
+  const savings = (await api('POST', '/api/wallets', { name: n.savings, type: 'bank', openingBalance: '40000', openingDate: daysFromToday(-900), isSavings: true }))?.id;
+  if (cash) await api('PATCH', `/api/wallets/${cash}`, { openingBalance: '4500', openingDate: daysFromToday(-900) });
+
+  // The default categories (created in Arabic for every account and translated on screen); never a system one.
+  const categories = ((await api<{ id: number; name: string; isSystem: boolean }[]>('GET', '/api/categories')) ?? []).filter((c) => !c.isSystem);
+  const byName = (name: string) => (categories.find((c) => c.name === name) ?? categories.at(-1))?.id;
+  const food = byName('أكل');
+  const fuel = byName('بنزين');
+  const drinks = byName('شرب');
+  const coffee = byName('قهوة');
+  const other = byName('أخرى');
+  const sources = (await api<{ id: number; name: string }[]>('GET', '/api/income-sources')) ?? [];
+  const salarySource = sources[0]?.id;
+  const otherSource = sources[1]?.id ?? salarySource;
+
+  // Income: salary for the last three months, a freelance payment this month.
+  for (const m of [-2, -1, 0]) await api('POST', '/api/income', { date: monthDay(m, 1), amount: '28000', walletId: bank, incomeSourceId: salarySource, description: n.salaryNote });
+  await api('POST', '/api/income', { date: monthDay(0, 6), amount: '6500', walletId: bank, incomeSourceId: otherSource, description: n.freelanceNote });
+
+  // Expenses over three months.
+  const spend: [number, number, string, string, number | undefined, number | undefined][] = [
+    [0, 2, '1850', n.groceries, cash, food],
+    [0, 3, '640', n.restaurant, bank, food],
+    [0, 4, '900', n.fuel, cash, fuel],
+    [0, 5, '420', n.pharmacy, cash, other],
+    [0, 6, '185', n.coffee, cash, coffee],
+    [0, 7, '350', n.internet, bank, other],
+    [0, 8, '260', n.water, cash, drinks],
+    [0, 9, '2240', n.groceries, bank, food],
+    [0, 11, '780', n.restaurant, cash, food],
+    [-1, 3, '2100', n.groceries, bank, food],
+    [-1, 8, '950', n.fuel, cash, fuel],
+    [-1, 15, '1300', n.restaurant, bank, food],
+    [-2, 6, '1900', n.groceries, bank, food],
+    [-2, 19, '700', n.pharmacy, cash, other],
+  ];
+  for (const [m, d, amount, description, wallet, category] of spend) await api('POST', '/api/expenses', { date: monthDay(m, d), amount, walletId: wallet ?? bank, categoryId: category, description });
+
+  if (bank && cash) await api('POST', '/api/transfers', { date: monthDay(0, 2), amount: '3000', fromWalletId: bank, toWalletId: cash });
+  if (bank && savings) await api('POST', '/api/transfers', { date: monthDay(0, 3), amount: '5000', fromWalletId: bank, toWalletId: savings });
+
+  // Budgets for this month.
+  const now = new Date();
+  for (const [c, amount] of [[food, '9000'], [fuel, '2000'], [drinks, '600'], [coffee, '400']] as const) {
+    if (c) await api('PUT', `/api/budgets/${c}`, { year: now.getUTCFullYear(), month: now.getUTCMonth() + 1, scope: 'default', amount });
+  }
+  for (let m = 1; m <= 12; m++) await api('PUT', `/api/income-plans/${now.getUTCFullYear()}/${m}`, { expectedAmount: '30000' });
+  await api('PUT', '/api/salary/schedule', { frequency: 'monthly', anchorDate: daysFromToday(-200), amountSource: 'per_payment', slots: [{ day: 1, amount: '28000' }] });
+
+  // Loans and debts.
+  const loan = await api('POST', '/api/loans', { date: daysFromToday(-40), borrowerName: n.borrower, walletId: cash ?? bank, principal: '5000' });
+  if (loan) await api('POST', `/api/loans/${loan.id}/repayments`, { date: daysFromToday(-10), amount: '2000', walletId: cash ?? bank });
+  const debt = await api('POST', '/api/debts', { date: daysFromToday(-60), lenderName: n.lender, principal: '8000', walletId: bank });
+  if (debt) await api('POST', `/api/debts/${debt.id}/repayments`, { date: daysFromToday(-20), amount: '3000', walletId: bank });
+
+  // Association: started three months ago, two installments paid.
+  const assoc = await api('POST', '/api/associations', { name: n.association, startDate: monthDay(-2, 1), installmentsCount: 10, shareAmount: '2000' });
+  if (assoc) for (const m of [-2, -1]) await api('POST', `/api/associations/${assoc.id}/payments`, { date: monthDay(m, 2), walletId: bank });
+
+  // Credit card with a purchase and an installment plan.
+  const card = await api('POST', '/api/credit-cards', { name: n.card, issuer: n.cardIssuer, lastFour: '4821', creditLimit: '60000', repaymentMode: 'statement', statementClosingDay: 20, dueRule: 'days_after_close', paymentDueDays: 15, openingDate: daysFromToday(-200), color: 'gold', network: 'visa', nickname: n.cardNick });
+  if (card) {
+    ids.card = card.id;
+    await api('POST', `/api/credit-cards/${card.id}/purchases`, { date: daysFromToday(-5), amount: '3200', categoryId: food, description: n.restaurant });
+    // Bought last month, in a category without a budget, so this month's budget shows ordinary spending.
+    const plan = await api<{ plan: { id: number } }>('POST', `/api/credit-cards/${card.id}/installments`, { description: n.tv, amount: '9000', date: monthDay(-1, 12), categoryId: other, count: 6, firstDueDate: daysFromToday(40), method: 'interest_free' });
+    if (plan) ids.plan = plan.plan.id;
+  }
+
+  // Gold, with today's price (and two earlier ones for the price chart), and a certificate.
+  for (const [d, k24, k21] of [[-30, '4890', '4280'], [-14, '5010', '4385'], [0, '5180', '4530']] as const) {
+    await api('PUT', '/api/gold/prices', { date: daysFromToday(d), karat: 24, buyPricePerGram: String(Number(k24) + 40), sellPricePerGram: k24 });
+    await api('PUT', '/api/gold/prices', { date: daysFromToday(d), karat: 21, buyPricePerGram: String(Number(k21) + 35), sellPricePerGram: k21 });
+  }
+  await api('POST', '/api/gold', { date: daysFromToday(-150), weightGrams: '10', purchasePrice: '42500', karat: 21, walletId: bank });
+  await api('POST', '/api/gold', { date: daysFromToday(-30), weightGrams: '5', purchasePrice: '24800', karat: 24, walletId: savings ?? bank });
+  await api('POST', '/api/certificates', { certificateNumber: 'CD-2041', principal: '100000', annualRatePercent: '23.5', maturityDate: daysFromToday(700), durationYears: 3, payoutFrequency: 'monthly', walletId: savings ?? bank });
+
+  // Stock portfolio with two holdings, prices and a savings cloud.
+  const portfolio = await api<{ portfolio: { id: number } } & { id?: number }>('POST', '/api/investments/portfolios', { name: n.portfolio, initialDate: daysFromToday(-120), initialCapital: '150000' });
+  const pid = portfolio?.portfolio?.id ?? portfolio?.id;
+  if (pid) {
+    ids.portfolio = pid;
+    const a = await api<{ assetId: number }>('POST', `/api/investments/portfolios/${pid}/assets`, { name: n.stockA, symbol: 'COMI' });
+    const b = await api<{ assetId: number }>('POST', `/api/investments/portfolios/${pid}/assets`, { name: n.stockB, symbol: 'TMGH' });
+    if (a) {
+      await api('POST', `/api/investments/portfolios/${pid}/transactions`, { type: 'buy', tradeDate: daysFromToday(-100), assetId: a.assetId, quantity: '500', unitPrice: '82.5', fees: '60' });
+      await api('PUT', `/api/investments/assets/${a.assetId}/price`, { price: '96.4', priceDate: daysFromToday(-1) });
+    }
+    if (b) {
+      await api('POST', `/api/investments/portfolios/${pid}/transactions`, { type: 'buy', tradeDate: daysFromToday(-80), assetId: b.assetId, quantity: '800', unitPrice: '58', fees: '70' });
+      await api('POST', `/api/investments/portfolios/${pid}/transactions`, { type: 'sell', tradeDate: daysFromToday(-15), assetId: b.assetId, quantity: '200', unitPrice: '66', fees: '25' });
+      await api('PUT', `/api/investments/assets/${b.assetId}/price`, { price: '63.2', priceDate: daysFromToday(-1) });
+    }
+    await api('POST', '/api/investments/clouds', { portfolioId: pid, name: n.cloud, apy: '22', startDate: daysFromToday(-60), returnMode: 'simulated', startingBalance: '20000', fromPortfolioCash: true });
+  }
+
+  // Recurring rent.
+  await api('POST', '/api/recurring-transactions', { kind: 'expense', name: n.rent, amount: '7000', walletId: bank, categoryId: other, frequency: 'monthly', startDate: monthDay(1, 1), autoCreate: false });
+
+  // Freelance: a client and a project.
+  const client = await api('POST', '/api/freelance/clients', { name: n.client });
+  if (client) {
+    ids.client = client.id;
+    const project = await api('POST', '/api/freelance/projects', { clientId: client.id, name: n.project, agreedAmount: '40000', startDate: daysFromToday(-30), deadline: daysFromToday(30) });
+    if (project) ids.project = project.id;
+  }
+
+  return { ids, problems };
+}

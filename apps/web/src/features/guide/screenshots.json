@@ -1,0 +1,1684 @@
+{
+  "shots": {
+    "about-help": {
+      "sourceHash": "337ba53560d08578",
+      "capturedAt": "2026-10-24T16:19:09.894Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/about-help.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 96494
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/about-help.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 74910
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/about-help.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 104848
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/about-help.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 83135
+          }
+        }
+      }
+    },
+    "account-access": {
+      "sourceHash": "b16bdce49cf9ddae",
+      "capturedAt": "2026-10-24T17:07:19.004Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/account-access.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 31229
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/account-access.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 56848
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/account-access.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 32453
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/account-access.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 60390
+          }
+        }
+      }
+    },
+    "account-security": {
+      "sourceHash": "46f6c0b0a3edcc96",
+      "capturedAt": "2026-10-24T16:18:59.585Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/account-security.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 83093
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/account-security.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 73391
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/account-security.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 86303
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/account-security.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 75335
+          }
+        }
+      }
+    },
+    "ai-assistant": {
+      "sourceHash": "8726acdae4327d0b",
+      "capturedAt": "2026-10-24T16:17:46.327Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/ai-assistant.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 44719
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/ai-assistant.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 49943
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/ai-assistant.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 46997
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/ai-assistant.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 55001
+          }
+        }
+      }
+    },
+    "annual-report": {
+      "sourceHash": "375edacbe93973ba",
+      "capturedAt": "2026-10-24T16:17:24.644Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/annual-report.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 68603
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/annual-report.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 72267
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/annual-report.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 69301
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/annual-report.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 71497
+          }
+        }
+      }
+    },
+    "associations": {
+      "sourceHash": "1adcc0c63d06bd92",
+      "capturedAt": "2026-10-24T16:14:06.224Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/associations.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 61740
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/associations.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 74356
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/associations.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 68465
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/associations.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 83295
+          }
+        }
+      }
+    },
+    "budget": {
+      "sourceHash": "fe6b90e0525a88e5",
+      "capturedAt": "2026-10-24T16:12:24.047Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/budget.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 79208
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/budget.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 61565
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/budget.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 69970
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/budget.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 57570
+          }
+        }
+      }
+    },
+    "certificates": {
+      "sourceHash": "99d23d299995684e",
+      "capturedAt": "2026-10-24T16:14:37.068Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/certificates.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 91589
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/certificates.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 84846
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/certificates.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 94240
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/certificates.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 93199
+          }
+        }
+      }
+    },
+    "clouds": {
+      "sourceHash": "73510717fbd478fe",
+      "capturedAt": "2026-10-24T16:15:59.600Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/clouds.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 60136
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/clouds.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 83785
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/clouds.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 64657
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/clouds.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 94143
+          }
+        }
+      }
+    },
+    "corporate-actions": {
+      "sourceHash": "71c611107a3d9584",
+      "capturedAt": "2026-10-24T16:15:38.935Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/corporate-actions.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 59026
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/corporate-actions.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 79688
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/corporate-actions.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 62559
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/corporate-actions.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 86037
+          }
+        }
+      }
+    },
+    "credit-card-detail": {
+      "sourceHash": "f526b2429df7dc68",
+      "capturedAt": "2026-10-24T16:13:34.244Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/credit-card-detail.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 78902
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/credit-card-detail.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 69266
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/credit-card-detail.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 82770
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/credit-card-detail.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 69910
+          }
+        }
+      }
+    },
+    "credit-cards": {
+      "sourceHash": "2c6acc967cc43445",
+      "capturedAt": "2026-10-24T16:13:24.026Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/credit-cards.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 75606
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/credit-cards.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 77168
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/credit-cards.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 79117
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/credit-cards.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 83124
+          }
+        }
+      }
+    },
+    "current-month": {
+      "sourceHash": "5736e9b7369fb024",
+      "capturedAt": "2026-10-24T16:11:21.877Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/current-month.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 81097
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/current-month.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 70105
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/current-month.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 82510
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/current-month.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 71001
+          }
+        }
+      }
+    },
+    "dashboard": {
+      "sourceHash": "f6a37dddc89d09a9",
+      "capturedAt": "2026-10-24T17:07:45.905Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/dashboard.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 84691
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/dashboard.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 78941
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/dashboard.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 85471
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/dashboard.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 83165
+          }
+        }
+      }
+    },
+    "debts": {
+      "sourceHash": "2ab0921fb0673657",
+      "capturedAt": "2026-10-24T16:13:13.678Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/debts.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 64281
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/debts.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 81324
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/debts.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 68984
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/debts.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 85344
+          }
+        }
+      }
+    },
+    "expenses": {
+      "sourceHash": "9feecd233f1aab13",
+      "capturedAt": "2026-10-24T16:11:53.066Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/expenses.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 83863
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/expenses.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 61548
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/expenses.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 80024
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/expenses.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 61609
+          }
+        }
+      }
+    },
+    "freelance-clients": {
+      "sourceHash": "63eefe281746b492",
+      "capturedAt": "2026-10-24T16:16:31.087Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/freelance-clients.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 43390
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/freelance-clients.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 38106
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/freelance-clients.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 43471
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/freelance-clients.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 38138
+          }
+        }
+      }
+    },
+    "freelance-overview": {
+      "sourceHash": "a7f14d7d14a5d11f",
+      "capturedAt": "2026-10-24T16:16:20.762Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/freelance-overview.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 63867
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/freelance-overview.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 59551
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/freelance-overview.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 65506
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/freelance-overview.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 59556
+          }
+        }
+      }
+    },
+    "freelance-payments": {
+      "sourceHash": "f0df00c13bca2b52",
+      "capturedAt": "2026-10-24T16:16:51.749Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/freelance-payments.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 42170
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/freelance-payments.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 36846
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/freelance-payments.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 43229
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/freelance-payments.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 39349
+          }
+        }
+      }
+    },
+    "freelance-projects": {
+      "sourceHash": "7543b33e3ca75b51",
+      "capturedAt": "2026-10-24T16:16:41.414Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/freelance-projects.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 54501
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/freelance-projects.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 73539
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/freelance-projects.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 54952
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/freelance-projects.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 72389
+          }
+        }
+      }
+    },
+    "freelance-tags": {
+      "sourceHash": "f0df00c13bca2b52",
+      "capturedAt": "2026-10-24T16:17:02.115Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/freelance-tags.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 36478
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/freelance-tags.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 31957
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/freelance-tags.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 36317
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/freelance-tags.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 31205
+          }
+        }
+      }
+    },
+    "gold": {
+      "sourceHash": "b629b5499723d445",
+      "capturedAt": "2026-10-24T16:14:16.465Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/gold.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 77376
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/gold.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 88132
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/gold.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 81877
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/gold.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 98123
+          }
+        }
+      }
+    },
+    "gold-report": {
+      "sourceHash": "dfac15f48926b3b8",
+      "capturedAt": "2026-10-24T16:14:26.751Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/gold-report.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 71599
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/gold-report.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 71572
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/gold-report.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 72776
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/gold-report.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 72836
+          }
+        }
+      }
+    },
+    "import-export": {
+      "sourceHash": "74fbee4dffa68c20",
+      "capturedAt": "2026-10-24T16:19:20.169Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/import-export.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 58288
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/import-export.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 70695
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/import-export.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 61296
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/import-export.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 80959
+          }
+        }
+      }
+    },
+    "income": {
+      "sourceHash": "b98a6a750aef1815",
+      "capturedAt": "2026-10-24T16:11:42.766Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/income.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 69381
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/income.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 64262
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/income.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 71618
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/income.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 64365
+          }
+        }
+      }
+    },
+    "income-planning": {
+      "sourceHash": "585cbbfb0f8af595",
+      "capturedAt": "2026-10-24T16:12:34.329Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/income-planning.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 89139
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/income-planning.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 74775
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/income-planning.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 93665
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/income-planning.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 79248
+          }
+        }
+      }
+    },
+    "installment-plan": {
+      "sourceHash": "0cdf129c83ee2e7a",
+      "capturedAt": "2026-10-24T16:13:55.858Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/installment-plan.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 96692
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/installment-plan.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 74983
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/installment-plan.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 102801
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/installment-plan.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 77147
+          }
+        }
+      }
+    },
+    "installments": {
+      "sourceHash": "113029a2539bf2ef",
+      "capturedAt": "2026-10-24T16:13:45.610Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/installments.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 86437
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/installments.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 74971
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/installments.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 84941
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/installments.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 78945
+          }
+        }
+      }
+    },
+    "investment-goals": {
+      "sourceHash": "c6e7efc79a3c6648",
+      "capturedAt": "2026-10-24T16:15:18.364Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/investment-goals.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 43133
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/investment-goals.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 42828
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/investment-goals.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 45962
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/investment-goals.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 48809
+          }
+        }
+      }
+    },
+    "investment-rewards": {
+      "sourceHash": "bb9e4964fb61c85b",
+      "capturedAt": "2026-10-24T16:16:10.448Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/investment-rewards.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 75227
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/investment-rewards.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 76686
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/investment-rewards.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 83091
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/investment-rewards.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 86267
+          }
+        }
+      }
+    },
+    "investments": {
+      "sourceHash": "3599a2fc0456b6fa",
+      "capturedAt": "2026-10-24T16:14:57.671Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/investments.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 102723
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/investments.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 89162
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/investments.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 106276
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/investments.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 94179
+          }
+        }
+      }
+    },
+    "language-currency": {
+      "sourceHash": "73a3b38afbce07d2",
+      "capturedAt": "2026-10-24T16:18:48.261Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/language-currency.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 53713
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/language-currency.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 58152
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/language-currency.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 59361
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/language-currency.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 67225
+          }
+        }
+      }
+    },
+    "loans": {
+      "sourceHash": "2ab0921fb0673657",
+      "capturedAt": "2026-10-24T16:13:03.319Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/loans.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 62727
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/loans.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 78429
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/loans.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 66578
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/loans.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 83293
+          }
+        }
+      }
+    },
+    "master-data": {
+      "sourceHash": "a10a4c03eb713fac",
+      "capturedAt": "2026-10-24T16:18:27.628Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/master-data.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 70370
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/master-data.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 65820
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/master-data.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 75093
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/master-data.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 65975
+          }
+        }
+      }
+    },
+    "monthly-report": {
+      "sourceHash": "f56a79768898da56",
+      "capturedAt": "2026-10-24T16:17:12.428Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/monthly-report.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 85577
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/monthly-report.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 84025
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/monthly-report.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 87451
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/monthly-report.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 88524
+          }
+        }
+      }
+    },
+    "notification-settings": {
+      "sourceHash": "c28a905d35a603de",
+      "capturedAt": "2026-10-24T16:18:37.909Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/notification-settings.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 68004
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/notification-settings.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 75449
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/notification-settings.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 74081
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/notification-settings.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 85077
+          }
+        }
+      }
+    },
+    "notifications": {
+      "sourceHash": "1957e66b238d35e5",
+      "capturedAt": "2026-10-24T16:17:56.605Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/notifications.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 78421
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/notifications.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 96036
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/notifications.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 84378
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/notifications.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 90743
+          }
+        }
+      }
+    },
+    "onboarding": {
+      "sourceHash": "d0ee1d50eedfd6cb",
+      "capturedAt": "2026-10-24T17:07:30.832Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/onboarding.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 32784
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/onboarding.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 60007
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/onboarding.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 37374
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/onboarding.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 69148
+          }
+        }
+      }
+    },
+    "payday": {
+      "sourceHash": "1e11298a6d947a12",
+      "capturedAt": "2026-10-24T16:12:44.656Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/payday.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 77171
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/payday.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 76822
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/payday.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 81349
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/payday.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 82630
+          }
+        }
+      }
+    },
+    "portfolio": {
+      "sourceHash": "401de1abaf64c1f6",
+      "capturedAt": "2026-10-24T16:15:07.986Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/portfolio.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 93960
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/portfolio.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 91019
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/portfolio.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 96295
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/portfolio.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 90047
+          }
+        }
+      }
+    },
+    "privacy": {
+      "sourceHash": "6f6a8f3278fc00f2",
+      "capturedAt": "2026-10-24T17:07:56.316Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/privacy.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 59066
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/privacy.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 79803
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/privacy.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 59114
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/privacy.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 87500
+          }
+        }
+      }
+    },
+    "progress": {
+      "sourceHash": "849d4d07bb1f5fce",
+      "capturedAt": "2026-10-24T16:17:35.053Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/progress.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 87807
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/progress.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 69383
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/progress.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 91642
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/progress.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 73629
+          }
+        }
+      }
+    },
+    "realized": {
+      "sourceHash": "37781efac438ab14",
+      "capturedAt": "2026-10-24T16:15:28.649Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/realized.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 79282
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/realized.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 76830
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/realized.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 79874
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/realized.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 79002
+          }
+        }
+      }
+    },
+    "recurring": {
+      "sourceHash": "3d3df45cfcdd8378",
+      "capturedAt": "2026-10-24T16:12:13.782Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/recurring.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 52111
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/recurring.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 64061
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/recurring.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 56079
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/recurring.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 75415
+          }
+        }
+      }
+    },
+    "subscriptions": {
+      "sourceHash": "0b74c6d767d024d8",
+      "capturedAt": "2026-10-24T16:15:49.233Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/subscriptions.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 86554
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/subscriptions.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 81959
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/subscriptions.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 94286
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/subscriptions.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 91888
+          }
+        }
+      }
+    },
+    "transfers": {
+      "sourceHash": "d3efd340f408c626",
+      "capturedAt": "2026-10-24T16:12:03.412Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/transfers.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 55624
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/transfers.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 65658
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/transfers.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 58204
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/transfers.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 72142
+          }
+        }
+      }
+    },
+    "wallets": {
+      "sourceHash": "a363fb6525439155",
+      "capturedAt": "2026-10-24T16:11:32.454Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/wallets.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 93660
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/wallets.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 73553
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/wallets.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 95131
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/wallets.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 69261
+          }
+        }
+      }
+    },
+    "zakat": {
+      "sourceHash": "13583529b4f2287d",
+      "capturedAt": "2026-10-24T16:14:47.379Z",
+      "appVersion": "0.1.0+3c43a0f+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/zakat.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 81969
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/zakat.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 89442
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/zakat.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 90762
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/zakat.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 103375
+          }
+        }
+      }
+    }
+  }
+}

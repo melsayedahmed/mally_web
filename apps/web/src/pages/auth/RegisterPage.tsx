@@ -2,6 +2,7 @@ import { type SessionState, registerSchema } from '@pfm/shared';
 import { pageLanguage } from '../../lib/locale';
 import { UserPlus } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
+import { APP_HOME } from '../../components/layout/navigation';
 import { Button } from '../../components/ui/Button';
 import { PasswordField, TextField } from '../../components/ui/Field';
 import { AuthLayout, FormAlert, PasswordRules, useAuthForm } from '../../features/auth/components';
@@ -16,7 +17,7 @@ export function RegisterPage() {
 
   const onSubmit = submit(registerSchema, async (data) => {
     signedIn(await api.post<SessionState>('/auth/register', { ...data, language: pageLanguage() }));
-    navigate('/', { replace: true });
+    navigate(APP_HOME, { replace: true });
   });
 
   return (

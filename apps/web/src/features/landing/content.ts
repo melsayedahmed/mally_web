@@ -1,0 +1,423 @@
+/**
+ * The landing page's copy. Every claim describes behaviour the app has today
+ * and points at the guide topic that documents it (checked by
+ * `npm run docs:check`); nothing here promises a price, a certification or a
+ * feature the public service doesn't run. Features that depend on the
+ * operator's setup (the AI assistant, live market data, push notifications)
+ * are not advertised — the FAQ says plainly how they stand.
+ */
+import type { GuideCategoryId, Localized } from '../guide/types';
+import { L } from '../guide/types';
+
+export const HERO = {
+  eyebrow: L('إدارة الأموال الشخصية — بالعربي أولاً', 'Personal finance — Arabic first'),
+  title: L('كل فلوسك في مكان واحد،', 'All your money in one place,'),
+  highlight: L('وكل رقم تقدر تثق فيه.', 'and numbers you can trust.'),
+  body: L(
+    'مالي يجمع محافظك ودخلك ومصروفاتك وبطاقاتك وأقساطك وذهبك واستثماراتك، ويحسب كل رصيد من عملياتك أنت. اعرف أين تقف اليوم، وما ينتظر راتبك قبل أن يصل.',
+    'Mali brings your wallets, income, expenses, cards, installments, gold and investments together, and calculates every balance from your own entries. Know where you stand today — and what your salary has to cover before it arrives.',
+  ),
+  primary: L('ابدأ الآن', 'Get started'),
+  secondary: L('اكتشف المميزات', 'Explore the features'),
+  guide: L('استكشف دليل الاستخدام', 'Explore the user guide'),
+  openApp: L('افتح التطبيق', 'Open the app'),
+  notes: [
+    L('بدون ربط حساباتك البنكية', 'No bank connection needed'),
+    L('عربي وإنجليزي', 'Arabic and English'),
+    L('على الكمبيوتر والموبايل', 'On desktop and mobile'),
+  ],
+};
+
+export const MODULES: Localized[] = [
+  L('المحافظ', 'Wallets'),
+  L('الدخل والمصروفات', 'Income & expenses'),
+  L('الميزانية', 'Budgets'),
+  L('يوم القبض', 'Payday'),
+  L('السلف والديون', 'Loans & debts'),
+  L('بطاقات الائتمان والتقسيط', 'Cards & installments'),
+  L('الجمعيات', 'Associations'),
+  L('الذهب', 'Gold'),
+  L('الشهادات البنكية', 'Bank certificates'),
+  L('البورصة المصرية', 'EGX stocks'),
+  L('سحابات الادخار', 'Savings clouds'),
+  L('العمل الحر', 'Freelance'),
+  L('الزكاة', 'Zakat'),
+  L('التقارير', 'Reports'),
+];
+
+export const BENEFITS: { title: Localized; body: Localized; topic: string }[] = [
+  {
+    title: L('أرقام لا تختلف بين شاشة وأخرى', 'Numbers that agree everywhere'),
+    body: L(
+      'لا يوجد رصيد يُكتب يدوياً: كل رقم يُحسب من عملياتك عند فتح الصفحة، فلوحة التحكم والتقرير الشهري وكشف المحفظة يقولون نفس الشيء دائماً.',
+      'No balance is typed in by hand: every figure is calculated from your entries when the page opens, so the dashboard, the monthly report and each wallet statement always say the same thing.',
+    ),
+    topic: 'dashboard',
+  },
+  {
+    title: L('مصمم لحياتك المالية الحقيقية', 'Built for the money life you actually have'),
+    body: L(
+      'جمعيات بدورك في القبض، ذهب بعياره ومصنعيته، شهادات بمواعيد عوائدها، أقساط على البطاقة، وفلوس عند الناس — كل ذلك بقواعده الصحيحة.',
+      'Savings associations with your payout turn, gold by karat and making charge, certificates with their return dates, card installments, and money people owe you — each with its proper rules.',
+    ),
+    topic: 'associations',
+  },
+  {
+    title: L('خطط قبل أن يصل الراتب', 'Plan before payday'),
+    body: L(
+      'اعرف ماذا ينتظر راتبك من أقساط والتزامات قبل وصوله، وضع ميزانية لكل تصنيف مع تنبيهات عند 25% و50% و75% و100%.',
+      'See what your salary has to cover before it arrives, and set a budget per category with alerts at 25%, 50%, 75% and 100%.',
+    ),
+    topic: 'payday',
+  },
+  {
+    title: L('خصوصيتك قاعدة وليست ميزة', 'Privacy as a rule, not a feature'),
+    body: L(
+      'كل حساب معزول داخل قاعدة البيانات نفسها، والمشرفون لا يرون مبالغك، ولا إعلانات ولا أدوات تتبّع. صدّر بياناتك أو احذف حسابك متى شئت.',
+      'Each account is isolated inside the database itself, administrators can’t see your amounts, and there are no ads or trackers. Export your data or delete your account whenever you like.',
+    ),
+    topic: 'privacy',
+  },
+];
+
+/**
+ * The feature catalogue: one tab per guide category, one card per guide topic.
+ * Card titles and descriptions come from the guide registry (so the two never
+ * disagree); `title` overrides a topic title that reads too long on a card.
+ */
+export const FEATURE_CATALOG: { category: GuideCategoryId; label?: Localized; features: { topic: string; title?: Localized }[] }[] = [
+  {
+    category: 'start',
+    label: L('نظرة عامة', 'Overview'),
+    features: [{ topic: 'dashboard' }, { topic: 'current-month' }, { topic: 'onboarding' }],
+  },
+  {
+    category: 'daily',
+    features: [{ topic: 'wallets' }, { topic: 'income' }, { topic: 'expenses' }, { topic: 'transfers' }, { topic: 'recurring' }],
+  },
+  {
+    category: 'planning',
+    features: [{ topic: 'budget' }, { topic: 'income-planning' }, { topic: 'payday' }],
+  },
+  {
+    category: 'obligations',
+    features: [
+      { topic: 'credit-cards' },
+      { topic: 'installments', title: L('التقسيط على البطاقات', 'Card installments') },
+      { topic: 'loans' },
+      { topic: 'debts' },
+      { topic: 'associations' },
+    ],
+  },
+  {
+    category: 'invest',
+    features: [
+      { topic: 'gold' },
+      { topic: 'certificates' },
+      { topic: 'zakat' },
+      { topic: 'investments' },
+      { topic: 'corporate-actions' },
+      { topic: 'subscriptions' },
+      { topic: 'clouds' },
+      { topic: 'investment-goals' },
+    ],
+  },
+  {
+    category: 'freelance',
+    features: [
+      { topic: 'freelance-overview', title: L('لوحة العمل الحر', 'Freelance overview') },
+      { topic: 'freelance-clients' },
+      { topic: 'freelance-projects' },
+      { topic: 'freelance-payments' },
+    ],
+  },
+  {
+    category: 'insights',
+    features: [{ topic: 'monthly-report' }, { topic: 'annual-report' }, { topic: 'progress' }, { topic: 'notifications' }],
+  },
+  {
+    category: 'account',
+    features: [{ topic: 'import-export' }, { topic: 'language-currency' }, { topic: 'account-security' }, { topic: 'master-data', title: L('تصنيفاتك ومصادر دخلك', 'Your categories and income sources') }],
+  },
+];
+
+/** Who the app is for: real situations, each with the screen that handles it. */
+export const USE_CASES: { title: Localized; body: Localized; topic: string; points: Localized[] }[] = [
+  {
+    title: L('راتب شهري والتزامات ثابتة', 'A monthly salary and fixed commitments'),
+    body: L('اعرف قبل يوم القبض كم سيبقى لك بعد الأقساط والإيجار والجمعية.', 'Know before payday what is left after installments, rent and your association.'),
+    topic: 'payday',
+    points: [L('جدول الراتب والاستقطاعات', 'Salary schedule and deductions'), L('ميزانية لكل تصنيف', 'A budget per category'), L('معاملات متكررة في مواعيدها', 'Recurring entries on their dates')],
+  },
+  {
+    title: L('بطاقة ائتمان ومشتريات بالتقسيط', 'A credit card and installment purchases'),
+    body: L('كل بطاقة بحدّها المتاح وكشوفها ومواعيد سدادها، وكل خطة تقسيط بفوائدها وأقساطها المتبقية.', 'Each card with its available limit, statements and due dates; each installment plan with its interest and remaining payments.'),
+    topic: 'credit-card-detail',
+    points: [L('المستحق ومتى يُسدَّد', 'What is due and when'), L('سداد مبكر وإعادة جدولة', 'Early settlement and rescheduling'), L('لون ومظهر لكل بطاقة', 'A colour and look per card')],
+  },
+  {
+    title: L('ادخار في الذهب والشهادات', 'Saving in gold and certificates'),
+    body: L('الذهب بوزنه وعياره ومصنعيته وقيمته اليوم، والشهادات بعوائدها ومواعيد صرفها — والزكاة محسوبة منها.', 'Gold by weight, karat, making charge and today’s value; certificates with their returns and payout dates — and zakat worked out from both.'),
+    topic: 'gold',
+    points: [L('ربح محقق وغير محقق', 'Realised and unrealised profit'), L('تذكير بعوائد الشهادات', 'Certificate return reminders'), L('تقدير الزكاة', 'A zakat estimate')],
+  },
+  {
+    title: L('استثمار في البورصة المصرية', 'Investing on the Egyptian Exchange'),
+    body: L('محافظ أسهم بصفقاتها وتوزيعاتها وإجراءاتها المؤسسية، ومتوسط تكلفة وعائد محسوبان بدقة.', 'Stock portfolios with their trades, dividends and corporate actions, and a precisely calculated average cost and return.'),
+    topic: 'investments',
+    points: [L('اكتتابات وحقوق اكتتاب', 'IPOs and subscription rights'), L('أهداف استثمار', 'Investment goals'), L('سحابات ادخار بعائد', 'Savings clouds with a return')],
+  },
+  {
+    title: L('عمل حر وعملاء متعددون', 'Freelance work with several clients'),
+    body: L('مشاريع بمراحلها ودفعاتها، والمتفق عليه منفصل عن المحصّل فعلاً، والمتأخر أمامك.', 'Projects with their stages and payments, agreed amounts kept apart from what you collected, and anything overdue in plain sight.'),
+    topic: 'freelance-overview',
+    points: [L('العملاء والمشاريع', 'Clients and projects'), L('التحصيل الشهري', 'Monthly collections'), L('وسوم للتصنيف', 'Tags to organise')],
+  },
+  {
+    title: L('جمعيات وفلوس بينك وبين الناس', 'Associations and money between you and others'),
+    body: L('جمعيتك بقسطها ودورك في القبض، والسلف التي أعطيتها والديون التي عليك — بما رُدّ منها وما تبقى.', 'Your association with its installment and payout turn, the loans you gave and the debts you owe — with what has been repaid and what remains.'),
+    topic: 'associations',
+    points: [L('ما دفعته وما يتبقى', 'Paid and remaining'), L('قروض بجدول أقساط', 'Loans with a payment schedule'), L('أثر كل سداد على محافظك', 'Each repayment reflected in your wallets')],
+  },
+];
+
+export const STEPS: { title: Localized; body: Localized }[] = [
+  { title: L('أنشئ حسابك', 'Create your account'), body: L('ببريدك ورقم موبايلك وكلمة مرور.', 'With your email, mobile number and a password.') },
+  { title: L('جهّز البداية', 'Set up your start'), body: L('معالج من ست خطوات قصيرة يسجل أرصدتك الحالية ويختار ما تتابعه.', 'A six-step wizard records your current balances and what you want to track.') },
+  { title: L('سجّل أو استورد', 'Record or import'), body: L('سجّل عملياتك أولاً بأول، أو استورد بياناتك القديمة من Excel أو CSV.', 'Record your entries as they happen, or bring in your old data from Excel or CSV.') },
+  { title: L('تابع وخطط', 'Follow and plan'), body: L('تقارير شهرية وسنوية، وتنبيهات للميزانية والمواعيد، وخطة ليوم القبض.', 'Monthly and annual reports, budget and due-date alerts, and a payday plan.') },
+];
+
+/** The interactive tour on the landing page. */
+export const TOUR_TOPICS = ['dashboard', 'expenses', 'budget', 'credit-card-detail', 'gold', 'investments'];
+
+export const TRUST: Localized[] = [
+  L('عزل كل حساب داخل قاعدة البيانات (Row Level Security)', 'Each account isolated inside the database (Row Level Security)'),
+  L('المشرفون يرون عدد السجلات فقط — لا مبالغ ولا أرصدة', 'Administrators see record counts only — no amounts or balances'),
+  L('كلمات مرور مُجزّأة واتصال مشفّر دائماً', 'Hashed passwords and an always-encrypted connection'),
+  L('لا إعلانات ولا أدوات تتبّع من أطراف خارجية', 'No ads and no third-party trackers'),
+  L('لا نطلب رقم بطاقتك أو بيانات دخول بنكك', 'We never ask for your card number or online-banking login'),
+  L('تصدير بياناتك وحذف حسابك نهائياً من الإعدادات', 'Export your data and permanently delete your account from settings'),
+];
+
+export interface FaqItem {
+  id: string;
+  q: Localized;
+  a: Localized;
+  /** The guide topic with the full explanation (or the privacy policy for "privacy"). */
+  topic?: string;
+}
+
+export const FAQ_GROUPS: { id: string; title: Localized; items: FaqItem[] }[] = [
+  {
+    id: 'start',
+    title: L('البداية', 'Getting started'),
+    items: [
+      {
+        id: 'what',
+        q: L('ما هو مالي؟', 'What is Mali?'),
+        a: L(
+          'تطبيق لإدارة أموالك الشخصية: تسجّل فيه دخلك ومصروفاتك ومحافظك والتزاماتك ومدخراتك واستثماراتك، فيحسب أرصدتك ويعرض تقاريرك ويذكّرك بمواعيدك. كل رقم يُحسب من عملياتك أنت، ولا يتصل التطبيق ببنكك.',
+          'An app for managing your personal money: you record your income, expenses, wallets, commitments, savings and investments, and it calculates your balances, shows your reports and reminds you of what is due. Every figure is calculated from your own entries, and the app never connects to your bank.',
+        ),
+        topic: 'dashboard',
+      },
+      {
+        id: 'start',
+        q: L('كيف أبدأ؟', 'How do I get started?'),
+        a: L(
+          'أنشئ حسابك ببريدك ورقم موبايلك وكلمة مرور، ثم يأخذك معالج من ست خطوات: ملفك، وما تريد متابعته، وأرصدتك الحالية، وتفضيلات الإشعارات. بعدها تبدأ بتسجيل عملياتك أو استيرادها.',
+          'Create your account with your email, mobile number and a password; a six-step wizard then covers your profile, what you want to track, your current balances and your notification preferences. After that you start recording or importing your entries.',
+        ),
+        topic: 'onboarding',
+      },
+      {
+        id: 'bank',
+        q: L('هل أحتاج إلى ربط حسابي البنكي؟', 'Do I need to connect my bank account?'),
+        a: L('لا. تسجّل عملياتك بنفسك أو تستوردها من ملف Excel أو CSV، ولا يطلب التطبيق بيانات دخول بنكك أو رقم بطاقتك.', 'No. You record your entries yourself or import them from an Excel or CSV file; the app never asks for your online-banking login or card number.'),
+        topic: 'import-export',
+      },
+      {
+        id: 'price',
+        q: L('هل أدفع مقابل استخدام مالي؟', 'Do I pay to use Mali?'),
+        a: L(
+          'لا يحتوي التطبيق اليوم على أي خطة مدفوعة أو خطوة دفع، ولا يطلب بيانات بطاقة لإنشاء الحساب أو استخدامه.',
+          'The app has no paid plan or payment step today, and it doesn’t ask for card details to create or use your account.',
+        ),
+      },
+      {
+        id: 'mobile',
+        q: L('هل يعمل على الموبايل؟', 'Does it work on my phone?'),
+        a: L(
+          'نعم، كل الشاشات مصممة للموبايل والكمبيوتر معاً، ويمكنك تثبيته على الشاشة الرئيسية كتطبيق من المتصفح.',
+          'Yes, every screen is designed for both phones and desktops, and you can install it on your home screen as an app from your browser.',
+        ),
+      },
+      {
+        id: 'language',
+        q: L('هل يدعم الإنجليزية وعملات غير الجنيه؟', 'Does it support English and other currencies?'),
+        a: L(
+          'نعم: العربية والإنجليزية، وتختار عملة حسابك من عملات العالم. العملة للعرض فقط ولا يحوّل التطبيق بين العملات.',
+          'Yes: Arabic and English, and you pick your account currency from the world’s currencies. The currency is for display; the app doesn’t convert between currencies.',
+        ),
+        topic: 'language-currency',
+      },
+    ],
+  },
+  {
+    id: 'daily',
+    title: L('الاستخدام اليومي', 'Everyday use'),
+    items: [
+      {
+        id: 'wallets',
+        q: L('كيف تعمل المحافظ والدخل والمصروفات والتحويلات؟', 'How do wallets, income, expenses and transfers work?'),
+        a: L(
+          'المحفظة هي أي مكان تحتفظ فيه بفلوسك: نقدي أو بنك أو محفظة إلكترونية. كل دخل يدخل محفظة وكل مصروف يخرج من محفظة بتصنيفه، والرصيد يُحسب من هذه الحركات. التحويل ينقل الفلوس بين محافظك دون أن يُحتسب دخلاً أو مصروفاً، مع رسوم حسب قواعد بنكك، والمعاملات المتكررة تُنشأ في مواعيدها.',
+          'A wallet is anywhere you keep money: cash, a bank account or an e-wallet. Income goes into a wallet and each expense leaves one with its category, and the balance is calculated from those movements. A transfer moves money between your wallets without counting as income or expense, with fees that follow your bank’s rules, and recurring entries are created on their dates.',
+        ),
+        topic: 'wallets',
+      },
+      {
+        id: 'cards',
+        q: L('كيف تُدار بطاقات الائتمان والتقسيط؟', 'How are credit cards and installments managed?'),
+        a: L(
+          'لكل بطاقة حدّها ومشترياتها وكشوفها الشهرية ومواعيد سدادها، وترى المستحق والمتاح في أي وقت. والشراء بالتقسيط تسجّله مرة واحدة بفائدته ورسومه، فيحدد التطبيق متى يستحق كل قسط، ثم تسدّد الأقساط أو تعيد جدولتها أو تسدّدها مبكراً.',
+          'Each card has its limit, purchases, monthly statements and due dates, and you can see what is due and available at any time. An installment purchase is recorded once with its interest and fees, the app works out when each installment is due, and you pay, reschedule or settle it early.',
+        ),
+        topic: 'credit-cards',
+      },
+      {
+        id: 'obligations',
+        q: L('هل يتابع الجمعيات والسلف والديون؟', 'Does it track associations, loans and debts?'),
+        a: L(
+          'نعم. الجمعية بقسطها وعدد شهورها ودورك في القبض وما دفعته، والسلف التي أعطيتها والديون والقروض التي عليك — بما فيها القروض البنكية بجدول أقساط وفوائد — مع أثر كل سداد على محافظك.',
+          'Yes. An association with its installment, length, your payout turn and what you have paid; the loans you gave and the debts and loans you owe — including bank loans with an installment schedule and interest — with each repayment reflected in your wallets.',
+        ),
+        topic: 'associations',
+      },
+      {
+        id: 'edit',
+        q: L('هل أستطيع تعديل سجلاتي أو حذفها؟', 'Can I edit or delete my records?'),
+        a: L(
+          'نعم، وتتحدث الأرصدة فوراً. بعض السجلات محمية حتى يبقى تاريخك صحيحاً: صفقات الأسهم وتحصيلات العمل الحر تُعكس أو تُصحَّح بدل تعديلها، والتصنيف أو المحفظة المستخدمة في عمليات تُؤرشف بدل حذفها، ويشرح لك التطبيق ما سيحدث قبل أي حذف مؤثر.',
+          'Yes, and balances update immediately. Some records are protected so your history stays right: stock trades and freelance collections are reversed or corrected rather than edited, a category or wallet used by entries is archived rather than deleted, and the app explains what will happen before any deletion with knock-on effects.',
+        ),
+        topic: 'expenses',
+      },
+      {
+        id: 'reports',
+        q: L('هل أستطيع مراجعة تقاريري وتصدير بياناتي؟', 'Can I review my reports and export my data?'),
+        a: L(
+          'نعم: تقرير شهري بالدخل والمصروفات والسيولة وصافي مركزك، وتقرير سنوي لكل شهور السنة. تصدّر بياناتك إلى Excel وCSV، وتطبع التقرير PDF من المتصفح.',
+          'Yes: a monthly report with income, expenses, cash and your net position, and an annual report covering every month of the year. Export your data to Excel and CSV, and print a report to PDF from your browser.',
+        ),
+        topic: 'monthly-report',
+      },
+      {
+        id: 'alerts',
+        q: L('هل يذكّرني بالمواعيد؟', 'Does it remind me of due dates?'),
+        a: L(
+          'نعم، داخل التطبيق وبالبريد حسب اختيارك: عوائد الشهادات، ومواعيد سداد البطاقات، وتنبيهات الميزانية عند 25% و50% و75% و100%، وتنبيهات الأمان مثل الدخول من جهاز جديد.',
+          'Yes, in the app and by email as you choose: certificate returns, card due dates, budget alerts at 25%, 50%, 75% and 100%, and security alerts such as a sign-in from a new device.',
+        ),
+        topic: 'notification-settings',
+      },
+    ],
+  },
+  {
+    id: 'invest',
+    title: L('الادخار والاستثمار', 'Saving and investing'),
+    items: [
+      {
+        id: 'gold',
+        q: L('كيف أتابع الذهب والشهادات البنكية؟', 'How do I track gold and bank certificates?'),
+        a: L(
+          'سجّل كل قطعة ذهب بوزنها وعيارها وتكلفتها، وحدّث سعر اليوم بنفسك، فيحسب التطبيق قيمتها وربحك المحقق وغير المحقق. والشهادة تسجلها بمبلغها وعائدها ومدتها، فيعرض مواعيد صرف العائد ويذكّرك بها، وتسجّل كل عائد تستلمه كدخل.',
+          'Record each gold piece with its weight, karat and cost, and update today’s price yourself; the app calculates its value and your realised and unrealised profit. A certificate is recorded with its amount, return rate and term; the app shows its payout dates and reminds you, and each return you receive is recorded as income.',
+        ),
+        topic: 'gold',
+      },
+      {
+        id: 'investments',
+        q: L('كيف تعمل الاستثمارات والسحابات؟', 'How do investments and clouds work?'),
+        a: L(
+          'محافظ الأسهم تسجّل فيها رأس المال والصفقات والأسعار والتوزيعات والإجراءات المؤسسية والاكتتابات، فيحسب متوسط التكلفة والأرباح المحققة وغير المحققة. السحابة رصيد باسم داخل إحدى محافظك ينمو بعائد سنوي تحدده أنت، مع تقدير يومي وشهري وسنوي. الأسعار تسجّلها بنفسك؛ الخدمة لا تعرض أسعار البورصة اللحظية حالياً.',
+          'In a stock portfolio you record capital, trades, prices, dividends, corporate actions and IPO subscriptions, and the app calculates the average cost and realised and unrealised gains. A cloud is a named balance inside one of your wallets that grows at an annual return you set, with daily, monthly and yearly estimates. You record prices yourself; the service doesn’t show live exchange prices at present.',
+        ),
+        topic: 'clouds',
+      },
+      {
+        id: 'zakat',
+        q: L('هل يحسب الزكاة؟', 'Does it work out zakat?'),
+        a: L(
+          'يقدّر زكاة الذهب الاستثماري والشهادات البنكية بإعدادات واضحة تختارها، ويتابع ما دفعته منها. التقدير للمساعدة ولا يغني عن سؤال أهل العلم.',
+          'It estimates zakat on investment gold and bank certificates with clear settings you choose, and tracks what you have paid. The estimate is a help, not a religious ruling.',
+        ),
+        topic: 'zakat',
+      },
+      {
+        id: 'advice',
+        q: L('هل يعطيني نصائح استثمارية؟', 'Does it give investment advice?'),
+        a: L(
+          'لا. يحسب ويعرض أرقامك وتقديرات واضحة المصدر، لكنه لا يقدم استشارة مالية ولا يتصل بشركات السمسرة.',
+          'No. It calculates and shows your figures and clearly labelled estimates, but it gives no financial advice and doesn’t connect to brokers.',
+        ),
+      },
+      {
+        id: 'ai',
+        q: L('هل يوجد مساعد ذكي؟', 'Is there an AI assistant?'),
+        a: L(
+          'التطبيق يتضمن مساعداً تسأله عن أموالك بلغتك، لكنه غير مفعّل حالياً في الخدمة العامة. حين يُفعَّل لا يعمل إلا بعد موافقتك، ولا يُرسَل إليه بريدك أو رقمك أو ملاحظاتك، ولا يُنفّذ أي عملية قبل أن تراجعها وتؤكدها.',
+          'The app includes an assistant you can ask about your money in your own words, but it isn’t currently enabled on the public service. When it is, it works only after you agree, your email, number and notes are never sent to it, and it runs no operation before you review and confirm it.',
+        ),
+        topic: 'ai-assistant',
+      },
+    ],
+  },
+  {
+    id: 'account',
+    title: L('الحساب والخصوصية', 'Account and privacy'),
+    items: [
+      {
+        id: 'privacy',
+        q: L('هل بياناتي المالية خاصة؟', 'Is my financial data private?'),
+        a: L(
+          'حسابك معزول عن كل الحسابات الأخرى داخل قاعدة البيانات نفسها، والمشرفون يرون بيانات حسابك وعدد سجلاتك دون أي مبالغ أو أرصدة، ولا إعلانات ولا أدوات تتبّع. التفاصيل الكاملة، بما فيها المزودون الذين تستخدمهم الخدمة، في سياسة الخصوصية.',
+          'Your account is isolated from every other account inside the database itself; administrators see your account details and how many records you have, never amounts or balances; and there are no ads or trackers. The full details, including the providers the service uses, are in the privacy policy.',
+        ),
+        topic: 'privacy',
+      },
+      {
+        id: 'password',
+        q: L('نسيت كلمة المرور، ماذا أفعل؟', 'I forgot my password — what do I do?'),
+        a: L(
+          'من شاشة الدخول اضغط «نسيت كلمة المرور؟» واكتب بريدك، فيصلك رابط لتعيين كلمة مرور جديدة. ولتغييرها وأنت داخل حسابك: «الإعدادات ← الحساب».',
+          'On the sign-in screen press “Forgot password?” and enter your email; you’ll receive a link to set a new password. To change it while signed in: “Settings → Account”.',
+        ),
+        topic: 'account-access',
+      },
+      {
+        id: 'delete',
+        q: L('كيف أحذف حسابي؟', 'How do I delete my account?'),
+        a: L(
+          'من «الإعدادات ← الحساب» بكلمة المرور؛ يُحذف الحساب وكل بياناته فوراً ولا يمكن التراجع. صدّر بياناتك أولاً إن أردت نسخة.',
+          'From “Settings → Account” with your password; the account and all its data are deleted immediately and can’t be recovered. Export your data first if you want a copy.',
+        ),
+        topic: 'account-security',
+      },
+    ],
+  },
+];
+
+export const FAQ_COUNT = FAQ_GROUPS.reduce((n, g) => n + g.items.length, 0);
+
+/** Every guide topic the landing page links to (checked by `npm run docs:check`). */
+export const LANDING_TOPIC_IDS = [
+  ...new Set([
+    ...BENEFITS.map((b) => b.topic),
+    ...FEATURE_CATALOG.flatMap((g) => g.features.map((f) => f.topic)),
+    ...USE_CASES.map((u) => u.topic),
+    ...TOUR_TOPICS,
+    ...FAQ_GROUPS.flatMap((g) => g.items.flatMap((f) => (f.topic ? [f.topic] : []))),
+  ]),
+];

@@ -1,9 +1,10 @@
 import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Link, Route, Routes } from 'react-router';
+import { Suspense, lazy } from 'react';
+import { Link, Navigate, Route, Routes, useLocation, useParams } from 'react-router';
 import { AppShell } from './components/layout/AppShell';
-import { ALL_NAV_ITEMS } from './components/layout/navigation';
+import { ALL_NAV_ITEMS, APP_HOME } from './components/layout/navigation';
 import { Card } from './components/ui/Card';
-import { EmptyState } from './components/ui/States';
+import { EmptyState, Spinner } from './components/ui/States';
 import { ToastProvider } from './components/ui/Toast';
 import { ApiError } from './lib/api';
 import { ComingSoonPage } from './pages/ComingSoonPage';
@@ -55,6 +56,11 @@ import { RegisterPage } from './pages/auth/RegisterPage';
 import { ResetPasswordPage } from './pages/auth/ResetPasswordPage';
 import { VerifyEmailPage } from './pages/auth/VerifyEmailPage';
 import { PrivacyPolicyPage } from './pages/PrivacyPolicyPage';
+
+// The public site (landing page and guide) loads on its own, so the app's bundle doesn't carry it.
+const LandingPage = lazy(() => import('./pages/LandingPage').then((m) => ({ default: m.LandingPage })));
+const GuidePage = lazy(() => import('./pages/GuidePage').then((m) => ({ default: m.GuidePage })));
+const publicPage = (page: React.ReactNode) => <Suspense fallback={<Spinner />}>{page}</Suspense>;
 import { AdminForbidden } from './features/admin/ui';
 import { AdminAnalyticsPage } from './pages/admin/AdminAnalyticsPage';
 import { AdminGamificationPage } from './pages/admin/AdminGamificationPage';
@@ -101,7 +107,7 @@ function NotFound() {
         title={t('الصفحة غير موجودة')}
         description={t('ربما تم نقل الصفحة أو أن الرابط غير صحيح.')}
         action={
-          <Link to="/" className="text-sm font-medium text-brand-700 hover:underline">
+          <Link to={APP_HOME} className="text-sm font-medium text-brand-700 hover:underline">
             {t('العودة إلى لوحة التحكم')}
           </Link>
         }
@@ -127,13 +133,21 @@ export function App() {
             <Route path="verify-email" element={<VerifyEmailPage />} />
             {/* Readable before signing up and from inside the app. */}
             <Route path="privacy" element={<PrivacyPolicyPage />} />
+            <Route path="guide" element={publicPage(<GuidePage />)} />
+            <Route path="guide/:topicId" element={publicPage(<GuidePage />)} />
+            {/* The public landing page, for everyone (signed-in visitors get a way into the app). */}
+            <Route index element={publicPage(<LandingPage />)} />
+            {/* The app lives at /app; its pages keep their own paths (/wallets, /budget…), so saved
+                notification links, e-mail links, the widget's deep links and bookmarks keep working.
+                /app/<page> is accepted too and forwards to /<page>. */}
+            <Route path="app/*" element={<AppAlias />} />
 
             {/* Everything else requires a signed-in account. */}
             <Route element={<RequireAuth />}>
               {/* First-run wizard: full screen, outside the app shell. */}
               <Route path="onboarding" element={<OnboardingPage />} />
               <Route element={<PrivateApp />}>
-                <Route index element={<DashboardPage />} />
+                <Route path="app" element={<DashboardPage />} />
                 <Route path="current-month" element={<CurrentMonthPage />} />
                 <Route path="income" element={<IncomePage />} />
                 <Route path="expenses" element={<ExpensesPage />} />
@@ -202,6 +216,13 @@ export function App() {
       </ToastProvider>
     </QueryClientProvider>
   );
+}
+
+/** /app/wallets → /wallets (query and hash kept). */
+function AppAlias() {
+  const rest = useParams()['*'] ?? '';
+  const { search, hash } = useLocation();
+  return <Navigate to={`/${rest}${search}${hash}`} replace />;
 }
 
 /** The signed-in app: system settings (timezone) loaded first, then the shell with the selected month. */
