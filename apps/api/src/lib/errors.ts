@@ -42,7 +42,13 @@ const UNIQUE_MESSAGES: Record<string, string> = {
 interface PgError {
   code: string;
   constraint?: string;
+  message?: string;
+  detail?: string;
 }
+
+const INTERNAL_ERROR = 'حدث خطأ غير متوقع. حاول مرة أخرى بعد قليل.';
+/** A signed-in request runs in one transaction that is rolled back on any failure: nothing of it was saved. */
+export const INTERNAL_ERROR_MESSAGE = 'حدث خطأ غير متوقع ولم يُحفظ أي تغيير. حاول مرة أخرى بعد قليل.';
 
 function isPgError(e: unknown): e is PgError {
   return typeof e === 'object' && e !== null && typeof (e as PgError).code === 'string' && /^[0-9A-Z]{5}$/.test((e as PgError).code);
@@ -69,11 +75,14 @@ export function toErrorResponse(error: unknown): { status: number; body: ApiErro
   }
   if (isPgError(error)) {
     switch (error.code) {
-      case '23503':
-        return {
-          status: 422,
-          body: { error: { code: 'BUSINESS_RULE', rule: 'INVALID_REFERENCE', message: 'العنصر المرتبط غير موجود أو مستخدم في سجلات أخرى' } },
-        };
+      case '23503': {
+        // Deleting something other records still use, or pointing at something that no longer exists.
+        const inUse = /still referenced/i.test(`${error.message} ${error.detail ?? ''}`);
+        const message = inUse
+          ? 'لا يمكن حذف هذا العنصر لأن سجلات أخرى تستخدمه — احذف تلك السجلات أو انقلها أولاً، أو أرشفه بدلاً من حذفه'
+          : 'العنصر المختار لم يعد موجوداً (ربما حُذف) — حدّث الصفحة واختر عنصراً آخر';
+        return { status: 422, body: { error: { code: 'BUSINESS_RULE', rule: 'INVALID_REFERENCE', message } } };
+      }
       case '23505': {
         // Backstop for races: the services check names first with friendlier messages.
         const message = (error.constraint && UNIQUE_MESSAGES[error.constraint]) ?? 'القيمة مستخدمة بالفعل';
@@ -95,11 +104,13 @@ export function toErrorResponse(error: unknown): { status: number; body: ApiErro
   if (typeof fe.statusCode === 'number' && fe.statusCode >= 400 && fe.statusCode < 500) {
     return { status: fe.statusCode, body: { error: { code: 'VALIDATION_ERROR', message: 'طلب غير صالح' } } };
   }
-  return { status: 500, body: { error: { code: 'INTERNAL_ERROR', message: 'حدث خطأ غير متوقع، حاول مرة أخرى' } } };
+  return { status: 500, body: { error: { code: 'INTERNAL_ERROR', message: INTERNAL_ERROR } } };
 }
 
 export function errorHandler(error: unknown, request: FastifyRequest, reply: FastifyReply) {
   const { status, body } = toErrorResponse(error);
   if (status >= 500) request.log.error({ err: error }, 'Unhandled error');
+  // Inside a user's request transaction (rolled back on failure) it is safe to say nothing was saved.
+  if (body.error.code === 'INTERNAL_ERROR' && request.tenantTxn) body.error.message = INTERNAL_ERROR_MESSAGE;
   return reply.status(status).send(body);
 }

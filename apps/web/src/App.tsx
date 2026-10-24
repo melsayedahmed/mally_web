@@ -54,6 +54,7 @@ import { LoginPage } from './pages/auth/LoginPage';
 import { RegisterPage } from './pages/auth/RegisterPage';
 import { ResetPasswordPage } from './pages/auth/ResetPasswordPage';
 import { VerifyEmailPage } from './pages/auth/VerifyEmailPage';
+import { PrivacyPolicyPage } from './pages/PrivacyPolicyPage';
 import { AdminForbidden } from './features/admin/ui';
 import { AdminAnalyticsPage } from './pages/admin/AdminAnalyticsPage';
 import { AdminGamificationPage } from './pages/admin/AdminGamificationPage';
@@ -124,6 +125,8 @@ export function App() {
             {/* Reachable signed in or out: a reset link may be opened on a device that is signed in. */}
             <Route path="reset-password" element={<ResetPasswordPage />} />
             <Route path="verify-email" element={<VerifyEmailPage />} />
+            {/* Readable before signing up and from inside the app. */}
+            <Route path="privacy" element={<PrivacyPolicyPage />} />
 
             {/* Everything else requires a signed-in account. */}
             <Route element={<RequireAuth />}>

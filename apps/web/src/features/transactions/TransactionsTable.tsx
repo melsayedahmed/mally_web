@@ -272,7 +272,7 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
               }}
               empty={
                 filtersActive ? (
-                  <EmptyState title={t('لا توجد نتائج')} description={t('لا توجد عمليات تطابق الفلاتر الحالية.')} />
+                  <EmptyState title={t('لا توجد نتائج')} description={t('لا توجد عمليات تطابق الفلاتر الحالية. غيّر الفلاتر أو امسحها لعرض كل العمليات.')} />
                 ) : (
                   <EmptyState
                     title={kind === 'income' ? t('لا يوجد دخل في {0}', [periodLabel(period)]) : t('لا توجد مصروفات في {0}', [periodLabel(period)])}

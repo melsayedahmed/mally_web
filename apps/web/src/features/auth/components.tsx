@@ -1,6 +1,7 @@
 import { PASSWORD_MIN_LENGTH, issuesToFieldErrors } from '@pfm/shared';
 import { AlertCircle, Check, Languages, type LucideIcon } from 'lucide-react';
 import { type FormEvent, type ReactNode, useState } from 'react';
+import { Link } from 'react-router';
 import type { z } from 'zod';
 import { Brand } from '../../components/layout/Sidebar';
 import { Card } from '../../components/ui/Card';
@@ -48,13 +49,18 @@ export function AuthLayout({
         </Card>
         {footer && <div className="mt-5 text-center text-sm text-slate-500">{footer}</div>}
         <LanguageSwitch />
+        <p className="mt-3 text-center text-xs">
+          <Link to="/privacy" className="text-slate-500 underline-offset-4 hover:text-slate-700 hover:underline dark:hover:text-slate-300">
+            {t('سياسة الخصوصية')}
+          </Link>
+        </p>
       </div>
     </main>
   );
 }
 
 /** Before signing in: the interface language on this device (each name in its own language). */
-function LanguageSwitch() {
+export function LanguageSwitch() {
   const other = pageLanguage() === 'ar' ? { code: 'en' as const, name: 'English' } : { code: 'ar' as const, name: 'العربية' };
   return (
     <div className="mt-4 flex justify-center">

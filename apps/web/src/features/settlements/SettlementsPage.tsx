@@ -341,7 +341,7 @@ export function SettlementsPage({ kind }: { kind: SettlementKind }) {
               server={{ total: list.data?.total ?? 0, page, pageSize: PAGE_SIZE, sort, onSortChange: setSort, onPageChange: setPage }}
               empty={
                 filtersActive ? (
-                  <EmptyState title={t('لا توجد نتائج')} description={t('لا توجد سجلات تطابق الفلاتر الحالية.')} />
+                  <EmptyState title={t('لا توجد نتائج')} description={t('لا توجد سجلات تطابق الفلاتر الحالية. غيّر الفلاتر أو امسحها لعرض كل السجلات.')} />
                 ) : (
                   <EmptyState
                     icon={kind === 'loan' ? <HandCoins className="size-7" /> : <Landmark className="size-7" />}

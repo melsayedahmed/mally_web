@@ -29,3 +29,4 @@ export * from './ai';
 export * from './push';
 export * from './zakat';
 export * from './freelance';
+export * from './legal/privacy-policy';

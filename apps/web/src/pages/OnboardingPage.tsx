@@ -203,7 +203,7 @@ export function OnboardingPage() {
                   </p>
                   <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl dark:text-white">{tl('أهلاً بك في مساحتك المالية')}</h1>
                   <p className="mx-auto mt-2 max-w-md text-sm leading-7 text-slate-500">
-                    {tl('«مالي» يساعدك على فهم وضعك المالي بوضوح — كل بياناتك خاصة بك وحدك.')}
+                    {tl('«مالي» يساعدك على فهم وضعك المالي بوضوح — وبياناتك معزولة عن أي حساب آخر.')}
                   </p>
                 </div>
                 <ul className="mt-8 grid gap-2.5 sm:grid-cols-2">

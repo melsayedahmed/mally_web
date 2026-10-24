@@ -28,7 +28,7 @@ const USER_FIELDS = new Set([
   'name', 'names', 'description', 'notes', 'note', 'title', 'displayName', 'fullName', 'email', 'phone', 'label', 'reason',
   'walletName', 'categoryName', 'sourceName', 'clientName', 'projectName', 'personName', 'counterparty', 'bankName',
   'certificateNumber', 'symbol', 'company', 'thesis', 'risks', 'assumptions', 'outcome', 'lessons', 'message', 'content',
-  'question', 'answer', 'serviceType', 'tags', 'issuer', 'lastFour', 'nickname', 'device', 'location', 'source', 'detail',
+  'question', 'answer', 'serviceType', 'tags', 'issuer', 'lastFour', 'nickname', 'contactEmail', 'device', 'location', 'source', 'detail',
 ]);
 
 /**

@@ -220,7 +220,7 @@ export function DataTable<T>({
       </div>
 
       {!loading && totalRows === 0 &&
-        (query ? <EmptyState title={t('لا توجد نتائج')} description={t('لا توجد نتائج مطابقة لـ "{0}"', [query])} /> : empty ?? <EmptyState title={t('لا توجد بيانات')} />)}
+        (query ? <EmptyState title={t('لا توجد نتائج')} description={t('لا شيء يطابق «{0}». جرّب كلمة أخرى أو امسح البحث.', [query])} /> : empty ?? <EmptyState title={t('لا توجد بيانات')} />)}
 
       {!loading && totalRows > size && (
         <nav className="flex items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 text-[13px] text-slate-500 dark:border-slate-800/80" aria-label={t('ترقيم الصفحات')}>

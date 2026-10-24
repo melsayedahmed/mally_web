@@ -9,6 +9,7 @@ import type { AppConfig } from './config';
 import { type Database, openDatabase } from './db/client';
 import { type MigrationResult, runMigrations } from './db/migrate';
 import { type Mailer, consoleMailer, disabledMailer, resendMailer, smtpMailer } from './lib/mailer';
+import { privacyFactsFrom } from './lib/privacy-facts';
 
 export interface Application {
   app: FastifyInstance;
@@ -52,6 +53,7 @@ export async function createApplication(config: AppConfig, { trustProxy = false 
       aiProvider: config.ai ? createAiProvider(config.ai) : null,
       aiLimits: config.ai ?? undefined,
       vapid: config.vapid,
+      privacyFacts: privacyFactsFrom(config, { vercel: process.env.VERCEL === '1' }),
       marketData: marketDataFrom(
         config.marketData,
         (c) => eodhdProvider(c),

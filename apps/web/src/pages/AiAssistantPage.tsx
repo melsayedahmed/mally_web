@@ -10,6 +10,7 @@ import {
   type FinancialSnapshot,
 } from '@pfm/shared';
 import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router';
 import { AlertTriangle, ArrowLeft, Bot, Check, ChevronDown, Loader2, MessageSquarePlus, Send, ShieldCheck, Sparkles, Trash2, UserRound, X } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Button } from '../components/ui/Button';
@@ -244,7 +245,7 @@ function ConsentCard({ status, onAccepted }: { status: AiStatus; onAccepted: (s:
             <ul className="list-disc ps-5 text-[13px]">
               <li>{t('إجماليات الدخل والمصروفات لآخر 12 شهراً')}</li>
               <li>{t('أسماء تصنيفاتك ومصادر دخلك ومحافظك وبطاقاتك وأرصدتها')}</li>
-              <li>{t('الميزانية والمعاملات المتكررة وإجمالي السلف والديون')}</li>
+              <li>{t('الميزانية والمعاملات المتكررة، والمتبقي من كل دين وسلفة وموعده (بلا أسماء)')}</li>
               <li>{t('سؤالك وآخر رسائل المحادثة (ومنها أوامر العمليات التي تكتبها)')}</li>
             </ul>
           </div>
@@ -252,13 +253,18 @@ function ConsentCard({ status, onAccepted }: { status: AiStatus; onAccepted: (s:
             <p className="mb-1 font-semibold text-slate-800 dark:text-slate-100">{t('ما لا يُرسَل أبداً')}</p>
             <ul className="list-disc ps-5 text-[13px]">
               <li>{t('بريدك الإلكتروني ورقم موبايلك وكلمة المرور')}</li>
-              <li>{t('الملاحظات والأوصاف والعمليات الفردية المسجلة')}</li>
+              <li>{t('الملاحظات والأوصاف وتفاصيل معاملاتك الفردية')}</li>
               <li>{t('أسماء الأشخاص في ديونك وسلفك')}</li>
               <li>{t('أي بيانات لمستخدمين آخرين')}</li>
             </ul>
           </div>
         </div>
-        <p className="text-xs text-slate-500">{t('الإجابات للمساعدة والتوعية فقط وليست استشارة مالية مرخّصة. يمكنك إيقاف المشاركة في أي وقت.')}</p>
+        <p className="text-xs text-slate-500">
+          {t('الإجابات للمساعدة والتوعية فقط وليست استشارة مالية مرخّصة. يمكنك إيقاف المشاركة في أي وقت.')}{' '}
+          <Link to="/privacy#ai" className="font-semibold text-brand-700 hover:underline dark:text-brand-300">
+            {t('التفاصيل في سياسة الخصوصية')}
+          </Link>
+        </p>
         <div>
           <Button icon={<Sparkles className="size-4" />} loading={accept.isPending} onClick={() => accept.mutate()}>
             {t('أوافق وأبدأ')}

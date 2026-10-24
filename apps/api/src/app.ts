@@ -4,7 +4,7 @@ import type { Database } from './db/client';
 import { type RequestTransaction, openRequestTransaction, tenantDb } from './db/tenant';
 import { activityFor } from './lib/activity';
 import { SESSION_COOKIE, readCookie } from './lib/auth';
-import { errorHandler } from './lib/errors';
+import { INTERNAL_ERROR_MESSAGE, errorHandler } from './lib/errors';
 import { DEFAULT_RATE_LIMITS, RateLimitError, type RateBucket, type RateLimits, consume } from './lib/rate-limit';
 import { logSecurityEvent } from './lib/security-log';
 import { type Mailer, consoleMailer } from './lib/mailer';
@@ -47,7 +47,7 @@ import { transactionRoutes } from './routes/transactions.routes';
 import { transferRoutes } from './routes/transfers.routes';
 import { type ResolvedSession, resolveSession } from './services/auth.service';
 import { withDisplay } from './lib/display';
-import { today } from '@pfm/shared';
+import { type PrivacyFacts, today } from '@pfm/shared';
 import { checkBudgetThresholds } from './services/budget-alerts.service';
 import { pushToUser } from './services/push.service';
 
@@ -115,7 +115,12 @@ export interface BuildAppOptions {
   vapid?: VapidConfig | null;
   /** EGX market data (default: none — manual prices only). */
   marketData?: MarketData;
+  /** What the privacy policy states about this deployment (provider names, contact address); see lib/privacy-facts.ts. */
+  privacyFacts?: PrivacyFacts;
 }
+
+/** A server started without its configuration (tests, local tools): nothing external configured. */
+const NO_PRIVACY_FACTS: PrivacyFacts = { contactEmail: null, aiProvider: null, emailProvider: null, databaseHost: 'local', hosting: 'self_hosted', marketData: null, push: false };
 
 /** A local server only answers to local host names by default. */
 export const DEFAULT_ALLOWED_HOSTS = ['localhost', '127.0.0.1', '::1'] as const;
@@ -151,6 +156,7 @@ export async function buildApp({
   aiLimits = DEFAULT_AI_LIMITS,
   vapid = null,
   marketData = NO_MARKET_DATA,
+  privacyFacts = NO_PRIVACY_FACTS,
 }: BuildAppOptions): Promise<FastifyInstance> {
   const app = Fastify({ logger, trustProxy });
   const hosts = new Set(allowedHosts.map((h) => h.toLowerCase()));
@@ -274,7 +280,7 @@ export async function buildApp({
       } catch (err) {
         req.log.error({ err }, 'Commit failed');
         reply.status(500).header('Content-Type', 'application/json; charset=utf-8');
-        payload = JSON.stringify({ error: { code: 'INTERNAL_ERROR', message: 'حدث خطأ غير متوقع، حاول مرة أخرى' } });
+        payload = JSON.stringify({ error: { code: 'INTERNAL_ERROR', message: INTERNAL_ERROR_MESSAGE } });
       }
     }
     // Defensive headers: API responses are data, never pages to frame or cache.
@@ -309,6 +315,9 @@ export async function buildApp({
   app.setNotFoundHandler((_req, reply) =>
     reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'المسار غير موجود' } }),
   );
+
+  // Public: the privacy policy is readable before signing up.
+  app.get('/api/legal/privacy', { config: { public: true } }, async () => ({ data: privacyFacts }));
 
   app.get('/api/health', { config: { public: true } }, async () => {
     const { rows } = await db.query<{ ok: number }>('SELECT 1 AS ok');

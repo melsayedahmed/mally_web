@@ -5,11 +5,16 @@
  */
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { AboutSection, CREATOR } from '../src/features/settings/AboutSection';
 
-const html = renderToStaticMarkup(createElement(AboutSection));
-const anchors = [...html.matchAll(/<a\b[^>]*>/g)].map((m) => m[0]);
+// Rendered inside a router, as in the app (the privacy card links to /privacy).
+const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(AboutSection)));
+const links = [...html.matchAll(/<a\b[^>]*>/g)].map((m) => m[0]);
+/** The creator's external pages; the privacy card adds one in-app link. */
+const anchors = links.filter((a) => /href="https?:/.test(a));
+const internal = links.filter((a) => !/href="https?:/.test(a));
 
 describe('About the creator', () => {
   it('shows the creator, role, attribution and portfolio button', () => {
@@ -35,6 +40,12 @@ describe('About the creator', () => {
       expect(a).toContain('target="_blank"');
       expect(a).toContain('rel="noopener noreferrer"');
     }
+  });
+
+  it('the only in-app link is the privacy policy, opened in the same tab', () => {
+    expect(internal).toHaveLength(1);
+    expect(internal[0]).toContain('href="/privacy"');
+    expect(internal[0]).not.toContain('target=');
   });
 
   it('uses a bundled photo (no remote image, so the CSP stays img-src self)', () => {

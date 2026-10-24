@@ -23,7 +23,7 @@ export function RegisterPage() {
     <AuthLayout
       icon={UserPlus}
       title={t('إنشاء حساب جديد')}
-      subtitle={t('مساحتك المالية الخاصة — بياناتك لا يراها أحد غيرك')}
+      subtitle={t('مساحتك المالية الخاصة — بياناتك معزولة عن أي حساب آخر')}
       footer={
         <>
           {t('لديك حساب بالفعل؟{0}', [' '])}
@@ -74,6 +74,13 @@ export function RegisterPage() {
         <Button type="submit" loading={pending} className="mt-1 h-11">
           {t('إنشاء الحساب')}
         </Button>
+        <p className="text-center text-xs leading-5 text-slate-500">
+          {t('بإنشاء حسابك تقرّ بأنك اطّلعت على')}{' '}
+          <Link to="/privacy" className="font-semibold text-brand-700 hover:underline dark:text-brand-300">
+            {t('سياسة الخصوصية')}
+          </Link>
+          {t('، التي تشرح ما نجمعه وكيف نحميه.')}
+        </p>
       </form>
     </AuthLayout>
   );
