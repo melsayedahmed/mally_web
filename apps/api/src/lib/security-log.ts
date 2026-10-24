@@ -21,6 +21,8 @@ export type SecurityEventKind =
   | 'email_verified'
   | 'session_revoked'
   | 'other_sessions_revoked'
+  | 'device_linked'
+  | 'device_revoked'
   | 'account_deleted'
   | 'account_delete_failed'
   | 'rate_limited'

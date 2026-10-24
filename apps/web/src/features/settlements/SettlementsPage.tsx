@@ -1,4 +1,4 @@
-import { type SettlementListItem, periodLabel } from '@pfm/shared';
+import { DEBT_TYPE_LABELS, type DebtType, type SettlementDetail, type SettlementListItem, periodLabel } from '@pfm/shared';
 import { formatMoney } from '../../lib/money';
 import { HandCoins, Info, Landmark, Pencil, Plus, Trash2, Undo2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -18,8 +18,9 @@ import { StatusBadge } from '../settings/components';
 import { useMasterList } from '../settings/hooks';
 import { SETTLEMENT_CONFIG, type SettlementKind } from './config';
 import { RepaymentFormModal, SettlementFormModal } from './forms';
-import { useSettlementList, useSettlementMutations, useSettlementOverview } from './hooks';
+import { useSettlementDetail, useSettlementList, useSettlementMutations, useSettlementOverview } from './hooks';
 import { ProgressBar, SettlementDetailsModal } from './SettlementDetailsModal';
+import { t } from '@pfm/shared';
 
 const PAGE_SIZE = 15;
 // Outstanding records can be from any month, so the list starts unfiltered by date.
@@ -41,24 +42,48 @@ function Overview({ kind }: { kind: SettlementKind }) {
       </div>
     );
   }
-  if (q.isError) return <ErrorState message={q.error instanceof ApiError ? q.error.message : 'تعذر التحميل'} onRetry={() => q.refetch()} />;
+  if (q.isError) return <ErrorState message={q.error instanceof ApiError ? q.error.message : t('تعذر التحميل')} onRetry={() => q.refetch()} />;
   const o = q.data;
   return (
     <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4">
-      <StatTile label={cfg.outstandingLabel} hint={<><span className="num">{o.openCount}</span> {kind === 'loan' ? 'سلفة مفتوحة' : 'دين مفتوح'}</>}>
+      <StatTile label={cfg.outstandingLabel} hint={<><span className="num">{o.openCount}</span> {kind === 'loan' ? t('سلفة مفتوحة') : t('دين مفتوح')}</>}>
         <MoneyText value={o.outstanding} />
       </StatTile>
-      <StatTile label="متأخر عن موعده" hint={kind === 'loan' ? 'تجاوز تاريخ الرد المتوقع' : 'تجاوز تاريخ السداد المتوقع'}>
+      <StatTile label={t('متأخر عن موعده')} hint={kind === 'loan' ? t('تجاوز تاريخ الرد المتوقع') : t('تجاوز تاريخ السداد المتوقع')}>
         <span className={cn('num', o.overdueCount > 0 && 'text-rose-600')}>{o.overdueCount}</span>
       </StatTile>
-      <StatTile label={`${cfg.periodPrincipalLabel} (${o.period.label})`} hint={<><span className="num">{o.period.principalCount}</span> عملية</>}>
+      <StatTile label={`${cfg.periodPrincipalLabel} (${o.period.label})`} hint={<><span className="num">{o.period.principalCount}</span>{' '}{t('عملية')}</>}>
         <MoneyText value={o.period.principal} />
       </StatTile>
-      <StatTile label={`${cfg.periodRepaidLabel} (${o.period.label})`} hint={<><span className="num">{o.period.repaidCount}</span> عملية</>}>
+      <StatTile label={`${cfg.periodRepaidLabel} (${o.period.label})`} hint={<><span className="num">{o.period.repaidCount}</span>{' '}{t('عملية')}</>}>
         <MoneyText value={o.period.repaid} />
       </StatTile>
+      {/* Installment loans (only when there are some): the contract still owed, the installments due, the cost of borrowing. */}
+      {o.loans && o.loans.count > 0 && (
+        <>
+          <StatTile label={t('المتبقي بالعقود')} hint={t('الأصل المتبقي + الفوائد والرسوم المتبقية {0}', [formatMoney(o.loans.costsRemaining)])}>
+            <MoneyText value={o.loans.contractRemaining} />
+          </StatTile>
+          <StatTile label={t('أقساط خلال 30 يوماً')} hint={<><span className="num">{o.loans.upcomingCount}</span>{' '}{t('قسط')}</>}>
+            <MoneyText value={o.loans.upcomingAmount} />
+          </StatTile>
+          <StatTile label={t('أقساط متأخرة')} hint={<><span className="num">{o.loans.overdueCount}</span>{' '}{t('قسط')}</>}>
+            <MoneyText value={o.loans.overdueAmount} className={o.loans.overdueCount > 0 ? 'text-rose-600' : undefined} />
+          </StatTile>
+          <StatTile label={t('فوائد ورسوم مدفوعة ({0})', [o.period.label])} hint={t('تُحتسب مصروفاً')}>
+            <MoneyText value={o.loans.periodCosts} />
+          </StatTile>
+        </>
+      )}
     </div>
   );
+}
+
+/** Editing an installment loan from the list: its recorded terms come with its details. */
+function LoanFormLoader({ record, onClose }: { record: SettlementListItem; onClose: () => void }) {
+  const q = useSettlementDetail('debt', record.id);
+  if (!q.data) return null;
+  return <SettlementFormModal kind="debt" record={record} loanTerms={q.data.loanTerms} onClose={onClose} />;
 }
 
 export function SettlementsPage({ kind }: { kind: SettlementKind }) {
@@ -70,17 +95,19 @@ export function SettlementsPage({ kind }: { kind: SettlementKind }) {
 
   const [dates, setDates] = useState<DateFilterState>(INITIAL_DATES);
   const [status, setStatus] = useState<'' | 'open' | 'settled'>('');
+  const [debtType, setDebtType] = useState<'' | DebtType>('');
   const [walletId, setWalletId] = useState('');
   const [searchInput, setSearchInput] = useState('');
   const search = useDebounced(searchInput.trim());
   const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' }>({ key: 'date', dir: 'desc' });
   const [page, setPage] = useState(1);
-  useEffect(() => setPage(1), [dates, period, status, walletId, search]);
+  useEffect(() => setPage(1), [dates, period, status, walletId, search, debtType]);
 
   const query = useMemo(
     () => ({
       ...dateFilterQuery(dates, period),
       status: status || undefined,
+      debtType: debtType || undefined,
       walletId: walletId || undefined,
       search: search || undefined,
       sortBy: sort.key,
@@ -88,12 +115,12 @@ export function SettlementsPage({ kind }: { kind: SettlementKind }) {
       page,
       pageSize: PAGE_SIZE,
     }),
-    [dates, period, status, walletId, search, sort, page],
+    [dates, period, status, debtType, walletId, search, sort, page],
   );
   const list = useSettlementList(kind, query);
-  const filtersActive = !!(status || walletId || searchInput || dates.mode !== 'all');
+  const filtersActive = !!(status || debtType || walletId || searchInput || dates.mode !== 'all');
 
-  const [form, setForm] = useState<{ record?: SettlementListItem } | null>(null);
+  const [form, setForm] = useState<{ record?: SettlementListItem; loanTerms?: SettlementDetail['loanTerms'] } | null>(null);
   const [detailsId, setDetailsId] = useState<number | null>(null);
   const [repayFor, setRepayFor] = useState<SettlementListItem | null>(null);
   const [toDelete, setToDelete] = useState<SettlementListItem | null>(null);
@@ -102,9 +129,9 @@ export function SettlementsPage({ kind }: { kind: SettlementKind }) {
     if (!toDelete) return;
     try {
       await remove.mutateAsync(toDelete.id);
-      toast.success(`تم حذف ${cfg.noun}`);
+      toast.success(t('تم حذف {0}', [cfg.noun]));
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'تعذر الحذف');
+      toast.error(err instanceof ApiError ? err.message : t('تعذر الحذف'));
     }
     setToDelete(null);
   };
@@ -117,7 +144,12 @@ export function SettlementsPage({ kind }: { kind: SettlementKind }) {
       render: (r) => (
         <span className="flex flex-wrap items-center gap-2 font-medium text-slate-800 dark:text-slate-100">
           {r.personName}
-          {r.isOverdue && <Badge tone="danger">متأخر</Badge>}
+          {r.debtType === 'installment' && (
+            <Badge tone="brand" dot={false}>
+              {DEBT_TYPE_LABELS.installment}
+            </Badge>
+          )}
+          {r.isOverdue && <Badge tone="danger">{t('متأخر')}</Badge>}
         </span>
       ),
     },
@@ -131,17 +163,17 @@ export function SettlementsPage({ kind }: { kind: SettlementKind }) {
         </span>
       ),
     },
-    { key: 'wallet', header: 'المحفظة', hideOnMobile: true, render: (r) => r.walletName ?? <span className="text-xs text-slate-400">بدون تأثير على المحافظ</span> },
+    { key: 'wallet', header: t('المحفظة'), hideOnMobile: true, render: (r) => r.walletName ?? <span className="text-xs text-slate-400">{t('بدون تأثير على المحافظ')}</span> },
     {
       key: 'principal',
-      header: 'المبلغ',
+      header: t('المبلغ'),
       align: 'end',
       sortValue: (r) => r.principal,
       render: (r) => <MoneyText value={r.principal} className="font-semibold text-slate-900 dark:text-white" />,
     },
     {
       key: 'remaining',
-      header: 'المتبقي',
+      header: t('المتبقي'),
       align: 'end',
       sortValue: (r) => r.remaining,
       render: (r) => (
@@ -150,6 +182,11 @@ export function SettlementsPage({ kind }: { kind: SettlementKind }) {
           <div className="w-full">
             <ProgressBar percent={r.settledPercent} settled={r.status === 'settled'} />
           </div>
+          {r.loan && r.status === 'open' && (
+            <span className="text-[11px] text-slate-500">
+              {t('بالعقد')} <MoneyText value={r.loan.contractRemaining} />
+            </span>
+          )}
         </div>
       ),
     },
@@ -158,9 +195,19 @@ export function SettlementsPage({ kind }: { kind: SettlementKind }) {
       header: cfg.dueLabel,
       hideOnMobile: true,
       sortValue: (r) => r.dueDate ?? '',
-      render: (r) => (r.dueDate ? <span className="num text-slate-600 dark:text-slate-300">{formatShortDate(r.dueDate)}</span> : <span className="text-slate-400">—</span>),
+      // An installment loan: its next installment (the expected date of a simple debt otherwise).
+      render: (r) => {
+        const date = r.loan ? (r.loan.nextInstallment?.dueDate ?? null) : r.dueDate;
+        return date ? (
+          <span className="num text-slate-600 dark:text-slate-300" title={r.loan ? t('القسط القادم') : undefined}>
+            {formatShortDate(date)}
+          </span>
+        ) : (
+          <span className="text-slate-400">—</span>
+        );
+      },
     },
-    { key: 'status', header: 'الحالة', render: (r) => <StatusBadge domain={kind} value={r.status} /> },
+    { key: 'status', header: t('الحالة'), render: (r) => <StatusBadge domain={kind} value={r.status} /> },
     {
       key: 'actions',
       header: '',
@@ -170,8 +217,8 @@ export function SettlementsPage({ kind }: { kind: SettlementKind }) {
           {r.status === 'open' && (
             <Button size="sm" variant="ghost" aria-label={cfg.repayAction} title={cfg.repayAction} onClick={() => setRepayFor(r)} icon={<Undo2 className="size-4" />} />
           )}
-          <Button size="sm" variant="ghost" aria-label="تعديل" title="تعديل" onClick={() => setForm({ record: r })} icon={<Pencil className="size-4" />} />
-          <Button size="sm" variant="ghost" aria-label="حذف" title="حذف" onClick={() => setToDelete(r)} icon={<Trash2 className="size-4" />} />
+          <Button size="sm" variant="ghost" aria-label={t('تعديل')} title={t('تعديل')} onClick={() => setForm({ record: r })} icon={<Pencil className="size-4" />} />
+          <Button size="sm" variant="ghost" aria-label={t('حذف')} title={t('حذف')} onClick={() => setToDelete(r)} icon={<Trash2 className="size-4" />} />
         </div>
       ),
     },
@@ -198,12 +245,12 @@ export function SettlementsPage({ kind }: { kind: SettlementKind }) {
         <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <DateModeFilter value={dates} onChange={setDates} period={period} idPrefix={kind} allowAll />
-            <div role="radiogroup" aria-label="الحالة" className={segmented}>
+            <div role="radiogroup" aria-label={t('الحالة')} className={segmented}>
               {(
                 [
-                  ['', 'كل الحالات'],
-                  ['open', kind === 'loan' ? 'لم تُرد' : 'لسه عليا'],
-                  ['settled', kind === 'loan' ? 'تم ردها' : 'اتسددت'],
+                  ['', t('كل الحالات')],
+                  ['open', kind === 'loan' ? t('لم تُرد') : t('لسه عليا')],
+                  ['settled', kind === 'loan' ? t('تم ردها') : t('اتسددت')],
                 ] as const
               ).map(([v, label]) => (
                 <button
@@ -218,11 +265,26 @@ export function SettlementsPage({ kind }: { kind: SettlementKind }) {
                 </button>
               ))}
             </div>
+            {kind === 'debt' && (
+              <div role="radiogroup" aria-label={t('نوع الدين')} className={segmented}>
+                {(
+                  [
+                    ['', t('كل الأنواع')],
+                    ['simple', DEBT_TYPE_LABELS.simple],
+                    ['installment', DEBT_TYPE_LABELS.installment],
+                  ] as const
+                ).map(([v, label]) => (
+                  <button key={v} type="button" role="radio" aria-checked={debtType === v} onClick={() => setDebtType(v)} className={segment(debtType === v)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           <div className="grid gap-2 sm:grid-cols-[1fr_auto_auto]">
-            <SearchBox value={searchInput} onChange={setSearchInput} placeholder="بحث بالاسم أو الملاحظات أو المبلغ…" />
-            <select aria-label="المحفظة" value={walletId} onChange={(e) => setWalletId(e.target.value)} className={filterControl}>
-              <option value="">كل المحافظ</option>
+            <SearchBox value={searchInput} onChange={setSearchInput} placeholder={t('بحث بالاسم أو الملاحظات أو المبلغ…')} />
+            <select aria-label={t('المحفظة')} value={walletId} onChange={(e) => setWalletId(e.target.value)} className={filterControl}>
+              <option value="">{t('كل المحافظ')}</option>
               {(wallets.data ?? []).map((w) => (
                 <option key={w.id} value={w.id}>
                   {w.name}
@@ -238,11 +300,12 @@ export function SettlementsPage({ kind }: { kind: SettlementKind }) {
                 onClick={() => {
                   setDates(INITIAL_DATES);
                   setStatus('');
+                  setDebtType('');
                   setWalletId('');
                   setSearchInput('');
                 }}
               >
-                مسح الفلاتر
+                {t('مسح الفلاتر')}
               </Button>
             )}
           </div>
@@ -251,22 +314,22 @@ export function SettlementsPage({ kind }: { kind: SettlementKind }) {
         {list.data && list.data.total > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/60 px-4 py-2 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-800/30">
             <span>
-              {dates.mode === 'month' ? periodLabel(period) : dates.mode === 'year' ? `سنة ${period.year}` : dates.mode === 'range' ? 'النطاق المحدد' : 'كل الفترات'} ·{' '}
-              <span className="num">{list.data.total}</span> {kind === 'loan' ? 'سلفة' : 'دين'}
+              {dates.mode === 'month' ? periodLabel(period) : dates.mode === 'year' ? t('سنة {0}', [period.year]) : dates.mode === 'range' ? t('النطاق المحدد') : t('كل الفترات')} ·{' '}
+              <span className="num">{list.data.total}</span> {kind === 'loan' ? t('سلفة') : t('دين')}
             </span>
             <span className="flex gap-4">
               <span>
-                الإجمالي: <MoneyText value={list.data.totalPrincipal} className="font-semibold text-slate-800 dark:text-slate-100" />
+                {t('الإجمالي:')}{' '}<MoneyText value={list.data.totalPrincipal} className="font-semibold text-slate-800 dark:text-slate-100" />
               </span>
               <span>
-                المتبقي: <MoneyText value={list.data.totalRemaining} className="font-semibold text-slate-800 dark:text-slate-100" />
+                {t('المتبقي:')}{' '}<MoneyText value={list.data.totalRemaining} className="font-semibold text-slate-800 dark:text-slate-100" />
               </span>
             </span>
           </div>
         )}
 
         {list.isError ? (
-          <ErrorState message={list.error instanceof ApiError ? list.error.message : 'حدث خطأ غير متوقع'} onRetry={() => list.refetch()} />
+          <ErrorState message={list.error instanceof ApiError ? list.error.message : t('حدث خطأ غير متوقع')} onRetry={() => list.refetch()} />
         ) : (
           <div className={cn('transition-opacity', list.isPlaceholderData && 'opacity-60')}>
             <DataTable
@@ -278,12 +341,12 @@ export function SettlementsPage({ kind }: { kind: SettlementKind }) {
               server={{ total: list.data?.total ?? 0, page, pageSize: PAGE_SIZE, sort, onSortChange: setSort, onPageChange: setPage }}
               empty={
                 filtersActive ? (
-                  <EmptyState title="لا توجد نتائج" description="لا توجد سجلات تطابق الفلاتر الحالية." />
+                  <EmptyState title={t('لا توجد نتائج')} description={t('لا توجد سجلات تطابق الفلاتر الحالية.')} />
                 ) : (
                   <EmptyState
                     icon={kind === 'loan' ? <HandCoins className="size-7" /> : <Landmark className="size-7" />}
-                    title={kind === 'loan' ? 'لا توجد سلف' : 'لا توجد ديون'}
-                    description={kind === 'loan' ? 'سجّل أي مبلغ أعطيته لشخص لتتابع رده.' : 'سجّل أي مبلغ اقترضته لتتابع سداده.'}
+                    title={kind === 'loan' ? t('لا توجد سلف') : t('لا توجد ديون')}
+                    description={kind === 'loan' ? t('سجّل أي مبلغ أعطيته لشخص لتتابع رده.') : t('سجّل أي مبلغ اقترضته لتتابع سداده.')}
                     action={
                       <Button icon={<Plus className="size-4" />} onClick={() => setForm({})}>
                         {cfg.addLabel}
@@ -297,7 +360,12 @@ export function SettlementsPage({ kind }: { kind: SettlementKind }) {
         )}
       </Card>
 
-      {form && <SettlementFormModal key={form.record?.id ?? 'new'} kind={kind} record={form.record} onClose={() => setForm(null)} />}
+      {form &&
+        (form.record?.debtType === 'installment' && form.loanTerms === undefined ? (
+          <LoanFormLoader key={form.record.id} record={form.record} onClose={() => setForm(null)} />
+        ) : (
+          <SettlementFormModal key={form.record?.id ?? 'new'} kind={kind} record={form.record} loanTerms={form.loanTerms} onClose={() => setForm(null)} />
+        ))}
       {repayRecord && <RepaymentFormModal kind={kind} record={repayRecord} onClose={() => setRepayFor(null)} />}
       {detailsId !== null && (
         <SettlementDetailsModal
@@ -306,7 +374,7 @@ export function SettlementsPage({ kind }: { kind: SettlementKind }) {
           onClose={() => setDetailsId(null)}
           onEdit={(record) => {
             setDetailsId(null);
-            setForm({ record });
+            setForm({ record, loanTerms: record.loanTerms ?? null });
           }}
           onDelete={(record) => {
             setDetailsId(null);
@@ -316,15 +384,13 @@ export function SettlementsPage({ kind }: { kind: SettlementKind }) {
       )}
       <ConfirmDialog
         open={!!toDelete}
-        title={`حذف ${cfg.noun}`}
+        title={t('حذف {0}', [cfg.noun])}
         message={
           toDelete
-            ? `سيتم حذف ${cfg.noun} (${toDelete.personName} — ${formatMoney(toDelete.principal)}) نهائياً${
-                toDelete.repaymentsCount ? ` مع ${toDelete.repaymentsCount} من عمليات ${cfg.repaymentNoun} المرتبطة بها` : ''
-              }.\nستعود أرصدة المحافظ كما كانت قبل تسجيلها.`
+            ? t('سيتم حذف {0} ({1} — {2}) نهائياً{3}.\nستعود أرصدة المحافظ كما كانت قبل تسجيلها.', [cfg.noun, toDelete.personName, formatMoney(toDelete.principal), toDelete.repaymentsCount ? t(' مع {0} من عمليات {1} المرتبطة بها', [toDelete.repaymentsCount, cfg.repaymentNoun]) : ''])
             : ''
         }
-        confirmLabel="حذف"
+        confirmLabel={t('حذف')}
         busy={remove.isPending}
         onConfirm={confirmDelete}
         onCancel={() => setToDelete(null)}

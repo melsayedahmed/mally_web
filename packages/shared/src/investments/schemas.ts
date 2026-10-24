@@ -23,9 +23,10 @@ import type { InvestmentAccountFigures } from './account';
 import type { CorporateEvent } from './engine';
 import type { ConcentrationReport } from './planning';
 import { type DayChange, INVESTMENT_ALERT_CONDITIONS, type InvestmentAlertCondition, type PortfolioAllocation, type PriceChartPoint } from './analytics';
+import { t } from '../i18n';
 
-const choice = <T extends readonly [string, ...string[]]>(values: T) => z.enum(values, { error: 'اختر قيمة من القائمة' });
-const requestId = z.uuid({ error: 'قيمة غير صالحة' }).optional();
+const choice = <T extends readonly [string, ...string[]]>(values: T) => z.enum(values, { error: t('اختر قيمة من القائمة') });
+const requestId = z.uuid({ error: t('قيمة غير صالحة') }).optional();
 
 const decimal = (pattern: RegExp, message: string) =>
   z
@@ -35,23 +36,23 @@ const decimal = (pattern: RegExp, message: string) =>
     .transform((v) => new FinanceDecimal(v).toFixed(4));
 
 /** Number of shares: positive, up to 4 decimal places. */
-export const shareQuantity = decimal(QUANTITY_PATTERN, 'عدد الأسهم رقم موجب بحد أقصى 4 منازل عشرية');
+export const shareQuantity = decimal(QUANTITY_PATTERN, t('عدد الأسهم رقم موجب بحد أقصى 4 منازل عشرية'));
 /** Price per share in EGP: positive, up to 4 decimal places. */
-export const sharePrice = decimal(PRICE_PATTERN, 'السعر رقم موجب بحد أقصى 4 منازل عشرية');
+export const sharePrice = decimal(PRICE_PATTERN, t('السعر رقم موجب بحد أقصى 4 منازل عشرية'));
 /** An index value in points: positive, up to 4 decimal places. */
-export const indexPoints = decimal(PRICE_PATTERN, 'قيمة المؤشر رقم موجب بحد أقصى 4 منازل عشرية');
+export const indexPoints = decimal(PRICE_PATTERN, t('قيمة المؤشر رقم موجب بحد أقصى 4 منازل عشرية'));
 
 /** Ticker as listed on EGX (letters, digits, dot), stored upper-case; empty → none. */
 export const tickerSymbol = z
   .union([z.string(), z.null()])
   .optional()
   .transform((v) => (v ?? '').trim().toUpperCase())
-  .refine((v) => v === '' || /^[A-Z0-9.]{1,20}$/.test(v), { error: 'الرمز من حروف إنجليزية وأرقام فقط (حتى 20)' })
+  .refine((v) => v === '' || /^[A-Z0-9.]{1,20}$/.test(v), { error: t('الرمز من حروف إنجليزية وأرقام فقط (حتى 20)') })
   .transform((v) => (v === '' ? null : v));
 
 const zeroMoney = nonNegativeMoney.optional().transform((v) => v ?? '0.00');
 const tradeTime = z
-  .union([z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, { error: 'الوقت بصيغة HH:MM' }), z.literal(''), z.null()])
+  .union([z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, { error: t('الوقت بصيغة HH:MM') }), z.literal(''), z.null()])
   .optional()
   .transform((v) => (v ? v : null));
 
@@ -73,7 +74,7 @@ export const investmentPortfolioCreateSchema = z
     requestId,
   })
   .superRefine((v, ctx) => {
-    if (v.initialWalletId && !v.initialCapital) ctx.addIssue({ code: 'custom', path: ['initialCapital'], message: 'حدد رأس المال الذي سيُخصم من المحفظة' });
+    if (v.initialWalletId && !v.initialCapital) ctx.addIssue({ code: 'custom', path: ['initialCapital'], message: t('حدد رأس المال الذي سيُخصم من المحفظة') });
   });
 export type InvestmentPortfolioCreate = z.output<typeof investmentPortfolioCreateSchema>;
 
@@ -83,7 +84,7 @@ export type InvestmentPortfolioUpdate = z.output<typeof investmentPortfolioUpdat
 /** Changing how a portfolio is funded is always explicit. */
 export const investmentFundingModeSchema = z.object({
   fundingMode: choice(INVESTMENT_FUNDING_MODES),
-  confirm: z.literal(true, { error: 'أكّد تغيير طريقة التمويل' }),
+  confirm: z.literal(true, { error: t('أكّد تغيير طريقة التمويل') }),
 });
 export const investmentValuationModeSchema = z.object({ valuationMode: choice(INVESTMENT_VALUATION_MODES) });
 
@@ -96,7 +97,7 @@ const percent = (min: number, max: number, message: string) =>
     .transform((v) => new FinanceDecimal(v).toFixed(2));
 
 /** Concentration warning threshold: one holding above this share of the portfolio is flagged. */
-export const investmentConcentrationSchema = z.object({ limit: percent(5, 100, 'الحد نسبة بين 5% و100%') });
+export const investmentConcentrationSchema = z.object({ limit: percent(5, 100, t('الحد نسبة بين 5% و100%')) });
 export const investmentPortfolioStatusSchema = z.object({ status: choice(['active', 'archived'] as const) });
 
 export const investmentAssetSchema = z
@@ -111,8 +112,8 @@ export const investmentAssetSchema = z
     sector: optionalText(60).transform((v) => (v ? v.replace(/\s+/g, ' ') : null)),
   })
   .superRefine((v, ctx) => {
-    if (!v.name && !v.securityId) ctx.addIssue({ code: 'custom', path: ['name'], message: 'هذا الحقل مطلوب' });
-    if (v.priceSource === 'provider' && !v.securityId) ctx.addIssue({ code: 'custom', path: ['priceSource'], message: 'السعر الآلي متاح فقط لسهم من قائمة الرموز الموثقة' });
+    if (!v.name && !v.securityId) ctx.addIssue({ code: 'custom', path: ['name'], message: t('هذا الحقل مطلوب') });
+    if (v.priceSource === 'provider' && !v.securityId) ctx.addIssue({ code: 'custom', path: ['priceSource'], message: t('السعر الآلي متاح فقط لسهم من قائمة الرموز الموثقة') });
   });
 export type InvestmentAssetInput = z.output<typeof investmentAssetSchema>;
 
@@ -135,7 +136,7 @@ export const investmentTransactionSchema = z.discriminatedUnion(
     z.object({ type: z.literal('fee'), ...base, amount: positiveMoney, assetId: optionalEntityId }),
     z.object({ type: z.literal('tax'), ...base, amount: positiveMoney, assetId: optionalEntityId }),
   ],
-  { error: 'نوع العملية غير صالح' },
+  { error: t('نوع العملية غير صالح') },
 );
 export type InvestmentTransactionInput = z.output<typeof investmentTransactionSchema>;
 
@@ -156,7 +157,7 @@ const optionalPrice = z
   .optional()
   .transform((v) => (v ? v : null));
 const optionalPercent = z
-  .union([percent(0.01, 1000, 'النسبة بين 0.01% و1000%'), z.literal(''), z.null()])
+  .union([percent(0.01, 1000, t('النسبة بين 0.01% و1000%')), z.literal(''), z.null()])
   .optional()
   .transform((v) => (v ? v : null));
 
@@ -171,11 +172,11 @@ const alertRule = {
 };
 const alertShape = (v: { condition: InvestmentAlertCondition; targetPrice: string | null; referencePrice: string | null; changePercent: string | null }, ctx: z.RefinementCtx) => {
   const byPrice = v.condition === 'price_above' || v.condition === 'price_below';
-  if (byPrice && !v.targetPrice) ctx.addIssue({ code: 'custom', path: ['targetPrice'], message: 'أدخل السعر المستهدف' });
-  if (!byPrice && !v.referencePrice) ctx.addIssue({ code: 'custom', path: ['referencePrice'], message: 'أدخل السعر المرجعي' });
-  if (!byPrice && !v.changePercent) ctx.addIssue({ code: 'custom', path: ['changePercent'], message: 'أدخل نسبة التغير' });
+  if (byPrice && !v.targetPrice) ctx.addIssue({ code: 'custom', path: ['targetPrice'], message: t('أدخل السعر المستهدف') });
+  if (!byPrice && !v.referencePrice) ctx.addIssue({ code: 'custom', path: ['referencePrice'], message: t('أدخل السعر المرجعي') });
+  if (!byPrice && !v.changePercent) ctx.addIssue({ code: 'custom', path: ['changePercent'], message: t('أدخل نسبة التغير') });
   if (v.condition === 'change_down' && v.changePercent && new FinanceDecimal(v.changePercent).gte(100)) {
-    ctx.addIssue({ code: 'custom', path: ['changePercent'], message: 'نسبة الانخفاض أقل من 100%' });
+    ctx.addIssue({ code: 'custom', path: ['changePercent'], message: t('نسبة الانخفاض أقل من 100%') });
   }
 };
 const clearUnused = <T extends { condition: InvestmentAlertCondition; targetPrice: string | null; referencePrice: string | null; changePercent: string | null }>(v: T): T =>
@@ -187,9 +188,9 @@ export type InvestmentAlertInput = z.output<typeof investmentAlertSchema>;
 /** Editing an alert changes its rule (the stock stays) and arms it again. */
 export const investmentAlertUpdateSchema = z.object(alertRule).superRefine(alertShape).transform(clearUnused);
 export type InvestmentAlertUpdate = z.output<typeof investmentAlertUpdateSchema>;
-export const investmentAlertEnabledSchema = z.object({ enabled: z.boolean({ error: 'قيمة غير صالحة' }) });
+export const investmentAlertEnabledSchema = z.object({ enabled: z.boolean({ error: t('قيمة غير صالحة') }) });
 
-export const marketSecuritySearchSchema = z.object({ q: z.string().trim().max(40, { error: 'نص البحث طويل' }).default('') });
+export const marketSecuritySearchSchema = z.object({ q: z.string().trim().max(40, { error: t('نص البحث طويل') }).default('') });
 
 // ---------------------------------------------------------------- API types
 

@@ -32,6 +32,7 @@ import { Badge, type BadgeTone, MoneyText } from '../../../components/ui/Card';
 import { cn } from '../../../lib/cn';
 import { formatShortDate } from '../../../lib/format';
 import { PriceText } from '../ui';
+import { t } from '@pfm/shared';
 
 export const panel = 'rounded-2xl bg-white shadow-xs ring-1 ring-slate-200/80 dark:bg-slate-900 dark:ring-slate-800';
 /** A quantity without trailing zeros ("300.0000" → "300"). */
@@ -100,7 +101,7 @@ export const AllocationBadge = ({ s }: { s: AllocationStatus }) => <Badge tone={
 export const RefundBadge = ({ s }: { s: RefundStatus }) => <Badge tone={REFUND_TONES[s]}>{REFUND_STATUS_LABELS[s]}</Badge>;
 
 export type FigureKind = 'actual' | 'pending' | 'estimate';
-const KIND_LABELS: Record<FigureKind, string> = { actual: 'فعلي', pending: 'معلّق — ليس نقداً بعد', estimate: 'تقديري' };
+const KIND_LABELS: Record<FigureKind, string> = { actual: t('فعلي'), pending: t('معلّق — ليس نقداً بعد'), estimate: t('تقديري') };
 
 /** A labelled figure that says whether it is recorded money, pending, or an estimate. */
 export function Figure({ label, kind = 'actual', children, note, className }: { label: string; kind?: FigureKind; children: ReactNode; note?: ReactNode; className?: string }) {
@@ -117,7 +118,7 @@ export function Figure({ label, kind = 'actual', children, note, className }: { 
   );
 }
 export const MoneyOrDash = ({ value }: { value: string | null | undefined }) => (value === null || value === undefined ? <span className="text-slate-400">—</span> : <MoneyText value={value} />);
-export const Qty = ({ value, unit = 'سهم' }: { value: string | null | undefined; unit?: string }) =>
+export const Qty = ({ value, unit = t('سهم') }: { value: string | null | undefined; unit?: string }) =>
   value === null || value === undefined ? (
     <span className="text-slate-400">—</span>
   ) : (
@@ -130,10 +131,10 @@ export const Qty = ({ value, unit = 'سهم' }: { value: string | null | undefin
 export const FigureLegend = () => (
   <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
     <span className="inline-flex items-center gap-1">
-      <span className="inline-block h-3 w-5 rounded border border-slate-300 dark:border-slate-700" aria-hidden /> مبالغ وأسهم مسجلة فعلاً
+      <span className="inline-block h-3 w-5 rounded border border-slate-300 dark:border-slate-700" aria-hidden />{' '}{t('مبالغ وأسهم مسجلة فعلاً')}
     </span>
     <span className="inline-flex items-center gap-1">
-      <CircleDashed className="size-3" aria-hidden /> معلّقة أو تقديرية — لا تدخل في النقدية ولا في القيمة السوقية
+      <CircleDashed className="size-3" aria-hidden />{' '}{t('معلّقة أو تقديرية — لا تدخل في النقدية ولا في القيمة السوقية')}
     </span>
   </p>
 );
@@ -147,7 +148,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-const yesNo = (v: boolean | null) => (v === null ? 'غير محدد في الشروط' : v ? 'نعم' : 'لا');
+const yesNo = (v: boolean | null) => (v === null ? t('غير محدد في الشروط') : v ? t('نعم') : t('لا'));
 
 /** The offering's terms as entered / published (empty terms say "not set", never a guess). */
 export function OfferingTermsView({ o }: { o: OfferingTerms }) {
@@ -155,24 +156,24 @@ export function OfferingTermsView({ o }: { o: OfferingTerms }) {
   return (
     <div className="grid gap-x-8 gap-y-1 md:grid-cols-2">
       <dl>
-        <Row label="سعر الطرح للسهم">{o.offerPrice ? <PriceText value={o.offerPrice} /> : 'غير محدد'}</Row>
-        <Row label="الحد الأدنى / الأقصى للكمية">
+        <Row label={t('سعر الطرح للسهم')}>{o.offerPrice ? <PriceText value={o.offerPrice} /> : t('غير محدد')}</Row>
+        <Row label={t('الحد الأدنى / الأقصى للكمية')}>
           {o.minQuantity || o.maxQuantity ? (
             <span className="num">
               {q4(o.minQuantity)} – {q4(o.maxQuantity)}
             </span>
           ) : (
-            'غير محدد'
+            t('غير محدد')
           )}
         </Row>
-        <Row label="مضاعف الكمية">{o.quantityStep ? <span className="num">{q4(o.quantityStep)}</span> : 'غير محدد'}</Row>
-        <Row label="الحد الأدنى لقيمة الاكتتاب">{o.minAmount ? <MoneyText value={o.minAmount} /> : 'غير محدد'}</Row>
+        <Row label={t('مضاعف الكمية')}>{o.quantityStep ? <span className="num">{q4(o.quantityStep)}</span> : t('غير محدد')}</Row>
+        <Row label={t('الحد الأدنى لقيمة الاكتتاب')}>{o.minAmount ? <MoneyText value={o.minAmount} /> : t('غير محدد')}</Row>
         {rights && (
           <>
-            <Row label="نسبة الاكتتاب">{o.ratioNew && o.ratioBase ? <span className="num">{`${q4(o.ratioNew)} سهم لكل ${q4(o.ratioBase)}`}</span> : 'غير محددة'}</Row>
-            <Row label="كسور الأسهم">{o.entitlementRounding ? ENTITLEMENT_ROUNDING_LABELS[o.entitlementRounding] : 'غير محددة في الشروط'}</Row>
-            <Row label="أسهم إضافية (فائض)">{yesNo(o.excessAllowed)}</Row>
-            <Row label="تداول الحقوق">
+            <Row label={t('نسبة الاكتتاب')}>{o.ratioNew && o.ratioBase ? <span className="num">{t('{0} سهم لكل {1}', [q4(o.ratioNew), q4(o.ratioBase)])}</span> : t('غير محددة')}</Row>
+            <Row label={t('كسور الأسهم')}>{o.entitlementRounding ? ENTITLEMENT_ROUNDING_LABELS[o.entitlementRounding] : t('غير محددة في الشروط')}</Row>
+            <Row label={t('أسهم إضافية (فائض)')}>{yesNo(o.excessAllowed)}</Row>
+            <Row label={t('تداول الحقوق')}>
               {yesNo(o.rightsTradable)}
               {o.rightsSymbol && (
                 <span className="num ms-1 text-xs text-slate-500" dir="ltr">
@@ -181,7 +182,7 @@ export function OfferingTermsView({ o }: { o: OfferingTerms }) {
               )}
             </Row>
             {(o.rightsTradingStart || o.rightsTradingEnd) && (
-              <Row label="فترة تداول الحقوق">
+              <Row label={t('فترة تداول الحقوق')}>
                 {dateText(o.rightsTradingStart)} – {dateText(o.rightsTradingEnd)}
               </Row>
             )}
@@ -189,29 +190,29 @@ export function OfferingTermsView({ o }: { o: OfferingTerms }) {
         )}
       </dl>
       <dl>
-        <Row label="الإعلان">{dateText(o.announcementDate)}</Row>
+        <Row label={t('الإعلان')}>{dateText(o.announcementDate)}</Row>
         {(o.exDate || o.recordDate || rights) && (
-          <Row label="تاريخ الاستحقاق / القيد">
+          <Row label={t('تاريخ الاستحقاق / القيد')}>
             {dateText(o.exDate)} / {dateText(o.recordDate)}
           </Row>
         )}
-        <Row label="فترة الاكتتاب">
+        <Row label={t('فترة الاكتتاب')}>
           {dateText(o.subscriptionStart)} – {dateText(o.subscriptionEnd)}
         </Row>
-        <Row label="آخر موعد للدفع">{dateText(o.paymentDeadline)}</Row>
-        <Row label="التخصيص المتوقع">{dateText(o.expectedAllocationDate)}</Row>
-        <Row label="القيد / التداول المتوقع">{dateText(o.expectedListingDate)}</Row>
-        <Row label="المصدر">
+        <Row label={t('آخر موعد للدفع')}>{dateText(o.paymentDeadline)}</Row>
+        <Row label={t('التخصيص المتوقع')}>{dateText(o.expectedAllocationDate)}</Row>
+        <Row label={t('القيد / التداول المتوقع')}>{dateText(o.expectedListingDate)}</Row>
+        <Row label={t('المصدر')}>
           {o.prospectusUrl ? (
             <a href={o.prospectusUrl} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1 text-brand-700 underline-offset-2 hover:underline dark:text-brand-300">
-              {o.sourceName ?? 'الإعلان / نشرة الاكتتاب'}
+              {o.sourceName ?? t('الإعلان / نشرة الاكتتاب')}
               <ExternalLink className="size-3.5" aria-hidden />
             </a>
           ) : (
-            (o.sourceName ?? 'لا يوجد مصدر مسجل')
+            (o.sourceName ?? t('لا يوجد مصدر مسجل'))
           )}
         </Row>
-        <Row label="آخر تحقق">{dateText(o.verifiedOn)}</Row>
+        <Row label={t('آخر تحقق')}>{dateText(o.verifiedOn)}</Row>
       </dl>
     </div>
   );

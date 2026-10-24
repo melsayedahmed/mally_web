@@ -7,6 +7,7 @@
 import { type IsoDate, addDays } from '../dates';
 import { FinanceDecimal, Money, type MoneyString, toPercentString } from '../money';
 import { type PricePoint, type QuoteDataType, resolvePrice } from './engine';
+import { t } from '../i18n';
 
 // ---------------------------------------------------------------- price chart
 
@@ -14,13 +15,13 @@ export const PRICE_CHART_RANGES = ['1d', '1w', '1m', '3m', '6m', '1y'] as const;
 /** 'all': every recorded price (offered by charts that list it, e.g. gold prices). */
 export type PriceChartRange = (typeof PRICE_CHART_RANGES)[number] | 'all';
 export const PRICE_CHART_RANGE_LABELS: Readonly<Record<PriceChartRange, string>> = {
-  '1d': 'يوم',
-  '1w': 'أسبوع',
-  '1m': 'شهر',
-  '3m': '3 أشهر',
-  '6m': '6 أشهر',
-  '1y': 'سنة',
-  all: 'الكل',
+  '1d': t('يوم'),
+  '1w': t('أسبوع'),
+  '1m': t('شهر'),
+  '3m': t('3 أشهر'),
+  '6m': t('6 أشهر'),
+  '1y': t('سنة'),
+  all: t('الكل'),
 };
 /** The gold price chart's periods (daily recorded prices: no one-day view, plus all history). */
 export const GOLD_PRICE_CHART_RANGES = ['1w', '1m', '3m', '6m', '1y', 'all'] as const satisfies readonly PriceChartRange[];
@@ -227,10 +228,10 @@ export function portfolioAllocation(holdings: readonly AllocationHolding[], cash
 export const INVESTMENT_ALERT_CONDITIONS = ['price_above', 'price_below', 'change_up', 'change_down'] as const;
 export type InvestmentAlertCondition = (typeof INVESTMENT_ALERT_CONDITIONS)[number];
 export const INVESTMENT_ALERT_LABELS: Readonly<Record<InvestmentAlertCondition, string>> = {
-  price_above: 'السعر يصل إلى أو يتجاوز',
-  price_below: 'السعر ينخفض إلى أو أقل من',
-  change_up: 'ارتفاع بنسبة من سعر مرجعي',
-  change_down: 'انخفاض بنسبة من سعر مرجعي',
+  price_above: t('السعر يصل إلى أو يتجاوز'),
+  price_below: t('السعر ينخفض إلى أو أقل من'),
+  change_up: t('ارتفاع بنسبة من سعر مرجعي'),
+  change_down: t('انخفاض بنسبة من سعر مرجعي'),
 };
 
 export interface AlertRule {

@@ -11,6 +11,7 @@ import { useEntityForm } from '../settings/useEntityForm';
 import { TX_CONFIG, type TxKind, type TxRow, refOf } from './config';
 import { useTxMutations } from './hooks';
 import { newRequestId } from '../../lib/request-id';
+import { t } from '@pfm/shared';
 
 /** Default date: today when it falls in the selected month, otherwise that month's first day. */
 function defaultDate(period: Period): string {
@@ -48,7 +49,7 @@ export function TransactionFormModal({
     applyFee: row && 'applyFee' in row ? row.applyFee : true,
   });
   const busy = create.isPending || update.isPending;
-  // One key per expense being entered: a retried or double-sent request returns the same expense and fee.
+  // One key per record being entered: a retried or double-sent request returns the same record (and fee).
   const [requestId] = useState(() => newRequestId());
 
   // The wallet's fee (expenses only), as the server will work it out: from the wallet's saved rule,
@@ -86,12 +87,13 @@ export function TransactionFormModal({
     [cfg.refField]: f.refId ? Number(f.refId) : undefined,
     notes: f.notes,
     // Only the choice is sent — never a fee figure. Without a fee on the wallet, no fee is asked for.
-    ...(kind === 'expense' ? { applyFee: showFee ? f.applyFee : false, ...(row ? {} : { requestId }) } : {}),
+    ...(kind === 'expense' ? { applyFee: showFee ? f.applyFee : false } : {}),
+    ...(row ? {} : { requestId }),
   });
 
   const onSubmit = row
-    ? submit(cfg.updateSchema, (data) => update.mutateAsync({ id: row.id, patch: data }), `تم حفظ ${cfg.noun}`, onClose, prepare)
-    : submit(cfg.createSchema, (data) => create.mutateAsync(data), kind === 'income' ? 'تم تسجيل الدخل' : 'تم تسجيل المصروف', onClose, prepare);
+    ? submit(cfg.updateSchema, (data) => update.mutateAsync({ id: row.id, patch: data }), t('تم حفظ {0}', [cfg.noun]), onClose, prepare)
+    : submit(cfg.createSchema, (data) => create.mutateAsync(data), kind === 'income' ? t('تم تسجيل الدخل') : t('تم تسجيل المصروف'), onClose, prepare);
 
   const walletOptions = selectableOptions(wallets.data, row?.walletId);
   const refOptions = selectableOptions(refs.data as PickerOption[] | undefined, ref?.id);
@@ -102,27 +104,27 @@ export function TransactionFormModal({
       onClose={onClose}
       busy={busy}
       variant="drawer"
-      title={row ? `تعديل ${cfg.noun}` : cfg.addLabel}
+      title={row ? t('تعديل {0}', [cfg.noun]) : cfg.addLabel}
       description={
         kind === 'income'
-          ? 'الدخل يزيد رصيد المحفظة ويُحتسب في دخل الشهر والسنة والادخار.'
-          : 'المصروف يقلل رصيد المحفظة ويُحتسب في مصروفات الشهر وميزانية التصنيف.'
+          ? t('الدخل يزيد رصيد المحفظة ويُحتسب في دخل الشهر والسنة والادخار.')
+          : t('المصروف يقلل رصيد المحفظة ويُحتسب في مصروفات الشهر وميزانية التصنيف.')
       }
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>
-            إلغاء
+            {t('إلغاء')}
           </Button>
           <Button type="submit" form="tx-form" loading={busy}>
-            {row ? 'حفظ التعديلات' : 'حفظ'}
+            {row ? t('حفظ التعديلات') : t('حفظ')}
           </Button>
         </>
       }
     >
       <form id="tx-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          <MoneyField label="المبلغ" required value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} />
-          <TextField label="التاريخ" type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
+          <MoneyField label={t('المبلغ')} required value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} />
+          <TextField label={t('التاريخ')} type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
         </div>
         <SelectField
           label={cfg.refLabel}
@@ -132,7 +134,7 @@ export function TransactionFormModal({
           error={errors[cfg.refField]}
           disabled={refs.isPending}
         >
-          <option value="">اختر {cfg.refLabel}…</option>
+          <option value="">{t('اختر {0}…', [cfg.refLabel])}</option>
           {refOptions.map((o) => (
             <option key={o.id} value={o.id}>
               {optionLabel(o)}
@@ -140,7 +142,7 @@ export function TransactionFormModal({
           ))}
         </SelectField>
         <SelectField
-          label="المحفظة"
+          label={t('المحفظة')}
           required
           value={form.walletId}
           onChange={(e) => {
@@ -151,7 +153,7 @@ export function TransactionFormModal({
           error={errors.walletId}
           disabled={wallets.isPending}
         >
-          <option value="">اختر المحفظة…</option>
+          <option value="">{t('اختر المحفظة…')}</option>
           {walletOptions.map((o) => (
             <option key={o.id} value={o.id}>
               {optionLabel(o)}
@@ -164,15 +166,15 @@ export function TransactionFormModal({
             <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700">
               <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-brand-600" checked={form.applyFee} onChange={(e) => set('applyFee', e.target.checked)} />
               <span>
-                <span className="block font-semibold text-slate-800 dark:text-slate-100">تطبيق رسوم العملية</span>
-                <span className="block text-xs leading-5 text-slate-500">سيتم تطبيق الرسوم المحددة لمحفظة «{wallet!.name}» على هذا المصروف. يمكنك إلغاء التحديد لتسجيله بدون رسوم.</span>
-                {walletHasFee && !form.applyFee && <span className="mt-1 block text-xs text-slate-400">لهذا المصروف فقط — إعدادات رسوم المحفظة لا تتغير.</span>}
-                {!walletHasFee && <span className="mt-1 block text-xs text-slate-400">المحفظة لم تعد تفرض رسوماً؛ الرسوم المسجلة تبقى ما لم تلغِ التحديد أو تغيّر المبلغ.</span>}
+                <span className="block font-semibold text-slate-800 dark:text-slate-100">{t('تطبيق رسوم العملية')}</span>
+                <span className="block text-xs leading-5 text-slate-500">{t('سيتم تطبيق الرسوم المحددة لمحفظة «{0}» على هذا المصروف. يمكنك إلغاء التحديد لتسجيله بدون رسوم.', [wallet!.name])}</span>
+                {walletHasFee && !form.applyFee && <span className="mt-1 block text-xs text-slate-400">{t('لهذا المصروف فقط — إعدادات رسوم المحفظة لا تتغير.')}</span>}
+                {!walletHasFee && <span className="mt-1 block text-xs text-slate-400">{t('المحفظة لم تعد تفرض رسوماً؛ الرسوم المسجلة تبقى ما لم تلغِ التحديد أو تغيّر المبلغ.')}</span>}
               </span>
             </label>
             {feeError && <p className="rounded-xl bg-rose-50 p-3 text-xs text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">{feeError}</p>}
             {!fee && !feeError && (
-              <p className="rounded-xl border border-dashed border-slate-200 p-3 text-xs text-slate-500 dark:border-slate-700">أدخل المبلغ لعرض الرسوم وإجمالي الخصم من المحفظة.</p>
+              <p className="rounded-xl border border-dashed border-slate-200 p-3 text-xs text-slate-500 dark:border-slate-700">{t('أدخل المبلغ لعرض الرسوم وإجمالي الخصم من المحفظة.')}</p>
             )}
             {fee && (
               <div
@@ -183,40 +185,40 @@ export function TransactionFormModal({
                 )}
               >
                 <p className={cn('mb-2 text-xs font-medium', feeCharged ? 'text-amber-800 dark:text-amber-300' : 'text-slate-500')}>
-                  ملخص المصروف{expenseRow && !refigured ? ' (الرسوم المسجلة)' : ''}
+                  {t('ملخص المصروف')}{expenseRow && !refigured ? t(' (الرسوم المسجلة)') : ''}
                 </p>
                 <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 text-[13px]">
-                  <dt className="text-slate-600 dark:text-slate-400">مبلغ المصروف</dt>
+                  <dt className="text-slate-600 dark:text-slate-400">{t('مبلغ المصروف')}</dt>
                   <dd className="text-end">
                     <MoneyText value={form.amount} />
                   </dd>
-                  <dt className="text-slate-600 dark:text-slate-400">رسوم العملية</dt>
-                  <dd className="text-end">{form.applyFee ? 'مطبقة' : 'غير مطبقة'}</dd>
+                  <dt className="text-slate-600 dark:text-slate-400">{t('رسوم العملية')}</dt>
+                  <dd className="text-end">{form.applyFee ? t('مطبقة') : t('غير مطبقة')}</dd>
                   <dt className="text-slate-600 dark:text-slate-400">
-                    الرسوم
-                    {refigured && fee.limit && <span className="ms-1 text-[11px]">({fee.limit === 'min' ? 'الحد الأدنى' : 'الحد الأقصى'}؛ المحسوب {fee.calculatedFee})</span>}
+                    {t('الرسوم')}
+                    {refigured && fee.limit && <span className="ms-1 text-[11px]">({fee.limit === 'min' ? t('الحد الأدنى') : t('الحد الأقصى')}{t('؛ المحسوب {0})', [fee.calculatedFee])}</span>}
                   </dt>
                   <dd className="text-end font-semibold">
                     <MoneyText value={fee.fee} />
                   </dd>
-                  <dt className="text-slate-600 dark:text-slate-400">إجمالي الخصم من «{wallet!.name}»</dt>
+                  <dt className="text-slate-600 dark:text-slate-400">{t('إجمالي الخصم من «{0}»', [wallet!.name])}</dt>
                   <dd className="text-end font-semibold">
                     <MoneyText value={total} />
                   </dd>
                 </dl>
-                {feeCharged && <p className="mt-2 text-[11px] text-slate-500">تُسجل الرسوم مصروفاً منفصلاً تحت «رسوم التحويل»؛ المصروف نفسه يبقى بمبلغه وتصنيفه.</p>}
-                {expenseRow && refigured && <p className="mt-1 text-[11px] text-amber-800 dark:text-amber-300">تغيير المبلغ أو المحفظة أو اختيار الرسوم يعيد حساب الرسوم بإعدادات المحفظة الحالية.</p>}
+                {feeCharged && <p className="mt-2 text-[11px] text-slate-500">{t('تُسجل الرسوم مصروفاً منفصلاً تحت «رسوم التحويل»؛ المصروف نفسه يبقى بمبلغه وتصنيفه.')}</p>}
+                {expenseRow && refigured && <p className="mt-1 text-[11px] text-amber-800 dark:text-amber-300">{t('تغيير المبلغ أو المحفظة أو اختيار الرسوم يعيد حساب الرسوم بإعدادات المحفظة الحالية.')}</p>}
               </div>
             )}
           </>
         )}
 
         <TextAreaField
-          label="ملاحظات"
+          label={t('ملاحظات')}
           value={form.notes}
           onChange={(e) => set('notes', e.target.value)}
           error={errors.notes}
-          placeholder={kind === 'income' ? 'مثال: قبض اليوم' : 'مثال: تفويل العربية'}
+          placeholder={kind === 'income' ? t('مثال: قبض اليوم') : t('مثال: تفويل العربية')}
         />
       </form>
     </Modal>

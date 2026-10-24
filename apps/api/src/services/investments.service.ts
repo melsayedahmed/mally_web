@@ -86,6 +86,7 @@ import * as subsRepo from '../repositories/investment-subscriptions.repo';
 import * as repo from '../repositories/investments.repo';
 import { requireWallet } from './guards';
 import { assertWalletCovers } from './wallet.service';
+import { requestDisplay } from '../lib/display';
 
 // ---------------------------------------------------------------- reads
 
@@ -391,6 +392,10 @@ const notFuture = (date: IsoDate, today: IsoDate, field: string) => {
 };
 
 export async function createPortfolio(db: Database, input: InvestmentPortfolioCreate, today: IsoDate): Promise<{ id: number; created: boolean }> {
+  // The Egyptian exchange trades in EGP; an account kept in another currency would mix currencies without a rate.
+  if (requestDisplay().currency !== 'EGP') {
+    throw new FinancialRuleError('INVALID_INPUT', 'البورصة المصرية تتداول بالجنيه المصري، وهي متاحة للحسابات المسجلة بالجنيه المصري فقط (لا يُخلط مبلغان بعملتين دون سعر صرف).');
+  }
   return db.transaction(async (tx) => {
     if (input.requestId) {
       const existing = await repo.findTransactionByRequestId(tx, input.requestId);

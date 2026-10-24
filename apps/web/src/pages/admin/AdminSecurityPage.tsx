@@ -10,6 +10,7 @@ import { EmptyState, ErrorState, Skeleton } from '../../components/ui/States';
 import { KINDS, detailText } from '../../features/admin/security';
 import { api } from '../../lib/api';
 import { formatTimestamp } from '../../lib/format';
+import { t } from '@pfm/shared';
 
 const PAGE = 50;
 
@@ -28,14 +29,14 @@ export function AdminSecurityPage() {
   return (
     <Card>
       <CardHeader
-        title="سجل الأمان"
-        subtitle="عمليات الدخول وتغييرات كلمة المرور والجلسات والطلبات المرفوضة. لا يُحفظ عنوان IP ولا كلمات مرور ولا روابط — العميل يظهر كرمز مجهّل فقط."
+        title={t('سجل الأمان')}
+        subtitle={t('عمليات الدخول وتغييرات كلمة المرور والجلسات والطلبات المرفوضة. لا يُحفظ عنوان IP ولا كلمات مرور ولا روابط — العميل يظهر كرمز مجهّل فقط.')}
         icon={<ShieldCheck className="size-4" />}
       />
       <div className="border-b border-slate-100 px-5 py-4 dark:border-slate-800/80">
         <div className="max-w-xs">
-          <SelectField label="نوع الحدث" value={kind} onChange={(e) => setKind(e.target.value)}>
-            <option value="">كل الأحداث</option>
+          <SelectField label={t('نوع الحدث')} value={kind} onChange={(e) => setKind(e.target.value)}>
+            <option value="">{t('كل الأحداث')}</option>
             {Object.entries(KINDS).map(([k, v]) => (
               <option key={k} value={k}>
                 {v.label}
@@ -51,9 +52,9 @@ export function AdminSecurityPage() {
           <Skeleton className="h-12 w-full" />
         </div>
       ) : q.isError ? (
-        <ErrorState message="تعذر تحميل سجل الأمان" onRetry={() => q.refetch()} />
+        <ErrorState message={t('تعذر تحميل سجل الأمان')} onRetry={() => q.refetch()} />
       ) : rows.length === 0 ? (
-        <EmptyState icon={<ShieldCheck />} title="لا توجد أحداث" description="لم يُسجَّل أي حدث من هذا النوع بعد." />
+        <EmptyState icon={<ShieldCheck />} title={t('لا توجد أحداث')} description={t('لم يُسجَّل أي حدث من هذا النوع بعد.')} />
       ) : (
         <>
           <ul className="divide-y divide-slate-100 dark:divide-slate-800/80">
@@ -73,11 +74,11 @@ export function AdminSecurityPage() {
                             {e.userEmail}
                           </Link>
                         ) : (
-                          <span className="text-slate-500">حساب محذوف #{e.userId}</span>
+                          <span className="text-slate-500">{t('حساب محذوف #{0}', [e.userId])}</span>
                         )
                       ) : e.subjectHash ? (
                         <span className="text-slate-500">
-                          بريد غير مسجّل <span dir="ltr" className="font-mono text-xs">{e.subjectHash}</span>
+                          {t('بريد غير مسجّل')}{' '}<span dir="ltr" className="font-mono text-xs">{e.subjectHash}</span>
                         </span>
                       ) : (
                         <span className="text-slate-500">—</span>
@@ -88,7 +89,7 @@ export function AdminSecurityPage() {
                   <div className="shrink-0 text-xs text-slate-500 sm:text-end">
                     <p>{formatTimestamp(e.createdAt)}</p>
                     {e.clientHash && (
-                      <p className="font-mono" dir="ltr" title="رمز مجهّل لعنوان العميل">
+                      <p className="font-mono" dir="ltr" title={t('رمز مجهّل لعنوان العميل')}>
                         {e.clientHash}
                       </p>
                     )}
@@ -100,7 +101,7 @@ export function AdminSecurityPage() {
           {q.hasNextPage && (
             <div className="border-t border-slate-100 px-5 py-4 dark:border-slate-800/80">
               <Button variant="secondary" loading={q.isFetchingNextPage} onClick={() => q.fetchNextPage()}>
-                عرض المزيد
+                {t('عرض المزيد')}
               </Button>
             </div>
           )}

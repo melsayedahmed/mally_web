@@ -12,7 +12,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { Money } from '@pfm/shared';
+import { Money, currencySymbol } from '@pfm/shared';
 import { type CellValue, type ExportBundle, type ExportColumn, type ExportTable, formatMoney } from './export-data';
 
 const BRAND = '#0b8a6d';
@@ -206,7 +206,7 @@ export async function exportPdf(bundle: ExportBundle): Promise<Buffer> {
     doc.roundedRect(tx, ty, tileW, tileH, 8).fill(t.emphasis ? BRAND_LIGHT : ZEBRA);
     doc.roundedRect(tx, ty, tileW, tileH, 8).lineWidth(0.6).stroke(t.emphasis ? '#a6eed6' : LINE);
     line(doc, t.label, tx + 12, ty + 10, tileW - 24, { size: 9.5, color: MUTED });
-    line(doc, `${formatMoney(String(t.value))} ج.م`, tx + 12, ty + 28, tileW - 24, { size: 15, bold: true, color: String(t.value).startsWith('-') ? '#be123c' : INK });
+    line(doc, `${formatMoney(String(t.value))} ${currencySymbol()}`, tx + 12, ty + 28, tileW - 24, { size: 15, bold: true, color: String(t.value).startsWith('-') ? '#be123c' : INK });
   });
   y += Math.ceil(tiles.length / 2) * (tileH + 10) + 8;
 
@@ -229,7 +229,7 @@ export async function exportPdf(bundle: ExportBundle): Promise<Buffer> {
     }
     y += 12;
   };
-  if (position) summaryBlock(position.title, position.lines.map((l) => ({ label: l.label, value: `${formatMoney(String(l.value))} ج.م`, note: l.note, emphasis: l.emphasis })));
+  if (position) summaryBlock(position.title, position.lines.map((l) => ({ label: l.label, value: `${formatMoney(String(l.value))} ${currencySymbol()}`, note: l.note, emphasis: l.emphasis })));
 
   // ---------------- sections (start on their own page after the summary)
   if (bundle.tables.length) newPage();

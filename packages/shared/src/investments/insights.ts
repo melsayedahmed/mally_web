@@ -12,6 +12,7 @@
 import { type IsoDate, addDays, daysBetween } from '../dates';
 import { FinanceDecimal, Money, type MoneyString, toPercentString } from '../money';
 import type { PerformancePoint, PricePoint } from './engine';
+import { t as tl } from '../i18n';
 
 const ONE = new FinanceDecimal(1);
 const pct = (d: FinanceDecimal) => toPercentString(d)!;
@@ -31,11 +32,11 @@ export type DividendStatus = (typeof DIVIDEND_STATUSES)[number] | 'cancelled';
 export const DIVIDEND_PENDING_STATUSES = ['expected', 'announced', 'confirmed'] as const;
 export type DividendPendingStatus = (typeof DIVIDEND_PENDING_STATUSES)[number];
 export const DIVIDEND_STATUS_LABELS: Readonly<Record<DividendStatus, string>> = {
-  expected: 'متوقع (تقديرك)',
-  announced: 'معلن من الشركة',
-  confirmed: 'مستحق (مؤكد)',
-  received: 'مدفوع — مستلم فعلياً',
-  cancelled: 'ملغى',
+  expected: tl('متوقع (تقديرك)'),
+  announced: tl('معلن من الشركة'),
+  confirmed: tl('مستحق (مؤكد)'),
+  received: tl('مدفوع — مستلم فعلياً'),
+  cancelled: tl('ملغى'),
 };
 
 /** Gross dividend: per share × eligible shares, rounded half-up to piasters (the database checks the same rule). */
@@ -123,12 +124,12 @@ export function dividendSummary(entries: readonly DividendEntry[]): DividendSumm
 export const RETURN_PERIODS = ['1m', '3m', '6m', 'ytd', '1y', 'all'] as const;
 export type ReturnPeriod = (typeof RETURN_PERIODS)[number];
 export const RETURN_PERIOD_LABELS: Readonly<Record<ReturnPeriod, string>> = {
-  '1m': 'شهر',
-  '3m': '3 أشهر',
-  '6m': '6 أشهر',
-  ytd: 'منذ بداية السنة',
-  '1y': 'سنة',
-  all: 'منذ البداية',
+  '1m': tl('شهر'),
+  '3m': tl('3 أشهر'),
+  '6m': tl('6 أشهر'),
+  ytd: tl('منذ بداية السنة'),
+  '1y': tl('سنة'),
+  all: tl('منذ البداية'),
 };
 
 /** The day before the period's first day (its baseline date); null for "all". */
@@ -648,7 +649,7 @@ export function rebalance(holdings: readonly RebalanceHolding[], cash: MoneyStri
     return {
       kind,
       assetId: h?.assetId ?? null,
-      name: h?.name ?? 'النقدية',
+      name: h?.name ?? tl('النقدية'),
       symbol: h?.symbol ?? null,
       price: h?.price ?? null,
       quantity: h?.quantity ?? null,

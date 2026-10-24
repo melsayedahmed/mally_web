@@ -22,13 +22,14 @@ import { useMasterList } from '../settings/hooks';
 import { optionLabel, selectableOptions } from '../settings/options';
 import { useEntityForm } from '../settings/useEntityForm';
 import { useRecurringMutations } from './hooks';
+import { t } from '@pfm/shared';
 
 export const FREQUENCY_NAMES: Record<RecurringFrequency, string> = {
-  daily: 'يومي',
-  weekly: 'أسبوعي',
-  monthly: 'شهري',
-  quarterly: 'ربع سنوي',
-  yearly: 'سنوي',
+  daily: t('يومي'),
+  weekly: t('أسبوعي'),
+  monthly: t('شهري'),
+  quarterly: t('ربع سنوي'),
+  yearly: t('سنوي'),
 };
 type EndMode = 'never' | 'date' | 'count';
 
@@ -94,8 +95,8 @@ export function RecurringFormModal({ item, onClose }: { item?: RecurringItem; on
     };
   };
   const onSubmit = item
-    ? submit(recurringUpdateSchema, (data) => update.mutateAsync({ id: item.id, patch: data }), 'تم حفظ التعديلات', onClose, prepare)
-    : submit(recurringCreateSchema, (data) => create.mutateAsync(data), 'تمت إضافة المعاملة المتكررة', onClose, prepare);
+    ? submit(recurringUpdateSchema, (data) => update.mutateAsync({ id: item.id, patch: data }), t('تم حفظ التعديلات'), onClose, prepare)
+    : submit(recurringCreateSchema, (data) => create.mutateAsync(data), t('تمت إضافة المعاملة المتكررة'), onClose, prepare);
 
   const walletOptions = selectableOptions(wallets.data, item?.walletId, item?.toWalletId ?? undefined);
   const interval = Number(form.interval);
@@ -120,21 +121,21 @@ export function RecurringFormModal({ item, onClose }: { item?: RecurringItem; on
       onClose={onClose}
       busy={busy}
       variant="drawer"
-      title={item ? 'تعديل المعاملة المتكررة' : 'معاملة متكررة جديدة'}
-      description="تُسجَّل تلقائياً في مواعيدها (أو تذكّرك لتؤكدها) — مثل المرتب والإيجار والاشتراكات."
+      title={item ? t('تعديل المعاملة المتكررة') : t('معاملة متكررة جديدة')}
+      description={t('تُسجَّل تلقائياً في مواعيدها (أو تذكّرك لتؤكدها) — مثل المرتب والإيجار والاشتراكات.')}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>
-            إلغاء
+            {t('إلغاء')}
           </Button>
           <Button type="submit" form="recurring-form" loading={busy}>
-            {item ? 'حفظ التعديلات' : 'إضافة'}
+            {item ? t('حفظ التعديلات') : t('إضافة')}
           </Button>
         </>
       }
     >
       <form id="recurring-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
-        <div role="radiogroup" aria-label="النوع" className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+        <div role="radiogroup" aria-label={t('النوع')} className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
           {(['expense', 'income', 'transfer'] as const).map((k) => (
             <button
               key={k}
@@ -157,26 +158,26 @@ export function RecurringFormModal({ item, onClose }: { item?: RecurringItem; on
 
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField
-            label="الاسم"
+            label={t('الاسم')}
             required
             maxLength={100}
             value={form.name}
             onChange={(e) => set('name', e.target.value)}
             error={errors.name}
-            placeholder="مثال: إيجار الشقة"
+            placeholder={t('مثال: إيجار الشقة')}
           />
-          <MoneyField label="المبلغ" required value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} />
+          <MoneyField label={t('المبلغ')} required value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} />
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
           <SelectField
-            label={form.kind === 'transfer' ? 'من محفظة' : form.kind === 'income' ? 'إلى محفظة' : 'من محفظة'}
+            label={form.kind === 'transfer' ? t('من محفظة') : form.kind === 'income' ? t('إلى محفظة') : t('من محفظة')}
             required
             value={form.walletId}
             onChange={(e) => set('walletId', e.target.value)}
             error={errors.walletId}
           >
-            <option value="">اختر المحفظة…</option>
+            <option value="">{t('اختر المحفظة…')}</option>
             {walletOptions.map((o) => (
               <option key={o.id} value={o.id}>
                 {optionLabel(o)}
@@ -184,8 +185,8 @@ export function RecurringFormModal({ item, onClose }: { item?: RecurringItem; on
             ))}
           </SelectField>
           {form.kind === 'transfer' && (
-            <SelectField label="إلى محفظة" required value={form.toWalletId} onChange={(e) => set('toWalletId', e.target.value)} error={errors.toWalletId}>
-              <option value="">اختر المحفظة…</option>
+            <SelectField label={t('إلى محفظة')} required value={form.toWalletId} onChange={(e) => set('toWalletId', e.target.value)} error={errors.toWalletId}>
+              <option value="">{t('اختر المحفظة…')}</option>
               {walletOptions
                 .filter((o) => String(o.id) !== form.walletId)
                 .map((o) => (
@@ -196,8 +197,8 @@ export function RecurringFormModal({ item, onClose }: { item?: RecurringItem; on
             </SelectField>
           )}
           {form.kind === 'expense' && (
-            <SelectField label="التصنيف" required value={form.categoryId} onChange={(e) => set('categoryId', e.target.value)} error={errors.categoryId}>
-              <option value="">اختر التصنيف…</option>
+            <SelectField label={t('التصنيف')} required value={form.categoryId} onChange={(e) => set('categoryId', e.target.value)} error={errors.categoryId}>
+              <option value="">{t('اختر التصنيف…')}</option>
               {selectableOptions(categories.data, item?.categoryId ?? undefined).map((o) => (
                 <option key={o.id} value={o.id}>
                   {optionLabel(o)}
@@ -207,13 +208,13 @@ export function RecurringFormModal({ item, onClose }: { item?: RecurringItem; on
           )}
           {form.kind === 'income' && (
             <SelectField
-              label="مصدر الدخل"
+              label={t('مصدر الدخل')}
               required
               value={form.incomeSourceId}
               onChange={(e) => set('incomeSourceId', e.target.value)}
               error={errors.incomeSourceId}
             >
-              <option value="">اختر المصدر…</option>
+              <option value="">{t('اختر المصدر…')}</option>
               {selectableOptions(sources.data, item?.incomeSourceId ?? undefined).map((o) => (
                 <option key={o.id} value={o.id}>
                   {optionLabel(o)}
@@ -224,10 +225,10 @@ export function RecurringFormModal({ item, onClose }: { item?: RecurringItem; on
         </div>
 
         <fieldset className="flex flex-col gap-4 rounded-xl border border-slate-200 p-4 dark:border-slate-700">
-          <legend className="px-1 text-sm font-semibold text-slate-700 dark:text-slate-200">الموعد</legend>
+          <legend className="px-1 text-sm font-semibold text-slate-700 dark:text-slate-200">{t('الموعد')}</legend>
           <div className="grid gap-4 sm:grid-cols-2">
             <SelectField
-              label="التكرار"
+              label={t('التكرار')}
               value={form.frequency}
               onChange={(e) => set('frequency', e.target.value as RecurringFrequency)}
               error={errors.frequency}
@@ -239,7 +240,7 @@ export function RecurringFormModal({ item, onClose }: { item?: RecurringItem; on
               ))}
             </SelectField>
             <TextField
-              label="كل"
+              label={t('كل')}
               type="number"
               inputMode="numeric"
               min={1}
@@ -251,7 +252,7 @@ export function RecurringFormModal({ item, onClose }: { item?: RecurringItem; on
             />
           </div>
           <TextField
-            label={item ? 'تاريخ البداية' : 'أول موعد'}
+            label={item ? t('تاريخ البداية') : t('أول موعد')}
             type="date"
             required
             min={today()}
@@ -260,14 +261,14 @@ export function RecurringFormModal({ item, onClose }: { item?: RecurringItem; on
             error={errors.startDate}
           />
           <div className="grid gap-4 sm:grid-cols-2">
-            <SelectField label="الانتهاء" value={form.endMode} onChange={(e) => set('endMode', e.target.value as EndMode)}>
-              <option value="never">بدون تاريخ انتهاء</option>
-              <option value="date">في تاريخ محدد</option>
-              <option value="count">بعد عدد مرات</option>
+            <SelectField label={t('الانتهاء')} value={form.endMode} onChange={(e) => set('endMode', e.target.value as EndMode)}>
+              <option value="never">{t('بدون تاريخ انتهاء')}</option>
+              <option value="date">{t('في تاريخ محدد')}</option>
+              <option value="count">{t('بعد عدد مرات')}</option>
             </SelectField>
             {form.endMode === 'date' && (
               <TextField
-                label="تاريخ الانتهاء"
+                label={t('تاريخ الانتهاء')}
                 type="date"
                 required
                 min={form.startDate}
@@ -278,7 +279,7 @@ export function RecurringFormModal({ item, onClose }: { item?: RecurringItem; on
             )}
             {form.endMode === 'count' && (
               <TextField
-                label="عدد المرات"
+                label={t('عدد المرات')}
                 type="number"
                 inputMode="numeric"
                 min={1}
@@ -293,7 +294,7 @@ export function RecurringFormModal({ item, onClose }: { item?: RecurringItem; on
           {preview.length > 0 && (
             <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
               <CalendarClock className="size-3.5 text-brand-600" aria-hidden />
-              المواعيد القادمة:
+              {t('المواعيد القادمة:')}
               {preview.map((d) => (
                 <span key={d} className="num rounded-md bg-slate-100 px-1.5 py-0.5 text-slate-700 dark:bg-slate-800 dark:text-slate-200">
                   {formatDate(d)}
@@ -303,23 +304,23 @@ export function RecurringFormModal({ item, onClose }: { item?: RecurringItem; on
           )}
           {form.frequency !== 'daily' && form.frequency !== 'weekly' && Number(form.startDate.slice(8)) > 28 && (
             <p className="text-xs leading-5 text-slate-500">
-              في الشهور الأقصر تُسجَّل في آخر يوم من الشهر، ثم تعود لليوم {Number(form.startDate.slice(8))} في الشهور التالية.
+              {t('في الشهور الأقصر تُسجَّل في آخر يوم من الشهر، ثم تعود لليوم {0} في الشهور التالية.', [Number(form.startDate.slice(8))])}
             </p>
           )}
         </fieldset>
 
         <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1 text-sm font-semibold text-slate-700 dark:text-slate-200">عند حلول الموعد</legend>
+          <legend className="mb-1 text-sm font-semibold text-slate-700 dark:text-slate-200">{t('عند حلول الموعد')}</legend>
           {[
             {
               value: true,
-              title: 'سجّلها تلقائياً',
-              text: 'تُضاف العملية في موعدها وتصلك رسالة بذلك.',
+              title: t('سجّلها تلقائياً'),
+              text: t('تُضاف العملية في موعدها وتصلك رسالة بذلك.'),
             },
             {
               value: false,
-              title: 'ذكّرني لأؤكدها',
-              text: 'تصلك رسالة، ولا تُسجَّل إلا بعد تأكيدك (مفيد للمبالغ المتغيرة).',
+              title: t('ذكّرني لأؤكدها'),
+              text: t('تصلك رسالة، ولا تُسجَّل إلا بعد تأكيدك (مفيد للمبالغ المتغيرة).'),
             },
           ].map((o) => (
             <label
@@ -346,7 +347,7 @@ export function RecurringFormModal({ item, onClose }: { item?: RecurringItem; on
           ))}
         </fieldset>
 
-        <TextAreaField label="ملاحظات" value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
+        <TextAreaField label={t('ملاحظات')} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
       </form>
     </Modal>
   );

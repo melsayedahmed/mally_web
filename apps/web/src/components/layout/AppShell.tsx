@@ -12,6 +12,7 @@ import { QuickActions } from '../../features/quick-actions/QuickActions';
 import { PageErrorBoundary } from './PageErrorBoundary';
 import { PeriodSelector } from './PeriodSelector';
 import { SidebarContent } from './Sidebar';
+import { t as tl } from '@pfm/shared';
 
 type Theme = 'light' | 'dark';
 
@@ -54,7 +55,7 @@ export function AppShell() {
   const group = current ? navGroupOf(current.path) : undefined;
 
   useEffect(() => {
-    if (current) document.title = `${current.label} — مالي`;
+    if (current) document.title = tl('{0} — مالي', [current.label]);
   }, [current]);
 
   // Close the drawer on navigation and on Escape.
@@ -85,10 +86,10 @@ export function AppShell() {
 
       {/* Mobile drawer */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="القائمة">
+        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label={tl('القائمة')}>
           <div className="absolute inset-0 animate-fade-in bg-slate-950/55 backdrop-blur-[3px]" onClick={() => setMobileOpen(false)} aria-hidden />
           <aside className="absolute inset-y-0 right-0 flex w-[min(19rem,86vw)] animate-drawer-in flex-col bg-white px-3 py-5 shadow-pop dark:bg-slate-950 dark:ring-1 dark:ring-slate-800">
-            <button type="button" onClick={() => setMobileOpen(false)} className={cn(iconButton, 'absolute left-3 top-4 size-9')} aria-label="إغلاق القائمة">
+            <button type="button" onClick={() => setMobileOpen(false)} className={cn(iconButton, 'absolute end-3 top-4 size-9')} aria-label={tl('إغلاق القائمة')}>
               <X className="size-5" />
             </button>
             <SidebarContent onNavigate={() => setMobileOpen(false)} />
@@ -99,18 +100,18 @@ export function AppShell() {
       <div className="flex min-w-0 flex-col">
         <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-slate-50/80 backdrop-blur-md print:hidden dark:border-slate-800/80 dark:bg-slate-950/75">
           <div className="mx-auto flex h-16 max-w-7xl items-center gap-1.5 px-3 sm:gap-3 sm:px-6">
-            <button type="button" onClick={() => setMobileOpen(true)} className={cn(iconButton, '-ms-2 lg:hidden')} aria-label="فتح القائمة" aria-expanded={mobileOpen}>
+            <button type="button" onClick={() => setMobileOpen(true)} className={cn(iconButton, '-ms-2 lg:hidden')} aria-label={tl('فتح القائمة')} aria-expanded={mobileOpen}>
               <Menu className="size-5" />
             </button>
             <div className={cn('min-w-0', current?.usesPeriod && 'hidden sm:block')}>
               {group && (
-                <nav aria-label="مسار التنقل" className="hidden items-center gap-1 text-[11px] font-medium text-slate-400 md:flex">
+                <nav aria-label={tl('مسار التنقل')} className="hidden items-center gap-1 text-[11px] font-medium text-slate-400 md:flex">
                   <span>{group}</span>
                   <ChevronLeft className="size-3" aria-hidden />
                   <span className="text-slate-500 dark:text-slate-400">{current?.label}</span>
                 </nav>
               )}
-              <h1 className="truncate text-lg font-extrabold leading-7 tracking-tight text-slate-900 dark:text-white">{current?.label ?? 'مالي'}</h1>
+              <h1 className="truncate text-lg font-extrabold leading-7 tracking-tight text-slate-900 dark:text-white">{current?.label ?? tl('مالي')}</h1>
             </div>
             <div className="ms-auto flex items-center gap-1 sm:gap-2">
               {current?.usesPeriod && <PeriodSelector mode={current.periodMode ?? 'month'} />}
@@ -120,12 +121,12 @@ export function AppShell() {
                 onClick={() => setAmountsHidden(!amountsHidden)}
                 className={cn(iconButton, amountsHidden && 'text-brand-600 dark:text-brand-400')}
                 aria-pressed={amountsHidden}
-                aria-label={amountsHidden ? 'إظهار المبالغ' : 'إخفاء المبالغ'}
-                title={amountsHidden ? 'إظهار المبالغ' : 'إخفاء المبالغ'}
+                aria-label={amountsHidden ? tl('إظهار المبالغ') : tl('إخفاء المبالغ')}
+                title={amountsHidden ? tl('إظهار المبالغ') : tl('إخفاء المبالغ')}
               >
                 {amountsHidden ? <EyeOff className="size-[18px]" /> : <Eye className="size-[18px]" />}
               </button>
-              <button type="button" onClick={toggleTheme} className={iconButton} aria-label={theme === 'dark' ? 'الوضع الفاتح' : 'الوضع الداكن'}>
+              <button type="button" onClick={toggleTheme} className={iconButton} aria-label={theme === 'dark' ? tl('الوضع الفاتح') : tl('الوضع الداكن')}>
                 {theme === 'dark' ? <Sun className="size-[18px]" /> : <Moon className="size-[18px]" />}
               </button>
             </div>

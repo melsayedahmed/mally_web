@@ -7,12 +7,14 @@
 import type { AccountProfile, SessionState } from '@pfm/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
-import { type ReactNode, createContext, useCallback, useContext, useEffect, useMemo } from 'react';
+import { type ReactNode, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo } from 'react';
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router';
 import { Button } from '../components/ui/Button';
 import { ApiError, UNAUTHORIZED_EVENT, api } from '../lib/api';
+import { pageCurrency, pageLanguage, syncAccountLocale } from '../lib/locale';
 import { clearPrivateData } from '../pwa/privacy';
 import { disablePush } from '../pwa/push';
+import { t } from '@pfm/shared';
 
 export const SESSION_KEY = ['auth', 'session'] as const;
 const signedOut: SessionState = { authenticated: false, user: null };
@@ -42,7 +44,7 @@ export function FullPageSpinner() {
     <div className="grid min-h-dvh place-items-center text-sm text-slate-500" role="status">
       <span className="flex items-center gap-2">
         <Loader2 className="size-5 animate-spin text-brand-600" aria-hidden />
-        جارٍ التحميل…
+        {t('جارٍ التحميل…')}
       </span>
     </div>
   );
@@ -110,15 +112,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [session.data, queryClient, clearAccountData, logoutMutation, navigate],
   );
 
-  if (session.isPending) return <FullPageSpinner />;
+  // The account's language / currency differ from the page's (first sign-in here, or changed elsewhere): reload once.
+  const account = session.data?.user;
+  const localeMismatch = account ? account.language !== pageLanguage() || account.currencyCode !== pageCurrency() : false;
+  useLayoutEffect(() => {
+    if (account) syncAccountLocale(account.language, account.currencyCode);
+  }, [account]);
+
+  if (session.isPending || localeMismatch) return <FullPageSpinner />;
   if (session.isError) {
     return (
       <div className="grid min-h-dvh place-items-center px-6 text-center" role="alert">
         <div>
-          <p className="font-semibold text-slate-800 dark:text-slate-100">{navigator.onLine === false ? 'أنت غير متصل بالإنترنت' : 'تعذر الاتصال بالخادم'}</p>
-          <p className="mt-1 text-sm text-slate-500">{session.error instanceof ApiError ? session.error.message : 'حدث خطأ غير متوقع'}</p>
+          <p className="font-semibold text-slate-800 dark:text-slate-100">{navigator.onLine === false ? t('أنت غير متصل بالإنترنت') : t('تعذر الاتصال بالخادم')}</p>
+          <p className="mt-1 text-sm text-slate-500">{session.error instanceof ApiError ? session.error.message : t('حدث خطأ غير متوقع')}</p>
           <Button className="mt-4" variant="secondary" onClick={() => session.refetch()}>
-            إعادة المحاولة
+            {t('إعادة المحاولة')}
           </Button>
         </div>
       </div>

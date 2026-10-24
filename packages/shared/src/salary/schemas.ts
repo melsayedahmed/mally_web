@@ -23,6 +23,7 @@ import {
   type SalarySchedule,
   isMonthDayFrequency,
 } from './schedule';
+import { t } from '../i18n';
 
 export const SALARY_LIMITS = {
   /** Deductions per account. */
@@ -31,8 +32,8 @@ export const SALARY_LIMITS = {
   maxDateShiftDays: 31,
 } as const;
 
-const choice = <T extends readonly [string, ...string[]]>(values: T) => z.enum(values, { error: 'اختر قيمة من القائمة' });
-const dayOfMonth = z.coerce.number({ error: 'اختر يوماً' }).int('اختر يوماً').min(1, 'اليوم بين 1 و 31').max(31, 'اليوم بين 1 و 31');
+const choice = <T extends readonly [string, ...string[]]>(values: T) => z.enum(values, { error: t('اختر قيمة من القائمة') });
+const dayOfMonth = z.coerce.number({ error: t('اختر يوماً') }).int(t('اختر يوماً')).min(1, t('اليوم بين 1 و 31')).max(31, t('اليوم بين 1 و 31'));
 const optionalMoney = z
   .union([positiveMoney, z.literal(''), z.null()])
   .optional()
@@ -51,11 +52,11 @@ export const salaryScheduleSchema = z
     frequency: choice(SALARY_FREQUENCIES),
     anchorDate: isoDate,
     amountSource: choice(SALARY_AMOUNT_SOURCES).default('per_payment'),
-    slots: z.array(slotSchema).min(1, 'أضف موعد قبض واحداً على الأقل').max(SALARY_MAX_DAYS_PER_MONTH, `${SALARY_MAX_DAYS_PER_MONTH} مواعيد في الشهر كحد أقصى`),
+    slots: z.array(slotSchema).min(1, t('أضف موعد قبض واحداً على الأقل')).max(SALARY_MAX_DAYS_PER_MONTH, t('{0} مواعيد في الشهر كحد أقصى', [SALARY_MAX_DAYS_PER_MONTH])),
     weekendRule: choice(SALARY_WEEKEND_RULES).default('none'),
     weekendDays: z
       .array(z.number().int().min(0).max(6))
-      .max(6, 'لا يمكن أن تكون كل الأيام عطلة')
+      .max(6, t('لا يمكن أن تكون كل الأيام عطلة'))
       .default([...DEFAULT_WEEKEND_DAYS])
       .transform((v) => [...new Set(v)].sort()),
     associationTiming: choice(SALARY_ASSOCIATION_TIMINGS).default('first_payment'),
@@ -66,18 +67,18 @@ export const salaryScheduleSchema = z
   .superRefine((v, ctx) => {
     const monthDays = isMonthDayFrequency(v.frequency);
     const expected = v.frequency === 'monthly' || v.frequency === 'weekly' || v.frequency === 'biweekly' ? 1 : v.frequency === 'semi_monthly' ? 2 : null;
-    if (expected !== null && v.slots.length !== expected) issue(ctx, ['slots'], expected === 1 ? 'حدد موعد قبض واحداً' : 'حدد موعدَي القبض');
+    if (expected !== null && v.slots.length !== expected) issue(ctx, ['slots'], expected === 1 ? t('حدد موعد قبض واحداً') : t('حدد موعدَي القبض'));
     if (monthDays) {
       v.slots.forEach((s, i) => {
-        if (s.day === null) issue(ctx, ['slots', i, 'day'], 'اختر يوماً');
+        if (s.day === null) issue(ctx, ['slots', i, 'day'], t('اختر يوماً'));
       });
       const days = v.slots.map((s) => s.day).filter((d): d is number => d !== null);
-      if (new Set(days).size !== days.length) issue(ctx, ['slots'], 'لا يمكن تكرار نفس اليوم');
-      else if (days.filter((d) => d > 28).length > 1) issue(ctx, ['slots'], 'يوم واحد فقط يمكن أن يكون بعد يوم 28 (حتى لا يتطابق موعدان في الشهور القصيرة)');
+      if (new Set(days).size !== days.length) issue(ctx, ['slots'], t('لا يمكن تكرار نفس اليوم'));
+      else if (days.filter((d) => d > 28).length > 1) issue(ctx, ['slots'], t('يوم واحد فقط يمكن أن يكون بعد يوم 28 (حتى لا يتطابق موعدان في الشهور القصيرة)'));
     }
     if (v.amountSource === 'per_payment') {
       v.slots.forEach((s, i) => {
-        if (s.amount === null) issue(ctx, ['slots', i, 'amount'], 'أدخل المبلغ المتوقع');
+        if (s.amount === null) issue(ctx, ['slots', i, 'amount'], t('أدخل المبلغ المتوقع'));
       });
     }
   })
@@ -103,7 +104,7 @@ export const salaryDeductionSchema = z
       .transform((v) => (v === '' || v === undefined ? null : v)),
     timing: choice(SALARY_DEDUCTION_TIMINGS).default('every_payment'),
     dayOfMonth: dayOfMonth.nullish().transform((v) => v ?? null),
-    intervalMonths: z.coerce.number({ error: 'أدخل رقماً صحيحاً' }).int('أدخل رقماً صحيحاً').min(1, 'أقل قيمة 1').max(12, 'أكبر قيمة 12').default(1),
+    intervalMonths: z.coerce.number({ error: t('أدخل رقماً صحيحاً') }).int(t('أدخل رقماً صحيحاً')).min(1, t('أقل قيمة 1')).max(12, t('أكبر قيمة 12')).default(1),
     startDate: isoDate,
     endDate: optionalIsoDate,
     active: z.boolean().default(true),
@@ -117,17 +118,17 @@ export const salaryDeductionSchema = z
     notes: optionalText(500),
   })
   .superRefine((v, ctx) => {
-    if (v.endDate && v.startDate && v.endDate < v.startDate) issue(ctx, ['endDate'], 'تاريخ الانتهاء يجب أن يكون بعد تاريخ البداية');
+    if (v.endDate && v.startDate && v.endDate < v.startDate) issue(ctx, ['endDate'], t('تاريخ الانتهاء يجب أن يكون بعد تاريخ البداية'));
     if (v.recurringId !== null) return;
-    if (v.kind === 'fixed' && v.amount === null) issue(ctx, ['amount'], 'أدخل المبلغ');
-    if ((v.kind === 'percent_gross' || v.kind === 'percent_net') && v.percent === null) issue(ctx, ['percent'], 'أدخل النسبة');
-    if (v.timing === 'day_of_month' && v.dayOfMonth === null) issue(ctx, ['dayOfMonth'], 'اختر اليوم');
-    if (v.action === 'expense' && v.categoryId === null) issue(ctx, ['categoryId'], 'اختر تصنيف المصروف');
+    if (v.kind === 'fixed' && v.amount === null) issue(ctx, ['amount'], t('أدخل المبلغ'));
+    if ((v.kind === 'percent_gross' || v.kind === 'percent_net') && v.percent === null) issue(ctx, ['percent'], t('أدخل النسبة'));
+    if (v.timing === 'day_of_month' && v.dayOfMonth === null) issue(ctx, ['dayOfMonth'], t('اختر اليوم'));
+    if (v.action === 'expense' && v.categoryId === null) issue(ctx, ['categoryId'], t('اختر تصنيف المصروف'));
     if (v.action === 'transfer') {
-      if (v.toWalletId === null) issue(ctx, ['toWalletId'], 'اختر المحفظة المحوَّل إليها');
-      else if (v.toWalletId === v.walletId) issue(ctx, ['toWalletId'], 'لا يمكن التحويل إلى نفس المحفظة');
+      if (v.toWalletId === null) issue(ctx, ['toWalletId'], t('اختر المحفظة المحوَّل إليها'));
+      else if (v.toWalletId === v.walletId) issue(ctx, ['toWalletId'], t('لا يمكن التحويل إلى نفس المحفظة'));
     }
-    if (v.action === 'debt_repayment' && v.debtId === null) issue(ctx, ['debtId'], 'اختر الدين');
+    if (v.action === 'debt_repayment' && v.debtId === null) issue(ctx, ['debtId'], t('اختر الدين'));
   })
   .transform((v) => {
     // A linked deduction follows its recurring transaction: its own amount, timing and action don't apply.
@@ -323,8 +324,8 @@ export interface PaydaySummary {
 /** "15,000 + 10% …" style one-line description of a deduction's amount. */
 export function deductionAmountLabel(d: Pick<SalaryDeductionItem, 'kind' | 'amount' | 'percent' | 'recurringId' | 'recurringAmount'>, format: (v: MoneyString) => string): string {
   if (d.recurringId !== null) return d.recurringAmount ? format(d.recurringAmount) : '—';
-  if (d.kind === 'percent_gross') return `${Number(d.percent)}% من المرتب`;
-  if (d.kind === 'percent_net') return `${Number(d.percent)}% من الصافي`;
-  if (d.kind === 'variable') return d.amount ? `حوالي ${format(Money.of(d.amount).toString())}` : 'يُحدد كل مرة';
+  if (d.kind === 'percent_gross') return t('{0}% من المرتب', [Number(d.percent)]);
+  if (d.kind === 'percent_net') return t('{0}% من الصافي', [Number(d.percent)]);
+  if (d.kind === 'variable') return d.amount ? t('حوالي {0}', [format(Money.of(d.amount).toString())]) : t('يُحدد كل مرة');
   return d.amount ? format(d.amount) : '—';
 }

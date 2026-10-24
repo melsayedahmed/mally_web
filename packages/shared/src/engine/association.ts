@@ -45,6 +45,7 @@ import { type IsoDate, addDays, addMonths, daysBetween, wholeMonthsBetween } fro
 import { ASSOCIATION_PERIOD_NOUNS, type AssociationFrequency, type AssociationStatus } from '../enums';
 import { FinanceDecimal, formatMoney, Money, type MoneyInput, type MoneyString, toPercentString } from '../money';
 import { type Period, periodLabel } from '../period';
+import { t as tl } from '../i18n';
 
 export interface AssociationTerms {
   installmentAmount: MoneyInput;
@@ -160,10 +161,10 @@ export function associationPeriodName(frequency: AssociationFrequency | undefine
 export function installmentFromShares(shareAmount: MoneyInput, shares: string | number): MoneyString {
   const s = new FinanceDecimal(shares);
   if (!s.isFinite() || s.lte(0)) throw new RangeError('shares must be positive');
-  if (!s.times(2).isInteger()) throw new FinancialRuleError('INVALID_INPUT', 'عدد الحصص يكون بالحصة أو نصف الحصة (مثل 0.5 أو 1 أو 1.5 أو 2)', { field: 'shares' });
+  if (!s.times(2).isInteger()) throw new FinancialRuleError('INVALID_INPUT', tl('عدد الحصص يكون بالحصة أو نصف الحصة (مثل 0.5 أو 1 أو 1.5 أو 2)'), { field: 'shares' });
   const exact = Money.of(shareAmount).toDecimal().times(s);
   if (exact.decimalPlaces() > 2) {
-    throw new FinancialRuleError('INVALID_INPUT', 'القسط الناتج (عدد الأفراد × قيمة الفرد) لا يقبل كسور القرش؛ عدّل قيمة الفرد', { field: 'shareAmount' });
+    throw new FinancialRuleError('INVALID_INPUT', tl('القسط الناتج (عدد الأفراد × قيمة الفرد) لا يقبل كسور القرش؛ عدّل قيمة الفرد'), { field: 'shareAmount' });
   }
   return Money.fromDecimal(exact).toString();
 }
@@ -187,18 +188,18 @@ export function resolveAssociationAmounts(input: { shares?: string | null; share
   if (input.shareAmount !== undefined && input.shareAmount !== null) {
     const installmentAmount = installmentFromShares(input.shareAmount, shares);
     if (input.installmentAmount !== undefined && input.installmentAmount !== null && !Money.of(input.installmentAmount).eq(installmentAmount)) {
-      throw new FinancialRuleError('INVALID_INPUT', `القسط يجب أن يساوي عدد الأفراد × قيمة الفرد (${formatMoney(installmentAmount)})`, { field: 'installmentAmount' });
+      throw new FinancialRuleError('INVALID_INPUT', tl('القسط يجب أن يساوي عدد الأفراد × قيمة الفرد ({0})', [formatMoney(installmentAmount)]), { field: 'installmentAmount' });
     }
     return { shares, shareAmount: Money.of(input.shareAmount).toString(), installmentAmount };
   }
   if (input.installmentAmount !== undefined && input.installmentAmount !== null) {
     const exact = Money.of(input.installmentAmount).toDecimal().dividedBy(shares);
     if (exact.decimalPlaces() > 2) {
-      throw new FinancialRuleError('INVALID_INPUT', 'أدخل قيمة الفرد لكل فترة (القسط لا ينقسم على عدد الأفراد بالقرش)', { field: 'shareAmount' });
+      throw new FinancialRuleError('INVALID_INPUT', tl('أدخل قيمة الفرد لكل فترة (القسط لا ينقسم على عدد الأفراد بالقرش)'), { field: 'shareAmount' });
     }
     return { shares, shareAmount: Money.fromDecimal(exact).toString(), installmentAmount: Money.of(input.installmentAmount).toString() };
   }
-  throw new FinancialRuleError('INVALID_INPUT', 'قيمة الفرد لكل فترة مطلوبة', { field: 'shareAmount' });
+  throw new FinancialRuleError('INVALID_INPUT', tl('قيمة الفرد لكل فترة مطلوبة'), { field: 'shareAmount' });
 }
 
 /** Installment × Number of periods */
@@ -301,10 +302,10 @@ export function summarizeAssociation(t: AssociationTerms, currentInstallment: nu
 // ---------------------------------------------------------------- collection turns (أدوار الاستلام)
 
 /** «الحصة الأولى», «الحصة الثانية» … */
-const ORDINALS = ['الأولى', 'الثانية', 'الثالثة', 'الرابعة', 'الخامسة', 'السادسة', 'السابعة', 'الثامنة', 'التاسعة', 'العاشرة'];
+const ORDINALS = [tl('الأولى'), tl('الثانية'), tl('الثالثة'), tl('الرابعة'), tl('الخامسة'), tl('السادسة'), tl('السابعة'), tl('الثامنة'), tl('التاسعة'), tl('العاشرة')];
 export function associationShareName(turnNumber: number, weight: string = '1'): string {
-  const name = `الحصة ${ORDINALS[turnNumber - 1] ?? `رقم ${turnNumber}`}`;
-  return weight === '1' ? name : `${name} (نصف حصة)`;
+  const name = tl('الحصة {0}', [ORDINALS[turnNumber - 1] ?? tl('رقم {0}', [turnNumber])]);
+  return weight === '1' ? name : tl('{0} (نصف حصة)', [name]);
 }
 
 /**
@@ -336,11 +337,11 @@ export function collectionTurnAmount(shareAmount: MoneyInput, installmentsCount:
  */
 export function collectionTurnsProblem(shares: string | number, installmentsCount: number, periods: readonly number[]): string | null {
   const weights = collectionTurnWeights(shares);
-  if (weights.length > installmentsCount) return `عدد الحصص (${weights.length} دور) أكبر من عدد الفترات (${installmentsCount}) — كل فترة دور استلام واحد`;
+  if (weights.length > installmentsCount) return tl('عدد الحصص ({0} دور) أكبر من عدد الفترات ({1}) — كل فترة دور استلام واحد', [weights.length, installmentsCount]);
   if (periods.length === 0) return null;
-  if (periods.length !== weights.length) return weights.length === 1 ? 'حدد دور استلام واحد' : `حدد ${weights.length} أدوار استلام — دور لكل حصة`;
-  if (periods.some((p) => !Number.isInteger(p) || p < 1 || p > installmentsCount)) return `دور الاستلام يكون من الفترة 1 إلى ${installmentsCount}`;
-  if (new Set(periods).size !== periods.length) return 'لا يمكن أن تستلم حصتان في نفس الفترة؛ اختر فترة مختلفة لكل حصة';
+  if (periods.length !== weights.length) return weights.length === 1 ? tl('حدد دور استلام واحد') : tl('حدد {0} أدوار استلام — دور لكل حصة', [weights.length]);
+  if (periods.some((p) => !Number.isInteger(p) || p < 1 || p > installmentsCount)) return tl('دور الاستلام يكون من الفترة 1 إلى {0}', [installmentsCount]);
+  if (new Set(periods).size !== periods.length) return tl('لا يمكن أن تستلم حصتان في نفس الفترة؛ اختر فترة مختلفة لكل حصة');
   return null;
 }
 
@@ -489,16 +490,16 @@ export function associationTimeline(
 export function assertAssociationPaymentAllowed(t: AssociationTerms, currentInstallment: number, amount: MoneyInput, openPaid: MoneyInput = '0'): void {
   assertTerms(t);
   if (currentInstallment >= t.installmentsCount) {
-    throw new FinancialRuleError('INVALID_STATE', 'تم دفع كل أقساط هذه الجمعية بالفعل');
+    throw new FinancialRuleError('INVALID_STATE', tl('تم دفع كل أقساط هذه الجمعية بالفعل'));
   }
   const left = Money.of(t.installmentAmount).minus(assertOpenPaid(t, currentInstallment, openPaid));
   if (!Money.of(amount).isPositive()) {
-    throw new FinancialRuleError('INVALID_INPUT', 'مبلغ الدفعة يجب أن يكون أكبر من صفر', { field: 'amount' });
+    throw new FinancialRuleError('INVALID_INPUT', tl('مبلغ الدفعة يجب أن يكون أكبر من صفر'), { field: 'amount' });
   }
   if (Money.of(amount).gt(left)) {
     throw new FinancialRuleError(
       'INVALID_INPUT',
-      `المبلغ أكبر من المتبقي من القسط ${currentInstallment + 1} (${formatMoney(left)}) — قيمة القسط ${formatMoney(t.installmentAmount)}`,
+      tl('المبلغ أكبر من المتبقي من القسط {0} ({1}) — قيمة القسط {2}', [currentInstallment + 1, formatMoney(left), formatMoney(t.installmentAmount)]),
       { field: 'amount', remaining: left.toString() },
     );
   }
@@ -520,18 +521,18 @@ export function associationPayoutSummary(t: AssociationTerms, payouts: Iterable<
 
 /** Collecting one turn: it must still have something to collect. */
 export function assertTurnCollectable(turn: CollectionTurn): void {
-  if (!Money.of(turn.remainingAmount).isPositive()) throw new FinancialRuleError('INVALID_STATE', `تم استلام ${turn.label} بالفعل`);
+  if (!Money.of(turn.remainingAmount).isPositive()) throw new FinancialRuleError('INVALID_STATE', tl('تم استلام {0} بالفعل', [turn.label]));
 }
 
 export function assertAssociationPayoutAllowed(t: AssociationTerms, alreadyReceived: MoneyInput, amount: MoneyInput): void {
   assertTerms(t);
-  if (!Money.of(amount).isPositive()) throw new FinancialRuleError('INVALID_INPUT', 'المبلغ المستلم يجب أن يكون أكبر من صفر', { field: 'amount' });
+  if (!Money.of(amount).isPositive()) throw new FinancialRuleError('INVALID_INPUT', tl('المبلغ المستلم يجب أن يكون أكبر من صفر'), { field: 'amount' });
   const total = Money.of(associationTotal(t));
   const left = total.minus(alreadyReceived);
   if (Money.of(amount).gt(left)) {
     throw new FinancialRuleError(
       'INVALID_INPUT',
-      `المبلغ المستلم أكبر من المتبقي للاستلام من الجمعية (${formatMoney(left.isNegative() ? '0' : left)}) — إجمالي الجمعية ${formatMoney(total)}`,
+      tl('المبلغ المستلم أكبر من المتبقي للاستلام من الجمعية ({0}) — إجمالي الجمعية {1}', [formatMoney(left.isNegative() ? '0' : left), formatMoney(total)]),
       { field: 'amount' },
     );
   }

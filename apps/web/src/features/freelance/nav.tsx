@@ -5,20 +5,21 @@ import { segment, segmented } from '../../components/ui/Filters';
 import { cn } from '../../lib/cn';
 import { formatShortDate } from '../../lib/format';
 import { formatMoney } from '../../lib/money';
+import { t } from '@pfm/shared';
 
 const SECTIONS = [
-  { to: '/freelance', label: 'نظرة عامة', icon: LayoutGrid },
-  { to: '/freelance/clients', label: 'العملاء', icon: Briefcase },
-  { to: '/freelance/projects', label: 'المشاريع', icon: FolderKanban },
-  { to: '/freelance/payments', label: 'الدفعات', icon: HandCoins },
-  { to: '/freelance/tags', label: 'الوسوم', icon: Tags },
+  { to: '/freelance', label: t('نظرة عامة'), icon: LayoutGrid },
+  { to: '/freelance/clients', label: t('العملاء'), icon: Briefcase },
+  { to: '/freelance/projects', label: t('المشاريع'), icon: FolderKanban },
+  { to: '/freelance/payments', label: t('الدفعات'), icon: HandCoins },
+  { to: '/freelance/tags', label: t('الوسوم'), icon: Tags },
 ] as const;
 
 export function FreelanceNav() {
   const path = useLocation().pathname;
   const current = [...SECTIONS].reverse().find((s) => path === s.to || (s.to !== '/freelance' && path.startsWith(`${s.to}/`)))?.to ?? '/freelance';
   return (
-    <nav aria-label="أقسام الفريلانس" className="max-w-full overflow-x-auto">
+    <nav aria-label={t('أقسام الفريلانس')} className="max-w-full overflow-x-auto">
       <ul className={cn(segmented, 'w-max')}>
         {SECTIONS.map(({ to, label, icon: Icon }) => (
           <li key={to}>
@@ -34,21 +35,21 @@ export function FreelanceNav() {
 }
 
 export const EVENT_LABELS: Record<FreelanceEvent['kind'], string> = {
-  created: 'إنشاء المشروع',
-  edited: 'تعديل البيانات',
-  status_changed: 'تغيير الحالة',
-  archived: 'أرشفة',
-  restored: 'استعادة',
-  stage_added: 'مرحلة جديدة',
-  stage_edited: 'تعديل مرحلة',
-  stage_status: 'حالة مرحلة',
-  stages_reordered: 'ترتيب المراحل',
-  obligation_added: 'دفعة مستحقة جديدة',
-  obligation_edited: 'تعديل دفعة',
-  obligation_cancelled: 'إلغاء دفعة',
-  obligation_reopened: 'إعادة فتح دفعة',
-  receipt_recorded: 'تحصيل',
-  receipt_reversed: 'تراجع عن تحصيل',
+  created: t('إنشاء المشروع'),
+  edited: t('تعديل البيانات'),
+  status_changed: t('تغيير الحالة'),
+  archived: t('أرشفة'),
+  restored: t('استعادة'),
+  stage_added: t('مرحلة جديدة'),
+  stage_edited: t('تعديل مرحلة'),
+  stage_status: t('حالة مرحلة'),
+  stages_reordered: t('ترتيب المراحل'),
+  obligation_added: t('دفعة مستحقة جديدة'),
+  obligation_edited: t('تعديل دفعة'),
+  obligation_cancelled: t('إلغاء دفعة'),
+  obligation_reopened: t('إعادة فتح دفعة'),
+  receipt_recorded: t('تحصيل'),
+  receipt_reversed: t('تراجع عن تحصيل'),
 };
 
 /** One line describing an activity (amounts through the masked formatter). */
@@ -57,9 +58,9 @@ export function eventText(e: FreelanceEvent): string {
   const money = (v: unknown) => (typeof v === 'string' ? formatMoney(v) : '');
   switch (e.kind) {
     case 'created':
-      return `قيمة التعاقد ${money(d.agreedAmount)}${d.stages ? ` · ${String(d.stages)} مراحل` : ''}`;
+      return t('قيمة التعاقد {0}{1}', [money(d.agreedAmount), d.stages ? t(' · {0} مراحل', [String(d.stages)]) : '']);
     case 'edited':
-      return d.agreedFrom ? `قيمة التعاقد ${money(d.agreedFrom)} ← ${money(d.agreedTo)}` : 'تعديل بيانات المشروع';
+      return d.agreedFrom ? t('قيمة التعاقد {0} ← {1}', [money(d.agreedFrom), money(d.agreedTo)]) : t('تعديل بيانات المشروع');
     case 'status_changed':
       return `${String(d.fromLabel)} ← ${String(d.toLabel)}`;
     case 'stage_added':
@@ -69,11 +70,11 @@ export function eventText(e: FreelanceEvent): string {
     case 'stage_status':
       return `${String(d.name)}: ${String(d.fromLabel)} ← ${String(d.toLabel)}`;
     case 'stages_reordered':
-      return 'تغيير ترتيب المراحل';
+      return t('تغيير ترتيب المراحل');
     case 'obligation_added':
       return `${String(d.description)} · ${money(d.amount)} · ${typeof d.dueDate === 'string' ? formatShortDate(d.dueDate) : ''}`;
     case 'obligation_edited':
-      return `${String(d.description)}${d.amountFrom ? ` · ${money(d.amountFrom)} ← ${money(d.amountTo)}` : ''}${typeof d.dueTo === 'string' ? ` · الاستحقاق ${formatShortDate(d.dueTo)}` : ''}`;
+      return `${String(d.description)}${d.amountFrom ? ` · ${money(d.amountFrom)} ← ${money(d.amountTo)}` : ''}${typeof d.dueTo === 'string' ? t(' · الاستحقاق {0}', [formatShortDate(d.dueTo)]) : ''}`;
     case 'obligation_cancelled':
       return `${String(d.description)} — ${String(d.reason)}`;
     case 'obligation_reopened':
@@ -81,7 +82,7 @@ export function eventText(e: FreelanceEvent): string {
     case 'receipt_recorded':
       return `${money(d.amount)} · ${FREELANCE_RECEIPT_METHOD_LABELS[d.method as FreelanceReceiptMethod] ?? ''}`;
     case 'receipt_reversed':
-      return `${money(d.amount)}${d.walletName ? ` من ${String(d.walletName)}` : ' (بدون محفظة)'} — ${String(d.reason)}`;
+      return `${money(d.amount)}${d.walletName ? t(' من {0}', [String(d.walletName)]) : t(' (بدون محفظة)')} — ${String(d.reason)}`;
     default:
       return '';
   }

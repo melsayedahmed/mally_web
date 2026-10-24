@@ -14,8 +14,10 @@ import { ObligationStatusBadge } from '../../features/freelance/ui';
 import { StatTile } from '../../features/transactions/charts';
 import { formatShortDate, formatTimestamp } from '../../lib/format';
 import { usePrivacy } from '../../lib/privacy';
+import { t } from '@pfm/shared';
+import { appLocale } from '@pfm/shared';
 
-const MONTH = new Intl.DateTimeFormat('ar-EG', { month: 'short', timeZone: 'UTC' });
+const MONTH = new Intl.DateTimeFormat(appLocale('ar-EG'), { month: 'short', timeZone: 'UTC' });
 
 export function FreelanceOverviewPage() {
   const q = useFreelanceOverview();
@@ -29,46 +31,46 @@ export function FreelanceOverviewPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <FreelanceNav />
         <Button icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-          مشروع جديد
+          {t('مشروع جديد')}
         </Button>
       </div>
       {q.isLoading ? (
         <SkeletonCards count={5} />
       ) : q.isError || !v ? (
-        <ErrorState message="تعذر تحميل ملخص الفريلانس" onRetry={() => void q.refetch()} />
+        <ErrorState message={t('تعذر تحميل ملخص الفريلانس')} onRetry={() => void q.refetch()} />
       ) : (
         <>
           <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-5">
-            <StatTile label="مشاريع نشطة">
+            <StatTile label={t('مشاريع نشطة')}>
               <span className="num">{v.kpis.activeProjects}</span>
             </StatTile>
-            <StatTile label="قيمة التعاقدات" hint="المتفق عليه — ليس نقدية ولا دخلاً">
+            <StatTile label={t('قيمة التعاقدات')} hint={t('المتفق عليه — ليس نقدية ولا دخلاً')}>
               <MoneyText value={v.kpis.contractValue} />
             </StatTile>
             <StatTile
-              label="المحصّل فعلاً"
+              label={t('المحصّل فعلاً')}
               hint={
                 <>
-                  في المحافظ <MoneyText value={v.kpis.collectedToWallet} /> · بدون محفظة <MoneyText value={v.kpis.collectedOffWallet} />
+                  {t('في المحافظ')}{' '}<MoneyText value={v.kpis.collectedToWallet} />{' '}{t('· بدون محفظة')}{' '}<MoneyText value={v.kpis.collectedOffWallet} />
                 </>
               }
             >
               <MoneyText value={v.kpis.collected} className="text-emerald-700 dark:text-emerald-400" />
             </StatTile>
-            <StatTile label="المتبقي للتحصيل" hint={<>غير مجدول بعد <MoneyText value={v.kpis.unscheduled} /></>}>
+            <StatTile label={t('المتبقي للتحصيل')} hint={<>{t('غير مجدول بعد')}{' '}<MoneyText value={v.kpis.unscheduled} /></>}>
               <MoneyText value={v.kpis.outstanding} />
             </StatTile>
-            <StatTile label="متأخر" hint={`${v.kpis.overdueCount} دفعة متأخرة`}>
+            <StatTile label={t('متأخر')} hint={t('{0} دفعة متأخرة', [v.kpis.overdueCount])}>
               <MoneyText value={v.kpis.overdue} className={v.kpis.overdueCount ? 'text-rose-600 dark:text-rose-400' : undefined} />
             </StatTile>
           </div>
 
           <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             <Card>
-              <CardHeader title="التحصيل الشهري" subtitle="آخر 12 شهراً — المحصّل فعلاً (في المحافظ + بدون محفظة)" />
+              <CardHeader title={t('التحصيل الشهري')} subtitle={t('آخر 12 شهراً — المحصّل فعلاً (في المحافظ + بدون محفظة)')} />
               <div className="px-5 pb-4 pt-5">
                 <PrivacyBlur active={hidden}>
-                  <ul className="flex h-40 items-end gap-1.5" aria-label="التحصيل لكل شهر">
+                  <ul className="flex h-40 items-end gap-1.5" aria-label={t('التحصيل لكل شهر')}>
                     {v.monthly.map((m) => {
                       const pct = (x: string) => (max.isZero() ? 0 : Number(Money.of(x).ratioTo(max) ?? 0) * 100);
                       return (
@@ -83,20 +85,20 @@ export function FreelanceOverviewPage() {
                     })}
                   </ul>
                 </PrivacyBlur>
-                <ul className="mt-3 flex flex-wrap gap-4 text-xs text-slate-600 dark:text-slate-300" aria-label="مفتاح الرسم">
+                <ul className="mt-3 flex flex-wrap gap-4 text-xs text-slate-600 dark:text-slate-300" aria-label={t('مفتاح الرسم')}>
                   <li className="flex items-center gap-1.5">
-                    <span className="size-2.5 rounded-sm bg-teal-600" aria-hidden /> في المحافظ
+                    <span className="size-2.5 rounded-sm bg-teal-600" aria-hidden />{' '}{t('في المحافظ')}
                   </li>
                   <li className="flex items-center gap-1.5">
-                    <span className="size-2.5 rounded-sm bg-amber-500" aria-hidden /> بدون محفظة
+                    <span className="size-2.5 rounded-sm bg-amber-500" aria-hidden />{' '}{t('بدون محفظة')}
                   </li>
                 </ul>
               </div>
             </Card>
             <Card>
-              <CardHeader title="مواعيد نهائية قريبة" subtitle="خلال 14 يوماً أو فاتت" icon={<CalendarClock className="size-4" />} />
+              <CardHeader title={t('مواعيد نهائية قريبة')} subtitle={t('خلال 14 يوماً أو فاتت')} icon={<CalendarClock className="size-4" />} />
               {v.deadlines.length === 0 ? (
-                <EmptyState compact title="لا مواعيد قريبة" />
+                <EmptyState compact title={t('لا مواعيد قريبة')} />
               ) : (
                 <ul className="divide-y divide-slate-100 dark:divide-slate-800">
                   {v.deadlines.map((p) => (
@@ -107,7 +109,7 @@ export function FreelanceOverviewPage() {
                           <span className="text-xs text-slate-500">{p.clientName}</span>
                         </span>
                         <span className={p.daysToDeadline! < 0 ? 'text-xs font-semibold text-rose-600 dark:text-rose-400' : 'text-xs text-slate-500'}>
-                          {p.daysToDeadline! < 0 ? `فات منذ ${-p.daysToDeadline!} يوم` : p.daysToDeadline === 0 ? 'اليوم' : `بعد ${p.daysToDeadline} يوم`}
+                          {p.daysToDeadline! < 0 ? t('فات منذ {0} يوم', [-p.daysToDeadline!]) : p.daysToDeadline === 0 ? t('اليوم') : t('بعد {0} يوم', [p.daysToDeadline])}
                         </span>
                       </Link>
                     </li>
@@ -120,9 +122,9 @@ export function FreelanceOverviewPage() {
           <div className="grid gap-4 lg:grid-cols-2">
             {(['overdue', 'upcoming'] as const).map((key) => (
               <Card key={key}>
-                <CardHeader title={key === 'overdue' ? 'دفعات متأخرة' : 'دفعات قادمة'} subtitle={key === 'overdue' ? 'فات موعدها ولم تُحصّل بالكامل' : 'خلال الشهر القادم'} />
+                <CardHeader title={key === 'overdue' ? t('دفعات متأخرة') : t('دفعات قادمة')} subtitle={key === 'overdue' ? t('فات موعدها ولم تُحصّل بالكامل') : t('خلال الشهر القادم')} />
                 {v[key].length === 0 ? (
-                  <EmptyState compact title={key === 'overdue' ? 'لا دفعات متأخرة' : 'لا دفعات قادمة'} />
+                  <EmptyState compact title={key === 'overdue' ? t('لا دفعات متأخرة') : t('لا دفعات قادمة')} />
                 ) : (
                   <ul className="divide-y divide-slate-100 dark:divide-slate-800">
                     {v[key].map((o) => (
@@ -148,15 +150,15 @@ export function FreelanceOverviewPage() {
           </div>
 
           <Card>
-            <CardHeader title="آخر النشاط" icon={<History className="size-4" />} />
+            <CardHeader title={t('آخر النشاط')} icon={<History className="size-4" />} />
             {v.recent.length === 0 ? (
               <EmptyState
                 icon={<Briefcase className="size-7" />}
-                title="ابدأ بأول مشروع"
-                description="أضف عميلاً ومشروعاً بمراحله ودفعاته، ثم سجّل كل تحصيل بطريقته."
+                title={t('ابدأ بأول مشروع')}
+                description={t('أضف عميلاً ومشروعاً بمراحله ودفعاته، ثم سجّل كل تحصيل بطريقته.')}
                 action={
                   <Button icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-                    مشروع جديد
+                    {t('مشروع جديد')}
                   </Button>
                 }
               />

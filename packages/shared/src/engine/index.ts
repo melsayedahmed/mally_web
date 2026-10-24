@@ -9,6 +9,7 @@ export * from './budget';
 export * from './settlement';
 export * from './loan';
 export * from './debt';
+export * from './installment-loan';
 export * from './association';
 export * from './gold';
 export * from './gold-sales';

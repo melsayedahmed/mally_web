@@ -5,6 +5,7 @@ import { Spinner } from '../../components/ui/States';
 import { cn } from '../../lib/cn';
 import { useNotificationActions, useNotificationSummary } from './hooks';
 import { NotificationItemView } from './NotificationItemView';
+import { t } from '@pfm/shared';
 
 /** Header bell: unread badge + a panel with the latest notifications. */
 export function NotificationBell({ buttonClass }: { buttonClass: string }) {
@@ -34,7 +35,7 @@ export function NotificationBell({ buttonClass }: { buttonClass: string }) {
         type="button"
         onClick={() => setOpen((o) => !o)}
         className={cn(buttonClass, 'relative')}
-        aria-label={unread ? `الإشعارات، ${unread} غير مقروء` : 'الإشعارات'}
+        aria-label={unread ? t('الإشعارات، {0} غير مقروء', [unread]) : t('الإشعارات')}
         aria-expanded={open}
         aria-haspopup="dialog"
       >
@@ -48,13 +49,13 @@ export function NotificationBell({ buttonClass }: { buttonClass: string }) {
       {open && (
         <div
           role="dialog"
-          aria-label="الإشعارات"
+          aria-label={t('الإشعارات')}
           className="fixed inset-x-3 top-16 z-50 animate-fade-in overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-raised sm:absolute sm:inset-x-auto sm:end-0 sm:top-12 sm:w-[400px] dark:border-slate-800 dark:bg-slate-900"
         >
           <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
             <div>
-              <p className="text-[15px] font-bold text-slate-900 dark:text-white">الإشعارات</p>
-              <p className="text-xs text-slate-500">{unread ? `${unread} غير مقروء` : 'لا جديد'}</p>
+              <p className="text-[15px] font-bold text-slate-900 dark:text-white">{t('الإشعارات')}</p>
+              <p className="text-xs text-slate-500">{unread ? t('{0} غير مقروء', [unread]) : t('لا جديد')}</p>
             </div>
             {unread > 0 && (
               <button
@@ -64,7 +65,7 @@ export function NotificationBell({ buttonClass }: { buttonClass: string }) {
                 className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-brand-700 hover:bg-brand-50 dark:text-brand-400 dark:hover:bg-brand-500/10"
               >
                 <CheckCheck className="size-4" aria-hidden />
-                تعليم الكل كمقروء
+                {t('تعليم الكل كمقروء')}
               </button>
             )}
           </div>
@@ -76,8 +77,8 @@ export function NotificationBell({ buttonClass }: { buttonClass: string }) {
                 <p className="text-2xl" aria-hidden>
                   🎉
                 </p>
-                <p className="mt-2 text-sm font-semibold text-slate-700 dark:text-slate-200">أنت على اطلاع بكل شيء</p>
-                <p className="mt-1 text-xs text-slate-500">ستظهر هنا تذكيرات الشهادات وتنبيهات الأمان.</p>
+                <p className="mt-2 text-sm font-semibold text-slate-700 dark:text-slate-200">{t('أنت على اطلاع بكل شيء')}</p>
+                <p className="mt-1 text-xs text-slate-500">{t('ستظهر هنا تذكيرات الشهادات وتنبيهات الأمان.')}</p>
               </div>
             ) : (
               summary.data.latest.map((n) => <NotificationItemView key={n.id} n={n} compact onNavigate={() => setOpen(false)} />)
@@ -87,7 +88,7 @@ export function NotificationBell({ buttonClass }: { buttonClass: string }) {
             to="/notifications"
             className="block border-t border-slate-100 px-4 py-3 text-center text-sm font-semibold text-brand-700 hover:bg-slate-50 dark:border-slate-800 dark:text-brand-400 dark:hover:bg-slate-800/50"
           >
-            عرض كل الإشعارات
+            {t('عرض كل الإشعارات')}
           </Link>
         </div>
       )}

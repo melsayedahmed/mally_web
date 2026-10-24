@@ -18,6 +18,7 @@ import { usePriceHistory } from './hooks';
 import { PrivacyBlur } from '../../components/ui/PrivateChart';
 import { usePrivacy } from '../../lib/privacy';
 import { PercentPill, formatIndexPoints, formatPrice, formatQty, niceTicks, useWidth } from './ui';
+import { t as tl } from '@pfm/shared';
 
 const LINE = 'var(--color-chart-income)';
 const COST = 'var(--color-chart-expense)';
@@ -25,7 +26,7 @@ const M = { top: 12, bottom: 24, left: 8, right: 52 };
 const DAY = 86_400_000;
 const t = (date: string) => Date.parse(`${date}T00:00:00Z`);
 
-const sourceLabel = (p: PriceChartPoint) => (p.source === 'manual' ? 'سعر يدوي أدخلته' : `${QUOTE_DATA_TYPE_LABELS[p.dataType]}${p.provider ? ` · ${p.provider.toUpperCase()}` : ''}`);
+const sourceLabel = (p: PriceChartPoint) => (p.source === 'manual' ? tl('سعر يدوي أدخلته') : `${QUOTE_DATA_TYPE_LABELS[p.dataType]}${p.provider ? ` · ${p.provider.toUpperCase()}` : ''}`);
 
 export function PriceChartPanel({ assetId }: { assetId: number }) {
   const q = usePriceHistory(assetId);
@@ -39,15 +40,15 @@ export function PriceChartPanel({ assetId }: { assetId: number }) {
   const range = picked ?? firstAvailable;
 
   if (q.isPending) return <Skeleton className="h-64 rounded-xl" />;
-  if (q.isError) return <ErrorState message={q.error instanceof ApiError ? q.error.message : 'تعذر تحميل الأسعار'} onRetry={() => q.refetch()} />;
+  if (q.isError) return <ErrorState message={q.error instanceof ApiError ? q.error.message : tl('تعذر تحميل الأسعار')} onRetry={() => q.refetch()} />;
   const h = q.data;
   const w = windows[range];
   const provider = h.valuedBy === 'provider';
 
   return (
-    <section aria-label="رسم سعر السهم" className="flex flex-col gap-3">
+    <section aria-label={tl('رسم سعر السهم')} className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className={cn(segmented, 'w-fit')} role="radiogroup" aria-label="الفترة">
+        <div className={cn(segmented, 'w-fit')} role="radiogroup" aria-label={tl('الفترة')}>
           {PRICE_CHART_RANGES.map((r) => (
             <button
               key={r}
@@ -55,7 +56,7 @@ export function PriceChartPanel({ assetId }: { assetId: number }) {
               role="radio"
               aria-checked={range === r}
               disabled={r === '1d'}
-              title={r === '1d' ? 'يتطلب أسعاراً لحظية من مزود مرخص — الأسعار المسجلة يومية' : undefined}
+              title={r === '1d' ? tl('يتطلب أسعاراً لحظية من مزود مرخص — الأسعار المسجلة يومية') : undefined}
               onClick={() => setPicked(r)}
               className={cn(segment(range === r), 'whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-40')}
             >
@@ -66,8 +67,7 @@ export function PriceChartPanel({ assetId }: { assetId: number }) {
         {w.available && (
           <p className="flex items-center gap-2 text-sm font-semibold" aria-live="polite">
             <span className={cn('num', Number(w.change) > 0 ? 'text-emerald-700 dark:text-emerald-400' : Number(w.change) < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500')} dir="ltr">
-              {Number(w.change) > 0 ? '+' : Number(w.change) < 0 ? '−' : ''}
-              {formatPrice(String(Math.abs(Number(w.change))))} ج.م
+              {tl('{0}{1} ج.م', [Number(w.change) > 0 ? '+' : Number(w.change) < 0 ? '−' : '', formatPrice(String(Math.abs(Number(w.change))))])}
             </span>
             <PercentPill percent={w.changePercent} />
           </p>
@@ -75,18 +75,18 @@ export function PriceChartPanel({ assetId }: { assetId: number }) {
       </div>
 
       {h.points.length === 0 ? (
-        <EmptyState compact icon={<LineChart />} title="لا توجد أسعار مسجلة لهذا السهم" description="سجّل سعر السهم من «تحديث السعر» في تاريخين مختلفين على الأقل ليظهر الرسم. لا يعرض التطبيق أسعاراً تاريخية لم تُسجَّل." />
+        <EmptyState compact icon={<LineChart />} title={tl('لا توجد أسعار مسجلة لهذا السهم')} description={tl('سجّل سعر السهم من «تحديث السعر» في تاريخين مختلفين على الأقل ليظهر الرسم. لا يعرض التطبيق أسعاراً تاريخية لم تُسجَّل.')} />
       ) : !w.available ? (
         <EmptyState
           compact
           icon={<LineChart />}
-          title={w.reason === 'intraday_required' ? 'رسم اليوم الواحد غير متاح' : 'لا يوجد سعران مسجلان في هذه الفترة'}
+          title={w.reason === 'intraday_required' ? tl('رسم اليوم الواحد غير متاح') : tl('لا يوجد سعران مسجلان في هذه الفترة')}
           description={
             w.reason === 'intraday_required'
-              ? 'يتطلب أسعاراً لحظية من مزود مرخص؛ الأسعار المسجلة يومية.'
+              ? tl('يتطلب أسعاراً لحظية من مزود مرخص؛ الأسعار المسجلة يومية.')
               : h.points.length === 1
-                ? `سعر واحد فقط مسجل (${formatPrice(h.points[0]!.price)} ج.م بتاريخ ${formatShortDate(h.points[0]!.date)}). يظهر الرسم بعد تسجيل سعر في تاريخ آخر.`
-                : 'اختر فترة أطول، أو سجّل أسعاراً أحدث.'
+                ? tl('سعر واحد فقط مسجل ({0} ج.م بتاريخ {1}). يظهر الرسم بعد تسجيل سعر في تاريخ آخر.', [formatPrice(h.points[0]!.price), formatShortDate(h.points[0]!.date)])
+                : tl('اختر فترة أطول، أو سجّل أسعاراً أحدث.')
           }
         />
       ) : (
@@ -94,9 +94,9 @@ export function PriceChartPanel({ assetId }: { assetId: number }) {
       )}
 
       <p className="text-xs leading-5 text-slate-500">
-        {provider ? `أسعار ${QUOTE_DATA_TYPE_LABELS[h.points[0]?.dataType ?? 'end_of_day']} من ${h.market.providerName ?? 'المزود'} — ليست لحظية.` : 'أسعار يدوية أدخلتها بنفسك — ليست بيانات سوق آلية.'}
-        {w.available && ` التغير من ${formatShortDate(w.baseline.date)} إلى ${formatShortDate(w.last.date)}.`}
-        {h.reference.length > 0 && ` توجد أيضاً ${h.reference.length} ${provider ? 'أسعار يدوية' : 'أسعار من المزود'} لا تُستخدم في تقييم السهم.`}
+        {provider ? tl('أسعار {0} من {1} — ليست لحظية.', [QUOTE_DATA_TYPE_LABELS[h.points[0]?.dataType ?? 'end_of_day'], h.market.providerName ?? tl('المزود')]) : tl('أسعار يدوية أدخلتها بنفسك — ليست بيانات سوق آلية.')}
+        {w.available && tl(' التغير من {0} إلى {1}.', [formatShortDate(w.baseline.date), formatShortDate(w.last.date)])}
+        {h.reference.length > 0 && tl(' توجد أيضاً {0} {1} لا تُستخدم في تقييم السهم.', [h.reference.length, provider ? tl('أسعار يدوية') : tl('أسعار من المزود')])}
       </p>
     </section>
   );
@@ -124,11 +124,11 @@ function PriceLineChartPlot({
   averageCost = null,
   trades = [],
   height = 220,
-  unit = 'ج.م',
+  unit = tl('ج.م'),
   legend,
   describe = sourceLabel,
-  subject = 'سعر السهم',
-  valueLabel = 'السعر',
+  subject = tl('سعر السهم'),
+  valueLabel = tl('السعر'),
   sensitive = true,
 }: {
   window: PriceChartShownWindow;
@@ -180,20 +180,20 @@ function PriceLineChartPlot({
 
   return (
     <div>
-      <ul className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-300" aria-label="مفتاح الرسم">
+      <ul className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-300" aria-label={tl('مفتاح الرسم')}>
         <li className="flex items-center gap-1.5">
           <svg width="22" height="10" aria-hidden>
             <line x1="0" x2="22" y1="5" y2="5" stroke={LINE} strokeWidth="2" />
             <circle cx="11" cy="5" r="3.5" stroke={LINE} strokeWidth="2" fill={points.some((p) => p.source === 'manual') ? undefined : LINE} className={points.some((p) => p.source === 'manual') ? 'fill-white dark:fill-slate-900' : undefined} />
           </svg>
-          {legend ?? (points.some((p) => p.source === 'provider') ? 'سعر الإغلاق (المزود)' : 'سعر يدوي')}
+          {legend ?? (points.some((p) => p.source === 'provider') ? tl('سعر الإغلاق (المزود)') : tl('سعر يدوي'))}
         </li>
         {averageCost && (
           <li className="flex items-center gap-1.5">
             <svg width="22" height="6" aria-hidden>
               <line x1="0" x2="22" y1="3" y2="3" stroke={COST} strokeWidth="2" strokeDasharray="4 3" />
             </svg>
-            متوسط تكلفتك <span className="num">{fmt(averageCost)}</span>
+            {tl('متوسط تكلفتك')}{' '}<span className="num">{fmt(averageCost)}</span>
           </li>
         )}
         {shownTrades.length > 0 && (
@@ -201,12 +201,12 @@ function PriceLineChartPlot({
             <svg width="12" height="12" aria-hidden className="text-slate-700 dark:text-slate-200">
               <path d="M6 1 L11 10 L1 10 Z" fill="currentColor" />
             </svg>
-            صفقاتك المسجلة
+            {tl('صفقاتك المسجلة')}
           </li>
         )}
       </ul>
       <div ref={ref} className="relative touch-pan-y" onMouseLeave={() => setActive(null)}>
-        <svg width={width} height={height} role="img" aria-label={`${subject} من ${formatShortDate(points[0]!.date)} إلى ${formatShortDate(points[points.length - 1]!.date)}`} className="block overflow-visible">
+        <svg width={width} height={height} role="img" aria-label={tl('{0} من {1} إلى {2}', [subject, formatShortDate(points[0]!.date), formatShortDate(points[points.length - 1]!.date)])} className="block overflow-visible">
           {ticks.map((v) => (
             <g key={v}>
               <line x1={M.left} x2={M.left + plotW} y1={y(v)} y2={y(v)} className="stroke-slate-100 dark:stroke-slate-800" strokeDasharray="3 3" />
@@ -259,7 +259,7 @@ function PriceLineChartPlot({
             height={plotH}
             fill="transparent"
             tabIndex={0}
-            aria-label={`مرّر أو المس لعرض ${valueLabel} والتاريخ؛ الأسهم لتغيير النقطة`}
+            aria-label={tl('مرّر أو المس لعرض {0} والتاريخ؛ الأسهم لتغيير النقطة', [valueLabel])}
             className="cursor-crosshair outline-none"
             onPointerMove={pick}
             onPointerDown={pick}
@@ -288,7 +288,7 @@ function PriceLineChartPlot({
             <div className="opacity-80">{describe(a, active!)}</div>
             {tradesThatDay.map((tr) => (
               <p key={tr.id} className="mt-0.5">
-                {tr.type === 'buy' ? 'شراء' : 'بيع'} <span className="num">{formatQty(tr.quantity)}</span> × <span className="num">{fmt(tr.unitPrice)}</span>
+                {tr.type === 'buy' ? tl('شراء') : tl('بيع')} <span className="num">{formatQty(tr.quantity)}</span> × <span className="num">{fmt(tr.unitPrice)}</span>
               </p>
             ))}
           </div>
@@ -296,16 +296,16 @@ function PriceLineChartPlot({
       </div>
       <details className="mt-2 text-xs text-slate-500">
         <summary className="cursor-pointer select-none">
-          {valueLabel === 'السعر' ? 'عرض الأسعار كجدول' : 'عرض القيم كجدول'} ({points.length})
+          {valueLabel === 'السعر' ? tl('عرض الأسعار كجدول') : tl('عرض القيم كجدول')} ({points.length})
         </summary>
         <table className="mt-2 w-full text-start">
           <thead>
             <tr className="text-slate-400">
-              <th className="py-1 text-start font-medium">التاريخ</th>
+              <th className="py-1 text-start font-medium">{tl('التاريخ')}</th>
               <th className="py-1 text-end font-medium">
                 {valueLabel} ({unit})
               </th>
-              <th className="py-1 text-end font-medium">المصدر</th>
+              <th className="py-1 text-end font-medium">{tl('المصدر')}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">

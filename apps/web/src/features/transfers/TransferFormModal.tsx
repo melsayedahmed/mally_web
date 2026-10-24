@@ -21,6 +21,7 @@ import { optionLabel, selectableOptions } from '../settings/options';
 import { useEntityForm } from '../settings/useEntityForm';
 import { useTransferMutations } from './hooks';
 import { newRequestId } from '../../lib/request-id';
+import { t } from '@pfm/shared';
 
 export function TransferFormModal({
   transfer,
@@ -56,8 +57,8 @@ export function TransferFormModal({
     ...(transfer ? {} : { requestId }),
   });
   const onSubmit = transfer
-    ? submit(transferUpdateSchema, (data) => update.mutateAsync({ id: transfer.id, patch: data }), 'تم حفظ التحويل', onClose, prepare)
-    : submit(transferCreateSchema, (data) => create.mutateAsync(data), 'تم تنفيذ التحويل', onClose, prepare);
+    ? submit(transferUpdateSchema, (data) => update.mutateAsync({ id: transfer.id, patch: data }), t('تم حفظ التحويل'), onClose, prepare)
+    : submit(transferCreateSchema, (data) => create.mutateAsync(data), t('تم تنفيذ التحويل'), onClose, prepare);
 
   const options = selectableOptions(wallets.data, transfer?.fromWalletId, transfer?.toWalletId);
   const from = wallets.data?.find((w) => String(w.id) === form.fromWalletId);
@@ -97,30 +98,30 @@ export function TransferFormModal({
       onClose={onClose}
       busy={busy}
       variant="drawer"
-      title={transfer ? 'تعديل التحويل' : 'تحويل بين المحافظ'}
-      description="التحويل ينقل المال بين محافظك فقط ولا يُحتسب دخلاً ولا مصروفاً. إن طُبقت رسوم المحفظة المحوِّلة، تُخصم مع المبلغ وتُسجل الرسوم وحدها مصروفاً تحت «رسوم التحويل»."
+      title={transfer ? t('تعديل التحويل') : t('تحويل بين المحافظ')}
+      description={t('التحويل ينقل المال بين محافظك فقط ولا يُحتسب دخلاً ولا مصروفاً. إن طُبقت رسوم المحفظة المحوِّلة، تُخصم مع المبلغ وتُسجل الرسوم وحدها مصروفاً تحت «رسوم التحويل».')}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>
-            إلغاء
+            {t('إلغاء')}
           </Button>
           <Button type="submit" form="transfer-form" loading={busy}>
-            {transfer ? 'حفظ التعديلات' : 'تحويل'}
+            {transfer ? t('حفظ التعديلات') : t('تحويل')}
           </Button>
         </>
       }
     >
       <form id="transfer-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
-        <SelectField label="من محفظة" required value={form.fromWalletId} onChange={(e) => set('fromWalletId', e.target.value)} error={errors.fromWalletId}>
-          <option value="">اختر المحفظة المحوَّل منها…</option>
+        <SelectField label={t('من محفظة')} required value={form.fromWalletId} onChange={(e) => set('fromWalletId', e.target.value)} error={errors.fromWalletId}>
+          <option value="">{t('اختر المحفظة المحوَّل منها…')}</option>
           {options.map((o) => (
             <option key={o.id} value={o.id}>
               {optionLabel(o)}
             </option>
           ))}
         </SelectField>
-        <SelectField label="إلى محفظة" required value={form.toWalletId} onChange={(e) => set('toWalletId', e.target.value)} error={errors.toWalletId}>
-          <option value="">اختر المحفظة المحوَّل إليها…</option>
+        <SelectField label={t('إلى محفظة')} required value={form.toWalletId} onChange={(e) => set('toWalletId', e.target.value)} error={errors.toWalletId}>
+          <option value="">{t('اختر المحفظة المحوَّل إليها…')}</option>
           {options
             .filter((o) => String(o.id) !== form.fromWalletId)
             .map((o) => (
@@ -131,23 +132,23 @@ export function TransferFormModal({
         </SelectField>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <MoneyField label="المبلغ" required value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} />
-          <TextField label="التاريخ" type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
+          <MoneyField label={t('المبلغ')} required value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} />
+          <TextField label={t('التاريخ')} type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
         </div>
 
         <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700">
           <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-brand-600" checked={form.applyFee} onChange={(e) => set('applyFee', e.target.checked)} />
           <span>
-            <span className="block font-semibold text-slate-800 dark:text-slate-100">تطبيق رسوم التحويل</span>
-            <span className="block text-xs leading-5 text-slate-500">سيتم تطبيق الرسوم المحددة للمحفظة على هذه العملية. يمكنك إلغاء التحديد لتنفيذ العملية بدون رسوم.</span>
-            {from && !walletHasFee && <span className="mt-1 block text-xs text-slate-400">لا توجد رسوم تحويل مُعدّة لمحفظة «{from.name}».</span>}
-            {from && walletHasFee && !form.applyFee && <span className="mt-1 block text-xs text-slate-400">لهذه العملية فقط — إعدادات رسوم «{from.name}» لا تتغير.</span>}
+            <span className="block font-semibold text-slate-800 dark:text-slate-100">{t('تطبيق رسوم التحويل')}</span>
+            <span className="block text-xs leading-5 text-slate-500">{t('سيتم تطبيق الرسوم المحددة للمحفظة على هذه العملية. يمكنك إلغاء التحديد لتنفيذ العملية بدون رسوم.')}</span>
+            {from && !walletHasFee && <span className="mt-1 block text-xs text-slate-400">{t('لا توجد رسوم تحويل مُعدّة لمحفظة «{0}».', [from.name])}</span>}
+            {from && walletHasFee && !form.applyFee && <span className="mt-1 block text-xs text-slate-400">{t('لهذه العملية فقط — إعدادات رسوم «{0}» لا تتغير.', [from.name])}</span>}
           </span>
         </label>
 
         {feeError && <p className="rounded-xl bg-rose-50 p-3 text-xs text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">{feeError}</p>}
         {!fee && !feeError && (
-          <p className="rounded-xl border border-dashed border-slate-200 p-3 text-xs text-slate-500 dark:border-slate-700">اختر المحفظة المحوَّل منها وأدخل المبلغ لعرض الرسوم وإجمالي الخصم.</p>
+          <p className="rounded-xl border border-dashed border-slate-200 p-3 text-xs text-slate-500 dark:border-slate-700">{t('اختر المحفظة المحوَّل منها وأدخل المبلغ لعرض الرسوم وإجمالي الخصم.')}</p>
         )}
         {fee && (
           <div
@@ -158,45 +159,45 @@ export function TransferFormModal({
             )}
           >
             <p className={cn('mb-2 text-xs font-medium', feeCharged ? 'text-amber-800 dark:text-amber-300' : 'text-slate-500')}>
-              ملخص العملية{transfer && !refigured ? ' (الرسوم المسجلة)' : ''}
+              {t('ملخص العملية')}{transfer && !refigured ? t(' (الرسوم المسجلة)') : ''}
             </p>
             <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 text-[13px]">
-              <dt className="text-slate-600 dark:text-slate-400">مبلغ التحويل</dt>
+              <dt className="text-slate-600 dark:text-slate-400">{t('مبلغ التحويل')}</dt>
               <dd className="text-end">
                 <MoneyText value={form.amount} />
               </dd>
-              <dt className="text-slate-600 dark:text-slate-400">رسوم التحويل لهذه العملية</dt>
-              <dd className="text-end">{!form.applyFee ? 'غير مطبقة' : walletHasFee || feeCharged ? 'مطبقة' : 'لا توجد'}</dd>
+              <dt className="text-slate-600 dark:text-slate-400">{t('رسوم التحويل لهذه العملية')}</dt>
+              <dd className="text-end">{!form.applyFee ? t('غير مطبقة') : walletHasFee || feeCharged ? t('مطبقة') : t('لا توجد')}</dd>
               <dt className="text-slate-600 dark:text-slate-400">
-                الرسوم
-                {refigured && fee.limit && <span className="ms-1 text-[11px]">({fee.limit === 'min' ? 'الحد الأدنى' : 'الحد الأقصى'}؛ المحسوب {fee.calculatedFee})</span>}
-                {feeCharged && fee.payer === 'destination' && <span className="ms-1 text-[11px]">(تتحملها «{to?.name ?? 'المستلمة'}»)</span>}
+                {t('الرسوم')}
+                {refigured && fee.limit && <span className="ms-1 text-[11px]">({fee.limit === 'min' ? t('الحد الأدنى') : t('الحد الأقصى')}{t('؛ المحسوب {0})', [fee.calculatedFee])}</span>}
+                {feeCharged && fee.payer === 'destination' && <span className="ms-1 text-[11px]">{t('(تتحملها «')}{to?.name ?? t('المستلمة')}»)</span>}
               </dt>
               <dd className="text-end font-semibold">
                 <MoneyText value={fee.fee} />
               </dd>
-              <dt className="text-slate-600 dark:text-slate-400">إجمالي الخصم من «{from?.name}»</dt>
+              <dt className="text-slate-600 dark:text-slate-400">{t('إجمالي الخصم من «{0}»', [from?.name])}</dt>
               <dd className="text-end font-semibold">
                 <MoneyText value={debit} />
               </dd>
-              <dt className="text-slate-600 dark:text-slate-400">يصل إلى «{to?.name ?? '…'}»</dt>
+              <dt className="text-slate-600 dark:text-slate-400">{t('يصل إلى «{0}»', [to?.name ?? '…'])}</dt>
               <dd className="text-end font-semibold">
                 <MoneyText value={credit} />
               </dd>
             </dl>
-            {feeCharged && <p className="mt-2 text-[11px] text-slate-500">تُسجل الرسوم وحدها مصروفاً تحت «رسوم التحويل»؛ مبلغ التحويل يبقى من أموالك في المحفظة المستلمة.</p>}
-            {transfer && refigured && <p className="mt-1 text-[11px] text-amber-800 dark:text-amber-300">تغيير المبلغ أو المحفظة المحوِّلة أو اختيار الرسوم يعيد حساب الرسوم بإعدادات المحفظة الحالية.</p>}
+            {feeCharged && <p className="mt-2 text-[11px] text-slate-500">{t('تُسجل الرسوم وحدها مصروفاً تحت «رسوم التحويل»؛ مبلغ التحويل يبقى من أموالك في المحفظة المستلمة.')}</p>}
+            {transfer && refigured && <p className="mt-1 text-[11px] text-amber-800 dark:text-amber-300">{t('تغيير المبلغ أو المحفظة المحوِّلة أو اختيار الرسوم يعيد حساب الرسوم بإعدادات المحفظة الحالية.')}</p>}
           </div>
         )}
         {short && (
           <p role="alert" className="rounded-xl bg-rose-50 p-3 text-xs text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">
-            رصيد «{from!.name}» (<MoneyText value={from!.balance.balance} />) لا يكفي لخصم <MoneyText value={debit} /> شاملة الرسوم. قلّل المبلغ أو ألغِ تحديد «تطبيق رسوم التحويل».
+            {t('رصيد «{0}» (', [from!.name])}<MoneyText value={from!.balance.balance} />{t(') لا يكفي لخصم')}{' '}<MoneyText value={debit} />{' '}{t('شاملة الرسوم. قلّل المبلغ أو ألغِ تحديد «تطبيق رسوم التحويل».')}
           </p>
         )}
 
         {preview && (
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm dark:border-slate-700 dark:bg-slate-800/50">
-            <p className="mb-2 text-xs font-medium text-slate-500">الأرصدة بعد التحويل</p>
+            <p className="mb-2 text-xs font-medium text-slate-500">{t('الأرصدة بعد التحويل')}</p>
             {((after) => [
               { w: from, after: after.from },
               { w: to, after: after.to },
@@ -213,7 +214,7 @@ export function TransferFormModal({
           </div>
         )}
 
-        <TextAreaField label="ملاحظات" value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} placeholder="مثال: شحن رصيد إنستاباي" />
+        <TextAreaField label={t('ملاحظات')} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} placeholder={t('مثال: شحن رصيد إنستاباي')} />
       </form>
     </Modal>
   );

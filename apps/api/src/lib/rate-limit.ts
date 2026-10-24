@@ -38,6 +38,8 @@ export const DEFAULT_RATE_LIMITS = {
   accountDelete: { max: 5, windowSec: 15 * 60 },
   /** Session management actions, per user. */
   sessions: { max: 30, windowSec: 15 * 60 },
+  /** Entries from the home-screen widget, per user. */
+  quickEntry: { max: 60, windowSec: 10 * 60 },
   /** Generating exports, per user. */
   exports: { max: 20, windowSec: 10 * 60 },
   /** Import analysis / preview / commit / reports, per user. */

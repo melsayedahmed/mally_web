@@ -24,6 +24,7 @@
 import { type IsoDate, addDays, daysBetween, daysInMonth, formatIsoDate, parseIsoDate } from '../dates';
 import { weekdayOf } from '../engine/dashboard-overview';
 import type { MoneyString } from '../money';
+import { t } from '../i18n';
 
 export const SALARY_FREQUENCIES = ['monthly', 'semi_monthly', 'weekly', 'biweekly', 'custom'] as const;
 export type SalaryFrequency = (typeof SALARY_FREQUENCIES)[number];
@@ -44,27 +45,27 @@ export const DEFAULT_WEEKEND_DAYS: readonly number[] = [5, 6];
 export const SALARY_MAX_DAYS_PER_MONTH = 4;
 
 export const SALARY_FREQUENCY_LABELS: Record<SalaryFrequency, string> = {
-  monthly: 'مرة في الشهر',
-  semi_monthly: 'مرتين في الشهر',
-  weekly: 'كل أسبوع',
-  biweekly: 'كل أسبوعين',
-  custom: 'مواعيد مخصصة',
+  monthly: t('مرة في الشهر'),
+  semi_monthly: t('مرتين في الشهر'),
+  weekly: t('كل أسبوع'),
+  biweekly: t('كل أسبوعين'),
+  custom: t('مواعيد مخصصة'),
 };
 export const SALARY_AMOUNT_SOURCE_LABELS: Record<SalaryAmountSource, string> = {
-  per_payment: 'مبلغ محدد لكل قبض',
-  income_plan: 'من تخطيط الدخل الشهري (يُقسم على مرات القبض)',
+  per_payment: t('مبلغ محدد لكل قبض'),
+  income_plan: t('من تخطيط الدخل الشهري (يُقسم على مرات القبض)'),
 };
 export const SALARY_WEEKEND_RULE_LABELS: Record<SalaryWeekendRule, string> = {
-  none: 'في نفس اليوم دائماً',
-  previous: 'يوم العمل السابق',
-  next: 'يوم العمل التالي',
+  none: t('في نفس اليوم دائماً'),
+  previous: t('يوم العمل السابق'),
+  next: t('يوم العمل التالي'),
 };
 export const SALARY_ASSOCIATION_TIMING_LABELS: Record<SalaryAssociationTiming, string> = {
-  first_payment: 'كلها من أول قبض في الشهر',
-  due_date: 'كل قسط من القبض السابق لاستحقاقه',
-  none: 'لا تُحسب في الخطة',
+  first_payment: t('كلها من أول قبض في الشهر'),
+  due_date: t('كل قسط من القبض السابق لاستحقاقه'),
+  none: t('لا تُحسب في الخطة'),
 };
-export const WEEKDAY_NAMES = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'] as const;
+export const WEEKDAY_NAMES = [t('الأحد'), t('الاثنين'), t('الثلاثاء'), t('الأربعاء'), t('الخميس'), t('الجمعة'), t('السبت')] as const;
 
 /** One payment of the month (month-day frequencies), or the single recurring payment (weekly / biweekly). */
 export interface SalarySlot {
@@ -156,8 +157,8 @@ export function scheduledPayments(s: Pick<SalarySchedule, 'frequency' | 'anchorD
 
 /** "يوم 1 و 16 من كل شهر", "كل خميس", "كل أسبوعين (الخميس)"… */
 export function salaryScheduleLabel(s: Pick<SalarySchedule, 'frequency' | 'anchorDate' | 'slots'>): string {
-  if (s.frequency === 'weekly') return `كل ${WEEKDAY_NAMES[weekdayOf(s.anchorDate)]}`;
-  if (s.frequency === 'biweekly') return `كل أسبوعين (${WEEKDAY_NAMES[weekdayOf(s.anchorDate)]})`;
+  if (s.frequency === 'weekly') return t('كل {0}', [WEEKDAY_NAMES[weekdayOf(s.anchorDate)]]);
+  if (s.frequency === 'biweekly') return t('كل أسبوعين ({0})', [WEEKDAY_NAMES[weekdayOf(s.anchorDate)]]);
   const days = s.slots.map((x) => x.day).filter((d): d is number => d !== null);
-  return days.length === 1 ? `يوم ${days[0]} من كل شهر` : `أيام ${days.join(' و ')} من كل شهر`;
+  return days.length === 1 ? t('يوم {0} من كل شهر', [days[0]]) : t('أيام {0} من كل شهر', [days.join(t(' و '))]);
 }

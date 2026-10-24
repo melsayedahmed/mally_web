@@ -6,6 +6,7 @@ import { ErrorState, Skeleton } from '../../components/ui/States';
 import { ApiError } from '../../lib/api';
 import { StatusBadge } from './components';
 import { useStatusOverview } from './hooks';
+import { t } from '@pfm/shared';
 
 const countOf = (counts: StatusCount[], domain: StatusCount['domain'], status: string) =>
   counts.find((c) => c.domain === domain && c.status === status)?.count ?? 0;
@@ -36,7 +37,7 @@ function StatusList({
               <StatusBadge domain={domain} value={s.value} />
               <p className="text-xs leading-5 text-slate-500">{s.description}</p>
             </div>
-            <span className="num shrink-0 text-lg font-semibold text-slate-800 dark:text-slate-100" title="عدد السجلات بهذه الحالة">
+            <span className="num shrink-0 text-lg font-semibold text-slate-800 dark:text-slate-100" title={t('عدد السجلات بهذه الحالة')}>
               {count(s.value)}
             </span>
           </li>
@@ -50,17 +51,17 @@ export function StatusesSection() {
   const { data, isPending, isError, error, refetch } = useStatusOverview();
 
   return (
-    <section className="flex flex-col gap-4" aria-label="الحالات المالية">
+    <section className="flex flex-col gap-4" aria-label={t('الحالات المالية')}>
       <div>
-        <h2 className="text-lg font-bold text-slate-900 dark:text-white">الحالات المالية</h2>
+        <h2 className="text-lg font-bold text-slate-900 dark:text-white">{t('الحالات المالية')}</h2>
         <p className="mt-0.5 max-w-2xl text-sm text-slate-500">
-          الحالات المعتمدة في التطبيق بنفس الاسم واللون في كل الشاشات. حالة السلفة أو الدين تتحدث تلقائياً عند تسجيل السداد، والسداد الجزئي يظهر كمبلغ متبقٍ وليس كحالة منفصلة.
+          {t('الحالات المعتمدة في التطبيق بنفس الاسم واللون في كل الشاشات. حالة السلفة أو الدين تتحدث تلقائياً عند تسجيل السداد، والسداد الجزئي يظهر كمبلغ متبقٍ وليس كحالة منفصلة.')}
         </p>
       </div>
 
       {isError ? (
         <Card>
-          <ErrorState message={error instanceof ApiError ? error.message : 'حدث خطأ غير متوقع'} onRetry={() => refetch()} />
+          <ErrorState message={error instanceof ApiError ? error.message : t('حدث خطأ غير متوقع')} onRetry={() => refetch()} />
         </Card>
       ) : isPending ? (
         <div className="grid gap-4 lg:grid-cols-3">
@@ -85,16 +86,16 @@ export function StatusesSection() {
           </div>
 
           <Card>
-            <CardHeader title="حالات البيانات الأساسية" subtitle="تنطبق على التصنيفات والمحافظ ومصادر الدخل" />
+            <CardHeader title={t('حالات البيانات الأساسية')} subtitle={t('تنطبق على التصنيفات والمحافظ ومصادر الدخل')} />
             <div className="overflow-x-auto">
               <table className="w-full min-w-[560px] text-sm">
                 <thead>
                   <tr className="border-b border-slate-100 bg-slate-50/70 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-800/40">
-                    <th className="px-5 py-2.5 text-start font-medium">الحالة</th>
-                    <th className="px-5 py-2.5 text-start font-medium">المعنى</th>
-                    <th className="px-3 py-2.5 text-center font-medium">التصنيفات</th>
-                    <th className="px-3 py-2.5 text-center font-medium">المحافظ</th>
-                    <th className="px-3 py-2.5 text-center font-medium">مصادر الدخل</th>
+                    <th className="px-5 py-2.5 text-start font-medium">{t('الحالة')}</th>
+                    <th className="px-5 py-2.5 text-start font-medium">{t('المعنى')}</th>
+                    <th className="px-3 py-2.5 text-center font-medium">{t('التصنيفات')}</th>
+                    <th className="px-3 py-2.5 text-center font-medium">{t('المحافظ')}</th>
+                    <th className="px-3 py-2.5 text-center font-medium">{t('مصادر الدخل')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -116,7 +117,7 @@ export function StatusesSection() {
             </div>
             <p className="flex items-center gap-2 border-t border-slate-100 px-5 py-3 text-xs text-slate-500 dark:border-slate-800">
               <Layers className="size-3.5" />
-              العناصر المرتبطة بعمليات مالية لا تُحذف نهائياً أبداً — يمكن أرشفتها فقط حفاظاً على السجل التاريخي.
+              {t('العناصر المرتبطة بعمليات مالية لا تُحذف نهائياً أبداً — يمكن أرشفتها فقط حفاظاً على السجل التاريخي.')}
             </p>
           </Card>
         </>

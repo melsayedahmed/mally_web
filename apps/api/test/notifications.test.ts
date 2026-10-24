@@ -203,8 +203,10 @@ describe('financial reminders', () => {
     expect(items.filter((n: { type: string }) => n.type === 'expense_reminder')).toHaveLength(1);
     const summary = items.filter((n: { type: string }) => n.type === 'monthly_summary');
     expect(summary).toHaveLength(1);
-    expect(summary[0].message).toContain('5000.00');
-    expect(summary[0].message).toContain('120.00');
+    // Formatted in the account's currency (EGP here), with the amounts kept in the metadata.
+    expect(summary[0].message).toContain('5,000.00 ج.م');
+    expect(summary[0].message).toContain('120.00 ج.م');
+    expect(summary[0].metadata).toMatchObject({ income: '5000.00', expenses: '120.00', currency: 'EGP' });
   });
 });
 

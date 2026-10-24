@@ -3,6 +3,7 @@ import { Construction } from 'lucide-react';
 import { Card } from '../components/ui/Card';
 import type { NavItem } from '../components/layout/navigation';
 import { usePeriod } from '../state/period';
+import { t } from '@pfm/shared';
 
 /** Placeholder for screens whose backend foundation exists but whose UI comes next. */
 export function ComingSoonPage({ item }: { item: NavItem }) {
@@ -22,10 +23,10 @@ export function ComingSoonPage({ item }: { item: NavItem }) {
       <p className="mt-2 max-w-md text-sm leading-6 text-slate-500">{item.description}</p>
       {item.usesPeriod && (
         <p className="mt-4 rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-500 dark:bg-slate-800">
-          ستعرض هذه الشاشة بيانات {periodLabel(period)}
+          {t('ستعرض هذه الشاشة بيانات {0}', [periodLabel(period)])}
         </p>
       )}
-      <p className="mt-6 text-xs text-slate-400">هذه الشاشة قيد الإنشاء — الأساس المحاسبي وقاعدة البيانات جاهزان.</p>
+      <p className="mt-6 text-xs text-slate-400">{t('هذه الشاشة قيد الإنشاء — الأساس المحاسبي وقاعدة البيانات جاهزان.')}</p>
     </Card>
   );
 }

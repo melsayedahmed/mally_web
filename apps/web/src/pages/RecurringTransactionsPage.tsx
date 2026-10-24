@@ -21,23 +21,24 @@ import { RecurringFormModal } from '../features/recurring/RecurringFormModal';
 import { ApiError } from '../lib/api';
 import { cn } from '../lib/cn';
 import { formatDate, formatShortDate } from '../lib/format';
+import { t } from '@pfm/shared';
 
 const STATUS_TONE: Record<RecurringStatus, BadgeTone> = { active: 'success', paused: 'warning', ended: 'neutral' };
 const OCCURRENCE: Record<RecurringOccurrence['status'], { label: string; tone: BadgeTone }> = {
-  created: { label: 'سُجِّلت', tone: 'success' },
-  pending: { label: 'بانتظار التأكيد', tone: 'warning' },
-  skipped: { label: 'تم التخطي', tone: 'neutral' },
-  failed: { label: 'تعذر التسجيل', tone: 'danger' },
+  created: { label: t('سُجِّلت'), tone: 'success' },
+  pending: { label: t('بانتظار التأكيد'), tone: 'warning' },
+  skipped: { label: t('تم التخطي'), tone: 'neutral' },
+  failed: { label: t('تعذر التسجيل'), tone: 'danger' },
 };
 const FILTERS: { value: RecurringStatus | ''; label: string }[] = [
-  { value: '', label: 'الكل' },
-  { value: 'active', label: 'نشطة' },
-  { value: 'paused', label: 'متوقفة' },
-  { value: 'ended', label: 'منتهية' },
+  { value: '', label: t('الكل') },
+  { value: 'active', label: t('نشطة') },
+  { value: 'paused', label: t('متوقفة') },
+  { value: 'ended', label: t('منتهية') },
 ];
 const TX_PATH = { income: '/income', expense: '/expenses', transfer: '/transfers' } as const;
 
-const errorText = (err: unknown) => (err instanceof ApiError ? err.message : 'حدث خطأ غير متوقع');
+const errorText = (err: unknown) => (err instanceof ApiError ? err.message : t('حدث خطأ غير متوقع'));
 
 /** "من كاش ← تصنيف أكل" */
 function Route({ r }: { r: RecurringItem }) {
@@ -45,15 +46,15 @@ function Route({ r }: { r: RecurringItem }) {
     <span className="inline-flex flex-wrap items-center gap-1 text-xs text-slate-500">
       {r.kind === 'income' ? (
         <>
-          {r.incomeSourceName} <ArrowLeft className="size-3" aria-label="إلى" /> {r.walletName}
+          {r.incomeSourceName} <ArrowLeft className="size-3" aria-label={t('إلى')} /> {r.walletName}
         </>
       ) : r.kind === 'expense' ? (
         <>
-          {r.walletName} <ArrowLeft className="size-3" aria-label="إلى" /> {r.categoryName}
+          {r.walletName} <ArrowLeft className="size-3" aria-label={t('إلى')} /> {r.categoryName}
         </>
       ) : (
         <>
-          {r.walletName} <ArrowLeft className="size-3" aria-label="إلى" /> {r.toWalletName}
+          {r.walletName} <ArrowLeft className="size-3" aria-label={t('إلى')} /> {r.toWalletName}
         </>
       )}
     </span>
@@ -72,7 +73,7 @@ function DetailsModal({ id, onClose, onEdit }: { id: number; onClose: () => void
   const act = (occId: number, action: 'confirm' | 'skip') =>
     occurrence.mutate(
       { id: occId, action },
-      { onSuccess: () => toast.success(action === 'confirm' ? 'تم تسجيل العملية' : 'تم تخطي الموعد'), onError: (err) => toast.error(errorText(err)) },
+      { onSuccess: () => toast.success(action === 'confirm' ? t('تم تسجيل العملية') : t('تم تخطي الموعد')), onError: (err) => toast.error(errorText(err)) },
     );
   const r = q.data;
   return (
@@ -80,12 +81,12 @@ function DetailsModal({ id, onClose, onEdit }: { id: number; onClose: () => void
       open
       onClose={onClose}
       variant="drawer"
-      title={r?.name ?? 'المعاملة المتكررة'}
+      title={r?.name ?? t('المعاملة المتكررة')}
       description={r ? `${RECURRING_KIND_LABELS[r.kind]} · ${frequencyLabel(r.frequency, r.interval)}` : undefined}
       footer={
         r && (
           <Button variant="secondary" icon={<Pencil className="size-4" />} onClick={() => onEdit(r)}>
-            تعديل
+            {t('تعديل')}
           </Button>
         )
       }
@@ -99,38 +100,38 @@ function DetailsModal({ id, onClose, onEdit }: { id: number; onClose: () => void
           <div className="flex flex-col gap-5">
             <div className="grid grid-cols-2 gap-3 text-sm">
               <div>
-                <p className="text-xs text-slate-500">المبلغ</p>
+                <p className="text-xs text-slate-500">{t('المبلغ')}</p>
                 <Amount r={r} />
               </div>
               <div>
-                <p className="text-xs text-slate-500">الحالة</p>
+                <p className="text-xs text-slate-500">{t('الحالة')}</p>
                 <Badge tone={STATUS_TONE[r.status]}>{RECURRING_STATUS_LABELS[r.status]}</Badge>
               </div>
               <div className="col-span-2">
                 <Route r={r} />
               </div>
               <div>
-                <p className="text-xs text-slate-500">تاريخ البداية</p>
+                <p className="text-xs text-slate-500">{t('تاريخ البداية')}</p>
                 <p className="num font-semibold">{formatDate(r.startDate)}</p>
               </div>
               <div>
-                <p className="text-xs text-slate-500">الانتهاء</p>
-                <p className="font-semibold">{r.endDate ? formatDate(r.endDate) : r.maxOccurrences ? `بعد ${r.maxOccurrences} مرة` : 'بدون'}</p>
+                <p className="text-xs text-slate-500">{t('الانتهاء')}</p>
+                <p className="font-semibold">{r.endDate ? formatDate(r.endDate) : r.maxOccurrences ? t('بعد {0} مرة', [r.maxOccurrences]) : t('بدون')}</p>
               </div>
               <div className="col-span-2">
-                <p className="text-xs text-slate-500">عند حلول الموعد</p>
-                <p className="font-semibold">{r.autoCreate ? 'تُسجَّل تلقائياً' : 'تذكير للتأكيد'}</p>
+                <p className="text-xs text-slate-500">{t('عند حلول الموعد')}</p>
+                <p className="font-semibold">{r.autoCreate ? t('تُسجَّل تلقائياً') : t('تذكير للتأكيد')}</p>
               </div>
             </div>
             {r.lastError && (
               <div role="alert" className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-[13px] leading-6 text-rose-700 dark:border-rose-500/25 dark:bg-rose-500/10 dark:text-rose-300">
                 <AlertTriangle className="mt-1 size-4 shrink-0" aria-hidden />
-                <span>{r.lastError} عدّل المعاملة أو المحفظة ثم استأنفها.</span>
+                <span>{t('{0} عدّل المعاملة أو المحفظة ثم استأنفها.', [r.lastError])}</span>
               </div>
             )}
             {r.upcoming.length > 0 && (
               <section>
-                <h3 className="mb-2 text-sm font-bold text-slate-800 dark:text-slate-100">المواعيد القادمة</h3>
+                <h3 className="mb-2 text-sm font-bold text-slate-800 dark:text-slate-100">{t('المواعيد القادمة')}</h3>
                 <ul className="flex flex-wrap gap-1.5">
                   {r.upcoming.map((d) => (
                     <li key={d} className="num rounded-lg bg-slate-100 px-2 py-1 text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-200">
@@ -141,9 +142,9 @@ function DetailsModal({ id, onClose, onEdit }: { id: number; onClose: () => void
               </section>
             )}
             <section>
-              <h3 className="mb-2 text-sm font-bold text-slate-800 dark:text-slate-100">السجل</h3>
+              <h3 className="mb-2 text-sm font-bold text-slate-800 dark:text-slate-100">{t('السجل')}</h3>
               {r.occurrences.length === 0 ? (
-                <p className="text-sm text-slate-500">لم يحن أي موعد بعد.</p>
+                <p className="text-sm text-slate-500">{t('لم يحن أي موعد بعد.')}</p>
               ) : (
                 <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-700">
                   {r.occurrences.map((o) => (
@@ -154,16 +155,16 @@ function DetailsModal({ id, onClose, onEdit }: { id: number; onClose: () => void
                       <span className="ms-auto flex gap-1">
                         {o.status === 'created' && o.transactionId && (
                           <Link to={TX_PATH[r.kind]} className="text-xs font-semibold text-brand-700 hover:underline dark:text-brand-400">
-                            عرض
+                            {t('عرض')}
                           </Link>
                         )}
                         {(o.status === 'pending' || o.status === 'failed') && (
                           <>
                             <Button size="sm" icon={<Check className="size-4" />} loading={occurrence.isPending && occurrence.variables?.id === o.id && occurrence.variables.action === 'confirm'} disabled={occurrence.isPending} onClick={() => act(o.id, 'confirm')}>
-                              تسجيل
+                              {t('تسجيل')}
                             </Button>
                             <Button size="sm" variant="ghost" icon={<X className="size-4" />} disabled={occurrence.isPending} onClick={() => act(o.id, 'skip')}>
-                              تخطي
+                              {t('تخطي')}
                             </Button>
                           </>
                         )}
@@ -197,14 +198,14 @@ export function RecurringTransactionsPage() {
       { id: r.id, action: a },
       {
         onSuccess: () =>
-          toast.success({ pause: 'تم الإيقاف المؤقت', resume: 'تم الاستئناف — تبدأ من الموعد القادم', end: 'تم إنهاء المعاملة', 'skip-next': 'تم تخطي الموعد القادم' }[a]),
+          toast.success({ pause: t('تم الإيقاف المؤقت'), resume: t('تم الاستئناف — تبدأ من الموعد القادم'), end: t('تم إنهاء المعاملة'), 'skip-next': t('تم تخطي الموعد القادم') }[a]),
         onError: (err) => toast.error(errorText(err)),
       },
     );
   const confirmDelete = () => {
     if (!toDelete) return;
     remove.mutate(toDelete.id, {
-      onSuccess: () => toast.success('تم حذف المعاملة المتكررة'),
+      onSuccess: () => toast.success(t('تم حذف المعاملة المتكررة')),
       onError: (err) => toast.error(errorText(err)),
       onSettled: () => setToDelete(null),
     });
@@ -219,10 +220,10 @@ export function RecurringTransactionsPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="flex max-w-2xl items-start gap-2 text-sm leading-6 text-slate-500">
           <Info className="mt-1 size-4 shrink-0 text-brand-600" />
-          المعاملات المتكررة تُسجَّل في مواعيدها على الخادم، حتى لو لم تفتح التطبيق. العمليات التي تُنشئها عمليات عادية يمكنك تعديلها أو حذفها، وحذف المعاملة المتكررة لا يحذف ما سُجِّل منها.
+          {t('المعاملات المتكررة تُسجَّل في مواعيدها على الخادم، حتى لو لم تفتح التطبيق. العمليات التي تُنشئها عمليات عادية يمكنك تعديلها أو حذفها، وحذف المعاملة المتكررة لا يحذف ما سُجِّل منها.')}
         </p>
         <Button icon={<Plus className="size-4" />} onClick={() => setForm({})}>
-          معاملة متكررة جديدة
+          {t('معاملة متكررة جديدة')}
         </Button>
       </div>
 
@@ -231,7 +232,7 @@ export function RecurringTransactionsPage() {
           {pending > 0 && (
             <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[13px] leading-6 text-amber-800 dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-300" role="status">
               <AlertTriangle className="mt-1 size-4 shrink-0" aria-hidden />
-              {pending === 1 ? 'موعد واحد ينتظر تأكيدك' : `${pending} مواعيد تنتظر تأكيدك`} — افتح المعاملة لتسجيلها أو تخطيها.
+              {pending === 1 ? t('موعد واحد ينتظر تأكيدك') : t('{0} مواعيد تنتظر تأكيدك', [pending])}{' '}{t('— افتح المعاملة لتسجيلها أو تخطيها.')}
             </div>
           )}
           {problems.map((r) => (
@@ -243,7 +244,7 @@ export function RecurringTransactionsPage() {
             >
               <AlertTriangle className="mt-1 size-4 shrink-0" aria-hidden />
               <span>
-                «{r.name}» متوقفة: {r.lastError}
+                {t('«{0}» متوقفة: {1}', [r.name, r.lastError])}
               </span>
             </button>
           ))}
@@ -251,7 +252,7 @@ export function RecurringTransactionsPage() {
       )}
 
       <Card>
-        <div className="flex flex-wrap gap-1 border-b border-slate-100 px-4 py-3 dark:border-slate-800" role="tablist" aria-label="الحالة">
+        <div className="flex flex-wrap gap-1 border-b border-slate-100 px-4 py-3 dark:border-slate-800" role="tablist" aria-label={t('الحالة')}>
           {FILTERS.map((f) => (
             <button
               key={f.value}
@@ -279,12 +280,12 @@ export function RecurringTransactionsPage() {
         ) : rows.length === 0 ? (
           <EmptyState
             icon={<Repeat className="size-7" />}
-            title={status ? 'لا توجد معاملات بهذه الحالة' : 'لا توجد معاملات متكررة بعد'}
-            description="أضف المرتب أو الإيجار أو الاشتراكات مرة واحدة، وستُسجَّل تلقائياً في مواعيدها."
+            title={status ? t('لا توجد معاملات بهذه الحالة') : t('لا توجد معاملات متكررة بعد')}
+            description={t('أضف المرتب أو الإيجار أو الاشتراكات مرة واحدة، وستُسجَّل تلقائياً في مواعيدها.')}
             action={
               !status && (
                 <Button icon={<Plus className="size-4" />} onClick={() => setForm({})}>
-                  معاملة متكررة جديدة
+                  {t('معاملة متكررة جديدة')}
                 </Button>
               )
             }
@@ -301,12 +302,12 @@ export function RecurringTransactionsPage() {
                     <span className="flex flex-wrap items-center gap-2">
                       <span className="truncate font-semibold text-slate-900 dark:text-white">{r.name}</span>
                       <Badge tone={STATUS_TONE[r.status]}>{RECURRING_STATUS_LABELS[r.status]}</Badge>
-                      {!r.autoCreate && <Badge tone="info">بالتأكيد</Badge>}
-                      {r.pendingCount > 0 && <Badge tone="warning">{r.pendingCount} بانتظار التأكيد</Badge>}
+                      {!r.autoCreate && <Badge tone="info">{t('بالتأكيد')}</Badge>}
+                      {r.pendingCount > 0 && <Badge tone="warning">{t('{0} بانتظار التأكيد', [r.pendingCount])}</Badge>}
                     </span>
                     <span className="mt-0.5 block text-xs text-slate-500">
                       {RECURRING_KIND_LABELS[r.kind]} · {frequencyLabel(r.frequency, r.interval)}
-                      {r.nextDate ? ` · القادم ${formatShortDate(r.nextDate)}` : ''}
+                      {r.nextDate ? t(' · القادم {0}', [formatShortDate(r.nextDate)]) : ''}
                     </span>
                     <Route r={r} />
                   </span>
@@ -315,18 +316,18 @@ export function RecurringTransactionsPage() {
                 <div className="flex shrink-0 justify-end gap-0.5">
                   {r.status === 'active' && (
                     <>
-                      <Button size="sm" variant="ghost" title="تخطي الموعد القادم" aria-label="تخطي الموعد القادم" icon={<SkipForward className="size-4" />} onClick={() => run(r, 'skip-next')} disabled={action.isPending} />
-                      <Button size="sm" variant="ghost" title="إيقاف مؤقت" aria-label="إيقاف مؤقت" icon={<Pause className="size-4" />} onClick={() => run(r, 'pause')} disabled={action.isPending} />
+                      <Button size="sm" variant="ghost" title={t('تخطي الموعد القادم')} aria-label={t('تخطي الموعد القادم')} icon={<SkipForward className="size-4" />} onClick={() => run(r, 'skip-next')} disabled={action.isPending} />
+                      <Button size="sm" variant="ghost" title={t('إيقاف مؤقت')} aria-label={t('إيقاف مؤقت')} icon={<Pause className="size-4" />} onClick={() => run(r, 'pause')} disabled={action.isPending} />
                     </>
                   )}
                   {r.status === 'paused' && (
-                    <Button size="sm" variant="ghost" title="استئناف" aria-label="استئناف" icon={<Play className="size-4" />} onClick={() => run(r, 'resume')} disabled={action.isPending} />
+                    <Button size="sm" variant="ghost" title={t('استئناف')} aria-label={t('استئناف')} icon={<Play className="size-4" />} onClick={() => run(r, 'resume')} disabled={action.isPending} />
                   )}
                   {r.status !== 'ended' && (
-                    <Button size="sm" variant="ghost" title="إنهاء" aria-label="إنهاء" icon={<Square className="size-4" />} onClick={() => run(r, 'end')} disabled={action.isPending} />
+                    <Button size="sm" variant="ghost" title={t('إنهاء')} aria-label={t('إنهاء')} icon={<Square className="size-4" />} onClick={() => run(r, 'end')} disabled={action.isPending} />
                   )}
-                  <Button size="sm" variant="ghost" title="تعديل" aria-label="تعديل" icon={<Pencil className="size-4" />} onClick={() => setForm({ item: r })} />
-                  <Button size="sm" variant="ghost" title="حذف" aria-label="حذف" icon={<Trash2 className="size-4" />} onClick={() => setToDelete(r)} />
+                  <Button size="sm" variant="ghost" title={t('تعديل')} aria-label={t('تعديل')} icon={<Pencil className="size-4" />} onClick={() => setForm({ item: r })} />
+                  <Button size="sm" variant="ghost" title={t('حذف')} aria-label={t('حذف')} icon={<Trash2 className="size-4" />} onClick={() => setToDelete(r)} />
                 </div>
               </li>
             ))}
@@ -347,9 +348,9 @@ export function RecurringTransactionsPage() {
       {form && <RecurringFormModal key={form.item?.id ?? 'new'} item={form.item} onClose={() => setForm(null)} />}
       <ConfirmDialog
         open={!!toDelete}
-        title="حذف المعاملة المتكررة"
-        message={toDelete ? `سيتم حذف «${toDelete.name}» (${formatMoney(toDelete.amount)}) ولن تُسجَّل مواعيدها القادمة.\nالعمليات التي سُجِّلت منها سابقاً ستبقى كما هي.` : ''}
-        confirmLabel="حذف"
+        title={t('حذف المعاملة المتكررة')}
+        message={toDelete ? t('سيتم حذف «{0}» ({1}) ولن تُسجَّل مواعيدها القادمة.\nالعمليات التي سُجِّلت منها سابقاً ستبقى كما هي.', [toDelete.name, formatMoney(toDelete.amount)]) : ''}
+        confirmLabel={t('حذف')}
         busy={remove.isPending}
         onConfirm={confirmDelete}
         onCancel={() => setToDelete(null)}

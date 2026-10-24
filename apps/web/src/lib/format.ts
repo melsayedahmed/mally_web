@@ -5,30 +5,30 @@
  *   formatted at UTC midnight purely so the written day never shifts.
  * - Instants (created_at, updated_at, audit times — UTC ISO strings from the
  *   API) are shown in the configured application timezone, never the browser's.
+ * - In the interface language: Arabic (Egypt, Latin digits) or English
+ *   (day before month, as dates are written in Egypt). Only the display
+ *   changes — never a stored date or the business day.
  */
-import { appTimeZone } from '@pfm/shared';
+import { appTimeZone, currentLanguage } from '@pfm/shared';
 
-const longDate = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
-const shortDate = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-const weekday = new Intl.DateTimeFormat('ar-EG', { weekday: 'long', timeZone: 'UTC' });
+const formatters = new Map<string, Intl.DateTimeFormat>();
+function formatter(kind: string, ar: string, en: string, opts: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const lang = currentLanguage();
+  const key = `${kind}|${lang}|${opts.timeZone ?? ''}`;
+  let f = formatters.get(key);
+  if (!f) formatters.set(key, (f = new Intl.DateTimeFormat(lang === 'en' ? en : ar, opts)));
+  return f;
+}
 
 const asUtc = (iso: string) => new Date(`${iso}T00:00:00Z`);
 
-export const formatDate = (iso: string) => longDate.format(asUtc(iso));
-export const formatShortDate = (iso: string) => shortDate.format(asUtc(iso));
-export const formatWeekday = (iso: string) => weekday.format(asUtc(iso));
+export const formatDate = (iso: string) =>
+  formatter('long', 'ar-EG-u-nu-latn', 'en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(asUtc(iso));
+export const formatShortDate = (iso: string) => formatter('short', 'ar-EG-u-nu-latn', 'en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(asUtc(iso));
+export const formatWeekday = (iso: string) => formatter('weekday', 'ar-EG', 'en-GB', { weekday: 'long', timeZone: 'UTC' }).format(asUtc(iso));
 
 // Built lazily: the app timezone is configured at startup from GET /api/config.
-const timestampFormatters = new Map<string, Intl.DateTimeFormat>();
-function timestampFormatter(): Intl.DateTimeFormat {
-  const timeZone = appTimeZone();
-  let f = timestampFormatters.get(timeZone);
-  if (!f) {
-    f = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short', timeZone });
-    timestampFormatters.set(timeZone, f);
-  }
-  return f;
-}
+const timestampFormatter = () => formatter('timestamp', 'ar-EG-u-nu-latn', 'en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: appTimeZone() });
 
 /** Drop trailing fraction zeros of a decimal string: "8.500" → "8.5", "27.0000" → "27". No float conversion. */
 export const trimDecimal = (value: string) => (value.includes('.') ? value.replace(/0+$/, '').replace(/\.$/, '') : value);

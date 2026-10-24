@@ -2,6 +2,7 @@
 import { Money, type MoneyInput, type MoneyString } from '../money';
 import { ARABIC_MONTH_NAMES } from '../period';
 import { type CashflowSummary, summarizeCashflow } from './cashflow';
+import { t as tl } from '../i18n';
 
 export interface MonthlyTotalsInput {
   month: number; // 1-12
@@ -35,7 +36,7 @@ export function buildAnnualReport(year: number, monthly: Iterable<MonthlyTotalsI
 
   const months = Array.from({ length: 12 }, (_, i): AnnualReportMonth => {
     const t = byMonth.get(i + 1) ?? { income: Money.zero(), expenses: Money.zero() };
-    return { month: i + 1, label: ARABIC_MONTH_NAMES[i]!, ...summarizeCashflow(t.income, t.expenses) };
+    return { month: i + 1, label: tl(ARABIC_MONTH_NAMES[i]!), ...summarizeCashflow(t.income, t.expenses) };
   });
 
   const income = Money.sum(months.map((m) => m.totalIncome));

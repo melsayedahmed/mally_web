@@ -1,5 +1,6 @@
 import { CorporateActionsPanel } from '../features/investments/corporate-actions';
 import { InvestmentSectionNav } from '../features/investments/section-nav';
+import { t } from '@pfm/shared';
 
 /**
  * /investments/actions — corporate actions across portfolios: bonus shares,
@@ -11,8 +12,8 @@ export function InvestmentActionsPage() {
     <div className="flex flex-col gap-5">
       <InvestmentSectionNav />
       <div>
-        <h1 className="text-lg font-bold text-slate-900 dark:text-white">الإجراءات المؤسسية</h1>
-        <p className="text-xs leading-5 text-slate-500">أسهم مجانية، تجزئة وتجميع، حقوق اكتتاب، انقسامات وتوزيعات عينية، وتوزيعات نقدية — وأثر كل منها على رصيدك وتكلفتك ونقديتك.</p>
+        <h1 className="text-lg font-bold text-slate-900 dark:text-white">{t('الإجراءات المؤسسية')}</h1>
+        <p className="text-xs leading-5 text-slate-500">{t('أسهم مجانية، تجزئة وتجميع، حقوق اكتتاب، انقسامات وتوزيعات عينية، وتوزيعات نقدية — وأثر كل منها على رصيدك وتكلفتك ونقديتك.')}</p>
       </div>
       <CorporateActionsPanel />
     </div>

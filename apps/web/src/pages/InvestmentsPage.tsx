@@ -15,11 +15,12 @@ import { InvestmentSectionNav } from '../features/investments/section-nav';
 import { ChangeText, Detail, MarketStatusLine, PercentPill, PortfolioSwitcher, SummaryPanel, formatQty } from '../features/investments/ui';
 import { ApiError } from '../lib/api';
 import { formatShortDate } from '../lib/format';
+import { t as tl } from '@pfm/shared';
 
 const amount = (v: string) => formatMoney(v, { withCurrency: false });
 
 export function RecentList({ items, portfolios }: { items: InvestmentTransaction[]; portfolios?: Map<number, string> }) {
-  if (!items.length) return <EmptyState compact icon={<BarChart3 />} title="لا توجد عمليات بعد" />;
+  if (!items.length) return <EmptyState compact icon={<BarChart3 />} title={tl('لا توجد عمليات بعد')} />;
   return (
     <ul className="divide-y divide-slate-100 dark:divide-slate-800">
       {items.map((t) => (
@@ -28,13 +29,13 @@ export function RecentList({ items, portfolios }: { items: InvestmentTransaction
             <p className="truncate font-semibold text-slate-800 dark:text-slate-100">
               {INVESTMENT_TX_LABELS[t.type]}
               {t.assetName ? ` · ${t.assetName}` : ''}
-              {t.quantity ? ` · ${formatQty(t.quantity)} سهم` : ''}
+              {t.quantity ? tl(' · {0} سهم', [formatQty(t.quantity)]) : ''}
             </p>
             <p className="truncate text-xs text-slate-500">
               <span>{formatShortDate(t.tradeDate)}</span>
               {portfolios ? ` · ${portfolios.get(t.portfolioId) ?? ''}` : ''}
-              {t.walletName ? ` · ${t.type === 'deposit' ? 'من' : 'إلى'} ${t.walletName}` : ''}
-              {t.reversedAt ? ' · معكوسة' : ''}
+              {t.walletName ? ` · ${t.type === 'deposit' ? tl('من') : tl('إلى')} ${t.walletName}` : ''}
+              {t.reversedAt ? tl(' · معكوسة') : ''}
             </p>
           </div>
           <MoneyText value={t.netAmount} className="font-semibold" />
@@ -51,43 +52,43 @@ function PortfoliosTable({ items, onAdd }: { items: InvestmentPortfolioSummary[]
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-4 sm:px-5">
         <div>
           <h2 id="portfolios-heading" className="text-base font-bold text-slate-900 dark:text-white">
-            المحافظ <span className="num text-sm font-medium text-slate-500">({items.length})</span>
+            {tl('المحافظ')}{' '}<span className="num text-sm font-medium text-slate-500">({items.length})</span>
           </h2>
-          <p className="text-xs text-slate-500">أرقام كل محفظة على حدة — افتحها لترى كل أسهمها.</p>
+          <p className="text-xs text-slate-500">{tl('أرقام كل محفظة على حدة — افتحها لترى كل أسهمها.')}</p>
         </div>
         <Button size="sm" variant="secondary" icon={<Plus className="size-4" />} onClick={onAdd}>
-          محفظة جديدة
+          {tl('محفظة جديدة')}
         </Button>
       </div>
       {items.length === 0 ? (
-        <EmptyState compact icon={<CandlestickChart />} title="لا توجد محافظ نشطة" description="كل محافظك مؤرشفة. أعد تفعيل واحدة أو أنشئ محفظة جديدة." />
+        <EmptyState compact icon={<CandlestickChart />} title={tl('لا توجد محافظ نشطة')} description={tl('كل محافظك مؤرشفة. أعد تفعيل واحدة أو أنشئ محفظة جديدة.')} />
       ) : (
         <>
           <div className="hidden overflow-x-auto md:block">
             <table className="w-full border-t border-slate-100 text-sm dark:border-slate-800">
-              <caption className="sr-only">المحافظ النشطة — المبالغ بالجنيه المصري</caption>
+              <caption className="sr-only">{tl('المحافظ النشطة — المبالغ بالجنيه المصري')}</caption>
               <thead className="bg-slate-50/80 text-xs text-slate-500 dark:bg-slate-800/40 dark:text-slate-400">
                 <tr>
                   <th scope="col" className="px-3 py-2.5 ps-5 text-start font-medium">
-                    المحفظة
+                    {tl('المحفظة')}
                   </th>
                   <th scope="col" className="px-3 py-2.5 text-end font-medium">
-                    الأسهم
+                    {tl('الأسهم')}
                   </th>
                   <th scope="col" className="whitespace-nowrap px-3 py-2.5 text-end font-medium">
-                    التكلفة (ج.م)
+                    {tl('التكلفة (ج.م)')}
                   </th>
                   <th scope="col" className="whitespace-nowrap px-3 py-2.5 text-end font-medium">
-                    القيمة (ج.م)
+                    {tl('القيمة (ج.م)')}
                   </th>
                   <th scope="col" className="whitespace-nowrap px-3 py-2.5 text-end font-medium">
-                    الربح / الخسارة (ج.م)
+                    {tl('الربح / الخسارة (ج.م)')}
                   </th>
                   <th scope="col" className="px-3 py-2.5 text-end font-medium">
-                    العائد
+                    {tl('العائد')}
                   </th>
                   <th scope="col" className="w-10 px-3 py-2.5">
-                    <span className="sr-only">فتح</span>
+                    <span className="sr-only">{tl('فتح')}</span>
                   </th>
                 </tr>
               </thead>
@@ -99,14 +100,14 @@ function PortfoliosTable({ items, onAdd }: { items: InvestmentPortfolioSummary[]
                         {s.portfolio.name}
                       </Link>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
-                        {s.portfolio.valuationMode === 'manual' && <span>تقييم يدوي{s.figures.valuationDate ? ` ${formatShortDate(s.figures.valuationDate)}` : ''}</span>}
-                        {s.figures.unpricedHoldings > 0 && <span className="text-amber-700 dark:text-amber-300">{s.figures.unpricedHoldings} بدون سعر</span>}
-                        {s.figures.staleHoldings > 0 && <span className="text-amber-700 dark:text-amber-300">{s.figures.staleHoldings} سعر قديم</span>}
+                        {s.portfolio.valuationMode === 'manual' && <span>{tl('تقييم يدوي{0}', [s.figures.valuationDate ? ` ${formatShortDate(s.figures.valuationDate)}` : ''])}</span>}
+                        {s.figures.unpricedHoldings > 0 && <span className="text-amber-700 dark:text-amber-300">{tl('{0} بدون سعر', [s.figures.unpricedHoldings])}</span>}
+                        {s.figures.staleHoldings > 0 && <span className="text-amber-700 dark:text-amber-300">{tl('{0} سعر قديم', [s.figures.staleHoldings])}</span>}
                       </div>
                     </td>
                     <td className="num [direction:rtl] px-3 py-3 text-end">{s.openHoldings}</td>
                     <td className="num [direction:rtl] px-3 py-3 text-end">{amount(s.figures.costBasis)}</td>
-                    <td className="num [direction:rtl] px-3 py-3 text-end font-semibold text-slate-900 dark:text-white">{s.figures.value === null ? <span className="text-xs font-normal text-slate-400">لم تُقيَّم</span> : amount(s.figures.value)}</td>
+                    <td className="num [direction:rtl] px-3 py-3 text-end font-semibold text-slate-900 dark:text-white">{s.figures.value === null ? <span className="text-xs font-normal text-slate-400">{tl('لم تُقيَّم')}</span> : amount(s.figures.value)}</td>
                     <td className="px-3 py-3 text-end font-semibold">
                       <ChangeText value={s.figures.totalReturn} bare className="justify-end" />
                     </td>
@@ -128,11 +129,11 @@ function PortfoliosTable({ items, onAdd }: { items: InvestmentPortfolioSummary[]
                   <div className="min-w-0 flex-1">
                     <p className="flex items-baseline justify-between gap-2">
                       <span className="truncate font-semibold text-slate-900 dark:text-white">{s.portfolio.name}</span>
-                      <span className="shrink-0 font-bold text-slate-900 dark:text-white">{s.figures.value === null ? <span className="text-xs font-normal text-slate-400">لم تُقيَّم</span> : <MoneyText value={s.figures.value} />}</span>
+                      <span className="shrink-0 font-bold text-slate-900 dark:text-white">{s.figures.value === null ? <span className="text-xs font-normal text-slate-400">{tl('لم تُقيَّم')}</span> : <MoneyText value={s.figures.value} />}</span>
                     </p>
                     <p className="mt-0.5 flex items-center justify-between gap-2 text-xs text-slate-500">
                       <span className="truncate">
-                        <span className="num">{s.openHoldings}</span> سهم · التكلفة <span className="num">{amount(s.figures.costBasis)}</span>
+                        <span className="num">{s.openHoldings}</span>{' '}{tl('سهم · التكلفة')}{' '}<span className="num">{amount(s.figures.costBasis)}</span>
                       </span>
                       <span className="flex shrink-0 items-center gap-1.5 text-sm font-semibold">
                         <ChangeText value={s.figures.totalReturn} bare />
@@ -174,7 +175,7 @@ export function InvestmentsPage() {
   if (q.isError)
     return (
       <div className="rounded-2xl bg-white ring-1 ring-slate-200/80 dark:bg-slate-900 dark:ring-slate-800">
-        <ErrorState message={q.error instanceof ApiError ? q.error.message : 'تعذر تحميل الاستثمارات'} onRetry={() => q.refetch()} />
+        <ErrorState message={q.error instanceof ApiError ? q.error.message : tl('تعذر تحميل الاستثمارات')} onRetry={() => q.refetch()} />
       </div>
     );
   const { portfolios, totals, recent, market } = q.data;
@@ -192,11 +193,11 @@ export function InvestmentsPage() {
           <div className="rounded-2xl bg-white ring-1 ring-slate-200/80 dark:bg-slate-900 dark:ring-slate-800">
             <EmptyState
               icon={<CandlestickChart />}
-              title="ابدأ بمتابعة استثماراتك في البورصة"
-              description="أنشئ محفظة أو أكثر بالأسماء التي تناسبك (مثلاً: استثمار طويل الأجل، تداول قصير الأجل، أسهم توزيعات). لكل محفظة أسهمها وعملياتها وأرباحها الخاصة، وتبقى افتراضياً مستقلة عن محافظك النقدية."
+              title={tl('ابدأ بمتابعة استثماراتك في البورصة')}
+              description={tl('أنشئ محفظة أو أكثر بالأسماء التي تناسبك (مثلاً: استثمار طويل الأجل، تداول قصير الأجل، أسهم توزيعات). لكل محفظة أسهمها وعملياتها وأرباحها الخاصة، وتبقى افتراضياً مستقلة عن محافظك النقدية.')}
               action={
                 <Button icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>
-                  إنشاء أول محفظة
+                  {tl('إنشاء أول محفظة')}
                 </Button>
               }
             />
@@ -207,23 +208,23 @@ export function InvestmentsPage() {
         <>
           {live.length > 0 && (
             <SummaryPanel
-              eyebrow={`الإجمالي المجمّع — ${totals.portfolios === 1 ? 'محفظة واحدة نشطة' : `${totals.portfolios} محافظ نشطة`}`}
+              eyebrow={tl('الإجمالي المجمّع — {0}', [totals.portfolios === 1 ? tl('محفظة واحدة نشطة') : tl('{0} محافظ نشطة', [totals.portfolios])])}
               value={totals.value}
-              valueNote={totals.unvalued > 0 ? `${totals.unvalued} بدون تقييم بعد ولم تدخل في القيمة` : undefined}
+              valueNote={totals.unvalued > 0 ? tl('{0} بدون تقييم بعد ولم تدخل في القيمة', [totals.unvalued]) : undefined}
               totalReturn={totals.totalReturn}
               returnPercent={totals.returnPercent}
               cost={totals.costBasis}
-              costNote={`${totals.openHoldings} سهم في كل المحافظ`}
-              stats={[{ label: 'نقدية داخل المحافظ', value: <MoneyText value={totals.cash} /> }]}
+              costNote={tl('{0} سهم في كل المحافظ', [totals.openHoldings])}
+              stats={[{ label: tl('نقدية داخل المحافظ'), value: <MoneyText value={totals.cash} /> }]}
               details={
                 <>
-                  <Detail label="صافي المستثمر">
+                  <Detail label={tl('صافي المستثمر')}>
                     <MoneyText value={totals.netInvested} />
                   </Detail>
-                  <Detail label="قيمة الأسهم">
+                  <Detail label={tl('قيمة الأسهم')}>
                     <MoneyText value={totals.holdingsValue} />
                   </Detail>
-                  <span className="ms-auto hidden sm:inline">مجموع المحافظ أدناه، كل سهم محسوب مرة واحدة</span>
+                  <span className="ms-auto hidden sm:inline">{tl('مجموع المحافظ أدناه، كل سهم محسوب مرة واحدة')}</span>
                 </>
               }
             />
@@ -237,14 +238,14 @@ export function InvestmentsPage() {
           <MarketIndexCharts />
           <section aria-labelledby="recent-heading" className="rounded-2xl bg-white shadow-xs ring-1 ring-slate-200/80 dark:bg-slate-900 dark:ring-slate-800">
             <h2 id="recent-heading" className="px-4 pb-2 pt-4 text-base font-bold text-slate-900 sm:px-5 dark:text-white">
-              أحدث العمليات <span className="text-xs font-normal text-slate-500">في كل المحافظ</span>
+              {tl('أحدث العمليات')}{' '}<span className="text-xs font-normal text-slate-500">{tl('في كل المحافظ')}</span>
             </h2>
             <RecentList items={recent} portfolios={names} />
           </section>
           {archived.length > 0 && (
-            <section aria-label="المحافظ المؤرشفة">
+            <section aria-label={tl('المحافظ المؤرشفة')}>
               <h3 className="mb-2 text-sm font-bold text-slate-600 dark:text-slate-300">
-                المؤرشفة <span className="font-normal text-slate-500">(خارج الإجمالي)</span>
+                {tl('المؤرشفة')}{' '}<span className="font-normal text-slate-500">{tl('(خارج الإجمالي)')}</span>
               </h3>
               <ul className="flex flex-wrap gap-2">
                 {archived.map((s) => (

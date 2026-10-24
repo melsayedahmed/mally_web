@@ -21,6 +21,27 @@ export async function insertIncome(q: Queryable, input: IncomeCreate): Promise<I
   return mapRow<IncomeTransaction>(rows[0]!);
 }
 
+/**
+ * An income the user entered once: a second request with the same requestId
+ * (a retry, a double tap) adds nothing and returns the first one's id.
+ */
+export async function insertIncomeOnce(q: Queryable, input: IncomeCreate): Promise<{ id: number; created: boolean }> {
+  const { rows } = await q.query<{ id: number }>(
+    `INSERT INTO income_transactions (date, amount, wallet_id, income_source_id, description, notes, request_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     ON CONFLICT (user_id, request_id) WHERE request_id IS NOT NULL DO NOTHING
+     RETURNING id`,
+    [input.date, input.amount, input.walletId, input.incomeSourceId, input.description ?? null, input.notes ?? null, input.requestId ?? null],
+  );
+  if (rows[0]) return { id: rows[0].id, created: true };
+  return { id: (await findIncomeByRequestId(q, input.requestId!))!, created: false };
+}
+
+export async function findIncomeByRequestId(q: Queryable, requestId: string): Promise<number | null> {
+  const { rows } = await q.query<{ id: number }>('SELECT id FROM income_transactions WHERE request_id = $1', [requestId]);
+  return rows[0]?.id ?? null;
+}
+
 export async function insertExpense(q: Queryable, input: ExpenseCreate): Promise<ExpenseTransaction> {
   const { sql, params } = buildInsert('expense_transactions', { ...input });
   const { rows } = await q.query<Row>(sql, params);

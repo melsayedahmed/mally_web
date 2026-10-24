@@ -14,6 +14,7 @@ import {
   type ProjectFigures,
 } from '@pfm/shared';
 import { Badge, type BadgeTone, MoneyText } from '../../components/ui/Card';
+import { t as tl } from '@pfm/shared';
 
 const PROJECT_TONE: Record<FreelanceProjectStatus, BadgeTone> = { lead: 'neutral', quoted: 'info', active: 'brand', on_hold: 'warning', completed: 'success', cancelled: 'neutral' };
 const STAGE_TONE: Record<FreelanceStageStatus, BadgeTone> = { todo: 'neutral', in_progress: 'brand', review: 'info', changes_requested: 'warning', done: 'success', cancelled: 'neutral' };
@@ -27,7 +28,7 @@ export const ObligationStatusBadge = ({ status }: { status: FreelanceObligationS
 export const PaymentStatusBadge = ({ status }: { status: FreelancePaymentStatus }) => <Badge tone={PAYMENT_TONE[status]}>{FREELANCE_PAYMENT_STATUS_LABELS[status]}</Badge>;
 export const PriorityBadge = ({ priority }: { priority: FreelancePriority }) => (
   <Badge tone={PRIORITY_TONE[priority]} dot={false}>
-    أولوية {FREELANCE_PRIORITY_LABELS[priority]}
+    {tl('أولوية {0}', [FREELANCE_PRIORITY_LABELS[priority]])}
   </Badge>
 );
 
@@ -51,50 +52,50 @@ export function FiguresGrid({ f }: { f: ProjectFigures }) {
   return (
     <dl className="grid grid-cols-2 gap-2 text-sm lg:grid-cols-4">
       <div className={cell}>
-        <dt className="text-xs text-slate-500">قيمة التعاقد</dt>
+        <dt className="text-xs text-slate-500">{tl('قيمة التعاقد')}</dt>
         <dd className="mt-0.5 font-bold">
           <MoneyText value={f.contractValue} />
         </dd>
-        <dd className="text-[11px] text-slate-500">ليست دخلاً ولا نقدية</dd>
+        <dd className="text-[11px] text-slate-500">{tl('ليست دخلاً ولا نقدية')}</dd>
       </div>
       <div className={cell}>
-        <dt className="text-xs text-slate-500">المحصّل فعلاً</dt>
+        <dt className="text-xs text-slate-500">{tl('المحصّل فعلاً')}</dt>
         <dd className="mt-0.5 font-bold text-emerald-700 dark:text-emerald-400">
           <MoneyText value={f.collected} />
         </dd>
         <dd className="flex flex-wrap gap-x-2 text-[11px] text-slate-500">
           <span>
-            في المحافظ <MoneyText value={f.collectedToWallet} />
+            {tl('في المحافظ')}{' '}<MoneyText value={f.collectedToWallet} />
           </span>
           <span>
-            بدون محفظة <MoneyText value={f.collectedOffWallet} />
+            {tl('بدون محفظة')}{' '}<MoneyText value={f.collectedOffWallet} />
           </span>
         </dd>
       </div>
       <div className={cell}>
-        <dt className="text-xs text-slate-500">المتبقي للتحصيل</dt>
+        <dt className="text-xs text-slate-500">{tl('المتبقي للتحصيل')}</dt>
         <dd className="mt-0.5 font-bold">
           <MoneyText value={f.outstanding} />
         </dd>
         {Number(f.overdue) > 0 && (
           <dd className="text-[11px] text-rose-600 dark:text-rose-400">
-            منها متأخر <MoneyText value={f.overdue} />
+            {tl('منها متأخر')}{' '}<MoneyText value={f.overdue} />
           </dd>
         )}
       </div>
       <div className={cell}>
-        <dt className="text-xs text-slate-500">غير مجدول بعد</dt>
+        <dt className="text-xs text-slate-500">{tl('غير مجدول بعد')}</dt>
         <dd className="mt-0.5 font-bold">
           <MoneyText value={f.unscheduled} />
         </dd>
-        <dd className="text-[11px] text-slate-500">من التعاقد بلا دفعة محددة</dd>
+        <dd className="text-[11px] text-slate-500">{tl('من التعاقد بلا دفعة محددة')}</dd>
       </div>
     </dl>
   );
 }
 
 export function ProgressBar({ value, label }: { value: number | null; label: string }) {
-  if (value === null) return <span className="text-xs text-slate-400">بلا مراحل</span>;
+  if (value === null) return <span className="text-xs text-slate-400">{tl('بلا مراحل')}</span>;
   return (
     <span className="flex items-center gap-2">
       <span className="h-1.5 w-20 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={value}>

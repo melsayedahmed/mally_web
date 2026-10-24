@@ -3,6 +3,9 @@ import { formatMoney } from '../../lib/money';
 import type { HTMLAttributes, ReactNode } from 'react';
 import { cn } from '../../lib/cn';
 import { decoyFigure, usePrivacy } from '../../lib/privacy';
+import { t as tl } from '@pfm/shared';
+import { appLocale } from '@pfm/shared';
+import { isRtl } from '../../lib/locale';
 
 /** Surface for every panel. `interactive` adds the hover lift used by linked cards. */
 export function Card({ className, interactive, ...rest }: HTMLAttributes<HTMLDivElement> & { interactive?: boolean }) {
@@ -109,9 +112,10 @@ export function MoneyText({
   const sign = m.isNegative() ? '−' : signed && m.isPositive() ? '+' : '';
   return (
     <span
-      dir="rtl"
+      dir={isRtl() ? 'rtl' : 'ltr'}
       className={cn(
         'inline-flex items-baseline gap-1 whitespace-nowrap',
+        !isRtl() && 'flex-row-reverse justify-end',
         colored && m.isNegative() && 'text-rose-600 dark:text-rose-400',
         colored && m.isPositive() && 'text-emerald-600 dark:text-emerald-400',
         className,
@@ -121,12 +125,12 @@ export function MoneyText({
         {sign}
         {figure}
       </span>
-      <span className="text-[0.72em] font-medium opacity-60">ج.م</span>
+      <span className="text-[0.72em] font-medium opacity-60">{tl('ج.م')}</span>
     </span>
   );
 }
 
-const exactFormatter = new Intl.NumberFormat('ar-EG-u-nu-latn', { minimumFractionDigits: 2, maximumFractionDigits: 8 });
+const exactFormatter = new Intl.NumberFormat(appLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 8 });
 
 /**
  * An exact engine amount that may carry more than 2 decimals (e.g. a
@@ -137,15 +141,15 @@ export function ExactAmountText({ value, className }: { value: string; className
   const hidden = usePrivacy();
   if (hidden) return <HiddenAmount shape={exactFormatter.format(value as Intl.StringNumericLiteral)} className={className} />;
   return (
-    <span dir="rtl" className={cn('inline-flex items-baseline gap-1 whitespace-nowrap', className)}>
+    <span dir={isRtl() ? 'rtl' : 'ltr'} className={cn('inline-flex items-baseline gap-1 whitespace-nowrap', !isRtl() && 'flex-row-reverse justify-end', className)}>
       <span className="num">{exactFormatter.format(value as Intl.StringNumericLiteral)}</span>
-      <span className="text-[0.72em] font-medium opacity-60">ج.م</span>
+      <span className="text-[0.72em] font-medium opacity-60">{tl('ج.م')}</span>
     </span>
   );
 }
 
 /** The figure as it would be formatted (its shape only: never rendered as is while hidden). */
-const shapeFormatter = new Intl.NumberFormat('ar-EG-u-nu-latn', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const shapeFormatter = new Intl.NumberFormat(appLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const formatShape = (m: Money) => shapeFormatter.format(m.toString() as Intl.StringNumericLiteral);
 
 /**
@@ -155,13 +159,13 @@ const formatShape = (m: Money) => shapeFormatter.format(m.toString() as Intl.Str
  */
 export function HiddenAmount({ shape, className }: { shape: string; className?: string | undefined }) {
   return (
-    <span dir="rtl" className={cn('inline-flex items-baseline gap-1 whitespace-nowrap', className)}>
+    <span dir={isRtl() ? 'rtl' : 'ltr'} className={cn('inline-flex items-baseline gap-1 whitespace-nowrap', !isRtl() && 'flex-row-reverse justify-end', className)}>
       <span className="num privacy-blur" aria-hidden>
         {decoyFigure(shape)}
       </span>
-      <span className="sr-only">مبلغ مخفي</span>
+      <span className="sr-only">{tl('مبلغ مخفي')}</span>
       <span className="text-[0.72em] font-medium opacity-60" aria-hidden>
-        ج.م
+        {tl('ج.م')}
       </span>
     </span>
   );

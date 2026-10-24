@@ -15,6 +15,7 @@ import { StatTile } from '../features/transactions/charts';
 import { ApiError, api } from '../lib/api';
 import { cn } from '../lib/cn';
 import { usePeriod } from '../state/period';
+import { t } from '@pfm/shared';
 
 function useIncomePlanYear(year: number) {
   return useQuery({
@@ -47,7 +48,7 @@ function MonthPlanModal({ year, month, onClose }: { year: number; month: IncomeP
   const onSubmit = submit(
     monthlyIncomePlanSetSchema,
     (data) => setMonth.mutateAsync({ month: month.month, expectedAmount: data.expectedAmount }),
-    'تم حفظ الدخل المتوقع',
+    t('تم حفظ الدخل المتوقع'),
     onClose,
   );
   return (
@@ -56,26 +57,26 @@ function MonthPlanModal({ year, month, onClose }: { year: number; month: IncomeP
       onClose={onClose}
       busy={setMonth.isPending}
       size="sm"
-      title={`الدخل المتوقع — ${month.label} ${year}`}
-      description={`الدخل الفعلي حتى الآن: ${formatMoney(month.actual)} (من عمليات الدخل المسجلة)`}
+      title={t('الدخل المتوقع — {0} {1}', [month.label, year])}
+      description={t('الدخل الفعلي حتى الآن: {0} (من عمليات الدخل المسجلة)', [formatMoney(month.actual)])}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={setMonth.isPending}>
-            إلغاء
+            {t('إلغاء')}
           </Button>
           <Button type="submit" form="plan-form" loading={setMonth.isPending}>
-            حفظ
+            {t('حفظ')}
           </Button>
         </>
       }
     >
       <form id="plan-form" noValidate onSubmit={onSubmit}>
         <MoneyField
-          label="الدخل المتوقع"
+          label={t('الدخل المتوقع')}
           value={form.expectedAmount}
           onChange={(e) => set('expectedAmount', e.target.value)}
           error={errors.expectedAmount}
-          hint="اتركه فارغاً لإزالة الخطة (لا يوجد خطة)"
+          hint={t('اتركه فارغاً لإزالة الخطة (لا يوجد خطة)')}
         />
       </form>
     </Modal>
@@ -95,26 +96,26 @@ function FillModal({ data, selectedMonth, onClose }: { data: IncomePlanYear; sel
   const save = async () => {
     const parsed = monthlyIncomePlanSetSchema.safeParse({ expectedAmount: amount });
     if (!parsed.success || parsed.data.expectedAmount === null) {
-      setError('أدخل مبلغاً صحيحاً');
+      setError(t('أدخل مبلغاً صحيحاً'));
       return;
     }
     if (!targets.length) {
-      setError('لا توجد شهور مطابقة');
+      setError(t('لا توجد شهور مطابقة'));
       return;
     }
     try {
       await setMany.mutateAsync(targets.map((m) => ({ month: m.month, expectedAmount: parsed.data.expectedAmount })));
-      toast.success(`تم تحديد الدخل المتوقع لـ ${targets.length} شهر`);
+      toast.success(t('تم تحديد الدخل المتوقع لـ {0} شهر', [targets.length]));
       onClose();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'تعذر الحفظ');
+      toast.error(err instanceof ApiError ? err.message : t('تعذر الحفظ'));
     }
   };
 
   const options: { value: FillScope; label: string }[] = [
-    { value: 'empty', label: 'الشهور التي ليس لها خطة فقط' },
-    { value: 'fromSelected', label: `من ${data.months[selectedMonth - 1]!.label} حتى ديسمبر` },
-    { value: 'all', label: 'كل شهور السنة (استبدال الموجود)' },
+    { value: 'empty', label: t('الشهور التي ليس لها خطة فقط') },
+    { value: 'fromSelected', label: t('من {0} حتى ديسمبر', [data.months[selectedMonth - 1]!.label]) },
+    { value: 'all', label: t('كل شهور السنة (استبدال الموجود)') },
   ];
 
   return (
@@ -123,21 +124,21 @@ function FillModal({ data, selectedMonth, onClose }: { data: IncomePlanYear; sel
       onClose={onClose}
       busy={setMany.isPending}
       size="sm"
-      title={`تعبئة الدخل المتوقع — ${data.year}`}
+      title={t('تعبئة الدخل المتوقع — {0}', [data.year])}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={setMany.isPending}>
-            إلغاء
+            {t('إلغاء')}
           </Button>
           <Button onClick={save} loading={setMany.isPending}>
-            تطبيق على {targets.length} شهر
+            {t('تطبيق على {0} شهر', [targets.length])}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-4">
         <MoneyField
-          label="الدخل المتوقع لكل شهر"
+          label={t('الدخل المتوقع لكل شهر')}
           value={amount}
           onChange={(e) => {
             setAmount(e.target.value);
@@ -146,7 +147,7 @@ function FillModal({ data, selectedMonth, onClose }: { data: IncomePlanYear; sel
           error={error}
         />
         <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1 text-sm font-medium text-slate-700 dark:text-slate-300">الشهور</legend>
+          <legend className="mb-1 text-sm font-medium text-slate-700 dark:text-slate-300">{t('الشهور')}</legend>
           {options.map((o) => (
             <label key={o.value} className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
               <input type="radio" name="fill-scope" checked={scope === o.value} onChange={() => setScope(o.value)} className="accent-brand-700" />
@@ -185,7 +186,7 @@ export function IncomePlanningPage() {
   if (q.isError) {
     return (
       <Card>
-        <ErrorState message={q.error instanceof ApiError ? q.error.message : 'حدث خطأ غير متوقع'} onRetry={() => q.refetch()} />
+        <ErrorState message={q.error instanceof ApiError ? q.error.message : t('حدث خطأ غير متوقع')} onRetry={() => q.refetch()} />
       </Card>
     );
   }
@@ -196,32 +197,32 @@ export function IncomePlanningPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="flex max-w-3xl items-start gap-2 text-sm leading-6 text-slate-500">
           <Info className="mt-1 size-4 shrink-0 text-brand-600" />
-          حدد الدخل المتوقع لكل شهر. الدخل الفعلي يُحسب دائماً من عمليات الدخل المسجلة، والفرق = الفعلي − المتوقع.
+          {t('حدد الدخل المتوقع لكل شهر. الدخل الفعلي يُحسب دائماً من عمليات الدخل المسجلة، والفرق = الفعلي − المتوقع.')}
         </p>
         <Button icon={<CalendarRange className="size-4" />} onClick={() => setFilling(true)}>
-          تعبئة عدة شهور
+          {t('تعبئة عدة شهور')}
         </Button>
       </div>
 
       <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4">
-        <StatTile label={`الدخل المتوقع ${year}`} hint={<><span className="num">{totals.plannedMonths}</span> / 12 شهر لها خطة</>}>
+        <StatTile label={t('الدخل المتوقع {0}', [year])} hint={<><span className="num">{totals.plannedMonths}</span>{' '}{t('/ 12 شهر لها خطة')}</>}>
           <MoneyText value={totals.expectedTotal} />
         </StatTile>
-        <StatTile label={`الدخل الفعلي ${year}`}>
+        <StatTile label={t('الدخل الفعلي {0}', [year])}>
           <MoneyText value={totals.actualTotal} />
         </StatTile>
-        <StatTile label="الفرق (الفعلي − المتوقع)">
+        <StatTile label={t('الفرق (الفعلي − المتوقع)')}>
           <MoneyText value={totals.difference} signed colored />
         </StatTile>
         <StatTile
-          label="الحالة السنوية"
+          label={t('الحالة السنوية')}
           hint={
             totals.plannedMonths > 0 && totals.plannedMonths < 12 ? (
               <>
-                في الشهور المخططة فقط: <MoneyText value={totals.differenceInPlannedMonths} signed /> ({totals.achievedPercent ?? '—'}%)
+                {t('في الشهور المخططة فقط:')}{' '}<MoneyText value={totals.differenceInPlannedMonths} signed /> ({totals.achievedPercent ?? '—'}%)
               </>
             ) : totals.achievedPercent ? (
-              <>المحقق {totals.achievedPercent}%</>
+              <>{t('المحقق {0}%', [totals.achievedPercent])}</>
             ) : undefined
           }
         >
@@ -234,12 +235,12 @@ export function IncomePlanningPage() {
           <table className="w-full min-w-[640px] text-sm">
             <thead>
               <tr className="border-b border-slate-100 bg-slate-50/70 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-800/40">
-                <th className="px-4 py-2.5 text-start font-medium">الشهر</th>
-                <th className="px-4 py-2.5 text-end font-medium">المتوقع</th>
-                <th className="px-4 py-2.5 text-end font-medium">الفعلي</th>
-                <th className="px-4 py-2.5 text-end font-medium">الفرق</th>
-                <th className="px-4 py-2.5 text-start font-medium">التحقق</th>
-                <th className="px-4 py-2.5 text-start font-medium">الحالة</th>
+                <th className="px-4 py-2.5 text-start font-medium">{t('الشهر')}</th>
+                <th className="px-4 py-2.5 text-end font-medium">{t('المتوقع')}</th>
+                <th className="px-4 py-2.5 text-end font-medium">{t('الفعلي')}</th>
+                <th className="px-4 py-2.5 text-end font-medium">{t('الفرق')}</th>
+                <th className="px-4 py-2.5 text-start font-medium">{t('التحقق')}</th>
+                <th className="px-4 py-2.5 text-start font-medium">{t('الحالة')}</th>
                 <th className="px-4 py-2.5" />
               </tr>
             </thead>
@@ -285,7 +286,7 @@ export function IncomePlanningPage() {
                       <StatusBadge domain="incomePlan" value={m.status} />
                     </td>
                     <td className="px-4 py-3 text-end">
-                      <Button size="sm" variant="ghost" aria-label={`تعديل ${m.label}`} title="تعديل المتوقع" icon={<Pencil className="size-4" />} />
+                      <Button size="sm" variant="ghost" aria-label={t('تعديل {0}', [m.label])} title={t('تعديل المتوقع')} icon={<Pencil className="size-4" />} />
                     </td>
                   </tr>
                 );
@@ -293,7 +294,7 @@ export function IncomePlanningPage() {
             </tbody>
             <tfoot>
               <tr className="border-t-2 border-slate-200 font-semibold dark:border-slate-700">
-                <td className="px-4 py-3">إجمالي {year}</td>
+                <td className="px-4 py-3">{t('إجمالي {0}', [year])}</td>
                 <td className="px-4 py-3 text-end">
                   <MoneyText value={totals.expectedTotal} />
                 </td>

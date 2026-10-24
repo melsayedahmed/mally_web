@@ -12,6 +12,7 @@ import { Modal } from '../../components/ui/Modal';
 import { ColorPicker } from './ColorPicker';
 import { useMasterMutations } from './hooks';
 import { useEntityForm } from './useEntityForm';
+import { t } from '@pfm/shared';
 
 export function CategoryFormModal({ category, onClose }: { category?: ExpenseCategoryListItem; onClose: () => void }) {
   const { create, update } = useMasterMutations('categories');
@@ -24,8 +25,8 @@ export function CategoryFormModal({ category, onClose }: { category?: ExpenseCat
   const busy = create.isPending || update.isPending;
 
   const onSubmit = category
-    ? submit(categoryUpdateSchema, (data) => update.mutateAsync({ id: category.id, patch: data }), 'تم حفظ التصنيف', onClose)
-    : submit(categoryCreateSchema, (data) => create.mutateAsync(data), `تمت إضافة تصنيف "${form.name.trim()}"`, onClose);
+    ? submit(categoryUpdateSchema, (data) => update.mutateAsync({ id: category.id, patch: data }), t('تم حفظ التصنيف'), onClose)
+    : submit(categoryCreateSchema, (data) => create.mutateAsync(data), t('تمت إضافة تصنيف "{0}"', [form.name.trim()]), onClose);
 
   return (
     <Modal
@@ -33,38 +34,38 @@ export function CategoryFormModal({ category, onClose }: { category?: ExpenseCat
       onClose={onClose}
       busy={busy}
       variant="drawer"
-      title={category ? 'تعديل التصنيف' : 'تصنيف جديد'}
-      description="تعديل الميزانية الشهرية ينعكس فوراً على حسابات الميزانية."
+      title={category ? t('تعديل التصنيف') : t('تصنيف جديد')}
+      description={t('تعديل الميزانية الشهرية ينعكس فوراً على حسابات الميزانية.')}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>
-            إلغاء
+            {t('إلغاء')}
           </Button>
           <Button type="submit" form="category-form" loading={busy}>
-            {category ? 'حفظ التعديلات' : 'إضافة التصنيف'}
+            {category ? t('حفظ التعديلات') : t('إضافة التصنيف')}
           </Button>
         </>
       }
     >
       <form id="category-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         <TextField
-          label="اسم التصنيف"
+          label={t('اسم التصنيف')}
           required
           maxLength={60}
           value={form.name}
           onChange={(e) => set('name', e.target.value)}
           error={errors.name}
           disabled={category?.isSystem}
-          hint={category?.isSystem ? 'تصنيف نظام — لا يمكن تغيير اسمه' : 'مثال: بنزين، أكل، قهوة'}
+          hint={category?.isSystem ? t('تصنيف نظام — لا يمكن تغيير اسمه') : t('مثال: بنزين، أكل، قهوة')}
         />
         <MoneyField
-          label="الميزانية الشهرية"
+          label={t('الميزانية الشهرية')}
           value={form.monthlyBudget}
           onChange={(e) => set('monthlyBudget', e.target.value)}
           error={errors.monthlyBudget}
-          hint="اتركها فارغة إذا لم تكن هناك ميزانية لهذا التصنيف"
+          hint={t('اتركها فارغة إذا لم تكن هناك ميزانية لهذا التصنيف')}
         />
-        <SelectField label="نوع المصروف" value={form.kind} onChange={(e) => set('kind', e.target.value as CategoryKind)} error={errors.kind}>
+        <SelectField label={t('نوع المصروف')} value={form.kind} onChange={(e) => set('kind', e.target.value as CategoryKind)} error={errors.kind}>
           {CATEGORY_KINDS.map((k) => (
             <option key={k} value={k}>
               {CATEGORY_KIND_LABELS[k]}

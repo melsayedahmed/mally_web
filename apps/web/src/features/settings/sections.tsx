@@ -17,6 +17,7 @@ import { IncomeSourceFormModal } from './IncomeSourceFormModal';
 import { MasterSection } from './MasterSection';
 import { WalletFormModal } from './WalletFormModal';
 import { SystemBadge, UsageText } from './components';
+import { t as tl } from '@pfm/shared';
 
 /** Compare nullable money values; nulls sort first. */
 const compareNullableMoney = (a: string | null, b: string | null) =>
@@ -48,7 +49,7 @@ function SummaryTiles({ tiles }: { tiles: { label: string; value: ReactNode; hin
 
 const usageColumn = <T extends { usageCount: number }>(): Column<T> => ({
   key: 'usage',
-  header: 'العمليات',
+  header: tl('العمليات'),
   align: 'center',
   hideOnMobile: true,
   sortValue: (r) => r.usageCount,
@@ -59,27 +60,27 @@ const usageColumn = <T extends { usageCount: number }>(): Column<T> => ({
 
 export function CategoriesSection() {
   const columns: Column<ExpenseCategoryListItem>[] = [
-    { key: 'name', header: 'التصنيف', sortValue: (c) => c.name, render: (c) => <NameCell name={c.name} color={c.color} isSystem={c.isSystem} /> },
+    { key: 'name', header: tl('التصنيف'), sortValue: (c) => c.name, render: (c) => <NameCell name={c.name} color={c.color} isSystem={c.isSystem} /> },
     {
       key: 'budget',
-      header: 'الميزانية الشهرية',
+      header: tl('الميزانية الشهرية'),
       align: 'end',
       compare: (a, b) => compareNullableMoney(a.monthlyBudget, b.monthlyBudget),
-      render: (c) => (c.monthlyBudget === null ? <span className="text-xs text-slate-400">بدون ميزانية</span> : <MoneyText value={c.monthlyBudget} className="font-medium" />),
+      render: (c) => (c.monthlyBudget === null ? <span className="text-xs text-slate-400">{tl('بدون ميزانية')}</span> : <MoneyText value={c.monthlyBudget} className="font-medium" />),
     },
-    { key: 'kind', header: 'النوع', hideOnMobile: true, sortValue: (c) => CATEGORY_KIND_LABELS[c.kind], render: (c) => CATEGORY_KIND_LABELS[c.kind] },
+    { key: 'kind', header: tl('النوع'), hideOnMobile: true, sortValue: (c) => CATEGORY_KIND_LABELS[c.kind], render: (c) => CATEGORY_KIND_LABELS[c.kind] },
     usageColumn(),
   ];
 
   return (
     <MasterSection
       resource="categories"
-      title="تصنيفات المصروفات"
-      description="لكل تصنيف ميزانية شهرية اختيارية. تعديل الميزانية ينعكس فوراً على حسابات الميزانية ولوحة التحكم."
-      noun="التصنيف"
-      addLabel="إضافة تصنيف"
+      title={tl('تصنيفات المصروفات')}
+      description={tl('لكل تصنيف ميزانية شهرية اختيارية. تعديل الميزانية ينعكس فوراً على حسابات الميزانية ولوحة التحكم.')}
+      noun={tl('التصنيف')}
+      addLabel={tl('إضافة تصنيف')}
       emptyIcon={<Tags className="size-7" />}
-      emptyDescription="أضف تصنيفات مثل بنزين، أكل، قهوة لتنظيم مصروفاتك."
+      emptyDescription={tl('أضف تصنيفات مثل بنزين، أكل، قهوة لتنظيم مصروفاتك.')}
       columns={columns}
       searchText={(c) => `${c.name} ${CATEGORY_KIND_LABELS[c.kind]}`}
       renderForm={(row, onClose) => <CategoryFormModal category={row} onClose={onClose} />}
@@ -89,9 +90,9 @@ export function CategoriesSection() {
         return (
           <SummaryTiles
             tiles={[
-              { label: 'إجمالي الميزانية الشهرية', value: <MoneyText value={Money.sum(budgeted.map((r) => r.monthlyBudget!))} />, hint: 'للتصنيفات النشطة' },
-              { label: 'تصنيفات نشطة', value: <span className="num">{active.length}</span> },
-              { label: 'بميزانية محددة', value: <span className="num">{budgeted.length} / {active.length}</span> },
+              { label: tl('إجمالي الميزانية الشهرية'), value: <MoneyText value={Money.sum(budgeted.map((r) => r.monthlyBudget!))} />, hint: tl('للتصنيفات النشطة') },
+              { label: tl('تصنيفات نشطة'), value: <span className="num">{active.length}</span> },
+              { label: tl('بميزانية محددة'), value: <span className="num">{budgeted.length} / {active.length}</span> },
             ]}
           />
         );
@@ -104,11 +105,11 @@ export function CategoriesSection() {
 
 export function WalletsSection() {
   const columns: Column<WalletListItem>[] = [
-    { key: 'name', header: 'المحفظة', sortValue: (w) => w.name, render: (w) => <NameCell name={w.name} color={w.color} /> },
-    { key: 'type', header: 'النوع', hideOnMobile: true, sortValue: (w) => WALLET_TYPE_LABELS[w.type], render: (w) => WALLET_TYPE_LABELS[w.type] },
+    { key: 'name', header: tl('المحفظة'), sortValue: (w) => w.name, render: (w) => <NameCell name={w.name} color={w.color} /> },
+    { key: 'type', header: tl('النوع'), hideOnMobile: true, sortValue: (w) => WALLET_TYPE_LABELS[w.type], render: (w) => WALLET_TYPE_LABELS[w.type] },
     {
       key: 'opening',
-      header: 'الرصيد الافتتاحي',
+      header: tl('الرصيد الافتتاحي'),
       align: 'end',
       hideOnMobile: true,
       compare: (a, b) => Money.of(a.openingBalance).compare(b.openingBalance),
@@ -121,7 +122,7 @@ export function WalletsSection() {
     },
     {
       key: 'balance',
-      header: 'الرصيد الحالي',
+      header: tl('الرصيد الحالي'),
       align: 'end',
       compare: (a, b) => Money.of(a.balance.balance).compare(b.balance.balance),
       render: (w) => <MoneyText value={w.balance.balance} colored className="font-semibold" />,
@@ -132,12 +133,12 @@ export function WalletsSection() {
   return (
     <MasterSection
       resource="wallets"
-      title="المحافظ"
-      description="الرصيد الافتتاحي هو المبلغ المتاح في بداية فترة المتابعة، والرصيد الحالي يُحسب تلقائياً من العمليات. تغيير اسم المحفظة لا يغيّر أي عملية سابقة."
-      noun="المحفظة"
-      addLabel="إضافة محفظة"
+      title={tl('المحافظ')}
+      description={tl('الرصيد الافتتاحي هو المبلغ المتاح في بداية فترة المتابعة، والرصيد الحالي يُحسب تلقائياً من العمليات. تغيير اسم المحفظة لا يغيّر أي عملية سابقة.')}
+      noun={tl('المحفظة')}
+      addLabel={tl('إضافة محفظة')}
       emptyIcon={<Wallet className="size-7" />}
-      emptyDescription="أضف محافظك مثل كاش، إنستاباي، فودافون كاش، فوري."
+      emptyDescription={tl('أضف محافظك مثل كاش، إنستاباي، فودافون كاش، فوري.')}
       columns={columns}
       searchText={(w) => `${w.name} ${WALLET_TYPE_LABELS[w.type]} ${w.notes ?? ''}`}
       renderForm={(row, onClose) => <WalletFormModal wallet={row} onClose={onClose} />}
@@ -146,17 +147,17 @@ export function WalletsSection() {
         if (!w.balance || Money.of(w.balance.balance).isZero()) return null;
         // Same rule as the server (assertWalletArchivable): only empty wallets can be archived.
         return action === 'archive'
-          ? 'لا يمكن أرشفة محفظة رصيدها ليس صفراً؛ حوّل الرصيد إلى محفظة أخرى أولاً حتى يصبح صفراً.'
-          : 'تنبيه: رصيد هذه المحفظة الحالي ليس صفراً، وسيظل محسوباً ضمن أموالك.';
+          ? tl('لا يمكن أرشفة محفظة رصيدها ليس صفراً؛ حوّل الرصيد إلى محفظة أخرى أولاً حتى يصبح صفراً.')
+          : tl('تنبيه: رصيد هذه المحفظة الحالي ليس صفراً، وسيظل محسوباً ضمن أموالك.');
       }}
       summary={(rows) => {
         const live = rows.filter((r) => r.status !== 'archived');
         return (
           <SummaryTiles
             tiles={[
-              { label: 'إجمالي الأرصدة', value: <MoneyText value={totalWalletsBalance(rows as unknown as WalletListItem[])} colored />, hint: 'كل المحافظ (المؤرشفة رصيدها صفر)' },
-              { label: 'إجمالي الأرصدة الافتتاحية', value: <MoneyText value={Money.sum(live.map((w) => w.openingBalance))} /> },
-              { label: 'محافظ نشطة', value: <span className="num">{rows.filter((r) => r.status === 'active').length}</span> },
+              { label: tl('إجمالي الأرصدة'), value: <MoneyText value={totalWalletsBalance(rows as unknown as WalletListItem[])} colored />, hint: tl('كل المحافظ (المؤرشفة رصيدها صفر)') },
+              { label: tl('إجمالي الأرصدة الافتتاحية'), value: <MoneyText value={Money.sum(live.map((w) => w.openingBalance))} /> },
+              { label: tl('محافظ نشطة'), value: <span className="num">{rows.filter((r) => r.status === 'active').length}</span> },
             ]}
           />
         );
@@ -169,11 +170,11 @@ export function WalletsSection() {
 
 export function IncomeSourcesSection() {
   const columns: Column<IncomeSourceListItem>[] = [
-    { key: 'name', header: 'المصدر', sortValue: (s) => s.name, render: (s) => <NameCell name={s.name} isSystem={s.isSystem} /> },
-    { key: 'type', header: 'النوع', sortValue: (s) => INCOME_SOURCE_TYPE_LABELS[s.type], render: (s) => INCOME_SOURCE_TYPE_LABELS[s.type] },
+    { key: 'name', header: tl('المصدر'), sortValue: (s) => s.name, render: (s) => <NameCell name={s.name} isSystem={s.isSystem} /> },
+    { key: 'type', header: tl('النوع'), sortValue: (s) => INCOME_SOURCE_TYPE_LABELS[s.type], render: (s) => INCOME_SOURCE_TYPE_LABELS[s.type] },
     {
       key: 'expected',
-      header: 'المتوقع شهرياً',
+      header: tl('المتوقع شهرياً'),
       align: 'end',
       hideOnMobile: true,
       compare: (a, b) => compareNullableMoney(a.expectedMonthlyAmount, b.expectedMonthlyAmount),
@@ -185,12 +186,12 @@ export function IncomeSourcesSection() {
   return (
     <MasterSection
       resource="income-sources"
-      title="مصادر الدخل"
-      description="تغيير اسم مصدر الدخل لا يؤثر على الدخل المسجل سابقاً — كل العمليات مرتبطة بالمصدر نفسه وليس باسمه."
-      noun="مصدر الدخل"
-      addLabel="إضافة مصدر"
+      title={tl('مصادر الدخل')}
+      description={tl('تغيير اسم مصدر الدخل لا يؤثر على الدخل المسجل سابقاً — كل العمليات مرتبطة بالمصدر نفسه وليس باسمه.')}
+      noun={tl('مصدر الدخل')}
+      addLabel={tl('إضافة مصدر')}
       emptyIcon={<Banknote className="size-7" />}
-      emptyDescription="أضف مصادر دخلك مثل مرتب، فريلانس، من الأهل."
+      emptyDescription={tl('أضف مصادر دخلك مثل مرتب، فريلانس، من الأهل.')}
       columns={columns}
       searchText={(s) => `${s.name} ${INCOME_SOURCE_TYPE_LABELS[s.type]}`}
       renderForm={(row, onClose) => <IncomeSourceFormModal source={row} onClose={onClose} />}

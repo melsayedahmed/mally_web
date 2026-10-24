@@ -8,12 +8,13 @@ import { AchievementsPanel, ChallengesPanel, PointsHistoryPanel, RewardsSummary,
 import { InvestmentSectionNav } from '../features/investments/section-nav';
 import { ApiError } from '../lib/api';
 import { cn } from '../lib/cn';
+import { t } from '@pfm/shared';
 
 const VIEWS = [
-  { key: 'tasks', label: 'المهام' },
-  { key: 'challenges', label: 'التحديات' },
-  { key: 'achievements', label: 'الإنجازات' },
-  { key: 'history', label: 'سجل النقاط' },
+  { key: 'tasks', label: t('المهام') },
+  { key: 'challenges', label: t('التحديات') },
+  { key: 'achievements', label: t('الإنجازات') },
+  { key: 'history', label: t('سجل النقاط') },
 ] as const;
 type View = (typeof VIEWS)[number]['key'];
 
@@ -36,27 +37,27 @@ export function InvestmentRewardsPage() {
     if (!unseen.length) return;
     unseen.forEach((e) => announced.current.add(e.id));
     const total = unseen.reduce((s, e) => s + e.points, 0);
-    toast.success(unseen.length === 1 ? `+${total} نقطة: ${unseen[0]!.title}` : `+${total} نقطة من ${unseen.length} إنجازات ومهام جديدة`);
+    toast.success(unseen.length === 1 ? t('+{0} نقطة: {1}', [total, unseen[0]!.title]) : t('+{0} نقطة من {1} إنجازات ومهام جديدة', [total, unseen.length]));
   }, [fresh, toast]);
 
   return (
     <div className="flex flex-col gap-5">
       <InvestmentSectionNav />
       {q.isPending ? (
-        <div className="flex flex-col gap-4" aria-busy="true" aria-label="جارٍ تحميل المهام والنقاط">
+        <div className="flex flex-col gap-4" aria-busy="true" aria-label={t('جارٍ تحميل المهام والنقاط')}>
           <Skeleton className="h-36 rounded-2xl" />
           <Skeleton className="h-10 w-80" />
           <Skeleton className="h-64 rounded-2xl" />
         </div>
       ) : q.isError ? (
         <div className="rounded-2xl bg-white ring-1 ring-slate-200/80 dark:bg-slate-900 dark:ring-slate-800">
-          <ErrorState message={q.error instanceof ApiError ? q.error.message : 'تعذر تحميل المهام والنقاط'} onRetry={() => q.refetch()} />
+          <ErrorState message={q.error instanceof ApiError ? q.error.message : t('تعذر تحميل المهام والنقاط')} onRetry={() => q.refetch()} />
         </div>
       ) : (
         <>
           <RewardsSummary v={q.data} />
           <div className="max-w-full overflow-x-auto">
-            <div role="tablist" aria-label="أقسام المهام والنقاط" className={cn(segmented, 'w-max')}>
+            <div role="tablist" aria-label={t('أقسام المهام والنقاط')} className={cn(segmented, 'w-max')}>
               {VIEWS.map((v) => (
                 <button key={v.key} type="button" role="tab" id={`rw-${v.key}`} aria-selected={view === v.key} aria-controls={`rw-panel-${v.key}`} onClick={() => setView(v.key)} className={cn(segment(view === v.key), 'whitespace-nowrap px-3 py-1.5')}>
                   {v.label}
@@ -71,8 +72,7 @@ export function InvestmentRewardsPage() {
             {view === 'history' && <PointsHistoryPanel />}
           </div>
           <p className="text-[11px] leading-5 text-slate-500">
-            تُمنح النقاط مرة واحدة لكل مهمة وإنجاز ونافذة تحدٍّ، ولا تُمنح على مبالغ الاستثمار أو عدد الصفقات أو الأرباح. السجلات المحذوفة أو المعكوسة أو المكررة لا تُحتسب. ما سجلته قبل
-            إطلاق النقاط يُحتسب بتاريخه الأصلي؛ أما مراجعات التحليل فتُحتسب من تاريخ الإطلاق فقط لأنها لم تكن تُسجَّل من قبل.
+            {t('تُمنح النقاط مرة واحدة لكل مهمة وإنجاز ونافذة تحدٍّ، ولا تُمنح على مبالغ الاستثمار أو عدد الصفقات أو الأرباح. السجلات المحذوفة أو المعكوسة أو المكررة لا تُحتسب. ما سجلته قبل إطلاق النقاط يُحتسب بتاريخه الأصلي؛ أما مراجعات التحليل فتُحتسب من تاريخ الإطلاق فقط لأنها لم تكن تُسجَّل من قبل.')}
           </p>
         </>
       )}

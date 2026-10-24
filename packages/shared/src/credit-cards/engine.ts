@@ -32,6 +32,7 @@
  */
 import { type IsoDate, addDays, daysBetween, daysInMonth, formatIsoDate, parseIsoDate } from '../dates';
 import { FinanceDecimal, Money, type MoneyInput, type MoneyString, toPercentString } from '../money';
+import { t as tl } from '../i18n';
 
 export const CREDIT_CARD_REPAYMENT_MODES = ['purchase_days', 'statement'] as const;
 export type CreditCardRepaymentMode = (typeof CREDIT_CARD_REPAYMENT_MODES)[number];
@@ -49,16 +50,16 @@ export const DEFAULT_CARD_REMINDERS = [3, 1, 0, -1];
 export const DEFAULT_UTILIZATION_THRESHOLDS = [70, 85, 95];
 
 export const CREDIT_CARD_REPAYMENT_MODE_LABELS: Record<CreditCardRepaymentMode, string> = {
-  purchase_days: 'كل مشتريات تُسدَّد بعد عدد أيام',
-  statement: 'كشف حساب شهري وموعد سداد',
+  purchase_days: tl('كل مشتريات تُسدَّد بعد عدد أيام'),
+  statement: tl('كشف حساب شهري وموعد سداد'),
 };
-export const CREDIT_CARD_STATUS_LABELS: Record<CreditCardStatus, string> = { active: 'نشطة', disabled: 'موقوفة مؤقتاً', archived: 'مؤرشفة' };
+export const CREDIT_CARD_STATUS_LABELS: Record<CreditCardStatus, string> = { active: tl('نشطة'), disabled: tl('موقوفة مؤقتاً'), archived: tl('مؤرشفة') };
 export const CREDIT_CARD_REMINDER_LABELS: Record<number, string> = {
-  7: 'قبل الموعد بأسبوع',
-  3: 'قبل الموعد بـ 3 أيام',
-  1: 'قبل الموعد بيوم',
-  0: 'يوم الاستحقاق',
-  [-1]: 'بعد التأخر عن السداد',
+  7: tl('قبل الموعد بأسبوع'),
+  3: tl('قبل الموعد بـ 3 أيام'),
+  1: tl('قبل الموعد بيوم'),
+  0: tl('يوم الاستحقاق'),
+  [-1]: tl('بعد التأخر عن السداد'),
 };
 
 // ---------------------------------------------------------------- dates

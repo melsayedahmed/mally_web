@@ -20,6 +20,7 @@
  */
 import { FinancialRuleError } from '../errors';
 import { Money, type MoneyInput, type MoneyString } from '../money';
+import { t } from '../i18n';
 
 export const WALLET_MOVEMENT_KINDS = [
   'income',
@@ -97,24 +98,24 @@ export const WALLET_MOVEMENT_CLASS: Readonly<Record<WalletMovementKind, Movement
 };
 
 export const WALLET_MOVEMENT_LABELS: Readonly<Record<WalletMovementKind, string>> = {
-  income: 'دخل',
-  expense: 'مصروف',
-  transfer_in: 'تحويل وارد',
-  transfer_out: 'تحويل صادر',
-  loan_given: 'سلفة ممنوحة',
-  loan_repayment_received: 'سداد سلفة',
-  debt_received: 'دين مستلم',
-  debt_repayment: 'سداد دين',
-  gold_purchase: 'شراء ذهب',
-  gold_sale: 'بيع ذهب',
-  certificate_purchase: 'شراء شهادة',
-  certificate_redemption: 'استرداد شهادة',
-  association_payout: 'استلام جمعية',
-  investment_funding: 'تمويل محفظة استثمار',
-  investment_return: 'عائد من محفظة استثمار',
-  cloud_funding: 'إيداع في سحابة ادخار',
-  cloud_return: 'سحب من سحابة ادخار',
-  card_external_payment: 'سداد قسط بدون محفظة',
+  income: t('دخل'),
+  expense: t('مصروف'),
+  transfer_in: t('تحويل وارد'),
+  transfer_out: t('تحويل صادر'),
+  loan_given: t('سلفة ممنوحة'),
+  loan_repayment_received: t('سداد سلفة'),
+  debt_received: t('دين مستلم'),
+  debt_repayment: t('سداد دين'),
+  gold_purchase: t('شراء ذهب'),
+  gold_sale: t('بيع ذهب'),
+  certificate_purchase: t('شراء شهادة'),
+  certificate_redemption: t('استرداد شهادة'),
+  association_payout: t('استلام جمعية'),
+  investment_funding: t('تمويل محفظة استثمار'),
+  investment_return: t('عائد من محفظة استثمار'),
+  cloud_funding: t('إيداع في سحابة ادخار'),
+  cloud_return: t('سحب من سحابة ادخار'),
+  card_external_payment: t('سداد قسط بدون محفظة'),
 };
 
 export function isCountedAsIncome(kind: WalletMovementKind): boolean {
@@ -204,7 +205,7 @@ export function assertWalletArchivable(balance: MoneyInput): void {
   if (!Money.of(balance).isZero()) {
     throw new FinancialRuleError(
       'INVALID_STATE',
-      `لا يمكن أرشفة محفظة رصيدها ${Money.of(balance).toString()}؛ حوّل الرصيد إلى محفظة أخرى أولاً حتى يصبح صفراً`,
+      t('لا يمكن أرشفة محفظة رصيدها {0}؛ حوّل الرصيد إلى محفظة أخرى أولاً حتى يصبح صفراً', [Money.of(balance).toString()]),
       { field: 'status' },
     );
   }

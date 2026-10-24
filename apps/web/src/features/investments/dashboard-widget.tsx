@@ -22,11 +22,12 @@ import { useInvestmentDashboard, useStockRewardsSummary } from './hooks';
 import { AchievementIcon } from './rewards';
 import { NewsList } from './news';
 import { ChangeText, Monogram, PercentPill, formatPrice } from './ui';
+import { t as tl } from '@pfm/shared';
 
 const DIV_PERIODS = [
-  ['ytd', 'هذه السنة'],
-  ['last12m', '12 شهراً'],
-  ['all', 'الكل'],
+  ['ytd', tl('هذه السنة')],
+  ['last12m', tl('12 شهراً')],
+  ['all', tl('الكل')],
 ] as const;
 
 function Stat({ label, children, hint }: { label: string; children: ReactNode; hint?: ReactNode }) {
@@ -55,33 +56,33 @@ function PeriodSelect<T extends string>({ label, value, options, onChange }: { l
 export function StockMarketWidget() {
   const q = useInvestmentDashboard();
   return (
-    <Card aria-label="سوق الأسهم">
+    <Card aria-label={tl('سوق الأسهم')}>
       <CardHeader
-        title="سوق الأسهم"
-        subtitle="محافظ الأسهم في البورصة المصرية"
+        title={tl('سوق الأسهم')}
+        subtitle={tl('محافظ الأسهم في البورصة المصرية')}
         icon={<CandlestickChart className="size-4" />}
         actions={
           <Link to="/investments" className="inline-flex items-center gap-0.5 text-xs font-semibold text-brand-700 hover:underline dark:text-brand-400">
-            صفحة الأسهم <ChevronLeft className="size-3.5" aria-hidden />
+            {tl('صفحة الأسهم')}{' '}<ChevronLeft className="size-3.5" aria-hidden />
           </Link>
         }
       />
       {q.isPending ? (
-        <div className="grid gap-3 p-5" aria-busy="true" aria-label="جارٍ تحميل سوق الأسهم">
+        <div className="grid gap-3 p-5" aria-busy="true" aria-label={tl('جارٍ تحميل سوق الأسهم')}>
           <Skeleton className="h-16" />
           <Skeleton className="h-28" />
         </div>
       ) : q.isError ? (
-        <ErrorState message={q.error instanceof ApiError ? q.error.message : 'تعذر تحميل بيانات الأسهم'} onRetry={() => q.refetch()} />
+        <ErrorState message={q.error instanceof ApiError ? q.error.message : tl('تعذر تحميل بيانات الأسهم')} onRetry={() => q.refetch()} />
       ) : q.data.totals.portfolios === 0 ? (
         <EmptyState
           compact
           icon={<CandlestickChart />}
-          title="لا توجد محفظة أسهم بعد"
-          description="أنشئ محفظة لمتابعة أسهمك وأرباحها وتوزيعاتها هنا."
+          title={tl('لا توجد محفظة أسهم بعد')}
+          description={tl('أنشئ محفظة لمتابعة أسهمك وأرباحها وتوزيعاتها هنا.')}
           action={
             <Link to="/investments" className={buttonClass('secondary', 'sm')}>
-              <Plus className="size-4" /> إنشاء محفظة
+              <Plus className="size-4" />{' '}{tl('إنشاء محفظة')}
             </Link>
           }
         />
@@ -101,41 +102,41 @@ function WidgetBody({ d }: { d: InvestmentDashboard }) {
   return (
     <div className="flex flex-col gap-4 p-4 sm:p-5">
       <div className="grid grid-cols-2 gap-x-4 gap-y-3 md:grid-cols-3 2xl:grid-cols-6">
-        <Stat label="القيمة الحالية" hint={<>أسهم <MoneyText value={stocksValue} /> + نقدية <MoneyText value={t.cash} /></>}>
+        <Stat label={tl('القيمة الحالية')} hint={<>{tl('أسهم')}{' '}<MoneyText value={stocksValue} />{' '}{tl('+ نقدية')}{' '}<MoneyText value={t.cash} /></>}>
           <MoneyText value={t.value} />
         </Stat>
-        <Stat label="رأس المال المستثمر" hint={<>تكلفة الأسهم الحالية <MoneyText value={t.costBasis} /></>}>
+        <Stat label={tl('رأس المال المستثمر')} hint={<>{tl('تكلفة الأسهم الحالية')}{' '}<MoneyText value={t.costBasis} /></>}>
           <MoneyText value={t.netInvested} />
         </Stat>
-        <Stat label="ربح/خسارة غير محققة" hint="تقديري بآخر سعر مسجل">
+        <Stat label={tl('ربح/خسارة غير محققة')} hint={tl('تقديري بآخر سعر مسجل')}>
           <ChangeText value={t.unrealized} />
         </Stat>
-        <Stat label="ربح/خسارة محققة" hint="من عمليات البيع">
+        <Stat label={tl('ربح/خسارة محققة')} hint={tl('من عمليات البيع')}>
           <ChangeText value={t.realized} />
         </Stat>
-        <Stat label="توزيعات مستلمة" hint={<PeriodSelect label="فترة التوزيعات" value={divPeriod} options={DIV_PERIODS} onChange={setDivPeriod} />}>
+        <Stat label={tl('توزيعات مستلمة')} hint={<PeriodSelect label={tl('فترة التوزيعات')} value={divPeriod} options={DIV_PERIODS} onChange={setDivPeriod} />}>
           <MoneyText value={d.dividends[divPeriod]} />
         </Stat>
         <Stat
-          label="الأداء (موزون زمنياً)"
-          hint={<PeriodSelect label="فترة الأداء" value={perf} options={d.performance.map((x) => [x.period, RETURN_PERIOD_LABELS[x.period]] as const)} onChange={setPerf} />}
+          label={tl('الأداء (موزون زمنياً)')}
+          hint={<PeriodSelect label={tl('فترة الأداء')} value={perf} options={d.performance.map((x) => [x.period, RETURN_PERIOD_LABELS[x.period]] as const)} onChange={setPerf} />}
         >
-          {p?.available ? <PercentPill percent={p.twr} className="text-sm" /> : <span className="text-sm font-medium text-slate-400">غير متاح</span>}
+          {p?.available ? <PercentPill percent={p.twr} className="text-sm" /> : <span className="text-sm font-medium text-slate-400">{tl('غير متاح')}</span>}
         </Stat>
       </div>
       <p className="-mt-1 text-[11px] leading-4 text-slate-500">
-        نفس أرقام صفحة الأسهم ({t.portfolios} محفظة نشطة{t.unvalued ? `، ${t.unvalued} بلا تقييم مستبعدة من القيمة` : ''}). العائد الكلي <ChangeText value={t.totalReturn} bare className="text-[11px]" />
-        {t.returnPercent && <> ({t.returnPercent}% من رأس المال المضاف)</>}. هذه القيمة محسوبة مرة واحدة ضمن «الاستثمارات» و«صافي الثروة» أعلاه.
-        {d.performanceExcluded > 0 && ` ${d.performanceExcluded} محفظة بتقييم يدوي غير مكتمل خارج حساب الأداء.`}
+        {tl('نفس أرقام صفحة الأسهم ({0} محفظة نشطة', [t.portfolios])}{t.unvalued ? tl('، {0} بلا تقييم مستبعدة من القيمة', [t.unvalued]) : ''}{tl('). العائد الكلي')}{' '}<ChangeText value={t.totalReturn} bare className="text-[11px]" />
+        {t.returnPercent && <>{' '}{tl('({0}% من رأس المال المضاف)', [t.returnPercent])}</>}{tl('. هذه القيمة محسوبة مرة واحدة ضمن «الاستثمارات» و«صافي الثروة» أعلاه.')}
+        {d.performanceExcluded > 0 && tl(' {0} محفظة بتقييم يدوي غير مكتمل خارج حساب الأداء.', [d.performanceExcluded])}
       </p>
 
       <div className="grid gap-4 lg:grid-cols-5">
         <section aria-labelledby="dash-holdings" className="lg:col-span-3">
           <h3 id="dash-holdings" className="mb-1 text-sm font-bold text-slate-800 dark:text-slate-100">
-            أكبر أسهمي
+            {tl('أكبر أسهمي')}
           </h3>
           {d.holdings.length === 0 ? (
-            <p className="py-3 text-xs text-slate-500">لا توجد أسهم مملوكة حالياً.</p>
+            <p className="py-3 text-xs text-slate-500">{tl('لا توجد أسهم مملوكة حالياً.')}</p>
           ) : (
             <ul className="divide-y divide-slate-100 dark:divide-slate-800">
               {d.holdings.map((h) => (
@@ -154,15 +155,15 @@ function WidgetBody({ d }: { d: InvestmentDashboard }) {
                       <span className="block truncate text-[11px] text-slate-500">
                         {h.price ? (
                           <>
-                            <span className="num">{formatPrice(h.price.price)}</span> ج.م · {h.price.source === 'manual' ? 'سعر يدوي' : QUOTE_DATA_TYPE_LABELS[h.price.dataType]} {formatShortDate(h.price.date)}
-                            {h.price.stale && <span className="text-amber-700 dark:text-amber-300"> · قديم</span>}
+                            <span className="num">{formatPrice(h.price.price)}</span>{' '}{tl('ج.م ·')}{' '}{h.price.source === 'manual' ? tl('سعر يدوي') : QUOTE_DATA_TYPE_LABELS[h.price.dataType]} {formatShortDate(h.price.date)}
+                            {h.price.stale && <span className="text-amber-700 dark:text-amber-300">{' '}{tl('· قديم')}</span>}
                           </>
                         ) : (
-                          <span className="text-amber-700 dark:text-amber-300">لا يوجد سعر — محسوب بالتكلفة</span>
+                          <span className="text-amber-700 dark:text-amber-300">{tl('لا يوجد سعر — محسوب بالتكلفة')}</span>
                         )}
                         {h.dayChange && (
                           <>
-                            {' · اليوم '}
+                            {tl(' · اليوم ')}
                             <ChangeText value={h.dayChange.value} bare className="text-[11px]" />
                           </>
                         )}
@@ -178,17 +179,17 @@ function WidgetBody({ d }: { d: InvestmentDashboard }) {
             </ul>
           )}
           <p className="mt-1 text-[11px] text-slate-500">
-            {d.prices.provider === 0 ? 'الأسعار مسجلة يدوياً وليست أسعار سوق لحظية' : `${d.prices.provider} سهم بأسعار ${d.market.providerName ?? 'المزود'} (إغلاق متأخر، ليس لحظياً)`}
-            {d.prices.latestDate && ` · آخر سعر ${formatShortDate(d.prices.latestDate)}`}
-            {d.prices.unpriced > 0 && ` · ${d.prices.unpriced} بلا سعر`}
-            {d.prices.stale > 0 && ` · ${d.prices.stale} سعر قديم`}. التغير اليومي يظهر فقط مع أسعار جلستين من المزود.
+            {d.prices.provider === 0 ? tl('الأسعار مسجلة يدوياً وليست أسعار سوق لحظية') : tl('{0} سهم بأسعار {1} (إغلاق متأخر، ليس لحظياً)', [d.prices.provider, d.market.providerName ?? tl('المزود')])}
+            {d.prices.latestDate && tl(' · آخر سعر {0}', [formatShortDate(d.prices.latestDate)])}
+            {d.prices.unpriced > 0 && tl(' · {0} بلا سعر', [d.prices.unpriced])}
+            {d.prices.stale > 0 && tl(' · {0} سعر قديم', [d.prices.stale])}{tl('. التغير اليومي يظهر فقط مع أسعار جلستين من المزود.')}
           </p>
         </section>
 
         <div className="flex flex-col gap-4 lg:col-span-2">
           <section aria-labelledby="dash-market">
             <h3 id="dash-market" className="mb-1 text-sm font-bold text-slate-800 dark:text-slate-100">
-              نظرة على السوق
+              {tl('نظرة على السوق')}
             </h3>
             {d.indices.map((b) =>
               b.state === 'active' && b.last ? (
@@ -198,7 +199,7 @@ function WidgetBody({ d }: { d: InvestmentDashboard }) {
                       {b.name}
                     </p>
                     <p className="text-[11px] text-slate-500">
-                      إغلاق {formatShortDate(b.last.date)} · متأخر{b.retrievedAt ? ` · جُلب ${formatTimestamp(b.retrievedAt)}` : ''}
+                      {tl('إغلاق {0} · متأخر', [formatShortDate(b.last.date)])}{b.retrievedAt ? tl(' · جُلب {0}', [formatTimestamp(b.retrievedAt)]) : ''}
                     </p>
                   </div>
                   <div className="text-end">
@@ -212,13 +213,13 @@ function WidgetBody({ d }: { d: InvestmentDashboard }) {
             )}
             {d.market.state === 'active' && d.market.lastRun && (
               <p className="mt-1 text-[11px] text-slate-500">
-                آخر تحديث للأسعار {formatTimestamp(d.market.lastRun.finishedAt)} ({d.market.lastRun.status === 'ok' ? 'ناجح' : d.market.lastRun.status === 'partial' ? 'جزئي' : 'فشل — المعروض آخر سعر صالح'}). حالة جلسة التداول غير متاحة من المزود.
+                {tl('آخر تحديث للأسعار {0} (', [formatTimestamp(d.market.lastRun.finishedAt)])}{d.market.lastRun.status === 'ok' ? tl('ناجح') : d.market.lastRun.status === 'partial' ? tl('جزئي') : tl('فشل — المعروض آخر سعر صالح')}{tl('). حالة جلسة التداول غير متاحة من المزود.')}
               </p>
             )}
           </section>
           <section aria-labelledby="dash-news">
             <h3 id="dash-news" className="mb-1 text-sm font-bold text-slate-800 dark:text-slate-100">
-              آخر الأخبار
+              {tl('آخر الأخبار')}
             </h3>
             <NewsList view={d.news} compact />
           </section>
@@ -226,9 +227,9 @@ function WidgetBody({ d }: { d: InvestmentDashboard }) {
       </div>
       <RewardsStrip />
       <p className="flex items-center gap-1 text-[11px] text-slate-500">
-        <Info className="size-3" aria-hidden /> للتحليلات الكاملة (التوزيعات، المخاطر، المحاكاة، إعادة التوازن، سجل القرارات):{' '}
+        <Info className="size-3" aria-hidden />{' '}{tl('للتحليلات الكاملة (التوزيعات، المخاطر، المحاكاة، إعادة التوازن، سجل القرارات):{0}', [' '])}
         <Link to="/investments" className="font-semibold text-brand-700 hover:underline dark:text-brand-400">
-          صفحة الأسهم
+          {tl('صفحة الأسهم')}
         </Link>
       </p>
     </div>
@@ -242,25 +243,25 @@ function RewardsStrip() {
   const { summary: s, recentAchievements } = q.data;
   const last = recentAchievements[0];
   return (
-    <section aria-label="نقاط من البورصة" className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-amber-50/60 px-3 py-2.5 text-xs ring-1 ring-amber-200/60 dark:bg-amber-500/5 dark:ring-amber-500/20">
+    <section aria-label={tl('نقاط من البورصة')} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-amber-50/60 px-3 py-2.5 text-xs ring-1 ring-amber-200/60 dark:bg-amber-500/5 dark:ring-amber-500/20">
       <span className="flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-100">
         <Sparkles className="size-4 text-amber-500" aria-hidden />
-        <span className="num">{s.totalPoints}</span> نقطة من البورصة
+        <span className="num">{s.totalPoints}</span>{' '}{tl('نقطة من البورصة')}
         <span className="font-normal text-slate-500">
-          (من <span className="num">{s.globalPoints}</span>)
+          {tl('(من')}{' '}<span className="num">{s.globalPoints}</span>)
         </span>
       </span>
       <span className="text-slate-600 dark:text-slate-300">
-        المهام <span className="num font-semibold">{s.tasksCompleted}/{s.tasksAvailable}</span> · تحديات جارية <span className="num font-semibold">{s.activeChallenges}</span>
+        {tl('المهام')}{' '}<span className="num font-semibold">{s.tasksCompleted}/{s.tasksAvailable}</span>{' '}{tl('· تحديات جارية')}{' '}<span className="num font-semibold">{s.activeChallenges}</span>
       </span>
       {last && (
         <span className="flex min-w-0 items-center gap-1 text-slate-600 dark:text-slate-300">
           <AchievementIcon icon={last.icon} className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
-          <span className="truncate">آخر إنجاز: {last.title}</span>
+          <span className="truncate">{tl('آخر إنجاز: {0}', [last.title])}</span>
         </span>
       )}
       <Link to="/investments/rewards" className="ms-auto inline-flex items-center gap-0.5 font-semibold text-brand-700 hover:underline dark:text-brand-400">
-        المهام والنقاط <ChevronLeft className="size-3.5" aria-hidden />
+        {tl('المهام والنقاط')}{' '}<ChevronLeft className="size-3.5" aria-hidden />
       </Link>
     </section>
   );

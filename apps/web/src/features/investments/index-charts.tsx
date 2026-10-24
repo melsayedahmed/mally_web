@@ -39,9 +39,10 @@ import { STATE_TEXT } from './analysis';
 import { useIndexCloseMutations, useIndexHistory } from './hooks';
 import { PriceLineChart } from './price-chart';
 import { PercentPill, formatIndexPoints } from './ui';
+import { t } from '@pfm/shared';
 
 type IndexRange = (typeof INDEX_CHART_RANGES)[number];
-const UNIT = 'نقطة';
+const UNIT = t('نقطة');
 
 /** The chart's series from the provider's closes: one point per stored close, oldest first. */
 export function indexChartPoints(points: readonly MarketIndexObservation[], provider: string | null): PriceChartPoint[] {
@@ -67,9 +68,9 @@ export function MarketIndexCharts() {
     <section aria-labelledby="indices-heading" className="flex flex-col gap-3">
       <div>
         <h2 id="indices-heading" className="text-base font-bold text-slate-900 dark:text-white">
-          مؤشرات البورصة المصرية
+          {t('مؤشرات البورصة المصرية')}
         </h2>
-        <p className="text-xs text-slate-500">قيم الإغلاق اليومية بالنقاط — للمتابعة فقط، لا تدخل في قيمة محافظك أو عوائدها.</p>
+        <p className="text-xs text-slate-500">{t('قيم الإغلاق اليومية بالنقاط — للمتابعة فقط، لا تدخل في قيمة محافظك أو عوائدها.')}</p>
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
         {MARKET_BENCHMARKS.map((b) => (
@@ -108,7 +109,7 @@ function IndexChartCard({ id }: { id: MarketBenchmarkId }) {
       <>
         {change !== null && (
           <span className={cn('num block', change > 0 ? 'text-emerald-300' : change < 0 ? 'text-rose-300' : '')} dir="ltr">
-            {change === 0 ? 'بدون تغيير' : `${signed(change)} ${UNIT} (${((change / prev!) * 100).toFixed(2)}%)`}
+            {change === 0 ? t('بدون تغيير') : `${signed(change)} ${UNIT} (${((change / prev!) * 100).toFixed(2)}%)`}
           </span>
         )}
         {o?.open && (
@@ -117,10 +118,10 @@ function IndexChartCard({ id }: { id: MarketBenchmarkId }) {
           </span>
         )}
         {o && <span className="block">{INDEX_VERIFICATION_LABELS[o.verification]}</span>}
-        {o?.conflictClose && <span className="block text-amber-300">القيمة الأخرى: {formatIndexPoints(o.conflictClose)}</span>}
-        {o && <span className="block">جُلب {formatTimestamp(o.retrievedAt)}</span>}
-        {m && <span className="block">قيمة يدوية · حُفظت {formatTimestamp(m.updatedAt)}</span>}
-        {m && m.updates.filter((u) => u.action === 'set').length > 1 && <span className="block">عُدّلت {m.updates.filter((u) => u.action === 'set').length - 1} مرة</span>}
+        {o?.conflictClose && <span className="block text-amber-300">{t('القيمة الأخرى: {0}', [formatIndexPoints(o.conflictClose)])}</span>}
+        {o && <span className="block">{t('جُلب {0}', [formatTimestamp(o.retrievedAt)])}</span>}
+        {m && <span className="block">{t('قيمة يدوية · حُفظت {0}', [formatTimestamp(m.updatedAt)])}</span>}
+        {m && m.updates.filter((u) => u.action === 'set').length > 1 && <span className="block">{t('عُدّلت {0} مرة', [m.updates.filter((u) => u.action === 'set').length - 1])}</span>}
       </>
     );
   };
@@ -129,37 +130,37 @@ function IndexChartCard({ id }: { id: MarketBenchmarkId }) {
     <Card>
       <CardHeader
         title={meta.name}
-        subtitle={`${meta.description} · الوحدة: نقاط المؤشر`}
+        subtitle={t('{0} · الوحدة: نقاط المؤشر', [meta.description])}
         icon={<Activity className="size-4" />}
         actions={
           q.data && (
-            <Button size="sm" variant="secondary" icon={<Pencil className="size-4" />} aria-label={`تسجيل قيمة ${meta.name}`} onClick={() => setEditing(true)}>
-              تسجيل قيمة
+            <Button size="sm" variant="secondary" icon={<Pencil className="size-4" />} aria-label={t('تسجيل قيمة {0}', [meta.name])} onClick={() => setEditing(true)}>
+              {t('تسجيل قيمة')}
             </Button>
           )
         }
       />
-      <section aria-label={`رسم مؤشر ${meta.name}`} className="flex flex-col gap-3 p-4 sm:p-5">
+      <section aria-label={t('رسم مؤشر {0}', [meta.name])} className="flex flex-col gap-3 p-4 sm:p-5">
         {q.isPending ? (
           <Skeleton className="h-64 rounded-xl" />
         ) : q.isError ? (
-          <ErrorState message={q.error instanceof ApiError ? q.error.message : `تعذر تحميل بيانات ${meta.name}`} onRetry={() => q.refetch()} />
+          <ErrorState message={q.error instanceof ApiError ? q.error.message : t('تعذر تحميل بيانات {0}', [meta.name])} onRetry={() => q.refetch()} />
         ) : source === null ? (
           <EmptyState
             compact
             icon={<LineChart />}
-            title={`لا توجد قيم لـ ${meta.name} بعد`}
-            description={`${status!.state === 'no_data' ? STATE_TEXT.no_data : STATE_TEXT[status!.state]} يمكنك تسجيل قيمة الإغلاق بنفسك من «تسجيل قيمة».`}
+            title={t('لا توجد قيم لـ {0} بعد', [meta.name])}
+            description={t('{0} يمكنك تسجيل قيمة الإغلاق بنفسك من «تسجيل قيمة».', [status!.state === 'no_data' ? STATE_TEXT.no_data : STATE_TEXT[status!.state]])}
             action={
-              <Button size="sm" icon={<Pencil className="size-4" />} aria-label={`تسجيل قيمة ${meta.name}`} onClick={() => setEditing(true)}>
-                تسجيل قيمة
+              <Button size="sm" icon={<Pencil className="size-4" />} aria-label={t('تسجيل قيمة {0}', [meta.name])} onClick={() => setEditing(true)}>
+                {t('تسجيل قيمة')}
               </Button>
             }
           />
         ) : (
           <>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className={cn(segmented, 'w-fit flex-wrap')} role="radiogroup" aria-label="الفترة">
+              <div className={cn(segmented, 'w-fit flex-wrap')} role="radiogroup" aria-label={t('الفترة')}>
                 {INDEX_CHART_RANGES.map((r) => (
                   <button key={r} type="button" role="radio" aria-checked={range === r} onClick={() => setPicked(r)} className={cn(segment(range === r), 'whitespace-nowrap')}>
                     {PRICE_CHART_RANGE_LABELS[r]}
@@ -179,11 +180,11 @@ function IndexChartCard({ id }: { id: MarketBenchmarkId }) {
               <EmptyState
                 compact
                 icon={<LineChart />}
-                title="لا توجد قيمتا إغلاق في هذه الفترة"
+                title={t('لا توجد قيمتا إغلاق في هذه الفترة')}
                 description={
                   series.length === 1
-                    ? `قيمة واحدة فقط مسجلة (${formatIndexPoints(series[0]!.price)} ${UNIT} بتاريخ ${formatShortDate(series[0]!.date)}). يظهر الرسم بعد تسجيل قيمة في يوم آخر.`
-                    : 'اختر فترة أطول.'
+                    ? t('قيمة واحدة فقط مسجلة ({0} {1} بتاريخ {2}). يظهر الرسم بعد تسجيل قيمة في يوم آخر.', [formatIndexPoints(series[0]!.price), UNIT, formatShortDate(series[0]!.date)])
+                    : t('اختر فترة أطول.')
                 }
               />
             ) : (
@@ -192,10 +193,10 @@ function IndexChartCard({ id }: { id: MarketBenchmarkId }) {
                 key={`${id}-${source}-${range}`}
                 window={w}
                 unit={UNIT}
-                legend={source === 'manual' ? `قيمة ${meta.name} اليدوية` : `إغلاق ${meta.name}`}
+                legend={source === 'manual' ? t('قيمة {0} اليدوية', [meta.name]) : t('إغلاق {0}', [meta.name])}
                 describe={describe}
-                subject={`مؤشر ${meta.name}`}
-                valueLabel="الإغلاق"
+                subject={t('مؤشر {0}', [meta.name])}
+                valueLabel={t('الإغلاق')}
               />
             )}
           </>
@@ -203,16 +204,16 @@ function IndexChartCard({ id }: { id: MarketBenchmarkId }) {
 
         {status && source === 'provider' && (
           <p className="text-xs leading-5 text-slate-500">
-            المصدر {status.providerName ?? status.provider} — {status.dataType === 'real_time' ? 'بيانات لحظية حسب المزود' : `${QUOTE_DATA_TYPE_LABELS[status.dataType ?? 'end_of_day']} يومي، ليس لحظياً`}. آخر إغلاق {formatShortDate(series[series.length - 1]!.date)}
-            {status.retrievedAt && ` · جُلب ${formatTimestamp(status.retrievedAt)}`}. أيام التداول فقط؛ العطلات والأيام بلا تداول لا تُملأ بقيم.
-            {w.available && ` التغير من ${formatShortDate(w.baseline.date)} إلى ${formatShortDate(w.last.date)}.`}
-            {manual.length > 0 && ` قيمك اليدوية (${manual.length}) محفوظة ولا تُرسم ما دامت بيانات المزود متاحة.`}
+            {t('المصدر {0} —', [status.providerName ?? status.provider])}{' '}{status.dataType === 'real_time' ? t('بيانات لحظية حسب المزود') : t('{0} يومي، ليس لحظياً', [QUOTE_DATA_TYPE_LABELS[status.dataType ?? 'end_of_day']])}{t('. آخر إغلاق {0}', [formatShortDate(series[series.length - 1]!.date)])}
+            {status.retrievedAt && t(' · جُلب {0}', [formatTimestamp(status.retrievedAt)])}{t('. أيام التداول فقط؛ العطلات والأيام بلا تداول لا تُملأ بقيم.')}
+            {w.available && t(' التغير من {0} إلى {1}.', [formatShortDate(w.baseline.date), formatShortDate(w.last.date)])}
+            {manual.length > 0 && t(' قيمك اليدوية ({0}) محفوظة ولا تُرسم ما دامت بيانات المزود متاحة.', [manual.length])}
           </p>
         )}
         {source === 'manual' && (
           <p className="text-xs leading-5 text-slate-500">
-            قيم يدوية أدخلتها بنفسك — ليست بيانات سوق آلية ولا لحظية. آخر قيمة {formatShortDate(series[series.length - 1]!.date)} · حُفظت {formatTimestamp(manual[manual.length - 1]!.updatedAt)}. الأيام التي لم تسجل لها قيمة لا تُملأ.
-            {w.available && ` التغير من ${formatShortDate(w.baseline.date)} إلى ${formatShortDate(w.last.date)}.`}
+            {t('قيم يدوية أدخلتها بنفسك — ليست بيانات سوق آلية ولا لحظية. آخر قيمة {0} · حُفظت {1}. الأيام التي لم تسجل لها قيمة لا تُملأ.', [formatShortDate(series[series.length - 1]!.date), formatTimestamp(manual[manual.length - 1]!.updatedAt)])}
+            {w.available && t(' التغير من {0} إلى {1}.', [formatShortDate(w.baseline.date), formatShortDate(w.last.date)])}
           </p>
         )}
       </section>
@@ -241,15 +242,15 @@ function IndexCloseModal({ id, name, manual, onClose }: { id: MarketBenchmarkId;
     set('close', valueOn(date));
     setConfirming(false);
   };
-  const onSubmit = submit(marketIndexManualCloseSchema, (data) => setClose.mutateAsync(data), existing ? `تم تعديل قيمة ${name}` : `تم حفظ قيمة ${name}`, onClose);
+  const onSubmit = submit(marketIndexManualCloseSchema, (data) => setClose.mutateAsync(data), existing ? t('تم تعديل قيمة {0}', [name]) : t('تم حفظ قيمة {0}', [name]), onClose);
   const remove = async () => {
     if (!confirming) return setConfirming(true);
     try {
       await removeClose.mutateAsync(form.date);
-      toast.success(`تم حذف قيمة ${name} ليوم ${formatShortDate(form.date)}`);
+      toast.success(t('تم حذف قيمة {0} ليوم {1}', [name, formatShortDate(form.date)]));
       onClose();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'تعذر الحذف');
+      toast.error(err instanceof ApiError ? err.message : t('تعذر الحذف'));
     }
   };
 
@@ -259,29 +260,29 @@ function IndexCloseModal({ id, name, manual, onClose }: { id: MarketBenchmarkId;
       onClose={onClose}
       busy={busy}
       size="sm"
-      title={`قيمة مؤشر ${name}`}
+      title={t('قيمة مؤشر {0}', [name])}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>
-            إلغاء
+            {t('إلغاء')}
           </Button>
           <Button type="submit" form="index-close-form" loading={setClose.isPending} disabled={removeClose.isPending}>
-            {existing ? 'حفظ التعديل' : 'حفظ'}
+            {existing ? t('حفظ التعديل') : t('حفظ')}
           </Button>
         </>
       }
     >
       <form id="index-close-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          <TextField label="التاريخ" type="date" required max={now} value={form.date} onChange={(e) => chooseDate(e.target.value)} error={errors.date} />
+          <TextField label={t('التاريخ')} type="date" required max={now} value={form.date} onChange={(e) => chooseDate(e.target.value)} error={errors.date} />
           <TextField
-            label="قيمة الإغلاق (نقطة)"
+            label={t('قيمة الإغلاق (نقطة)')}
             required
             inputMode="decimal"
             dir="ltr"
             autoComplete="off"
             placeholder="0.00"
-            className="num text-left font-bold"
+            className="num text-end font-bold"
             value={form.close}
             onChange={(e) => set('close', e.target.value)}
             error={errors.close}
@@ -289,15 +290,14 @@ function IndexCloseModal({ id, name, manual, onClose }: { id: MarketBenchmarkId;
         </div>
         <p className="text-xs leading-5 text-slate-500" role="status">
           {existing
-            ? `مسجل لهذا اليوم: ${formatIndexPoints(existing.close)} نقطة — الحفظ يعدّله، والقيمة السابقة تبقى في سجل التعديلات.`
+            ? t('مسجل لهذا اليوم: {0} نقطة — الحفظ يعدّله، والقيمة السابقة تبقى في سجل التعديلات.', [formatIndexPoints(existing.close)])
             : latest
-              ? `لا توجد قيمة لهذا اليوم. آخر قيمة مسجلة: ${formatIndexPoints(latest.close)} نقطة (${formatShortDate(latest.date)}).`
-              : 'لم تسجل أي قيمة لهذا المؤشر بعد.'}{' '}
-          قيمة يدوية للمتابعة فقط؛ لا تؤثر على محافظك.
+              ? t('لا توجد قيمة لهذا اليوم. آخر قيمة مسجلة: {0} نقطة ({1}).', [formatIndexPoints(latest.close), formatShortDate(latest.date)])
+              : t('لم تسجل أي قيمة لهذا المؤشر بعد.')}{t('{0}قيمة يدوية للمتابعة فقط؛ لا تؤثر على محافظك.', [' '])}
         </p>
         {manual.length > 0 && (
           <div>
-            <p className="mb-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">آخر القيم المسجلة — اختر يوماً لتعديله</p>
+            <p className="mb-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">{t('آخر القيم المسجلة — اختر يوماً لتعديله')}</p>
             <ul className="flex flex-wrap gap-1.5">
               {manual
                 .slice(-6)
@@ -322,7 +322,7 @@ function IndexCloseModal({ id, name, manual, onClose }: { id: MarketBenchmarkId;
         )}
         {existing && (
           <Button variant={confirming ? 'danger' : 'ghost'} size="sm" className="self-start" icon={<Trash2 className="size-4" />} onClick={remove} loading={removeClose.isPending} disabled={setClose.isPending}>
-            {confirming ? 'تأكيد حذف قيمة هذا اليوم' : 'حذف قيمة هذا اليوم'}
+            {confirming ? t('تأكيد حذف قيمة هذا اليوم') : t('حذف قيمة هذا اليوم')}
           </Button>
         )}
       </form>

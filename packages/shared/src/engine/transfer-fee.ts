@@ -28,6 +28,7 @@ import {
   type TransferFeeUnitRounding,
 } from '../enums';
 import { FinanceDecimal, Money, type MoneyInput, type MoneyString } from '../money';
+import { t } from '../i18n';
 
 export interface TransferFeeRule {
   enabled: boolean;
@@ -82,21 +83,21 @@ const isSet = (v: MoneyInput | null | undefined): v is MoneyInput => v !== null 
  */
 export function transferFeeRuleProblem(rule: TransferFeeRule): { field: keyof WalletTransferFeeFields; message: string } | null {
   if (!rule.enabled) return null;
-  if (!rule.method || !TRANSFER_FEE_METHODS.includes(rule.method)) return { field: 'transferFeeMethod', message: 'اختر طريقة حساب الرسوم' };
-  if (!TRANSFER_FEE_UNIT_ROUNDINGS.includes(rule.unitRounding)) return { field: 'transferFeeUnitRounding', message: 'طريقة عدّ الشرائح غير صالحة' };
-  if (!TRANSFER_FEE_PAYERS.includes(rule.payer)) return { field: 'transferFeePayer', message: 'اختر من يتحمل الرسوم' };
+  if (!rule.method || !TRANSFER_FEE_METHODS.includes(rule.method)) return { field: 'transferFeeMethod', message: t('اختر طريقة حساب الرسوم') };
+  if (!TRANSFER_FEE_UNIT_ROUNDINGS.includes(rule.unitRounding)) return { field: 'transferFeeUnitRounding', message: t('طريقة عدّ الشرائح غير صالحة') };
+  if (!TRANSFER_FEE_PAYERS.includes(rule.payer)) return { field: 'transferFeePayer', message: t('اختر من يتحمل الرسوم') };
   if (rule.method === 'fixed' && !(isSet(rule.fixedFee) && Money.of(rule.fixedFee).isPositive())) {
-    return { field: 'transferFeeFixed', message: 'أدخل قيمة الرسوم الثابتة' };
+    return { field: 'transferFeeFixed', message: t('أدخل قيمة الرسوم الثابتة') };
   }
   if (rule.method === 'percentage' && !(rule.percent && new FinanceDecimal(rule.percent).gt(0))) {
-    return { field: 'transferFeePercent', message: 'أدخل نسبة الرسوم' };
+    return { field: 'transferFeePercent', message: t('أدخل نسبة الرسوم') };
   }
   if (rule.method === 'per_unit') {
-    if (!(isSet(rule.perUnitFee) && Money.of(rule.perUnitFee).isPositive())) return { field: 'transferFeePerUnit', message: 'أدخل الرسوم لكل شريحة' };
-    if (!(isSet(rule.unitAmount) && Money.of(rule.unitAmount).isPositive())) return { field: 'transferFeeUnitAmount', message: 'أدخل قيمة الشريحة (مثل 1000)' };
+    if (!(isSet(rule.perUnitFee) && Money.of(rule.perUnitFee).isPositive())) return { field: 'transferFeePerUnit', message: t('أدخل الرسوم لكل شريحة') };
+    if (!(isSet(rule.unitAmount) && Money.of(rule.unitAmount).isPositive())) return { field: 'transferFeeUnitAmount', message: t('أدخل قيمة الشريحة (مثل 1000)') };
   }
   if (isSet(rule.minFee) && isSet(rule.maxFee) && Money.of(rule.minFee).compare(rule.maxFee) > 0) {
-    return { field: 'transferFeeMax', message: 'الحد الأقصى للرسوم لا يقل عن الحد الأدنى' };
+    return { field: 'transferFeeMax', message: t('الحد الأقصى للرسوم لا يقل عن الحد الأدنى') };
   }
   return null;
 }
@@ -137,7 +138,7 @@ function unitsOf(amount: Decimal, rule: TransferFeeRule): Decimal {
  */
 export function quoteTransferFee(rule: TransferFeeRule | null, amount: MoneyInput, apply = true): TransferFeeQuote {
   const value = Money.of(amount);
-  if (!value.isPositive()) throw new FinancialRuleError('INVALID_INPUT', 'مبلغ التحويل يجب أن يكون أكبر من صفر', { field: 'amount' });
+  if (!value.isPositive()) throw new FinancialRuleError('INVALID_INPUT', t('مبلغ التحويل يجب أن يكون أكبر من صفر'), { field: 'amount' });
   const none: TransferFeeQuote = {
     amount: value.toString(),
     enabled: false,
@@ -154,7 +155,7 @@ export function quoteTransferFee(rule: TransferFeeRule | null, amount: MoneyInpu
   if (!rule?.enabled) return none;
   if (!apply) return { ...none, waived: true };
   const problem = transferFeeRuleProblem(rule);
-  if (problem) throw new FinancialRuleError('INVALID_INPUT', `إعداد رسوم التحويل غير مكتمل: ${problem.message}`, { field: problem.field });
+  if (problem) throw new FinancialRuleError('INVALID_INPUT', t('إعداد رسوم التحويل غير مكتمل: {0}', [problem.message]), { field: problem.field });
 
   const exact = value.toDecimal();
   let units: Decimal | null = null;
@@ -177,7 +178,7 @@ export function quoteTransferFee(rule: TransferFeeRule | null, amount: MoneyInpu
   }
   const fee = Money.fromDecimal(final);
   if (rule.payer === 'destination' && fee.compare(value) >= 0) {
-    throw new FinancialRuleError('INVALID_INPUT', `الرسوم (${fee.toString()}) لا تقل عن مبلغ التحويل؛ لا يمكن أن تتحملها المحفظة المستلمة`, { field: 'amount' });
+    throw new FinancialRuleError('INVALID_INPUT', t('الرسوم ({0}) لا تقل عن مبلغ التحويل؛ لا يمكن أن تتحملها المحفظة المستلمة', [fee.toString()]), { field: 'amount' });
   }
   return {
     ...none,

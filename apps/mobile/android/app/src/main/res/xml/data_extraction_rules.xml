@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The widget's link (an encrypted device token and cached figures) never goes into a backup or a device transfer. -->
+<data-extraction-rules>
+    <cloud-backup><exclude domain="sharedpref" path="pfm_widget.xml" /></cloud-backup>
+    <device-transfer><exclude domain="sharedpref" path="pfm_widget.xml" /></device-transfer>
+</data-extraction-rules>

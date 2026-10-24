@@ -11,11 +11,12 @@ import { useAdminAnnouncements, useAdminMutations } from '../../features/admin/h
 import { count } from '../../features/admin/ui';
 import { ApiError } from '../../lib/api';
 import { formatTimestamp } from '../../lib/format';
+import { t } from '@pfm/shared';
 
 const KIND: Record<AdminAnnouncement['kind'], { label: string; tone: BadgeTone; hint: string }> = {
-  announcement: { label: 'إعلان', tone: 'brand', hint: 'يصل لمن لم يُوقف الإشعارات العامة' },
-  product_update: { label: 'تحديث للمنتج', tone: 'info', hint: 'يصل لمن لم يُوقف الإشعارات العامة' },
-  maintenance: { label: 'صيانة', tone: 'warning', hint: 'يصل لكل الحسابات النشطة (لا يمكن إيقافه)' },
+  announcement: { label: t('إعلان'), tone: 'brand', hint: t('يصل لمن لم يُوقف الإشعارات العامة') },
+  product_update: { label: t('تحديث للمنتج'), tone: 'info', hint: t('يصل لمن لم يُوقف الإشعارات العامة') },
+  maintenance: { label: t('صيانة'), tone: 'warning', hint: t('يصل لكل الحسابات النشطة (لا يمكن إيقافه)') },
 };
 
 const EMPTY = { kind: 'announcement' as AdminAnnouncement['kind'], title: '', message: '', actionUrl: '', email: false };
@@ -50,54 +51,54 @@ export function AdminAnnouncementsPage() {
       (r) => {
         setPending(null);
         setForm(EMPTY);
-        toast.success(`أُرسل الإعلان إلى ${count(r.delivered)} حساب`);
+        toast.success(t('أُرسل الإعلان إلى {0} حساب', [count(r.delivered)]));
       },
       (err: unknown) => {
         setPending(null);
-        toast.error(err instanceof ApiError ? err.message : 'تعذر إرسال الإعلان');
+        toast.error(err instanceof ApiError ? err.message : t('تعذر إرسال الإعلان'));
       },
     );
 
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       <Card>
-        <CardHeader title="إعلان جديد" subtitle="يظهر في إشعارات كل حساب نشط" icon={<Megaphone className="size-4" />} />
+        <CardHeader title={t('إعلان جديد')} subtitle={t('يظهر في إشعارات كل حساب نشط')} icon={<Megaphone className="size-4" />} />
         <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4 p-5">
-          <SelectField label="النوع" value={form.kind} onChange={(e) => set('kind', e.target.value as AdminAnnouncement['kind'])} hint={KIND[form.kind].hint}>
+          <SelectField label={t('النوع')} value={form.kind} onChange={(e) => set('kind', e.target.value as AdminAnnouncement['kind'])} hint={KIND[form.kind].hint}>
             {Object.entries(KIND).map(([k, v]) => (
               <option key={k} value={k}>
                 {v.label}
               </option>
             ))}
           </SelectField>
-          <TextField label="العنوان" required maxLength={120} value={form.title} onChange={(e) => set('title', e.target.value)} error={errors.title} />
-          <TextAreaField label="الرسالة" required maxLength={1000} rows={4} value={form.message} onChange={(e) => set('message', e.target.value)} error={errors.message} hint={`${count(form.message.length)} / 1000`} />
+          <TextField label={t('العنوان')} required maxLength={120} value={form.title} onChange={(e) => set('title', e.target.value)} error={errors.title} />
+          <TextAreaField label={t('الرسالة')} required maxLength={1000} rows={4} value={form.message} onChange={(e) => set('message', e.target.value)} error={errors.message} hint={`${count(form.message.length)} / 1000`} />
           <TextField
-            label="رابط داخلي (اختياري)"
+            label={t('رابط داخلي (اختياري)')}
             dir="ltr"
             placeholder="/help"
             value={form.actionUrl}
             onChange={(e) => set('actionUrl', e.target.value)}
             error={errors.actionUrl}
-            hint="صفحة داخل التطبيق تبدأ بـ / — لا تُقبل روابط خارجية"
+            hint={t('صفحة داخل التطبيق تبدأ بـ / — لا تُقبل روابط خارجية')}
           />
           <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700">
             <input type="checkbox" className="mt-0.5 size-4 accent-brand-600" checked={form.email} onChange={(e) => set('email', e.target.checked)} />
             <span>
-              <span className="block font-semibold text-slate-800 dark:text-slate-100">إرسال بالبريد أيضاً</span>
-              <span className="block text-xs leading-5 text-slate-500">يُرسل لمن فعّل رسائل البريد، ضمن الحد اليومي للإرسال؛ والباقي مع المهمة اليومية.</span>
+              <span className="block font-semibold text-slate-800 dark:text-slate-100">{t('إرسال بالبريد أيضاً')}</span>
+              <span className="block text-xs leading-5 text-slate-500">{t('يُرسل لمن فعّل رسائل البريد، ضمن الحد اليومي للإرسال؛ والباقي مع المهمة اليومية.')}</span>
             </span>
           </label>
           <Button type="submit" icon={<Send className="size-4" />} className="self-start">
-            مراجعة وإرسال
+            {t('مراجعة وإرسال')}
           </Button>
         </form>
       </Card>
 
       <Card>
-        <CardHeader title="الإعلانات المرسلة" subtitle="آخر 20 إعلاناً — عدد من استلمها وقرأها فقط" />
+        <CardHeader title={t('الإعلانات المرسلة')} subtitle={t('آخر 20 إعلاناً — عدد من استلمها وقرأها فقط')} />
         {list.isError ? (
-          <ErrorState message="تعذر تحميل الإعلانات" onRetry={() => list.refetch()} />
+          <ErrorState message={t('تعذر تحميل الإعلانات')} onRetry={() => list.refetch()} />
         ) : list.isPending ? (
           <div className="flex flex-col gap-2 p-5">
             {[0, 1, 2].map((i) => (
@@ -105,7 +106,7 @@ export function AdminAnnouncementsPage() {
             ))}
           </div>
         ) : list.data.length === 0 ? (
-          <EmptyState compact icon={<Megaphone />} title="لم يُرسل أي إعلان بعد" />
+          <EmptyState compact icon={<Megaphone />} title={t('لم يُرسل أي إعلان بعد')} />
         ) : (
           <ul className="divide-y divide-slate-100 dark:divide-slate-800">
             {list.data.map((a) => (
@@ -121,11 +122,10 @@ export function AdminAnnouncementsPage() {
                 </div>
                 <p className="line-clamp-2 text-slate-600 dark:text-slate-300">{a.message}</p>
                 <p className="text-xs text-slate-500">
-                  استلمه <span className="num">{count(a.delivered)}</span> · قرأه <span className="num">{count(a.read)}</span>
+                  {t('استلمه')}{' '}<span className="num">{count(a.delivered)}</span>{' '}{t('· قرأه')}{' '}<span className="num">{count(a.read)}</span>
                   {a.createdBy && (
                     <>
-                      {' '}
-                      · بواسطة <span dir="ltr">{a.createdBy}</span>
+                      {t('{0}· بواسطة', [' '])}{' '}<span dir="ltr">{a.createdBy}</span>
                     </>
                   )}
                 </p>
@@ -138,9 +138,9 @@ export function AdminAnnouncementsPage() {
       <ConfirmDialog
         open={pending !== null}
         tone="primary"
-        title="إرسال الإعلان؟"
-        message={pending ? `«${pending.title}» سيصل إلى كل الحسابات النشطة${pending.kind === 'maintenance' ? '' : ' التي لم توقف الإشعارات العامة'}${pending.email ? '، وبالبريد أيضاً' : ''}. لا يمكن سحبه بعد الإرسال.` : ''}
-        confirmLabel="إرسال"
+        title={t('إرسال الإعلان؟')}
+        message={pending ? t('«{0}» سيصل إلى كل الحسابات النشطة{1}{2}. لا يمكن سحبه بعد الإرسال.', [pending.title, pending.kind === 'maintenance' ? '' : t(' التي لم توقف الإشعارات العامة'), pending.email ? t('، وبالبريد أيضاً') : '']) : ''}
+        confirmLabel={t('إرسال')}
         busy={announce.isPending}
         onCancel={() => setPending(null)}
         onConfirm={send}

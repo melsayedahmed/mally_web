@@ -7,11 +7,12 @@ import { SearchBox, filterControl, segment, segmented, useDebounced } from '../c
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
 import { type NotificationFilters, useNotificationActions, useNotificationList } from '../features/notifications/hooks';
 import { CATEGORY, NotificationItemView } from '../features/notifications/NotificationItemView';
+import { t } from '@pfm/shared';
 
 const STATUS: { key: NotificationFilters['status']; label: string }[] = [
-  { key: 'all', label: 'الكل' },
-  { key: 'unread', label: 'غير المقروءة' },
-  { key: 'read', label: 'المقروءة' },
+  { key: 'all', label: t('الكل') },
+  { key: 'unread', label: t('غير المقروءة') },
+  { key: 'read', label: t('المقروءة') },
 ];
 
 export function NotificationsPage() {
@@ -27,7 +28,7 @@ export function NotificationsPage() {
   return (
     <Card>
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 p-4 dark:border-slate-800/80">
-        <div className={segmented} role="tablist" aria-label="الحالة">
+        <div className={segmented} role="tablist" aria-label={t('الحالة')}>
           {STATUS.map((s) => (
             <button key={s.key} type="button" role="tab" aria-selected={status === s.key} className={segment(status === s.key)} onClick={() => setStatus(s.key)}>
               {s.label}
@@ -35,8 +36,8 @@ export function NotificationsPage() {
             </button>
           ))}
         </div>
-        <select aria-label="التصنيف" className={filterControl} value={category} onChange={(e) => setCategory(e.target.value as NotificationCategory | '')}>
-          <option value="">كل التصنيفات</option>
+        <select aria-label={t('التصنيف')} className={filterControl} value={category} onChange={(e) => setCategory(e.target.value as NotificationCategory | '')}>
+          <option value="">{t('كل التصنيفات')}</option>
           {(Object.keys(CATEGORY) as NotificationCategory[]).map((c) => (
             <option key={c} value={c}>
               {CATEGORY[c].label}
@@ -44,11 +45,11 @@ export function NotificationsPage() {
           ))}
         </select>
         <div className="min-w-[12rem] flex-1">
-          <SearchBox value={search} onChange={setSearch} placeholder="بحث في الإشعارات…" />
+          <SearchBox value={search} onChange={setSearch} placeholder={t('بحث في الإشعارات…')} />
         </div>
         {unread > 0 && (
           <Button variant="secondary" size="sm" icon={<CheckCheck className="size-4" />} loading={markAllRead.isPending} onClick={() => markAllRead.mutate()}>
-            تعليم الكل كمقروء
+            {t('تعليم الكل كمقروء')}
           </Button>
         )}
       </div>
@@ -60,12 +61,12 @@ export function NotificationsPage() {
             ))}
           </div>
         ) : q.isError ? (
-          <ErrorState message="تعذر تحميل الإشعارات" onRetry={() => q.refetch()} />
+          <ErrorState message={t('تعذر تحميل الإشعارات')} onRetry={() => q.refetch()} />
         ) : items.length === 0 ? (
           filtered ? (
-            <EmptyState icon={<BellOff />} title="لا توجد إشعارات مطابقة" description="غيّر عوامل التصفية أو البحث." />
+            <EmptyState icon={<BellOff />} title={t('لا توجد إشعارات مطابقة')} description={t('غيّر عوامل التصفية أو البحث.')} />
           ) : (
-            <EmptyState icon={<span className="text-2xl">🎉</span>} title="أنت على اطلاع بكل شيء" description="ستظهر هنا تذكيرات الشهادات والعوائد والتنبيهات الأمنية." />
+            <EmptyState icon={<span className="text-2xl">🎉</span>} title={t('أنت على اطلاع بكل شيء')} description={t('ستظهر هنا تذكيرات الشهادات والعوائد والتنبيهات الأمنية.')} />
           )
         ) : (
           <div className="flex flex-col gap-1">
@@ -74,7 +75,7 @@ export function NotificationsPage() {
             ))}
             {q.hasNextPage && (
               <Button variant="secondary" className="m-2" loading={q.isFetchingNextPage} onClick={() => q.fetchNextPage()}>
-                عرض المزيد
+                {t('عرض المزيد')}
               </Button>
             )}
           </div>

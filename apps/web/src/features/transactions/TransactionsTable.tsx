@@ -26,6 +26,7 @@ import { TX_CONFIG, type TxKind, type TxRow, refOf } from './config';
 import { type TxQuery, useTxList, useTxMutations } from './hooks';
 import { TransactionDetailsModal } from './TransactionDetailsModal';
 import { TransactionFormModal } from './TransactionFormModal';
+import { t } from '@pfm/shared';
 
 const PAGE_SIZE = 15;
 const control = filterControl;
@@ -43,7 +44,7 @@ function AmountCell({ row: r }: { row: TxRow }) {
       <span className="flex flex-col items-end">
         <MoneyText value={r.amount} className="font-semibold text-slate-900 dark:text-white" />
         <span className="whitespace-nowrap text-[11px] text-amber-700 dark:text-amber-400">
-          + رسوم <MoneyText value={r.feeAmount} /> · الخصم <MoneyText value={Money.of(r.amount).plus(r.feeAmount).toString()} />
+          {t('+ رسوم')}{' '}<MoneyText value={r.feeAmount} />{' '}{t('· الخصم')}{' '}<MoneyText value={Money.of(r.amount).plus(r.feeAmount).toString()} />
         </span>
       </span>
     );
@@ -53,7 +54,7 @@ function AmountCell({ row: r }: { row: TxRow }) {
       <span className="flex flex-col items-end">
         <MoneyText value={r.amount} className="font-semibold text-slate-900 dark:text-white" />
         <span className="whitespace-nowrap text-[11px] text-slate-500">
-          رسوم على مصروف <MoneyText value={r.parentAmount} />
+          {t('رسوم على مصروف')}{' '}<MoneyText value={r.parentAmount} />
         </span>
       </span>
     );
@@ -65,11 +66,11 @@ function AmountCell({ row: r }: { row: TxRow }) {
       <span className="whitespace-nowrap text-[11px] text-slate-500">
         {r.outgoingTotal ? (
           <>
-            تحويل <MoneyText value={r.transferAmount!} /> + رسوم <MoneyText value={r.amount} />
+            {t('تحويل')}{' '}<MoneyText value={r.transferAmount!} />{' '}{t('+ رسوم')}{' '}<MoneyText value={r.amount} />
           </>
         ) : (
           <>
-            رسوم من تحويل <MoneyText value={r.transferAmount!} />
+            {t('رسوم من تحويل')}{' '}<MoneyText value={r.transferAmount!} />
           </>
         )}
       </span>
@@ -135,10 +136,10 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
     if (!toDelete) return;
     try {
       await remove.mutateAsync(toDelete.id);
-      toast.success(kind === 'income' ? 'تم حذف الدخل' : 'تم حذف المصروف');
+      toast.success(kind === 'income' ? t('تم حذف الدخل') : t('تم حذف المصروف'));
       setToDelete(null);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'تعذر الحذف');
+      toast.error(err instanceof ApiError ? err.message : t('تعذر الحذف'));
       setToDelete(null);
     }
   };
@@ -147,7 +148,7 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
   const columns: Column<TxRow>[] = [
     {
       key: 'date',
-      header: 'التاريخ',
+      header: t('التاريخ'),
       sortValue: (r) => r.date,
       render: (r) => (
         <span className="num whitespace-nowrap text-slate-600 dark:text-slate-300" title={formatDate(r.date)}>
@@ -165,21 +166,21 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
           <span className="inline-flex items-center gap-2 font-medium text-slate-800 dark:text-slate-100">
             {ref.color && <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: ref.color }} aria-hidden />}
             {ref.name}
-            {r.linkedTo && <Lock className="size-3.5 text-slate-400" aria-label="مرتبط بوحدة أخرى" />}
+            {r.linkedTo && <Lock className="size-3.5 text-slate-400" aria-label={t('مرتبط بوحدة أخرى')} />}
           </span>
         );
       },
     },
-    { key: 'wallet', header: 'المحفظة', sortValue: (r) => r.walletName, hideOnMobile: true, render: (r) => r.walletName },
+    { key: 'wallet', header: t('المحفظة'), sortValue: (r) => r.walletName, hideOnMobile: true, render: (r) => r.walletName },
     {
       key: 'notes',
-      header: 'ملاحظات',
+      header: t('ملاحظات'),
       hideOnMobile: true,
       render: (r) => <span className="line-clamp-1 max-w-[16rem] text-slate-500">{r.notes ?? r.description ?? '—'}</span>,
     },
     {
       key: 'amount',
-      header: 'المبلغ',
+      header: t('المبلغ'),
       align: 'end',
       sortValue: (r) => r.amount,
       render: (r) => <AmountCell row={r} />,
@@ -191,19 +192,19 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
       render: (r) =>
         r.linkedTo ? null : (
           <div className="flex justify-end gap-0.5" onClick={(e) => e.stopPropagation()}>
-            <Button size="sm" variant="ghost" aria-label="تعديل" title="تعديل" onClick={() => setForm({ row: r })} icon={<Pencil className="size-4" />} />
-            <Button size="sm" variant="ghost" aria-label="حذف" title="حذف" onClick={() => setToDelete(r)} icon={<Trash2 className="size-4" />} />
+            <Button size="sm" variant="ghost" aria-label={t('تعديل')} title={t('تعديل')} onClick={() => setForm({ row: r })} icon={<Pencil className="size-4" />} />
+            <Button size="sm" variant="ghost" aria-label={t('حذف')} title={t('حذف')} onClick={() => setToDelete(r)} icon={<Trash2 className="size-4" />} />
           </div>
         ),
     },
   ];
 
-  const scopeLabel = mode === 'month' ? periodLabel(period) : mode === 'year' ? `سنة ${period.year}` : 'النطاق المحدد';
+  const scopeLabel = mode === 'month' ? periodLabel(period) : mode === 'year' ? t('سنة {0}', [period.year]) : t('النطاق المحدد');
 
   return (
-    <section aria-label={`سجل ${cfg.noun}`} className="flex flex-col gap-3">
+    <section aria-label={t('سجل {0}', [cfg.noun])} className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-base font-bold text-slate-900 dark:text-white">{kind === 'income' ? 'سجل الدخل' : 'سجل المصروفات'}</h2>
+        <h2 className="text-base font-bold text-slate-900 dark:text-white">{kind === 'income' ? t('سجل الدخل') : t('سجل المصروفات')}</h2>
         <Button icon={<Plus className="size-4" />} onClick={() => setForm({})}>
           {cfg.addLabel}
         </Button>
@@ -214,7 +215,7 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
         <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
           {!lockPeriod && <DateModeFilter value={dates} onChange={setDates} period={period} idPrefix={kind} />}
           <div className="grid gap-2 sm:grid-cols-[1fr_auto_auto_auto]">
-            <SearchBox value={searchInput} onChange={setSearchInput} placeholder="بحث في الملاحظات أو الأسماء أو المبلغ…" />
+            <SearchBox value={searchInput} onChange={setSearchInput} placeholder={t('بحث في الملاحظات أو الأسماء أو المبلغ…')} />
             <select aria-label={cfg.refLabel} value={refId} onChange={(e) => setRefId(e.target.value)} className={control}>
               <option value="">{cfg.refPlaceholder}</option>
               {(refs.data ?? []).map((o) => (
@@ -223,8 +224,8 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
                 </option>
               ))}
             </select>
-            <select aria-label="المحفظة" value={walletId} onChange={(e) => setWalletId(e.target.value)} className={control}>
-              <option value="">كل المحافظ</option>
+            <select aria-label={t('المحفظة')} value={walletId} onChange={(e) => setWalletId(e.target.value)} className={control}>
+              <option value="">{t('كل المحافظ')}</option>
               {(wallets.data ?? []).map((w) => (
                 <option key={w.id} value={w.id}>
                   {w.name}
@@ -233,7 +234,7 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
             </select>
             {filtersActive && (
               <Button variant="ghost" size="sm" className="h-9" icon={<X className="size-4" />} onClick={clearFilters}>
-                مسح الفلاتر
+                {t('مسح الفلاتر')}
               </Button>
             )}
           </div>
@@ -242,17 +243,17 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
         {list.data && list.data.total > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/60 px-4 py-2 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-800/30">
             <span>
-              {scopeLabel} · <span className="num">{list.data.total}</span> عملية
+              {scopeLabel} · <span className="num">{list.data.total}</span>{' '}{t('عملية')}
             </span>
             <span>
-              {list.data.items.some(isTransferFee) && <span className="me-2 text-slate-400">رسوم التحويل تُحتسب في الإجمالي بقيمة الرسوم فقط ·</span>}
-              الإجمالي: <MoneyText value={list.data.totalAmount} className="font-semibold text-slate-800 dark:text-slate-100" />
+              {list.data.items.some(isTransferFee) && <span className="me-2 text-slate-400">{t('رسوم التحويل تُحتسب في الإجمالي بقيمة الرسوم فقط ·')}</span>}
+              {t('الإجمالي:')}{' '}<MoneyText value={list.data.totalAmount} className="font-semibold text-slate-800 dark:text-slate-100" />
             </span>
           </div>
         )}
 
         {list.isError ? (
-          <ErrorState message={list.error instanceof ApiError ? list.error.message : 'حدث خطأ غير متوقع'} onRetry={() => list.refetch()} />
+          <ErrorState message={list.error instanceof ApiError ? list.error.message : t('حدث خطأ غير متوقع')} onRetry={() => list.refetch()} />
         ) : (
           <div className={cn('transition-opacity', list.isPlaceholderData && 'opacity-60')}>
             <DataTable
@@ -271,11 +272,11 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
               }}
               empty={
                 filtersActive ? (
-                  <EmptyState title="لا توجد نتائج" description="لا توجد عمليات تطابق الفلاتر الحالية." />
+                  <EmptyState title={t('لا توجد نتائج')} description={t('لا توجد عمليات تطابق الفلاتر الحالية.')} />
                 ) : (
                   <EmptyState
-                    title={kind === 'income' ? `لا يوجد دخل في ${periodLabel(period)}` : `لا توجد مصروفات في ${periodLabel(period)}`}
-                    description={kind === 'income' ? 'سجّل أول دخل لهذا الشهر.' : 'سجّل أول مصروف لهذا الشهر.'}
+                    title={kind === 'income' ? t('لا يوجد دخل في {0}', [periodLabel(period)]) : t('لا توجد مصروفات في {0}', [periodLabel(period)])}
+                    description={kind === 'income' ? t('سجّل أول دخل لهذا الشهر.') : t('سجّل أول مصروف لهذا الشهر.')}
                     action={
                       <Button icon={<Plus className="size-4" />} onClick={() => setForm({})}>
                         {cfg.addLabel}
@@ -307,13 +308,13 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
       )}
       <ConfirmDialog
         open={!!toDelete}
-        title={kind === 'income' ? 'حذف الدخل' : 'حذف المصروف'}
+        title={kind === 'income' ? t('حذف الدخل') : t('حذف المصروف')}
         message={
           toDelete
-            ? `سيتم حذف عملية بمبلغ ${formatMoney(toDelete.amount)} بتاريخ ${formatDate(toDelete.date)} (${refOf(toDelete).name}).\n${cfg.deleteHint}`
+            ? t('سيتم حذف عملية بمبلغ {0} بتاريخ {1} ({2}).\n{3}', [formatMoney(toDelete.amount), formatDate(toDelete.date), refOf(toDelete).name, cfg.deleteHint])
             : ''
         }
-        confirmLabel="حذف"
+        confirmLabel={t('حذف')}
         busy={remove.isPending}
         onConfirm={confirmDelete}
         onCancel={() => setToDelete(null)}

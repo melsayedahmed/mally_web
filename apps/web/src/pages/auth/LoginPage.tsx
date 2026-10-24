@@ -6,6 +6,7 @@ import { PasswordField, TextField } from '../../components/ui/Field';
 import { AuthLayout, FormAlert, useAuthForm } from '../../features/auth/components';
 import { api } from '../../lib/api';
 import { safeNext, useAuth } from '../../state/auth';
+import { t } from '@pfm/shared';
 
 export function LoginPage() {
   const { signedIn } = useAuth();
@@ -22,23 +23,23 @@ export function LoginPage() {
   return (
     <AuthLayout
       icon={LogIn}
-      title="تسجيل الدخول"
-      subtitle="أهلاً بعودتك، سجّل الدخول لمتابعة أموالك"
+      title={t('تسجيل الدخول')}
+      subtitle={t('أهلاً بعودتك، سجّل الدخول لمتابعة أموالك')}
       footer={
         <>
-          ليس لديك حساب؟{' '}
+          {t('ليس لديك حساب؟{0}', [' '])}
           <Link to="/register" className="font-semibold text-brand-700 hover:underline dark:text-brand-400">
-            إنشاء حساب جديد
+            {t('إنشاء حساب جديد')}
           </Link>
         </>
       }
     >
       <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
-        {reason === 'reset' && <FormAlert tone="success">تم تغيير كلمة المرور. سجّل الدخول بكلمة المرور الجديدة.</FormAlert>}
-        {reason === 'deleted' && <FormAlert tone="success">تم حذف حسابك وكل بياناته نهائياً.</FormAlert>}
+        {reason === 'reset' && <FormAlert tone="success">{t('تم تغيير كلمة المرور. سجّل الدخول بكلمة المرور الجديدة.')}</FormAlert>}
+        {reason === 'deleted' && <FormAlert tone="success">{t('تم حذف حسابك وكل بياناته نهائياً.')}</FormAlert>}
         {formError && <FormAlert>{formError}</FormAlert>}
         <TextField
-          label="البريد الإلكتروني"
+          label={t('البريد الإلكتروني')}
           type="email"
           inputMode="email"
           autoComplete="email"
@@ -51,13 +52,13 @@ export function LoginPage() {
           className="text-left"
         />
         <div className="flex flex-col gap-1.5">
-          <PasswordField label="كلمة المرور" autoComplete="current-password" required value={form.password} onChange={set('password')} error={errors.password} />
+          <PasswordField label={t('كلمة المرور')} autoComplete="current-password" required value={form.password} onChange={set('password')} error={errors.password} />
           <Link to="/forgot-password" className="self-start text-xs font-semibold text-brand-700 hover:underline dark:text-brand-400">
-            نسيت كلمة المرور؟
+            {t('نسيت كلمة المرور؟')}
           </Link>
         </div>
         <Button type="submit" loading={pending} className="mt-1 h-11">
-          دخول
+          {t('دخول')}
         </Button>
       </form>
     </AuthLayout>

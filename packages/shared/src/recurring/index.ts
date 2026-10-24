@@ -9,6 +9,7 @@
 import { z } from 'zod';
 import { type IsoDate, addMonths, formatIsoDate, parseIsoDate } from '../dates';
 import { entityId, isoDate, optionalText, positiveMoney, requiredText } from '../validation/primitives';
+import { t as tl } from '../i18n';
 
 export const RECURRING_KINDS = ['income', 'expense', 'transfer'] as const;
 export type RecurringKind = (typeof RECURRING_KINDS)[number];
@@ -19,8 +20,8 @@ export type RecurringFrequency = (typeof RECURRING_FREQUENCIES)[number];
 export const RECURRING_STATUSES = ['active', 'paused', 'ended'] as const;
 export type RecurringStatus = (typeof RECURRING_STATUSES)[number];
 
-export const RECURRING_KIND_LABELS: Record<RecurringKind, string> = { income: 'دخل', expense: 'مصروف', transfer: 'تحويل' };
-export const RECURRING_STATUS_LABELS: Record<RecurringStatus, string> = { active: 'نشطة', paused: 'متوقفة مؤقتاً', ended: 'منتهية' };
+export const RECURRING_KIND_LABELS: Record<RecurringKind, string> = { income: tl('دخل'), expense: tl('مصروف'), transfer: tl('تحويل') };
+export const RECURRING_STATUS_LABELS: Record<RecurringStatus, string> = { active: tl('نشطة'), paused: tl('متوقفة مؤقتاً'), ended: tl('منتهية') };
 
 /** Limits that keep schedules sane (and generation bounded). */
 export const RECURRING_LIMITS = {
@@ -37,16 +38,16 @@ export const RECURRING_LIMITS = {
 /** "كل شهر", "كل أسبوعين", "كل 3 أشهر"… */
 export function frequencyLabel(frequency: RecurringFrequency, interval: number): string {
   const units: Record<RecurringFrequency, [string, string, string, string]> = {
-    daily: ['يوم', 'يومين', 'أيام', 'يوماً'],
-    weekly: ['أسبوع', 'أسبوعين', 'أسابيع', 'أسبوعاً'],
-    monthly: ['شهر', 'شهرين', 'أشهر', 'شهراً'],
-    quarterly: ['ربع سنة', 'ربعي سنة', 'أرباع سنة', 'ربع سنة'],
-    yearly: ['سنة', 'سنتين', 'سنوات', 'سنة'],
+    daily: [tl('يوم'), tl('يومين'), tl('أيام'), tl('يوماً')],
+    weekly: [tl('أسبوع'), tl('أسبوعين'), tl('أسابيع'), tl('أسبوعاً')],
+    monthly: [tl('شهر'), tl('شهرين'), tl('أشهر'), tl('شهراً')],
+    quarterly: [tl('ربع سنة'), tl('ربعي سنة'), tl('أرباع سنة'), tl('ربع سنة')],
+    yearly: [tl('سنة'), tl('سنتين'), tl('سنوات'), tl('سنة')],
   };
   const [one, two, few, many] = units[frequency];
-  if (interval === 1) return `كل ${one}`;
-  if (interval === 2) return `كل ${two}`;
-  return `كل ${interval} ${interval <= 10 ? few : many}`;
+  if (interval === 1) return tl('كل {0}', [one]);
+  if (interval === 2) return tl('كل {0}', [two]);
+  return tl('كل {0} {1}', [interval, interval <= 10 ? few : many]);
 }
 
 function addDays(date: IsoDate, days: number): IsoDate {
@@ -120,20 +121,20 @@ export function upcomingDates(rule: RecurrenceRule & RecurrenceLimits, fromIndex
 const name = requiredText(100);
 
 const schedule = {
-  frequency: z.enum(RECURRING_FREQUENCIES, { error: 'اختر التكرار' }),
+  frequency: z.enum(RECURRING_FREQUENCIES, { error: tl('اختر التكرار') }),
   interval: z.coerce
-    .number({ error: 'أدخل رقماً صحيحاً' })
-    .int('أدخل رقماً صحيحاً')
-    .min(1, 'أقل قيمة 1')
-    .max(RECURRING_LIMITS.maxInterval, `أكبر قيمة ${RECURRING_LIMITS.maxInterval}`)
+    .number({ error: tl('أدخل رقماً صحيحاً') })
+    .int(tl('أدخل رقماً صحيحاً'))
+    .min(1, tl('أقل قيمة 1'))
+    .max(RECURRING_LIMITS.maxInterval, tl('أكبر قيمة {0}', [RECURRING_LIMITS.maxInterval]))
     .default(1),
   startDate: isoDate,
   endDate: isoDate.nullish().transform((v) => v ?? null),
   maxOccurrences: z.coerce
     .number()
-    .int('أدخل رقماً صحيحاً')
-    .min(1, 'أقل قيمة 1')
-    .max(RECURRING_LIMITS.maxOccurrences, `أكبر قيمة ${RECURRING_LIMITS.maxOccurrences}`)
+    .int(tl('أدخل رقماً صحيحاً'))
+    .min(1, tl('أقل قيمة 1'))
+    .max(RECURRING_LIMITS.maxOccurrences, tl('أكبر قيمة {0}', [RECURRING_LIMITS.maxOccurrences]))
     .nullish()
     .transform((v) => v ?? null),
   /** true: recorded automatically on its date; false: a reminder to confirm it. */
@@ -143,7 +144,7 @@ const schedule = {
 const base = { name, amount: positiveMoney, notes: optionalText(), ...schedule };
 
 const endAfterStart = (v: { startDate: string; endDate: string | null }) => !v.endDate || v.endDate >= v.startDate;
-const endMessage = { error: 'تاريخ الانتهاء يجب أن يكون بعد تاريخ البداية', path: ['endDate'] };
+const endMessage = { error: tl('تاريخ الانتهاء يجب أن يكون بعد تاريخ البداية'), path: ['endDate'] };
 
 export const recurringCreateSchema = z
   .discriminatedUnion('kind', [
@@ -152,7 +153,7 @@ export const recurringCreateSchema = z
     z.object({ kind: z.literal('transfer'), ...base, walletId: entityId, toWalletId: entityId }),
   ])
   .refine(endAfterStart, endMessage)
-  .refine((v) => v.kind !== 'transfer' || v.walletId !== v.toWalletId, { error: 'لا يمكن التحويل إلى نفس المحفظة', path: ['toWalletId'] });
+  .refine((v) => v.kind !== 'transfer' || v.walletId !== v.toWalletId, { error: tl('لا يمكن التحويل إلى نفس المحفظة'), path: ['toWalletId'] });
 export type RecurringCreate = z.infer<typeof recurringCreateSchema>;
 
 /** Edits: the kind can't change; omitted fields stay as they are. */

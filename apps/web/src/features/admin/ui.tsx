@@ -26,6 +26,8 @@ import { formatTimestamp } from '../../lib/format';
 import { cn } from '../../lib/cn';
 import { adminActionText } from './security';
 import { warningText } from './warnings';
+import { t as tl } from '@pfm/shared';
+import { appLocale } from '@pfm/shared';
 
 export const ACCENTS = {
   brand: 'bg-brand-500/10 text-brand-600 dark:text-brand-400',
@@ -82,23 +84,22 @@ export function PrivacyNotice({ privacy }: { privacy: AdminFinancialPrivacy }) {
         <ShieldCheck className="size-4" aria-hidden />
       </span>
       <div className="text-[13px] leading-6 text-slate-600 dark:text-slate-400">
-        <p className="font-semibold text-slate-800 dark:text-slate-200">المجاميع المالية مخفية لحماية خصوصية المستخدمين</p>
+        <p className="font-semibold text-slate-800 dark:text-slate-200">{tl('المجاميع المالية مخفية لحماية خصوصية المستخدمين')}</p>
         <p>
-          تظهر مجاميع الأموال على مستوى المنصة عندما يكون لدى {privacy.minContributors} حسابات على الأقل بيانات مالية (حالياً {count(privacy.contributors)}). مع عدد أقل يمكن استنتاج
-          أموال شخص بعينه من المجموع. الأعداد (المستخدمون والمعاملات والاستخدام) تبقى ظاهرة.
+          {tl('تظهر مجاميع الأموال على مستوى المنصة عندما يكون لدى {0} حسابات على الأقل بيانات مالية (حالياً {1}). مع عدد أقل يمكن استنتاج أموال شخص بعينه من المجموع. الأعداد (المستخدمون والمعاملات والاستخدام) تبقى ظاهرة.', [privacy.minContributors, count(privacy.contributors)])}
         </p>
       </div>
     </Card>
   );
 }
 
-export const count = (n: number) => new Intl.NumberFormat('ar-EG-u-nu-latn').format(n);
+export const count = (n: number) => new Intl.NumberFormat(appLocale()).format(n);
 
-const RANGE_LABELS: Record<AdminRange, string> = { '7d': '7 أيام', '30d': '30 يوماً', '90d': '90 يوماً', '1y': 'سنة' };
+const RANGE_LABELS: Record<AdminRange, string> = { '7d': tl('7 أيام'), '30d': tl('30 يوماً'), '90d': tl('90 يوماً'), '1y': tl('سنة') };
 
 export function RangeTabs({ value, onChange, options }: { value: AdminRange; onChange: (r: AdminRange) => void; options: AdminRange[] }) {
   return (
-    <div className={segmented} role="tablist" aria-label="الفترة">
+    <div className={segmented} role="tablist" aria-label={tl('الفترة')}>
       {options.map((r) => (
         <button key={r} type="button" role="tab" aria-selected={value === r} className={segment(value === r)} onClick={() => onChange(r)}>
           {RANGE_LABELS[r]}
@@ -109,46 +110,46 @@ export function RangeTabs({ value, onChange, options }: { value: AdminRange; onC
 }
 
 export const FEATURE_LABELS: Record<string, string> = {
-  dashboard: 'لوحة التحكم',
-  income: 'الدخل',
-  expenses: 'المصروفات',
-  transfers: 'التحويلات',
-  wallets: 'المحافظ',
-  gold: 'الذهب',
-  certificates: 'الشهادات البنكية',
-  associations: 'الجمعيات',
-  loans: 'السلف',
-  debts: 'الديون',
-  budget: 'الميزانية',
-  income_planning: 'تخطيط الدخل',
-  payday: 'يوم القبض',
-  reports: 'التقارير',
-  settings: 'الإعدادات',
-  import_export: 'الاستيراد والتصدير',
-  recurring: 'المعاملات المتكررة',
-  credit_cards: 'بطاقات الائتمان',
-  installments: 'تقسيط البطاقات',
-  investments: 'محافظ البورصة',
-  clouds: 'سحابات الادخار',
-  investment_goals: 'أهداف الاستثمار',
+  dashboard: tl('لوحة التحكم'),
+  income: tl('الدخل'),
+  expenses: tl('المصروفات'),
+  transfers: tl('التحويلات'),
+  wallets: tl('المحافظ'),
+  gold: tl('الذهب'),
+  certificates: tl('الشهادات البنكية'),
+  associations: tl('الجمعيات'),
+  loans: tl('السلف'),
+  debts: tl('الديون'),
+  budget: tl('الميزانية'),
+  income_planning: tl('تخطيط الدخل'),
+  payday: tl('يوم القبض'),
+  reports: tl('التقارير'),
+  settings: tl('الإعدادات'),
+  import_export: tl('الاستيراد والتصدير'),
+  recurring: tl('المعاملات المتكررة'),
+  credit_cards: tl('بطاقات الائتمان'),
+  installments: tl('تقسيط البطاقات'),
+  investments: tl('محافظ البورصة'),
+  clouds: tl('سحابات الادخار'),
+  investment_goals: tl('أهداف الاستثمار'),
 };
 
 const ACTIVITY: Record<string, { icon: LucideIcon; text: (feature: string) => string }> = {
-  account_created: { icon: UserPlus, text: () => 'أنشأ حساباً جديداً' },
-  login: { icon: LogIn, text: () => 'سجّل الدخول' },
-  password_changed: { icon: KeyRound, text: () => 'غيّر كلمة المرور' },
-  password_reset: { icon: KeyRound, text: () => 'أعاد تعيين كلمة المرور' },
-  profile_updated: { icon: UserRoundPen, text: () => 'حدّث بيانات الحساب' },
-  created: { icon: BadgePlus, text: (f) => `أضاف سجلاً في «${f}»` },
-  updated: { icon: Pencil, text: (f) => `عدّل سجلاً في «${f}»` },
-  deleted: { icon: Trash2, text: (f) => `حذف سجلاً من «${f}»` },
-  viewed: { icon: Eye, text: (f) => `فتح «${f}»` },
-  exported: { icon: Download, text: (f) => `صدّر تقرير «${f}»` },
+  account_created: { icon: UserPlus, text: () => tl('أنشأ حساباً جديداً') },
+  login: { icon: LogIn, text: () => tl('سجّل الدخول') },
+  password_changed: { icon: KeyRound, text: () => tl('غيّر كلمة المرور') },
+  password_reset: { icon: KeyRound, text: () => tl('أعاد تعيين كلمة المرور') },
+  profile_updated: { icon: UserRoundPen, text: () => tl('حدّث بيانات الحساب') },
+  created: { icon: BadgePlus, text: (f) => tl('أضاف سجلاً في «{0}»', [f]) },
+  updated: { icon: Pencil, text: (f) => tl('عدّل سجلاً في «{0}»', [f]) },
+  deleted: { icon: Trash2, text: (f) => tl('حذف سجلاً من «{0}»', [f]) },
+  viewed: { icon: Eye, text: (f) => tl('فتح «{0}»', [f]) },
+  exported: { icon: Download, text: (f) => tl('صدّر تقرير «{0}»', [f]) },
 };
 
 /** "user@… أضاف سجلاً في «الذهب»" — the action only, never amounts. */
 export function ActivityList({ items, showUser = true, empty }: { items: ActivityItem[]; showUser?: boolean; empty?: string }) {
-  if (!items.length) return <EmptyState compact icon={<Activity />} title={empty ?? 'لا يوجد نشاط بعد'} />;
+  if (!items.length) return <EmptyState compact icon={<Activity />} title={empty ?? tl('لا يوجد نشاط بعد')} />;
   return (
     <ol className="relative ms-3 border-s border-slate-200 dark:border-slate-800">
       {items.map((item) => {
@@ -181,7 +182,7 @@ export function WarningList({ warnings }: { warnings: AdminWarning[] }) {
     return (
       <p className="flex items-center gap-2 px-5 py-4 text-sm text-slate-600 dark:text-slate-300">
         <CircleCheck className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden />
-        لا يوجد ما يحتاج انتباهاً: المهام المجدولة وقاعدة البيانات والبريد ومزامنة الأسعار تعمل كما هو متوقع.
+        {tl('لا يوجد ما يحتاج انتباهاً: المهام المجدولة وقاعدة البيانات والبريد ومزامنة الأسعار تعمل كما هو متوقع.')}
       </p>
     );
   }
@@ -197,7 +198,7 @@ export function WarningList({ warnings }: { warnings: AdminWarning[] }) {
                 <span className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
                   {t.title}
                   <Badge tone={w.severity === 'critical' ? 'danger' : 'warning'} dot={false}>
-                    {w.severity === 'critical' ? 'عاجل' : 'تنبيه'}
+                    {w.severity === 'critical' ? tl('عاجل') : tl('تنبيه')}
                   </Badge>
                 </span>
                 <span className="mt-0.5 block break-words text-xs leading-5 text-slate-500">{t.detail}</span>
@@ -213,7 +214,7 @@ export function WarningList({ warnings }: { warnings: AdminWarning[] }) {
 
 /** Latest administrator actions (from the security log): who, what, which account, when. */
 export function AdminActionList({ items }: { items: SecurityEventItem[] }) {
-  if (!items.length) return <EmptyState compact icon={<ShieldCheck />} title="لم يُتخذ أي إجراء إداري بعد" description="إيقاف الحسابات وإعادة تفعيلها والإعلانات وتعديلات البورصة تظهر هنا." />;
+  if (!items.length) return <EmptyState compact icon={<ShieldCheck />} title={tl('لم يُتخذ أي إجراء إداري بعد')} description={tl('إيقاف الحسابات وإعادة تفعيلها والإعلانات وتعديلات البورصة تظهر هنا.')} />;
   return (
     <ul className="divide-y divide-slate-100 dark:divide-slate-800/80">
       {items.map((e) => {
@@ -252,11 +253,11 @@ export function AdminForbidden() {
     <Card>
       <EmptyState
         icon={<ShieldAlert />}
-        title="غير مصرح لك بالوصول"
-        description="هذه الصفحة متاحة لمديري المنصة فقط."
+        title={tl('غير مصرح لك بالوصول')}
+        description={tl('هذه الصفحة متاحة لمديري المنصة فقط.')}
         action={
           <Link to="/" className="text-sm font-medium text-brand-700 hover:underline dark:text-brand-400">
-            العودة إلى لوحة التحكم
+            {tl('العودة إلى لوحة التحكم')}
           </Link>
         }
       />

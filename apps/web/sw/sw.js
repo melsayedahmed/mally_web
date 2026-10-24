@@ -128,16 +128,25 @@ self.addEventListener('message', (event) => {
   );
 });
 
-const GENERIC = { title: 'مالي', body: 'لديك إشعارات جديدة. افتح التطبيق للاطلاع عليها.' };
+const GENERIC = { title: 'مالي', body: 'لديك إشعارات جديدة. افتح التطبيق للاطلاع عليها.', lang: 'ar' };
+
+/** The device notification in the account's language (from the summary; Arabic when unknown). */
+function noticeText(count, lang) {
+  if (lang === 'en') {
+    return { title: 'Mali', body: count === 1 ? 'You have a new notification. Open the app to see it.' : `You have ${count} new notifications. Open the app to see them.`, lang: 'en' };
+  }
+  return { title: 'مالي', body: count === 1 ? 'لديك إشعار جديد. افتح التطبيق للاطلاع عليه.' : `لديك ${count} إشعارات جديدة. افتح التطبيق للاطلاع عليها.`, lang: 'ar' };
+}
 
 /** What to show for a push: only a count, fetched with the device's own session. */
 async function pushNotice() {
   try {
     const res = await fetch('/api/notifications/summary', { credentials: 'same-origin', cache: 'no-store' });
     if (!res.ok) return GENERIC;
-    const count = (await res.json())?.data?.unreadCount;
+    const data = (await res.json())?.data;
+    const count = data?.unreadCount;
     if (!Number.isInteger(count) || count <= 0) return null;
-    return { title: 'مالي', body: count === 1 ? 'لديك إشعار جديد. افتح التطبيق للاطلاع عليه.' : `لديك ${count} إشعارات جديدة. افتح التطبيق للاطلاع عليها.` };
+    return noticeText(count, data?.language);
   } catch {
     return GENERIC;
   }
@@ -152,8 +161,8 @@ self.addEventListener('push', (event) => {
         body: notice.body,
         icon: '/icons/icon-192.png',
         badge: '/icons/icon-192.png',
-        lang: 'ar',
-        dir: 'rtl',
+        lang: notice.lang,
+        dir: notice.lang === 'en' ? 'ltr' : 'rtl',
         tag: 'pfm-notifications',
         data: { url: '/notifications' },
       });

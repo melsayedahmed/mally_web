@@ -24,6 +24,7 @@ import { ApiError } from '../lib/api';
 import { cn } from '../lib/cn';
 import { formatDate, formatShortDate } from '../lib/format';
 import { usePeriod } from '../state/period';
+import { t as tl } from '@pfm/shared';
 
 const PAGE_SIZE = 15;
 
@@ -55,9 +56,9 @@ export function TransfersPage() {
     if (!toDelete) return;
     try {
       await remove.mutateAsync(toDelete.id);
-      toast.success('تم حذف التحويل وإرجاع الأرصدة');
+      toast.success(tl('تم حذف التحويل وإرجاع الأرصدة'));
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'تعذر الحذف');
+      toast.error(err instanceof ApiError ? err.message : tl('تعذر الحذف'));
     }
     setToDelete(null);
   };
@@ -65,7 +66,7 @@ export function TransfersPage() {
   const columns: Column<TransferListItem>[] = [
     {
       key: 'date',
-      header: 'التاريخ',
+      header: tl('التاريخ'),
       sortValue: (t) => t.date,
       render: (t) => (
         <span className="num whitespace-nowrap text-slate-600 dark:text-slate-300" title={formatDate(t.date)}>
@@ -75,19 +76,19 @@ export function TransfersPage() {
     },
     {
       key: 'route',
-      header: 'من ← إلى',
+      header: tl('من ← إلى'),
       render: (t) => (
         <span className="inline-flex flex-wrap items-center gap-1.5 font-medium text-slate-800 dark:text-slate-100">
           {t.fromWalletName}
-          <ArrowLeft className="size-3.5 text-slate-400" aria-label="إلى" />
+          <ArrowLeft className="size-3.5 text-slate-400" aria-label={tl('إلى')} />
           {t.toWalletName}
         </span>
       ),
     },
-    { key: 'notes', header: 'ملاحظات', hideOnMobile: true, render: (t) => <span className="line-clamp-1 max-w-[16rem] text-slate-500">{t.notes ?? '—'}</span> },
+    { key: 'notes', header: tl('ملاحظات'), hideOnMobile: true, render: (t) => <span className="line-clamp-1 max-w-[16rem] text-slate-500">{t.notes ?? '—'}</span> },
     {
       key: 'amount',
-      header: 'المبلغ',
+      header: tl('المبلغ'),
       align: 'end',
       sortValue: (t) => t.amount,
       render: (t) => (
@@ -95,15 +96,15 @@ export function TransfersPage() {
           <MoneyText value={t.amount} className="font-semibold text-slate-900 dark:text-white" />
           {Money.of(t.feeAmount).isPositive() && t.feePayer === 'source' && (
             <span className="text-[11px] text-amber-700 dark:text-amber-400">
-              + رسوم <MoneyText value={t.feeAmount} /> · خُصم <MoneyText value={Money.of(t.amount).plus(t.feeAmount).toString()} />
+              {tl('+ رسوم')}{' '}<MoneyText value={t.feeAmount} />{' '}{tl('· خُصم')}{' '}<MoneyText value={Money.of(t.amount).plus(t.feeAmount).toString()} />
             </span>
           )}
           {Money.of(t.feeAmount).isPositive() && t.feePayer === 'destination' && (
             <span className="text-[11px] text-amber-700 dark:text-amber-400">
-              − رسوم <MoneyText value={t.feeAmount} /> · وصل <MoneyText value={Money.of(t.amount).minus(t.feeAmount).toString()} />
+              {tl('− رسوم')}{' '}<MoneyText value={t.feeAmount} />{' '}{tl('· وصل')}{' '}<MoneyText value={Money.of(t.amount).minus(t.feeAmount).toString()} />
             </span>
           )}
-          {!t.applyFee && <span className="text-[11px] text-slate-400">بدون رسوم</span>}
+          {!t.applyFee && <span className="text-[11px] text-slate-400">{tl('بدون رسوم')}</span>}
         </span>
       ),
     },
@@ -113,8 +114,8 @@ export function TransfersPage() {
       align: 'end',
       render: (t) => (
         <div className="flex justify-end gap-0.5" onClick={(e) => e.stopPropagation()}>
-          <Button size="sm" variant="ghost" aria-label="تعديل" title="تعديل" onClick={() => setForm({ transfer: t })} icon={<Pencil className="size-4" />} />
-          <Button size="sm" variant="ghost" aria-label="حذف" title="حذف" onClick={() => setToDelete(t)} icon={<Trash2 className="size-4" />} />
+          <Button size="sm" variant="ghost" aria-label={tl('تعديل')} title={tl('تعديل')} onClick={() => setForm({ transfer: t })} icon={<Pencil className="size-4" />} />
+          <Button size="sm" variant="ghost" aria-label={tl('حذف')} title={tl('حذف')} onClick={() => setToDelete(t)} icon={<Trash2 className="size-4" />} />
         </div>
       ),
     },
@@ -125,10 +126,10 @@ export function TransfersPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="flex max-w-2xl items-start gap-2 text-sm leading-6 text-slate-500">
           <Info className="mt-1 size-4 shrink-0 text-brand-600" />
-          التحويل يقلل رصيد المحفظة المحوَّل منها ويزيد رصيد المحفظة المحوَّل إليها بنفس المبلغ. لا يُحتسب دخلاً ولا مصروفاً؛ أما رسوم التحويل (إن فعّلتها للمحفظة من إعداداتها) فتُسجل مصروفاً تحت «رسوم التحويل» على المحفظة التي تدفعها.
+          {tl('التحويل يقلل رصيد المحفظة المحوَّل منها ويزيد رصيد المحفظة المحوَّل إليها بنفس المبلغ. لا يُحتسب دخلاً ولا مصروفاً؛ أما رسوم التحويل (إن فعّلتها للمحفظة من إعداداتها) فتُسجل مصروفاً تحت «رسوم التحويل» على المحفظة التي تدفعها.')}
         </p>
         <Button icon={<Plus className="size-4" />} onClick={() => setForm({})}>
-          تحويل جديد
+          {tl('تحويل جديد')}
         </Button>
       </div>
 
@@ -136,9 +137,9 @@ export function TransfersPage() {
         <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
           <DateModeFilter value={dates} onChange={setDates} period={period} idPrefix="transfers" />
           <div className="grid gap-2 sm:grid-cols-[1fr_auto_auto]">
-            <SearchBox value={searchInput} onChange={setSearchInput} placeholder="بحث في الملاحظات أو أسماء المحافظ أو المبلغ…" />
-            <select aria-label="المحفظة" value={walletId} onChange={(e) => setWalletId(e.target.value)} className={filterControl}>
-              <option value="">كل المحافظ</option>
+            <SearchBox value={searchInput} onChange={setSearchInput} placeholder={tl('بحث في الملاحظات أو أسماء المحافظ أو المبلغ…')} />
+            <select aria-label={tl('المحفظة')} value={walletId} onChange={(e) => setWalletId(e.target.value)} className={filterControl}>
+              <option value="">{tl('كل المحافظ')}</option>
               {(wallets.data ?? []).map((w) => (
                 <option key={w.id} value={w.id}>
                   {w.name}
@@ -157,7 +158,7 @@ export function TransfersPage() {
                   setSearchInput('');
                 }}
               >
-                مسح الفلاتر
+                {tl('مسح الفلاتر')}
               </Button>
             )}
           </div>
@@ -166,17 +167,17 @@ export function TransfersPage() {
         {list.data && list.data.total > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/60 px-4 py-2 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-800/30">
             <span>
-              {dates.mode === 'month' ? periodLabel(period) : dates.mode === 'year' ? `سنة ${period.year}` : 'النطاق المحدد'} ·{' '}
-              <span className="num">{list.data.total}</span> تحويل
+              {dates.mode === 'month' ? periodLabel(period) : dates.mode === 'year' ? tl('سنة {0}', [period.year]) : tl('النطاق المحدد')} ·{' '}
+              <span className="num">{list.data.total}</span>{' '}{tl('تحويل')}
             </span>
             <span>
-              إجمالي المبالغ المحوَّلة: <MoneyText value={list.data.totalAmount} className="font-semibold text-slate-800 dark:text-slate-100" />
+              {tl('إجمالي المبالغ المحوَّلة:')}{' '}<MoneyText value={list.data.totalAmount} className="font-semibold text-slate-800 dark:text-slate-100" />
             </span>
           </div>
         )}
 
         {list.isError ? (
-          <ErrorState message={list.error instanceof ApiError ? list.error.message : 'حدث خطأ غير متوقع'} onRetry={() => list.refetch()} />
+          <ErrorState message={list.error instanceof ApiError ? list.error.message : tl('حدث خطأ غير متوقع')} onRetry={() => list.refetch()} />
         ) : (
           <div className={cn('transition-opacity', list.isPlaceholderData && 'opacity-60')}>
             <DataTable
@@ -188,15 +189,15 @@ export function TransfersPage() {
               server={{ total: list.data?.total ?? 0, page, pageSize: PAGE_SIZE, sort, onSortChange: setSort, onPageChange: setPage }}
               empty={
                 filtersActive ? (
-                  <EmptyState title="لا توجد نتائج" description="لا توجد تحويلات تطابق الفلاتر الحالية." />
+                  <EmptyState title={tl('لا توجد نتائج')} description={tl('لا توجد تحويلات تطابق الفلاتر الحالية.')} />
                 ) : (
                   <EmptyState
                     icon={<ArrowLeftRight className="size-7" />}
-                    title={`لا توجد تحويلات في ${periodLabel(period)}`}
-                    description="انقل المال بين محافظك، مثل من الكاش إلى إنستاباي."
+                    title={tl('لا توجد تحويلات في {0}', [periodLabel(period)])}
+                    description={tl('انقل المال بين محافظك، مثل من الكاش إلى إنستاباي.')}
                     action={
                       <Button icon={<Plus className="size-4" />} onClick={() => setForm({})}>
-                        تحويل جديد
+                        {tl('تحويل جديد')}
                       </Button>
                     }
                   />
@@ -210,13 +211,13 @@ export function TransfersPage() {
       {form && <TransferFormModal key={form.transfer?.id ?? 'new'} transfer={form.transfer} onClose={() => setForm(null)} />}
       <ConfirmDialog
         open={!!toDelete}
-        title="حذف التحويل"
+        title={tl('حذف التحويل')}
         message={
           toDelete
-            ? `سيتم حذف تحويل ${formatMoney(toDelete.amount)} من "${toDelete.fromWalletName}" إلى "${toDelete.toWalletName}".\nسيعود المبلغ إلى "${toDelete.fromWalletName}" ويُخصم من "${toDelete.toWalletName}".`
+            ? tl('سيتم حذف تحويل {0} من "{1}" إلى "{2}".\nسيعود المبلغ إلى "{3}" ويُخصم من "{4}".', [formatMoney(toDelete.amount), toDelete.fromWalletName, toDelete.toWalletName, toDelete.fromWalletName, toDelete.toWalletName])
             : ''
         }
-        confirmLabel="حذف"
+        confirmLabel={tl('حذف')}
         busy={remove.isPending}
         onConfirm={confirmDelete}
         onCancel={() => setToDelete(null)}

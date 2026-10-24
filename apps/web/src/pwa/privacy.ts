@@ -14,7 +14,8 @@
 import { PRIVACY_KEY_PREFIX } from '../lib/privacy';
 
 const PREFIX = 'pfm.';
-const DEVICE_PREFERENCES = new Set(['pfm.theme', 'pfm.sidebarCollapsed', 'pfm.install.dismissedAt']);
+// The interface language and the last account's currency stay too, so the sign-in screen opens in the chosen language.
+const DEVICE_PREFERENCES = new Set(['pfm.theme', 'pfm.sidebarCollapsed', 'pfm.install.dismissedAt', 'pfm.language', 'pfm.currency']);
 
 function clearStorage(storage: Storage | undefined, keep: (key: string) => boolean): void {
   if (!storage) return;

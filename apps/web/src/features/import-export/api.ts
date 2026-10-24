@@ -6,14 +6,15 @@
 import type { ApiErrorBody, ImportAnalysis, ImportBatchItem, ImportCommitRequest, ImportPreview, ImportPreviewRequest, ImportResult } from '@pfm/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, UNAUTHORIZED_EVENT, api } from '../../lib/api';
+import { t } from '@pfm/shared';
 
 export const importKeys = { history: ['imports', 'history'] as const };
 
 function toApiError(status: number, body: Partial<ApiErrorBody> | null): ApiError {
   const err = body?.error;
   if (status === 401 && err?.code === 'UNAUTHORIZED') window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
-  if (status === 413) return new ApiError('حجم الملف أكبر من الحد المسموح (4 ميجابايت)', 413, 'VALIDATION_ERROR');
-  return new ApiError(err?.message ?? 'حدث خطأ غير متوقع', status, err?.code ?? 'UNKNOWN', err?.fields, err?.rule);
+  if (status === 413) return new ApiError(t('حجم الملف أكبر من الحد المسموح (4 ميجابايت)'), 413, 'VALIDATION_ERROR');
+  return new ApiError(err?.message ?? t('حدث خطأ غير متوقع'), status, err?.code ?? 'UNKNOWN', err?.fields, err?.rule);
 }
 
 /** Upload a file for analysis; `onProgress` receives 0–100. */
@@ -33,7 +34,7 @@ export function analyzeFile(file: File, onProgress: (percent: number) => void): 
       if (xhr.status >= 200 && xhr.status < 300 && body?.data) resolve(body.data);
       else reject(toApiError(xhr.status, body));
     };
-    xhr.onerror = () => reject(new ApiError('تعذر الاتصال بالخادم. تحقق من الاتصال ثم حاول مرة أخرى.', 0, 'NETWORK'));
+    xhr.onerror = () => reject(new ApiError(t('تعذر الاتصال بالخادم. تحقق من الاتصال ثم حاول مرة أخرى.'), 0, 'NETWORK'));
     xhr.send(file);
   });
 }
@@ -66,7 +67,7 @@ export async function downloadFile(
   try {
     res = await fetch(`/api${path}`, body === undefined ? undefined : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   } catch {
-    throw new ApiError('تعذر الاتصال بالخادم. تحقق من الاتصال ثم حاول مرة أخرى.', 0, 'NETWORK');
+    throw new ApiError(t('تعذر الاتصال بالخادم. تحقق من الاتصال ثم حاول مرة أخرى.'), 0, 'NETWORK');
   }
   if (!res.ok) throw toApiError(res.status, await res.json().catch(() => null));
   const total = Number(res.headers.get('Content-Length') ?? 0);

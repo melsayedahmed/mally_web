@@ -5,6 +5,7 @@
  */
 import type { PushConfig } from '@pfm/shared';
 import { api } from '../lib/api';
+import { t } from '@pfm/shared';
 
 export type PushSupport = 'supported' | 'unsupported' | 'ios-needs-install';
 
@@ -41,11 +42,11 @@ export async function currentSubscription(): Promise<PushSubscription | null> {
 
 /** Ask permission, subscribe this device and register it with the server. */
 export async function enablePush(config: PushConfig): Promise<PushConfig> {
-  if (!config.enabled || !config.publicKey) throw new Error('إشعارات الجهاز غير مفعّلة على الخادم');
+  if (!config.enabled || !config.publicKey) throw new Error(t('إشعارات الجهاز غير مفعّلة على الخادم'));
   const reg = await registration();
-  if (!reg) throw new Error('التطبيق لم يكتمل تحميله على هذا الجهاز بعد. أعد فتح الصفحة ثم حاول مرة أخرى.');
+  if (!reg) throw new Error(t('التطبيق لم يكتمل تحميله على هذا الجهاز بعد. أعد فتح الصفحة ثم حاول مرة أخرى.'));
   const permission = await Notification.requestPermission();
-  if (permission !== 'granted') throw new Error('لم يتم السماح بالإشعارات. يمكنك السماح بها من إعدادات المتصفح.');
+  if (permission !== 'granted') throw new Error(t('لم يتم السماح بالإشعارات. يمكنك السماح بها من إعدادات المتصفح.'));
   const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(config.publicKey) }));
   return api.post<PushConfig>('/push/subscriptions', sub.toJSON());
 }

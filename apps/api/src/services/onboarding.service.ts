@@ -15,6 +15,7 @@ import {
   type OnboardingState,
   type TrackingOption,
   goldTransactionCreateSchema,
+  t as tl,
   today,
   walletCreateSchema,
   walletUpdateSchema,
@@ -98,13 +99,13 @@ export async function saveInitialPosition(db: Database, userId: number, input: I
       const done: string[] = [];
       // Same validation and rules as the regular forms.
       if (input.cash) {
-        const { rows: cash } = await t.query<{ id: number }>(`SELECT id FROM wallets WHERE name = 'كاش' AND type = 'cash' ORDER BY id LIMIT 1`);
+        const { rows: cash } = await t.query<{ id: number }>(`SELECT id FROM wallets WHERE name IN ('كاش', $1) AND type = 'cash' ORDER BY id LIMIT 1`, [tl('كاش')]);
         if (cash[0]) await wallets.updateWallet(t, cash[0].id, walletUpdateSchema.parse({ openingBalance: input.cash, openingDate: date }));
-        else await wallets.createWallet(t, walletCreateSchema.parse({ name: 'كاش', type: 'cash', openingBalance: input.cash, openingDate: date }));
+        else await wallets.createWallet(t, walletCreateSchema.parse({ name: tl('كاش'), type: 'cash', openingBalance: input.cash, openingDate: date }));
         done.push('cash');
       }
       if (input.bank) {
-        await wallets.createWallet(t, walletCreateSchema.parse({ name: 'البنك', type: 'bank', openingBalance: input.bank, openingDate: date }));
+        await wallets.createWallet(t, walletCreateSchema.parse({ name: tl('البنك'), type: 'bank', openingBalance: input.bank, openingDate: date }));
         done.push('bank');
       }
       if (input.goldGrams && input.goldValue) {

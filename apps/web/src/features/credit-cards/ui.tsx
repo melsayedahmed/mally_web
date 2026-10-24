@@ -5,25 +5,26 @@ import { Link, useLocation } from 'react-router';
 import type { BadgeTone } from '../../components/ui/Card';
 import { segment, segmented } from '../../components/ui/Filters';
 import { cn } from '../../lib/cn';
+import { t } from '@pfm/shared';
 
 export const DUE_STATUS: Record<CardObligationStatus, { label: string; tone: BadgeTone }> = {
-  paid: { label: 'مدفوع', tone: 'success' },
-  partial: { label: 'مدفوع جزئياً', tone: 'warning' },
-  overdue: { label: 'متأخر', tone: 'danger' },
-  due_today: { label: 'مستحق اليوم', tone: 'brand' },
-  upcoming: { label: 'قادم', tone: 'neutral' },
+  paid: { label: t('مدفوع'), tone: 'success' },
+  partial: { label: t('مدفوع جزئياً'), tone: 'warning' },
+  overdue: { label: t('متأخر'), tone: 'danger' },
+  due_today: { label: t('مستحق اليوم'), tone: 'brand' },
+  upcoming: { label: t('قادم'), tone: 'neutral' },
 };
 
 export const CARD_STATUS: Record<CreditCardSummary['figures']['status'], { label: string; tone: BadgeTone }> = {
-  clear: { label: 'لا مستحقات', tone: 'success' },
-  upcoming: { label: 'مستحقات قادمة', tone: 'neutral' },
-  due_soon: { label: 'سداد قريب', tone: 'warning' },
-  due_today: { label: 'مستحق اليوم', tone: 'brand' },
-  overdue: { label: 'سداد متأخر', tone: 'danger' },
+  clear: { label: t('لا مستحقات'), tone: 'success' },
+  upcoming: { label: t('مستحقات قادمة'), tone: 'neutral' },
+  due_soon: { label: t('سداد قريب'), tone: 'warning' },
+  due_today: { label: t('مستحق اليوم'), tone: 'brand' },
+  overdue: { label: t('سداد متأخر'), tone: 'danger' },
 };
 
 export const daysText = (n: number) =>
-  n === 0 ? 'اليوم' : n === 1 ? 'غداً' : n === -1 ? 'منذ يوم' : n < 0 ? `متأخر ${-n} ${-n <= 10 ? 'أيام' : 'يوماً'}` : `بعد ${n} ${n <= 10 ? 'أيام' : 'يوماً'}`;
+  n === 0 ? t('اليوم') : n === 1 ? t('غداً') : n === -1 ? t('منذ يوم') : n < 0 ? t('متأخر {0} {1}', [-n, -n <= 10 ? t('أيام') : t('يوماً')]) : t('بعد {0} {1}', [n, n <= 10 ? t('أيام') : t('يوماً')]);
 
 /** Utilization bar: green → amber → rose by the card's own thresholds. */
 export function UtilizationBar({ card, className }: { card: CreditCardSummary; className?: string }) {
@@ -33,7 +34,7 @@ export function UtilizationBar({ card, className }: { card: CreditCardSummary; c
   return (
     <div
       role="progressbar"
-      aria-label={`نسبة استخدام ${card.name}`}
+      aria-label={t('نسبة استخدام {0}', [card.name])}
       aria-valuenow={Math.round(Math.min(pct, 100))}
       aria-valuemin={0}
       aria-valuemax={100}
@@ -58,7 +59,7 @@ export function CardFace({ card, compact }: { card: CreditCardSummary; compact?:
       <span className="absolute -bottom-12 left-16 size-28 rounded-full bg-white/5" aria-hidden />
       <div className="relative flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="truncate text-xs text-white/70">{card.issuer ?? 'بطاقة ائتمان'}</p>
+          <p className="truncate text-xs text-white/70">{card.issuer ?? t('بطاقة ائتمان')}</p>
           <p className={cn('truncate font-bold', compact ? 'text-base' : 'text-lg')}>{card.name}</p>
         </div>
         <CreditCard className="size-6 shrink-0 text-white/80" aria-hidden />
@@ -71,8 +72,8 @@ export function CardFace({ card, compact }: { card: CreditCardSummary; compact?:
 }
 
 const SECTIONS = [
-  { to: '/credit-cards', label: 'البطاقات', icon: CreditCard },
-  { to: '/credit-cards/installments', label: 'التقسيط', icon: CalendarRange },
+  { to: '/credit-cards', label: t('البطاقات'), icon: CreditCard },
+  { to: '/credit-cards/installments', label: t('التقسيط'), icon: CalendarRange },
 ] as const;
 
 /** The credit-card section's pages: the cards (and each card) and installment plans. */
@@ -80,7 +81,7 @@ export function CardsSectionNav() {
   const path = useLocation().pathname;
   const current = path.startsWith('/credit-cards/installments') ? '/credit-cards/installments' : '/credit-cards';
   return (
-    <nav aria-label="أقسام البطاقات" className="max-w-full overflow-x-auto">
+    <nav aria-label={t('أقسام البطاقات')} className="max-w-full overflow-x-auto">
       <ul className={cn(segmented, 'w-max')}>
         {SECTIONS.map(({ to, label, icon: Icon }) => (
           <li key={to}>

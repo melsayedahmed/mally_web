@@ -35,11 +35,12 @@ import { useMasterList } from '../settings/hooks';
 import { optionLabel, selectableOptions } from '../settings/options';
 import { useEntityForm } from '../settings/useEntityForm';
 import { useCertificateMutations } from './hooks';
+import { t as tl } from '@pfm/shared';
 
-const footer = (formId: string, busy: boolean, onClose: () => void, label = 'حفظ') => (
+const footer = (formId: string, busy: boolean, onClose: () => void, label = tl('حفظ')) => (
   <>
     <Button variant="secondary" onClick={onClose} disabled={busy}>
-      إلغاء
+      {tl('إلغاء')}
     </Button>
     <Button type="submit" form={formId} loading={busy}>
       {label}
@@ -51,7 +52,7 @@ function WalletSelect({ label, value, onChange, error, keepId, allowNone }: { la
   const wallets = useMasterList('wallets');
   return (
     <SelectField label={label} value={value} onChange={(e) => onChange(e.target.value)} error={error}>
-      <option value="">{allowNone ?? 'اختر المحفظة…'}</option>
+      <option value="">{allowNone ?? tl('اختر المحفظة…')}</option>
       {selectableOptions(wallets.data, keepId).map((o) => (
         <option key={o.id} value={o.id}>
           {optionLabel(o)}
@@ -62,7 +63,7 @@ function WalletSelect({ label, value, onChange, error, keepId, allowNone }: { la
 }
 
 /** How often a payout comes, by months between payouts. */
-const EVERY: Record<number, string> = { 1: 'كل شهر', 3: 'كل 3 أشهر', 6: 'كل 6 أشهر', 12: 'كل سنة' };
+const EVERY: Record<number, string> = { 1: tl('كل شهر'), 3: tl('كل 3 أشهر'), 6: tl('كل 6 أشهر'), 12: tl('كل سنة') };
 
 /** A percent input (LTR digits). */
 function RateField(props: { label: string; value: string; onChange: (v: string) => void; error?: string; hint?: string; placeholder?: string; required?: boolean; disabled?: boolean }) {
@@ -121,8 +122,8 @@ export function CertificateFormModal({ certificate, onClose }: { certificate?: C
     destinationEffectiveDate: certificate && destinationMoved ? f.destinationEffectiveDate : undefined,
   });
   const onSubmit = certificate
-    ? submit(certificateUpdateSchema, (data) => update.mutateAsync({ id: certificate.id, patch: data }), 'تم حفظ الشهادة', onClose, prepare)
-    : submit(certificateCreateSchema, (data) => create.mutateAsync(data), 'تمت إضافة الشهادة', onClose, prepare);
+    ? submit(certificateUpdateSchema, (data) => update.mutateAsync({ id: certificate.id, patch: data }), tl('تم حفظ الشهادة'), onClose, prepare)
+    : submit(certificateCreateSchema, (data) => create.mutateAsync(data), tl('تمت إضافة الشهادة'), onClose, prepare);
 
   const termsLocked = !!certificate && certificate.receivedCount > 0;
   let preview: ReturnType<typeof certificateFigures> | null = null;
@@ -163,20 +164,20 @@ export function CertificateFormModal({ certificate, onClose }: { certificate?: C
       onClose={onClose}
       busy={busy}
       variant="drawer"
-      title={certificate ? 'تعديل الشهادة' : 'شهادة جديدة'}
-      description="عائد كل صرفة = الأصل × العائد السنوي × عدد أشهر الصرفة ÷ 12. تاريخ الإصدار = تاريخ الاستحقاق − المدة."
+      title={certificate ? tl('تعديل الشهادة') : tl('شهادة جديدة')}
+      description={tl('عائد كل صرفة = الأصل × العائد السنوي × عدد أشهر الصرفة ÷ 12. تاريخ الإصدار = تاريخ الاستحقاق − المدة.')}
       footer={footer('certificate-form', busy, onClose)}
     >
       <form id="certificate-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          <TextField label="رقم الشهادة" required maxLength={60} value={form.certificateNumber} onChange={(e) => set('certificateNumber', e.target.value)} error={errors.certificateNumber} />
-          <TextField label="البنك" maxLength={80} value={form.bankName} onChange={(e) => set('bankName', e.target.value)} error={errors.bankName} />
+          <TextField label={tl('رقم الشهادة')} required maxLength={60} value={form.certificateNumber} onChange={(e) => set('certificateNumber', e.target.value)} error={errors.certificateNumber} />
+          <TextField label={tl('البنك')} maxLength={80} value={form.bankName} onChange={(e) => set('bankName', e.target.value)} error={errors.bankName} />
         </div>
-        <MoneyField label="الأصل" required value={form.principal} onChange={(e) => set('principal', e.target.value)} error={errors.principal} />
+        <MoneyField label={tl('الأصل')} required value={form.principal} onChange={(e) => set('principal', e.target.value)} error={errors.principal} />
         <div className="grid gap-4 sm:grid-cols-2">
-          <TextField label="تاريخ الاستحقاق" type="date" required value={form.maturityDate} onChange={(e) => set('maturityDate', e.target.value)} error={errors.maturityDate} />
+          <TextField label={tl('تاريخ الاستحقاق')} type="date" required value={form.maturityDate} onChange={(e) => set('maturityDate', e.target.value)} error={errors.maturityDate} />
           <TextField
-            label="المدة (سنوات)"
+            label={tl('المدة (سنوات)')}
             type="number"
             min={1}
             max={30}
@@ -187,13 +188,13 @@ export function CertificateFormModal({ certificate, onClose }: { certificate?: C
           />
         </div>
         <SelectField
-          label="نوع العائد"
+          label={tl('نوع العائد')}
           required
           value={form.rateType}
           onChange={(e) => set('rateType', e.target.value as CertificateRateType)}
           error={errors.rateType}
           disabled={termsLocked}
-          hint={termsLocked ? 'لا يتغير بعد استلام عوائد من الشهادة' : CERTIFICATE_RATE_TYPE_HINTS[form.rateType]}
+          hint={termsLocked ? tl('لا يتغير بعد استلام عوائد من الشهادة') : CERTIFICATE_RATE_TYPE_HINTS[form.rateType]}
         >
           {CERTIFICATE_RATE_TYPES.map((t) => (
             <option key={t} value={t}>
@@ -204,16 +205,16 @@ export function CertificateFormModal({ certificate, onClose }: { certificate?: C
         {floating ? (
           <div className="grid gap-4 sm:grid-cols-2">
             <RateField
-              label="السعر المرجعي عند الإصدار (%)"
+              label={tl('السعر المرجعي عند الإصدار (%)')}
               required
               placeholder="22"
               value={form.referenceRatePercent}
               onChange={(v) => set('referenceRatePercent', v)}
               error={errors.referenceRatePercent}
-              hint="مثل سعر الإيداع لليلة واحدة لدى البنك المركزي"
+              hint={tl('مثل سعر الإيداع لليلة واحدة لدى البنك المركزي')}
             />
             <RateField
-              label="الهامش (%)"
+              label={tl('الهامش (%)')}
               required
               placeholder="1.5"
               value={form.rateMarginPercent}
@@ -221,33 +222,33 @@ export function CertificateFormModal({ certificate, onClose }: { certificate?: C
               error={errors.rateMarginPercent ?? rateError ?? undefined}
               hint={
                 form.referenceRatePercent && form.rateMarginPercent && !rateError
-                  ? `العائد = ${trimDecimal(floatingRate(form.referenceRatePercent, form.rateMarginPercent))}%`
-                  : 'يُضاف للسعر المرجعي، ويمكن أن يكون سالباً'
+                  ? tl('العائد = {0}%', [trimDecimal(floatingRate(form.referenceRatePercent, form.rateMarginPercent))])
+                  : tl('يُضاف للسعر المرجعي، ويمكن أن يكون سالباً')
               }
             />
           </div>
         ) : (
           <RateField
-            label={declining ? 'عائد السنة الأولى (%)' : form.rateType === 'variable' ? 'العائد السنوي عند الإصدار (%)' : 'العائد السنوي (%)'}
+            label={declining ? tl('عائد السنة الأولى (%)') : form.rateType === 'variable' ? tl('العائد السنوي عند الإصدار (%)') : tl('العائد السنوي (%)')}
             required
             placeholder="27"
             value={form.annualRatePercent}
             onChange={(v) => set('annualRatePercent', v)}
             error={errors.annualRatePercent}
-            hint={form.rateType === 'variable' ? 'تُسجل التغييرات لاحقاً من تفاصيل الشهادة' : undefined}
+            hint={form.rateType === 'variable' ? tl('تُسجل التغييرات لاحقاً من تفاصيل الشهادة') : undefined}
           />
         )}
         {declining && (
           <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1 text-sm font-medium text-slate-700 dark:text-slate-200">عائد السنوات التالية (%)</legend>
+            <legend className="mb-1 text-sm font-medium text-slate-700 dark:text-slate-200">{tl('عائد السنوات التالية (%)')}</legend>
             {later.length === 0 ? (
-              <p className="text-xs text-amber-600">العائد المتناقص لشهادة مدتها سنتان على الأقل.</p>
+              <p className="text-xs text-amber-600">{tl('العائد المتناقص لشهادة مدتها سنتان على الأقل.')}</p>
             ) : (
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {later.map((r, i) => (
                   <RateField
                     key={i}
-                    label={`السنة ${i + 2}`}
+                    label={tl('السنة {0}', [i + 2])}
                     required
                     value={r}
                     onChange={(v) => set('decliningRates', later.map((x, j) => (j === i ? v : x)))}
@@ -260,13 +261,13 @@ export function CertificateFormModal({ certificate, onClose }: { certificate?: C
           </fieldset>
         )}
         <SelectField
-          label="دورية صرف العائد"
+          label={tl('دورية صرف العائد')}
           required
           value={form.payoutFrequency}
           onChange={(e) => set('payoutFrequency', e.target.value as PayoutFrequency)}
           error={errors.payoutFrequency}
           disabled={termsLocked}
-          hint={termsLocked ? 'لا تتغير بعد استلام عوائد من الشهادة' : 'كما في عقد الشهادة: شهري، ربع سنوي، نصف سنوي، سنوي، أو مرة واحدة في نهاية المدة'}
+          hint={termsLocked ? tl('لا تتغير بعد استلام عوائد من الشهادة') : tl('كما في عقد الشهادة: شهري، ربع سنوي، نصف سنوي، سنوي، أو مرة واحدة في نهاية المدة')}
         >
           {PAYOUT_FREQUENCIES.map((f) => (
             <option key={f} value={f}>
@@ -278,13 +279,13 @@ export function CertificateFormModal({ certificate, onClose }: { certificate?: C
           <div className="flex flex-col gap-2 rounded-xl bg-slate-50 p-3 text-xs dark:bg-slate-800/50">
           <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <div>
-              <dt className="text-slate-500">تاريخ الإصدار</dt>
+              <dt className="text-slate-500">{tl('تاريخ الإصدار')}</dt>
               <dd className="text-sm font-semibold">{formatDate(preview.issueDate)}</dd>
             </div>
             {[
-              { l: certificateReturnLabel(preview.payoutFrequency) + (form.rateType === 'fixed' ? '' : ' (أول صرفة)'), v: preview.periodicReturn },
-              { l: 'إجمالي العائد', v: preview.totalReturn },
-              { l: 'الإجمالي عند الاستحقاق', v: preview.totalReceived },
+              { l: certificateReturnLabel(preview.payoutFrequency) + (form.rateType === 'fixed' ? '' : tl(' (أول صرفة)')), v: preview.periodicReturn },
+              { l: tl('إجمالي العائد'), v: preview.totalReturn },
+              { l: tl('الإجمالي عند الاستحقاق'), v: preview.totalReceived },
             ].map((x) => (
               <div key={x.l}>
                 <dt className="text-slate-500">{x.l}</dt>
@@ -296,36 +297,34 @@ export function CertificateFormModal({ certificate, onClose }: { certificate?: C
           </dl>
             <p className="leading-5 text-slate-600 dark:text-slate-400">
               {preview.payoutsCount === 1 ? (
-                <>يُصرف العائد مرة واحدة مع الأصل في {formatDate(form.maturityDate)}.</>
+                <>{tl('يُصرف العائد مرة واحدة مع الأصل في {0}.', [formatDate(form.maturityDate)])}</>
               ) : (
                 <>
-                  <span className="num">{preview.payoutsCount}</span> صرفة، {EVERY[preview.payoutMonths]}، أولها {firstPayout ? formatDate(firstPayout) : '—'} وآخرها مع
-                  الاستحقاق.
+                  <span className="num">{preview.payoutsCount}</span>{' '}{tl('صرفة، {0}، أولها {1} وآخرها مع الاستحقاق.', [EVERY[preview.payoutMonths], firstPayout ? formatDate(firstPayout) : '—'])}
                 </>
               )}
               {declining && (
                 <>
-                  {' '}
-                  متوسط العائد على المدة <span className="num">{trimDecimal(preview.averageRatePercent)}%</span>.
+                  {tl('{0}متوسط العائد على المدة', [' '])}{' '}<span className="num">{trimDecimal(preview.averageRatePercent)}%</span>.
                 </>
               )}
-              {(form.rateType === 'variable' || floating) && <> الإجمالي محسوب على آخر نسبة معروفة، ويُعاد حسابه مع كل تغيير.</>}
+              {(form.rateType === 'variable' || floating) && <>{' '}{tl('الإجمالي محسوب على آخر نسبة معروفة، ويُعاد حسابه مع كل تغيير.')}</>}
             </p>
           </div>
         )}
         <WalletSelect
-          label="دفع الأصل من محفظة (اختياري)"
-          allowNone="بدون — لا يؤثر على أي رصيد"
+          label={tl('دفع الأصل من محفظة (اختياري)')}
+          allowNone={tl('بدون — لا يؤثر على أي رصيد')}
           value={form.walletId}
           onChange={(v) => set('walletId', v)}
           error={errors.walletId}
           keepId={certificate?.walletId ?? undefined}
         />
         <fieldset className="flex flex-col gap-3 rounded-xl border border-slate-200 p-3 sm:p-4 dark:border-slate-700">
-          <legend className="px-1 text-sm font-semibold text-slate-800 dark:text-slate-100">استلام المدفوعات</legend>
+          <legend className="px-1 text-sm font-semibold text-slate-800 dark:text-slate-100">{tl('استلام المدفوعات')}</legend>
           <WalletSelect
-            label="محفظة استلام العائد"
-            allowNone="تُختار عند كل استلام"
+            label={tl('محفظة استلام العائد')}
+            allowNone={tl('تُختار عند كل استلام')}
             value={form.returnWalletId}
             onChange={(v) => set('returnWalletId', v)}
             error={errors.returnWalletId}
@@ -333,32 +332,32 @@ export function CertificateFormModal({ certificate, onClose }: { certificate?: C
           />
           {destinationMoved && (
             <TextField
-              label="تسري المحفظة الجديدة من تاريخ"
+              label={tl('تسري المحفظة الجديدة من تاريخ')}
               type="date"
               required
               value={form.destinationEffectiveDate}
               onChange={(e) => set('destinationEffectiveDate', e.target.value)}
               error={errors.destinationEffectiveDate}
-              hint="العوائد غير المستلمة المستحقة من هذا التاريخ تنتقل للمحفظة الجديدة؛ الأقدم منها والمستلمة تبقى كما هي، ولا تُنقل أي أموال سابقة."
+              hint={tl('العوائد غير المستلمة المستحقة من هذا التاريخ تنتقل للمحفظة الجديدة؛ الأقدم منها والمستلمة تبقى كما هي، ولا تُنقل أي أموال سابقة.')}
             />
           )}
           <label className="flex items-center gap-2 text-[13px] text-slate-700 dark:text-slate-300">
             <input type="checkbox" className="size-4 accent-brand-600" checked={form.sameDestination} onChange={(e) => set('sameDestination', e.target.checked)} />
-            استلام الأصل عند الاستحقاق في نفس المحفظة
+            {tl('استلام الأصل عند الاستحقاق في نفس المحفظة')}
           </label>
           {!form.sameDestination && (
             <WalletSelect
-              label="محفظة استلام الأصل عند الاستحقاق"
-              allowNone="تُختار عند الاسترداد"
+              label={tl('محفظة استلام الأصل عند الاستحقاق')}
+              allowNone={tl('تُختار عند الاسترداد')}
               value={form.maturityWalletId}
               onChange={(v) => set('maturityWalletId', v)}
               error={errors.maturityWalletId}
               keepId={certificate?.maturityWalletId ?? undefined}
             />
           )}
-          <p className="text-[11px] leading-5 text-slate-500">لا يُضاف أي مبلغ للمحفظة إلا بعد تأكيد الاستلام. الأصل يعود كأصل وليس دخلاً.</p>
+          <p className="text-[11px] leading-5 text-slate-500">{tl('لا يُضاف أي مبلغ للمحفظة إلا بعد تأكيد الاستلام. الأصل يعود كأصل وليس دخلاً.')}</p>
         </fieldset>
-        <TextAreaField label="ملاحظات" value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
+        <TextAreaField label={tl('ملاحظات')} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
       </form>
     </Modal>
   );
@@ -372,7 +371,7 @@ export function RateChangeModal({ certificate, onClose }: { certificate: Certifi
   const onSubmit = submit(
     certificateRateChangeCreateSchema,
     (data) => addRateChange.mutateAsync({ id: certificate.id, body: data }),
-    'تم تسجيل النسبة الجديدة وإعادة حساب العوائد القادمة',
+    tl('تم تسجيل النسبة الجديدة وإعادة حساب العوائد القادمة'),
     onClose,
     (f) => ({ effectiveDate: f.effectiveDate, notes: f.notes, [floating ? 'referenceRatePercent' : 'ratePercent']: blank(f.rate) }),
   );
@@ -388,14 +387,14 @@ export function RateChangeModal({ certificate, onClose }: { certificate: Certifi
       onClose={onClose}
       busy={addRateChange.isPending}
       size="sm"
-      title={`تغيير نسبة العائد — شهادة ${certificate.certificateNumber}`}
-      description="تُطبق النسبة من أول شهر عائد يبدأ في تاريخ السريان أو بعده، ويُعاد حساب العوائد التي لم تُستلم فقط."
-      footer={footer('rate-change-form', addRateChange.isPending, onClose, 'تسجيل')}
+      title={tl('تغيير نسبة العائد — شهادة {0}', [certificate.certificateNumber])}
+      description={tl('تُطبق النسبة من أول شهر عائد يبدأ في تاريخ السريان أو بعده، ويُعاد حساب العوائد التي لم تُستلم فقط.')}
+      footer={footer('rate-change-form', addRateChange.isPending, onClose, tl('تسجيل'))}
     >
       <form id="rate-change-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField
-            label="تاريخ السريان"
+            label={tl('تاريخ السريان')}
             type="date"
             required
             min={certificate.issueDate}
@@ -405,23 +404,23 @@ export function RateChangeModal({ certificate, onClose }: { certificate: Certifi
             error={errors.effectiveDate}
           />
           <RateField
-            label={floating ? 'السعر المرجعي الجديد (%)' : 'النسبة الجديدة (%)'}
+            label={floating ? tl('السعر المرجعي الجديد (%)') : tl('النسبة الجديدة (%)')}
             required
             value={form.rate}
             onChange={(v) => set('rate', v)}
             error={errors.ratePercent ?? errors.referenceRatePercent}
-            hint={floating ? (applied ? `العائد = ${trimDecimal(applied)}% (الهامش ${trimDecimal(certificate.rateMarginPercent!)}%)` : `يُضاف الهامش ${trimDecimal(certificate.rateMarginPercent!)}%`) : undefined}
+            hint={floating ? (applied ? tl('العائد = {0}% (الهامش {1}%)', [trimDecimal(applied), trimDecimal(certificate.rateMarginPercent!)]) : tl('يُضاف الهامش {0}%', [trimDecimal(certificate.rateMarginPercent!)])) : undefined}
           />
         </div>
-        <TextAreaField label="ملاحظات" maxLength={200} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
+        <TextAreaField label={tl('ملاحظات')} maxLength={200} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
       </form>
     </Modal>
   );
 }
 
 const RECEIPT_HINTS: Record<CertificateReceiptMethod, string> = {
-  wallet: 'سيتم تسجيل العائد كمستلم وإضافة قيمته إلى المحفظة التي تختارها.',
-  no_wallet: 'سيتم تسجيل العائد كمستلم دون إضافة أي مبلغ إلى المحافظ المسجلة في التطبيق.',
+  wallet: tl('سيتم تسجيل العائد كمستلم وإضافة قيمته إلى المحفظة التي تختارها.'),
+  no_wallet: tl('سيتم تسجيل العائد كمستلم دون إضافة أي مبلغ إلى المحافظ المسجلة في التطبيق.'),
 };
 
 /**
@@ -460,7 +459,7 @@ export function ReceiveReturnModal({
   const save = submit(
     certificateReturnReceiveSchema,
     (data) => receive.mutateAsync({ id: certificate.id, returnId: ret.id, body: data }),
-    form.receiptMethod === 'wallet' ? 'تم استلام العائد وإضافته إلى المحفظة' : 'تم تسجيل استلام العائد بدون التأثير على المحفظة',
+    form.receiptMethod === 'wallet' ? tl('تم استلام العائد وإضافته إلى المحفظة') : tl('تم تسجيل استلام العائد بدون التأثير على المحفظة'),
     onClose,
     prepare,
   );
@@ -481,53 +480,52 @@ export function ReceiveReturnModal({
       onClose={onClose}
       busy={receive.isPending}
       size="sm"
-      title={`استلام العائد ${ret.sequence} — شهادة ${certificate.certificateNumber}`}
-      description={`المتوقع ${formatMoney(ret.amount)} بتاريخ ${formatDate(ret.dueDate)}.`}
+      title={tl('استلام العائد {0} — شهادة {1}', [ret.sequence, certificate.certificateNumber])}
+      description={tl('المتوقع {0} بتاريخ {1}.', [formatMoney(ret.amount), formatDate(ret.dueDate)])}
       footer={
         confirming ? (
           <>
             <Button variant="secondary" onClick={() => setConfirming(false)} disabled={receive.isPending}>
-              رجوع
+              {tl('رجوع')}
             </Button>
             <Button type="submit" form="receive-form" loading={receive.isPending}>
-              تأكيد الاستلام
+              {tl('تأكيد الاستلام')}
             </Button>
           </>
         ) : (
-          footer('receive-form', receive.isPending, onClose, 'متابعة')
+          footer('receive-form', receive.isPending, onClose, tl('متابعة'))
         )
       }
     >
       <form id="receive-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         {confirming ? (
-          <div className="flex flex-col gap-3 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700" role="status" aria-label="مراجعة الاستلام">
-            <p className="font-semibold text-slate-800 dark:text-slate-100">راجع قبل التأكيد</p>
+          <div className="flex flex-col gap-3 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700" role="status" aria-label={tl('مراجعة الاستلام')}>
+            <p className="font-semibold text-slate-800 dark:text-slate-100">{tl('راجع قبل التأكيد')}</p>
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
-              <dt className="text-slate-500">المبلغ المستلم</dt>
+              <dt className="text-slate-500">{tl('المبلغ المستلم')}</dt>
               <dd className="font-semibold">{formatMoney(form.actualAmount)}</dd>
-              <dt className="text-slate-500">تاريخ الاستلام</dt>
+              <dt className="text-slate-500">{tl('تاريخ الاستلام')}</dt>
               <dd>{formatDate(form.receivedDate)}</dd>
-              <dt className="text-slate-500">طريقة الاستلام</dt>
+              <dt className="text-slate-500">{tl('طريقة الاستلام')}</dt>
               <dd>{CERTIFICATE_RECEIPT_METHOD_LABELS[form.receiptMethod]}</dd>
               {toWallet && (
                 <>
-                  <dt className="text-slate-500">المحفظة</dt>
+                  <dt className="text-slate-500">{tl('المحفظة')}</dt>
                   <dd>{walletName ?? '—'}</dd>
                 </>
               )}
             </dl>
             <p className="text-xs leading-5 text-slate-500">
               {toWallet
-                ? `يُضاف ${formatMoney(form.actualAmount)} إلى «${walletName ?? 'المحفظة'}» مرة واحدة ويُسجل دخلاً تحت «عائد شهادات».`
-                : 'لن يُضاف أي مبلغ إلى أي محفظة ولن يُسجل دخل في التطبيق؛ يُسجل العائد كمستلم فقط.'}{' '}
-              أصل الشهادة لا يتغير.
+                ? tl('يُضاف {0} إلى «{1}» مرة واحدة ويُسجل دخلاً تحت «عائد شهادات».', [formatMoney(form.actualAmount), walletName ?? tl('المحفظة')])
+                : tl('لن يُضاف أي مبلغ إلى أي محفظة ولن يُسجل دخل في التطبيق؛ يُسجل العائد كمستلم فقط.')}{tl('{0}أصل الشهادة لا يتغير.', [' '])}
             </p>
           </div>
         ) : (
           <>
             <div className="flex flex-col gap-1.5">
               <Segmented
-                label="طريقة الاستلام"
+                label={tl('طريقة الاستلام')}
                 value={form.receiptMethod}
                 onChange={(v) => set('receiptMethod', v)}
                 options={[
@@ -539,11 +537,11 @@ export function ReceiveReturnModal({
               <p className="text-xs leading-5 text-slate-500">{RECEIPT_HINTS[form.receiptMethod]}</p>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
-              <MoneyField label="المبلغ الفعلي" required value={form.actualAmount} onChange={(e) => set('actualAmount', e.target.value)} error={errors.actualAmount} />
-              <TextField label="تاريخ الاستلام" type="date" required value={form.receivedDate} onChange={(e) => set('receivedDate', e.target.value)} error={errors.receivedDate} />
+              <MoneyField label={tl('المبلغ الفعلي')} required value={form.actualAmount} onChange={(e) => set('actualAmount', e.target.value)} error={errors.actualAmount} />
+              <TextField label={tl('تاريخ الاستلام')} type="date" required value={form.receivedDate} onChange={(e) => set('receivedDate', e.target.value)} error={errors.receivedDate} />
             </div>
-            {toWallet && <WalletSelect label="المحفظة المستلم فيها" value={form.walletId} onChange={(v) => set('walletId', v)} error={errors.walletId} keepId={destination ?? undefined} />}
-            <TextAreaField label="ملاحظات" value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
+            {toWallet && <WalletSelect label={tl('المحفظة المستلم فيها')} value={form.walletId} onChange={(v) => set('walletId', v)} error={errors.walletId} keepId={destination ?? undefined} />}
+            <TextAreaField label={tl('ملاحظات')} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
           </>
         )}
       </form>
@@ -572,7 +570,7 @@ export function RedeemModal({ certificate, onClose }: { certificate: Certificate
   const onSubmit = submit(
     certificateRedeemSchema,
     (data) => redeem.mutateAsync({ id: certificate.id, body: data }),
-    'تم تسجيل استلام أصل الشهادة',
+    tl('تم تسجيل استلام أصل الشهادة'),
     onClose,
     (f) => ({
       date: f.date,
@@ -587,32 +585,32 @@ export function RedeemModal({ certificate, onClose }: { certificate: Certificate
       onClose={onClose}
       busy={redeem.isPending}
       size="sm"
-      title={`تسجيل استلام أصل الشهادة ${certificate.certificateNumber}`}
-      description={`يعود الأصل (${formatMoney(certificate.principal)}) إلى المحفظة كأصل — لا يُحتسب دخلاً.`}
-      footer={footer('redeem-form', redeem.isPending, onClose, 'تسجيل الاستلام')}
+      title={tl('تسجيل استلام أصل الشهادة {0}', [certificate.certificateNumber])}
+      description={tl('يعود الأصل ({0}) إلى المحفظة كأصل — لا يُحتسب دخلاً.', [formatMoney(certificate.principal)])}
+      footer={footer('redeem-form', redeem.isPending, onClose, tl('تسجيل الاستلام'))}
     >
       <form id="redeem-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
-        <TextField label="تاريخ الاستلام" type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
-        <WalletSelect label="محفظة استلام الأصل" value={form.walletId} onChange={(v) => set('walletId', v)} error={errors.walletId} keepId={certificate.maturityWalletId ?? undefined} />
+        <TextField label={tl('تاريخ الاستلام')} type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
+        <WalletSelect label={tl('محفظة استلام الأصل')} value={form.walletId} onChange={(v) => set('walletId', v)} error={errors.walletId} keepId={certificate.maturityWalletId ?? undefined} />
         {finalPending && last && (
           <div className="flex flex-col gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
             <label className="flex items-start gap-2 text-[13px] text-slate-700 dark:text-slate-300">
               <input type="checkbox" className="mt-1 size-4 accent-brand-600" checked={form.withFinal} onChange={(e) => set('withFinal', e.target.checked)} />
               <span>
-                استلام العائد الأخير ({last.sequence}) أيضاً
-                <span className="block text-xs text-slate-500">المتوقع {formatMoney(last.amount)} — يُسجل دخلاً مرة واحدة فقط.</span>
+                {tl('استلام العائد الأخير ({0}) أيضاً', [last.sequence])}
+                <span className="block text-xs text-slate-500">{tl('المتوقع {0} — يُسجل دخلاً مرة واحدة فقط.', [formatMoney(last.amount)])}</span>
               </span>
             </label>
             {form.withFinal && (
               <div className="grid gap-3 sm:grid-cols-2">
-                <MoneyField label="المبلغ الفعلي للعائد" value={form.finalAmount} onChange={(e) => set('finalAmount', e.target.value)} error={errors['finalReturn.actualAmount']} />
-                <WalletSelect label="محفظة العائد" value={form.finalWalletId} onChange={(v) => set('finalWalletId', v)} error={errors['finalReturn.walletId'] ?? errors.finalReturn} keepId={finalWallet ?? undefined} />
+                <MoneyField label={tl('المبلغ الفعلي للعائد')} value={form.finalAmount} onChange={(e) => set('finalAmount', e.target.value)} error={errors['finalReturn.actualAmount']} />
+                <WalletSelect label={tl('محفظة العائد')} value={form.finalWalletId} onChange={(v) => set('finalWalletId', v)} error={errors['finalReturn.walletId'] ?? errors.finalReturn} keepId={finalWallet ?? undefined} />
               </div>
             )}
           </div>
         )}
-        {last && !finalPending && <p className="text-xs text-slate-500">العائد الأخير مسجل كمستلم بالفعل، فلا يُضاف مرة أخرى.</p>}
-        <MoneyField label="متحصلات أخرى (اختياري)" value={form.otherProceeds} onChange={(e) => set('otherProceeds', e.target.value)} error={errors.otherProceeds} hint="مثل مكافأة الاستحقاق — تُسجل دخلاً تحت «عائد شهادات» في محفظة الأصل" />
+        {last && !finalPending && <p className="text-xs text-slate-500">{tl('العائد الأخير مسجل كمستلم بالفعل، فلا يُضاف مرة أخرى.')}</p>}
+        <MoneyField label={tl('متحصلات أخرى (اختياري)')} value={form.otherProceeds} onChange={(e) => set('otherProceeds', e.target.value)} error={errors.otherProceeds} hint={tl('مثل مكافأة الاستحقاق — تُسجل دخلاً تحت «عائد شهادات» في محفظة الأصل')} />
       </form>
     </Modal>
   );

@@ -11,9 +11,11 @@ import { AdminActionList, AdminStat, ChartSkeleton, PrivacyNotice, RangeTabs, Wa
 import { ApiError } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { formatTimestamp } from '../../lib/format';
+import { t } from '@pfm/shared';
+import { appLocale } from '@pfm/shared';
 
-const dayLabel = new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-const monthLabel = new Intl.DateTimeFormat('ar-EG', { month: 'short', year: '2-digit', timeZone: 'UTC' });
+const dayLabel = new Intl.DateTimeFormat(appLocale('ar-EG'), { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const monthLabel = new Intl.DateTimeFormat(appLocale('ar-EG'), { month: 'short', year: '2-digit', timeZone: 'UTC' });
 const utc = (d: string) => new Date(`${d}T00:00:00Z`);
 const linkClass = 'text-xs font-semibold text-brand-700 hover:underline dark:text-brand-400';
 
@@ -26,8 +28,8 @@ function UserGrowthCard() {
   return (
     <Card>
       <CardHeader
-        title="الحسابات الجديدة"
-        subtitle={q.data ? `${count(total)} حساب جديد في الفترة · ${bucket === 'day' ? 'يومياً' : bucket === 'week' ? 'أسبوعياً' : 'شهرياً'}` : undefined}
+        title={t('الحسابات الجديدة')}
+        subtitle={q.data ? t('{0} حساب جديد في الفترة · {1}', [count(total), bucket === 'day' ? t('يومياً') : bucket === 'week' ? t('أسبوعياً') : t('شهرياً')]) : undefined}
         icon={<UserPlus className="size-4" />}
         actions={<RangeTabs value={range} onChange={setRange} options={['7d', '30d', '90d', '1y']} />}
       />
@@ -35,10 +37,10 @@ function UserGrowthCard() {
         {q.isPending ? (
           <ChartSkeleton />
         ) : q.isError ? (
-          <ErrorState message="تعذر تحميل الحسابات الجديدة" onRetry={() => q.refetch()} />
+          <ErrorState message={t('تعذر تحميل الحسابات الجديدة')} onRetry={() => q.refetch()} />
         ) : (
           <TimeBars
-            ariaLabel="عدد الحسابات الجديدة في كل فترة"
+            ariaLabel={t('عدد الحسابات الجديدة في كل فترة')}
             points={q.data.points.map((p) => {
               const label = bucket === 'month' ? monthLabel.format(utc(p.start)) : dayLabel.format(utc(p.start));
               return {
@@ -47,9 +49,9 @@ function UserGrowthCard() {
                 value: p.registrations,
                 tooltip: (
                   <>
-                    <p className="font-semibold">{bucket === 'week' ? `أسبوع ${label}` : label}</p>
-                    <p className="mt-0.5">حسابات جديدة: {count(p.registrations)}</p>
-                    <p className="text-slate-300">إجمالي الحسابات: {count(p.totalAccounts)}</p>
+                    <p className="font-semibold">{bucket === 'week' ? t('أسبوع {0}', [label]) : label}</p>
+                    <p className="mt-0.5">{t('حسابات جديدة: {0}', [count(p.registrations)])}</p>
+                    <p className="text-slate-300">{t('إجمالي الحسابات: {0}', [count(p.totalAccounts)])}</p>
                   </>
                 ),
               };
@@ -70,7 +72,7 @@ export function AdminOverviewPage() {
   const q = useAdminOverview();
 
   if (q.isError) {
-    return <ErrorState message={q.error instanceof ApiError ? q.error.message : 'تعذر تحميل لوحة الإدارة'} onRetry={() => q.refetch()} />;
+    return <ErrorState message={q.error instanceof ApiError ? q.error.message : t('تعذر تحميل لوحة الإدارة')} onRetry={() => q.refetch()} />;
   }
   if (q.isPending) {
     return (
@@ -89,23 +91,23 @@ export function AdminOverviewPage() {
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-slate-500">المجاميع المالية محسوبة في {formatTimestamp(q.data.generatedAt)} · الحسابات والتنبيهات والإجراءات لحظية</p>
+        <p className="text-sm text-slate-500">{t('المجاميع المالية محسوبة في {0} · الحسابات والتنبيهات والإجراءات لحظية', [formatTimestamp(q.data.generatedAt)])}</p>
         <Button size="sm" variant="secondary" icon={<RefreshCw className="size-4" />} loading={q.isFetching} onClick={() => q.refetch()}>
-          تحديث
+          {t('تحديث')}
         </Button>
       </div>
 
       {/* ------------------------------------------------ attention */}
       <Card>
         <CardHeader
-          title="يحتاج انتباهاً"
-          subtitle="من سجلات المهام وقاعدة البيانات والبريد ومزامنة الأسعار"
+          title={t('يحتاج انتباهاً')}
+          subtitle={t('من سجلات المهام وقاعدة البيانات والبريد ومزامنة الأسعار')}
           icon={<TriangleAlert className="size-4" />}
           actions={
             warnings.length ? (
               <Badge tone={critical ? 'danger' : 'warning'}>{count(warnings.length)}</Badge>
             ) : (
-              <Badge tone="success">لا شيء</Badge>
+              <Badge tone="success">{t('لا شيء')}</Badge>
             )
           }
         />
@@ -115,27 +117,27 @@ export function AdminOverviewPage() {
       {/* ------------------------------------------------ accounts */}
       <section className="flex flex-col gap-3">
         <SectionTitle
-          title="الحسابات"
+          title={t('الحسابات')}
           actions={
             <Link to="/admin/users" className={linkClass}>
-              كل الحسابات
+              {t('كل الحسابات')}
             </Link>
           }
         />
         <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-3">
-          <AdminStat label="إجمالي الحسابات" icon={Users} hint={`منها ${count(users.admins)} مدير`} to="/admin/users">
+          <AdminStat label={t('إجمالي الحسابات')} icon={Users} hint={t('منها {0} مدير', [count(users.admins)])} to="/admin/users">
             {count(users.total)}
           </AdminStat>
           <AdminStat
-            label="الحسابات النشطة"
+            label={t('الحسابات النشطة')}
             icon={UserCheck}
             accent="emerald"
-            hint={`غير موقوفة واستُخدمت خلال آخر ${users.activeWindowDays} يوماً`}
+            hint={t('غير موقوفة واستُخدمت خلال آخر {0} يوماً', [users.activeWindowDays])}
             to="/admin/users?activity=active"
           >
             {count(users.active)}
           </AdminStat>
-          <AdminStat label="الحسابات الموقوفة" icon={UserX} accent="rose" hint="لا تستطيع تسجيل الدخول" to="/admin/users?status=suspended">
+          <AdminStat label={t('الحسابات الموقوفة')} icon={UserX} accent="rose" hint={t('لا تستطيع تسجيل الدخول')} to="/admin/users?status=suspended">
             {count(users.suspended)}
           </AdminStat>
         </div>
@@ -145,47 +147,47 @@ export function AdminOverviewPage() {
       {/* ------------------------------------------------ users' money (aggregate) */}
       <section className="flex flex-col gap-3">
         <SectionTitle
-          title="أموال المستخدمين المسجلة"
-          subtitle="مجموع ما سجله كل المستخدمين بنفس قواعد شاشاتهم. هي أموالهم وليست أصول المنصة ولا إيراداتها، وليست صافي ثروة: لا تشمل الأسهم ولا السلف ولا الديون."
+          title={t('أموال المستخدمين المسجلة')}
+          subtitle={t('مجموع ما سجله كل المستخدمين بنفس قواعد شاشاتهم. هي أموالهم وليست أصول المنصة ولا إيراداتها، وليست صافي ثروة: لا تشمل الأسهم ولا السلف ولا الديون.')}
         />
         {wealth === null ? (
           <PrivacyNotice privacy={financialPrivacy} />
         ) : (
           <div className="grid gap-3 lg:grid-cols-[1fr_1.1fr]">
             <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
-              <AdminStat label="النقدية" icon={Banknote} accent="emerald">
+              <AdminStat label={t('النقدية')} icon={Banknote} accent="emerald">
                 <MoneyText value={wealth.cash} />
               </AdminStat>
-              <AdminStat label="أرصدة البنوك" icon={Landmark} accent="violet">
+              <AdminStat label={t('أرصدة البنوك')} icon={Landmark} accent="violet">
                 <MoneyText value={wealth.bank} />
               </AdminStat>
-              <AdminStat label="المحافظ الأخرى" icon={Wallet} accent="sky" hint="محافظ إلكترونية وبطاقات وأخرى">
+              <AdminStat label={t('المحافظ الأخرى')} icon={Wallet} accent="sky" hint={t('محافظ إلكترونية وبطاقات وأخرى')}>
                 <MoneyText value={wealth.wallets} />
               </AdminStat>
               <AdminStat
-                label="الذهب (القيمة الحالية)"
+                label={t('الذهب (القيمة الحالية)')}
                 icon={Coins}
                 accent="amber"
-                hint={`${wealth.goldGrams} جم${wealth.goldUnvaluedCount ? ` · ${count(wealth.goldUnvaluedCount)} قطعة بلا سعر محسوبة بتكلفتها` : ''}`}
+                hint={t('{0} جم{1}', [wealth.goldGrams, wealth.goldUnvaluedCount ? t(' · {0} قطعة بلا سعر محسوبة بتكلفتها', [count(wealth.goldUnvaluedCount)]) : ''])}
               >
                 <MoneyText value={wealth.gold} />
               </AdminStat>
-              <AdminStat label="الشهادات القائمة" icon={ScrollText} accent="rose" hint={`${count(wealth.certificatesCount)} شهادة · بأصل المبلغ`}>
+              <AdminStat label={t('الشهادات القائمة')} icon={ScrollText} accent="rose" hint={t('{0} شهادة · بأصل المبلغ', [count(wealth.certificatesCount)])}>
                 <MoneyText value={wealth.certificates} />
               </AdminStat>
             </div>
             <Card>
-              <CardHeader title="التوزيع" subtitle="نسبة كل نوع من المجموع" icon={<Coins className="size-4" />} />
+              <CardHeader title={t('التوزيع')} subtitle={t('نسبة كل نوع من المجموع')} icon={<Coins className="size-4" />} />
               <div className="p-5">
                 <AssetDonut
-                  centerLabel="المجموع"
+                  centerLabel={t('المجموع')}
                   centerValue={<MoneyText value={wealth.total} />}
                   slices={[
-                    { key: 'cash', label: 'النقدية', value: wealth.cash, color: 'var(--color-asset-cash)' },
-                    { key: 'bank', label: 'البنوك', value: wealth.bank, color: 'var(--color-asset-bank)' },
-                    { key: 'wallets', label: 'المحافظ الأخرى', value: wealth.wallets, color: 'var(--color-asset-wallets)' },
-                    { key: 'gold', label: 'الذهب', value: wealth.gold, color: 'var(--color-asset-gold)' },
-                    { key: 'certificates', label: 'الشهادات', value: wealth.certificates, color: 'var(--color-asset-certificates)' },
+                    { key: 'cash', label: t('النقدية'), value: wealth.cash, color: 'var(--color-asset-cash)' },
+                    { key: 'bank', label: t('البنوك'), value: wealth.bank, color: 'var(--color-asset-bank)' },
+                    { key: 'wallets', label: t('المحافظ الأخرى'), value: wealth.wallets, color: 'var(--color-asset-wallets)' },
+                    { key: 'gold', label: t('الذهب'), value: wealth.gold, color: 'var(--color-asset-gold)' },
+                    { key: 'certificates', label: t('الشهادات'), value: wealth.certificates, color: 'var(--color-asset-certificates)' },
                   ]}
                 />
               </div>
@@ -197,25 +199,25 @@ export function AdminOverviewPage() {
       {/* ------------------------------------------------ records */}
       <section className="flex flex-col gap-3">
         <SectionTitle
-          title="السجلات"
-          subtitle="ما سجله المستخدمون منذ البداية — عدد السجلات ومجموع مبالغها"
+          title={t('السجلات')}
+          subtitle={t('ما سجله المستخدمون منذ البداية — عدد السجلات ومجموع مبالغها')}
           actions={
             <Link to="/admin/analytics" className={linkClass}>
-              النشاط الشهري واستخدام الميزات
+              {t('النشاط الشهري واستخدام الميزات')}
             </Link>
           }
         />
         <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
-          <AdminStat label="كل السجلات" icon={ArrowLeftRight} hint="دخل ومصروفات وتحويلات">
+          <AdminStat label={t('كل السجلات')} icon={ArrowLeftRight} hint={t('دخل ومصروفات وتحويلات')}>
             {count(transactions.count)}
           </AdminStat>
-          <AdminStat label="الدخل" icon={TrendingUp} accent="emerald" hint={`${count(transactions.incomeCount)} سجل`}>
+          <AdminStat label={t('الدخل')} icon={TrendingUp} accent="emerald" hint={t('{0} سجل', [count(transactions.incomeCount)])}>
             {money(transactions.incomeTotal)}
           </AdminStat>
-          <AdminStat label="المصروفات" icon={Receipt} accent="rose" hint={`${count(transactions.expenseCount)} سجل`}>
+          <AdminStat label={t('المصروفات')} icon={Receipt} accent="rose" hint={t('{0} سجل', [count(transactions.expenseCount)])}>
             {money(transactions.expenseTotal)}
           </AdminStat>
-          <AdminStat label="التحويلات بين المحافظ" icon={ArrowLeftRight} accent="sky" hint={`${count(transactions.transferCount)} تحويل`}>
+          <AdminStat label={t('التحويلات بين المحافظ')} icon={ArrowLeftRight} accent="sky" hint={t('{0} تحويل', [count(transactions.transferCount)])}>
             {money(transactions.transferTotal)}
           </AdminStat>
         </div>
@@ -224,12 +226,12 @@ export function AdminOverviewPage() {
       {/* ------------------------------------------------ admin actions */}
       <Card>
         <CardHeader
-          title="آخر الإجراءات الإدارية"
-          subtitle="إيقاف الحسابات وإعادة تفعيلها والإعلانات وتعديلات البورصة"
+          title={t('آخر الإجراءات الإدارية')}
+          subtitle={t('إيقاف الحسابات وإعادة تفعيلها والإعلانات وتعديلات البورصة')}
           icon={<ShieldCheck className="size-4" />}
           actions={
             <Link to="/admin/security" className={linkClass}>
-              سجل الأمان
+              {t('سجل الأمان')}
             </Link>
           }
         />

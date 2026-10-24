@@ -34,8 +34,9 @@ export function useSettlementDetail(kind: SettlementKind, id: number | null) {
 export function useSettlementMutations(kind: SettlementKind) {
   const { path } = SETTLEMENT_CONFIG[kind];
   const qc = useQueryClient();
+  // A loan payment's interest and fees are an expense too.
   const invalidate = () =>
-    Promise.all([path, 'wallets', 'dashboard', 'settings-statuses'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+    Promise.all([path, 'wallets', 'dashboard', 'settings-statuses', 'expenses'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
   return {
     create: useMutation({ mutationFn: (body: unknown) => api.post<SettlementDetail>(`/${path}`, body), onSuccess: invalidate }),
     update: useMutation({
@@ -50,6 +51,20 @@ export function useSettlementMutations(kind: SettlementKind) {
     updateRepayment: useMutation({
       mutationFn: ({ id, repaymentId, patch }: { id: number; repaymentId: number; patch: unknown }) =>
         api.patch<SettlementDetail>(`/${path}/${id}/repayments/${repaymentId}`, patch),
+      onSuccess: invalidate,
+    }),
+    /** Installment loans: early settlement, and editing an installment nothing was paid on. */
+    settle: useMutation({
+      mutationFn: ({ id, body }: { id: number; body: unknown }) => api.post<SettlementDetail>(`/${path}/${id}/settle`, body),
+      onSuccess: invalidate,
+    }),
+    priorInstallments: useMutation({
+      mutationFn: ({ id, body }: { id: number; body: unknown }) => api.post<SettlementDetail>(`/${path}/${id}/prior-installments`, body),
+      onSuccess: invalidate,
+    }),
+    editInstallment: useMutation({
+      mutationFn: ({ id, installmentId, patch }: { id: number; installmentId: number; patch: unknown }) =>
+        api.patch<SettlementDetail>(`/${path}/${id}/installments/${installmentId}`, patch),
       onSuccess: invalidate,
     }),
     removeRepayment: useMutation({

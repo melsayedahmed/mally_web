@@ -10,6 +10,7 @@ import {
   incomeCreateSchema,
   incomeUpdateSchema,
 } from '@pfm/shared';
+import { t } from '@pfm/shared';
 
 export type TxKind = 'income' | 'expense';
 export type TxRow = IncomeListItem | ExpenseListItem;
@@ -39,32 +40,32 @@ export const TX_CONFIG: Record<TxKind, TxConfig> = {
   income: {
     kind: 'income',
     path: 'income',
-    noun: 'الدخل',
-    addLabel: 'إضافة دخل',
-    refLabel: 'مصدر الدخل',
-    refPlaceholder: 'كل المصادر',
+    noun: t('الدخل'),
+    addLabel: t('إضافة دخل'),
+    refLabel: t('مصدر الدخل'),
+    refPlaceholder: t('كل المصادر'),
     refResource: 'income-sources',
     refField: 'incomeSourceId',
     refSortKey: 'source',
     chartClass: 'bg-chart-income',
     createSchema: incomeCreateSchema,
     updateSchema: incomeUpdateSchema,
-    deleteHint: 'سيقل رصيد المحفظة بنفس المبلغ وتتحدث إجماليات الدخل والادخار فوراً.',
+    deleteHint: t('سيقل رصيد المحفظة بنفس المبلغ وتتحدث إجماليات الدخل والادخار فوراً.'),
   },
   expense: {
     kind: 'expense',
     path: 'expenses',
-    noun: 'المصروف',
-    addLabel: 'إضافة مصروف',
-    refLabel: 'التصنيف',
-    refPlaceholder: 'كل التصنيفات',
+    noun: t('المصروف'),
+    addLabel: t('إضافة مصروف'),
+    refLabel: t('التصنيف'),
+    refPlaceholder: t('كل التصنيفات'),
     refResource: 'categories',
     refField: 'categoryId',
     refSortKey: 'category',
     chartClass: 'bg-chart-expense',
     createSchema: expenseCreateSchema,
     updateSchema: expenseUpdateSchema,
-    deleteHint: 'سيعود المبلغ إلى رصيد المحفظة وتتحدث إجماليات المصروفات والميزانية فوراً.',
+    deleteHint: t('سيعود المبلغ إلى رصيد المحفظة وتتحدث إجماليات المصروفات والميزانية فوراً.'),
   },
 };
 

@@ -60,6 +60,7 @@ import { useMasterList } from '../../settings/hooks';
 import { optionLabel, selectableOptions } from '../../settings/options';
 import { useInvestments, useOfferings, useRightsPositions, useSubscriptionMutations } from '../hooks';
 import { dateText, q4 } from './ui';
+import { t as tl } from '@pfm/shared';
 
 // ---------------------------------------------------------------- plumbing
 
@@ -73,7 +74,7 @@ function useSubmit<T>(schema: ZodType<T>, send: (data: T) => Promise<unknown>, d
     const parsed = schema.safeParse(raw);
     if (!parsed.success) {
       setErrors(issuesToFieldErrors(parsed.error.issues));
-      setError(parsed.error.issues[0]?.message ?? 'بيانات غير صالحة');
+      setError(parsed.error.issues[0]?.message ?? tl('بيانات غير صالحة'));
       return false;
     }
     setErrors({});
@@ -88,7 +89,7 @@ function useSubmit<T>(schema: ZodType<T>, send: (data: T) => Promise<unknown>, d
       if (err instanceof ApiError) {
         setErrors(err.fields);
         setError(err.message);
-      } else setError('تعذر الحفظ');
+      } else setError(tl('تعذر الحفظ'));
       return false;
     } finally {
       setBusy(false);
@@ -110,7 +111,7 @@ function FormModal({
   error,
   onClose,
   onSubmit,
-  submitLabel = 'حفظ',
+  submitLabel = tl('حفظ'),
   size = 'md',
   children,
 }: {
@@ -135,7 +136,7 @@ function FormModal({
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>
-            إلغاء
+            {tl('إلغاء')}
           </Button>
           <Button loading={busy} onClick={onSubmit}>
             {submitLabel}
@@ -174,9 +175,9 @@ const Ltr = (props: Parameters<typeof TextField>[0]) => <TextField inputMode="de
 function TriSelect({ label, value, onChange, hint }: { label: string; value: '' | 'yes' | 'no'; onChange: (v: '' | 'yes' | 'no') => void; hint?: string }) {
   return (
     <SelectField label={label} value={value} onChange={(e) => onChange(e.target.value as '' | 'yes' | 'no')} hint={hint}>
-      <option value="">غير محدد في الشروط</option>
-      <option value="yes">نعم</option>
-      <option value="no">لا</option>
+      <option value="">{tl('غير محدد في الشروط')}</option>
+      <option value="yes">{tl('نعم')}</option>
+      <option value="no">{tl('لا')}</option>
     </SelectField>
   );
 }
@@ -184,8 +185,8 @@ function TriSelect({ label, value, onChange, hint }: { label: string; value: '' 
 function WalletSelect({ value, onChange, error }: { value: string; onChange: (v: string) => void; error?: string }) {
   const wallets = useMasterList('wallets');
   return (
-    <SelectField label="المحفظة" required value={value} onChange={(e) => onChange(e.target.value)} error={error}>
-      <option value="">اختر المحفظة…</option>
+    <SelectField label={tl('المحفظة')} required value={value} onChange={(e) => onChange(e.target.value)} error={error}>
+      <option value="">{tl('اختر المحفظة…')}</option>
       {selectableOptions(wallets.data)
         .filter((w) => w.type !== 'card')
         .map((o) => (
@@ -320,7 +321,7 @@ export function OfferingFormModal({
       else if (editing) await updateOffering.mutateAsync({ id: editing.id, body: data });
       else savedId = (await createOffering.mutateAsync({ ...(data as object), requestId })).offeringId;
     },
-    editing ? 'تم حفظ الطرح' : 'تمت إضافة الطرح',
+    editing ? tl('تم حفظ الطرح') : tl('تمت إضافة الطرح'),
     () => onSaved(savedId),
   );
   const rights = form.offeringType === 'rights';
@@ -331,29 +332,29 @@ export function OfferingFormModal({
   return (
     <FormModal
       size="lg"
-      title={editing ? 'تعديل الطرح' : admin ? 'طرح جديد في التقويم الرسمي' : 'تسجيل طرح'}
+      title={editing ? tl('تعديل الطرح') : admin ? tl('طرح جديد في التقويم الرسمي') : tl('تسجيل طرح')}
       description={
         admin
-          ? 'من الإعلان الرسمي للشركة أو البورصة فقط: الرابط أو اسم المصدر وتاريخ آخر تحقق مطلوبان. ما لا يذكره الإعلان اتركه فارغاً.'
-          : 'أدخل ما في الإعلان الرسمي فقط واترك المجهول فارغاً — لا نفترض مواعيد أو أسعاراً أو شروطاً. يظل الطرح «غير متحقق منه» حتى تؤكده.'
+          ? tl('من الإعلان الرسمي للشركة أو البورصة فقط: الرابط أو اسم المصدر وتاريخ آخر تحقق مطلوبان. ما لا يذكره الإعلان اتركه فارغاً.')
+          : tl('أدخل ما في الإعلان الرسمي فقط واترك المجهول فارغاً — لا نفترض مواعيد أو أسعاراً أو شروطاً. يظل الطرح «غير متحقق منه» حتى تؤكده.')
       }
       busy={busy}
       error={error}
       onClose={onClose}
       onSubmit={() => submit(offeringPayload(form, admin))}
     >
-      <Section title="الشركة ونوع الطرح">
+      <Section title={tl('الشركة ونوع الطرح')}>
         <div className="grid gap-3 sm:grid-cols-2">
-          {field('companyName', 'اسم الشركة', { required: true })}
-          {field('symbol', 'الرمز (إن خُصص)', { dir: 'ltr', placeholder: 'مثل TSTA' })}
-          <SelectField label="نوع الطرح" required value={form.offeringType} onChange={(e) => set('offeringType', e.target.value)} error={errors.offeringType}>
+          {field('companyName', tl('اسم الشركة'), { required: true })}
+          {field('symbol', tl('الرمز (إن خُصص)'), { dir: 'ltr', placeholder: tl('مثل TSTA') })}
+          <SelectField label={tl('نوع الطرح')} required value={form.offeringType} onChange={(e) => set('offeringType', e.target.value)} error={errors.offeringType}>
             {OFFERING_TYPES.map((t) => (
               <option key={t} value={t}>
                 {OFFERING_TYPE_LABELS[t]}
               </option>
             ))}
           </SelectField>
-          <SelectField label="البورصة" required value={form.exchange} onChange={(e) => set('exchange', e.target.value)} error={errors.exchange}>
+          <SelectField label={tl('البورصة')} required value={form.exchange} onChange={(e) => set('exchange', e.target.value)} error={errors.exchange}>
             {[...new Set([form.exchange, ...exchanges])].map((x) => (
               <option key={x} value={x}>
                 {x}
@@ -362,66 +363,66 @@ export function OfferingFormModal({
           </SelectField>
         </div>
       </Section>
-      <Section title="المواعيد" hint="كما في الإعلان. فترة الاكتتاب تحدد إن كان الطرح قادماً أو مفتوحاً أو مغلقاً.">
+      <Section title={tl('المواعيد')} hint={tl('كما في الإعلان. فترة الاكتتاب تحدد إن كان الطرح قادماً أو مفتوحاً أو مغلقاً.')}>
         <div className="grid gap-3 sm:grid-cols-2">
-          {date('announcementDate', 'تاريخ الإعلان')}
-          {date('paymentDeadline', 'آخر موعد للدفع')}
-          {date('subscriptionStart', 'بداية الاكتتاب')}
-          {date('subscriptionEnd', 'نهاية الاكتتاب')}
+          {date('announcementDate', tl('تاريخ الإعلان'))}
+          {date('paymentDeadline', tl('آخر موعد للدفع'))}
+          {date('subscriptionStart', tl('بداية الاكتتاب'))}
+          {date('subscriptionEnd', tl('نهاية الاكتتاب'))}
           {(rights || form.exDate || form.recordDate) && (
             <>
-              {date('exDate', 'تاريخ الاستحقاق (Ex-date)')}
-              {date('recordDate', 'تاريخ القيد (Record date)')}
+              {date('exDate', tl('تاريخ الاستحقاق (Ex-date)'))}
+              {date('recordDate', tl('تاريخ القيد (Record date)'))}
             </>
           )}
-          {date('expectedAllocationDate', 'موعد التخصيص المتوقع')}
-          {date('expectedListingDate', 'موعد القيد / التداول المتوقع')}
+          {date('expectedAllocationDate', tl('موعد التخصيص المتوقع'))}
+          {date('expectedListingDate', tl('موعد القيد / التداول المتوقع'))}
         </div>
       </Section>
-      <Section title="السعر والحدود">
+      <Section title={tl('السعر والحدود')}>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Ltr label="سعر الطرح للسهم (ج.م)" value={form.offerPrice} onChange={(e) => set('offerPrice', e.target.value)} error={errors.offerPrice} />
-          <MoneyField label="الحد الأدنى لقيمة الاكتتاب" value={form.minAmount} onChange={(e) => set('minAmount', e.target.value)} error={errors.minAmount} />
-          <Ltr label="الحد الأدنى للكمية (سهم)" value={form.minQuantity} onChange={(e) => set('minQuantity', e.target.value)} error={errors.minQuantity} />
-          <Ltr label="الحد الأقصى للكمية (سهم)" value={form.maxQuantity} onChange={(e) => set('maxQuantity', e.target.value)} error={errors.maxQuantity} />
-          <Ltr label="مضاعف الكمية (سهم)" value={form.quantityStep} onChange={(e) => set('quantityStep', e.target.value)} error={errors.quantityStep} hint="مثل 100: تُطلب الكمية من مضاعفاته." />
+          <Ltr label={tl('سعر الطرح للسهم (ج.م)')} value={form.offerPrice} onChange={(e) => set('offerPrice', e.target.value)} error={errors.offerPrice} />
+          <MoneyField label={tl('الحد الأدنى لقيمة الاكتتاب')} value={form.minAmount} onChange={(e) => set('minAmount', e.target.value)} error={errors.minAmount} />
+          <Ltr label={tl('الحد الأدنى للكمية (سهم)')} value={form.minQuantity} onChange={(e) => set('minQuantity', e.target.value)} error={errors.minQuantity} />
+          <Ltr label={tl('الحد الأقصى للكمية (سهم)')} value={form.maxQuantity} onChange={(e) => set('maxQuantity', e.target.value)} error={errors.maxQuantity} />
+          <Ltr label={tl('مضاعف الكمية (سهم)')} value={form.quantityStep} onChange={(e) => set('quantityStep', e.target.value)} error={errors.quantityStep} hint={tl('مثل 100: تُطلب الكمية من مضاعفاته.')} />
         </div>
       </Section>
       {rights && (
-        <Section title="شروط حقوق الاكتتاب" hint="النسبة ومعالجة الكسور والفائض والتداول كما في نشرة زيادة رأس المال. لا نفترض أن كل الحقوق قابلة للتداول.">
+        <Section title={tl('شروط حقوق الاكتتاب')} hint={tl('النسبة ومعالجة الكسور والفائض والتداول كما في نشرة زيادة رأس المال. لا نفترض أن كل الحقوق قابلة للتداول.')}>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Ltr label="أسهم جديدة" value={form.ratioNew} onChange={(e) => set('ratioNew', e.target.value)} error={errors.ratioNew} hint="مثل 1 (سهم جديد…)" />
-            <Ltr label="لكل أسهم مملوكة" value={form.ratioBase} onChange={(e) => set('ratioBase', e.target.value)} error={errors.ratioBase} hint="مثل 4 (…لكل 4 أسهم)" />
-            <SelectField label="كسور الأسهم" value={form.entitlementRounding} onChange={(e) => set('entitlementRounding', e.target.value)} error={errors.entitlementRounding}>
-              <option value="">غير محددة في الشروط</option>
+            <Ltr label={tl('أسهم جديدة')} value={form.ratioNew} onChange={(e) => set('ratioNew', e.target.value)} error={errors.ratioNew} hint={tl('مثل 1 (سهم جديد…)')} />
+            <Ltr label={tl('لكل أسهم مملوكة')} value={form.ratioBase} onChange={(e) => set('ratioBase', e.target.value)} error={errors.ratioBase} hint={tl('مثل 4 (…لكل 4 أسهم)')} />
+            <SelectField label={tl('كسور الأسهم')} value={form.entitlementRounding} onChange={(e) => set('entitlementRounding', e.target.value)} error={errors.entitlementRounding}>
+              <option value="">{tl('غير محددة في الشروط')}</option>
               {ENTITLEMENT_ROUNDINGS.map((r) => (
                 <option key={r} value={r}>
                   {ENTITLEMENT_ROUNDING_LABELS[r]}
                 </option>
               ))}
             </SelectField>
-            <TriSelect label="يسمح بأسهم إضافية (فائض)؟" value={form.excessAllowed} onChange={(v) => set('excessAllowed', v)} />
-            <TriSelect label="الحقوق قابلة للتداول؟" value={form.rightsTradable} onChange={(v) => set('rightsTradable', v)} />
-            {field('rightsSymbol', 'رمز تداول الحقوق', { dir: 'ltr' })}
-            {date('rightsTradingStart', 'بداية تداول الحقوق')}
-            {date('rightsTradingEnd', 'نهاية تداول الحقوق')}
+            <TriSelect label={tl('يسمح بأسهم إضافية (فائض)؟')} value={form.excessAllowed} onChange={(v) => set('excessAllowed', v)} />
+            <TriSelect label={tl('الحقوق قابلة للتداول؟')} value={form.rightsTradable} onChange={(v) => set('rightsTradable', v)} />
+            {field('rightsSymbol', tl('رمز تداول الحقوق'), { dir: 'ltr' })}
+            {date('rightsTradingStart', tl('بداية تداول الحقوق'))}
+            {date('rightsTradingEnd', tl('نهاية تداول الحقوق'))}
           </div>
         </Section>
       )}
-      <Section title="المصدر والتحقق">
+      <Section title={tl('المصدر والتحقق')}>
         <div className="grid gap-3 sm:grid-cols-2">
-          {field('prospectusUrl', 'رابط الإعلان / نشرة الاكتتاب', { dir: 'ltr', type: 'url', placeholder: 'https://', required: admin && !form.sourceName })}
-          {field('sourceName', 'اسم المصدر الرسمي')}
-          {field('verifiedOn', 'تاريخ آخر تحقق', { type: 'date', required: admin })}
+          {field('prospectusUrl', tl('رابط الإعلان / نشرة الاكتتاب'), { dir: 'ltr', type: 'url', placeholder: 'https://', required: admin && !form.sourceName })}
+          {field('sourceName', tl('اسم المصدر الرسمي'))}
+          {field('verifiedOn', tl('تاريخ آخر تحقق'), { type: 'date', required: admin })}
           {!admin && (
-            <SelectField label="التحقق" value={form.verification} onChange={(e) => set('verification', e.target.value)}>
-              <option value="unverified">غير متحقق منه — إدخالي</option>
-              <option value="user_verified">تحققت منه من الإعلان الرسمي</option>
+            <SelectField label={tl('التحقق')} value={form.verification} onChange={(e) => set('verification', e.target.value)}>
+              <option value="unverified">{tl('غير متحقق منه — إدخالي')}</option>
+              <option value="user_verified">{tl('تحققت منه من الإعلان الرسمي')}</option>
             </SelectField>
           )}
         </div>
-        <TextAreaField label="الشروط المهمة" rows={2} value={form.terms} onChange={(e) => set('terms', e.target.value)} error={errors.terms} />
-        <TextAreaField label="ملاحظات" rows={2} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
+        <TextAreaField label={tl('الشروط المهمة')} rows={2} value={form.terms} onChange={(e) => set('terms', e.target.value)} error={errors.terms} />
+        <TextAreaField label={tl('ملاحظات')} rows={2} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
       </Section>
     </FormModal>
   );
@@ -431,17 +432,17 @@ export function OfferingFormModal({
 export function OfferingPhaseModal({ current, send, onClose }: { current: OfferingPhase; send: (body: { phase: OfferingPhase; reason: string | null }) => Promise<unknown>; onClose: () => void }) {
   const [phase, setPhase] = useState<OfferingPhase>(current);
   const [reason, setReason] = useState('');
-  const { errors, error, busy, submit } = useSubmit(offeringPhaseSchema, send, 'تم تحديث المرحلة', onClose);
+  const { errors, error, busy, submit } = useSubmit(offeringPhaseSchema, send, tl('تم تحديث المرحلة'), onClose);
   return (
-    <FormModal size="sm" title="مرحلة الطرح" description="كما أُعلن رسمياً. «ملغى» يتطلب السبب." busy={busy} error={error} onClose={onClose} onSubmit={() => submit({ phase, reason })}>
-      <SelectField label="المرحلة" value={phase} onChange={(e) => setPhase(e.target.value as OfferingPhase)}>
+    <FormModal size="sm" title={tl('مرحلة الطرح')} description={tl('كما أُعلن رسمياً. «ملغى» يتطلب السبب.')} busy={busy} error={error} onClose={onClose} onSubmit={() => submit({ phase, reason })}>
+      <SelectField label={tl('المرحلة')} value={phase} onChange={(e) => setPhase(e.target.value as OfferingPhase)}>
         {OFFERING_PHASES.map((p) => (
           <option key={p} value={p}>
             {OFFERING_PHASE_LABELS[p]}
           </option>
         ))}
       </SelectField>
-      {phase === 'cancelled' && <TextField label="سبب الإلغاء" required value={reason} onChange={(e) => setReason(e.target.value)} error={errors.reason} />}
+      {phase === 'cancelled' && <TextField label={tl('سبب الإلغاء')} required value={reason} onChange={(e) => setReason(e.target.value)} error={errors.reason} />}
     </FormModal>
   );
 }
@@ -506,23 +507,23 @@ export function ApplicationFormModal({ offeringId, editing, onClose, onSaved }: 
       if (editing) await updateApplication.mutateAsync({ id: editing.application.id, body: data });
       else savedId = (await createApplication.mutateAsync(data)).applicationId;
     },
-    editing ? 'تم حفظ الطلب' : 'تم تسجيل الطلب كمسودة',
+    editing ? tl('تم حفظ الطلب') : tl('تم تسجيل الطلب كمسودة'),
     () => onSaved(savedId),
   );
   return (
     <FormModal
       size="lg"
-      title={editing ? 'تعديل طلب الاكتتاب' : 'طلب اكتتاب جديد'}
-      description="سجل لمتابعة طلبك فقط — لا يرسل التطبيق أي طلب لشركة السمسرة أو البورصة، ولا يُخصم أي مبلغ قبل أن تسجل الدفع بنفسك."
+      title={editing ? tl('تعديل طلب الاكتتاب') : tl('طلب اكتتاب جديد')}
+      description={tl('سجل لمتابعة طلبك فقط — لا يرسل التطبيق أي طلب لشركة السمسرة أو البورصة، ولا يُخصم أي مبلغ قبل أن تسجل الدفع بنفسك.')}
       busy={busy}
       error={error}
       onClose={onClose}
       onSubmit={() => submit(payload())}
-      submitLabel={editing ? 'حفظ' : 'حفظ كمسودة'}
+      submitLabel={editing ? tl('حفظ') : tl('حفظ كمسودة')}
     >
       <div className="grid gap-3 sm:grid-cols-2">
-        <SelectField label="الطرح" required disabled={Boolean(editing)} value={form.offeringId} onChange={(e) => (set('offeringId', e.target.value), set('rightsActionId', ''))} error={errors.offeringId}>
-          <option value="">اختر الطرح…</option>
+        <SelectField label={tl('الطرح')} required disabled={Boolean(editing)} value={form.offeringId} onChange={(e) => (set('offeringId', e.target.value), set('rightsActionId', ''))} error={errors.offeringId}>
+          <option value="">{tl('اختر الطرح…')}</option>
           {followed.map((o) => (
             <option key={o.key} value={o.offeringId!}>
               {o.companyName}
@@ -530,62 +531,62 @@ export function ApplicationFormModal({ offeringId, editing, onClose, onSaved }: 
             </option>
           ))}
         </SelectField>
-        <SelectField label="المحفظة الاستثمارية" required disabled={Boolean(editing)} value={form.portfolioId} onChange={(e) => (set('portfolioId', e.target.value), set('rightsActionId', ''))} error={errors.portfolioId}>
-          <option value="">اختر المحفظة…</option>
+        <SelectField label={tl('المحفظة الاستثمارية')} required disabled={Boolean(editing)} value={form.portfolioId} onChange={(e) => (set('portfolioId', e.target.value), set('rightsActionId', ''))} error={errors.portfolioId}>
+          <option value="">{tl('اختر المحفظة…')}</option>
           {portfolios.map((p) => (
             <option key={p.portfolio.id} value={p.portfolio.id}>
               {p.portfolio.name}
             </option>
           ))}
         </SelectField>
-        <TextField label="تاريخ تقديم الطلب" type="date" required disabled={locked} value={form.applicationDate} onChange={(e) => set('applicationDate', e.target.value)} error={errors.applicationDate} />
-        <Ltr label="الكمية المطلوبة (سهم)" required disabled={locked} value={form.requestedQuantity} onChange={(e) => set('requestedQuantity', e.target.value)} error={errors.requestedQuantity ?? limits[0]?.message} />
+        <TextField label={tl('تاريخ تقديم الطلب')} type="date" required disabled={locked} value={form.applicationDate} onChange={(e) => set('applicationDate', e.target.value)} error={errors.applicationDate} />
+        <Ltr label={tl('الكمية المطلوبة (سهم)')} required disabled={locked} value={form.requestedQuantity} onChange={(e) => set('requestedQuantity', e.target.value)} error={errors.requestedQuantity ?? limits[0]?.message} />
         <Ltr
-          label="سعر الاكتتاب للسهم"
+          label={tl('سعر الاكتتاب للسهم')}
           disabled={locked}
           value={form.subscriptionPrice}
           placeholder={offering?.offerPrice ? q4(offering.offerPrice) : ''}
           onChange={(e) => set('subscriptionPrice', e.target.value)}
           error={errors.subscriptionPrice}
-          hint={offering?.offerPrice ? 'فارغ = سعر الطرح' : 'سعر الطرح غير محدد في الشروط: أدخله'}
+          hint={offering?.offerPrice ? tl('فارغ = سعر الطرح') : tl('سعر الطرح غير محدد في الشروط: أدخله')}
         />
-        <MoneyField label="الرسوم المتوقعة" value={form.expectedFees} onChange={(e) => set('expectedFees', e.target.value)} error={errors.expectedFees} hint="تقدير للتمويل المطلوب فقط؛ الرسوم الفعلية تُسجَّل مع النتيجة." />
+        <MoneyField label={tl('الرسوم المتوقعة')} value={form.expectedFees} onChange={(e) => set('expectedFees', e.target.value)} error={errors.expectedFees} hint={tl('تقدير للتمويل المطلوب فقط؛ الرسوم الفعلية تُسجَّل مع النتيجة.')} />
       </div>
       {offering?.offeringType === 'rights' && (
         <div className="grid gap-3 rounded-xl bg-slate-50 p-3 sm:grid-cols-2 dark:bg-slate-800/40">
-          <SelectField label="حق الاكتتاب" disabled={locked} value={form.rightsActionId} onChange={(e) => set('rightsActionId', e.target.value)} error={errors.rightsActionId} hint={rightsChoices.length ? undefined : 'سجّل أحقيتك من صفحة الطرح أولاً'}>
-            <option value="">بدون حقوق (سجل سابق فقط)</option>
+          <SelectField label={tl('حق الاكتتاب')} disabled={locked} value={form.rightsActionId} onChange={(e) => set('rightsActionId', e.target.value)} error={errors.rightsActionId} hint={rightsChoices.length ? undefined : tl('سجّل أحقيتك من صفحة الطرح أولاً')}>
+            <option value="">{tl('بدون حقوق (سجل سابق فقط)')}</option>
             {rightsChoices.map((r) => (
               <option key={r.action.id} value={r.action.id}>
-                {r.action.assetName} — متبقٍ {r.position.remaining}
+                {tl('{0} — متبقٍ {1}', [r.action.assetName, r.position.remaining])}
               </option>
             ))}
           </SelectField>
-          <Ltr label="منها بالحقوق (سهم)" disabled={locked} value={form.rightsQuantity} onChange={(e) => set('rightsQuantity', e.target.value)} error={errors.rightsQuantity} hint={offering.excessAllowed ? 'الباقي أسهم إضافية (فائض)' : 'الشروط لا تذكر الفائض: الكمية = الحقوق'} />
+          <Ltr label={tl('منها بالحقوق (سهم)')} disabled={locked} value={form.rightsQuantity} onChange={(e) => set('rightsQuantity', e.target.value)} error={errors.rightsQuantity} hint={offering.excessAllowed ? tl('الباقي أسهم إضافية (فائض)') : tl('الشروط لا تذكر الفائض: الكمية = الحقوق')} />
         </div>
       )}
       <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-slate-800/40 dark:text-slate-300">
-        قيمة الطلب: <b className="num">{amount ? formatMoney(amount) : '—'}</b>
-        {amount && form.expectedFees ? ` + رسوم متوقعة ${form.expectedFees}` : ''} — تمويل مطلوب، لا يُخصم من أي رصيد.
+        {tl('قيمة الطلب:')}{' '}<b className="num">{amount ? formatMoney(amount) : '—'}</b>
+        {amount && form.expectedFees ? tl(' + رسوم متوقعة {0}', [form.expectedFees]) : ''}{' '}{tl('— تمويل مطلوب، لا يُخصم من أي رصيد.')}
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
-        <TextField label="رقم الطلب / المرجع (إن وُجد)" value={form.referenceNumber} onChange={(e) => set('referenceNumber', e.target.value)} error={errors.referenceNumber} />
-        <TextField label="رابط مستند الطلب" dir="ltr" type="url" placeholder="https://" value={form.documentUrl} onChange={(e) => set('documentUrl', e.target.value)} error={errors.documentUrl} />
-        <SelectField label="التحقق" value={form.verification} onChange={(e) => set('verification', e.target.value as 'unverified' | 'user_verified')}>
-          <option value="unverified">غير متحقق منه</option>
-          <option value="user_verified">تحققت منه من إيصال / كشف رسمي</option>
+        <TextField label={tl('رقم الطلب / المرجع (إن وُجد)')} value={form.referenceNumber} onChange={(e) => set('referenceNumber', e.target.value)} error={errors.referenceNumber} />
+        <TextField label={tl('رابط مستند الطلب')} dir="ltr" type="url" placeholder="https://" value={form.documentUrl} onChange={(e) => set('documentUrl', e.target.value)} error={errors.documentUrl} />
+        <SelectField label={tl('التحقق')} value={form.verification} onChange={(e) => set('verification', e.target.value as 'unverified' | 'user_verified')}>
+          <option value="unverified">{tl('غير متحقق منه')}</option>
+          <option value="user_verified">{tl('تحققت منه من إيصال / كشف رسمي')}</option>
         </SelectField>
       </div>
       {!editing && (
         <label className="flex items-start gap-2 text-sm text-slate-700 dark:text-slate-200">
           <input type="checkbox" className="mt-1 size-4 accent-brand-600" checked={form.historical} onChange={(e) => set('historical', e.target.checked)} />
           <span>
-            طلب سابق (سجل تاريخي)
-            <span className="block text-xs text-slate-500">لاكتتاب تم قبل البدء في استخدام هذا القسم: بتواريخه الفعلية، دون التقيد بفترة الطرح الحالية. إن كانت أسهمه مسجلة بالفعل كعملية شراء فاربطها بدلاً من إضافتها مرة أخرى.</span>
+            {tl('طلب سابق (سجل تاريخي)')}
+            <span className="block text-xs text-slate-500">{tl('لاكتتاب تم قبل البدء في استخدام هذا القسم: بتواريخه الفعلية، دون التقيد بفترة الطرح الحالية. إن كانت أسهمه مسجلة بالفعل كعملية شراء فاربطها بدلاً من إضافتها مرة أخرى.')}</span>
           </span>
         </label>
       )}
-      <TextAreaField label="ملاحظات" rows={2} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
+      <TextAreaField label={tl('ملاحظات')} rows={2} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
     </FormModal>
   );
 }
@@ -597,21 +598,21 @@ export function SubmitModal({ d, onClose }: { d: ApplicationDetail; onClose: () 
   const { error, busy, submit } = useSubmit(
     anything,
     (body) => applicationStep.mutateAsync({ id: d.application.id, step: 'submit', body }),
-    'تم تسجيل تقديم الطلب',
+    tl('تم تسجيل تقديم الطلب'),
     onClose,
   );
   return (
     <FormModal
       size="sm"
-      title="تأكيد تقديم الطلب"
-      description={`سجّل هذا فقط بعد أن قدّمت الطلب فعلاً لدى شركة السمسرة أو البنك (بتاريخ ${dateText(d.application.applicationDate)}).${d.application.rightsQuantity ? ` تُحتسب ${q4(d.application.rightsQuantity)} حق كمستخدمة من الآن.` : ''}`}
+      title={tl('تأكيد تقديم الطلب')}
+      description={tl('سجّل هذا فقط بعد أن قدّمت الطلب فعلاً لدى شركة السمسرة أو البنك (بتاريخ {0}).{1}', [dateText(d.application.applicationDate), d.application.rightsQuantity ? tl(' تُحتسب {0} حق كمستخدمة من الآن.', [q4(d.application.rightsQuantity)]) : ''])}
       busy={busy}
       error={error}
       onClose={onClose}
       onSubmit={() => submit({ referenceNumber: ref || null })}
-      submitLabel="قدّمته"
+      submitLabel={tl('قدّمته')}
     >
-      <TextField label="رقم الطلب / المرجع (إن وُجد)" value={ref} onChange={(e) => setRef(e.target.value)} />
+      <TextField label={tl('رقم الطلب / المرجع (إن وُجد)')} value={ref} onChange={(e) => setRef(e.target.value)} />
     </FormModal>
   );
 }
@@ -621,28 +622,28 @@ export function PaymentModal({ d, onClose }: { d: ApplicationDetail; onClose: ()
   const [requestId] = useState(newRequestId);
   const [form, setForm] = useState({ date: today(), amount: Money.of(d.financials.outstanding).isPositive() ? d.financials.outstanding : '', reference: '', source: 'portfolio_cash' as PaymentSource, walletId: '', notes: '' });
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => setForm((f) => ({ ...f, [k]: v }));
-  const { errors, error, busy, submit } = useSubmit(subscriptionPaymentSchema, (body) => applicationStep.mutateAsync({ id: d.application.id, step: 'payments', body }), 'تم تسجيل الدفع', onClose);
+  const { errors, error, busy, submit } = useSubmit(subscriptionPaymentSchema, (body) => applicationStep.mutateAsync({ id: d.application.id, step: 'payments', body }), tl('تم تسجيل الدفع'), onClose);
   const sources = (['portfolio_cash', 'wallet', 'new_capital'] as PaymentSource[]).map((v) => ({ value: v, label: PAYMENT_SOURCE_LABELS[v].split(' (')[0]! }));
   return (
     <FormModal
-      title="تسجيل دفع الاكتتاب"
-      description="سجّله عند تأكيد الدفع فقط. يُحجز المبلغ للطلب (لا يُعد استثماراً ولا يدخل في القيمة السوقية) حتى التخصيص والاسترداد."
+      title={tl('تسجيل دفع الاكتتاب')}
+      description={tl('سجّله عند تأكيد الدفع فقط. يُحجز المبلغ للطلب (لا يُعد استثماراً ولا يدخل في القيمة السوقية) حتى التخصيص والاسترداد.')}
       busy={busy}
       error={error}
       onClose={onClose}
       onSubmit={() => submit({ ...form, walletId: form.source === 'wallet' && form.walletId ? Number(form.walletId) : null, requestId })}
     >
       <div className="grid gap-3 sm:grid-cols-2">
-        <TextField label="تاريخ الدفع" type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
-        <MoneyField label="المبلغ المدفوع" required value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} hint={`المتبقي من التمويل المطلوب ${formatMoney(d.financials.outstanding)}`} />
-        <TextField label="مرجع البنك / السمسار" value={form.reference} onChange={(e) => set('reference', e.target.value)} error={errors.reference} hint="يمنع تسجيل نفس الدفعة مرتين." />
+        <TextField label={tl('تاريخ الدفع')} type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
+        <MoneyField label={tl('المبلغ المدفوع')} required value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} hint={tl('المتبقي من التمويل المطلوب {0}', [formatMoney(d.financials.outstanding)])} />
+        <TextField label={tl('مرجع البنك / السمسار')} value={form.reference} onChange={(e) => set('reference', e.target.value)} error={errors.reference} hint={tl('يمنع تسجيل نفس الدفعة مرتين.')} />
       </div>
-      <Segmented label="مصدر المبلغ" value={form.source} options={sources} onChange={(v) => set('source', v)} />
+      <Segmented label={tl('مصدر المبلغ')} value={form.source} options={sources} onChange={(v) => set('source', v)} />
       <p className="text-xs text-slate-500">
-        {PAYMENT_SOURCE_LABELS[form.source]}. نقدية المحفظة الآن {formatMoney(d.portfolio.cash)}.
+        {tl('{0}. نقدية المحفظة الآن {1}.', [PAYMENT_SOURCE_LABELS[form.source], formatMoney(d.portfolio.cash)])}
       </p>
       {form.source === 'wallet' && <WalletSelect value={form.walletId} onChange={(v) => set('walletId', v)} error={errors.walletId} />}
-      <TextField label="ملاحظة" value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
+      <TextField label={tl('ملاحظة')} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
     </FormModal>
   );
 }
@@ -652,30 +653,30 @@ export function RefundModal({ d, onClose }: { d: ApplicationDetail; onClose: () 
   const [requestId] = useState(newRequestId);
   const [form, setForm] = useState({ date: today(), amount: d.financials.expectedRefund && Money.of(d.financials.expectedRefund).isPositive() ? d.financials.expectedRefund : '', reference: '', destination: 'portfolio_cash' as RefundDestination, walletId: '', notes: '' });
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => setForm((f) => ({ ...f, [k]: v }));
-  const { errors, error, busy, submit } = useSubmit(subscriptionRefundSchema, (body) => applicationStep.mutateAsync({ id: d.application.id, step: 'refunds', body }), 'تم تسجيل الاسترداد', onClose);
+  const { errors, error, busy, submit } = useSubmit(subscriptionRefundSchema, (body) => applicationStep.mutateAsync({ id: d.application.id, step: 'refunds', body }), tl('تم تسجيل الاسترداد'), onClose);
   return (
     <FormModal
-      title="تسجيل استرداد مستلم"
-      description={`سجّله بعد استلام المبلغ فعلاً. المستحق حسب سجلاتك ${formatMoney(d.financials.expectedRefund ?? '0')} (المحجوز ناقص تكلفة الأسهم غير المستلمة) — إن استلمت أقل فسجّل الفرق كرسوم محتجزة.`}
+      title={tl('تسجيل استرداد مستلم')}
+      description={tl('سجّله بعد استلام المبلغ فعلاً. المستحق حسب سجلاتك {0} (المحجوز ناقص تكلفة الأسهم غير المستلمة) — إن استلمت أقل فسجّل الفرق كرسوم محتجزة.', [formatMoney(d.financials.expectedRefund ?? '0')])}
       busy={busy}
       error={error}
       onClose={onClose}
       onSubmit={() => submit({ ...form, walletId: form.destination === 'wallet' && form.walletId ? Number(form.walletId) : null, requestId })}
     >
       <div className="grid gap-3 sm:grid-cols-2">
-        <TextField label="تاريخ الاستلام" type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
-        <MoneyField label="المبلغ المستلم" required value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} />
-        <TextField label="مرجع البنك / السمسار" value={form.reference} onChange={(e) => set('reference', e.target.value)} error={errors.reference} />
+        <TextField label={tl('تاريخ الاستلام')} type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
+        <MoneyField label={tl('المبلغ المستلم')} required value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} />
+        <TextField label={tl('مرجع البنك / السمسار')} value={form.reference} onChange={(e) => set('reference', e.target.value)} error={errors.reference} />
       </div>
       <Segmented
-        label="وجهة المبلغ"
+        label={tl('وجهة المبلغ')}
         value={form.destination}
         options={(['portfolio_cash', 'wallet'] as RefundDestination[]).map((v) => ({ value: v, label: REFUND_DESTINATION_LABELS[v].split(' (')[0]! }))}
         onChange={(v) => set('destination', v)}
       />
 
       {form.destination === 'wallet' && <WalletSelect value={form.walletId} onChange={(v) => set('walletId', v)} error={errors.walletId} />}
-      <TextField label="ملاحظة" value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
+      <TextField label={tl('ملاحظة')} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
     </FormModal>
   );
 }
@@ -684,20 +685,20 @@ export function ChargeModal({ d, onClose }: { d: ApplicationDetail; onClose: () 
   const { applicationStep } = useSubscriptionMutations();
   const [requestId] = useState(newRequestId);
   const [form, setForm] = useState({ date: today(), amount: '', reason: '' });
-  const { errors, error, busy, submit } = useSubmit(subscriptionChargeSchema, (body) => applicationStep.mutateAsync({ id: d.application.id, step: 'charges', body }), 'تم تسجيل الرسوم المحتجزة', onClose);
+  const { errors, error, busy, submit } = useSubmit(subscriptionChargeSchema, (body) => applicationStep.mutateAsync({ id: d.application.id, step: 'charges', body }), tl('تم تسجيل الرسوم المحتجزة'), onClose);
   return (
     <FormModal
       size="sm"
-      title="رسوم احتُجزت ولم تُرد"
-      description="ما خصمته الجهة من المبلغ المدفوع ولن يُرد (مصاريف، عمولة…). يُسجَّل كتكلفة من المبلغ المحجوز — وليس من النقدية."
+      title={tl('رسوم احتُجزت ولم تُرد')}
+      description={tl('ما خصمته الجهة من المبلغ المدفوع ولن يُرد (مصاريف، عمولة…). يُسجَّل كتكلفة من المبلغ المحجوز — وليس من النقدية.')}
       busy={busy}
       error={error}
       onClose={onClose}
       onSubmit={() => submit({ ...form, requestId })}
     >
-      <TextField label="التاريخ" type="date" required value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} error={errors.date} />
-      <MoneyField label="المبلغ" required value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} error={errors.amount} />
-      <TextField label="السبب كما في الكشف" required value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} error={errors.reason} />
+      <TextField label={tl('التاريخ')} type="date" required value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} error={errors.date} />
+      <MoneyField label={tl('المبلغ')} required value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} error={errors.amount} />
+      <TextField label={tl('السبب كما في الكشف')} required value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} error={errors.reason} />
     </FormModal>
   );
 }
@@ -708,25 +709,25 @@ export function AllocationModal({ d, onClose }: { d: ApplicationDetail; onClose:
   const left = new FinanceDecimal(d.application.requestedQuantity).minus(d.financials.allocatedQuantity);
   const [form, setForm] = useState({ resultDate: today(), quantity: '', unitPrice: '', fees: '', taxes: '', reference: d.application.allocationReference ?? '', expectedDeliveryDate: '' });
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => setForm((f) => ({ ...f, [k]: v }));
-  const { errors, error, busy, submit } = useSubmit(allocationResultSchema, (body) => applicationStep.mutateAsync({ id: d.application.id, step: 'allocations', body }), 'تم تسجيل نتيجة التخصيص', onClose);
+  const { errors, error, busy, submit } = useSubmit(allocationResultSchema, (body) => applicationStep.mutateAsync({ id: d.application.id, step: 'allocations', body }), tl('تم تسجيل نتيجة التخصيص'), onClose);
   return (
     <FormModal
-      title="نتيجة التخصيص"
-      description={`الكمية المخصصة لك والسعر والرسوم كما في الإشعار الرسمي (المطلوب ${q4(d.application.requestedQuantity)}، المتبقي حتى الآن ${q4(left.toFixed(4))}). لا تُضاف أسهم إلى المحفظة قبل تسجيل استلامها.`}
+      title={tl('نتيجة التخصيص')}
+      description={tl('الكمية المخصصة لك والسعر والرسوم كما في الإشعار الرسمي (المطلوب {0}، المتبقي حتى الآن {1}). لا تُضاف أسهم إلى المحفظة قبل تسجيل استلامها.', [q4(d.application.requestedQuantity), q4(left.toFixed(4))])}
       busy={busy}
       error={error}
       onClose={onClose}
       onSubmit={() => submit({ ...form, unitPrice: empty(form.unitPrice), requestId })}
     >
       <div className="grid gap-3 sm:grid-cols-2">
-        <TextField label="تاريخ النتيجة" type="date" required value={form.resultDate} onChange={(e) => set('resultDate', e.target.value)} error={errors.resultDate} />
-        <Ltr label="الكمية المخصصة (سهم)" required value={form.quantity} onChange={(e) => set('quantity', e.target.value)} error={errors.quantity} />
-        <Ltr label="السعر المحتسب للسهم" value={form.unitPrice} placeholder={q4(d.application.subscriptionPrice)} onChange={(e) => set('unitPrice', e.target.value)} error={errors.unitPrice} hint="فارغ = سعر الاكتتاب" />
-        <MoneyField label="الرسوم الفعلية" value={form.fees} onChange={(e) => set('fees', e.target.value)} error={errors.fees} hint="تُضاف إلى تكلفة الأسهم" />
-        <MoneyField label="الضرائب الفعلية" value={form.taxes} onChange={(e) => set('taxes', e.target.value)} error={errors.taxes} />
-        <TextField label="موعد الإيداع المتوقع" type="date" value={form.expectedDeliveryDate} onChange={(e) => set('expectedDeliveryDate', e.target.value)} error={errors.expectedDeliveryDate} />
+        <TextField label={tl('تاريخ النتيجة')} type="date" required value={form.resultDate} onChange={(e) => set('resultDate', e.target.value)} error={errors.resultDate} />
+        <Ltr label={tl('الكمية المخصصة (سهم)')} required value={form.quantity} onChange={(e) => set('quantity', e.target.value)} error={errors.quantity} />
+        <Ltr label={tl('السعر المحتسب للسهم')} value={form.unitPrice} placeholder={q4(d.application.subscriptionPrice)} onChange={(e) => set('unitPrice', e.target.value)} error={errors.unitPrice} hint={tl('فارغ = سعر الاكتتاب')} />
+        <MoneyField label={tl('الرسوم الفعلية')} value={form.fees} onChange={(e) => set('fees', e.target.value)} error={errors.fees} hint={tl('تُضاف إلى تكلفة الأسهم')} />
+        <MoneyField label={tl('الضرائب الفعلية')} value={form.taxes} onChange={(e) => set('taxes', e.target.value)} error={errors.taxes} />
+        <TextField label={tl('موعد الإيداع المتوقع')} type="date" value={form.expectedDeliveryDate} onChange={(e) => set('expectedDeliveryDate', e.target.value)} error={errors.expectedDeliveryDate} />
       </div>
-      <TextField label="مرجع / رابط إعلان النتيجة" value={form.reference} onChange={(e) => set('reference', e.target.value)} error={errors.reference} />
+      <TextField label={tl('مرجع / رابط إعلان النتيجة')} value={form.reference} onChange={(e) => set('reference', e.target.value)} error={errors.reference} />
     </FormModal>
   );
 }
@@ -734,25 +735,25 @@ export function AllocationModal({ d, onClose }: { d: ApplicationDetail; onClose:
 export function FinalModal({ d, onClose }: { d: ApplicationDetail; onClose: () => void }) {
   const { applicationStep } = useSubscriptionMutations();
   const [form, setForm] = useState({ date: today(), reference: d.application.allocationReference ?? '' });
-  const { errors, error, busy, submit } = useSubmit(allocationFinalSchema, (body) => applicationStep.mutateAsync({ id: d.application.id, step: 'allocation-final', body }), 'تم تسجيل النتيجة كنهائية', onClose);
+  const { errors, error, busy, submit } = useSubmit(allocationFinalSchema, (body) => applicationStep.mutateAsync({ id: d.application.id, step: 'allocation-final', body }), tl('تم تسجيل النتيجة كنهائية'), onClose);
   const zero = new FinanceDecimal(d.financials.allocatedQuantity).isZero();
   return (
     <FormModal
       size="sm"
-      title="النتيجة النهائية للتخصيص"
+      title={tl('النتيجة النهائية للتخصيص')}
       description={
         zero
-          ? 'لم تُسجَّل أي كمية مخصصة: ستُسجَّل النتيجة «لا تخصيص» ويصبح كل المبلغ المحجوز مستحق الاسترداد.'
-          : `المخصص ${d.financials.allocatedQuantity} من ${q4(d.application.requestedQuantity)} سهم. بعد ذلك يُحسب غير المخصص والاسترداد المستحق.`
+          ? tl('لم تُسجَّل أي كمية مخصصة: ستُسجَّل النتيجة «لا تخصيص» ويصبح كل المبلغ المحجوز مستحق الاسترداد.')
+          : tl('المخصص {0} من {1} سهم. بعد ذلك يُحسب غير المخصص والاسترداد المستحق.', [d.financials.allocatedQuantity, q4(d.application.requestedQuantity)])
       }
       busy={busy}
       error={error}
       onClose={onClose}
       onSubmit={() => submit(form)}
-      submitLabel="تأكيد النتيجة"
+      submitLabel={tl('تأكيد النتيجة')}
     >
-      <TextField label="تاريخ إعلان النتيجة النهائية" type="date" required value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} error={errors.date} />
-      <TextField label="مرجع / رابط الإعلان الرسمي" value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} error={errors.reference} />
+      <TextField label={tl('تاريخ إعلان النتيجة النهائية')} type="date" required value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} error={errors.date} />
+      <TextField label={tl('مرجع / رابط الإعلان الرسمي')} value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} error={errors.reference} />
     </FormModal>
   );
 }
@@ -764,23 +765,23 @@ export function DeliverModal({ d, allocation, onClose }: { d: ApplicationDetail;
   const match = d.assets.find((x) => x.id === d.application.assetId) ?? d.assets.find((x) => d.offering.symbol && x.symbol === d.offering.symbol);
   const [form, setForm] = useState({ deliveredOn: allocation.expectedDeliveryDate && allocation.expectedDeliveryDate <= today() ? allocation.expectedDeliveryDate : today(), assetId: match ? String(match.id) : '', newAssetName: d.offering.companyName, newAssetSymbol: d.offering.symbol ?? '', confirmNotDuplicate: false });
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => setForm((f) => ({ ...f, [k]: v }));
-  const { errors, error, busy, submit } = useSubmit(allocationDeliverySchema, (body) => allocationStep.mutateAsync({ id: allocation.id, step: 'deliver', body }), 'أُضيفت الأسهم المستلمة إلى المحفظة', onClose);
+  const { errors, error, busy, submit } = useSubmit(allocationDeliverySchema, (body) => allocationStep.mutateAsync({ id: allocation.id, step: 'deliver', body }), tl('أُضيفت الأسهم المستلمة إلى المحفظة'), onClose);
   // The server answers a likely duplicate with this field: ask before adding shares that may already be recorded.
   const duplicate = Boolean(errors.confirmNotDuplicate) || form.confirmNotDuplicate;
   const send = () => submit({ ...form, assetId: form.assetId ? Number(form.assetId) : null, newAssetName: form.assetId ? null : form.newAssetName, newAssetSymbol: form.assetId ? null : form.newAssetSymbol, requestId });
   return (
     <FormModal
-      title="استلام الأسهم المخصصة"
-      description={`تُضاف ${q4(allocation.quantity)} سهم بتكلفة ${formatMoney(allocation.cost)} (السعر × الكمية + الرسوم والضرائب الفعلية)، مدفوعة من المبلغ المحجوز للطلب — مرة واحدة فقط.`}
+      title={tl('استلام الأسهم المخصصة')}
+      description={tl('تُضاف {0} سهم بتكلفة {1} (السعر × الكمية + الرسوم والضرائب الفعلية)، مدفوعة من المبلغ المحجوز للطلب — مرة واحدة فقط.', [q4(allocation.quantity), formatMoney(allocation.cost)])}
       busy={busy}
       error={error}
       onClose={onClose}
       onSubmit={send}
-      submitLabel="إضافة إلى المحفظة"
+      submitLabel={tl('إضافة إلى المحفظة')}
     >
-      <TextField label="تاريخ الإيداع في حسابك" type="date" required value={form.deliveredOn} onChange={(e) => set('deliveredOn', e.target.value)} error={errors.deliveredOn} />
-      <SelectField label="السهم في المحفظة" value={form.assetId} onChange={(e) => set('assetId', e.target.value)} error={errors.assetId}>
-        <option value="">سهم جديد في المحفظة</option>
+      <TextField label={tl('تاريخ الإيداع في حسابك')} type="date" required value={form.deliveredOn} onChange={(e) => set('deliveredOn', e.target.value)} error={errors.deliveredOn} />
+      <SelectField label={tl('السهم في المحفظة')} value={form.assetId} onChange={(e) => set('assetId', e.target.value)} error={errors.assetId}>
+        <option value="">{tl('سهم جديد في المحفظة')}</option>
         {d.assets.map((x) => (
           <option key={x.id} value={x.id}>
             {x.name}
@@ -790,16 +791,16 @@ export function DeliverModal({ d, allocation, onClose }: { d: ApplicationDetail;
       </SelectField>
       {!form.assetId && (
         <div className="grid gap-3 sm:grid-cols-2">
-          <TextField label="اسم السهم" required value={form.newAssetName} onChange={(e) => set('newAssetName', e.target.value)} error={errors.newAssetName} />
-          <TextField label="الرمز" dir="ltr" value={form.newAssetSymbol} onChange={(e) => set('newAssetSymbol', e.target.value)} error={errors.newAssetSymbol} />
+          <TextField label={tl('اسم السهم')} required value={form.newAssetName} onChange={(e) => set('newAssetName', e.target.value)} error={errors.newAssetName} />
+          <TextField label={tl('الرمز')} dir="ltr" value={form.newAssetSymbol} onChange={(e) => set('newAssetSymbol', e.target.value)} error={errors.newAssetSymbol} />
         </div>
       )}
       {duplicate && (
         <label className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
           <input type="checkbox" className="mt-1 size-4 accent-brand-600" checked={form.confirmNotDuplicate} onChange={(e) => set('confirmNotDuplicate', e.target.checked)} />
           <span>
-            راجعت عمليات الشراء المسجلة، وهذه أسهم أخرى غير المسجلة
-            <span className="block text-xs">إن كانت مسجلة بالفعل فاستخدم «ربط بعملية مسجلة» بدلاً من الإضافة حتى لا تتكرر الأسهم.</span>
+            {tl('راجعت عمليات الشراء المسجلة، وهذه أسهم أخرى غير المسجلة')}
+            <span className="block text-xs">{tl('إن كانت مسجلة بالفعل فاستخدم «ربط بعملية مسجلة» بدلاً من الإضافة حتى لا تتكرر الأسهم.')}</span>
           </span>
         </label>
       )}
@@ -815,24 +816,24 @@ export function LinkModal({ d, allocation, onClose }: { d: ApplicationDetail; al
   const { error, busy, submit } = useSubmit(
     anything,
     (body) => allocationStep.mutateAsync({ id: allocation.id, step: 'link', body }),
-    'تم ربط عملية الشراء المسجلة',
+    tl('تم ربط عملية الشراء المسجلة'),
     onClose,
   );
   return (
     <FormModal
       size="md"
-      title="ربط بعملية شراء مسجلة"
-      description="لأسهم هذا الاكتتاب المسجلة من قبل كعملية شراء: يُربط بها التخصيص دون إضافة أسهم أو نقدية. متاح فقط لطلب لم يُسجَّل له دفع هنا."
+      title={tl('ربط بعملية شراء مسجلة')}
+      description={tl('لأسهم هذا الاكتتاب المسجلة من قبل كعملية شراء: يُربط بها التخصيص دون إضافة أسهم أو نقدية. متاح فقط لطلب لم يُسجَّل له دفع هنا.')}
       busy={busy}
       error={error}
       onClose={onClose}
       onSubmit={() => submit({ transactionId: Number(tx) })}
-      submitLabel="ربط"
+      submitLabel={tl('ربط')}
     >
       {usable.length === 0 ? (
-        <p className="text-sm text-slate-500">لا توجد عملية شراء غير مرتبطة بنفس الكمية ({q4(allocation.quantity)} سهم) في محفظة الطلب منذ تاريخ الطلب.</p>
+        <p className="text-sm text-slate-500">{tl('لا توجد عملية شراء غير مرتبطة بنفس الكمية ({0} سهم) في محفظة الطلب منذ تاريخ الطلب.', [q4(allocation.quantity)])}</p>
       ) : (
-        <SelectField label="عملية الشراء" value={tx} onChange={(e) => setTx(e.target.value)}>
+        <SelectField label={tl('عملية الشراء')} value={tx} onChange={(e) => setTx(e.target.value)}>
           {usable.map((c) => (
             <option key={c.transactionId} value={c.transactionId}>
               {dateText(c.tradeDate)} — {c.assetName}: {q4(c.quantity)} × {q4(c.unitPrice)} = {formatMoney(c.netAmount)}
@@ -844,20 +845,20 @@ export function LinkModal({ d, allocation, onClose }: { d: ApplicationDetail; al
   );
 }
 
-export function ReasonModal({ title, description, label = 'السبب', submitLabel = 'تأكيد', onClose, onSubmit }: { title: string; description?: string; label?: string; submitLabel?: string; onClose: () => void; onSubmit: (reason: string) => Promise<unknown> }) {
+export function ReasonModal({ title, description, label = tl('السبب'), submitLabel = tl('تأكيد'), onClose, onSubmit }: { title: string; description?: string; label?: string; submitLabel?: string; onClose: () => void; onSubmit: (reason: string) => Promise<unknown> }) {
   const [reason, setReason] = useState('');
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const go = async () => {
-    if (!reason.trim()) return setError('اكتب السبب');
+    if (!reason.trim()) return setError(tl('اكتب السبب'));
     setBusy(true);
     try {
       await onSubmit(reason.trim());
-      toast.success('تم');
+      toast.success(tl('تم'));
       onClose();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'تعذر التنفيذ');
+      setError(err instanceof ApiError ? err.message : tl('تعذر التنفيذ'));
     } finally {
       setBusy(false);
     }
@@ -872,10 +873,10 @@ export function ReasonModal({ title, description, label = 'السبب', submitLa
 export function ReviewModal({ d, onClose }: { d: ApplicationDetail; onClose: () => void }) {
   const { applicationStep } = useSubscriptionMutations();
   const [review, setReview] = useState(d.application.outcomeReview ?? '');
-  const { errors, error, busy, submit } = useSubmit(applicationReviewSchema, (body) => applicationStep.mutateAsync({ id: d.application.id, step: 'review', body }), 'تم حفظ المراجعة', onClose);
+  const { errors, error, busy, submit } = useSubmit(applicationReviewSchema, (body) => applicationStep.mutateAsync({ id: d.application.id, step: 'review', body }), tl('تم حفظ المراجعة'), onClose);
   return (
-    <FormModal title="مراجعة نتيجة الاكتتاب" description="ماذا حدث (التخصيص، التكلفة، الاسترداد) وماذا ستفعل في المرة القادمة. 20 حرفاً على الأقل." busy={busy} error={error} onClose={onClose} onSubmit={() => submit({ review })}>
-      <TextAreaField label="المراجعة" rows={5} required value={review} onChange={(e) => setReview(e.target.value)} error={errors.review} hint={`${review.trim().length} حرفاً`} />
+    <FormModal title={tl('مراجعة نتيجة الاكتتاب')} description={tl('ماذا حدث (التخصيص، التكلفة، الاسترداد) وماذا ستفعل في المرة القادمة. 20 حرفاً على الأقل.')} busy={busy} error={error} onClose={onClose} onSubmit={() => submit({ review })}>
+      <TextAreaField label={tl('المراجعة')} rows={5} required value={review} onChange={(e) => setReview(e.target.value)} error={errors.review} hint={tl('{0} حرفاً', [review.trim().length])} />
     </FormModal>
   );
 }
@@ -889,32 +890,32 @@ export function EntitlementModal({ offeringId, row, onClose }: { offeringId: num
   const canTheory = row.status === 'theoretical' && row.result !== null;
   const [mode, setMode] = useState<'theoretical' | 'confirmed'>(canTheory ? 'theoretical' : 'confirmed');
   const [qty, setQty] = useState(canTheory ? row.result!.held : '');
-  const { errors, error, busy, submit } = useSubmit(offeringEntitlementSchema, (body) => recordEntitlement.mutateAsync({ offeringId, body }), 'تم تسجيل حق الاكتتاب', onClose);
+  const { errors, error, busy, submit } = useSubmit(offeringEntitlementSchema, (body) => recordEntitlement.mutateAsync({ offeringId, body }), tl('تم تسجيل حق الاكتتاب'), onClose);
   return (
     <FormModal
-      title={`أحقيتك في «${row.assetName}»`}
-      description={row.entitlementDate ? `الأسهم المستحقة هي رصيدك في نهاية ${dateText(row.entitlementDate)} — وليس رصيدك الحالي.` : 'تاريخ الاستحقاق غير محدد في الشروط.'}
+      title={tl('أحقيتك في «{0}»', [row.assetName])}
+      description={row.entitlementDate ? tl('الأسهم المستحقة هي رصيدك في نهاية {0} — وليس رصيدك الحالي.', [dateText(row.entitlementDate)]) : tl('تاريخ الاستحقاق غير محدد في الشروط.')}
       busy={busy}
       error={error}
       onClose={onClose}
       onSubmit={() => submit({ assetId: row.assetId, eligibleQuantity: mode === 'theoretical' ? row.result?.held : qty, eligibility: mode, requestId })}
-      submitLabel="تسجيل الحق"
+      submitLabel={tl('تسجيل الحق')}
     >
       <Segmented
-        label="مصدر عدد الأسهم المستحقة"
+        label={tl('مصدر عدد الأسهم المستحقة')}
         value={mode}
         options={[
-          ...(canTheory ? [{ value: 'theoretical' as const, label: 'من سجلاتي (نظري)' }] : []),
-          { value: 'confirmed' as const, label: 'من كشف السمسار (مؤكد)' },
+          ...(canTheory ? [{ value: 'theoretical' as const, label: tl('من سجلاتي (نظري)') }] : []),
+          { value: 'confirmed' as const, label: tl('من كشف السمسار (مؤكد)') },
         ]}
         onChange={(v) => (setMode(v), v === 'theoretical' && setQty(row.result?.held ?? ''))}
       />
       {mode === 'theoretical' ? (
         <p className="text-sm text-slate-700 dark:text-slate-200">
-          رصيدك المسجل: <b className="num">{q4(row.result?.held)}</b> سهم ← حق في <b className="num">{q4(row.result?.entitled)}</b> سهم.
+          {tl('رصيدك المسجل:')}{' '}<b className="num">{q4(row.result?.held)}</b>{' '}{tl('سهم ← حق في')}{' '}<b className="num">{q4(row.result?.entitled)}</b>{' '}{tl('سهم.')}
         </p>
       ) : (
-        <Ltr label="عدد الأسهم المستحقة كما في الكشف" required value={qty} onChange={(e) => setQty(e.target.value)} error={errors.eligibleQuantity} hint="لا يزيد عن رصيدك المسجل في تاريخ الاستحقاق." />
+        <Ltr label={tl('عدد الأسهم المستحقة كما في الكشف')} required value={qty} onChange={(e) => setQty(e.target.value)} error={errors.eligibleQuantity} hint={tl('لا يزيد عن رصيدك المسجل في تاريخ الاستحقاق.')} />
       )}
     </FormModal>
   );
@@ -930,17 +931,17 @@ export function EligibilityModal({ v, onClose }: { v: RightsPositionView; onClos
     setBusy(true);
     try {
       await rightsStep.mutateAsync({ id: v.action.id, step: 'eligibility', body: { eligibleQuantity: qty } });
-      toast.success('تم تأكيد الأحقية');
+      toast.success(tl('تم تأكيد الأحقية'));
       onClose();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'تعذر الحفظ');
+      setError(err instanceof ApiError ? err.message : tl('تعذر الحفظ'));
     } finally {
       setBusy(false);
     }
   };
   return (
-    <FormModal size="sm" title="تأكيد الأحقية من كشف السمسار" description="عدد الأسهم المستحقة كما في كشف حسابك أو إشعار الشركة. لا يزيد عن رصيدك المسجل في تاريخ الاستحقاق ولا يقل عما استُخدم." busy={busy} error={error} onClose={onClose} onSubmit={go}>
-      <Ltr label="الأسهم المستحقة" required value={qty} onChange={(e) => setQty(e.target.value)} />
+    <FormModal size="sm" title={tl('تأكيد الأحقية من كشف السمسار')} description={tl('عدد الأسهم المستحقة كما في كشف حسابك أو إشعار الشركة. لا يزيد عن رصيدك المسجل في تاريخ الاستحقاق ولا يقل عما استُخدم.')} busy={busy} error={error} onClose={onClose} onSubmit={go}>
+      <Ltr label={tl('الأسهم المستحقة')} required value={qty} onChange={(e) => setQty(e.target.value)} />
     </FormModal>
   );
 }
@@ -950,23 +951,23 @@ export function SellRightsModal({ v, onClose }: { v: RightsPositionView; onClose
   const [requestId] = useState(newRequestId);
   const [form, setForm] = useState({ date: today(), quantity: v.position.remaining, unitPrice: '', fees: '', taxes: '', reference: '' });
   const set = <K extends keyof typeof form>(k: K, val: (typeof form)[K]) => setForm((f) => ({ ...f, [k]: val }));
-  const { errors, error, busy, submit } = useSubmit(rightsSaleSchema, (body) => rightsStep.mutateAsync({ id: v.action.id, step: 'sell', body }), 'تم تسجيل بيع الحقوق', onClose);
+  const { errors, error, busy, submit } = useSubmit(rightsSaleSchema, (body) => rightsStep.mutateAsync({ id: v.action.id, step: 'sell', body }), tl('تم تسجيل بيع الحقوق'), onClose);
   return (
     <FormModal
-      title="بيع حقوق اكتتاب"
-      description={`المتبقي ${v.position.remaining} حق${v.action.rightsTradingEnd ? ` — التداول حتى ${dateText(v.action.rightsTradingEnd)}` : ''}. الحقوق الممنوحة لا تكلفة لها: صافي البيع ربح محقق، ويضاف إلى نقدية المحفظة.`}
+      title={tl('بيع حقوق اكتتاب')}
+      description={tl('المتبقي {0} حق{1}. الحقوق الممنوحة لا تكلفة لها: صافي البيع ربح محقق، ويضاف إلى نقدية المحفظة.', [v.position.remaining, v.action.rightsTradingEnd ? tl(' — التداول حتى {0}', [dateText(v.action.rightsTradingEnd)]) : ''])}
       busy={busy}
       error={error}
       onClose={onClose}
       onSubmit={() => submit({ ...form, requestId })}
     >
       <div className="grid gap-3 sm:grid-cols-2">
-        <TextField label="تاريخ البيع" type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
-        <Ltr label="عدد الحقوق" required value={form.quantity} onChange={(e) => set('quantity', e.target.value)} error={errors.quantity} />
-        <Ltr label="سعر بيع الحق" required value={form.unitPrice} onChange={(e) => set('unitPrice', e.target.value)} error={errors.unitPrice} />
-        <MoneyField label="رسوم" value={form.fees} onChange={(e) => set('fees', e.target.value)} error={errors.fees} />
-        <MoneyField label="ضرائب" value={form.taxes} onChange={(e) => set('taxes', e.target.value)} error={errors.taxes} />
-        <TextField label="مرجع العملية" value={form.reference} onChange={(e) => set('reference', e.target.value)} error={errors.reference} />
+        <TextField label={tl('تاريخ البيع')} type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
+        <Ltr label={tl('عدد الحقوق')} required value={form.quantity} onChange={(e) => set('quantity', e.target.value)} error={errors.quantity} />
+        <Ltr label={tl('سعر بيع الحق')} required value={form.unitPrice} onChange={(e) => set('unitPrice', e.target.value)} error={errors.unitPrice} />
+        <MoneyField label={tl('رسوم')} value={form.fees} onChange={(e) => set('fees', e.target.value)} error={errors.fees} />
+        <MoneyField label={tl('ضرائب')} value={form.taxes} onChange={(e) => set('taxes', e.target.value)} error={errors.taxes} />
+        <TextField label={tl('مرجع العملية')} value={form.reference} onChange={(e) => set('reference', e.target.value)} error={errors.reference} />
       </div>
     </FormModal>
   );
@@ -976,10 +977,10 @@ export function ExpireRightsModal({ v, onClose }: { v: RightsPositionView; onClo
   const { rightsStep } = useSubscriptionMutations();
   const [requestId] = useState(newRequestId);
   const [date, setDate] = useState(today());
-  const { errors, error, busy, submit } = useSubmit(rightsExpirySchema, (body) => rightsStep.mutateAsync({ id: v.action.id, step: 'expire', body }), 'سُجلت الحقوق المتبقية منتهية', onClose);
+  const { errors, error, busy, submit } = useSubmit(rightsExpirySchema, (body) => rightsStep.mutateAsync({ id: v.action.id, step: 'expire', body }), tl('سُجلت الحقوق المتبقية منتهية'), onClose);
   return (
-    <FormModal size="sm" title="انتهاء الحقوق دون استخدام" description={`تُسجَّل ${v.position.remaining} حق متبقية كمنتهية (مرة واحدة، بعد نهاية فترة الاكتتاب والتداول). لا أثر نقدي.`} busy={busy} error={error} onClose={onClose} onSubmit={() => submit({ date, requestId })}>
-      <TextField label="تاريخ الانتهاء" type="date" required value={date} onChange={(e) => setDate(e.target.value)} error={errors.date} />
+    <FormModal size="sm" title={tl('انتهاء الحقوق دون استخدام')} description={tl('تُسجَّل {0} حق متبقية كمنتهية (مرة واحدة، بعد نهاية فترة الاكتتاب والتداول). لا أثر نقدي.', [v.position.remaining])} busy={busy} error={error} onClose={onClose} onSubmit={() => submit({ date, requestId })}>
+      <TextField label={tl('تاريخ الانتهاء')} type="date" required value={date} onChange={(e) => setDate(e.target.value)} error={errors.date} />
     </FormModal>
   );
 }
@@ -988,12 +989,12 @@ export function AdjustRightsModal({ v, onClose }: { v: RightsPositionView; onClo
   const { rightsStep } = useSubscriptionMutations();
   const [requestId] = useState(newRequestId);
   const [form, setForm] = useState({ date: today(), quantity: '', reason: '' });
-  const { errors, error, busy, submit } = useSubmit(rightsAdjustmentSchema, (body) => rightsStep.mutateAsync({ id: v.action.id, step: 'adjust', body }), 'تم تسجيل التعديل', onClose);
+  const { errors, error, busy, submit } = useSubmit(rightsAdjustmentSchema, (body) => rightsStep.mutateAsync({ id: v.action.id, step: 'adjust', body }), tl('تم تسجيل التعديل'), onClose);
   return (
-    <FormModal size="sm" title="تعديل رسمي للحقوق" description="زيادة (+) أو خفض (−) بموجب تصحيح رسمي من الشركة أو مصر للمقاصة، مع السبب. لا يقل الرصيد عما استُخدم." busy={busy} error={error} onClose={onClose} onSubmit={() => submit({ ...form, requestId })}>
-      <TextField label="التاريخ" type="date" required value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} error={errors.date} />
-      <Ltr label="التعديل (+ / −)" required value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} error={errors.quantity} />
-      <TextField label="السبب" required value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} error={errors.reason} />
+    <FormModal size="sm" title={tl('تعديل رسمي للحقوق')} description={tl('زيادة (+) أو خفض (−) بموجب تصحيح رسمي من الشركة أو مصر للمقاصة، مع السبب. لا يقل الرصيد عما استُخدم.')} busy={busy} error={error} onClose={onClose} onSubmit={() => submit({ ...form, requestId })}>
+      <TextField label={tl('التاريخ')} type="date" required value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} error={errors.date} />
+      <Ltr label={tl('التعديل (+ / −)')} required value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} error={errors.quantity} />
+      <TextField label={tl('السبب')} required value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} error={errors.reason} />
     </FormModal>
   );
 }
@@ -1001,13 +1002,13 @@ export function AdjustRightsModal({ v, onClose }: { v: RightsPositionView; onClo
 export function RightsTermsModal({ v, onClose }: { v: RightsPositionView; onClose: () => void }) {
   const { rightsTerms } = useSubscriptionMutations();
   const [form, setForm] = useState({ rightsTradable: fromTri(v.action.rightsTradable), rightsSymbol: v.action.rightsSymbol ?? '', rightsTradingStart: v.action.rightsTradingStart ?? '', rightsTradingEnd: v.action.rightsTradingEnd ?? '' });
-  const { errors, error, busy, submit } = useSubmit(rightsTermsSchema, (body) => rightsTerms.mutateAsync({ id: v.action.id, body }), 'تم حفظ شروط التداول', onClose);
+  const { errors, error, busy, submit } = useSubmit(rightsTermsSchema, (body) => rightsTerms.mutateAsync({ id: v.action.id, body }), tl('تم حفظ شروط التداول'), onClose);
   return (
-    <FormModal size="sm" title="شروط تداول الحقوق" description="كما في الإعلان. بدونها لا نفترض أن الحقوق قابلة للتداول أو مدة تداولها." busy={busy} error={error} onClose={onClose} onSubmit={() => submit({ ...form, rightsTradable: tri(form.rightsTradable) })}>
-      <TriSelect label="قابلة للتداول؟" value={form.rightsTradable} onChange={(x) => setForm({ ...form, rightsTradable: x })} />
-      <TextField label="رمز الحق" dir="ltr" value={form.rightsSymbol} onChange={(e) => setForm({ ...form, rightsSymbol: e.target.value })} error={errors.rightsSymbol} />
-      <TextField label="بداية التداول" type="date" value={form.rightsTradingStart} onChange={(e) => setForm({ ...form, rightsTradingStart: e.target.value })} error={errors.rightsTradingStart} />
-      <TextField label="نهاية التداول" type="date" value={form.rightsTradingEnd} onChange={(e) => setForm({ ...form, rightsTradingEnd: e.target.value })} error={errors.rightsTradingEnd} />
+    <FormModal size="sm" title={tl('شروط تداول الحقوق')} description={tl('كما في الإعلان. بدونها لا نفترض أن الحقوق قابلة للتداول أو مدة تداولها.')} busy={busy} error={error} onClose={onClose} onSubmit={() => submit({ ...form, rightsTradable: tri(form.rightsTradable) })}>
+      <TriSelect label={tl('قابلة للتداول؟')} value={form.rightsTradable} onChange={(x) => setForm({ ...form, rightsTradable: x })} />
+      <TextField label={tl('رمز الحق')} dir="ltr" value={form.rightsSymbol} onChange={(e) => setForm({ ...form, rightsSymbol: e.target.value })} error={errors.rightsSymbol} />
+      <TextField label={tl('بداية التداول')} type="date" value={form.rightsTradingStart} onChange={(e) => setForm({ ...form, rightsTradingStart: e.target.value })} error={errors.rightsTradingStart} />
+      <TextField label={tl('نهاية التداول')} type="date" value={form.rightsTradingEnd} onChange={(e) => setForm({ ...form, rightsTradingEnd: e.target.value })} error={errors.rightsTradingEnd} />
     </FormModal>
   );
 }

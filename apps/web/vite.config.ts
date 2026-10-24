@@ -42,19 +42,19 @@ export default defineConfig(({ mode }) => {
   // In production the web app calls /api on its own origin (Vercel routes it to the API function).
   const env = loadEnv(mode, process.cwd(), '');
   const apiTarget = env.API_PROXY_TARGET || 'http://127.0.0.1:4000';
+  // A local API keeps the page's own Host: its cross-site check compares the browser's Origin with it, so the
+  // page is same-origin on any dev port or address (5174, 127.0.0.1…). A remote API needs its own Host to be routed.
+  const local = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?\/?$/.test(apiTarget);
+  const proxy = { '/api': { target: apiTarget, changeOrigin: !local } };
 
   return {
     plugins: [react(), tailwindcss(), serviceWorker()],
     server: {
       port: 5173,
-      proxy: {
-        '/api': { target: apiTarget, changeOrigin: true },
-      },
+      proxy,
     },
     preview: {
-      proxy: {
-        '/api': { target: apiTarget, changeOrigin: true },
-      },
+      proxy,
     },
     build: {
       chunkSizeWarningLimit: 800,

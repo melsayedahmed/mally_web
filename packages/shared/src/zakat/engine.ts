@@ -34,6 +34,7 @@ import {
   type ZakatStatus,
 } from './config';
 import { addHijriYears, formatHijri } from './hijri';
+import { t as tl } from '../i18n';
 
 /** Bumped when the arithmetic changes, so a saved snapshot says which rules produced it. */
 export const ZAKAT_ENGINE_VERSION = 1;
@@ -282,7 +283,7 @@ const grams3 = (v: Decimal) => v.toFixed(3);
 const money = (v: Decimal) => Money.fromDecimal(v).toString();
 const sumMoney = (values: Iterable<MoneyString>) => Money.sum(values).toString();
 const amountAt = (base: MoneyString, ratePercent: string) => money(d(base).times(ratePercent).dividedBy(100));
-const priceSourceLabel = (karat: GoldKarat) => `سعر عيار ${karat} المسجل في صفحة الذهب (سعر الذهب اليوم)`;
+const priceSourceLabel = (karat: GoldKarat) => tl('سعر عيار {0} المسجل في صفحة الذهب (سعر الذهب اليوم)', [karat]);
 
 /** The price per gram of `karat` on `date`: its own latest recorded price on or before the date, else the 24K one × karat ÷ 24. */
 export function goldPriceOn(prices: readonly ZakatGoldPriceInput[], karat: GoldKarat, date: IsoDate, side: ZakatSettings['priceSide'], staleDays: number): ZakatPriceUsed | null {
@@ -300,7 +301,7 @@ export function goldPriceOn(prices: readonly ZakatGoldPriceInput[], karat: GoldK
     pricePerGram: perGram,
     date: pick.date,
     method: own ? 'recorded' : 'derived_from_24',
-    source: own ? priceSourceLabel(karat) : `مشتق: ${priceSourceLabel(24)} × ${karat} ÷ 24`,
+    source: own ? priceSourceLabel(karat) : tl('مشتق: {0} × {1} ÷ 24', [priceSourceLabel(24), karat]),
     ageDays,
     stale: ageDays > staleDays,
   };
@@ -308,7 +309,7 @@ export function goldPriceOn(prices: readonly ZakatGoldPriceInput[], karat: GoldK
 
 function manualPrice(p: ZakatManualPrice, karat: GoldKarat, date: IsoDate, side: ZakatSettings['priceSide'], staleDays: number): ZakatPriceUsed {
   const ageDays = daysBetween(p.date, date);
-  return { karat, side, pricePerGram: Money.of(p.pricePerGram).toString(), date: p.date, method: 'manual', source: p.source?.trim() || 'سعر أدخلته لهذا الحساب', ageDays, stale: ageDays > staleDays };
+  return { karat, side, pricePerGram: Money.of(p.pricePerGram).toString(), date: p.date, method: 'manual', source: p.source?.trim() || tl('سعر أدخلته لهذا الحساب'), ageDays, stale: ageDays > staleDays };
 }
 
 function hawlFigures(start: IsoDate | null, date: IsoDate): ZakatHawlFigures {
@@ -419,12 +420,12 @@ export function calculateZakatFigures(input: ZakatInput): ZakatFigures {
     missingPriceCount: unvalued.length,
     stalePriceCount: lines.filter((l) => l.price?.stale).length,
   };
-  for (const k of new Set(unvalued.map((l) => l.karat))) warnings.push(`لا يوجد سعر مسجل لعيار ${k} ولا لعيار 24 في ${date} أو قبله؛ قطع هذا العيار بدون قيمة ولم تُحتسب.`);
-  for (const l of lines.filter((x) => x.price?.stale)) warnings.push(`سعر عيار ${l.karat} المستخدم بتاريخ ${l.price!.date} (قبل ${l.price!.ageDays} يوماً من تاريخ الحساب) — أقدم من ${s.stalePriceDays} أيام.`);
-  if (lines.some((l) => l.price?.method === 'derived_from_24')) warnings.push('بعض الأعيرة ليس لها سعر مسجل، فقُدّر سعرها من سعر عيار 24 × العيار ÷ 24.');
+  for (const k of new Set(unvalued.map((l) => l.karat))) warnings.push(tl('لا يوجد سعر مسجل لعيار {0} ولا لعيار 24 في {1} أو قبله؛ قطع هذا العيار بدون قيمة ولم تُحتسب.', [k, date]));
+  for (const l of lines.filter((x) => x.price?.stale)) warnings.push(tl('سعر عيار {0} المستخدم بتاريخ {1} (قبل {2} يوماً من تاريخ الحساب) — أقدم من {3} أيام.', [l.karat, l.price!.date, l.price!.ageDays, s.stalePriceDays]));
+  if (lines.some((l) => l.price?.method === 'derived_from_24')) warnings.push(tl('بعض الأعيرة ليس لها سعر مسجل، فقُدّر سعرها من سعر عيار 24 × العيار ÷ 24.'));
   const unallocatedSales = { count: input.unallocatedGoldSales?.count ?? 0, grams: d(input.unallocatedGoldSales?.grams ?? '0').toFixed(3) };
   if (s.includeGold && unallocatedSales.count > 0) {
-    warnings.push(`${unallocatedSales.count} عملية بيع ذهب (${unallocatedSales.grams} جم) مسجلة بدون القطعة المباعة منها، فلم تُخصم من قطعة محددة — قد يكون الوزن المحتفظ به أقل مما يظهر هنا.`);
+    warnings.push(tl('{0} عملية بيع ذهب ({1} جم) مسجلة بدون القطعة المباعة منها، فلم تُخصم من قطعة محددة — قد يكون الوزن المحتفظ به أقل مما يظهر هنا.', [unallocatedSales.count, unallocatedSales.grams]));
   }
   const goldIncomplete = s.includeGold && unvalued.length > 0;
   const goldBase = s.includeGold ? goldTotals.valuedTotal : '0.00';
@@ -443,20 +444,20 @@ export function calculateZakatFigures(input: ZakatInput): ZakatFigures {
   };
   const certBase = s.includeCertificates ? certTotals.included : '0.00';
   if (s.includeCertificates && !Money.of(certTotals.returnsDueUnconfirmed).isZero()) {
-    warnings.push(`عوائد شهادات مستحقة حتى ${date} لم يُسجل استلامها (${certTotals.returnsDueUnconfirmed} ج.م) — لم تُحتسب حتى يُسجل استلامها.`);
+    warnings.push(tl('عوائد شهادات مستحقة حتى {0} لم يُسجل استلامها ({1} ج.م) — لم تُحتسب حتى يُسجل استلامها.', [date, certTotals.returnsDueUnconfirmed]));
   }
-  if (s.includeCertificates && certLines.some((l) => l.restricted)) warnings.push('بعض الشهادات لم تبلغ تاريخ استحقاقها بعد (قيود السحب المبكر قد تنطبق) — راجع شروطها.');
+  if (s.includeCertificates && certLines.some((l) => l.restricted)) warnings.push(tl('بعض الشهادات لم تبلغ تاريخ استحقاقها بعد (قيود السحب المبكر قد تنطبق) — راجع شروطها.'));
 
   // Nisab.
   const nisabPrice = input.nisabPrice ? manualPrice(input.nisabPrice, s.nisabKarat, date, s.priceSide, s.stalePriceDays) : goldPriceOn(input.prices, s.nisabKarat, date, s.priceSide, s.stalePriceDays);
   const nisabValue = nisabPrice ? money(d(s.nisabGrams).times(nisabPrice.pricePerGram)) : null;
-  if (!nisabPrice) warnings.push(`لا يوجد سعر لعيار ${s.nisabKarat} (ولا لعيار 24) في ${date} أو قبله لتقدير قيمة النصاب — أدخل سعراً للحساب أو سجّل سعر الذهب.`);
-  else if (nisabPrice.stale) warnings.push(`سعر النصاب بتاريخ ${nisabPrice.date} أقدم من ${s.stalePriceDays} أيام من تاريخ الحساب.`);
+  if (!nisabPrice) warnings.push(tl('لا يوجد سعر لعيار {0} (ولا لعيار 24) في {1} أو قبله لتقدير قيمة النصاب — أدخل سعراً للحساب أو سجّل سعر الذهب.', [s.nisabKarat, date]));
+  else if (nisabPrice.stale) warnings.push(tl('سعر النصاب بتاريخ {0} أقدم من {1} أيام من تاريخ الحساب.', [nisabPrice.date, s.stalePriceDays]));
 
   // Hawl.
   const hawl = hawlFigures(s.hawlStartDate, date);
-  if (hawl.state === 'unknown') warnings.push('تاريخ بداية الحول غير محدد — لا يمكن معرفة اكتمال الحول.');
-  if (hawl.nearBoundary) warnings.push('تاريخ الحساب في حدود يوم من اكتمال الحول؛ التقويم المستخدم (أم القرى) قد يختلف بيوم عن التاريخ الهجري المعلن في مصر.');
+  if (hawl.state === 'unknown') warnings.push(tl('تاريخ بداية الحول غير محدد — لا يمكن معرفة اكتمال الحول.'));
+  if (hawl.nearBoundary) warnings.push(tl('تاريخ الحساب في حدود يوم من اكتمال الحول؛ التقويم المستخدم (أم القرى) قد يختلف بيوم عن التاريخ الهجري المعلن في مصر.'));
 
   // Nisab and hawl per part.
   const rate = s.ratePercent;
@@ -503,7 +504,7 @@ export function calculateZakatFigures(input: ZakatInput): ZakatFigures {
     : null;
 
   const parts = [goldPart, certPart, ...(tenth ? [tenth] : [])];
-  if (lines.length === 0 && certLines.length === 0) warnings.push(`لا يوجد ذهب ولا شهادات مسجلة في ${date}.`);
+  if (lines.length === 0 && certLines.length === 0) warnings.push(tl('لا يوجد ذهب ولا شهادات مسجلة في {0}.', [date]));
   return {
     date,
     hijriDate: formatHijri(date),
@@ -525,7 +526,7 @@ const confirmation = (key: ZakatConditionKey, label: string, confirmed: boolean,
   label,
   state: confirmed ? 'met' : 'unverified',
   basis: 'user_confirmation',
-  detail: confirmed ? `أكدته في هذا الحساب. ${detail}` : `لم يُؤكَّد بعد — البرنامج لا يستطيع معرفته من السجلات. ${detail}`,
+  detail: confirmed ? tl('أكدته في هذا الحساب. {0}', [detail]) : tl('لم يُؤكَّد بعد — البرنامج لا يستطيع معرفته من السجلات. {0}', [detail]),
 });
 
 /** Conditions under the chosen settings: computed ones (nisab, hawl, prices), the user's confirmations, and the settings review. */
@@ -536,62 +537,62 @@ export function evaluateZakatConditions(f: ZakatFigures, s: ZakatSettings, c: Za
   const nisabState = nisabStates.length === 0 ? 'not_met' : nisabStates.includes('met') ? 'met' : nisabStates.includes('unknown') ? 'unverified' : 'not_met';
   conditions.push({
     key: 'nisab',
-    label: 'بلوغ النصاب',
+    label: tl('بلوغ النصاب'),
     state: nisabState,
     basis: 'calculation',
     detail:
       f.nisab.value === null
-        ? `قيمة النصاب غير معروفة (لا يوجد سعر لعيار ${f.nisab.karat}).`
+        ? tl('قيمة النصاب غير معروفة (لا يوجد سعر لعيار {0}).', [f.nisab.karat])
         : s.nisabMode === 'combined'
-          ? `الوعاء ${f.combinedBase} ج.م مقابل نصاب ${f.nisab.value} ج.م (${f.nisab.grams} جم عيار ${f.nisab.karat}).`
-          : `الذهب ${f.gold.base} ج.م والشهادات ${f.certificates.base} ج.م، كلٌّ مقابل نصاب ${f.nisab.value} ج.م.`,
+          ? tl('الوعاء {0} ج.م مقابل نصاب {1} ج.م ({2} جم عيار {3}).', [f.combinedBase, f.nisab.value, f.nisab.grams, f.nisab.karat])
+          : tl('الذهب {0} ج.م والشهادات {1} ج.م، كلٌّ مقابل نصاب {2} ج.م.', [f.gold.base, f.certificates.base, f.nisab.value]),
   });
   if (parts.length) {
     conditions.push({
       key: 'hawl',
-      label: 'مرور الحول (سنة هجرية)',
+      label: tl('مرور الحول (سنة هجرية)'),
       state: f.hawl.state === 'completed' ? 'met' : f.hawl.state === 'not_completed' ? 'not_met' : 'unverified',
       basis: 'calculation',
       detail:
         f.hawl.state === 'unknown'
-          ? 'حدد تاريخ بداية الحول في الإعدادات. البرنامج لا يفترض اكتمال الحول لمجرد بلوغ النصاب.'
-          : `بدأ ${f.hawl.startDate} (${f.hawl.startHijri}) ويكتمل ${f.hawl.completesOn} (${f.hawl.completesOnHijri}) حسب تقويم أم القرى.`,
+          ? tl('حدد تاريخ بداية الحول في الإعدادات. البرنامج لا يفترض اكتمال الحول لمجرد بلوغ النصاب.')
+          : tl('بدأ {0} ({1}) ويكتمل {2} ({3}) حسب تقويم أم القرى.', [f.hawl.startDate, f.hawl.startHijri, f.hawl.completesOn, f.hawl.completesOnHijri]),
     });
   }
   const goldPriced = !s.includeGold || f.gold.totals.missingPriceCount === 0;
   const anyStale = (s.includeGold && f.gold.totals.stalePriceCount > 0) || !!f.nisab.price?.stale;
   conditions.push({
     key: 'prices',
-    label: 'أسعار ذهب معروفة وحديثة',
+    label: tl('أسعار ذهب معروفة وحديثة'),
     state: goldPriced && f.nisab.price && !anyStale ? 'met' : 'unverified',
     basis: 'calculation',
-    detail: !goldPriced || !f.nisab.price ? 'بعض الأسعار غير متاحة في تاريخ الحساب أو قبله.' : anyStale ? 'بعض الأسعار قديمة بالنسبة لتاريخ الحساب.' : 'كل الأسعار المستخدمة مسجلة في تاريخ الحساب أو قبله بمدة مقبولة.',
+    detail: !goldPriced || !f.nisab.price ? tl('بعض الأسعار غير متاحة في تاريخ الحساب أو قبله.') : anyStale ? tl('بعض الأسعار قديمة بالنسبة لتاريخ الحساب.') : tl('كل الأسعار المستخدمة مسجلة في تاريخ الحساب أو قبله بمدة مقبولة.'),
   });
   if (s.includeGold && f.gold.unallocatedSales.count > 0) {
     conditions.push({
       key: 'gold_records',
-      label: 'سجلات بيع الذهب مرتبطة بقطعها',
+      label: tl('سجلات بيع الذهب مرتبطة بقطعها'),
       state: 'unverified',
       basis: 'calculation',
-      detail: `${f.gold.unallocatedSales.count} عملية بيع (${f.gold.unallocatedSales.grams} جم) بدون القطعة المباعة منها — حدد القطعة في صفحة الذهب ليصبح الوزن المحتفظ به دقيقاً.`,
+      detail: tl('{0} عملية بيع ({1} جم) بدون القطعة المباعة منها — حدد القطعة في صفحة الذهب ليصبح الوزن المحتفظ به دقيقاً.', [f.gold.unallocatedSales.count, f.gold.unallocatedSales.grams]),
     });
   }
   if (parts.length) {
-    conditions.push(confirmation('nisab_maintained', 'بقاء النصاب طوال الحول', c.nisabMaintained, 'البرنامج لا يعيد بدء الحول تلقائياً عند تغير الأرصدة.'));
-    conditions.push(confirmation('debts_and_needs', 'الخلو من الدين والزيادة عن الحاجات الأصلية', c.debtsAndNeedsConsidered, 'الديون والحاجات الأصلية لا تُخصم تلقائياً هنا.'));
+    conditions.push(confirmation('nisab_maintained', tl('بقاء النصاب طوال الحول'), c.nisabMaintained, tl('البرنامج لا يعيد بدء الحول تلقائياً عند تغير الأرصدة.')));
+    conditions.push(confirmation('debts_and_needs', tl('الخلو من الدين والزيادة عن الحاجات الأصلية'), c.debtsAndNeedsConsidered, tl('الديون والحاجات الأصلية لا تُخصم تلقائياً هنا.')));
   }
-  if (s.includeGold && f.gold.lines.length) conditions.push(confirmation('gold_for_saving', 'الذهب للادخار أو الاستثمار وليس للزينة', c.goldForSaving, 'ذهب الزينة له حكم مختلف.'));
+  if (s.includeGold && f.gold.lines.length) conditions.push(confirmation('gold_for_saving', tl('الذهب للادخار أو الاستثمار وليس للزينة'), c.goldForSaving, tl('ذهب الزينة له حكم مختلف.')));
   const certInvolved = s.includeCertificates && f.certificates.lines.length > 0;
-  if (certInvolved) conditions.push(confirmation('certificate_terms', 'مراجعة نوع الشهادات وملكيتها وقيود السحب', c.certificateTermsReviewed, 'الحكم قد يختلف بحسب نوع الشهادة وشروطها.'));
+  if (certInvolved) conditions.push(confirmation('certificate_terms', tl('مراجعة نوع الشهادات وملكيتها وقيود السحب'), c.certificateTermsReviewed, tl('الحكم قد يختلف بحسب نوع الشهادة وشروطها.')));
   if (certInvolved && s.certificateScenario !== 'principal_only' && !Money.of(f.certificates.totals.returnsReceivedInPeriod).isZero()) {
-    conditions.push(confirmation('returns_still_owned', 'العوائد المستلمة ما زالت في ملكك', c.returnsStillOwned, 'العائد يدخل المحافظ ولا يمكن تتبع إنفاقه من السجلات.'));
+    conditions.push(confirmation('returns_still_owned', tl('العوائد المستلمة ما زالت في ملكك'), c.returnsStillOwned, tl('العائد يدخل المحافظ ولا يمكن تتبع إنفاقه من السجلات.')));
   }
   conditions.push({
     key: 'rules_reviewed',
-    label: 'مراجعة الإعدادات الشرعية',
+    label: tl('مراجعة الإعدادات الشرعية'),
     state: s.rulesReviewedAt ? 'met' : 'unverified',
     basis: 'settings',
-    detail: s.rulesReviewedAt ? `أكدت مراجعة الإعدادات في ${s.rulesReviewedAt.slice(0, 10)}${s.rulesReviewNote ? ` — ${s.rulesReviewNote}` : ''}.` : 'لم تؤكد بعد مراجعة النصاب والنسبة والسيناريو مع جهة معتمدة.',
+    detail: s.rulesReviewedAt ? tl('أكدت مراجعة الإعدادات في {0}{1}.', [s.rulesReviewedAt.slice(0, 10), s.rulesReviewNote ? ` — ${s.rulesReviewNote}` : '']) : tl('لم تؤكد بعد مراجعة النصاب والنسبة والسيناريو مع جهة معتمدة.'),
   });
   return conditions;
 }
@@ -600,16 +601,16 @@ export function evaluateZakatConditions(f: ZakatFigures, s: ZakatSettings, c: Za
 export function classifyZakat(f: ZakatFigures, conditions: readonly ZakatCondition[], illustrative: boolean): { status: ZakatStatus; reason: string } {
   const parts = [f.gold, f.certificates, ...(f.certificates.tenth ? [f.certificates.tenth] : [])].filter((p) => p.included);
   if (parts.every((p) => p.due === 'no')) {
-    const why = f.hawl.state === 'not_completed' ? 'الحول لم يكتمل' : conditions.find((c) => c.key === 'nisab')?.state === 'not_met' ? 'الوعاء أقل من النصاب' : 'لا يوجد وعاء محتسب';
-    return { status: 'not_due', reason: `${why} حسب الإعدادات المختارة.` };
+    const why = f.hawl.state === 'not_completed' ? tl('الحول لم يكتمل') : conditions.find((c) => c.key === 'nisab')?.state === 'not_met' ? tl('الوعاء أقل من النصاب') : tl('لا يوجد وعاء محتسب');
+    return { status: 'not_due', reason: tl('{0} حسب الإعدادات المختارة.', [why]) };
   }
   const open = conditions.filter((c) => c.key !== 'rules_reviewed' && c.state === 'unverified');
   if (parts.some((p) => p.due === 'unknown') || open.length) {
-    return { status: 'needs_review', reason: `شروط تحتاج مراجعة: ${open.map((c) => c.label).join('، ') || 'بيانات غير مكتملة'}.` };
+    return { status: 'needs_review', reason: tl('شروط تحتاج مراجعة: {0}.', [open.map((c) => c.label).join(tl('، ')) || tl('بيانات غير مكتملة')]) };
   }
-  if (illustrative) return { status: 'estimate', reason: 'السيناريو المختار للشهادات توضيحي، فالنتيجة تقدير حسابي وليست حكماً نهائياً.' };
-  if (conditions.find((c) => c.key === 'rules_reviewed')?.state !== 'met') return { status: 'estimate', reason: 'الحساب مكتمل لكن الإعدادات الشرعية لم تُراجع بعد.' };
-  return { status: 'conditions_met', reason: 'كل الشروط متحققة أو مؤكدة حسب الإعدادات التي راجعتها.' };
+  if (illustrative) return { status: 'estimate', reason: tl('السيناريو المختار للشهادات توضيحي، فالنتيجة تقدير حسابي وليست حكماً نهائياً.') };
+  if (conditions.find((c) => c.key === 'rules_reviewed')?.state !== 'met') return { status: 'estimate', reason: tl('الحساب مكتمل لكن الإعدادات الشرعية لم تُراجع بعد.') };
+  return { status: 'conditions_met', reason: tl('كل الشروط متحققة أو مؤكدة حسب الإعدادات التي راجعتها.') };
 }
 
 /** Figures + conditions + status, with everything needed to read it later on its own. */

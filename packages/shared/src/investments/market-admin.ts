@@ -7,8 +7,9 @@
 import { z } from 'zod';
 import { optionalText, requiredText } from '../validation/primitives';
 import type { MarketDataState } from './schemas';
+import { t } from '../i18n';
 
-export const WEEKDAY_LABELS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'] as const;
+export const WEEKDAY_LABELS = [t('الأحد'), t('الاثنين'), t('الثلاثاء'), t('الأربعاء'), t('الخميس'), t('الجمعة'), t('السبت')] as const;
 
 const code = (re: RegExp, message: string) =>
   z
@@ -24,21 +25,21 @@ const optionalUpper = (re: RegExp, message: string) =>
     .refine((v) => v === '' || re.test(v), { error: message })
     .transform((v) => (v === '' ? null : v));
 const time = z
-  .union([z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, { error: 'الوقت بصيغة HH:MM' }), z.literal(''), z.null()])
+  .union([z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, { error: t('الوقت بصيغة HH:MM') }), z.literal(''), z.null()])
   .optional()
   .transform((v) => (v ? v : null));
 
 /** An exchange as the admin enters it. Trading days and hours stay empty unless entered (never assumed). */
 export const marketExchangeSchema = z
   .object({
-    code: code(/^[A-Z0-9]{2,10}$/, 'الكود من 2 إلى 10 حروف إنجليزية أو أرقام'),
+    code: code(/^[A-Z0-9]{2,10}$/, t('الكود من 2 إلى 10 حروف إنجليزية أو أرقام')),
     nameAr: requiredText(120),
     nameEn: optionalText(120),
-    country: optionalUpper(/^[A-Z]{2}$/, 'رمز الدولة حرفان (مثل EG)'),
-    currency: code(/^[A-Z]{3}$/, 'العملة 3 حروف (مثل EGP)'),
-    timezone: optionalText(60).refine((v) => v === null || /^[A-Za-z_]+(\/[A-Za-z_+-]+){0,2}$/.test(v), { error: 'المنطقة الزمنية بصيغة Africa/Cairo' }),
+    country: optionalUpper(/^[A-Z]{2}$/, t('رمز الدولة حرفان (مثل EG)')),
+    currency: code(/^[A-Z]{3}$/, t('العملة 3 حروف (مثل EGP)')),
+    timezone: optionalText(60).refine((v) => v === null || /^[A-Za-z_]+(\/[A-Za-z_+-]+){0,2}$/.test(v), { error: t('المنطقة الزمنية بصيغة Africa/Cairo') }),
     tradingDays: z
-      .array(z.number().int().min(0).max(6), { error: 'أيام غير صالحة' })
+      .array(z.number().int().min(0).max(6), { error: t('أيام غير صالحة') })
       .max(7)
       .default([])
       .transform((v) => [...new Set(v)].sort((a, b) => a - b)),
@@ -47,37 +48,37 @@ export const marketExchangeSchema = z
     notes: optionalText(500),
   })
   .superRefine((v, ctx) => {
-    if ((v.sessionOpen === null) !== (v.sessionClose === null)) ctx.addIssue({ code: 'custom', path: ['sessionClose'], message: 'أدخل وقتي الفتح والإغلاق معاً أو اتركهما فارغين' });
-    if (v.sessionOpen && v.sessionClose && v.sessionOpen >= v.sessionClose) ctx.addIssue({ code: 'custom', path: ['sessionClose'], message: 'الإغلاق بعد الفتح' });
+    if ((v.sessionOpen === null) !== (v.sessionClose === null)) ctx.addIssue({ code: 'custom', path: ['sessionClose'], message: t('أدخل وقتي الفتح والإغلاق معاً أو اتركهما فارغين') });
+    if (v.sessionOpen && v.sessionClose && v.sessionOpen >= v.sessionClose) ctx.addIssue({ code: 'custom', path: ['sessionClose'], message: t('الإغلاق بعد الفتح') });
   });
 export type MarketExchangeInput = z.output<typeof marketExchangeSchema>;
 
 /** A security entered by an admin (provider "manual"). Provider-listed ones keep their symbol and exchange. */
 export const marketSecuritySchema = z.object({
-  exchange: code(/^[A-Z0-9]{2,10}$/, 'اختر البورصة'),
-  symbol: code(/^[A-Z0-9.]{1,20}$/, 'الرمز من حروف إنجليزية وأرقام فقط (حتى 20)'),
+  exchange: code(/^[A-Z0-9]{2,10}$/, t('اختر البورصة')),
+  symbol: code(/^[A-Z0-9.]{1,20}$/, t('الرمز من حروف إنجليزية وأرقام فقط (حتى 20)')),
   nameAr: optionalText(200),
   nameEn: optionalText(200),
-  isin: optionalUpper(/^[A-Z]{2}[A-Z0-9]{9}[0-9]$/, 'رمز ISIN من 12 خانة (مثل EGS60121C018)'),
-  currency: code(/^[A-Z]{3}$/, 'العملة 3 حروف (مثل EGP)'),
+  isin: optionalUpper(/^[A-Z]{2}[A-Z0-9]{9}[0-9]$/, t('رمز ISIN من 12 خانة (مثل EGS60121C018)')),
+  currency: code(/^[A-Z]{3}$/, t('العملة 3 حروف (مثل EGP)')),
 }).superRefine((v, ctx) => {
-  if (!v.nameAr && !v.nameEn) ctx.addIssue({ code: 'custom', path: ['nameAr'], message: 'أدخل الاسم بالعربية أو بالإنجليزية' });
+  if (!v.nameAr && !v.nameEn) ctx.addIssue({ code: 'custom', path: ['nameAr'], message: t('أدخل الاسم بالعربية أو بالإنجليزية') });
 });
 export type MarketSecurityInput = z.output<typeof marketSecuritySchema>;
 
-export const marketStatusChangeSchema = z.object({ status: z.enum(['active', 'archived'], { error: 'قيمة غير صالحة' }) });
+export const marketStatusChangeSchema = z.object({ status: z.enum(['active', 'archived'], { error: t('قيمة غير صالحة') }) });
 
 export const marketSettingsSchema = z.object({
   /** The daily job refreshes provider data (only while a licensed provider is active). */
-  autoRefresh: z.boolean({ error: 'قيمة غير صالحة' }),
+  autoRefresh: z.boolean({ error: t('قيمة غير صالحة') }),
   /** How often the provider's symbol list is re-read. */
-  symbolsRefreshDays: z.coerce.number({ error: 'عدد أيام بين 1 و90' }).int({ error: 'عدد أيام صحيح' }).min(1, { error: 'عدد أيام بين 1 و90' }).max(90, { error: 'عدد أيام بين 1 و90' }),
+  symbolsRefreshDays: z.coerce.number({ error: t('عدد أيام بين 1 و90') }).int({ error: t('عدد أيام صحيح') }).min(1, { error: t('عدد أيام بين 1 و90') }).max(90, { error: t('عدد أيام بين 1 و90') }),
 });
 export type MarketSettingsInput = z.output<typeof marketSettingsSchema>;
 
 export const MARKET_SECURITY_SORTS = ['symbol', 'name', 'updated'] as const;
 export const marketSecuritiesQuerySchema = z.object({
-  search: z.string().trim().max(60, { error: 'نص البحث طويل' }).optional(),
+  search: z.string().trim().max(60, { error: t('نص البحث طويل') }).optional(),
   exchange: z.string().trim().max(10).optional(),
   status: z.enum(['active', 'archived']).optional(),
   source: z.enum(['provider', 'manual']).optional(),

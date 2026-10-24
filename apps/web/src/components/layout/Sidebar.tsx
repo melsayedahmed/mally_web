@@ -5,6 +5,7 @@ import { NavLink } from 'react-router';
 import { cn } from '../../lib/cn';
 import { useAuth } from '../../state/auth';
 import { ADMIN_NAVIGATION, NAVIGATION, type NavItem, SECONDARY_NAVIGATION } from './navigation';
+import { t } from '@pfm/shared';
 
 /**
  * Tooltips for the collapsed sidebar. Rendered fixed (in a portal) so the
@@ -54,12 +55,12 @@ export function Brand({ collapsed = false }: { collapsed?: boolean }) {
   return (
     <div className={cn('flex items-center gap-3', collapsed ? 'justify-center' : 'px-2')}>
       <div className="relative grid size-9 shrink-0 place-items-center overflow-hidden rounded-xl bg-gradient-to-br from-brand-400 to-brand-700 text-lg font-extrabold text-white shadow-xs ring-1 ring-inset ring-white/15">
-        م
+        {t('م')}
       </div>
       {!collapsed && (
         <div className="min-w-0 leading-tight">
-          <p className="text-[15px] font-extrabold tracking-tight text-slate-900 dark:text-white">مالي</p>
-          <p className="truncate text-[11px] text-slate-500">إدارة الأموال الشخصية</p>
+          <p className="text-[15px] font-extrabold tracking-tight text-slate-900 dark:text-white">{t('مالي')}</p>
+          <p className="truncate text-[11px] text-slate-500">{t('إدارة الأموال الشخصية')}</p>
         </div>
       )}
     </div>
@@ -105,7 +106,7 @@ function NavEntry({ item, collapsed, onNavigate }: { item: NavItem; collapsed: b
           />
           {!collapsed && <span className="flex-1 truncate">{label}</span>}
           {!collapsed && !ready && (
-            <span className="shrink-0 rounded-full bg-slate-100 px-1.5 py-px text-[10px] font-medium text-slate-400 dark:bg-slate-800">قريباً</span>
+            <span className="shrink-0 rounded-full bg-slate-100 px-1.5 py-px text-[10px] font-medium text-slate-400 dark:bg-slate-800">{t('قريباً')}</span>
           )}
         </>
       )}
@@ -120,7 +121,7 @@ export function SidebarNav({ onNavigate, collapsed = false }: { onNavigate?: () 
   // Administrators see the platform group first, in display order (overview, users, analytics, gamification).
   const groups = user?.role === 'admin' ? [{ ...ADMIN_NAVIGATION, items: ADMIN_DISPLAY_ORDER.map((p) => ADMIN_NAVIGATION.items.find((i) => i.path === p)!) }, ...NAVIGATION] : NAVIGATION;
   return (
-    <nav aria-label="القائمة الرئيسية" className="flex flex-col gap-4">
+    <nav aria-label={t('القائمة الرئيسية')} className="flex flex-col gap-4">
       {groups.map((group) => (
         <div key={group.title}>
           {collapsed ? (
@@ -163,7 +164,7 @@ export function SidebarFooter({ onNavigate, collapsed = false }: { onNavigate?: 
 }
 
 function SignOutEntry({ collapsed, onSignOut }: { collapsed: boolean; onSignOut: () => void }) {
-  const label = 'تسجيل الخروج';
+  const label = t('تسجيل الخروج');
   const tipProps = useCollapsedTip(collapsed, label);
   return (
     <button
@@ -206,7 +207,7 @@ export function SidebarContent({
 }
 
 function CollapseToggle({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
-  const label = collapsed ? 'توسيع القائمة' : 'طي القائمة';
+  const label = collapsed ? t('توسيع القائمة') : t('طي القائمة');
   const tipProps = useCollapsedTip(collapsed, label);
   return (
     <button

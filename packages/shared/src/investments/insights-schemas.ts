@@ -22,9 +22,10 @@ import {
   type Drawdown,
   dividendGross,
 } from './insights';
+import { t as tl } from '../i18n';
 
-const choice = <T extends readonly [string, ...string[]]>(values: T) => z.enum(values, { error: 'اختر قيمة من القائمة' });
-const requestId = z.uuid({ error: 'قيمة غير صالحة' }).optional();
+const choice = <T extends readonly [string, ...string[]]>(values: T) => z.enum(values, { error: tl('اختر قيمة من القائمة') });
+const requestId = z.uuid({ error: tl('قيمة غير صالحة') }).optional();
 /** Optional fee / tax: empty means none. */
 const zeroMoney = z
   .union([nonNegativeMoney, z.literal(''), z.null()])
@@ -54,8 +55,8 @@ const percentIn = (min: number, max: number, message: string) =>
 // ---------------------------------------------------------------- dividends
 
 /** Dividend per share in EGP: positive, up to 4 decimal places. */
-export const dividendPerShare = positiveDecimal(PRICE_PATTERN, 'التوزيع للسهم رقم موجب بحد أقصى 4 منازل عشرية');
-const eligibleQuantity = positiveDecimal(QUANTITY_PATTERN, 'عدد الأسهم المستحقة رقم موجب بحد أقصى 4 منازل عشرية');
+export const dividendPerShare = positiveDecimal(PRICE_PATTERN, tl('التوزيع للسهم رقم موجب بحد أقصى 4 منازل عشرية'));
+const eligibleQuantity = positiveDecimal(QUANTITY_PATTERN, tl('عدد الأسهم المستحقة رقم موجب بحد أقصى 4 منازل عشرية'));
 
 const dividendFields = {
   perShare: dividendPerShare,
@@ -77,9 +78,9 @@ const dividendShape = (v: { perShare: string; quantity: string; fees: string; ta
   const money = /^\d+(\.\d{1,2})?$/;
   if (![v.perShare, v.quantity].every((x) => typeof x === 'string' && /^\d+(\.\d+)?$/.test(x)) || ![v.fees, v.taxes].every((x) => typeof x === 'string' && money.test(x))) return;
   const gross = Money.of(dividendGross(v.perShare, v.quantity));
-  if (!gross.isPositive()) ctx.addIssue({ code: 'custom', path: ['quantity'], message: 'إجمالي التوزيع أقل من قرش' });
-  else if (gross.minus(v.fees).minus(v.taxes).isNegative()) ctx.addIssue({ code: 'custom', path: ['taxes'], message: 'الرسوم والضرائب أكبر من إجمالي التوزيع' });
-  if (v.exDate && v.exDate > v.paymentDate) ctx.addIssue({ code: 'custom', path: ['exDate'], message: 'تاريخ الاستحقاق قبل تاريخ الصرف أو في نفس اليوم' });
+  if (!gross.isPositive()) ctx.addIssue({ code: 'custom', path: ['quantity'], message: tl('إجمالي التوزيع أقل من قرش') });
+  else if (gross.minus(v.fees).minus(v.taxes).isNegative()) ctx.addIssue({ code: 'custom', path: ['taxes'], message: tl('الرسوم والضرائب أكبر من إجمالي التوزيع') });
+  if (v.exDate && v.exDate > v.paymentDate) ctx.addIssue({ code: 'custom', path: ['exDate'], message: tl('تاريخ الاستحقاق قبل تاريخ الصرف أو في نفس اليوم') });
 };
 
 /** A dividend record. Status "received" also records the dividend transaction (actual cash and income). */
@@ -113,27 +114,27 @@ export const investmentDividendUndoSchema = z.object({ reason: requiredText(300)
 export const JOURNAL_KINDS = ['buy', 'hold', 'sell', 'watch', 'review', 'other'] as const;
 export type JournalKind = (typeof JOURNAL_KINDS)[number];
 export const JOURNAL_KIND_LABELS: Readonly<Record<JournalKind, string>> = {
-  buy: 'سبب شراء',
-  hold: 'سبب احتفاظ',
-  sell: 'سبب بيع',
-  watch: 'متابعة سهم',
-  review: 'مراجعة قرار',
-  other: 'ملاحظة',
+  buy: tl('سبب شراء'),
+  hold: tl('سبب احتفاظ'),
+  sell: tl('سبب بيع'),
+  watch: tl('متابعة سهم'),
+  review: tl('مراجعة قرار'),
+  other: tl('ملاحظة'),
 };
 export const JOURNAL_HORIZONS = ['short', 'medium', 'long'] as const;
 export type JournalHorizon = (typeof JOURNAL_HORIZONS)[number];
 export const JOURNAL_HORIZON_LABELS: Readonly<Record<JournalHorizon, string>> = {
-  short: 'قصير (أقل من سنة)',
-  medium: 'متوسط (1–3 سنوات)',
-  long: 'طويل (أكثر من 3 سنوات)',
+  short: tl('قصير (أقل من سنة)'),
+  medium: tl('متوسط (1–3 سنوات)'),
+  long: tl('طويل (أكثر من 3 سنوات)'),
 };
 
 const tags = z
-  .array(z.string({ error: 'وسم غير صالح' }), { error: 'وسوم غير صالحة' })
-  .max(10, { error: 'حتى 10 وسوم' })
+  .array(z.string({ error: tl('وسم غير صالح') }), { error: tl('وسوم غير صالحة') })
+  .max(10, { error: tl('حتى 10 وسوم') })
   .optional()
   .transform((list) => [...new Set((list ?? []).map((t) => t.trim().replace(/\s+/g, ' ')).filter(Boolean))])
-  .refine((list) => list.every((t) => t.length <= 30), { error: 'الوسم حتى 30 حرفاً' });
+  .refine((list) => list.every((t) => t.length <= 30), { error: tl('الوسم حتى 30 حرفاً') });
 
 export const investmentJournalSchema = z.object({
   entryDate: isoDate,
@@ -143,7 +144,7 @@ export const investmentJournalSchema = z.object({
   transactionId: optionalEntityId,
   thesis: optionalText(4000),
   /** Your own price target (an assumption, not a forecast). */
-  priceTarget: optional(positiveDecimal(PRICE_PATTERN, 'السعر المستهدف رقم موجب بحد أقصى 4 منازل عشرية')),
+  priceTarget: optional(positiveDecimal(PRICE_PATTERN, tl('السعر المستهدف رقم موجب بحد أقصى 4 منازل عشرية'))),
   horizon: z
     .union([choice(JOURNAL_HORIZONS), z.literal(''), z.null()])
     .optional()
@@ -160,7 +161,7 @@ export type InvestmentJournalInput = z.output<typeof investmentJournalSchema>;
 
 // ---------------------------------------------------------------- what-if scenarios
 
-const changePercent = percentIn(-100, 1000, 'نسبة التغير بين −100% و1000%');
+const changePercent = percentIn(-100, 1000, tl('نسبة التغير بين −100% و1000%'));
 export const investmentScenarioSchema = z
   .object({
     name: requiredText(60),
@@ -170,20 +171,20 @@ export const investmentScenarioSchema = z
         z.object({
           assetId: entityId,
           kind: choice(['percent', 'price'] as const),
-          value: z.union([z.string(), z.number()], { error: 'قيمة غير صالحة' }).transform((v) => String(v).trim()),
+          value: z.union([z.string(), z.number()], { error: tl('قيمة غير صالحة') }).transform((v) => String(v).trim()),
         }),
-        { error: 'قائمة غير صالحة' },
+        { error: tl('قائمة غير صالحة') },
       )
-      .max(100, { error: 'حتى 100 سهم' })
+      .max(100, { error: tl('حتى 100 سهم') })
       .default([]),
   })
   .superRefine((v, ctx) => {
     const seen = new Set<number>();
     v.items.forEach((it, i) => {
-      if (seen.has(it.assetId)) ctx.addIssue({ code: 'custom', path: ['items', i, 'assetId'], message: 'السهم مكرر' });
+      if (seen.has(it.assetId)) ctx.addIssue({ code: 'custom', path: ['items', i, 'assetId'], message: tl('السهم مكرر') });
       seen.add(it.assetId);
       const ok = it.kind === 'percent' ? changePercent.safeParse(it.value).success : PRICE_PATTERN.test(it.value) && new FinanceDecimal(it.value).gt(0);
-      if (!ok) ctx.addIssue({ code: 'custom', path: ['items', i, 'value'], message: it.kind === 'percent' ? 'نسبة التغير بين −100% و1000%' : 'السعر رقم موجب بحد أقصى 4 منازل عشرية' });
+      if (!ok) ctx.addIssue({ code: 'custom', path: ['items', i, 'value'], message: it.kind === 'percent' ? tl('نسبة التغير بين −100% و1000%') : tl('السعر رقم موجب بحد أقصى 4 منازل عشرية') });
     });
   })
   .transform((v) => ({
@@ -194,10 +195,10 @@ export type InvestmentScenarioInput = z.output<typeof investmentScenarioSchema>;
 
 // ---------------------------------------------------------------- rebalancing targets
 
-const targetPercent = percentIn(0, 100, 'النسبة بين 0% و100%');
+const targetPercent = percentIn(0, 100, tl('النسبة بين 0% و100%'));
 export const investmentRebalancePlanSchema = z
   .object({
-    targets: z.array(z.object({ assetId: entityId, percent: targetPercent }), { error: 'قائمة غير صالحة' }).max(100, { error: 'حتى 100 سهم' }),
+    targets: z.array(z.object({ assetId: entityId, percent: targetPercent }), { error: tl('قائمة غير صالحة') }).max(100, { error: tl('حتى 100 سهم') }),
     cashPercent: optional(targetPercent),
     remainderToCash: z.boolean().default(false),
     wholeShares: z.boolean().default(true),
@@ -205,13 +206,13 @@ export const investmentRebalancePlanSchema = z
   .superRefine((v, ctx) => {
     const seen = new Set<number>();
     v.targets.forEach((t, i) => {
-      if (seen.has(t.assetId)) ctx.addIssue({ code: 'custom', path: ['targets', i, 'assetId'], message: 'السهم مكرر' });
+      if (seen.has(t.assetId)) ctx.addIssue({ code: 'custom', path: ['targets', i, 'assetId'], message: tl('السهم مكرر') });
       seen.add(t.assetId);
     });
     // Invalid percentages are reported on their own fields; only valid ones are added up.
     const ok = (x: unknown): x is string => typeof x === 'string' && /^\d{1,3}(\.\d{1,2})?$/.test(x);
     const sum = v.targets.reduce((a, t) => (ok(t.percent) ? a.plus(t.percent) : a), new FinanceDecimal(ok(v.cashPercent) ? v.cashPercent : 0));
-    if (sum.gt(100)) ctx.addIssue({ code: 'custom', path: ['targets'], message: `مجموع النسب ${sum.toFixed(2)}% أكبر من 100%` });
+    if (sum.gt(100)) ctx.addIssue({ code: 'custom', path: ['targets'], message: tl('مجموع النسب {0}% أكبر من 100%', [sum.toFixed(2)]) });
   })
   .transform((v) => ({ ...v, remainderToCash: v.cashPercent === null && v.remainderToCash }));
 
@@ -220,24 +221,24 @@ export const investmentRebalancePlanSchema = z
 const optionalDate = isoDate.optional();
 export const investmentAnalysisQuerySchema = z
   .object({ from: optionalDate, to: optionalDate })
-  .refine((v) => !v.from || !v.to || v.from < v.to, { error: 'بداية الفترة قبل نهايتها', path: ['from'] });
+  .refine((v) => !v.from || !v.to || v.from < v.to, { error: tl('بداية الفترة قبل نهايتها'), path: ['from'] });
 export const investmentReinvestmentQuerySchema = z
   .object({
     from: optionalDate,
     to: optionalDate,
     wholeShares: z
-      .enum(['true', 'false'], { error: 'قيمة غير صالحة' })
+      .enum(['true', 'false'], { error: tl('قيمة غير صالحة') })
       .optional()
       .transform((v) => v !== 'false'),
   })
-  .refine((v) => !v.from || !v.to || v.from < v.to, { error: 'بداية الفترة قبل نهايتها', path: ['from'] });
+  .refine((v) => !v.from || !v.to || v.from < v.to, { error: tl('بداية الفترة قبل نهايتها'), path: ['from'] });
 export const marketNewsQuerySchema = z.object({
-  portfolioId: z.coerce.number({ error: 'قيمة غير صالحة' }).int().positive().optional(),
+  portfolioId: z.coerce.number({ error: tl('قيمة غير صالحة') }).int().positive().optional(),
   symbol: z
     .string()
     .trim()
     .toUpperCase()
-    .regex(/^[A-Z0-9.]{1,20}$/, { error: 'رمز غير صالح' })
+    .regex(/^[A-Z0-9.]{1,20}$/, { error: tl('رمز غير صالح') })
     .optional(),
   from: optionalDate,
   to: optionalDate,
@@ -252,18 +253,18 @@ export const MARKET_BENCHMARKS = [
     name: 'EGX 30',
     currency: 'EGP',
     kind: 'price_index',
-    description: 'مؤشر أكبر 30 شركة في البورصة المصرية من حيث السيولة والنشاط — مؤشر أسعار لا يشمل توزيعات الأرباح',
+    description: tl('مؤشر أكبر 30 شركة في البورصة المصرية من حيث السيولة والنشاط — مؤشر أسعار لا يشمل توزيعات الأرباح'),
   },
   {
     id: 'EGX70EWI',
     name: 'EGX 70 EWI',
     currency: 'EGP',
     kind: 'price_index',
-    description: 'مؤشر 70 شركة تلي شركات EGX30 في البورصة المصرية، بأوزان متساوية — مؤشر أسعار لا يشمل توزيعات الأرباح',
+    description: tl('مؤشر 70 شركة تلي شركات EGX30 في البورصة المصرية، بأوزان متساوية — مؤشر أسعار لا يشمل توزيعات الأرباح'),
   },
 ] as const;
 export type MarketBenchmarkId = (typeof MARKET_BENCHMARKS)[number]['id'];
-export const marketBenchmarkIdSchema = z.enum(MARKET_BENCHMARKS.map((b) => b.id) as [MarketBenchmarkId, ...MarketBenchmarkId[]], { error: 'مؤشر غير معروف' });
+export const marketBenchmarkIdSchema = z.enum(MARKET_BENCHMARKS.map((b) => b.id) as [MarketBenchmarkId, ...MarketBenchmarkId[]], { error: tl('مؤشر غير معروف') });
 /** A value you enter for an index on a trading day (index points, up to 4 decimals). */
 export const marketIndexManualCloseSchema = z.object({ date: isoDate, close: indexPoints });
 export type MarketIndexManualCloseInput = z.output<typeof marketIndexManualCloseSchema>;
@@ -279,9 +280,9 @@ export const marketIndexParamSchema = z.object({ id: z.string().trim().toUpperCa
  * different value (the first stored value is kept and the other one shown).
  */
 export const INDEX_VERIFICATION_LABELS = {
-  unverified: 'كما وصل من المزود',
-  confirmed: 'أكده المزود في تحديث لاحق',
-  conflict: 'المزود أعاد لاحقاً قيمة مختلفة',
+  unverified: tl('كما وصل من المزود'),
+  confirmed: tl('أكده المزود في تحديث لاحق'),
+  conflict: tl('المزود أعاد لاحقاً قيمة مختلفة'),
 } as const;
 export type IndexVerification = keyof typeof INDEX_VERIFICATION_LABELS;
 

@@ -12,6 +12,7 @@
  */
 import type { NotificationCategory, NotificationItem, NotificationPage, NotificationPreferences, NotificationSummary } from '@pfm/shared';
 import type { Queryable } from '../db/client';
+import { requestLanguage } from '../lib/display';
 import { HttpError } from '../lib/errors';
 
 export interface NewNotification {
@@ -110,7 +111,8 @@ export async function list(q: Queryable, f: ListQuery): Promise<NotificationPage
 
 export async function summary(q: Queryable, limit = 8): Promise<NotificationSummary> {
   const { rows } = await q.query<Row>(`SELECT ${COLUMNS} FROM notifications ORDER BY id DESC LIMIT $1`, [limit]);
-  return { unreadCount: await unreadCount(q), latest: rows.map(toItem) };
+  // language: the device notification (service worker) is written in the account's language.
+  return { unreadCount: await unreadCount(q), latest: rows.map(toItem), language: requestLanguage() };
 }
 
 const notFound = () => new HttpError(404, 'NOT_FOUND', 'الإشعار غير موجود');
@@ -143,6 +145,7 @@ type PrefRow = {
   in_app_financial: boolean;
   in_app_general: boolean;
   in_app_progress: boolean;
+  in_app_budget: boolean;
   email_security: boolean;
   email_certificates: boolean;
   email_summaries: boolean;
@@ -154,6 +157,7 @@ const DEFAULT_PREFS: PrefRow = {
   in_app_financial: true,
   in_app_general: true,
   in_app_progress: true,
+  in_app_budget: true,
   email_security: true,
   email_certificates: false,
   email_summaries: false,
@@ -165,6 +169,7 @@ const toPrefs = (r: PrefRow, emailAvailable: boolean, pushAvailable: boolean): N
   inAppFinancial: r.in_app_financial,
   inAppGeneral: r.in_app_general,
   inAppProgress: r.in_app_progress,
+  inAppBudget: r.in_app_budget ?? true,
   emailSecurity: r.email_security,
   emailCertificates: r.email_certificates,
   emailSummaries: r.email_summaries,
@@ -185,15 +190,16 @@ export async function savePreferences(
 ): Promise<NotificationPreferences> {
   const { rows } = await q.query<PrefRow>(
     `INSERT INTO notification_preferences
-       (in_app_certificates, in_app_financial, in_app_general, email_security, email_certificates, email_summaries, push_enabled, in_app_progress)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       (in_app_certificates, in_app_financial, in_app_general, email_security, email_certificates, email_summaries, push_enabled, in_app_progress, in_app_budget)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
      ON CONFLICT (user_id) DO UPDATE SET
        in_app_certificates = EXCLUDED.in_app_certificates, in_app_financial = EXCLUDED.in_app_financial,
        in_app_general = EXCLUDED.in_app_general, email_security = EXCLUDED.email_security,
        email_certificates = EXCLUDED.email_certificates, email_summaries = EXCLUDED.email_summaries,
-       push_enabled = EXCLUDED.push_enabled, in_app_progress = EXCLUDED.in_app_progress
+       push_enabled = EXCLUDED.push_enabled, in_app_progress = EXCLUDED.in_app_progress,
+       in_app_budget = EXCLUDED.in_app_budget
      RETURNING *`,
-    [p.inAppCertificates, p.inAppFinancial, p.inAppGeneral, p.emailSecurity, p.emailCertificates, p.emailSummaries, p.pushEnabled, p.inAppProgress],
+    [p.inAppCertificates, p.inAppFinancial, p.inAppGeneral, p.emailSecurity, p.emailCertificates, p.emailSummaries, p.pushEnabled, p.inAppProgress, p.inAppBudget],
   );
   return toPrefs(rows[0]!, emailAvailable, pushAvailable);
 }

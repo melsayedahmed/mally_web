@@ -3,6 +3,9 @@
  * two fraction digits; dates are ISO "YYYY-MM-DD"; timestamps are ISO-8601.
  */
 import type { IsoDate } from '../dates';
+import type { AppLanguage } from '../currency/catalog';
+import type { DebtType, LoanFrequency, LoanInstallmentStatus, LoanInterestMethod } from '../engine/installment-loan';
+import type { LoanTermsData } from '../validation/schemas';
 import type {
   AssociationFrequency,
   AssociationStatus,
@@ -46,7 +49,11 @@ export interface Auditable {
 }
 
 export interface Settings {
-  currencyCode: 'EGP';
+  /** The account's ledger currency (ISO 4217). */
+  currencyCode: string;
+  language: AppLanguage;
+  /** Why the currency can't change now (GET /api/settings): amounts are recorded, or stock-market portfolios exist. */
+  currencyLock?: 'records' | 'stocks' | null;
   locale: string;
   timezone: string;
   numberingSystem: NumberingSystem;
@@ -133,7 +140,7 @@ export interface ExpenseListItem extends ExpenseTransaction {
   walletColor: string;
   categoryName: string;
   categoryColor: string;
-  linkedTo: 'association' | 'transfer' | 'expense_fee' | 'installment_plan' | null;
+  linkedTo: 'association' | 'transfer' | 'expense_fee' | 'installment_plan' | 'debt' | null;
   /** The fee row of this expense (null when no fee was charged). */
   feeExpenseId: number | null;
   /** On a fee row: the amount of the expense it belongs to. */
@@ -185,6 +192,51 @@ export interface SettlementListItem extends Auditable {
   repaymentsCount: number;
   lastRepaymentDate: IsoDate | null;
   notes: string | null;
+  /** Debts only: دين عادي (simple — every debt recorded before loans existed) or قرض بالتقسيط. */
+  debtType?: DebtType;
+  /** Debts only: the wallet installments are usually paid from. */
+  repaymentWalletId?: number | null;
+  /** Installment loans only: the schedule's position (principal / settled / remaining above stay the principal). */
+  loan?: LoanPosition | null;
+}
+
+/** An installment loan's position on today's date. */
+export interface LoanPosition {
+  frequency: LoanFrequency;
+  interestMethod: LoanInterestMethod;
+  count: number;
+  paidCount: number;
+  totalInterest: MoneyString;
+  totalFees: MoneyString;
+  /** Principal + interest + fees of the whole schedule. */
+  contractTotal: MoneyString;
+  /** Everything paid (principal + interest + fees). */
+  paidTotal: MoneyString;
+  interestPaid: MoneyString;
+  feesPaid: MoneyString;
+  /** What is still owed on the schedule (principal + interest + fees). */
+  contractRemaining: MoneyString;
+  nextInstallment: { number: number; dueDate: IsoDate; amount: MoneyString; remaining: MoneyString } | null;
+  overdueCount: number;
+  overdueAmount: MoneyString;
+}
+
+export interface LoanInstallmentItem {
+  id: number;
+  number: number;
+  dueDate: IsoDate;
+  principal: MoneyString;
+  interest: MoneyString;
+  fees: MoneyString;
+  amount: MoneyString;
+  paid: MoneyString;
+  remaining: MoneyString;
+  principalPaid: MoneyString;
+  interestPaid: MoneyString;
+  feesPaid: MoneyString;
+  status: LoanInstallmentStatus;
+  /** Nothing paid yet: its date, interest and fees may still be edited. */
+  editable: boolean;
 }
 
 export interface SettlementPage {
@@ -198,14 +250,31 @@ export interface SettlementPage {
 
 export interface RepaymentItem extends Auditable {
   date: IsoDate;
+  /** The principal it repaid (all of it for a simple debt, a loan given or a payment before loans existed). */
   amount: MoneyString;
-  walletId: number;
-  walletName: string;
+  /** Debts: empty for a payment recorded without wallet impact. */
+  walletId: number | null;
+  walletName: string | null;
   notes: string | null;
+  /**
+   * Debts: how the payment touched a wallet — 'wallet' (its transaction follows the payment), 'none' (recorded
+   * without wallet impact), 'kept' (corrected without changing its wallet transaction: walletTotal is what the wallet moved).
+   */
+  walletImpact?: 'wallet' | 'none' | 'kept';
+  walletTotal?: MoneyString;
+  /** Debts: the interest and fees it paid (an installment loan's; their linked expense), and everything it paid. */
+  interestPaid?: MoneyString;
+  feesPaid?: MoneyString;
+  total?: MoneyString;
+  /** Installment loans: the installments it paid (in part or whole). */
+  installmentNumbers?: number[];
 }
 
 export interface SettlementDetail extends SettlementListItem {
   repayments: RepaymentItem[];
+  /** Installment loans: the contract's terms as entered, and the schedule. */
+  loanTerms?: LoanTermsData | null;
+  installments?: LoanInstallmentItem[];
 }
 
 export interface SettlementOverview {
@@ -223,6 +292,21 @@ export interface SettlementOverview {
     /** Repayments received (loans) / made (debts) in the month. */
     repaid: MoneyString;
     repaidCount: number;
+  };
+  /** Debts: installment loans together (none → zeros). */
+  loans?: {
+    count: number;
+    /** Simple debts' remaining + installment loans' remaining schedule (with interest and fees). */
+    contractRemaining: MoneyString;
+    /** Interest and fees still owed on the schedules. */
+    costsRemaining: MoneyString;
+    upcomingCount: number;
+    /** Still owed on installments due in the next 30 days (today included). */
+    upcomingAmount: MoneyString;
+    overdueCount: number;
+    overdueAmount: MoneyString;
+    /** Interest and fees paid in the selected month. */
+    periodCosts: MoneyString;
   };
 }
 
@@ -587,10 +671,10 @@ export interface GoldPriceHistoryPoint {
   updates: GoldPriceUpdate[];
 }
 
-/** One karat's recorded market prices, oldest first, in EGP per gram. */
+/** One karat's recorded market prices, oldest first, per gram in the account's currency. */
 export interface GoldPriceHistory {
   karat: GoldKarat;
-  currency: 'EGP';
+  currency: string;
   unit: 'gram';
   points: GoldPriceHistoryPoint[];
   /** Days with a recorded price, per karat (to show which karats have history). */

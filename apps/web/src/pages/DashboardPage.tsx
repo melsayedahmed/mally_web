@@ -59,6 +59,7 @@ import { ApiError } from '../lib/api';
 import { cn } from '../lib/cn';
 import { formatShortDate, formatWeekday, trimDecimal } from '../lib/format';
 import { usePeriod } from '../state/period';
+import { t as tl } from '@pfm/shared';
 
 // ---------------------------------------------------------------- small pieces
 
@@ -67,7 +68,7 @@ function Trend({ item, compact = false }: { item: ComparisonItem | undefined; co
   if (!item || item.direction === 'same' || item.change === null) {
     return (
       <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-400">
-        <Minus className="size-3.5" /> {compact ? '—' : 'بدون تغيير'}
+        <Minus className="size-3.5" /> {compact ? '—' : tl('بدون تغيير')}
       </span>
     );
   }
@@ -80,9 +81,9 @@ function Trend({ item, compact = false }: { item: ComparisonItem | undefined; co
         : 'bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-400';
   return (
     <span className={cn('inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-xs font-bold', tone)}>
-      <Icon className="size-3.5" aria-label={item.direction === 'up' ? 'ارتفاع' : 'انخفاض'} />
+      <Icon className="size-3.5" aria-label={item.direction === 'up' ? tl('ارتفاع') : tl('انخفاض')} />
       {item.unit === 'percent' ? (
-        <span className="num">{item.change?.replace('-', '')} نقطة</span>
+        <span className="num">{tl('{0} نقطة', [item.change?.replace('-', '')])}</span>
       ) : item.changePercent !== null ? (
         <span className="num">{item.changePercent.replace('-', '')}%</span>
       ) : (
@@ -150,7 +151,7 @@ function CardLink({ to, children }: { to: string; children: ReactNode }) {
 
 function DashboardSkeleton() {
   return (
-    <div className="flex flex-col gap-6" aria-busy aria-label="جارٍ تحميل لوحة التحكم">
+    <div className="flex flex-col gap-6" aria-busy aria-label={tl('جارٍ تحميل لوحة التحكم')}>
       <Skeleton className="h-[76px] w-full rounded-2xl" />
       <SkeletonCards count={8} className="grid-cols-2" cardClassName="h-[118px]" />
       <div className="grid gap-4 lg:grid-cols-3">
@@ -171,7 +172,7 @@ function ComparisonCard({ data }: { data: DashboardOverview }) {
   const tone: Record<string, string> = { income: 'bg-chart-income', expenses: 'bg-chart-expense', savings: 'bg-chart-net' };
   return (
     <Card className="lg:col-span-2">
-      <CardHeader title="الدخل مقابل المصروفات" subtitle={`${data.label} مقارنة بـ ${data.previousLabel}`} icon={<Scale className="size-4" />} />
+      <CardHeader title={tl('الدخل مقابل المصروفات')} subtitle={tl('{0} مقارنة بـ {1}', [data.label, data.previousLabel])} icon={<Scale className="size-4" />} />
       <div className="flex flex-col gap-5 p-5">
         {items.map((c) => (
           <div key={c.key}>
@@ -217,7 +218,7 @@ function SavingsCard({ data }: { data: DashboardOverview }) {
   const rateItem = data.comparison.find((x) => x.key === 'savingsRate');
   return (
     <Card className="flex flex-col">
-      <CardHeader title="الادخار" subtitle="الصافي = الدخل − المصروفات" icon={<PiggyBank className="size-4" />} />
+      <CardHeader title={tl('الادخار')} subtitle={tl('الصافي = الدخل − المصروفات')} icon={<PiggyBank className="size-4" />} />
       <div className="flex flex-1 items-center gap-5 p-5">
         <div className="relative size-28 shrink-0">
           <svg viewBox="0 0 100 100" className="size-full -rotate-90" aria-hidden>
@@ -236,19 +237,19 @@ function SavingsCard({ data }: { data: DashboardOverview }) {
           <div className="absolute inset-0 grid place-items-center text-center">
             <div>
               <p className="num text-xl font-extrabold text-slate-900 dark:text-white">{savings.ratePercent === null ? '—' : `${savings.ratePercent}%`}</p>
-              <p className="text-[10px] font-semibold text-slate-400">نسبة الادخار</p>
+              <p className="text-[10px] font-semibold text-slate-400">{tl('نسبة الادخار')}</p>
             </div>
           </div>
         </div>
         <div className="min-w-0">
           <Badge tone={deficit ? 'danger' : savings.state === 'break_even' ? 'neutral' : 'success'}>
-            {deficit ? 'عجز' : savings.state === 'break_even' ? 'متعادل' : 'ادخار'}
+            {deficit ? tl('عجز') : savings.state === 'break_even' ? tl('متعادل') : tl('ادخار')}
           </Badge>
           <p className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
             <MoneyText value={savings.deficit ?? savings.savings} className={deficit ? 'text-rose-600 dark:text-rose-400' : undefined} />
           </p>
           <p className="mt-1 text-xs leading-5 text-slate-500">
-            {deficit ? 'المصروفات أكبر من الدخل هذا الشهر.' : savings.ratePercent === null ? 'لا يوجد دخل مسجل هذا الشهر.' : 'من دخل الشهر بقي بعد المصروفات.'}
+            {deficit ? tl('المصروفات أكبر من الدخل هذا الشهر.') : savings.ratePercent === null ? tl('لا يوجد دخل مسجل هذا الشهر.') : tl('من دخل الشهر بقي بعد المصروفات.')}
           </p>
           <div className="mt-2">
             <Trend item={rateItem} />
@@ -285,12 +286,12 @@ function ExpenseCalendar({ data }: { data: DashboardOverview }) {
   return (
     <Card>
       <CardHeader
-        title="المصروف اليومي"
+        title={tl('المصروف اليومي')}
         icon={<CalendarClock className="size-4" />}
-        subtitle={peak ? `أعلى يوم: ${formatWeekday(peak.date)} ${formatShortDate(peak.date)} (${formatMoney(peak.total)})` : `لا توجد مصروفات في ${data.label}`}
+        subtitle={peak ? tl('أعلى يوم: {0} {1} ({2})', [formatWeekday(peak.date), formatShortDate(peak.date), formatMoney(peak.total)]) : tl('لا توجد مصروفات في {0}', [data.label])}
       />
       <div className="p-4 sm:p-5">
-        <div className="grid grid-cols-7 gap-1 sm:gap-1.5" role="grid" aria-label={`مصروفات ${data.label} حسب اليوم`}>
+        <div className="grid grid-cols-7 gap-1 sm:gap-1.5" role="grid" aria-label={tl('مصروفات {0} حسب اليوم', [data.label])}>
           {calendar.weekdayLabels.map((w) => (
             <div key={w} role="columnheader" className="pb-1 text-center text-[11px] font-semibold text-slate-400">
               <span className="hidden sm:inline">{w}</span>
@@ -304,7 +305,7 @@ function ExpenseCalendar({ data }: { data: DashboardOverview }) {
               <div
                 key={d.date}
                 role="gridcell"
-                title={`${formatWeekday(d.date)} ${formatShortDate(d.date)}: ${formatMoney(d.total)} (${d.count} عملية)`}
+                title={tl('{0} {1}: {2} ({3} عملية)', [formatWeekday(d.date), formatShortDate(d.date), formatMoney(d.total), d.count])}
                 aria-label={`${d.day}: ${formatMoney(d.total)}`}
                 className={cn('flex aspect-square flex-col justify-between rounded-md p-1 transition-transform hover:scale-105 sm:p-1.5 lg:aspect-auto lg:h-16', LEVELS[level(d, calendar.max)]!.cell)}
               >
@@ -315,11 +316,11 @@ function ExpenseCalendar({ data }: { data: DashboardOverview }) {
           )}
         </div>
         <div className="mt-3 flex items-center justify-end gap-1.5 text-[11px] text-slate-400" aria-hidden>
-          أقل
+          {tl('أقل')}
           {LEVELS.map((l, i) => (
             <span key={i} className={cn('size-3 rounded-sm', l.swatch)} />
           ))}
-          أكثر
+          {tl('أكثر')}
         </div>
       </div>
     </Card>
@@ -342,7 +343,7 @@ function RecentActivity({ entries, loading }: { entries: LedgerEntry[] | undefin
   const recent = (entries ?? []).slice(0, 8);
   return (
     <Card>
-      <CardHeader title="أحدث العمليات" subtitle="كل حركات المحافظ في الشهر" icon={<ArrowLeftRight className="size-4" />} actions={<CardLink to="/current-month">معاملات الشهر</CardLink>} />
+      <CardHeader title={tl('أحدث العمليات')} subtitle={tl('كل حركات المحافظ في الشهر')} icon={<ArrowLeftRight className="size-4" />} actions={<CardLink to="/current-month">{tl('معاملات الشهر')}</CardLink>} />
       {loading ? (
         <div className="flex flex-col gap-3 p-5">
           {Array.from({ length: 4 }, (_, i) => (
@@ -350,7 +351,7 @@ function RecentActivity({ entries, loading }: { entries: LedgerEntry[] | undefin
           ))}
         </div>
       ) : recent.length === 0 ? (
-        <EmptyState compact icon={<ArrowLeftRight />} title="لا توجد عمليات هذا الشهر" description="سجّل دخلاً أو مصروفاً ليظهر هنا." />
+        <EmptyState compact icon={<ArrowLeftRight />} title={tl('لا توجد عمليات هذا الشهر')} description={tl('سجّل دخلاً أو مصروفاً ليظهر هنا.')} />
       ) : (
         <ul className="divide-y divide-slate-100 dark:divide-slate-800/70">
           {recent.map((e) => {
@@ -377,12 +378,12 @@ function RecentActivity({ entries, loading }: { entries: LedgerEntry[] | undefin
                   </p>
                   {e.expenseFee && e.kind === 'expense' && (
                     <p className="text-xs text-amber-700 dark:text-amber-400">
-                      + رسوم <MoneyText value={e.expenseFee} /> · إجمالي الخصم <MoneyText value={Money.of(e.amount).plus(e.expenseFee).toString()} className="font-semibold" />
+                      {tl('+ رسوم')}{' '}<MoneyText value={e.expenseFee} />{' '}{tl('· إجمالي الخصم')}{' '}<MoneyText value={Money.of(e.amount).plus(e.expenseFee).toString()} className="font-semibold" />
                     </p>
                   )}
                   {e.transferFee && e.kind === 'transfer_out' && e.transferFeePayer === 'source' && (
                     <p className="text-xs text-amber-700 dark:text-amber-400">
-                      + رسوم <MoneyText value={e.transferFee} /> · إجمالي الخارج <MoneyText value={Money.of(e.amount).plus(e.transferFee).toString()} className="font-semibold" />
+                      {tl('+ رسوم')}{' '}<MoneyText value={e.transferFee} />{' '}{tl('· إجمالي الخارج')}{' '}<MoneyText value={Money.of(e.amount).plus(e.transferFee).toString()} className="font-semibold" />
                     </p>
                   )}
                 </div>
@@ -427,28 +428,28 @@ function UpcomingObligations({ data }: { data: DashboardOverview }) {
   const nothing = !next && items.length === 0 && !nextReturn;
   return (
     <Card>
-      <CardHeader title="الالتزامات القادمة" subtitle="يوم القبض والأقساط والعوائد" icon={<CalendarClock className="size-4" />} actions={<CardLink to="/payday">يوم القبض</CardLink>} />
+      <CardHeader title={tl('الالتزامات القادمة')} subtitle={tl('يوم القبض والأقساط والعوائد')} icon={<CalendarClock className="size-4" />} actions={<CardLink to="/payday">{tl('يوم القبض')}</CardLink>} />
       {payday.isPending && obligations.isPending ? (
         <div className="flex flex-col gap-3 p-5">
           <Skeleton className="h-10" />
           <Skeleton className="h-10" />
         </div>
       ) : nothing ? (
-        <EmptyState compact icon={<CheckCircle2 />} title="لا توجد التزامات قادمة" />
+        <EmptyState compact icon={<CheckCircle2 />} title={tl('لا توجد التزامات قادمة')} />
       ) : (
         <ul className="divide-y divide-slate-100 dark:divide-slate-800/70">
           {next && (
             <ObligationRow
               icon={CalendarClock}
-              title="القبض القادم"
+              title={tl('القبض القادم')}
               meta={
                 <>
                   {formatWeekday(next.expectedDate)} <span className="num">{formatShortDate(next.expectedDate)}</span> ·{' '}
-                  {next.daysUntil === 0 ? 'اليوم' : <>بعد <span className="num">{next.daysUntil}</span> يوم</>}
-                  {next.totals.remainingPlanned !== null && ' · المتبقي بعد الخصومات'}
+                  {next.daysUntil === 0 ? tl('اليوم') : <>{tl('بعد')}{' '}<span className="num">{next.daysUntil}</span>{' '}{tl('يوم')}</>}
+                  {next.totals.remainingPlanned !== null && tl(' · المتبقي بعد الخصومات')}
                 </>
               }
-              amount={next.totals.remainingPlanned === null ? <span className="text-xs font-medium text-slate-400">لا يوجد مبلغ متوقع</span> : <MoneyText value={next.totals.remainingPlanned} />}
+              amount={next.totals.remainingPlanned === null ? <span className="text-xs font-medium text-slate-400">{tl('لا يوجد مبلغ متوقع')}</span> : <MoneyText value={next.totals.remainingPlanned} />}
             />
           )}
           {items.map((o) => (
@@ -457,15 +458,14 @@ function UpcomingObligations({ data }: { data: DashboardOverview }) {
               icon={Users}
               title={o.name}
               badge={
-                <Badge tone={o.paid ? 'success' : o.status === 'partial' ? 'brand' : 'warning'}>{o.paid ? 'مدفوع' : o.status === 'partial' ? 'مدفوع جزئياً' : 'مستحق'}</Badge>
+                <Badge tone={o.paid ? 'success' : o.status === 'partial' ? 'brand' : 'warning'}>{o.paid ? tl('مدفوع') : o.status === 'partial' ? tl('مدفوع جزئياً') : tl('مستحق')}</Badge>
               }
               meta={
                 <>
-                  القسط <span className="num">{o.installmentNumber}</span> · <span className="num">{formatShortDate(o.dueDate)}</span>
+                  {tl('القسط')}{' '}<span className="num">{o.installmentNumber}</span> · <span className="num">{formatShortDate(o.dueDate)}</span>
                   {o.status === 'partial' && (
                     <>
-                      {' '}
-                      · المتبقي <MoneyText value={o.remainingAmount} />
+                      {tl('{0}· المتبقي', [' '])}{' '}<MoneyText value={o.remainingAmount} />
                     </>
                   )}
                 </>
@@ -476,8 +476,8 @@ function UpcomingObligations({ data }: { data: DashboardOverview }) {
           {nextReturn && (
             <ObligationRow
               icon={ScrollText}
-              title={`عائد شهادة ${nextReturn.certificateNumber}`}
-              badge={overdue > 0 ? <Badge tone="warning">{`${overdue} متأخر`}</Badge> : undefined}
+              title={tl('عائد شهادة {0}', [nextReturn.certificateNumber])}
+              badge={overdue > 0 ? <Badge tone="warning">{tl('{0} متأخر', [overdue])}</Badge> : undefined}
               meta={<span className="num">{formatShortDate(nextReturn.dueDate)}</span>}
               amount={<MoneyText value={nextReturn.expectedAmount} className="text-emerald-600 dark:text-emerald-400" />}
             />
@@ -500,7 +500,7 @@ export function DashboardPage() {
   if (isError) {
     return (
       <Card>
-        <ErrorState message={error instanceof ApiError ? error.message : 'حدث خطأ غير متوقع'} onRetry={() => refetch()} />
+        <ErrorState message={error instanceof ApiError ? error.message : tl('حدث خطأ غير متوقع')} onRetry={() => refetch()} />
       </Card>
     );
   }
@@ -510,12 +510,12 @@ export function DashboardPage() {
       <Card>
         <EmptyState
           icon={<Wallet />}
-          title="مرحباً بك في مالي"
-          description="ابدأ بإضافة محفظتك الأولى. كل الأرصدة والتقارير تُحسب تلقائياً من العمليات التي تسجلها."
+          title={tl('مرحباً بك في مالي')}
+          description={tl('ابدأ بإضافة محفظتك الأولى. كل الأرصدة والتقارير تُحسب تلقائياً من العمليات التي تسجلها.')}
           action={
             <Link to="/settings/wallets" className={buttonClass('primary')}>
               <Plus className="size-4" />
-              إضافة محفظة
+              {tl('إضافة محفظة')}
             </Link>
           }
         />
@@ -554,17 +554,17 @@ export function DashboardPage() {
           </span>
           <div>
             <p className="font-bold text-slate-900 dark:text-white">
-              {deficit ? `عجز في ${data.label}` : savings.state === 'break_even' ? `${data.label}: الدخل يساوي المصروفات` : `ادخار في ${data.label}`}
+              {deficit ? tl('عجز في {0}', [data.label]) : savings.state === 'break_even' ? tl('{0}: الدخل يساوي المصروفات', [data.label]) : tl('ادخار في {0}', [data.label])}
             </p>
-            <p className="text-[13px] text-slate-600 dark:text-slate-400">{deficit ? 'المصروفات أكبر من الدخل هذا الشهر.' : 'الدخل يغطي مصروفات الشهر.'}</p>
+            <p className="text-[13px] text-slate-600 dark:text-slate-400">{deficit ? tl('المصروفات أكبر من الدخل هذا الشهر.') : tl('الدخل يغطي مصروفات الشهر.')}</p>
           </div>
         </div>
         <div className="flex gap-2">
           <Link to="/income" className={buttonClass('secondary', 'sm')}>
-            <TrendingUp className="size-4" /> الدخل
+            <TrendingUp className="size-4" />{' '}{tl('الدخل')}
           </Link>
           <Link to="/expenses" className={buttonClass('secondary', 'sm')}>
-            <Receipt className="size-4" /> المصروفات
+            <Receipt className="size-4" />{' '}{tl('المصروفات')}
           </Link>
         </div>
       </div>
@@ -572,17 +572,17 @@ export function DashboardPage() {
       <GamificationWidget />
 
       {/* 1. Financial overview */}
-      <section className="flex flex-col gap-3" aria-label="الملخص المالي">
-        <SectionTitle title="الملخص المالي" subtitle={`${data.label} · الأرصدة والالتزامات بالقيمة الحالية`} />
+      <section className="flex flex-col gap-3" aria-label={tl('الملخص المالي')}>
+        <SectionTitle title={tl('الملخص المالي')} subtitle={tl('{0} · الأرصدة والالتزامات بالقيمة الحالية', [data.label])} />
         <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4">
-          <Kpi label="دخل الشهر" to="/income" icon={TrendingUp} accent="income" footer={<Trend item={cmp.income} />}>
+          <Kpi label={tl('دخل الشهر')} to="/income" icon={TrendingUp} accent="income" footer={<Trend item={cmp.income} />}>
             <MoneyText value={kpis.monthlyIncome} />
           </Kpi>
-          <Kpi label="مصروفات الشهر" to="/expenses" icon={ArrowUpRight} accent="expense" footer={<Trend item={cmp.expenses} />}>
+          <Kpi label={tl('مصروفات الشهر')} to="/expenses" icon={ArrowUpRight} accent="expense" footer={<Trend item={cmp.expenses} />}>
             <MoneyText value={kpis.monthlyExpenses} />
           </Kpi>
           <Kpi
-            label="صافي الادخار"
+            label={tl('صافي الادخار')}
             icon={PiggyBank}
             accent="net"
             footer={
@@ -594,40 +594,40 @@ export function DashboardPage() {
           >
             <MoneyText value={kpis.net} signed colored />
           </Kpi>
-          <Kpi label="إجمالي أرصدة المحافظ" to="/wallets" icon={Wallet} accent="wallet" footer="المحافظ النشطة — الرصيد الحالي">
+          <Kpi label={tl('إجمالي أرصدة المحافظ')} to="/wallets" icon={Wallet} accent="wallet" footer={tl('المحافظ النشطة — الرصيد الحالي')}>
             <MoneyText value={kpis.totalWalletBalance} />
           </Kpi>
-          <Kpi label="سلف لم تُرد" to="/loans" icon={HandCoins} accent="loans" footer="مبالغ لك عند الآخرين">
+          <Kpi label={tl('سلف لم تُرد')} to="/loans" icon={HandCoins} accent="loans" footer={tl('مبالغ لك عند الآخرين')}>
             <MoneyText value={kpis.outstandingLoans} />
           </Kpi>
-          <Kpi label="ديون لسه عليا" to="/debts" icon={Landmark} accent="debts" footer="مبالغ عليك للآخرين">
+          <Kpi label={tl('ديون لسه عليا')} to="/debts" icon={Landmark} accent="debts" footer={tl('مبالغ عليك للآخرين')}>
             <MoneyText value={kpis.outstandingDebts} />
           </Kpi>
-          <Kpi label="الاستثمارات" to="/gold" icon={Coins} accent="invest" footer="الذهب + الشهادات + البورصة وسحابات الادخار">
+          <Kpi label={tl('الاستثمارات')} to="/gold" icon={Coins} accent="invest" footer={tl('الذهب + الشهادات + البورصة وسحابات الادخار')}>
             {money ? <MoneyText value={money.investmentValue} /> : <Skeleton className="h-7 w-32" />}
           </Kpi>
-          <Kpi label="صافي الثروة" to="/reports/monthly" icon={Gem} accent="worth" footer="المحافظ + السلف + الاستثمارات − الديون">
+          <Kpi label={tl('صافي الثروة')} to="/reports/monthly" icon={Gem} accent="worth" footer={tl('المحافظ + السلف + الاستثمارات − الديون')}>
             {money ? <MoneyText value={money.netFinancialPosition} colored={money.netFinancialPosition.startsWith('-')} /> : <Skeleton className="h-7 w-32" />}
           </Kpi>
         </div>
       </section>
 
       {/* 2–3. Income vs expenses + savings */}
-      <section className="grid gap-4 lg:grid-cols-3" aria-label="الدخل والادخار">
+      <section className="grid gap-4 lg:grid-cols-3" aria-label={tl('الدخل والادخار')}>
         <ComparisonCard data={data} />
         <SavingsCard data={data} />
       </section>
 
       {/* 4. Spending breakdown */}
-      <section className="flex flex-col gap-3" aria-label="توزيع المصروفات">
-        <SectionTitle title="توزيع المصروفات" subtitle="الاستثمارات والتحويلات والسلف لا تُحتسب مصروفات" />
+      <section className="flex flex-col gap-3" aria-label={tl('توزيع المصروفات')}>
+        <SectionTitle title={tl('توزيع المصروفات')} subtitle={tl('الاستثمارات والتحويلات والسلف لا تُحتسب مصروفات')} />
         <div className="grid gap-4 lg:grid-cols-3">
           <Card className="lg:col-span-2">
-            <CardHeader title="المصروفات حسب التصنيف" subtitle={data.label} icon={<Receipt className="size-4" />} />
-            <BreakdownBars items={data.expensesByCategory.map((c) => ({ ...c, count: 0 }))} barClass="bg-chart-expense" empty="لا توجد مصروفات في هذا الشهر" />
+            <CardHeader title={tl('المصروفات حسب التصنيف')} subtitle={data.label} icon={<Receipt className="size-4" />} />
+            <BreakdownBars items={data.expensesByCategory.map((c) => ({ ...c, count: 0 }))} barClass="bg-chart-expense" empty={tl('لا توجد مصروفات في هذا الشهر')} />
           </Card>
           <Card>
-            <CardHeader title="أكبر 5 مصروفات" subtitle={data.label} icon={<ArrowUpRight className="size-4" />} />
+            <CardHeader title={tl('أكبر 5 مصروفات')} subtitle={data.label} icon={<ArrowUpRight className="size-4" />} />
             {data.topExpenses.length ? (
               <ol className="divide-y divide-slate-100 dark:divide-slate-800/70">
                 {data.topExpenses.map((t) => (
@@ -645,7 +645,7 @@ export function DashboardPage() {
                 ))}
               </ol>
             ) : (
-              <EmptyState compact icon={<Receipt />} title="لا توجد مصروفات في هذا الشهر" />
+              <EmptyState compact icon={<Receipt />} title={tl('لا توجد مصروفات في هذا الشهر')} />
             )}
           </Card>
         </div>
@@ -653,14 +653,14 @@ export function DashboardPage() {
       </section>
 
       {/* 5–6. Wallets + budget */}
-      <section className="grid gap-4 lg:grid-cols-2" aria-label="المحافظ والميزانية">
+      <section className="grid gap-4 lg:grid-cols-2" aria-label={tl('المحافظ والميزانية')}>
         <Card>
-          <CardHeader title="المحافظ" subtitle="الرصيد الحالي للمحافظ النشطة" icon={<Wallet className="size-4" />} actions={<CardLink to="/wallets">كل المحافظ</CardLink>} />
+          <CardHeader title={tl('المحافظ')} subtitle={tl('الرصيد الحالي للمحافظ النشطة')} icon={<Wallet className="size-4" />} actions={<CardLink to="/wallets">{tl('كل المحافظ')}</CardLink>} />
           {data.topWallet && (
             <div className="mx-5 mt-4 flex items-center gap-3 rounded-xl border border-slate-200/80 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-950/40">
               <Crown className="size-5 text-amber-500" />
               <div className="min-w-0 flex-1">
-                <p className="text-xs text-slate-500">أعلى رصيد</p>
+                <p className="text-xs text-slate-500">{tl('أعلى رصيد')}</p>
                 <p className="truncate font-bold text-slate-800 dark:text-slate-100">{data.topWallet.name}</p>
               </div>
               <MoneyText value={data.topWallet.balance} className="font-extrabold" />
@@ -686,16 +686,16 @@ export function DashboardPage() {
 
         <Card>
           <CardHeader
-            title="حالة الميزانية"
-            subtitle="تنبيه عند 80% وتجاوز عند أكثر من 100%"
+            title={tl('حالة الميزانية')}
+            subtitle={tl('تنبيه عند 80% وتجاوز عند أكثر من 100%')}
             icon={<PiggyBank className="size-4" />}
-            actions={budget && budget.budgetedCount > 0 ? <BudgetStatusBadge status={budget.overallStatus} /> : <CardLink to="/budget">الميزانية</CardLink>}
+            actions={budget && budget.budgetedCount > 0 ? <BudgetStatusBadge status={budget.overallStatus} /> : <CardLink to="/budget">{tl('الميزانية')}</CardLink>}
           />
           {budget && budget.budgetedCount > 0 && (
             <div className="border-b border-slate-100 px-5 py-4 dark:border-slate-800/70">
               <div className="mb-2 flex items-baseline justify-between gap-2 text-xs text-slate-500">
                 <span>
-                  الصرف <MoneyText value={budget.totalActual} className="font-bold text-slate-800 dark:text-slate-100" /> من <MoneyText value={budget.totalBudget} />
+                  {tl('الصرف')}{' '}<MoneyText value={budget.totalActual} className="font-bold text-slate-800 dark:text-slate-100" />{' '}{tl('من')}{' '}<MoneyText value={budget.totalBudget} />
                 </span>
                 <span className="num font-bold text-slate-700 dark:text-slate-200">{budget.overallUsagePercent === null ? '—' : `${budget.overallUsagePercent}%`}</span>
               </div>
@@ -703,7 +703,7 @@ export function DashboardPage() {
             </div>
           )}
           {alerts.length === 0 ? (
-            <EmptyState compact icon={<CheckCircle2 className="text-emerald-500" />} title="لا توجد تنبيهات" description="كل التصنيفات أقل من 80% من ميزانيتها." />
+            <EmptyState compact icon={<CheckCircle2 className="text-emerald-500" />} title={tl('لا توجد تنبيهات')} description={tl('كل التصنيفات أقل من 80% من ميزانيتها.')} />
           ) : (
             <ul className="flex flex-col gap-4 p-5">
               {alerts.map((l) => (
@@ -717,7 +717,7 @@ export function DashboardPage() {
                   </div>
                   <UsageBar usagePercent={l.usagePercent} status={l.status} />
                   <p className="mt-1 text-[11px] text-slate-500">
-                    <MoneyText value={l.actual} /> من <MoneyText value={l.budget ?? '0'} /> · <span className="num">{l.usagePercent ?? '-'}%</span>
+                    <MoneyText value={l.actual} />{' '}{tl('من')}{' '}<MoneyText value={l.budget ?? '0'} /> · <span className="num">{l.usagePercent ?? '-'}%</span>
                   </p>
                 </li>
               ))}
@@ -727,16 +727,16 @@ export function DashboardPage() {
       </section>
 
       {/* 7. Loans, debts, associations and investments */}
-      <section className="flex flex-col gap-3" aria-label="الجمعيات والاستثمارات">
-        <SectionTitle title="الجمعيات والاستثمارات" subtitle="أرصدة قائمة حالياً، منفصلة عن مصروفات الشهر" />
+      <section className="flex flex-col gap-3" aria-label={tl('الجمعيات والاستثمارات')}>
+        <SectionTitle title={tl('الجمعيات والاستثمارات')} subtitle={tl('أرصدة قائمة حالياً، منفصلة عن مصروفات الشهر')} />
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <Kpi label="المتبقي في الجمعيات" to="/associations" icon={Users} accent="invest" footer="أقساط متبقية في الجمعيات النشطة">
+          <Kpi label={tl('المتبقي في الجمعيات')} to="/associations" icon={Users} accent="invest" footer={tl('أقساط متبقية في الجمعيات النشطة')}>
             <MoneyText value={kpis.associationRemaining} />
           </Kpi>
           <Link to="/gold" className="block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
             <Card interactive className="h-full p-4 sm:p-5">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-[13px] font-semibold text-slate-500 dark:text-slate-400">الذهب</p>
+                <p className="text-[13px] font-semibold text-slate-500 dark:text-slate-400">{tl('الذهب')}</p>
                 <span className="grid size-8 place-items-center rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400">
                   <Coins className="size-4" />
                 </span>
@@ -745,7 +745,7 @@ export function DashboardPage() {
                 {money ? <MoneyText value={money.goldValue} /> : <Skeleton className="h-7 w-32" />}
               </p>
               <p className="mt-2 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
-                <span className="num">{trimDecimal(investments.gold.totalGrams)} جم</span>·<span>ربح</span>
+                <span className="num">{tl('{0} جم', [trimDecimal(investments.gold.totalGrams)])}</span>·<span>{tl('ربح')}</span>
                 <MoneyText value={investments.gold.totalProfit} signed colored className="font-bold" />
               </p>
             </Card>
@@ -753,7 +753,7 @@ export function DashboardPage() {
           <Link to="/certificates" className="block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
             <Card interactive className="h-full p-4 sm:p-5">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-[13px] font-semibold text-slate-500 dark:text-slate-400">الشهادات البنكية</p>
+                <p className="text-[13px] font-semibold text-slate-500 dark:text-slate-400">{tl('الشهادات البنكية')}</p>
                 <span className="grid size-8 place-items-center rounded-lg bg-sky-500/10 text-sky-600 dark:text-sky-400">
                   <ScrollText className="size-4" />
                 </span>
@@ -762,7 +762,7 @@ export function DashboardPage() {
                 {money ? <MoneyText value={money.certificatesValue} /> : <Skeleton className="h-7 w-32" />}
               </p>
               <p className="mt-2 text-xs text-slate-500">
-                <span className="num">{investments.certificates.count}</span> شهادة · <span className="num">{investments.certificates.nearMaturityCount}</span> قريبة الاستحقاق
+                <span className="num">{investments.certificates.count}</span>{' '}{tl('شهادة ·')}{' '}<span className="num">{investments.certificates.nearMaturityCount}</span>{' '}{tl('قريبة الاستحقاق')}
               </p>
             </Card>
           </Link>
@@ -770,14 +770,14 @@ export function DashboardPage() {
         </div>
         {investments.gold.unvaluedCount > 0 && (
           <p className="inline-flex items-center gap-1.5 self-start rounded-lg bg-amber-500/10 px-2.5 py-1.5 text-xs font-medium text-amber-700 dark:text-amber-400">
-            <AlertTriangle className="size-3.5" /> {investments.gold.unvaluedCount} عملية ذهب بدون سعر لوزنها (محسوبة بسعر الشراء)
+            <AlertTriangle className="size-3.5" />{' '}{tl('{0} عملية ذهب بدون سعر لوزنها (محسوبة بسعر الشراء)', [investments.gold.unvaluedCount])}
           </p>
         )}
         <StockMarketWidget />
       </section>
 
       {/* 8–9. Upcoming obligations + recent transactions */}
-      <section className="grid gap-4 lg:grid-cols-2" aria-label="الالتزامات والعمليات">
+      <section className="grid gap-4 lg:grid-cols-2" aria-label={tl('الالتزامات والعمليات')}>
         <UpcomingObligations data={data} />
         <RecentActivity entries={ledger.data} loading={ledger.isPending} />
       </section>
@@ -795,15 +795,15 @@ function StockInvestmentsCard({ stocks }: { stocks: DashboardOverview['investmen
   const total = Money.of(stocks.value).plus(stocks.clouds.value);
   const priceNote =
     stocks.unpricedHoldings > 0
-      ? `${stocks.unpricedHoldings} سهم بلا سعر (محسوب بالتكلفة)`
+      ? tl('{0} سهم بلا سعر (محسوب بالتكلفة)', [stocks.unpricedHoldings])
       : stocks.latestPriceDate
-        ? `بآخر سعر مسجل ${formatShortDate(stocks.latestPriceDate)}${stocks.staleHoldings ? ` · ${stocks.staleHoldings} سعر قديم` : ''}`
-        : 'لا توجد أسهم مملوكة';
+        ? tl('بآخر سعر مسجل {0}{1}', [formatShortDate(stocks.latestPriceDate), stocks.staleHoldings ? tl(' · {0} سعر قديم', [stocks.staleHoldings]) : ''])
+        : tl('لا توجد أسهم مملوكة');
   return (
     <Link to="/investments" className="block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
       <Card interactive className="h-full p-4 sm:p-5">
         <div className="flex items-center justify-between gap-2">
-          <p className="text-[13px] font-semibold text-slate-500 dark:text-slate-400">البورصة وسحابات الادخار</p>
+          <p className="text-[13px] font-semibold text-slate-500 dark:text-slate-400">{tl('البورصة وسحابات الادخار')}</p>
           <span className="grid size-8 place-items-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
             <CandlestickChart className="size-4" />
           </span>
@@ -813,19 +813,19 @@ function StockInvestmentsCard({ stocks }: { stocks: DashboardOverview['investmen
         </p>
         <p className="mt-2 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
           <span>
-            محافظ <MoneyText value={stocks.value} />
+            {tl('محافظ')}{' '}<MoneyText value={stocks.value} />
           </span>
           {Money.of(stocks.clouds.value).isPositive() && (
             <span>
-              · سحابات <MoneyText value={stocks.clouds.value} />
+              {tl('· سحابات')}{' '}<MoneyText value={stocks.clouds.value} />
             </span>
           )}
-          <span>· غير محقق</span>
+          <span>{tl('· غير محقق')}</span>
           <MoneyText value={stocks.unrealized} signed colored className="font-bold" />
         </p>
         <p className={cn('mt-1 text-[11px]', stocks.unpricedHoldings || stocks.staleHoldings ? 'text-amber-700 dark:text-amber-400' : 'text-slate-500')}>
           {priceNote}
-          {stocks.unvaluedPortfolios > 0 && ` · ${stocks.unvaluedPortfolios} محفظة بلا تقييم غير محسوبة`}
+          {stocks.unvaluedPortfolios > 0 && tl(' · {0} محفظة بلا تقييم غير محسوبة', [stocks.unvaluedPortfolios])}
         </p>
       </Card>
     </Link>

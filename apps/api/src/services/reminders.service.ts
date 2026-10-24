@@ -15,6 +15,8 @@
  * Associations (lead time follows the frequency: monthly 3 days, biweekly 2, weekly 1):
  *   next installment — due within the lead time (or today), and once if it passed unpaid (1–7 days ago)
  *   collection turns — each turn (one per share) not yet collected, when its period starts within the lead time
+ * Installment loans (lead: weekly 1 day, biweekly 2, others 3):
+ *   each installment not fully paid — due within the lead time (or today), and once if it passed unpaid (1–7 days ago)
  * Financial:
  *   expense reminder — an active user (expense in the last 30 days) hasn't
  *   recorded one for 3+ days; once per gap
@@ -34,6 +36,9 @@ const certName = (c: { certificate_number: string; bank_name: string | null }) =
 
 /** How many days before a due date an association reminder appears, per frequency. */
 const ASSOCIATION_REMINDER_LEAD_DAYS: Record<AssociationFrequency, number> = { monthly: 3, biweekly: 2, weekly: 1 };
+
+/** How many days before an installment loan's installment its reminder appears, per frequency (3 for the longer ones). */
+const DEBT_REMINDER_LEAD_DAYS: Record<string, number> = { weekly: 1, biweekly: 2 };
 
 export interface ReminderRun {
   created: number;
@@ -206,6 +211,65 @@ export async function generateReminders(q: Queryable, today: IsoDate, userId: nu
     }
   }
 
+  // ---------------------------------------------------- installment loans (قرض بالتقسيط)
+  // Each installment not fully paid: before its date (lead follows the frequency), and once if it passed unpaid (1–7 days ago).
+  const { rows: installments } = await q.query<{
+    debt_id: number;
+    user_id: number;
+    lender_name: string;
+    frequency: string;
+    number: number;
+    due_date: string;
+    amount: string;
+    remaining: string;
+    days: number;
+    currency_code: string | null;
+  }>(
+    `SELECT i.debt_id, i.user_id, d.lender_name, d.loan_terms->>'frequency' AS frequency, i.number, i.due_date::text AS due_date,
+            (i.principal + i.interest + i.fees)::numeric(20,2)::text AS amount,
+            (i.principal + i.interest + i.fees - coalesce(a.paid, 0))::numeric(20,2)::text AS remaining,
+            (i.due_date - $1::date) AS days, st.currency_code
+       FROM debt_installments i
+       JOIN debts d ON d.id = i.debt_id
+       LEFT JOIN (SELECT installment_id, sum(principal + interest + fees) AS paid FROM debt_repayment_allocations GROUP BY installment_id) a ON a.installment_id = i.id
+       LEFT JOIN settings st ON st.user_id = i.user_id
+      WHERE d.debt_type = 'installment' AND d.status = 'open'
+        AND i.due_date BETWEEN $1::date - 7 AND $1::date + 3
+        AND i.principal + i.interest + i.fees > coalesce(a.paid, 0)
+        AND ($2::int IS NULL OR i.user_id = $2)
+      ORDER BY i.due_date, i.debt_id, i.number`,
+    [today, userId],
+  );
+  for (const l of installments) {
+    const lead = DEBT_REMINDER_LEAD_DAYS[l.frequency] ?? 3;
+    const d = l.days;
+    const money = (v: string) => formatMoney(v, { currency: l.currency_code?.trim() || 'EGP', lang: 'ar' });
+    const part = Money.of(l.remaining).lt(l.amount);
+    const amountText = part ? `المتبقي ${money(l.remaining)} من ${money(l.amount)}` : money(l.amount);
+    const metadata = { debtId: l.debt_id, installmentNumber: l.number, dueDate: l.due_date, remaining: l.remaining };
+    if (d >= 0 && d <= lead) {
+      await send(l.user_id, {
+        category: 'financial',
+        type: 'debt_installment_due',
+        title: d === 0 ? 'قسط قرض مستحق اليوم' : 'قسط قرض قريب',
+        message: `القسط رقم ${l.number} من قرض «${l.lender_name}» (${amountText}) يستحق ${d === 0 ? 'اليوم' : d === 1 ? 'غداً' : `خلال ${day(d)}`} (${l.due_date}).`,
+        actionUrl: '/debts',
+        metadata: { ...metadata, daysLeft: d },
+        dedupeKey: `debt:${l.debt_id}:${l.number}:due:${l.due_date}`,
+      });
+    } else if (d < 0) {
+      await send(l.user_id, {
+        category: 'financial',
+        type: 'debt_installment_overdue',
+        title: 'قسط قرض متأخر',
+        message: `مر موعد القسط رقم ${l.number} من قرض «${l.lender_name}» (${l.due_date}) ولم يُستكمل دفعه بعد (${amountText}).`,
+        actionUrl: '/debts',
+        metadata,
+        dedupeKey: `debt:${l.debt_id}:${l.number}:overdue:${l.due_date}`,
+      });
+    }
+  }
+
   // ---------------------------------------------------- expense reminder (once per gap)
   const { rows: quiet } = await q.query<{ user_id: number; last: string; days: number }>(
     `SELECT user_id, max(date)::text AS last, ($1::date - max(date)) AS days
@@ -240,14 +304,21 @@ export async function generateReminders(q: Queryable, today: IsoDate, userId: nu
        ) x WHERE ($3::int IS NULL OR user_id = $3) GROUP BY user_id`,
       [prevStart, monthStart, userId],
     );
+    // Each account's own currency (amounts are numbers in it).
+    const { rows: currencies } = await q.query<{ user_id: number; currency_code: string }>('SELECT user_id, currency_code FROM settings WHERE user_id = ANY($1::int[])', [
+      months.map((m) => m.user_id),
+    ]);
+    const currencyOf = new Map(currencies.map((c) => [c.user_id, c.currency_code.trim()]));
     for (const m of months) {
+      const currency = currencyOf.get(m.user_id) ?? 'EGP';
+      const money = (v: string) => formatMoney(v, { currency, lang: 'ar' });
       await send(m.user_id, {
         category: 'financial',
         type: 'monthly_summary',
         title: `ملخص شهر ${label}`,
-        message: `دخلك ${m.income} ج.م ومصروفاتك ${m.expenses} ج.م في ${label}. اطّلع على التقرير الشهري للتفاصيل.`,
+        message: `دخلك ${money(m.income)} ومصروفاتك ${money(m.expenses)} في ${label}. اطّلع على التقرير الشهري للتفاصيل.`,
         actionUrl: '/reports/monthly',
-        metadata: { month: label },
+        metadata: { month: label, income: m.income, expenses: m.expenses, currency },
         dedupeKey: `summary:${label}`,
       });
     }

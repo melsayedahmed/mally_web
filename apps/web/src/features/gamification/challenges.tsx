@@ -36,6 +36,7 @@ import { formatShortDate } from '../../lib/format';
 import { useEntityForm } from '../settings/useEntityForm';
 import { useCompleteMonthlyReview, useSaveSavingsGoals } from './hooks';
 import { Progress, n } from './ui';
+import { t } from '@pfm/shared';
 
 const DIFFICULTY_TONE: Record<ChallengeDifficulty, string> = {
   easy: 'text-emerald-700 bg-emerald-50 ring-emerald-200 dark:text-emerald-300 dark:bg-emerald-500/10 dark:ring-emerald-500/25',
@@ -44,7 +45,7 @@ const DIFFICULTY_TONE: Record<ChallengeDifficulty, string> = {
 };
 const chip = 'inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-bold ring-1 ring-inset';
 
-const daysText = (d: number) => (d === 0 ? 'آخر يوم' : d === 1 ? 'متبقٍ يوم' : d === 2 ? 'متبقٍ يومان' : `متبقٍ ${d} ${d <= 10 ? 'أيام' : 'يوماً'}`);
+const daysText = (d: number) => (d === 0 ? t('آخر يوم') : d === 1 ? t('متبقٍ يوم') : d === 2 ? t('متبقٍ يومان') : t('متبقٍ {0} {1}', [d, d <= 10 ? t('أيام') : t('يوماً')]));
 const periodText = (key: string) => (/^\d{4}-\d{2}$/.test(key) ? periodLabel({ year: Number(key.slice(0, 4)), month: Number(key.slice(5, 7)) }) : key === 'once' ? '' : formatShortDate(key));
 /** Just completed (this session's celebration). */
 const fresh = (at: string | null) => at !== null && Date.now() - Date.parse(at) < 120_000;
@@ -84,7 +85,7 @@ export function ChallengeCard({ c }: { c: ChallengeState }) {
         <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-slate-500">
           {c.completed ? (
             <span className="inline-flex items-center gap-1 font-bold text-brand-700 dark:text-brand-400">
-              <CheckCircle2 className="size-3.5" aria-hidden /> مكتمل{c.completedAt && <> · {formatShortDate(c.completedAt.slice(0, 10))}</>}
+              <CheckCircle2 className="size-3.5" aria-hidden />{' '}{t('مكتمل')}{c.completedAt && <> · {formatShortDate(c.completedAt.slice(0, 10))}</>}
             </span>
           ) : (
             <span className="tabular-nums">
@@ -94,16 +95,16 @@ export function ChallengeCard({ c }: { c: ChallengeState }) {
           {!c.completed && c.daysLeft !== null && (
             <span className="inline-flex items-center gap-1">
               <Clock className="size-3" aria-hidden />
-              {c.kind === 'daily' ? 'ينتهي اليوم' : daysText(c.daysLeft)}
+              {c.kind === 'daily' ? t('ينتهي اليوم') : daysText(c.daysLeft)}
             </span>
           )}
         </div>
         {c.startsOn && c.endsOn && c.kind !== 'daily' && (
           <p className="mt-1 text-[11px] text-slate-400">
-            من <span className="num">{formatShortDate(c.startsOn)}</span> إلى <span className="num">{formatShortDate(c.endsOn)}</span>
+            {t('من')}{' '}<span className="num">{formatShortDate(c.startsOn)}</span>{' '}{t('إلى')}{' '}<span className="num">{formatShortDate(c.endsOn)}</span>
           </p>
         )}
-        {c.settlesAfterPeriod && !c.completed && <p className="mt-1 text-[11px] text-slate-500">يُحتسب عند نهاية الشهر من سجلاتك الفعلية.</p>}
+        {c.settlesAfterPeriod && !c.completed && <p className="mt-1 text-[11px] text-slate-500">{t('يُحتسب عند نهاية الشهر من سجلاتك الفعلية.')}</p>}
       </div>
     </article>
   );
@@ -111,7 +112,7 @@ export function ChallengeCard({ c }: { c: ChallengeState }) {
 
 function LockedCard({ c }: { c: LockedChallenge }) {
   return (
-    <article aria-label={`${c.title} (مقفل)`} className="flex gap-3 rounded-2xl border border-dashed border-slate-200 p-4 dark:border-slate-700">
+    <article aria-label={t('{0} (مقفل)', [c.title])} className="flex gap-3 rounded-2xl border border-dashed border-slate-200 p-4 dark:border-slate-700">
       <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-400 dark:bg-slate-800">
         <Lock className="size-4" aria-hidden />
       </span>
@@ -128,7 +129,7 @@ function LockedCard({ c }: { c: LockedChallenge }) {
 }
 
 function HistoryList({ items }: { items: ChallengeHistoryEntry[] }) {
-  if (!items.length) return <EmptyState compact icon={<History />} title="لا يوجد سجل بعد" description="التحديات المكتملة والمنتهية تظهر هنا." />;
+  if (!items.length) return <EmptyState compact icon={<History />} title={t('لا يوجد سجل بعد')} description={t('التحديات المكتملة والمنتهية تظهر هنا.')} />;
   return (
     <ul className="divide-y divide-slate-100 rounded-2xl border border-slate-200/80 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
       {items.map((h) => (
@@ -147,7 +148,7 @@ function HistoryList({ items }: { items: ChallengeHistoryEntry[] }) {
             <span className="text-xs font-bold text-brand-700 dark:text-brand-400">+{n(h.xp)}</span>
           ) : (
             <span className="text-xs tabular-nums text-slate-400">
-              انتهى · {n(h.progress)}/{n(h.target)}
+              {t('انتهى · {0}/{1}', [n(h.progress), n(h.target)])}
             </span>
           )}
         </li>
@@ -169,20 +170,20 @@ function SavingsGoalsCard({ s }: { s: GamificationSummary }) {
   const onSubmit = submit(
     savingsGoalsSchema,
     (data) => save.mutateAsync(data),
-    'تم حفظ أهداف الادخار',
+    t('تم حفظ أهداف الادخار'),
     () => setEditing(false),
     (f) => ({ monthlySavingsTarget: f.monthlySavingsTarget || null, emergencyFundTarget: f.emergencyFundTarget || null }),
   );
   return (
     <Card>
       <CardHeader
-        title="أهداف الادخار"
-        subtitle="خاصة بك وحدك — لا تظهر في لوحة المتصدرين"
+        title={t('أهداف الادخار')}
+        subtitle={t('خاصة بك وحدك — لا تظهر في لوحة المتصدرين')}
         icon={<PiggyBank className="size-4" />}
         actions={
           !editing && (
             <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
-              {g.monthlySavingsTarget || g.emergencyFundTarget ? 'تعديل' : 'تحديد الأهداف'}
+              {g.monthlySavingsTarget || g.emergencyFundTarget ? t('تعديل') : t('تحديد الأهداف')}
             </Button>
           )
         }
@@ -190,35 +191,34 @@ function SavingsGoalsCard({ s }: { s: GamificationSummary }) {
       <div className="flex flex-col gap-3 p-4 text-sm">
         {g.savingsWallets === 0 && (
           <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
-            حدد محفظة ادخار من{' '}
+            {t('حدد محفظة ادخار من{0}', [' '])}
             <Link to="/wallets" className="font-semibold underline">
-              المحافظ
-            </Link>{' '}
-            (تعديل المحفظة ← «محفظة ادخار») لتُحسب إيداعاتك في تحديات الادخار.
+              {t('المحافظ')}
+            </Link>{t('{0}(تعديل المحفظة ← «محفظة ادخار») لتُحسب إيداعاتك في تحديات الادخار.', [' '])}
           </p>
         )}
         {editing ? (
           <form noValidate onSubmit={onSubmit} className="flex flex-col gap-3">
             <MoneyField
-              label="هدف الادخار الشهري"
+              label={t('هدف الادخار الشهري')}
               value={form.monthlySavingsTarget}
               onChange={(e) => set('monthlySavingsTarget', e.target.value)}
               error={errors.monthlySavingsTarget}
-              hint={g.monthlySavingsTarget ? 'التغيير يسري من الشهر القادم.' : 'يسري من هذا الشهر. اتركه فارغاً لإلغائه.'}
+              hint={g.monthlySavingsTarget ? t('التغيير يسري من الشهر القادم.') : t('يسري من هذا الشهر. اتركه فارغاً لإلغائه.')}
             />
             <MoneyField
-              label="مبلغ صندوق الطوارئ"
+              label={t('مبلغ صندوق الطوارئ')}
               value={form.emergencyFundTarget}
               onChange={(e) => set('emergencyFundTarget', e.target.value)}
               error={errors.emergencyFundTarget}
-              hint="يُحسب ما تدّخره بعد تحديده."
+              hint={t('يُحسب ما تدّخره بعد تحديده.')}
             />
             <div className="flex justify-end gap-2">
               <Button variant="secondary" size="sm" onClick={() => setEditing(false)} disabled={save.isPending}>
-                إلغاء
+                {t('إلغاء')}
               </Button>
               <Button type="submit" size="sm" loading={save.isPending}>
-                حفظ
+                {t('حفظ')}
               </Button>
             </div>
           </form>
@@ -226,7 +226,7 @@ function SavingsGoalsCard({ s }: { s: GamificationSummary }) {
           <dl className="flex flex-col gap-3">
             <div>
               <div className="flex justify-between gap-2">
-                <dt className="text-slate-500">ادّخرت هذا الشهر</dt>
+                <dt className="text-slate-500">{t('ادّخرت هذا الشهر')}</dt>
                 <dd className="font-semibold text-slate-800 dark:text-slate-100">
                   {formatMoney(g.savedThisMonth)}
                   {g.monthlySavingsTarget && <span className="text-xs font-normal text-slate-400"> / {formatMoney(g.monthlySavingsTarget)}</span>}
@@ -236,29 +236,29 @@ function SavingsGoalsCard({ s }: { s: GamificationSummary }) {
                 <Progress
                   className="mt-1.5 h-1.5"
                   value={Math.max(0, Math.min(100, (Number(g.savedThisMonth) / Number(g.monthlySavingsTarget)) * 100))}
-                  label="التقدم نحو هدف الشهر"
+                  label={t('التقدم نحو هدف الشهر')}
                 />
               )}
               {g.monthlyTargetNext && (
                 <p className="mt-1 text-[11px] text-slate-400">
-                  من {periodText(g.monthlyTargetNext.from)}: {g.monthlyTargetNext.amount ? formatMoney(g.monthlyTargetNext.amount) : 'بدون هدف'}
+                  {t('من {0}:', [periodText(g.monthlyTargetNext.from)])}{' '}{g.monthlyTargetNext.amount ? formatMoney(g.monthlyTargetNext.amount) : t('بدون هدف')}
                 </p>
               )}
             </div>
             <div>
               <div className="flex justify-between gap-2">
-                <dt className="text-slate-500">صندوق الطوارئ</dt>
+                <dt className="text-slate-500">{t('صندوق الطوارئ')}</dt>
                 <dd className="font-semibold text-slate-800 dark:text-slate-100">
                   {g.emergencyFundTarget ? (
                     <>
                       {formatMoney(g.emergencySaved)} <span className="text-xs font-normal text-slate-400">/ {formatMoney(g.emergencyFundTarget)}</span>
                     </>
                   ) : (
-                    <span className="text-xs font-normal text-slate-400">غير محدد</span>
+                    <span className="text-xs font-normal text-slate-400">{t('غير محدد')}</span>
                   )}
                 </dd>
               </div>
-              {g.emergencyPercent !== null && <Progress className="mt-1.5 h-1.5" value={g.emergencyPercent} label={`صندوق الطوارئ ${g.emergencyPercent}%`} />}
+              {g.emergencyPercent !== null && <Progress className="mt-1.5 h-1.5" value={g.emergencyPercent} label={t('صندوق الطوارئ {0}%', [g.emergencyPercent])} />}
             </div>
           </dl>
         )}
@@ -274,18 +274,17 @@ function MonthlyReviewCard({ s }: { s: GamificationSummary }) {
   const done = s.reviewedMonths.includes(month);
   return (
     <Card>
-      <CardHeader title="المراجعة الشهرية" icon={<ClipboardCheck className="size-4" />} />
+      <CardHeader title={t('المراجعة الشهرية')} icon={<ClipboardCheck className="size-4" />} />
       <div className="flex flex-col gap-3 p-4 text-[13px] leading-6 text-slate-600 dark:text-slate-400">
         <p>
-          راجع{' '}
+          {t('راجع{0}', [' '])}
           <Link to="/reports/monthly" className="font-semibold text-brand-700 hover:underline dark:text-brand-300">
-            التقرير الشهري
-          </Link>{' '}
-          والميزانية والتزاماتك القادمة، ثم سجّل أنك أنهيت المراجعة.
+            {t('التقرير الشهري')}
+          </Link>{t('{0}والميزانية والتزاماتك القادمة، ثم سجّل أنك أنهيت المراجعة.', [' '])}
         </p>
         {done ? (
           <p className="inline-flex items-center gap-1.5 font-semibold text-brand-700 dark:text-brand-400">
-            <CalendarCheck2 className="size-4" aria-hidden /> أنهيت مراجعة {periodText(month)}
+            <CalendarCheck2 className="size-4" aria-hidden />{' '}{t('أنهيت مراجعة {0}', [periodText(month)])}
           </p>
         ) : (
           <Button
@@ -295,11 +294,11 @@ function MonthlyReviewCard({ s }: { s: GamificationSummary }) {
             onClick={() =>
               review.mutate(
                 { year: Number(month.slice(0, 4)), month: Number(month.slice(5, 7)) },
-                { onSuccess: () => toast.success('تم تسجيل مراجعة الشهر'), onError: (e) => toast.error(e instanceof ApiError ? e.message : 'تعذر الحفظ') },
+                { onSuccess: () => toast.success(t('تم تسجيل مراجعة الشهر')), onError: (e) => toast.error(e instanceof ApiError ? e.message : t('تعذر الحفظ')) },
               )
             }
           >
-            أنهيت مراجعة {periodText(month)}
+            {t('أنهيت مراجعة {0}', [periodText(month)])}
           </Button>
         )}
       </div>
@@ -310,14 +309,14 @@ function MonthlyReviewCard({ s }: { s: GamificationSummary }) {
 // ---------------------------------------------------------------- the center
 
 const VIEWS = [
-  ['active', 'النشطة'],
-  ['daily', 'اليومية'],
-  ['weekly', 'الأسبوعية'],
-  ['monthly', 'الشهرية'],
-  ['once', 'طويلة المدى'],
-  ['completed', 'المكتملة'],
-  ['locked', 'المقفلة'],
-  ['history', 'السجل'],
+  ['active', t('النشطة')],
+  ['daily', t('اليومية')],
+  ['weekly', t('الأسبوعية')],
+  ['monthly', t('الشهرية')],
+  ['once', t('طويلة المدى')],
+  ['completed', t('المكتملة')],
+  ['locked', t('المقفلة')],
+  ['history', t('السجل')],
 ] as const;
 type View = (typeof VIEWS)[number][0];
 
@@ -340,7 +339,7 @@ export function ChallengesCenter({ s }: { s: GamificationSummary }) {
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="flex min-w-0 flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className={cn(segmented, 'max-w-full overflow-x-auto')} role="tablist" aria-label="عرض التحديات">
+          <div className={cn(segmented, 'max-w-full overflow-x-auto')} role="tablist" aria-label={t('عرض التحديات')}>
             {VIEWS.map(([k, label]) => (
               <button key={k} type="button" role="tab" aria-selected={view === k} className={cn(segment(view === k), 'whitespace-nowrap')} onClick={() => setView(k)}>
                 {label}
@@ -349,12 +348,12 @@ export function ChallengesCenter({ s }: { s: GamificationSummary }) {
             ))}
           </div>
           <select
-            aria-label="التصنيف"
+            aria-label={t('التصنيف')}
             value={category}
             onChange={(e) => setCategory(e.target.value as ChallengeCategory | '')}
             className="h-9 rounded-lg border border-slate-200 bg-white px-2 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
           >
-            <option value="">كل التصنيفات</option>
+            <option value="">{t('كل التصنيفات')}</option>
             {CHALLENGE_CATEGORIES.map((c) => (
               <option key={c} value={c}>
                 {CHALLENGE_CATEGORY_LABELS[c]}
@@ -371,7 +370,7 @@ export function ChallengesCenter({ s }: { s: GamificationSummary }) {
               ))}
             </div>
           ) : (
-            <EmptyState compact icon={<ShieldCheck />} title="كل التحديات متاحة لك" />
+            <EmptyState compact icon={<ShieldCheck />} title={t('كل التحديات متاحة لك')} />
           )
         ) : view === 'history' ? (
           <HistoryList items={byCategory(s.challengeHistory)} />
@@ -385,12 +384,12 @@ export function ChallengesCenter({ s }: { s: GamificationSummary }) {
           <EmptyState
             compact
             icon={<Target />}
-            title={view === 'completed' ? 'لم تكمل تحدياً في هذه الفترة بعد' : 'لا توجد تحديات هنا الآن'}
-            description={view === 'active' ? 'أحسنت! أكملت كل تحديات الفترة الحالية.' : undefined}
+            title={view === 'completed' ? t('لم تكمل تحدياً في هذه الفترة بعد') : t('لا توجد تحديات هنا الآن')}
+            description={view === 'active' ? t('أحسنت! أكملت كل تحديات الفترة الحالية.') : undefined}
           />
         )}
         <p className="text-xs leading-5 text-slate-500">
-          التقدم يُحسب تلقائياً من سجلاتك الفعلية ولا يمكن إكمال تحدٍّ يدوياً. كل مكافأة تُمنح مرة واحدة لكل فترة، ولا تُسحب بعد منحها. لا يكافئ أي تحدٍّ الاقتراض أو زيادة الصرف.
+          {t('التقدم يُحسب تلقائياً من سجلاتك الفعلية ولا يمكن إكمال تحدٍّ يدوياً. كل مكافأة تُمنح مرة واحدة لكل فترة، ولا تُسحب بعد منحها. لا يكافئ أي تحدٍّ الاقتراض أو زيادة الصرف.')}
         </p>
       </div>
       <div className="flex flex-col gap-4">

@@ -1,27 +1,30 @@
-import { Banknote, BellRing, Info, ListChecks, Tags, UserRound, Wallet } from 'lucide-react';
+import { Banknote, BellRing, Info, Languages, ListChecks, Tags, UserRound, Wallet } from 'lucide-react';
 import { NavLink, Navigate, Route, Routes } from 'react-router';
 import { CategoriesSection, IncomeSourcesSection, WalletsSection } from '../features/settings/sections';
 import { AboutSection } from '../features/settings/AboutSection';
 import { AccountSection } from '../features/settings/AccountSection';
 import { NotificationsSection } from '../features/settings/NotificationsSection';
+import { PreferencesSection } from '../features/settings/PreferencesSection';
 import { StatusesSection } from '../features/settings/StatusesSection';
 import { cn } from '../lib/cn';
+import { t as tl } from '@pfm/shared';
 
 const TABS = [
-  { path: 'categories', label: 'تصنيفات المصروفات', icon: Tags, element: <CategoriesSection /> },
-  { path: 'wallets', label: 'المحافظ', icon: Wallet, element: <WalletsSection /> },
-  { path: 'income-sources', label: 'مصادر الدخل', icon: Banknote, element: <IncomeSourcesSection /> },
-  { path: 'statuses', label: 'الحالات المالية', icon: ListChecks, element: <StatusesSection /> },
-  { path: 'notifications', label: 'الإشعارات', icon: BellRing, element: <NotificationsSection /> },
-  { path: 'account', label: 'الحساب', icon: UserRound, element: <AccountSection /> },
-  { path: 'about', label: 'عن المنصة', icon: Info, element: <AboutSection /> },
+  { path: 'categories', label: tl('تصنيفات المصروفات'), icon: Tags, element: <CategoriesSection /> },
+  { path: 'wallets', label: tl('المحافظ'), icon: Wallet, element: <WalletsSection /> },
+  { path: 'income-sources', label: tl('مصادر الدخل'), icon: Banknote, element: <IncomeSourcesSection /> },
+  { path: 'statuses', label: tl('الحالات المالية'), icon: ListChecks, element: <StatusesSection /> },
+  { path: 'notifications', label: tl('الإشعارات'), icon: BellRing, element: <NotificationsSection /> },
+  { path: 'preferences', label: tl('اللغة والعملة'), icon: Languages, element: <PreferencesSection /> },
+  { path: 'account', label: tl('الحساب'), icon: UserRound, element: <AccountSection /> },
+  { path: 'about', label: tl('عن المنصة'), icon: Info, element: <AboutSection /> },
 ];
 
 /** Settings & master data: one tab (and URL) per section. */
 export function SettingsPage() {
   return (
     <div className="flex flex-col gap-6">
-      <nav aria-label="أقسام الإعدادات" className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+      <nav aria-label={tl('أقسام الإعدادات')} className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
         <ul className="flex w-max gap-0.5 rounded-xl border border-slate-200/80 bg-white p-1 shadow-xs sm:w-auto dark:border-slate-800 dark:bg-slate-900">
           {TABS.map(({ path, label, icon: Icon }) => (
             <li key={path}>

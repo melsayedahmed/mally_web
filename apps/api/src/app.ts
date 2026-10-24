@@ -10,6 +10,8 @@ import { logSecurityEvent } from './lib/security-log';
 import { type Mailer, consoleMailer } from './lib/mailer';
 import { adminRoutes } from './routes/admin.routes';
 import { authRoutes } from './routes/auth.routes';
+import { deviceRoutes } from './routes/devices.routes';
+import { bearerToken, resolveDevice } from './services/devices.service';
 import { notificationRoutes } from './routes/notifications.routes';
 import { onboardingRoutes } from './routes/onboarding.routes';
 import { certificateRoutes } from './routes/certificates.routes';
@@ -44,13 +46,19 @@ import { settlementRoutes } from './routes/settlements.routes';
 import { transactionRoutes } from './routes/transactions.routes';
 import { transferRoutes } from './routes/transfers.routes';
 import { type ResolvedSession, resolveSession } from './services/auth.service';
+import { withDisplay } from './lib/display';
+import { today } from '@pfm/shared';
+import { checkBudgetThresholds } from './services/budget-alerts.service';
+import { pushToUser } from './services/push.service';
 
 declare module 'fastify' {
   interface FastifyRequest {
     /** The signed-in user and role, from the server-side session and users table (never from client input). */
-    auth?: ResolvedSession;
+    auth?: ResolvedSession & { deviceId?: number };
     /** The request's data transaction (committed or rolled back when the response is sent). */
     tenantTxn?: RequestTransaction<unknown>;
+    /** A budget threshold notice was created by this request (its devices are woken once it is saved). */
+    budgetNoticed?: boolean;
   }
   interface FastifyContextConfig {
     /** Reachable without signing in. */
@@ -59,6 +67,11 @@ declare module 'fastify' {
     tenant?: boolean;
     /** Platform administrators only (role checked in the database on every request). */
     admin?: boolean;
+    /**
+     * Linked-device route (the home-screen widget): authenticated by the device's own token
+     * (Authorization: Bearer) instead of the session cookie. Device tokens work nowhere else.
+     */
+    device?: boolean;
     /** Rate-limited: per signed-in user, or per client address on public routes. */
     rateLimit?: RateBucket | readonly RateBucket[];
   }
@@ -175,7 +188,10 @@ export async function buildApp({
   // The user id comes from the session row, never from the request.
   app.addHook('onRequest', async (req, reply) => {
     if (req.method === 'OPTIONS' || req.routeOptions.config.public) return;
-    const session = await resolveSession(db, readCookie(req.headers.cookie, SESSION_COOKIE), sessionIdleDays);
+    // A device route takes only a device token (never the cookie); every other route only the cookie.
+    const session = req.routeOptions.config.device
+      ? await resolveDevice(db, bearerToken(req.headers.authorization))
+      : await resolveSession(db, readCookie(req.headers.cookie, SESSION_COOKIE), sessionIdleDays);
     if (!session) return reply.status(401).send(unauthorized);
     req.auth = session;
     if (req.routeOptions.config.admin && session.role !== 'admin') {
@@ -209,9 +225,11 @@ export async function buildApp({
       // before its first await would otherwise reach onSend with no transaction to commit.
       let attached!: () => void;
       const ready = new Promise<void>((resolve) => (attached = resolve));
+      const display = req.auth.display;
       const txn = await openRequestTransaction(db, req.auth.userId, async () => {
         await ready;
-        return handler.call(this, req, reply);
+        // The account's currency and language for everything the handler formats or says.
+        return withDisplay(display, () => handler.call(this, req, reply));
       });
       req.tenantTxn = txn;
       attached();
@@ -241,6 +259,16 @@ export async function buildApp({
         const txn = req.tenantTxn;
         await txn.db.transaction((tx) => onEvent(tx, gEvent)).catch((err: unknown) => req.log.warn({ err }, 'Gamification not updated'));
       }
+      // Budget thresholds of the current month, after any change (and when the budget or dashboard is read, which
+      // also catches expenses a scheduled job created); recorded once each, never fails the request.
+      const url = req.routeOptions.url;
+      if (req.auth && reply.statusCode < 400 && (req.method !== 'GET' || url === '/api/budgets' || url === '/api/dashboard')) {
+        const display = req.auth.display;
+        const notices = await req.tenantTxn.db
+          .transaction((tx) => checkBudgetThresholds(tx, today(), display))
+          .catch((err: unknown) => (req.log.warn({ err }, 'Budget thresholds not checked'), []));
+        if (notices.some((n) => n.notified)) req.budgetNoticed = true;
+      }
       try {
         await req.tenantTxn.finish(reply.statusCode < 400);
       } catch (err) {
@@ -260,8 +288,12 @@ export async function buildApp({
   await app.register(cors, { origin: corsOrigin, methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'] });
 
   // Safety net: a request that ends without a response (e.g. the client went away) never leaves its transaction open.
-  app.addHook('onResponse', async (req) => {
+  app.addHook('onResponse', async (req, reply) => {
     await req.tenantTxn?.finish(false).catch(() => undefined);
+    // A budget notice was saved: wake the account's devices now (if it allows device notifications), not at the daily push.
+    if (req.budgetNoticed && req.auth && reply.statusCode < 400 && vapid) {
+      await pushToUser(db, vapid, req.auth.userId).catch((err: unknown) => req.log.warn({ err }, 'Budget notice not pushed'));
+    }
   });
   app.addHook('onRequestAbort', async (req) => {
     await req.tenantTxn?.finish(false).catch(() => undefined);
@@ -303,6 +335,7 @@ export async function buildApp({
   // Financial data: these modules only ever see the signed-in user's scoped database.
   referenceRoutes(app, tenantDb, { emailAvailable: mailer.enabled, aiAvailable: aiProvider !== null, pushAvailable: vapid !== null });
   incomeExpenseRoutes(app, tenantDb);
+  deviceRoutes(app, db, tenantDb);
   goldRoutes(app, tenantDb);
   certificateRoutes(app, tenantDb);
   zakatRoutes(app, tenantDb);

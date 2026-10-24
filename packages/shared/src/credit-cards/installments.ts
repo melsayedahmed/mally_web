@@ -30,6 +30,7 @@
 import { type IsoDate, addDays, addMonths } from '../dates';
 import { FinanceDecimal, Money, type MoneyInput, type MoneyString } from '../money';
 import { type CreditCardDueRule, type CreditCardRepaymentMode, purchaseDueDate, statementCycleFor, statementDueDate } from './engine';
+import { t } from '../i18n';
 
 export const INSTALLMENT_METHODS = ['interest_free', 'fixed_charge', 'flat_rate', 'reducing_balance'] as const;
 export type InstallmentMethod = (typeof INSTALLMENT_METHODS)[number];
@@ -80,37 +81,37 @@ export type InstallmentStatus = (typeof INSTALLMENT_STATUSES)[number];
 export const INSTALLMENT_COUNT_PRESETS = [3, 6, 9, 12, 18, 24, 36] as const;
 export const MAX_INSTALLMENTS = 120;
 /** System expense category of installment interest and administrative fees (created on first use). */
-export const INSTALLMENT_COSTS_CATEGORY_NAME = 'فوائد ورسوم التقسيط';
+export const INSTALLMENT_COSTS_CATEGORY_NAME = t('فوائد ورسوم التقسيط');
 
 export const INSTALLMENT_METHOD_LABELS: Record<InstallmentMethod, string> = {
-  interest_free: 'بدون فوائد',
-  fixed_charge: 'تكلفة تمويل إجمالية معروفة',
-  flat_rate: 'فائدة ثابتة (Flat) على أصل المبلغ',
-  reducing_balance: 'فائدة متناقصة (قسط ثابت)',
+  interest_free: t('بدون فوائد'),
+  fixed_charge: t('تكلفة تمويل إجمالية معروفة'),
+  flat_rate: t('فائدة ثابتة (Flat) على أصل المبلغ'),
+  reducing_balance: t('فائدة متناقصة (قسط ثابت)'),
 };
 export const INSTALLMENT_RATE_BASIS_LABELS: Record<InstallmentRateBasis, string> = {
-  monthly: 'نسبة شهرية',
-  annual_nominal: 'نسبة سنوية اسمية (÷ 12)',
-  annual_effective: 'نسبة سنوية فعلية',
+  monthly: t('نسبة شهرية'),
+  annual_nominal: t('نسبة سنوية اسمية (÷ 12)'),
+  annual_effective: t('نسبة سنوية فعلية'),
 };
 export const INSTALLMENT_STATUS_LABELS: Record<InstallmentStatus, string> = {
-  upcoming: 'قادم',
-  due: 'مستحق',
-  partial: 'مدفوع جزئياً',
-  paid: 'مدفوع',
-  overdue: 'متأخر',
-  cancelled: 'ملغى',
+  upcoming: t('قادم'),
+  due: t('مستحق'),
+  partial: t('مدفوع جزئياً'),
+  paid: t('مدفوع'),
+  overdue: t('متأخر'),
+  cancelled: t('ملغى'),
 };
 export const INSTALLMENT_PLAN_STATUS_LABELS: Record<InstallmentPlanStatus | 'completed', string> = {
-  active: 'نشطة',
-  completed: 'مكتملة',
-  settled: 'سُددت مبكراً',
-  cancelled: 'ملغاة',
+  active: t('نشطة'),
+  completed: t('مكتملة'),
+  settled: t('سُددت مبكراً'),
+  cancelled: t('ملغاة'),
 };
 export const INSTALLMENT_LINE_KIND_LABELS: Record<InstallmentLineKind, string> = {
-  down_payment: 'الدفعة المقدمة',
-  installment: 'قسط',
-  settlement: 'سداد مبكر',
+  down_payment: t('الدفعة المقدمة'),
+  installment: t('قسط'),
+  settlement: t('سداد مبكر'),
 };
 
 // ---------------------------------------------------------------- amounts

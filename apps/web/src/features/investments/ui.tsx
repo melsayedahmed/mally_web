@@ -24,9 +24,11 @@ import { PrivacyBlur } from '../../components/ui/PrivateChart';
 import { cn } from '../../lib/cn';
 import { MASK, amountsHidden, usePrivacy } from '../../lib/privacy';
 import { formatShortDate, formatTimestamp } from '../../lib/format';
+import { t as tl } from '@pfm/shared';
+import { appLocale } from '@pfm/shared';
 
-const qtyFormat = new Intl.NumberFormat('ar-EG-u-nu-latn', { maximumFractionDigits: 4 });
-const priceFormat = new Intl.NumberFormat('ar-EG-u-nu-latn', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+const qtyFormat = new Intl.NumberFormat(appLocale(), { maximumFractionDigits: 4 });
+const priceFormat = new Intl.NumberFormat(appLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 4 });
 
 /** Shares, e.g. "1,250" or "10.5". */
 export const formatQty = (q: string) => qtyFormat.format(q as Intl.StringNumericLiteral);
@@ -40,27 +42,27 @@ export function PriceText({ value, className }: { value: string; className?: str
   return (
     <span dir="rtl" className={cn('inline-flex items-baseline gap-1 whitespace-nowrap', className)}>
       <span className="num">{priceFormat.format(value as Intl.StringNumericLiteral)}</span>
-      <span className="text-[0.72em] font-medium opacity-60">ج.م</span>
+      <span className="text-[0.72em] font-medium opacity-60">{tl('ج.م')}</span>
     </span>
   );
 }
 
 /** Where a price comes from and how old it is — always shown next to the price. */
 export function PriceSource({ price, compact = false }: { price: ResolvedPrice | null; compact?: boolean }) {
-  if (!price) return <Badge tone="warning">بدون سعر — مُقيَّم بالتكلفة</Badge>;
-  const label = price.source === 'manual' ? 'سعر يدوي' : `${QUOTE_DATA_TYPE_LABELS[price.dataType]} · ${price.provider === 'eodhd' ? 'EODHD' : price.provider}`;
+  if (!price) return <Badge tone="warning">{tl('بدون سعر — مُقيَّم بالتكلفة')}</Badge>;
+  const label = price.source === 'manual' ? tl('سعر يدوي') : `${QUOTE_DATA_TYPE_LABELS[price.dataType]} · ${price.provider === 'eodhd' ? 'EODHD' : price.provider}`;
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
       <Badge tone={price.source === 'manual' ? 'neutral' : 'info'}>{label}</Badge>
       <span>{formatShortDate(price.date)}</span>
-      {price.stale && <Badge tone="warning">{price.source === 'manual' ? `قديم (${price.ageDays} يوم)` : 'سعر قديم'}</Badge>}
-      {!compact && price.retrievedAt && <span>· جُلب {formatTimestamp(price.retrievedAt)}</span>}
+      {price.stale && <Badge tone="warning">{price.source === 'manual' ? tl('قديم ({0} يوم)', [price.ageDays]) : tl('سعر قديم')}</Badge>}
+      {!compact && price.retrievedAt && <span>{tl('· جُلب {0}', [formatTimestamp(price.retrievedAt)])}</span>}
     </span>
   );
 }
 
 export function ValuationBadge({ mode }: { mode: InvestmentValuationMode }) {
-  return mode === 'holdings' ? <Badge tone="info" dot={false}>القيمة من الأسهم والأسعار</Badge> : <Badge tone="info" dot={false}>تقييم يدوي للمحفظة</Badge>;
+  return mode === 'holdings' ? <Badge tone="info" dot={false}>{tl('القيمة من الأسهم والأسعار')}</Badge> : <Badge tone="info" dot={false}>{tl('تقييم يدوي للمحفظة')}</Badge>;
 }
 
 /** Return in EGP with its percentage; colour plus an explicit sign (never colour alone). */
@@ -114,25 +116,25 @@ export function PortfolioSwitcher({ portfolios, currentId, onAdd }: { portfolios
       current ? 'text-slate-900 after:bg-brand-600 dark:text-white dark:after:bg-brand-400' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200',
     );
   return (
-    <nav ref={strip} aria-label="المحافظ الاستثمارية" className="min-w-0 overflow-x-auto border-b border-slate-200 dark:border-slate-800">
+    <nav ref={strip} aria-label={tl('المحافظ الاستثمارية')} className="min-w-0 overflow-x-auto border-b border-slate-200 dark:border-slate-800">
       <ul className="flex w-max items-center gap-6 px-0.5">
         <li>
           <Link to="/investments" aria-current={currentId === null ? 'page' : undefined} className={tab(currentId === null)}>
-            <Layers className="size-4 shrink-0" aria-hidden /> كل المحافظ
+            <Layers className="size-4 shrink-0" aria-hidden />{' '}{tl('كل المحافظ')}
           </Link>
         </li>
         {tabs.map((s) => (
           <li key={s.portfolio.id}>
             <Link to={`/investments/${s.portfolio.id}`} aria-current={s.portfolio.id === currentId ? 'page' : undefined} className={tab(s.portfolio.id === currentId)}>
               <span className="max-w-48 truncate">{s.portfolio.name}</span>
-              {s.portfolio.status === 'archived' && <span className="text-xs font-normal text-slate-400">(مؤرشفة)</span>}
+              {s.portfolio.status === 'archived' && <span className="text-xs font-normal text-slate-400">{tl('(مؤرشفة)')}</span>}
             </Link>
           </li>
         ))}
         {onAdd && (
           <li>
             <button type="button" onClick={onAdd} className={cn(tab(false), 'text-brand-700 hover:text-brand-800 dark:text-brand-300 dark:hover:text-brand-200')}>
-              <Plus className="size-4" aria-hidden /> محفظة جديدة
+              <Plus className="size-4" aria-hidden />{' '}{tl('محفظة جديدة')}
             </button>
           </li>
         )}
@@ -197,16 +199,16 @@ export function PriceMeta({ price, className }: { price: ResolvedPrice | null; c
   if (!price)
     return (
       <span className={cn('inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 dark:text-amber-300', className)}>
-        <AlertTriangle className="size-3" aria-hidden /> لا يوجد سعر
+        <AlertTriangle className="size-3" aria-hidden />{' '}{tl('لا يوجد سعر')}
       </span>
     );
-  const source = price.source === 'manual' ? 'يدوي' : `${QUOTE_DATA_TYPE_LABELS[price.dataType]}`;
+  const source = price.source === 'manual' ? tl('يدوي') : `${QUOTE_DATA_TYPE_LABELS[price.dataType]}`;
   return (
     <span className={cn('inline-flex items-center gap-1 whitespace-nowrap text-[11px]', price.stale ? 'font-medium text-amber-700 dark:text-amber-300' : 'text-slate-500', className)}>
       {price.stale && <Clock className="size-3" aria-hidden />}
       {source} · <span>{formatShortDate(price.date)}</span>
-      {price.stale && <span>· قديم</span>}
-      {price.recordedPrice && <span title={`السعر المسجل ${formatPrice(price.recordedPrice)} قبل تجزئة أو أسهم مجانية — معدّل للتقييم فقط`}>· معدّل لإجراء مؤسسي</span>}
+      {price.stale && <span>{tl('· قديم')}</span>}
+      {price.recordedPrice && <span title={tl('السعر المسجل {0} قبل تجزئة أو أسهم مجانية — معدّل للتقييم فقط', [formatPrice(price.recordedPrice)])}>{tl('· معدّل لإجراء مؤسسي')}</span>}
     </span>
   );
 }
@@ -256,7 +258,7 @@ export function SummaryPanel({
         <div className="min-w-0">
           <p className="text-xs font-medium text-slate-500">{eyebrow}</p>
           <p className="mt-1 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl dark:text-white">
-            {value === null ? <span className="text-2xl font-bold text-slate-400">لم تُقيَّم بعد</span> : <MoneyText value={value} />}
+            {value === null ? <span className="text-2xl font-bold text-slate-400">{tl('لم تُقيَّم بعد')}</span> : <MoneyText value={value} />}
           </p>
           <div className="mt-1.5 flex flex-wrap items-center gap-2 text-sm font-semibold">
             <ChangeText value={totalReturn} />
@@ -266,20 +268,20 @@ export function SummaryPanel({
         </div>
         <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4 lg:flex lg:gap-0 lg:divide-x lg:divide-slate-200 dark:lg:divide-slate-800">
           <div className="min-w-0 lg:px-5 lg:first:ps-0">
-            <dt className="text-xs text-slate-500">تكلفة الأسهم الحالية</dt>
+            <dt className="text-xs text-slate-500">{tl('تكلفة الأسهم الحالية')}</dt>
             <dd className="mt-0.5 font-bold text-slate-900 dark:text-white">
               <MoneyText value={cost} />
             </dd>
             {costNote && <dd className="text-[11px] text-slate-500">{costNote}</dd>}
           </div>
           <div className="min-w-0 lg:px-5">
-            <dt className="text-xs text-slate-500">الربح / الخسارة</dt>
+            <dt className="text-xs text-slate-500">{tl('الربح / الخسارة')}</dt>
             <dd className="mt-0.5 font-bold">
               <ChangeText value={totalReturn} />
             </dd>
           </div>
           <div className="min-w-0 lg:px-5">
-            <dt className="text-xs text-slate-500">العائد الكلي</dt>
+            <dt className="text-xs text-slate-500">{tl('العائد الكلي')}</dt>
             <dd className="mt-0.5 font-bold">
               <PercentPill percent={returnPercent} value={totalReturn} className="text-sm" />
             </dd>
@@ -450,8 +452,8 @@ export function MarketStatusLine({ market }: { market: MarketDataStatus }) {
     <p className={cn('flex items-start gap-1.5 text-xs leading-5', failed ? 'text-amber-700 dark:text-amber-300' : 'text-slate-500')}>
       {market.state === 'active' ? <ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden /> : <PenLine className="mt-0.5 size-3.5 shrink-0" aria-hidden />}
       {market.state === 'active'
-        ? `أسعار ${market.dataType ? QUOTE_DATA_TYPE_LABELS[market.dataType] : ''} من ${market.providerName} — ليست لحظية${failed ? '؛ تعذر آخر تحديث وتبقى آخر أسعار صحيحة' : ''}.`
-        : 'الأسعار يدوية — لا يوجد مزود أسعار مفعّل، ولا يُعرض أي سعر لم تُدخله بنفسك.'}
+        ? tl('أسعار {0} من {1} — ليست لحظية{2}.', [market.dataType ? QUOTE_DATA_TYPE_LABELS[market.dataType] : '', market.providerName, failed ? tl('؛ تعذر آخر تحديث وتبقى آخر أسعار صحيحة') : ''])
+        : tl('الأسعار يدوية — لا يوجد مزود أسعار مفعّل، ولا يُعرض أي سعر لم تُدخله بنفسك.')}
     </p>
   );
 }
@@ -464,8 +466,8 @@ export function MarketStatusNote({ market }: { market: MarketDataStatus }) {
       <div className={cn('flex items-start gap-2.5 rounded-xl px-3.5 py-3 text-sm leading-6', failed ? 'bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-200' : 'bg-sky-50 text-sky-800 dark:bg-sky-500/10 dark:text-sky-200')}>
         {failed ? <AlertTriangle className="mt-1 size-4 shrink-0" aria-hidden /> : <ShieldCheck className="mt-1 size-4 shrink-0" aria-hidden />}
         <p>
-          الأسعار الآلية: {market.dataType ? QUOTE_DATA_TYPE_LABELS[market.dataType] : ''} من {market.providerName} — ليست أسعاراً لحظية، ويظهر بجانب كل سعر تاريخه.
-          {market.lastRun && <> آخر تحديث {formatTimestamp(market.lastRun.finishedAt)}{failed ? ` تعذر (${market.lastRun.detail ?? 'خطأ'}) — تبقى آخر أسعار صحيحة كما هي.` : '.'}</>} يمكنك دائماً إدخال السعر يدوياً.
+          {tl('الأسعار الآلية: {0} من {1} — ليست أسعاراً لحظية، ويظهر بجانب كل سعر تاريخه.', [market.dataType ? QUOTE_DATA_TYPE_LABELS[market.dataType] : '', market.providerName])}
+          {market.lastRun && <>{' '}{tl('آخر تحديث {0}', [formatTimestamp(market.lastRun.finishedAt)])}{failed ? tl(' تعذر ({0}) — تبقى آخر أسعار صحيحة كما هي.', [market.lastRun.detail ?? tl('خطأ')]) : '.'}</>}{' '}{tl('يمكنك دائماً إدخال السعر يدوياً.')}
         </p>
       </div>
     );
@@ -475,9 +477,9 @@ export function MarketStatusNote({ market }: { market: MarketDataStatus }) {
       <PenLine className="mt-1 size-4 shrink-0" aria-hidden />
       <p>
         {market.state === 'pending_license'
-          ? 'مزود الأسعار مُعدّ على الخادم لكنه غير مفعّل بانتظار تأكيد ترخيص عرض الأسعار للمستخدمين. حتى ذلك الحين: '
-          : 'لا يوجد مزود أسعار آلي مفعّل. '}
-        الأسعار يدوية: سجّل سعر كل سهم وتاريخه من تطبيق شركة السمسرة أو كشف حسابك، أو سجّل قيمة المحفظة كلها يدوياً. لا يعرض التطبيق أي سعر لم يتم إدخاله أو جلبه من مصدر موثق.
+          ? tl('مزود الأسعار مُعدّ على الخادم لكنه غير مفعّل بانتظار تأكيد ترخيص عرض الأسعار للمستخدمين. حتى ذلك الحين: ')
+          : tl('لا يوجد مزود أسعار آلي مفعّل. ')}
+        {tl('الأسعار يدوية: سجّل سعر كل سهم وتاريخه من تطبيق شركة السمسرة أو كشف حسابك، أو سجّل قيمة المحفظة كلها يدوياً. لا يعرض التطبيق أي سعر لم يتم إدخاله أو جلبه من مصدر موثق.')}
       </p>
     </div>
   );
@@ -488,7 +490,7 @@ export function FundingExplainer() {
   return (
     <p className="flex items-start gap-2 text-xs leading-5 text-slate-500">
       <Link2 className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-      طريقة التمويل تُختار مع كل إضافة رأس مال أو سحب: «مستقل» لا يمس محافظك، و«من محفظة / إلى محفظة» يخصم من المحفظة التي تختارها أو يضيف إليها. الشراء والبيع والأسعار لا تمس محافظك، ولا تُسجَّل الأرباح دخلاً ولا الخسائر مصروفاً.
+      {tl('طريقة التمويل تُختار مع كل إضافة رأس مال أو سحب: «مستقل» لا يمس محافظك، و«من محفظة / إلى محفظة» يخصم من المحفظة التي تختارها أو يضيف إليها. الشراء والبيع والأسعار لا تمس محافظك، ولا تُسجَّل الأرباح دخلاً ولا الخسائر مصروفاً.')}
     </p>
   );
 }
@@ -522,7 +524,7 @@ export function niceTicks(min: number, max: number, count = 4): number[] {
   return ticks;
 }
 
-export const compact = new Intl.NumberFormat('ar-EG-u-nu-latn', { notation: 'compact', maximumFractionDigits: 1 });
+export const compact = new Intl.NumberFormat(appLocale(), { notation: 'compact', maximumFractionDigits: 1 });
 const M = { top: 14, bottom: 26, left: 6, right: 48 };
 const VALUE = 'var(--color-chart-income)';
 const INVESTED = 'var(--color-chart-expense)';
@@ -542,9 +544,9 @@ export interface ChartLabels {
 }
 const PORTFOLIO_LABELS: ChartLabels = {
   value: 'قيمة المحفظة',
-  invested: 'صافي رأس المال المستثمر',
-  aria: 'أداء المحفظة: القيمة مقابل صافي رأس المال على التواريخ المسجلة',
-  note: 'على التواريخ التي سُجلت فيها عمليات أو أسعار أو تقييمات فقط — بدون تقدير لما بينها.',
+  invested: tl('صافي رأس المال المستثمر'),
+  aria: tl('أداء المحفظة: القيمة مقابل صافي رأس المال على التواريخ المسجلة'),
+  note: tl('على التواريخ التي سُجلت فيها عمليات أو أسعار أو تقييمات فقط — بدون تقدير لما بينها.'),
 };
 
 /** Value over time; in privacy mode drawn blurred and inert. */
@@ -585,7 +587,7 @@ function PerformanceChartPlot({ points, height = 240, labels = PORTFOLIO_LABELS 
 
   return (
     <div>
-      <ul className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-300" aria-label="مفتاح الرسم">
+      <ul className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-300" aria-label={tl('مفتاح الرسم')}>
         <li className="flex items-center gap-1.5">
           <svg width="18" height="6" aria-hidden>
             <line x1="0" x2="18" y1="3" y2="3" stroke={VALUE} strokeWidth="2" />
@@ -638,7 +640,7 @@ function PerformanceChartPlot({ points, height = 240, labels = PORTFOLIO_LABELS 
               onMouseEnter={() => setActive(i)}
               onFocus={() => setActive(i)}
               onBlur={() => setActive(null)}
-              aria-label={`${formatShortDate(p.date)}: ${labels.value} ${p.value === null ? 'غير مسجلة' : formatMoney(p.value)}، ${labels.invested} ${formatMoney(p.netInvested)}`}
+              aria-label={tl('{0}: {1} {2}، {3} {4}', [formatShortDate(p.date), labels.value, p.value === null ? tl('غير مسجلة') : formatMoney(p.value), labels.invested, formatMoney(p.netInvested)])}
             />
           ))}
         </svg>
@@ -654,7 +656,7 @@ function PerformanceChartPlot({ points, height = 240, labels = PORTFOLIO_LABELS 
           >
             <p className="font-semibold">{formatShortDate(points[active]!.date)}</p>
             <p className="mt-0.5">
-              {labels.value}: {points[active]!.value === null ? 'لم تُسجَّل بعد' : <MoneyText value={points[active]!.value!} />}
+              {labels.value}: {points[active]!.value === null ? tl('لم تُسجَّل بعد') : <MoneyText value={points[active]!.value!} />}
             </p>
             <p>
               {labels.invested}: <MoneyText value={points[active]!.netInvested} />
@@ -664,7 +666,7 @@ function PerformanceChartPlot({ points, height = 240, labels = PORTFOLIO_LABELS 
       </div>
       {last && labels.note && (
         <p className="mt-2 text-xs text-slate-500">
-          {labels.note} آخر نقطة {formatShortDate(last.date)}.
+          {tl('{0} آخر نقطة {1}.', [labels.note, formatShortDate(last.date)])}
         </p>
       )}
     </div>

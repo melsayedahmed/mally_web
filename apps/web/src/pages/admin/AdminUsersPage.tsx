@@ -10,17 +10,18 @@ import { filtersFromUrl } from '../../features/admin/filters';
 import { type UserFilters, useAdminUsers } from '../../features/admin/hooks';
 import { count } from '../../features/admin/ui';
 import { formatTimestamp } from '../../lib/format';
+import { t } from '@pfm/shared';
 
-export const roleBadge = (role: AdminUserRow['role']) => (role === 'admin' ? <Badge tone="brand">مدير</Badge> : <Badge>مستخدم</Badge>);
+export const roleBadge = (role: AdminUserRow['role']) => (role === 'admin' ? <Badge tone="brand">{t('مدير')}</Badge> : <Badge>{t('مستخدم')}</Badge>);
 export const statusBadge = (status: AdminUserRow['status']) =>
-  status === 'active' ? <Badge tone="success">نشط</Badge> : <Badge tone="danger">موقوف</Badge>;
-const PLANS: Record<AdminUserRow['plan'], string> = { free: 'مجاني', trial: 'تجريبي', pro: 'Pro', premium: 'Premium' };
+  status === 'active' ? <Badge tone="success">{t('نشط')}</Badge> : <Badge tone="danger">{t('موقوف')}</Badge>;
+const PLANS: Record<AdminUserRow['plan'], string> = { free: t('مجاني'), trial: t('تجريبي'), pro: 'Pro', premium: 'Premium' };
 export const planLabel = (p: AdminUserRow['plan']) => PLANS[p];
 
 const columns: Column<AdminUserRow>[] = [
   {
     key: 'email',
-    header: 'المستخدم',
+    header: t('المستخدم'),
     render: (u) => (
       <div className="min-w-0">
         <p dir="ltr" className="truncate text-end font-semibold text-slate-900 dark:text-white">
@@ -32,12 +33,12 @@ const columns: Column<AdminUserRow>[] = [
       </div>
     ),
   },
-  { key: 'role', header: 'الدور', render: (u) => roleBadge(u.role) },
-  { key: 'status', header: 'الحالة', render: (u) => statusBadge(u.status) },
-  { key: 'plan', header: 'الخطة', render: (u) => planLabel(u.plan), hideOnMobile: true },
-  { key: 'transactions', header: 'المعاملات', render: (u) => <span className="num">{count(u.transactions)}</span>, align: 'end', hideOnMobile: true },
-  { key: 'created', header: 'تاريخ التسجيل', render: (u) => formatTimestamp(u.createdAt), sortValue: (u) => u.createdAt, hideOnMobile: true },
-  { key: 'last_active', header: 'آخر نشاط', render: (u) => (u.lastActiveAt ? formatTimestamp(u.lastActiveAt) : 'لم يستخدم بعد'), sortValue: (u) => u.lastActiveAt ?? '' },
+  { key: 'role', header: t('الدور'), render: (u) => roleBadge(u.role) },
+  { key: 'status', header: t('الحالة'), render: (u) => statusBadge(u.status) },
+  { key: 'plan', header: t('الخطة'), render: (u) => planLabel(u.plan), hideOnMobile: true },
+  { key: 'transactions', header: t('المعاملات'), render: (u) => <span className="num">{count(u.transactions)}</span>, align: 'end', hideOnMobile: true },
+  { key: 'created', header: t('تاريخ التسجيل'), render: (u) => formatTimestamp(u.createdAt), sortValue: (u) => u.createdAt, hideOnMobile: true },
+  { key: 'last_active', header: t('آخر نشاط'), render: (u) => (u.lastActiveAt ? formatTimestamp(u.lastActiveAt) : t('لم يستخدم بعد')), sortValue: (u) => u.lastActiveAt ?? '' },
 ];
 
 const SORT_FOR: Record<string, UserFilters['sort']> = { created: 'newest', last_active: 'last_active' };
@@ -57,7 +58,7 @@ export function AdminUsersPage() {
   return (
     <Card>
       {q.isError ? (
-        <ErrorState message="تعذر تحميل المستخدمين" onRetry={() => q.refetch()} />
+        <ErrorState message={t('تعذر تحميل المستخدمين')} onRetry={() => q.refetch()} />
       ) : (
         <DataTable
           rows={q.data?.items ?? []}
@@ -65,30 +66,30 @@ export function AdminUsersPage() {
           rowKey={(u) => u.id}
           loading={q.isPending}
           onRowClick={(u) => navigate(`/admin/users/${u.id}`)}
-          empty={<EmptyState icon={<Users />} title="لا يوجد مستخدمون مطابقون" description="غيّر البحث أو عوامل التصفية." />}
+          empty={<EmptyState icon={<Users />} title={t('لا يوجد مستخدمون مطابقون')} description={t('غيّر البحث أو عوامل التصفية.')} />}
           toolbar={
             <div className="flex w-full flex-wrap items-center gap-2">
               <div className="min-w-[14rem] flex-1">
-                <SearchBox value={search} onChange={setSearch} placeholder="بحث بالبريد أو رقم الموبايل…" />
+                <SearchBox value={search} onChange={setSearch} placeholder={t('بحث بالبريد أو رقم الموبايل…')} />
               </div>
-              <select aria-label="الدور" className={filterControl} value={filters.role} onChange={(e) => set('role', e.target.value as UserFilters['role'])}>
-                <option value="">كل الأدوار</option>
-                <option value="user">مستخدم</option>
-                <option value="admin">مدير</option>
+              <select aria-label={t('الدور')} className={filterControl} value={filters.role} onChange={(e) => set('role', e.target.value as UserFilters['role'])}>
+                <option value="">{t('كل الأدوار')}</option>
+                <option value="user">{t('مستخدم')}</option>
+                <option value="admin">{t('مدير')}</option>
               </select>
-              <select aria-label="الحالة" className={filterControl} value={filters.status} onChange={(e) => set('status', e.target.value as UserFilters['status'])}>
-                <option value="">كل الحالات</option>
-                <option value="active">نشط</option>
-                <option value="suspended">موقوف</option>
+              <select aria-label={t('الحالة')} className={filterControl} value={filters.status} onChange={(e) => set('status', e.target.value as UserFilters['status'])}>
+                <option value="">{t('كل الحالات')}</option>
+                <option value="active">{t('نشط')}</option>
+                <option value="suspended">{t('موقوف')}</option>
               </select>
-              <select aria-label="النشاط" className={filterControl} value={filters.activity} onChange={(e) => set('activity', e.target.value as UserFilters['activity'])}>
-                <option value="">كل النشاط</option>
-                <option value="active">نشط (استُخدم خلال 30 يوماً وغير موقوف)</option>
-                <option value="inactive">غير نشط</option>
+              <select aria-label={t('النشاط')} className={filterControl} value={filters.activity} onChange={(e) => set('activity', e.target.value as UserFilters['activity'])}>
+                <option value="">{t('كل النشاط')}</option>
+                <option value="active">{t('نشط (استُخدم خلال 30 يوماً وغير موقوف)')}</option>
+                <option value="inactive">{t('غير نشط')}</option>
               </select>
               {q.data && (
                 <span className="text-xs text-slate-500" aria-live="polite">
-                  {count(q.data.total)} حساب
+                  {t('{0} حساب', [count(q.data.total)])}
                 </span>
               )}
             </div>

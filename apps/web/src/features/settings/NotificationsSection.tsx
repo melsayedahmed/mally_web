@@ -7,6 +7,7 @@ import { useToast } from '../../components/ui/Toast';
 import { useNotificationPreferences, useSaveNotificationPreferences } from '../notifications/hooks';
 import { DEFAULT_PREFS, type Prefs, PreferencesForm } from '../notifications/PreferencesForm';
 import { DeviceCard } from './DeviceCard';
+import { t } from '@pfm/shared';
 
 /** Settings → الإشعارات. */
 export function NotificationsSection() {
@@ -25,12 +26,12 @@ export function NotificationsSection() {
   return (
     <div className="flex flex-col gap-6">
       <Card className="max-w-3xl">
-        <CardHeader title="تفضيلات الإشعارات" subtitle="اختر ما يصلك من تذكيرات وتنبيهات" icon={<BellRing className="size-4" />} />
+        <CardHeader title={t('تفضيلات الإشعارات')} subtitle={t('اختر ما يصلك من تذكيرات وتنبيهات')} icon={<BellRing className="size-4" />} />
         <div className="p-5">
           {q.isPending ? (
             <Spinner />
           ) : q.isError ? (
-            <ErrorState message="تعذر تحميل التفضيلات" onRetry={() => q.refetch()} />
+            <ErrorState message={t('تعذر تحميل التفضيلات')} onRetry={() => q.refetch()} />
           ) : (
             <>
               <PreferencesForm value={value} onChange={setValue} emailAvailable={q.data.channels.email} pushAvailable={q.data.channels.push} />
@@ -39,12 +40,12 @@ export function NotificationsSection() {
                 loading={save.isPending}
                 onClick={() =>
                   save.mutate(value, {
-                    onSuccess: () => toast.success('تم حفظ تفضيلات الإشعارات'),
-                    onError: () => toast.error('تعذر الحفظ، حاول مرة أخرى'),
+                    onSuccess: () => toast.success(t('تم حفظ تفضيلات الإشعارات')),
+                    onError: () => toast.error(t('تعذر الحفظ، حاول مرة أخرى')),
                   })
                 }
               >
-                حفظ التفضيلات
+                {t('حفظ التفضيلات')}
               </Button>
             </>
           )}

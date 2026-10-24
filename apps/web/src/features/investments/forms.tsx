@@ -41,6 +41,7 @@ import { useEntityForm } from '../settings/useEntityForm';
 import { useInvestmentMutations, useSecuritySearch } from './hooks';
 import { PriceSource, PriceText, formatQty } from './ui';
 import { newRequestId } from '../../lib/request-id';
+import { t as tl } from '@pfm/shared';
 
 /**
  * How one deposit / withdrawal is funded — asked on every transaction, never
@@ -77,28 +78,28 @@ export function FundingMethodField({
   const base = walletBase ?? (wallet ? Money.of(wallet.balance.balance) : null);
   return (
     <fieldset className="flex flex-col gap-2 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
-      <legend className="px-1 text-[13px] font-bold text-slate-800 dark:text-slate-100">طريقة التمويل</legend>
+      <legend className="px-1 text-[13px] font-bold text-slate-800 dark:text-slate-100">{tl('طريقة التمويل')}</legend>
       <Segmented
-        label="طريقة التمويل"
+        label={tl('طريقة التمويل')}
         value={useWallet ? 'wallet' : 'independent'}
         onChange={(v) => onUseWallet(v === 'wallet')}
         options={[
-          { value: 'independent', label: 'مستقل' },
-          { value: 'wallet', label: deposit ? 'من محفظة' : 'إلى محفظة' },
+          { value: 'independent', label: tl('مستقل') },
+          { value: 'wallet', label: deposit ? tl('من محفظة') : tl('إلى محفظة') },
         ]}
       />
       <p className="text-xs leading-5 text-slate-500">
         {useWallet
           ? deposit
-            ? 'يُخصم المبلغ من المحفظة التي تختارها ويُضاف لنقدية المحفظة الاستثمارية.'
-            : 'يُخصم المبلغ من نقدية المحفظة الاستثمارية ويُضاف للمحفظة التي تختارها.'
+            ? tl('يُخصم المبلغ من المحفظة التي تختارها ويُضاف لنقدية المحفظة الاستثمارية.')
+            : tl('يُخصم المبلغ من نقدية المحفظة الاستثمارية ويُضاف للمحفظة التي تختارها.')
           : deposit
-            ? 'يُضاف المبلغ لنقدية المحفظة الاستثمارية دون خصمه من أي محفظة في التطبيق (مال من خارج التطبيق).'
-            : 'يُخصم المبلغ من نقدية المحفظة الاستثمارية دون إضافته لأي محفظة في التطبيق.'}
+            ? tl('يُضاف المبلغ لنقدية المحفظة الاستثمارية دون خصمه من أي محفظة في التطبيق (مال من خارج التطبيق).')
+            : tl('يُخصم المبلغ من نقدية المحفظة الاستثمارية دون إضافته لأي محفظة في التطبيق.')}
       </p>
       {useWallet && (
-        <SelectField label={deposit ? 'المحفظة التي يُخصم منها' : 'المحفظة التي يُضاف إليها'} required value={walletId} onChange={(e) => onWallet(e.target.value)} error={error}>
-          <option value="">اختر المحفظة…</option>
+        <SelectField label={deposit ? tl('المحفظة التي يُخصم منها') : tl('المحفظة التي يُضاف إليها')} required value={walletId} onChange={(e) => onWallet(e.target.value)} error={error}>
+          <option value="">{tl('اختر المحفظة…')}</option>
           {selectableOptions(wallets.data, keepWalletId)
             .filter((w) => w.type !== 'card')
             .map((o) => (
@@ -111,7 +112,7 @@ export function FundingMethodField({
       {useWallet && wallet && base && amount && (
         <p className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-          {deposit ? 'سيُخصم' : 'سيُضاف'} {formatMoney(amount)} {deposit ? 'من' : 'إلى'} «{wallet.name}»: الرصيد {formatMoney(base)} ← {formatMoney(deposit ? base.minus(amount) : base.plus(amount))}
+          {deposit ? tl('سيُخصم') : tl('سيُضاف')} {formatMoney(amount)} {deposit ? tl('من') : tl('إلى')}{' '}{tl('«{0}»: الرصيد {1} ← {2}', [wallet.name, formatMoney(base), formatMoney(deposit ? base.minus(amount) : base.plus(amount))])}
         </p>
       )}
     </fieldset>
@@ -126,7 +127,7 @@ function Footer({ onClose, busy, form, label, variant = 'primary' }: { onClose: 
   return (
     <>
       <Button variant="secondary" onClick={onClose} disabled={busy}>
-        إلغاء
+        {tl('إلغاء')}
       </Button>
       <Button type="submit" form={form} variant={variant} loading={busy}>
         {label}
@@ -168,11 +169,11 @@ export function PortfolioFormModal({ portfolio, onClose, onSaved }: { portfolio?
     onClose();
   };
   const onSubmit = portfolio
-    ? submit(investmentPortfolioUpdateSchema, async (data) => done(await updatePortfolio.mutateAsync({ id: portfolio.id, body: data })), 'تم الحفظ', () => undefined)
+    ? submit(investmentPortfolioUpdateSchema, async (data) => done(await updatePortfolio.mutateAsync({ id: portfolio.id, body: data })), tl('تم الحفظ'), () => undefined)
     : submit(
         investmentPortfolioCreateSchema,
         async (data) => done(await createPortfolio.mutateAsync(data)),
-        'تم إنشاء المحفظة الاستثمارية',
+        tl('تم إنشاء المحفظة الاستثمارية'),
         () => undefined,
         (f) => ({
           name: f.name,
@@ -192,18 +193,18 @@ export function PortfolioFormModal({ portfolio, onClose, onSaved }: { portfolio?
       onClose={onClose}
       busy={busy}
       variant="drawer"
-      title={portfolio ? `تعديل ${portfolio.name}` : 'محفظة استثمار جديدة (البورصة المصرية)'}
-      description={portfolio ? undefined : 'العملة: الجنيه المصري. يمكنك البدء برأس مال وتسجيل الأسهم لاحقاً، أو تسجيل قيمة المحفظة يدوياً فقط.'}
-      footer={<Footer onClose={onClose} busy={busy} form="portfolio-form" label={portfolio ? 'حفظ' : 'إنشاء المحفظة'} />}
+      title={portfolio ? tl('تعديل {0}', [portfolio.name]) : tl('محفظة استثمار جديدة (البورصة المصرية)')}
+      description={portfolio ? undefined : tl('العملة: الجنيه المصري. يمكنك البدء برأس مال وتسجيل الأسهم لاحقاً، أو تسجيل قيمة المحفظة يدوياً فقط.')}
+      footer={<Footer onClose={onClose} busy={busy} form="portfolio-form" label={portfolio ? tl('حفظ') : tl('إنشاء المحفظة')} />}
     >
       <form id="portfolio-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
-        <TextField label="اسم المحفظة" required maxLength={60} value={form.name} onChange={(e) => set('name', e.target.value)} error={errors.name} placeholder="مثال: محفظة البورصة طويلة الأجل" />
-        <TextAreaField label="وصف (اختياري)" rows={2} maxLength={500} value={form.description} onChange={(e) => set('description', e.target.value)} error={errors.description} />
+        <TextField label={tl('اسم المحفظة')} required maxLength={60} value={form.name} onChange={(e) => set('name', e.target.value)} error={errors.name} placeholder={tl('مثال: محفظة البورصة طويلة الأجل')} />
+        <TextAreaField label={tl('وصف (اختياري)')} rows={2} maxLength={500} value={form.description} onChange={(e) => set('description', e.target.value)} error={errors.description} />
         {!portfolio && (
           <>
             <div className="grid gap-3 sm:grid-cols-2">
-              <MoneyField label="رأس المال المبدئي (اختياري)" value={form.initialCapital} onChange={(e) => set('initialCapital', e.target.value)} error={errors.initialCapital} hint="مثال: 50,000" />
-              <TextField label="تاريخه" type="date" required max={today()} value={form.initialDate} onChange={(e) => set('initialDate', e.target.value)} error={errors.initialDate} />
+              <MoneyField label={tl('رأس المال المبدئي (اختياري)')} value={form.initialCapital} onChange={(e) => set('initialCapital', e.target.value)} error={errors.initialCapital} hint={tl('مثال: 50,000')} />
+              <TextField label={tl('تاريخه')} type="date" required max={today()} value={form.initialDate} onChange={(e) => set('initialDate', e.target.value)} error={errors.initialDate} />
             </div>
             {form.initialCapital && (
               <FundingMethodField
@@ -217,20 +218,20 @@ export function PortfolioFormModal({ portfolio, onClose, onSaved }: { portfolio?
               />
             )}
             <fieldset className="flex flex-col gap-2">
-              <legend className="mb-1.5 text-[13px] font-bold text-slate-800 dark:text-slate-100">طريقة حساب القيمة</legend>
+              <legend className="mb-1.5 text-[13px] font-bold text-slate-800 dark:text-slate-100">{tl('طريقة حساب القيمة')}</legend>
               <Segmented
-                label="طريقة حساب القيمة"
+                label={tl('طريقة حساب القيمة')}
                 value={form.valuationMode}
                 onChange={(v) => set('valuationMode', v)}
                 options={[
-                  { value: 'holdings', label: 'من الأسهم وأسعارها' },
-                  { value: 'manual', label: 'تقييم يدوي للمحفظة' },
+                  { value: 'holdings', label: tl('من الأسهم وأسعارها') },
+                  { value: 'manual', label: tl('تقييم يدوي للمحفظة') },
                 ]}
               />
               <p className="text-xs leading-5 text-slate-500">
                 {form.valuationMode === 'holdings'
-                  ? 'القيمة = نقدية المحفظة + عدد كل سهم × آخر سعر مسجل له.'
-                  : 'تسجل قيمة المحفظة كلها بنفسك (مثلاً من كشف حساب الشركة) دون إدخال أسعار الأسهم. مثال: بدأت بـ 50,000 وقيمتها الآن 70,000.'}
+                  ? tl('القيمة = نقدية المحفظة + عدد كل سهم × آخر سعر مسجل له.')
+                  : tl('تسجل قيمة المحفظة كلها بنفسك (مثلاً من كشف حساب الشركة) دون إدخال أسعار الأسهم. مثال: بدأت بـ 50,000 وقيمتها الآن 70,000.')}
               </p>
             </fieldset>
           </>
@@ -271,21 +272,21 @@ export function AssetFormModal({ detail, asset, onClose, onAdded }: { detail: In
         : addAsset.mutateAsync({ portfolioId: detail.portfolio.id, body: data }).then((r) => {
             added.current = r.assetId;
           }),
-    asset ? 'تم حفظ السهم' : 'تمت إضافة السهم',
+    asset ? tl('تم حفظ السهم') : tl('تمت إضافة السهم'),
     () => (added.current !== null && onAdded ? onAdded(added.current) : onClose()),
     prepare,
   );
 
   return (
-    <Modal open onClose={onClose} busy={busy} title={asset ? `تعديل ${asset.name}` : 'إضافة سهم'} footer={<Footer onClose={onClose} busy={busy} form="asset-form" label={asset ? 'حفظ' : 'إضافة'} />}>
+    <Modal open onClose={onClose} busy={busy} title={asset ? tl('تعديل {0}', [asset.name]) : tl('إضافة سهم')} footer={<Footer onClose={onClose} busy={busy} form="asset-form" label={asset ? tl('حفظ') : tl('إضافة')} />}>
       <form id="asset-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         {catalogue ? (
           <div className="flex flex-col gap-2">
-            <TextField label={active ? 'ابحث في قائمة الرموز الموثقة (EGX)' : 'ابحث في قائمة الرموز المعتمدة من الإدارة'} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="الرمز أو اسم الشركة" />
-            {search.isFetching && <p className="text-xs text-slate-500">جارٍ البحث…</p>}
+            <TextField label={active ? tl('ابحث في قائمة الرموز الموثقة (EGX)') : tl('ابحث في قائمة الرموز المعتمدة من الإدارة')} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tl('الرمز أو اسم الشركة')} />
+            {search.isFetching && <p className="text-xs text-slate-500">{tl('جارٍ البحث…')}</p>}
             {search.data && debounced && (
-              <ul className="max-h-48 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700" role="listbox" aria-label="نتائج البحث">
-                {search.data.results.length === 0 && <li className="px-3 py-2 text-sm text-slate-500">لا توجد نتيجة. يمكنك إضافته يدوياً بالأسفل.</li>}
+              <ul className="max-h-48 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700" role="listbox" aria-label={tl('نتائج البحث')}>
+                {search.data.results.length === 0 && <li className="px-3 py-2 text-sm text-slate-500">{tl('لا توجد نتيجة. يمكنك إضافته يدوياً بالأسفل.')}</li>}
                 {search.data.results.map((s) => (
                   <li key={s.id}>
                     <button
@@ -312,32 +313,32 @@ export function AssetFormModal({ detail, asset, onClose, onAdded }: { detail: In
         ) : (
           <p className="flex items-start gap-2 rounded-xl bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
             <Search className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-            لا توجد قائمة رموز موثقة لأن مزود الأسعار غير مفعّل. أدخل اسم الشركة ورمزها كما يظهران في تطبيق شركة السمسرة — يُستخدمان للتعريف فقط، ويُسعَّر السهم يدوياً.
+            {tl('لا توجد قائمة رموز موثقة لأن مزود الأسعار غير مفعّل. أدخل اسم الشركة ورمزها كما يظهران في تطبيق شركة السمسرة — يُستخدمان للتعريف فقط، ويُسعَّر السهم يدوياً.')}
           </p>
         )}
         {chosen ? (
           <div className="flex items-center justify-between gap-2 rounded-xl border border-brand-200 bg-brand-50/60 px-3 py-2 text-sm dark:border-brand-500/30 dark:bg-brand-500/10">
             <span>
-              سهم من القائمة الموثقة: <b dir="ltr">{chosen.symbol}</b> — {chosen.nameAr ?? chosen.nameEn}
+              {tl('سهم من القائمة الموثقة:')}{' '}<b dir="ltr">{chosen.symbol}</b> — {chosen.nameAr ?? chosen.nameEn}
             </span>
             <Button size="sm" variant="ghost" onClick={() => set('securityId', '')}>
-              إلغاء الاختيار
+              {tl('إلغاء الاختيار')}
             </Button>
           </div>
         ) : null}
         <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-          <TextField label="اسم الشركة" required={!form.securityId} maxLength={120} value={form.name} onChange={(e) => set('name', e.target.value)} error={errors.name} placeholder="مثال: البنك التجاري الدولي" />
-          <TextField label="الرمز (اختياري)" dir="ltr" maxLength={20} disabled={Boolean(form.securityId)} value={form.symbol} onChange={(e) => set('symbol', e.target.value.toUpperCase())} error={errors.symbol} placeholder="COMI" />
+          <TextField label={tl('اسم الشركة')} required={!form.securityId} maxLength={120} value={form.name} onChange={(e) => set('name', e.target.value)} error={errors.name} placeholder={tl('مثال: البنك التجاري الدولي')} />
+          <TextField label={tl('الرمز (اختياري)')} dir="ltr" maxLength={20} disabled={Boolean(form.securityId)} value={form.symbol} onChange={(e) => set('symbol', e.target.value.toUpperCase())} error={errors.symbol} placeholder="COMI" />
         </div>
         <TextField
-          label="القطاع (اختياري)"
+          label={tl('القطاع (اختياري)')}
           maxLength={60}
           list="asset-sectors"
           value={form.sector}
           onChange={(e) => set('sector', e.target.value)}
           error={errors.sector}
-          placeholder="مثال: البنوك"
-          hint="تصنيفك أنت، يُستخدم لحساب تركّز القطاعات فقط. لا يُملأ تلقائياً."
+          placeholder={tl('مثال: البنوك')}
+          hint={tl('تصنيفك أنت، يُستخدم لحساب تركّز القطاعات فقط. لا يُملأ تلقائياً.')}
         />
         <datalist id="asset-sectors">
           {sectors.map((s) => (
@@ -345,9 +346,9 @@ export function AssetFormModal({ detail, asset, onClose, onAdded }: { detail: In
           ))}
         </datalist>
         {form.securityId && active && (!chosen || chosen.provider === detail.market.provider) && (
-          <SelectField label="مصدر السعر" value={form.priceSource} onChange={(e) => set('priceSource', e.target.value as 'manual' | 'provider')} error={errors.priceSource} hint="السعر الآلي = سعر إغلاق آخر جلسة من المزود. اليدوي لا يُستبدل تلقائياً أبداً.">
-            <option value="manual">يدوي (أُدخل السعر بنفسي)</option>
-            <option value="provider">آلي من {detail.market.providerName}</option>
+          <SelectField label={tl('مصدر السعر')} value={form.priceSource} onChange={(e) => set('priceSource', e.target.value as 'manual' | 'provider')} error={errors.priceSource} hint={tl('السعر الآلي = سعر إغلاق آخر جلسة من المزود. اليدوي لا يُستبدل تلقائياً أبداً.')}>
+            <option value="manual">{tl('يدوي (أُدخل السعر بنفسي)')}</option>
+            <option value="provider">{tl('آلي من {0}', [detail.market.providerName])}</option>
           </SelectField>
         )}
       </form>
@@ -432,7 +433,7 @@ export function TransactionModal({
       if (c) await correct.mutateAsync({ id: c.id, body: data });
       else await record.mutateAsync({ portfolioId: detail.portfolio.id, body: data });
     },
-    c ? 'تم تصحيح العملية' : 'تم تسجيل العملية',
+    c ? tl('تم تصحيح العملية') : tl('تم تسجيل العملية'),
     onClose,
     (f) => (c ? { reason: f.reason, transaction: payload(f) } : payload(f)),
   );
@@ -452,13 +453,13 @@ export function TransactionModal({
       onClose={onClose}
       busy={busy}
       variant="drawer"
-      title={c ? `تصحيح: ${INVESTMENT_TX_LABELS[c.type]}` : 'تسجيل عملية'}
-      description={c ? 'تُعكس العملية الأصلية (وتبقى ظاهرة في السجل مع السبب) وتُسجل العملية المصححة بدلاً منها في خطوة واحدة.' : `${detail.portfolio.name} · نقدية المحفظة ${formatMoney(cash)}`}
-      footer={<Footer onClose={onClose} busy={busy} form="investment-tx-form" label={walletMove && confirming ? (t === 'deposit' ? 'تأكيد الخصم من المحفظة' : 'تأكيد الإيداع في المحفظة') : c ? 'تصحيح' : 'تسجيل'} variant={walletMove && confirming ? 'success' : 'primary'} />}
+      title={c ? tl('تصحيح: {0}', [INVESTMENT_TX_LABELS[c.type]]) : tl('تسجيل عملية')}
+      description={c ? tl('تُعكس العملية الأصلية (وتبقى ظاهرة في السجل مع السبب) وتُسجل العملية المصححة بدلاً منها في خطوة واحدة.') : tl('{0} · نقدية المحفظة {1}', [detail.portfolio.name, formatMoney(cash)])}
+      footer={<Footer onClose={onClose} busy={busy} form="investment-tx-form" label={walletMove && confirming ? (t === 'deposit' ? tl('تأكيد الخصم من المحفظة') : tl('تأكيد الإيداع في المحفظة')) : c ? tl('تصحيح') : tl('تسجيل')} variant={walletMove && confirming ? 'success' : 'primary'} />}
     >
       <form id="investment-tx-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         {!c && (
-          <SelectField label="نوع العملية" value={t} onChange={(e) => (set('type', e.target.value as InvestmentTxType), setConfirming(false))}>
+          <SelectField label={tl('نوع العملية')} value={t} onChange={(e) => (set('type', e.target.value as InvestmentTxType), setConfirming(false))}>
             {TYPES.map((x) => (
               <option key={x} value={x}>
                 {INVESTMENT_TX_LABELS[x]}
@@ -467,64 +468,64 @@ export function TransactionModal({
           </SelectField>
         )}
         {(needsAsset || t === 'fee' || t === 'tax') && (
-          <SelectField label={needsAsset ? 'السهم' : 'السهم (اختياري)'} required={needsAsset} value={form.assetId} onChange={(e) => set('assetId', e.target.value)} error={err('assetId')}>
-            <option value="">{needsAsset ? 'اختر السهم…' : 'رسوم عامة على المحفظة'}</option>
+          <SelectField label={needsAsset ? tl('السهم') : tl('السهم (اختياري)')} required={needsAsset} value={form.assetId} onChange={(e) => set('assetId', e.target.value)} error={err('assetId')}>
+            <option value="">{needsAsset ? tl('اختر السهم…') : tl('رسوم عامة على المحفظة')}</option>
             {detail.assets.map((a) => {
               const h = detail.holdings.find((x) => x.asset.id === a.id);
               return (
                 <option key={a.id} value={a.id}>
                   {a.name}
                   {a.symbol ? ` (${a.symbol})` : ''}
-                  {h?.open ? ` — ${formatQty(h.quantity)} سهم` : ''}
+                  {h?.open ? tl(' — {0} سهم', [formatQty(h.quantity)]) : ''}
                 </option>
               );
             })}
           </SelectField>
         )}
-        {needsAsset && detail.assets.length === 0 && <p className="text-xs text-amber-700 dark:text-amber-300">أضف السهم أولاً من «إضافة سهم».</p>}
+        {needsAsset && detail.assets.length === 0 && <p className="text-xs text-amber-700 dark:text-amber-300">{tl('أضف السهم أولاً من «إضافة سهم».')}</p>}
         <div className="grid gap-3 sm:grid-cols-2">
-          <TextField label="التاريخ" type="date" required max={today()} value={form.tradeDate} onChange={(e) => set('tradeDate', e.target.value)} error={err('tradeDate')} />
-          <TextField label="الوقت (اختياري)" type="time" value={form.tradeTime} onChange={(e) => set('tradeTime', e.target.value)} error={err('tradeTime')} />
+          <TextField label={tl('التاريخ')} type="date" required max={today()} value={form.tradeDate} onChange={(e) => set('tradeDate', e.target.value)} error={err('tradeDate')} />
+          <TextField label={tl('الوقت (اختياري)')} type="time" value={form.tradeTime} onChange={(e) => set('tradeTime', e.target.value)} error={err('tradeTime')} />
         </div>
         {trade ? (
           <>
             <div className="grid gap-3 sm:grid-cols-2">
               <TextField
-                label="عدد الأسهم"
+                label={tl('عدد الأسهم')}
                 required
                 inputMode="decimal"
                 dir="ltr"
                 value={form.quantity}
                 onChange={(e) => set('quantity', e.target.value)}
-                error={err('quantity') || (oversell ? `المتاح ${formatQty(holding!.quantity)} سهم فقط` : undefined)}
-                hint={t === 'sell' && holding ? `المتاح: ${formatQty(holding.quantity)} سهم` : undefined}
+                error={err('quantity') || (oversell ? tl('المتاح {0} سهم فقط', [formatQty(holding!.quantity)]) : undefined)}
+                hint={t === 'sell' && holding ? tl('المتاح: {0} سهم', [formatQty(holding.quantity)]) : undefined}
               />
-              <TextField money label="سعر السهم (ج.م)" required inputMode="decimal" dir="ltr" value={form.unitPrice} onChange={(e) => set('unitPrice', e.target.value)} error={err('unitPrice')} hint="حتى 4 منازل عشرية" />
+              <TextField money label={tl('سعر السهم (ج.م)')} required inputMode="decimal" dir="ltr" value={form.unitPrice} onChange={(e) => set('unitPrice', e.target.value)} error={err('unitPrice')} hint={tl('حتى 4 منازل عشرية')} />
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
-              <MoneyField label="العمولة والرسوم" value={form.fees} onChange={(e) => set('fees', e.target.value)} error={err('fees')} />
-              <MoneyField label="الضرائب" value={form.taxes} onChange={(e) => set('taxes', e.target.value)} error={err('taxes')} />
+              <MoneyField label={tl('العمولة والرسوم')} value={form.fees} onChange={(e) => set('fees', e.target.value)} error={err('fees')} />
+              <MoneyField label={tl('الضرائب')} value={form.taxes} onChange={(e) => set('taxes', e.target.value)} error={err('taxes')} />
             </div>
           </>
         ) : (
           <div className={cn('grid gap-3', t === 'dividend' && 'sm:grid-cols-3')}>
-            <MoneyField label={t === 'dividend' ? 'إجمالي التوزيع' : 'المبلغ'} required value={form.amount} onChange={(e) => set('amount', e.target.value)} error={err('amount')} />
+            <MoneyField label={t === 'dividend' ? tl('إجمالي التوزيع') : tl('المبلغ')} required value={form.amount} onChange={(e) => set('amount', e.target.value)} error={err('amount')} />
             {t === 'dividend' && (
               <>
-                <MoneyField label="رسوم" value={form.fees} onChange={(e) => set('fees', e.target.value)} error={err('fees')} />
-                <MoneyField label="ضرائب" value={form.taxes} onChange={(e) => set('taxes', e.target.value)} error={err('taxes')} />
+                <MoneyField label={tl('رسوم')} value={form.fees} onChange={(e) => set('fees', e.target.value)} error={err('fees')} />
+                <MoneyField label={tl('ضرائب')} value={form.taxes} onChange={(e) => set('taxes', e.target.value)} error={err('taxes')} />
               </>
             )}
           </div>
         )}
 
-        {t === 'buy' && c && <p className="text-xs leading-5 text-slate-500">إن كان هذا الشراء ممولاً بإيداع رأس مال مستقل فلن يتغير الإيداع تلقائياً؛ صحّحه من «الإعدادات ← رأس المال» إن لزم.</p>}
+        {t === 'buy' && c && <p className="text-xs leading-5 text-slate-500">{tl('إن كان هذا الشراء ممولاً بإيداع رأس مال مستقل فلن يتغير الإيداع تلقائياً؛ صحّحه من «الإعدادات ← رأس المال» إن لزم.')}</p>}
         {t === 'buy' && !c && (
           <label className="flex items-start gap-2 text-sm text-slate-700 dark:text-slate-200">
             <input type="checkbox" className="mt-1 size-4 accent-brand-600" checked={form.fundFromNewCapital} onChange={(e) => set('fundFromNewCapital', e.target.checked)} />
             <span>
-              تمويل الشراء برأس مال جديد
-              <span className="block text-xs text-slate-500">يُسجَّل إيداع رأس مال بنفس التكلفة وبنفس التاريخ (داخل المحفظة فقط، دون خصم من محافظك).</span>
+              {tl('تمويل الشراء برأس مال جديد')}
+              <span className="block text-xs text-slate-500">{tl('يُسجَّل إيداع رأس مال بنفس التكلفة وبنفس التاريخ (داخل المحفظة فقط، دون خصم من محافظك).')}</span>
             </span>
           </label>
         )}
@@ -545,34 +546,32 @@ export function TransactionModal({
         {gross && net && (
           <Summary
             rows={[
-              ...(trade ? ([['القيمة (العدد × السعر)', formatMoney(gross)]] as [string, ReactNode][]) : []),
-              ...(Money.of(m(form.fees)).isPositive() && (trade || t === 'dividend') ? ([['الرسوم', formatMoney(form.fees)]] as [string, ReactNode][]) : []),
-              ...(Money.of(m(form.taxes)).isPositive() && (trade || t === 'dividend') ? ([['الضرائب', formatMoney(form.taxes)]] as [string, ReactNode][]) : []),
-              [t === 'buy' ? 'إجمالي التكلفة' : t === 'sell' || t === 'dividend' ? 'الصافي المستلم' : 'المبلغ', formatMoney(net)],
+              ...(trade ? ([[tl('القيمة (العدد × السعر)'), formatMoney(gross)]] as [string, ReactNode][]) : []),
+              ...(Money.of(m(form.fees)).isPositive() && (trade || t === 'dividend') ? ([[tl('الرسوم'), formatMoney(form.fees)]] as [string, ReactNode][]) : []),
+              ...(Money.of(m(form.taxes)).isPositive() && (trade || t === 'dividend') ? ([[tl('الضرائب'), formatMoney(form.taxes)]] as [string, ReactNode][]) : []),
+              [t === 'buy' ? tl('إجمالي التكلفة') : t === 'sell' || t === 'dividend' ? tl('الصافي المستلم') : tl('المبلغ'), formatMoney(net)],
             ]}
           />
         )}
         {short && (
           <p className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
-            <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden /> نقدية المحفظة {formatMoney(cash)} أقل من التكلفة. أضف رأس مال أولاً أو فعّل «تمويل الشراء برأس مال جديد».
+            <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />{' '}{tl('نقدية المحفظة {0} أقل من التكلفة. أضف رأس مال أولاً أو فعّل «تمويل الشراء برأس مال جديد».', [formatMoney(cash)])}
           </p>
         )}
         {walletMove && (
           <div className={cn('rounded-xl px-3 py-2 text-sm leading-6', confirming ? 'bg-emerald-50 text-emerald-900 ring-1 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-200 dark:ring-emerald-500/30' : 'bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-200')}>
-            {c?.walletId === wallet!.id && <span className="block text-xs">يُعاد أولاً أثر العملية الأصلية ({formatMoney(c.netAmount)}) على «{wallet!.name}».</span>}
-            {t === 'deposit' ? 'سيُخصم' : 'سيُضاف'} {formatMoney(net!)} {t === 'deposit' ? 'من' : 'إلى'} «{wallet!.name}»: الرصيد {formatMoney(wallet!.balance.balance)} ←{' '}
-            {formatMoney(t === 'deposit' ? walletBase!.minus(net!) : walletBase!.plus(net!))}
-            {confirming && <span className="block text-xs">راجع ثم اضغط التأكيد. تُسجَّل كحركة استثمار — ليست دخلاً ولا مصروفاً.</span>}
+            {c?.walletId === wallet!.id && <span className="block text-xs">{tl('يُعاد أولاً أثر العملية الأصلية ({0}) على «{1}».', [formatMoney(c.netAmount), wallet!.name])}</span>}
+            {t === 'deposit' ? tl('سيُخصم') : tl('سيُضاف')} {formatMoney(net!)} {t === 'deposit' ? tl('من') : tl('إلى')}{' '}{tl('«{0}»: الرصيد {1} ←{2}{3}', [wallet!.name, formatMoney(wallet!.balance.balance), ' ', formatMoney(t === 'deposit' ? walletBase!.minus(net!) : walletBase!.plus(net!))])}
+            {confirming && <span className="block text-xs">{tl('راجع ثم اضغط التأكيد. تُسجَّل كحركة استثمار — ليست دخلاً ولا مصروفاً.')}</span>}
           </div>
         )}
-        <TextAreaField label="ملاحظات" rows={2} maxLength={500} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={err('notes')} />
+        <TextAreaField label={tl('ملاحظات')} rows={2} maxLength={500} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={err('notes')} />
         {c && capital && net && !Money.of(net).eq(c.netAmount) && (
           <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
-            تتغير نقدية المحفظة بالفرق: {(t === 'deposit') === Money.of(net).gt(c.netAmount) ? '+' : '−'}
-            {formatMoney(Money.of(net).minus(c.netAmount).abs().toString())}. تبقى العملية الأصلية في السجل معكوسة مع السبب.
+            {tl('تتغير نقدية المحفظة بالفرق: {0}{1}. تبقى العملية الأصلية في السجل معكوسة مع السبب.', [(t === 'deposit') === Money.of(net).gt(c.netAmount) ? '+' : '−', formatMoney(Money.of(net).minus(c.netAmount).abs().toString())])}
           </p>
         )}
-        {c && <TextField label="سبب التصحيح" required maxLength={300} value={form.reason} onChange={(e) => set('reason', e.target.value)} error={errors.reason} placeholder="مثال: السعر الصحيح في إشعار التنفيذ 45" />}
+        {c && <TextField label={tl('سبب التصحيح')} required maxLength={300} value={form.reason} onChange={(e) => set('reason', e.target.value)} error={errors.reason} placeholder={tl('مثال: السعر الصحيح في إشعار التنفيذ 45')} />}
       </form>
     </Modal>
   );
@@ -583,19 +582,19 @@ export function TransactionModal({
 export function ReverseModal({ tx, onClose }: { tx: InvestmentTransaction; onClose: () => void }) {
   const { reverse } = useInvestmentMutations();
   const { form, set, errors, submit } = useEntityForm({ reason: '' });
-  const onSubmit = submit(investmentReverseSchema, (data) => reverse.mutateAsync({ id: tx.id, reason: data.reason }), 'تم عكس العملية', onClose);
+  const onSubmit = submit(investmentReverseSchema, (data) => reverse.mutateAsync({ id: tx.id, reason: data.reason }), tl('تم عكس العملية'), onClose);
   return (
     <Modal
       open
       onClose={onClose}
       busy={reverse.isPending}
       size="sm"
-      title={`عكس: ${INVESTMENT_TX_LABELS[tx.type]}`}
-      description={`${formatShortDate(tx.tradeDate)} · ${formatMoney(tx.netAmount)}. تبقى العملية في السجل مع السبب ولا تُحتسب.${tx.walletId ? ` ويُعاد أثرها على «${tx.walletName}».` : ''}`}
-      footer={<Footer onClose={onClose} busy={reverse.isPending} form="reverse-form" label="عكس العملية" variant="danger" />}
+      title={tl('عكس: {0}', [INVESTMENT_TX_LABELS[tx.type]])}
+      description={tl('{0} · {1}. تبقى العملية في السجل مع السبب ولا تُحتسب.{2}', [formatShortDate(tx.tradeDate), formatMoney(tx.netAmount), tx.walletId ? tl(' ويُعاد أثرها على «{0}».', [tx.walletName]) : ''])}
+      footer={<Footer onClose={onClose} busy={reverse.isPending} form="reverse-form" label={tl('عكس العملية')} variant="danger" />}
     >
       <form id="reverse-form" noValidate onSubmit={onSubmit}>
-        <TextField label="السبب" required maxLength={300} value={form.reason} onChange={(e) => set('reason', e.target.value)} error={errors.reason} placeholder="مثال: سُجلت مرتين" />
+        <TextField label={tl('السبب')} required maxLength={300} value={form.reason} onChange={(e) => set('reason', e.target.value)} error={errors.reason} placeholder={tl('مثال: سُجلت مرتين')} />
       </form>
     </Modal>
   );
@@ -607,19 +606,19 @@ export function ReverseModal({ tx, onClose }: { tx: InvestmentTransaction; onClo
 export function NotesModal({ tx, onClose }: { tx: InvestmentTransaction; onClose: () => void }) {
   const { updateNotes } = useInvestmentMutations();
   const { form, set, errors, submit } = useEntityForm({ notes: tx.notes ?? '' });
-  const onSubmit = submit(investmentTransactionNotesSchema, (data) => updateNotes.mutateAsync({ id: tx.id, notes: data.notes ?? '' }), 'تم حفظ الملاحظة', onClose);
+  const onSubmit = submit(investmentTransactionNotesSchema, (data) => updateNotes.mutateAsync({ id: tx.id, notes: data.notes ?? '' }), tl('تم حفظ الملاحظة'), onClose);
   return (
     <Modal
       open
       onClose={onClose}
       busy={updateNotes.isPending}
       size="sm"
-      title={`ملاحظة: ${INVESTMENT_TX_LABELS[tx.type]}`}
-      description={`${formatShortDate(tx.tradeDate)} · ${formatMoney(tx.netAmount)}. تتغير الملاحظة فقط؛ لتعديل المبلغ أو التاريخ أو الكمية استخدم «تعديل».`}
-      footer={<Footer onClose={onClose} busy={updateNotes.isPending} form="notes-form" label="حفظ" />}
+      title={tl('ملاحظة: {0}', [INVESTMENT_TX_LABELS[tx.type]])}
+      description={tl('{0} · {1}. تتغير الملاحظة فقط؛ لتعديل المبلغ أو التاريخ أو الكمية استخدم «تعديل».', [formatShortDate(tx.tradeDate), formatMoney(tx.netAmount)])}
+      footer={<Footer onClose={onClose} busy={updateNotes.isPending} form="notes-form" label={tl('حفظ')} />}
     >
       <form id="notes-form" noValidate onSubmit={onSubmit}>
-        <TextAreaField label="ملاحظات" rows={3} maxLength={500} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
+        <TextAreaField label={tl('ملاحظات')} rows={3} maxLength={500} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
       </form>
     </Modal>
   );
@@ -640,7 +639,7 @@ export function PriceModal({ detail, assetId, record, onClose }: { detail: Inves
   const onSubmit = submit(
     investmentPriceSchema,
     (data) => (record ? updatePrice.mutateAsync({ id: record.id, body: data }) : setPrice.mutateAsync({ assetId: Number(form.assetId), body: data })),
-    record ? 'تم تعديل السعر' : 'تم تحديث السعر',
+    record ? tl('تم تعديل السعر') : tl('تم تحديث السعر'),
     onClose,
     (f) => ({ price: f.price, priceDate: f.priceDate, note: f.note }),
   );
@@ -649,16 +648,16 @@ export function PriceModal({ detail, assetId, record, onClose }: { detail: Inves
       open
       onClose={onClose}
       busy={busy}
-      title={record ? 'تعديل سعر مسجل' : 'تحديث السعر يدوياً'}
+      title={record ? tl('تعديل سعر مسجل') : tl('تحديث السعر يدوياً')}
       description={
         record
-          ? 'يتغير هذا السجل فقط (القيمة أو التاريخ أو الملاحظة) ويُحفظ القديم في سجل التعديلات. لا تتغير أي عملية أو كمية أو تكلفة أو رصيد.'
-          : 'السعر اليدوي يُقيّم السهم ولا يغيّر أي عملية أو كمية أو تكلفة أو رصيد محفظة. إدخال سعر لنفس التاريخ يعدّله ويُحفظ القديم في السجل.'
+          ? tl('يتغير هذا السجل فقط (القيمة أو التاريخ أو الملاحظة) ويُحفظ القديم في سجل التعديلات. لا تتغير أي عملية أو كمية أو تكلفة أو رصيد.')
+          : tl('السعر اليدوي يُقيّم السهم ولا يغيّر أي عملية أو كمية أو تكلفة أو رصيد محفظة. إدخال سعر لنفس التاريخ يعدّله ويُحفظ القديم في السجل.')
       }
-      footer={<Footer onClose={onClose} busy={busy} form="price-form" label="حفظ السعر" />}
+      footer={<Footer onClose={onClose} busy={busy} form="price-form" label={tl('حفظ السعر')} />}
     >
       <form id="price-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
-        <SelectField label="السهم" required disabled={Boolean(record)} value={form.assetId} onChange={(e) => set('assetId', e.target.value)}>
+        <SelectField label={tl('السهم')} required disabled={Boolean(record)} value={form.assetId} onChange={(e) => set('assetId', e.target.value)}>
           {detail.assets.map((a) => (
             <option key={a.id} value={a.id}>
               {a.name}
@@ -668,14 +667,14 @@ export function PriceModal({ detail, assetId, record, onClose }: { detail: Inves
         </SelectField>
         {holding?.price && (
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="text-slate-500">السعر الحالي:</span> <PriceText value={holding.price.price} className="font-semibold" /> <PriceSource price={holding.price} compact />
+            <span className="text-slate-500">{tl('السعر الحالي:')}</span> <PriceText value={holding.price.price} className="font-semibold" /> <PriceSource price={holding.price} compact />
           </div>
         )}
         <div className="grid gap-3 sm:grid-cols-2">
-          <TextField money label="السعر (ج.م)" required inputMode="decimal" dir="ltr" value={form.price} onChange={(e) => set('price', e.target.value)} error={errors.price} hint="حتى 4 منازل عشرية" />
-          <TextField label="تاريخ السعر" type="date" required max={today()} value={form.priceDate} onChange={(e) => set('priceDate', e.target.value)} error={errors.priceDate} />
+          <TextField money label={tl('السعر (ج.م)')} required inputMode="decimal" dir="ltr" value={form.price} onChange={(e) => set('price', e.target.value)} error={errors.price} hint={tl('حتى 4 منازل عشرية')} />
+          <TextField label={tl('تاريخ السعر')} type="date" required max={today()} value={form.priceDate} onChange={(e) => set('priceDate', e.target.value)} error={errors.priceDate} />
         </div>
-        <TextField label="ملاحظة (اختياري)" maxLength={300} value={form.note} onChange={(e) => set('note', e.target.value)} error={errors.note} placeholder="مثال: سعر الإغلاق من تطبيق السمسرة" />
+        <TextField label={tl('ملاحظة (اختياري)')} maxLength={300} value={form.note} onChange={(e) => set('note', e.target.value)} error={errors.note} placeholder={tl('مثال: سعر الإغلاق من تطبيق السمسرة')} />
       </form>
     </Modal>
   );
@@ -688,7 +687,7 @@ export function ValuationModal({ detail, record, onClose }: { detail: Investment
   const onSubmit = submit(
     investmentValuationSchema,
     (data) => (record ? updateValuation.mutateAsync({ id: record.id, body: data }) : setValuation.mutateAsync({ portfolioId: detail.portfolio.id, body: data })),
-    record ? 'تم تعديل التقييم' : 'تم تسجيل التقييم',
+    record ? tl('تم تعديل التقييم') : tl('تم تسجيل التقييم'),
     onClose,
   );
   return (
@@ -696,17 +695,17 @@ export function ValuationModal({ detail, record, onClose }: { detail: Investment
       open
       onClose={onClose}
       busy={busy}
-      title={record ? 'تعديل تقييم المحفظة' : 'تسجيل قيمة المحفظة'}
-      description="القيمة الكلية للمحفظة في هذا التاريخ (الأسهم + النقدية) كما في كشف حسابك. لا تُنشأ أي عملية شراء أو بيع، ولا تُفترض أسعار للأسهم."
-      footer={<Footer onClose={onClose} busy={busy} form="valuation-form" label="حفظ التقييم" />}
+      title={record ? tl('تعديل تقييم المحفظة') : tl('تسجيل قيمة المحفظة')}
+      description={tl('القيمة الكلية للمحفظة في هذا التاريخ (الأسهم + النقدية) كما في كشف حسابك. لا تُنشأ أي عملية شراء أو بيع، ولا تُفترض أسعار للأسهم.')}
+      footer={<Footer onClose={onClose} busy={busy} form="valuation-form" label={tl('حفظ التقييم')} />}
     >
       <form id="valuation-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         <div className="grid gap-3 sm:grid-cols-2">
-          <MoneyField label="قيمة المحفظة" required value={form.value} onChange={(e) => set('value', e.target.value)} error={errors.value} />
-          <TextField label="التاريخ" type="date" required max={today()} value={form.valuationDate} onChange={(e) => set('valuationDate', e.target.value)} error={errors.valuationDate} />
+          <MoneyField label={tl('قيمة المحفظة')} required value={form.value} onChange={(e) => set('value', e.target.value)} error={errors.value} />
+          <TextField label={tl('التاريخ')} type="date" required max={today()} value={form.valuationDate} onChange={(e) => set('valuationDate', e.target.value)} error={errors.valuationDate} />
         </div>
-        <TextField label="ملاحظة (اختياري)" maxLength={300} value={form.note} onChange={(e) => set('note', e.target.value)} error={errors.note} placeholder="مثال: كشف حساب شهر يونيو" />
-        <p className="text-xs text-slate-500">صافي رأس المال المستثمر حتى الآن: {formatMoney(detail.figures.netInvested)}</p>
+        <TextField label={tl('ملاحظة (اختياري)')} maxLength={300} value={form.note} onChange={(e) => set('note', e.target.value)} error={errors.note} placeholder={tl('مثال: كشف حساب شهر يونيو')} />
+        <p className="text-xs text-slate-500">{tl('صافي رأس المال المستثمر حتى الآن: {0}', [formatMoney(detail.figures.netInvested)])}</p>
       </form>
     </Modal>
   );
@@ -724,22 +723,22 @@ export function ValuationModeModal({ detail, onClose }: { detail: InvestmentPort
       onClose={onClose}
       busy={busy}
       size="sm"
-      title={next === 'manual' ? 'التحويل إلى التقييم اليدوي؟' : 'التحويل إلى القيمة من الأسهم؟'}
+      title={next === 'manual' ? tl('التحويل إلى التقييم اليدوي؟') : tl('التحويل إلى القيمة من الأسهم؟')}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>
-            إلغاء
+            {tl('إلغاء')}
           </Button>
           <Button loading={busy} onClick={() => setValuationMode.mutateAsync({ id: detail.portfolio.id, valuationMode: next }).then(onClose, () => undefined)}>
-            تأكيد
+            {tl('تأكيد')}
           </Button>
         </>
       }
     >
       <p className="text-sm leading-6 text-slate-600 dark:text-slate-300">
         {next === 'manual'
-          ? 'ستُحسب قيمة المحفظة من آخر تقييم تسجله بنفسك (مع ما أُضيف أو سُحب من رأس مال بعده). لا تُجمع مع قيمة الأسهم أبداً. العمليات والأسعار المسجلة تبقى كما هي.'
-          : 'ستُحسب القيمة من النقدية + الأسهم × آخر سعر. التقييمات اليدوية تبقى محفوظة لكنها لا تُستخدم في هذا الوضع.'}
+          ? tl('ستُحسب قيمة المحفظة من آخر تقييم تسجله بنفسك (مع ما أُضيف أو سُحب من رأس مال بعده). لا تُجمع مع قيمة الأسهم أبداً. العمليات والأسعار المسجلة تبقى كما هي.')
+          : tl('ستُحسب القيمة من النقدية + الأسهم × آخر سعر. التقييمات اليدوية تبقى محفوظة لكنها لا تُستخدم في هذا الوضع.')}
       </p>
     </Modal>
   );

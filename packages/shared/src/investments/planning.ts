@@ -27,38 +27,39 @@
  */
 import { type IsoDate, addDays, addMonths, daysBetween } from '../dates';
 import { FinanceDecimal, Money, type MoneyString, toPercentString } from '../money';
+import { t as tl } from '../i18n';
 
 // ---------------------------------------------------------------- goals
 
 export const INVESTMENT_GOAL_TYPES = ['portfolio_value', 'combined_value', 'realized_profit', 'dividend_income'] as const;
 export type InvestmentGoalType = (typeof INVESTMENT_GOAL_TYPES)[number];
 export const INVESTMENT_GOAL_TYPE_LABELS: Readonly<Record<InvestmentGoalType, string>> = {
-  portfolio_value: 'قيمة محفظة',
-  combined_value: 'قيمة عدة محافظ مجتمعة',
-  realized_profit: 'أرباح محققة من البيع',
-  dividend_income: 'دخل توزيعات',
+  portfolio_value: tl('قيمة محفظة'),
+  combined_value: tl('قيمة عدة محافظ مجتمعة'),
+  realized_profit: tl('أرباح محققة من البيع'),
+  dividend_income: tl('دخل توزيعات'),
 };
 export const INVESTMENT_GOAL_TYPE_HINTS: Readonly<Record<InvestmentGoalType, string>> = {
-  portfolio_value: 'القيمة الحالية لمحفظة واحدة (الأسهم بأحدث سعر + النقدية) مقارنة بالمستهدف.',
-  combined_value: 'مجموع قيم المحافظ المختارة، أو كل المحافظ النشطة إن لم تختر.',
-  realized_profit: 'صافي الربح أو الخسارة من بيع الأسهم (بعد الرسوم والضرائب ومتوسط التكلفة). لا يشمل التوزيعات ولا الأرباح غير المحققة.',
-  dividend_income: 'التوزيعات المستلمة فعلاً (بعد الرسوم والضرائب) خلال الفترة المختارة. المتوقعة والمعلنة لا تُحسب.',
+  portfolio_value: tl('القيمة الحالية لمحفظة واحدة (الأسهم بأحدث سعر + النقدية) مقارنة بالمستهدف.'),
+  combined_value: tl('مجموع قيم المحافظ المختارة، أو كل المحافظ النشطة إن لم تختر.'),
+  realized_profit: tl('صافي الربح أو الخسارة من بيع الأسهم (بعد الرسوم والضرائب ومتوسط التكلفة). لا يشمل التوزيعات ولا الأرباح غير المحققة.'),
+  dividend_income: tl('التوزيعات المستلمة فعلاً (بعد الرسوم والضرائب) خلال الفترة المختارة. المتوقعة والمعلنة لا تُحسب.'),
 };
 
 export const DIVIDEND_GOAL_PERIODS = ['monthly_average', 'trailing_12m', 'calendar_year', 'since_start'] as const;
 export type DividendGoalPeriod = (typeof DIVIDEND_GOAL_PERIODS)[number];
 export const DIVIDEND_GOAL_PERIOD_LABELS: Readonly<Record<DividendGoalPeriod, string>> = {
-  monthly_average: 'متوسط شهري (آخر 12 شهراً ÷ 12)',
-  trailing_12m: 'إجمالي آخر 12 شهراً',
-  calendar_year: 'إجمالي السنة الحالية',
-  since_start: 'إجمالي منذ تاريخ البدء',
+  monthly_average: tl('متوسط شهري (آخر 12 شهراً ÷ 12)'),
+  trailing_12m: tl('إجمالي آخر 12 شهراً'),
+  calendar_year: tl('إجمالي السنة الحالية'),
+  since_start: tl('إجمالي منذ تاريخ البدء'),
 };
 
 /** Stored status: active, locked (you confirmed it as achieved) or archived. "Completed" is shown, not stored. */
 export const INVESTMENT_GOAL_STATUSES = ['active', 'locked', 'archived'] as const;
 export type InvestmentGoalStoredStatus = (typeof INVESTMENT_GOAL_STATUSES)[number];
 export type InvestmentGoalState = 'active' | 'completed' | 'archived';
-export const INVESTMENT_GOAL_STATE_LABELS: Readonly<Record<InvestmentGoalState, string>> = { active: 'نشط', completed: 'مكتمل', archived: 'مؤرشف' };
+export const INVESTMENT_GOAL_STATE_LABELS: Readonly<Record<InvestmentGoalState, string>> = { active: tl('نشط'), completed: tl('مكتمل'), archived: tl('مؤرشف') };
 
 export const MAX_INVESTMENT_GOALS = 50;
 
@@ -263,13 +264,13 @@ export function realizedSummary(rows: readonly RealizedSale[]): RealizedSummary 
 export function realizedCsvRows(rows: readonly RealizedSale[]): string[][] {
   const t = realizedTotals(rows);
   return [
-    ['تاريخ البيع', 'المحفظة', 'السهم', 'الرمز', 'رمز موثق', 'الكمية', 'سعر البيع للسهم', 'إجمالي البيع', 'الرسوم', 'الضرائب', 'صافي المتحصل', 'تكلفة الأسهم المباعة', 'صافي الربح/الخسارة (ج.م)', 'العائد %'],
+    [tl('تاريخ البيع'), tl('المحفظة'), tl('السهم'), tl('الرمز'), tl('رمز موثق'), tl('الكمية'), tl('سعر البيع للسهم'), tl('إجمالي البيع'), tl('الرسوم'), tl('الضرائب'), tl('صافي المتحصل'), tl('تكلفة الأسهم المباعة'), tl('صافي الربح/الخسارة (ج.م)'), tl('العائد %')],
     ...rows.map((r) => [
       r.date,
       r.portfolioName,
-      r.kind === 'cash_in_lieu' ? `${r.assetName} (نقدية كسور أسهم)` : r.kind === 'rights_sale' ? `${r.assetName} (بيع حقوق اكتتاب)` : r.assetName,
+      r.kind === 'cash_in_lieu' ? tl('{0} (نقدية كسور أسهم)', [r.assetName]) : r.kind === 'rights_sale' ? tl('{0} (بيع حقوق اكتتاب)', [r.assetName]) : r.assetName,
       r.symbol ?? '',
-      r.symbol ? (r.symbolVerified ? 'نعم' : 'لا') : '',
+      r.symbol ? (r.symbolVerified ? tl('نعم') : tl('لا')) : '',
       r.quantity,
       r.unitPrice,
       r.gross,
@@ -281,11 +282,11 @@ export function realizedCsvRows(rows: readonly RealizedSale[]): string[][] {
       r.returnPercent ?? '',
     ]),
     [],
-    ['الإجمالي', '', '', '', '', '', '', t.gross, t.fees, t.taxes, t.proceeds, t.costOfSold, t.net, t.returnPercent ?? ''],
-    ['إجمالي الأرباح', t.profit],
-    ['إجمالي الخسائر', t.loss],
-    ['صافي الربح/الخسارة المحققة', t.net],
-    ['عدد عمليات البيع', String(t.sales)],
+    [tl('الإجمالي'), '', '', '', '', '', '', t.gross, t.fees, t.taxes, t.proceeds, t.costOfSold, t.net, t.returnPercent ?? ''],
+    [tl('إجمالي الأرباح'), t.profit],
+    [tl('إجمالي الخسائر'), t.loss],
+    [tl('صافي الربح/الخسارة المحققة'), t.net],
+    [tl('عدد عمليات البيع'), String(t.sales)],
   ];
 }
 
@@ -303,7 +304,7 @@ export interface ConcentrationSettings {
 }
 
 export type ConcentrationLevel = 'warning' | 'high';
-export const CONCENTRATION_LEVEL_LABELS: Readonly<Record<ConcentrationLevel, string>> = { warning: 'تنبيه', high: 'تركّز مرتفع' };
+export const CONCENTRATION_LEVEL_LABELS: Readonly<Record<ConcentrationLevel, string>> = { warning: tl('تنبيه'), high: tl('تركّز مرتفع') };
 
 export interface ConcentrationHolding {
   assetId: number;
@@ -499,7 +500,7 @@ export function concentrationReport(holdings: readonly ConcentrationHolding[], c
 // ---------------------------------------------------------------- concentration alert lifecycle
 
 export type ConcentrationAlertState = 'open' | 'acknowledged' | 'resolved';
-export const CONCENTRATION_ALERT_STATE_LABELS: Readonly<Record<ConcentrationAlertState, string>> = { open: 'نشط', acknowledged: 'تم الاطلاع', resolved: 'انتهى' };
+export const CONCENTRATION_ALERT_STATE_LABELS: Readonly<Record<ConcentrationAlertState, string>> = { open: tl('نشط'), acknowledged: tl('تم الاطلاع'), resolved: tl('انتهى') };
 
 export interface StoredConcentrationAlert {
   id: number;
@@ -566,6 +567,6 @@ export function concentrationMessage(b: Pick<ConcentrationBreach, 'scope' | 'lab
   const w = `${Number(b.weight).toFixed(2)}%`;
   const t = `${Number(b.threshold).toFixed(2)}%`;
   return b.scope === 'stock'
-    ? `سهم «${b.label}» يمثل ${w} من محفظة «${portfolioName}»، متجاوزاً حد التركّز الذي حددته (${t}).`
-    : `قطاع «${b.label}» (حسب تصنيفك) يمثل ${w} من محفظة «${portfolioName}»، متجاوزاً حد تركّز القطاع الذي حددته (${t}).`;
+    ? tl('سهم «{0}» يمثل {1} من محفظة «{2}»، متجاوزاً حد التركّز الذي حددته ({3}).', [b.label, w, portfolioName, t])
+    : tl('قطاع «{0}» (حسب تصنيفك) يمثل {1} من محفظة «{2}»، متجاوزاً حد تركّز القطاع الذي حددته ({3}).', [b.label, w, portfolioName, t]);
 }

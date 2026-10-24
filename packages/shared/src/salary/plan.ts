@@ -55,6 +55,7 @@ import {
   isMonthDayFrequency,
   scheduledPayments,
 } from './schedule';
+import { t as tl } from '../i18n';
 
 export const SALARY_DEDUCTION_KINDS = ['fixed', 'percent_gross', 'percent_net', 'variable'] as const;
 export type SalaryDeductionKind = (typeof SALARY_DEDUCTION_KINDS)[number];
@@ -67,23 +68,23 @@ export const SALARY_DEDUCTION_ACTIONS = ['none', 'expense', 'transfer', 'debt_re
 export type SalaryDeductionAction = (typeof SALARY_DEDUCTION_ACTIONS)[number];
 
 export const SALARY_DEDUCTION_KIND_LABELS: Record<SalaryDeductionKind, string> = {
-  fixed: 'مبلغ ثابت',
-  percent_gross: 'نسبة من المرتب',
-  percent_net: 'نسبة من صافي المرتب',
-  variable: 'مبلغ متغير كل مرة',
+  fixed: tl('مبلغ ثابت'),
+  percent_gross: tl('نسبة من المرتب'),
+  percent_net: tl('نسبة من صافي المرتب'),
+  variable: tl('مبلغ متغير كل مرة'),
 };
 export const SALARY_DEDUCTION_TIMING_LABELS: Record<SalaryDeductionTiming, string> = {
-  every_payment: 'من كل قبض',
-  first_payment_of_month: 'من أول قبض في الشهر',
-  second_payment_of_month: 'من ثاني قبض في الشهر',
-  day_of_month: 'في يوم محدد من الشهر',
-  once: 'مرة واحدة',
+  every_payment: tl('من كل قبض'),
+  first_payment_of_month: tl('من أول قبض في الشهر'),
+  second_payment_of_month: tl('من ثاني قبض في الشهر'),
+  day_of_month: tl('في يوم محدد من الشهر'),
+  once: tl('مرة واحدة'),
 };
 export const SALARY_DEDUCTION_ACTION_LABELS: Record<SalaryDeductionAction, string> = {
-  none: 'تخصيص فقط — بدون عملية مالية',
-  expense: 'مصروف',
-  transfer: 'تحويل إلى محفظة',
-  debt_repayment: 'سداد دين',
+  none: tl('تخصيص فقط — بدون عملية مالية'),
+  expense: tl('مصروف'),
+  transfer: tl('تحويل إلى محفظة'),
+  debt_repayment: tl('سداد دين'),
 };
 
 // ---------------------------------------------------------------- inputs
@@ -446,7 +447,7 @@ function recurringLine(o: SalaryRecurringOccurrence, p: Draft, deduction: Salary
   const status: SalaryLineStatus = o.state === 'scheduled' ? 'planned' : o.state;
   return {
     ...line,
-    detail: deduction ? o.name : (o.categoryName ?? (o.toWalletName ? `إلى ${o.toWalletName}` : null)),
+    detail: deduction ? o.name : (o.categoryName ?? (o.toWalletName ? tl('إلى {0}', [o.toWalletName]) : null)),
     amount: o.amount,
     paidAmount: o.state === 'paid' ? o.amount : null,
     status,
@@ -549,7 +550,7 @@ export function buildSalaryPlan(input: SalaryPlanInput): SalaryPaymentPlan[] {
       const part = !a.paid && a.paidAmount !== undefined && Money.of(a.paidAmount).isPositive();
       obligationLines.push({
         ...blankLine(`a:${a.associationId}:${a.installmentNumber}`, 'association', a.name, a.dueDate, p),
-        detail: part ? `القسط ${a.installmentNumber} — متبقٍ من ${Money.of(a.amount).toString()}` : `القسط ${a.installmentNumber}`,
+        detail: part ? tl('القسط {0} — متبقٍ من {1}', [a.installmentNumber, Money.of(a.amount).toString()]) : tl('القسط {0}', [a.installmentNumber]),
         amount: part ? Money.of(a.amount).minus(a.paidAmount!).toString() : a.amount,
         paidAmount: a.paid ? a.amount : null,
         status: a.paid ? 'paid' : 'planned',
@@ -563,8 +564,8 @@ export function buildSalaryPlan(input: SalaryPlanInput): SalaryPaymentPlan[] {
       if (!inPeriod(d.dueDate)) continue;
       const paidInFull = !Money.of(d.remaining).isPositive();
       obligationLines.push({
-        ...blankLine(`c:${d.cardId}:${d.dueDate}`, 'credit_card', `بطاقة ${d.cardName}`, d.dueDate, p),
-        detail: d.projected ? 'كشف لم يُغلق بعد — المبلغ تقديري' : Money.of(d.remaining).lt(d.amount) && !paidInFull ? `متبقٍ من ${Money.of(d.amount).toString()}` : 'سداد البطاقة',
+        ...blankLine(`c:${d.cardId}:${d.dueDate}`, 'credit_card', tl('بطاقة {0}', [d.cardName]), d.dueDate, p),
+        detail: d.projected ? tl('كشف لم يُغلق بعد — المبلغ تقديري') : Money.of(d.remaining).lt(d.amount) && !paidInFull ? tl('متبقٍ من {0}', [Money.of(d.amount).toString()]) : tl('سداد البطاقة'),
         amount: paidInFull ? Money.of(d.amount).toString() : Money.of(d.remaining).toString(),
         paidAmount: paidInFull ? Money.of(d.amount).toString() : null,
         status: paidInFull ? 'paid' : 'planned',

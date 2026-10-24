@@ -4,12 +4,15 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./core": "./src/core.ts",
+    "./i18n/en": "./src/i18n/en.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "currency-codes": "^2.2.0",
     "decimal.js": "^10.6.0",
     "zod": "^4.1.0"
   }

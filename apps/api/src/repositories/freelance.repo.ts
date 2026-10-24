@@ -28,7 +28,7 @@ export interface ProjectRow {
   description: string | null;
   serviceType: string | null;
   agreedAmount: string;
-  currency: 'EGP';
+  currency: string;
   status: string;
   priority: string;
   startDate: string | null;

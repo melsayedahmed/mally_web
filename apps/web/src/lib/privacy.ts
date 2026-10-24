@@ -25,11 +25,11 @@
  */
 import { useSyncExternalStore } from 'react';
 import { readStored, writeStored } from './storage';
+import { currencySymbol, currentLanguage } from '@pfm/shared';
 
 export const PRIVACY_KEY_PREFIX = 'pfm.privacy.';
 /** The masked figure: fixed width, never a number (never 0, which would mislead). */
 export const MASK = '••••••';
-const CURRENCY = 'ج.م';
 
 let userId: number | null = null;
 let hidden = false;
@@ -68,6 +68,8 @@ const subscribe = (l: () => void) => {
   listeners.add(l);
   return () => listeners.delete(l);
 };
+/** Follow every toggle outside React (the native home-screen widget hides its figures too). */
+export const onPrivacyChange = subscribe;
 
 /** Re-render on every toggle. */
 export function usePrivacy(): boolean {
@@ -78,14 +80,18 @@ export function usePrivacy(): boolean {
 export const decoyFigure = (formatted: string): string => formatted.replace(/[0-9٠-٩]/g, '0');
 
 /** «•••••• ج.م» (or the figure alone): an amount inside a text string while hidden. */
-export const maskedAmount = (withCurrency = true): string => (withCurrency ? `${MASK} ${CURRENCY}` : MASK);
+/** A hidden amount, with the account's currency symbol where the language puts it ("•••••• ج.م", "EGP ••••••"). */
+export const maskedAmount = (withCurrency = true): string =>
+  !withCurrency ? MASK : currentLanguage() === 'en' ? `${currencySymbol()} ${MASK}` : `${MASK} ${currencySymbol()}`;
 
 /**
  * Hide amounts inside a sentence written by the server (notifications):
- * a number followed by the currency («1,250.50 ج.م», «2000 جنيه»).
+ * a number followed by the currency («1,250.50 ج.م», «2000 جنيه»), or — in
+ * English — the currency followed by the number («EGP 1,250.50», «$1,250.50»).
  */
 export function maskAmountsInText(text: string): string {
   if (!hidden) return text;
   // «ج.م» / «جنيه» / EGP only: «جم» is grams (a weight, not money).
-  return text.replace(/[−+-]?[\d٠-٩][\d٠-٩,٬.٫]*\s*(ج\.\s?م|جنيه|EGP)/g, () => maskedAmount());
+  const masked = text.replace(/[−+-]?[\d٠-٩][\d٠-٩,٬.٫]*\s*(ج\.\s?م|جنيه|EGP)/g, () => maskedAmount());
+  return masked.replace(/[−+-]?(?:[A-Z]{3}|[$€£¥])\s?[−+-]?\d[\d,]*(?:\.\d+)?/g, () => maskedAmount());
 }

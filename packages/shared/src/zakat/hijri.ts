@@ -8,6 +8,7 @@
  * shown with that caveat; the user can correct the start date at any time.
  */
 import { type IsoDate, addDays } from '../dates';
+import { appLocale } from '../i18n';
 
 export interface HijriDate {
   year: number;
@@ -16,7 +17,8 @@ export interface HijriDate {
 }
 
 const parts = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', { timeZone: 'UTC', year: 'numeric', month: 'numeric', day: 'numeric' });
-const longArabic = new Intl.DateTimeFormat('ar-EG-u-ca-islamic-umalqura-nu-latn', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' });
+// The written Hijri date in the interface language (Arabic, or English: "12 Rabiʻ II 1448 AH").
+const longFormat = (locale: string) => new Intl.DateTimeFormat(locale, { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' });
 
 const utc = (date: IsoDate) => new Date(`${date}T00:00:00Z`);
 
@@ -28,7 +30,7 @@ export function toHijri(date: IsoDate): HijriDate {
 
 /** «7 جمادى الأولى 1448 هـ». */
 export function formatHijri(date: IsoDate): string {
-  return longArabic.format(utc(date));
+  return longFormat(appLocale('ar-EG-u-ca-islamic-umalqura-nu-latn', 'en-GB-u-ca-islamic-umalqura')).format(utc(date));
 }
 
 const compare = (a: HijriDate, b: HijriDate) => a.year - b.year || a.month - b.month || a.day - b.day;

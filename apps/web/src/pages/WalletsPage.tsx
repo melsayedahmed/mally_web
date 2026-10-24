@@ -14,6 +14,7 @@ import { WalletStatement } from '../features/wallets/WalletStatement';
 import { ApiError } from '../lib/api';
 import { cn } from '../lib/cn';
 import { usePeriod } from '../state/period';
+import { t } from '@pfm/shared';
 
 export function WalletsPage() {
   const { period } = usePeriod();
@@ -40,7 +41,7 @@ export function WalletsPage() {
   if (isError) {
     return (
       <Card>
-        <ErrorState message={error instanceof ApiError ? error.message : 'حدث خطأ غير متوقع'} onRetry={() => refetch()} />
+        <ErrorState message={error instanceof ApiError ? error.message : t('حدث خطأ غير متوقع')} onRetry={() => refetch()} />
       </Card>
     );
   }
@@ -55,11 +56,11 @@ export function WalletsPage() {
       <Card>
         <EmptyState
           icon={<WalletIcon className="size-7" />}
-          title="لا توجد محافظ"
-          description="أضف محافظك من الإعدادات."
+          title={t('لا توجد محافظ')}
+          description={t('أضف محافظك من الإعدادات.')}
           action={
             <Link to="/settings/wallets" className="text-sm font-medium text-brand-700 hover:underline">
-              إدارة المحافظ
+              {t('إدارة المحافظ')}
             </Link>
           }
         />
@@ -71,7 +72,7 @@ export function WalletsPage() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-sm text-slate-500">إجمالي أموالك في كل المحافظ</p>
+          <p className="text-sm text-slate-500">{t('إجمالي أموالك في كل المحافظ')}</p>
           <MoneyText value={total} colored className="mt-1 block text-3xl font-bold text-slate-900 dark:text-white" />
         </div>
         <div className="flex flex-wrap gap-2">
@@ -80,15 +81,15 @@ export function WalletsPage() {
             className="inline-flex h-10 items-center gap-2 rounded-xl bg-white px-4 text-sm font-medium text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-200 dark:ring-slate-700"
           >
             <Settings2 className="size-4" />
-            إدارة المحافظ
+            {t('إدارة المحافظ')}
           </Link>
           <Button icon={<ArrowLeftRight className="size-4" />} onClick={() => setTransferFrom('new')}>
-            تحويل بين المحافظ
+            {t('تحويل بين المحافظ')}
           </Button>
         </div>
       </div>
 
-      <section aria-label="المحافظ" className="flex flex-col gap-3">
+      <section aria-label={t('المحافظ')} className="flex flex-col gap-3">
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {wallets.map((w) => {
             const active = w.id === selected?.id;
@@ -111,7 +112,7 @@ export function WalletsPage() {
                 </div>
                 <MoneyText value={w.balance.balance} colored className="mt-3 block text-xl font-bold text-slate-900 dark:text-white" />
                 <p className="mt-1 text-xs text-slate-400">
-                  افتتاحي <MoneyText value={w.openingBalance} />
+                  {t('افتتاحي')}{' '}<MoneyText value={w.openingBalance} />
                 </p>
               </button>
             );
@@ -120,19 +121,19 @@ export function WalletsPage() {
         {archivedCount > 0 && (
           <label className="flex items-center gap-2 self-start text-sm text-slate-500">
             <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} className="size-4 accent-brand-700" />
-            عرض المحافظ المؤرشفة ({archivedCount})
+            {t('عرض المحافظ المؤرشفة ({0})', [archivedCount])}
           </label>
         )}
       </section>
 
       {selected && (
-        <section aria-label={`تفاصيل ${selected.name}`} className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <section aria-label={t('تفاصيل {0}', [selected.name])} className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
           <div className="flex flex-col gap-3">
             <WalletBreakdown wallet={selected} />
             <WalletSettingsCard key={selected.id} wallet={selected} />
             {selected.status === 'active' && (
               <Button variant="secondary" icon={<ArrowLeftRight className="size-4" />} onClick={() => setTransferFrom(selected.id)}>
-                تحويل من {selected.name}
+                {t('تحويل من {0}', [selected.name])}
               </Button>
             )}
           </div>

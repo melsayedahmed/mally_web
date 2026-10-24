@@ -1,6 +1,7 @@
 import { CheckCircle2, Info, X, XCircle } from 'lucide-react';
 import { type ReactNode, createContext, useCallback, useContext, useMemo, useState } from 'react';
 import { cn } from '../../lib/cn';
+import { t as tl } from '@pfm/shared';
 
 type ToastTone = 'success' | 'error' | 'info';
 interface ToastItem {
@@ -64,7 +65,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           >
             {toneStyles[t.tone].icon}
             <p className="flex-1 text-sm font-medium leading-6 text-slate-700 dark:text-slate-200">{t.message}</p>
-            <button type="button" onClick={() => dismiss(t.id)} className="grid size-6 place-items-center rounded-md text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800" aria-label="إغلاق">
+            <button type="button" onClick={() => dismiss(t.id)} className="grid size-6 place-items-center rounded-md text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800" aria-label={tl('إغلاق')}>
               <X className="size-4" />
             </button>
           </div>

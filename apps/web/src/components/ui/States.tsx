@@ -2,8 +2,9 @@ import { AlertCircle, Inbox, Loader2, RotateCcw } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cn } from '../../lib/cn';
 import { Button } from './Button';
+import { t } from '@pfm/shared';
 
-export function Spinner({ label = 'جارٍ التحميل…' }: { label?: string }) {
+export function Spinner({ label = t('جارٍ التحميل…') }: { label?: string }) {
   return (
     <div role="status" className="flex items-center justify-center gap-2 py-10 text-sm text-slate-500">
       <Loader2 className="size-5 animate-spin text-brand-500" aria-hidden />
@@ -20,7 +21,7 @@ export function Skeleton({ className }: { className?: string }) {
 /** Card-shaped skeleton grid used while a page's first data loads. */
 export function SkeletonCards({ count = 4, className, cardClassName = 'h-[104px]' }: { count?: number; className?: string; cardClassName?: string }) {
   return (
-    <div className={cn('grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4', className)} aria-busy aria-label="جارٍ التحميل">
+    <div className={cn('grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4', className)} aria-busy aria-label={t('جارٍ التحميل')}>
       {Array.from({ length: count }, (_, i) => (
         <div key={i} className={cn('rounded-2xl border border-slate-200/80 bg-white p-5 dark:border-slate-800 dark:bg-slate-900', cardClassName)}>
           <Skeleton className="h-3.5 w-24" />
@@ -65,11 +66,11 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
       <div className="mb-4 grid size-12 place-items-center rounded-xl border border-rose-200 bg-rose-50 text-rose-500 dark:border-rose-500/20 dark:bg-rose-500/10">
         <AlertCircle className="size-6" />
       </div>
-      <h3 className="text-[15px] font-bold text-slate-800 dark:text-slate-100">تعذر تحميل البيانات</h3>
+      <h3 className="text-[15px] font-bold text-slate-800 dark:text-slate-100">{t('تعذر تحميل البيانات')}</h3>
       <p className="mt-1 max-w-sm text-sm leading-6 text-slate-500">{message}</p>
       {onRetry && (
         <Button variant="secondary" className="mt-5" icon={<RotateCcw className="size-4" />} onClick={onRetry}>
-          إعادة المحاولة
+          {t('إعادة المحاولة')}
         </Button>
       )}
     </div>

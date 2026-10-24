@@ -8,6 +8,7 @@ import { type ReactNode, useMemo, useState } from 'react';
 import { cn } from '../../lib/cn';
 import { filterControl } from './Filters';
 import { EmptyState, Skeleton } from './States';
+import { t } from '@pfm/shared';
 
 export interface Column<T> {
   key: string;
@@ -59,7 +60,7 @@ export function DataTable<T>({
   columns,
   rowKey,
   searchText,
-  searchPlaceholder = 'بحث…',
+  searchPlaceholder = t('بحث…'),
   pageSize = 10,
   initialSort,
   loading,
@@ -219,10 +220,10 @@ export function DataTable<T>({
       </div>
 
       {!loading && totalRows === 0 &&
-        (query ? <EmptyState title="لا توجد نتائج" description={`لا توجد نتائج مطابقة لـ "${query}"`} /> : empty ?? <EmptyState title="لا توجد بيانات" />)}
+        (query ? <EmptyState title={t('لا توجد نتائج')} description={t('لا توجد نتائج مطابقة لـ "{0}"', [query])} /> : empty ?? <EmptyState title={t('لا توجد بيانات')} />)}
 
       {!loading && totalRows > size && (
-        <nav className="flex items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 text-[13px] text-slate-500 dark:border-slate-800/80" aria-label="ترقيم الصفحات">
+        <nav className="flex items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 text-[13px] text-slate-500 dark:border-slate-800/80" aria-label={t('ترقيم الصفحات')}>
           <span className="num">
             {(current - 1) * size + 1}–{Math.min(current * size, totalRows)} / {totalRows}
           </span>
@@ -232,7 +233,7 @@ export function DataTable<T>({
               onClick={() => setPage(current - 1)}
               disabled={current === 1}
               className="grid size-9 place-items-center rounded-lg text-slate-600 ring-1 ring-inset ring-slate-200 transition hover:bg-slate-50 hover:text-slate-900 disabled:pointer-events-none disabled:opacity-40 dark:text-slate-300 dark:ring-slate-700/80 dark:hover:bg-slate-800 dark:hover:text-white"
-              aria-label="الصفحة السابقة"
+              aria-label={t('الصفحة السابقة')}
             >
               <ChevronRight className="size-4" />
             </button>
@@ -244,7 +245,7 @@ export function DataTable<T>({
               onClick={() => setPage(current + 1)}
               disabled={current === pageCount}
               className="grid size-9 place-items-center rounded-lg text-slate-600 ring-1 ring-inset ring-slate-200 transition hover:bg-slate-50 hover:text-slate-900 disabled:pointer-events-none disabled:opacity-40 dark:text-slate-300 dark:ring-slate-700/80 dark:hover:bg-slate-800 dark:hover:text-white"
-              aria-label="الصفحة التالية"
+              aria-label={t('الصفحة التالية')}
             >
               <ChevronLeft className="size-4" />
             </button>

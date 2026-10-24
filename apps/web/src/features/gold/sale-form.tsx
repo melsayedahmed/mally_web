@@ -23,10 +23,11 @@ import { useEntityForm } from '../settings/useEntityForm';
 import { requireChosenWallet } from './forms';
 import { useGoldCalculator, useGoldMutations, useWeightPrices } from './hooks';
 import { WalletImpactField, WalletImpactSummary } from './wallet-impact';
+import { t } from '@pfm/shared';
 
 /** "5 جم عيار 24 · 2026-05-07 · سبيكة" */
 export const pieceLabel = (p: Pick<GoldTransactionItem, 'weightGrams' | 'karat' | 'date' | 'description'>) =>
-  `${trimDecimal(p.weightGrams)} جم عيار ${p.karat} · ${formatShortDate(p.date)}${p.description ? ` · ${p.description}` : ''}`;
+  t('{0} جم عيار {1} · {2}{3}', [trimDecimal(p.weightGrams), p.karat, formatShortDate(p.date), p.description ? ` · ${p.description}` : '']);
 
 const money = (v: string) => {
   try {
@@ -83,8 +84,8 @@ export function GoldSaleModal({
     walletId: useWallet && f.walletId ? Number(f.walletId) : null,
   });
   const onSubmit = sale
-    ? submit(requireChosenWallet(goldSaleUpdateSchema, form.useWallet), (data) => updateSale.mutateAsync({ id: sale.id, patch: data }), 'تم حفظ عملية البيع', onClose, prepare)
-    : submit(requireChosenWallet(goldSaleCreateSchema, form.useWallet), (data) => createSale.mutateAsync(data), 'تم تسجيل بيع الذهب', onClose, prepare);
+    ? submit(requireChosenWallet(goldSaleUpdateSchema, form.useWallet), (data) => updateSale.mutateAsync({ id: sale.id, patch: data }), t('تم حفظ عملية البيع'), onClose, prepare)
+    : submit(requireChosenWallet(goldSaleCreateSchema, form.useWallet), (data) => createSale.mutateAsync(data), t('تم تسجيل بيع الذهب'), onClose, prepare);
 
   // Live figures, exactly as the server will compute them.
   const gross = form.grossProceeds.trim() ? money(form.grossProceeds) : null;
@@ -116,41 +117,41 @@ export function GoldSaleModal({
       onClose={onClose}
       busy={busy}
       variant="drawer"
-      title={sale ? 'تعديل بيع ذهب' : 'بيع ذهب'}
-      description="البيع من قطعة اشتريتها. تكلفة المباع = تكلفة القطعة × الوزن المباع ÷ وزنها، والربح المحقق = صافي المتحصل − هذه التكلفة."
+      title={sale ? t('تعديل بيع ذهب') : t('بيع ذهب')}
+      description={t('البيع من قطعة اشتريتها. تكلفة المباع = تكلفة القطعة × الوزن المباع ÷ وزنها، والربح المحقق = صافي المتحصل − هذه التكلفة.')}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>
-            إلغاء
+            {t('إلغاء')}
           </Button>
           <Button type="submit" form="gold-sale-form" loading={busy}>
-            {sale ? 'حفظ التعديلات' : 'حفظ البيع'}
+            {sale ? t('حفظ التعديلات') : t('حفظ البيع')}
           </Button>
         </>
       }
     >
       <form id="gold-sale-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         <SelectField
-          label="القطعة المباعة"
+          label={t('القطعة المباعة')}
           required
           value={form.sourcePurchaseId}
           onChange={(e) => set('sourcePurchaseId', e.target.value)}
           error={errors.sourcePurchaseId}
           disabled={!!sale}
-          hint={sale ? 'لا تتغير القطعة بعد البيع؛ احذف البيع وسجّله من القطعة الصحيحة إن لزم.' : undefined}
+          hint={sale ? t('لا تتغير القطعة بعد البيع؛ احذف البيع وسجّله من القطعة الصحيحة إن لزم.') : undefined}
         >
-          <option value="">اختر القطعة…</option>
+          <option value="">{t('اختر القطعة…')}</option>
           {choices.map((p) => (
             <option key={p.id} value={p.id}>
-              {pieceLabel(p)} — متاح {trimDecimal(p.id === sale?.sourcePurchaseId ? goldPieceAvailableGrams(p, records, sale.id) : p.remainingGrams)} جم
+              {t('{0} — متاح {1} جم', [pieceLabel(p), trimDecimal(p.id === sale?.sourcePurchaseId ? goldPieceAvailableGrams(p, records, sale.id) : p.remainingGrams)])}
             </option>
           ))}
         </SelectField>
         <div className="grid gap-4 sm:grid-cols-2">
-          <TextField label="تاريخ البيع" type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
+          <TextField label={t('تاريخ البيع')} type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
           <div className="flex flex-col gap-1.5">
             <TextField
-              label="الوزن المباع (جرام)"
+              label={t('الوزن المباع (جرام)')}
               required
               dir="ltr"
               inputMode="decimal"
@@ -158,32 +159,32 @@ export function GoldSaleModal({
               value={form.weightGrams}
               onChange={(e) => set('weightGrams', e.target.value)}
               error={errors.weightGrams}
-              hint={available !== null ? `المتاح من القطعة ${trimDecimal(available)} جم` : 'حتى 3 منازل عشرية'}
+              hint={available !== null ? t('المتاح من القطعة {0} جم', [trimDecimal(available)]) : t('حتى 3 منازل عشرية')}
             />
             {available !== null && !new FinanceDecimal(available).isZero() && form.weightGrams !== available && (
               <button type="button" className="w-fit text-xs font-semibold text-brand-700 hover:underline dark:text-brand-400" onClick={() => set('weightGrams', available)}>
-                بيع كل المتاح ({trimDecimal(available)} جم)
+                {t('بيع كل المتاح ({0} جم)', [trimDecimal(available)])}
               </button>
             )}
           </div>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-1.5">
-            <MoneyField label="إجمالي البيع (قبل الخصومات)" required value={form.grossProceeds} onChange={(e) => set('grossProceeds', e.target.value)} error={errors.grossProceeds} />
+            <MoneyField label={t('إجمالي البيع (قبل الخصومات)')} required value={form.grossProceeds} onChange={(e) => set('grossProceeds', e.target.value)} error={errors.grossProceeds} />
             {quote !== null && form.grossProceeds !== quote && (
               <button type="button" className="w-fit text-xs font-semibold text-brand-700 hover:underline dark:text-brand-400" onClick={() => set('grossProceeds', quote)}>
-                استخدم سعر اليوم لهذا الوزن (<MoneyText value={quote} />)
+                {t('استخدم سعر اليوم لهذا الوزن (')}<MoneyText value={quote} />)
               </button>
             )}
           </div>
-          <MoneyField label="الخصومات والرسوم" value={form.saleFees} onChange={(e) => set('saleFees', e.target.value)} error={errors.saleFees} hint="ما خُصم من البيع (مصنعية، دمغة، عمولة)" />
+          <MoneyField label={t('الخصومات والرسوم')} value={form.saleFees} onChange={(e) => set('saleFees', e.target.value)} error={errors.saleFees} hint={t('ما خُصم من البيع (مصنعية، دمغة، عمولة)')} />
         </div>
 
         <dl className="grid grid-cols-2 gap-2 rounded-xl bg-slate-50 p-3 text-center text-xs sm:grid-cols-4 dark:bg-slate-800/50">
           {[
-            { l: 'صافي المتحصل', v: net?.toString() ?? null, signed: false },
-            { l: 'تكلفة المباع', v: preview?.costOfSold ?? null, signed: false },
-            { l: 'الربح المحقق', v: preview?.realizedProfit ?? null, signed: true },
+            { l: t('صافي المتحصل'), v: net?.toString() ?? null, signed: false },
+            { l: t('تكلفة المباع'), v: preview?.costOfSold ?? null, signed: false },
+            { l: t('الربح المحقق'), v: preview?.realizedProfit ?? null, signed: true },
           ].map((x) => (
             <div key={x.l}>
               <dt className="text-slate-500">{x.l}</dt>
@@ -191,8 +192,8 @@ export function GoldSaleModal({
             </div>
           ))}
           <div>
-            <dt className="text-slate-500">يتبقى من القطعة</dt>
-            <dd className="num text-sm font-semibold">{preview ? `${trimDecimal(preview.remainingGrams)} جم` : <span className="text-slate-400">—</span>}</dd>
+            <dt className="text-slate-500">{t('يتبقى من القطعة')}</dt>
+            <dd className="num text-sm font-semibold">{preview ? t('{0} جم', [trimDecimal(preview.remainingGrams)]) : <span className="text-slate-400">—</span>}</dd>
           </div>
         </dl>
 
@@ -205,8 +206,8 @@ export function GoldSaleModal({
           keepWalletId={sale?.walletId ?? undefined}
           error={errors.walletId}
         />
-        <TextField label="الوصف" maxLength={200} value={form.description} onChange={(e) => set('description', e.target.value)} placeholder="مثال: بيع للصاغة" />
-        <TextAreaField label="ملاحظات" value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
+        <TextField label={t('الوصف')} maxLength={200} value={form.description} onChange={(e) => set('description', e.target.value)} placeholder={t('مثال: بيع للصاغة')} />
+        <TextAreaField label={t('ملاحظات')} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
         <WalletImpactSummary direction="credit" amount={net?.toString() ?? null} enabled={form.useWallet} walletName={walletName} />
       </form>
     </Modal>

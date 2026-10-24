@@ -24,6 +24,7 @@ import { cn } from '../../lib/cn';
 import { formatShortDate } from '../../lib/format';
 import { type XpFilters, useLeaderboard, useXpHistory } from './hooks';
 import { LeagueBadge, LevelRing, Progress, RARITY_STYLE, RarityChip, StreakPill, iconOf, n } from './ui';
+import { t } from '@pfm/shared';
 
 // ---------------------------------------------------------------- profile header
 
@@ -34,25 +35,25 @@ export function ProfileHeader({ s }: { s: GamificationSummary }) {
       <div className="relative flex flex-wrap items-center gap-5 bg-gradient-to-l from-brand-50/80 to-transparent p-5 sm:p-6 dark:from-brand-500/[0.07]">
         <LevelRing info={s.level} size={88} />
         <div className="min-w-[14rem] flex-1">
-          <p className="text-xs font-semibold text-slate-500">المستوى {s.level.level}</p>
+          <p className="text-xs font-semibold text-slate-500">{t('المستوى {0}', [s.level.level])}</p>
           <h2 className="text-2xl font-extrabold text-slate-900 dark:text-white">{s.level.title}</h2>
-          <Progress value={s.level.progressPercent} className="mt-3 h-2.5 max-w-md" label="التقدم نحو المستوى التالي" />
+          <Progress value={s.level.progressPercent} className="mt-3 h-2.5 max-w-md" label={t('التقدم نحو المستوى التالي')} />
           <p className="mt-1.5 text-[13px] tabular-nums text-slate-600 dark:text-slate-400">
             {s.level.nextLevelXp === null ? (
-              <>وصلت إلى أعلى مستوى · {n(s.level.totalXp)} نقطة</>
+              <>{t('وصلت إلى أعلى مستوى · {0} نقطة', [n(s.level.totalXp)])}</>
             ) : (
               <>
-                <b className="text-slate-900 dark:text-white">{n(s.level.totalXp)}</b> / {n(s.level.nextLevelXp)} نقطة · {n(s.level.xpToNext)} نقطة للمستوى {s.level.level + 1} ({s.level.progressPercent}%)
+                <b className="text-slate-900 dark:text-white">{n(s.level.totalXp)}</b>{' '}{t('/ {0} نقطة · {1} نقطة للمستوى {2} ({3}%)', [n(s.level.nextLevelXp), n(s.level.xpToNext), s.level.level + 1, s.level.progressPercent])}
               </>
             )}
           </p>
         </div>
         <dl className="grid w-full grid-cols-2 gap-2 sm:w-auto sm:grid-cols-4">
           {[
-            ['السلسلة', <StreakPill key="s" days={s.streak.current} active={s.streak.activeToday} />, `الأطول ${n(s.streak.best)}`],
-            ['الدوري', <LeagueBadge key="l" league={s.league.league} label={s.league.label} />, s.league.rank ? `المركز #${s.league.rank} من ${n(s.league.members)}` : 'اكسب نقاطاً لتظهر'],
-            ['نقاط الشهر', <span key="m" className="text-lg font-extrabold tabular-nums text-slate-900 dark:text-white">{n(s.league.periodXp)}</span>, s.league.periodLabel],
-            ['الإنجازات', <span key="a" className="text-lg font-extrabold tabular-nums text-slate-900 dark:text-white">{unlocked}/{s.achievements.length}</span>, 'مفتوحة'],
+            [t('السلسلة'), <StreakPill key="s" days={s.streak.current} active={s.streak.activeToday} />, t('الأطول {0}', [n(s.streak.best)])],
+            [t('الدوري'), <LeagueBadge key="l" league={s.league.league} label={s.league.label} />, s.league.rank ? t('المركز #{0} من {1}', [s.league.rank, n(s.league.members)]) : t('اكسب نقاطاً لتظهر')],
+            [t('نقاط الشهر'), <span key="m" className="text-lg font-extrabold tabular-nums text-slate-900 dark:text-white">{n(s.league.periodXp)}</span>, s.league.periodLabel],
+            [t('الإنجازات'), <span key="a" className="text-lg font-extrabold tabular-nums text-slate-900 dark:text-white">{unlocked}/{s.achievements.length}</span>, t('مفتوحة')],
           ].map(([label, value, hint]) => (
             <div key={String(label)} className="rounded-xl bg-white/80 px-3 py-2 ring-1 ring-slate-200/80 dark:bg-slate-900/60 dark:ring-slate-800">
               <dt className="text-[11px] font-semibold text-slate-500">{label}</dt>
@@ -72,7 +73,7 @@ export function Journey({ level }: { level: number }) {
   const currentIdx = JOURNEY_STAGES.reduce((idx, s, i) => (level >= s.fromLevel ? i : idx), 0);
   return (
     <Card>
-      <CardHeader title="رحلتك المالية" subtitle="كل مرحلة تعكس عاداتك المالية، لا حجم أموالك" icon={<Sparkles className="size-4" />} />
+      <CardHeader title={t('رحلتك المالية')} subtitle={t('كل مرحلة تعكس عاداتك المالية، لا حجم أموالك')} icon={<Sparkles className="size-4" />} />
       <ol className="flex gap-0 overflow-x-auto px-3 py-5 sm:px-5">
         {JOURNEY_STAGES.map((s, i) => {
           const Icon = iconOf(s.icon);
@@ -95,8 +96,8 @@ export function Journey({ level }: { level: number }) {
               </div>
               <div>
                 <p className={cn('text-[13px] font-bold', state === 'current' ? 'text-brand-700 dark:text-brand-300' : state === 'done' ? 'text-slate-700 dark:text-slate-200' : 'text-slate-400')}>{s.title}</p>
-                <p className="text-[11px] text-slate-500">من المستوى {s.fromLevel}</p>
-                {state === 'current' && <p className="mt-0.5 text-[11px] font-bold text-brand-600 dark:text-brand-400">أنت هنا</p>}
+                <p className="text-[11px] text-slate-500">{t('من المستوى {0}', [s.fromLevel])}</p>
+                {state === 'current' && <p className="mt-0.5 text-[11px] font-bold text-brand-600 dark:text-brand-400">{t('أنت هنا')}</p>}
               </div>
             </li>
           );
@@ -116,7 +117,7 @@ export function AchievementCard({ a }: { a: AchievementState }) {
   const justUnlocked = open && Date.now() - Date.parse(a.unlockedAt!) < 120_000;
   return (
     <div
-      aria-label={`${a.name}${open ? '' : ' (مقفل)'}`}
+      aria-label={`${a.name}${open ? '' : t(' (مقفل)')}`}
       className={cn(
         'flex gap-3 rounded-2xl border bg-white p-4 dark:bg-slate-900',
         open ? `border-transparent ring-1 ${style.ring}` : 'border-slate-200/80 dark:border-slate-800',
@@ -134,13 +135,13 @@ export function AchievementCard({ a }: { a: AchievementState }) {
         <p className="mt-0.5 text-[13px] leading-5 text-slate-500">{a.description}</p>
         {open ? (
           <p className="mt-1.5 text-xs font-semibold text-brand-700 dark:text-brand-400">
-            فُتح {formatShortDate(a.unlockedAt!.slice(0, 10))} · +{n(a.xp)} نقطة
+            {t('فُتح {0} · +{1} نقطة', [formatShortDate(a.unlockedAt!.slice(0, 10)), n(a.xp)])}
           </p>
         ) : (
           <div className="mt-2">
             <Progress value={(a.progress / a.target) * 100} tone="muted" className="h-1.5" label={a.name} />
             <p className="mt-1 text-[11px] tabular-nums text-slate-500">
-              مقفل · {n(a.progress)} / {n(a.target)} · +{n(a.xp)} نقطة عند الفتح
+              {t('مقفل · {0} / {1} · +{2} نقطة عند الفتح', [n(a.progress), n(a.target), n(a.xp)])}
             </p>
           </div>
         )}
@@ -156,12 +157,12 @@ export function Achievements({ items }: { items: AchievementState[] }) {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className={segmented} role="tablist" aria-label="تصفية الإنجازات">
+        <div className={segmented} role="tablist" aria-label={t('تصفية الإنجازات')}>
           {(
             [
-              ['all', 'الكل'],
-              ['unlocked', 'المفتوحة'],
-              ['locked', 'المتبقية'],
+              ['all', t('الكل')],
+              ['unlocked', t('المفتوحة')],
+              ['locked', t('المتبقية')],
             ] as const
           ).map(([k, l]) => (
             <button key={k} type="button" role="tab" aria-selected={filter === k} className={segment(filter === k)} onClick={() => setFilter(k)}>
@@ -170,7 +171,7 @@ export function Achievements({ items }: { items: AchievementState[] }) {
           ))}
         </div>
         <p className="flex flex-wrap gap-1.5 text-[11px] text-slate-500">
-          الندرة تعكس صعوبة السلوك:
+          {t('الندرة تعكس صعوبة السلوك:')}
           {RARITIES.map((r) => (
             <RarityChip key={r} rarity={r} />
           ))}
@@ -212,15 +213,15 @@ export function Leaderboard() {
     <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
       <Card>
         <CardHeader
-          title={q.data ? `لوحة متصدري ${q.data.periodLabel}` : 'لوحة المتصدرين'}
-          subtitle="الترتيب بنقاط الخبرة المكتسبة هذا الشهر — لا تُعرض أي أرقام مالية"
+          title={q.data ? t('لوحة متصدري {0}', [q.data.periodLabel]) : t('لوحة المتصدرين')}
+          subtitle={t('الترتيب بنقاط الخبرة المكتسبة هذا الشهر — لا تُعرض أي أرقام مالية')}
           actions={
-            <div className={segmented} role="tablist" aria-label="النطاق">
+            <div className={segmented} role="tablist" aria-label={t('النطاق')}>
               <button type="button" role="tab" aria-selected={scope === 'league'} className={segment(scope === 'league')} onClick={() => setScope('league')}>
-                دوريّي
+                {t('دوريّي')}
               </button>
               <button type="button" role="tab" aria-selected={scope === 'all'} className={segment(scope === 'all')} onClick={() => setScope('all')}>
-                الجميع
+                {t('الجميع')}
               </button>
             </div>
           }
@@ -232,9 +233,9 @@ export function Leaderboard() {
             ))}
           </div>
         ) : q.isError ? (
-          <ErrorState message="تعذر تحميل لوحة المتصدرين" onRetry={() => q.refetch()} />
+          <ErrorState message={t('تعذر تحميل لوحة المتصدرين')} onRetry={() => q.refetch()} />
         ) : q.data.entries.length === 0 ? (
-          <EmptyState icon={<Users />} title="لا أحد في اللوحة بعد هذا الشهر" description="اكسب نقاط خبرة هذا الشهر لتظهر هنا." />
+          <EmptyState icon={<Users />} title={t('لا أحد في اللوحة بعد هذا الشهر')} description={t('اكسب نقاط خبرة هذا الشهر لتظهر هنا.')} />
         ) : (
           <ol className="divide-y divide-slate-100 dark:divide-slate-800">
             {q.data.entries.map((e) => (
@@ -246,21 +247,21 @@ export function Leaderboard() {
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold text-slate-800 dark:text-slate-100">
                     {e.name}
-                    {e.isMe && <span className="ms-1.5 text-xs font-bold text-brand-700 dark:text-brand-400">(أنت)</span>}
+                    {e.isMe && <span className="ms-1.5 text-xs font-bold text-brand-700 dark:text-brand-400">{t('(أنت)')}</span>}
                   </p>
                   <p className="text-[11px] text-slate-500">
-                    المستوى {e.level} · {e.title}
+                    {t('المستوى {0} · {1}', [e.level, e.title])}
                   </p>
                 </div>
                 {scope === 'all' && <LeagueBadge league={e.league} label={LEAGUE_LABELS[e.league].replace('الدوري ', '')} />}
-                <span className="w-20 text-left text-sm font-bold tabular-nums text-slate-900 dark:text-white">{n(e.xp)}</span>
+                <span className="w-20 text-end text-sm font-bold tabular-nums text-slate-900 dark:text-white">{n(e.xp)}</span>
               </li>
             ))}
             {q.data.me && q.data.me.rank > 20 && (
               <li className="flex items-center gap-3 bg-brand-50/70 px-5 py-2.5 dark:bg-brand-500/[0.07]">
                 <span className="w-8 text-center text-sm font-extrabold tabular-nums text-slate-500">#{q.data.me.rank}</span>
-                <span className="flex-1 text-sm font-semibold">أنت</span>
-                <span className="w-20 text-left text-sm font-bold tabular-nums">{n(q.data.me.xp)}</span>
+                <span className="flex-1 text-sm font-semibold">{t('أنت')}</span>
+                <span className="w-20 text-end text-sm font-bold tabular-nums">{n(q.data.me.xp)}</span>
               </li>
             )}
           </ol>
@@ -278,20 +279,20 @@ export function Leaderboard() {
 export function PrivacyCard() {
   return (
     <Card>
-      <CardHeader title="اسمك في اللوحة" icon={<ShieldCheck className="size-4" />} />
+      <CardHeader title={t('اسمك في اللوحة')} icon={<ShieldCheck className="size-4" />} />
       <div className="flex flex-col gap-2 p-4 text-xs leading-5 text-slate-600 dark:text-slate-400">
         <p className="flex items-start gap-2 text-[13px] font-semibold text-slate-800 dark:text-slate-100">
           <UserRound className="mt-0.5 size-4 shrink-0 text-brand-600" aria-hidden />
-          يظهر الجميع في لوحة المتصدرين بأسمائهم.
+          {t('يظهر الجميع في لوحة المتصدرين بأسمائهم.')}
         </p>
         <p>
-          يُعرض اسم العرض من{' '}
+          {t('يُعرض اسم العرض من{0}', [' '])}
           <Link to="/settings" className="font-semibold text-brand-700 hover:underline dark:text-brand-300">
-            الإعدادات ← الحساب
+            {t('الإعدادات ← الحساب')}
           </Link>
-          ، أو الاسم الأول إن لم يكن لديك اسم عرض.
+          {t('، أو الاسم الأول إن لم يكن لديك اسم عرض.')}
         </p>
-        <p>لا يرى أحد بريدك أو محافظك أو أي رقم مالي — فقط الاسم ونقاط الخبرة والمستوى والدوري.</p>
+        <p>{t('لا يرى أحد بريدك أو محافظك أو أي رقم مالي — فقط الاسم ونقاط الخبرة والمستوى والدوري.')}</p>
       </div>
     </Card>
   );
@@ -300,17 +301,16 @@ export function PrivacyCard() {
 function LeagueRulesCard() {
   return (
     <Card>
-      <CardHeader title="كيف تعمل الدوريات" icon={<Users className="size-4" />} />
+      <CardHeader title={t('كيف تعمل الدوريات')} icon={<Users className="size-4" />} />
       <div className="flex flex-col gap-2 p-4 text-xs leading-5 text-slate-600 dark:text-slate-400">
         <div className="flex flex-wrap gap-1.5">
           {LEAGUES.map((l) => (
             <LeagueBadge key={l} league={l} label={LEAGUE_LABELS[l].replace('الدوري ', '')} />
           ))}
         </div>
-        <p>منافسة شهرية بنقاط الخبرة المكتسبة خلال الشهر فقط، لا بإجمالي نقاطك ولا بأموالك.</p>
+        <p>{t('منافسة شهرية بنقاط الخبرة المكتسبة خلال الشهر فقط، لا بإجمالي نقاطك ولا بأموالك.')}</p>
         <p>
-          في نهاية الشهر يصعد أفضل {LEAGUE_RULES.promoteTopPercent}% في كل دوري (بحد أدنى {n(LEAGUE_RULES.promoteMinXp.bronze)} نقطة في البرونزي، {n(LEAGUE_RULES.promoteMinXp.silver)} في
-          الفضي، {n(LEAGUE_RULES.promoteMinXp.gold)} في الذهبي)، ويهبط آخر {LEAGUE_RULES.demoteBottomPercent}%، ومن لم يكسب نقاطاً طوال الشهر.
+          {t('في نهاية الشهر يصعد أفضل {0}% في كل دوري (بحد أدنى {1} نقطة في البرونزي، {2} في الفضي، {3} في الذهبي)، ويهبط آخر {4}%، ومن لم يكسب نقاطاً طوال الشهر.', [LEAGUE_RULES.promoteTopPercent, n(LEAGUE_RULES.promoteMinXp.bronze), n(LEAGUE_RULES.promoteMinXp.silver), n(LEAGUE_RULES.promoteMinXp.gold), LEAGUE_RULES.demoteBottomPercent])}
         </p>
       </div>
     </Card>
@@ -328,9 +328,9 @@ export function XpHistory() {
     <Card>
       <div className="flex flex-wrap items-end gap-3 border-b border-slate-100 p-4 dark:border-slate-800/80">
         <label className="flex flex-col gap-1.5">
-          <span className="text-[13px] font-semibold text-slate-700 dark:text-slate-300">الفئة</span>
+          <span className="text-[13px] font-semibold text-slate-700 dark:text-slate-300">{t('الفئة')}</span>
           <select className={filterControl} value={f.category} onChange={(e) => setF({ ...f, category: e.target.value as XpCategory | '' })}>
-            <option value="">كل الفئات</option>
+            <option value="">{t('كل الفئات')}</option>
             {XP_CATEGORIES.map((c) => (
               <option key={c} value={c}>
                 {XP_CATEGORY_LABELS[c]}
@@ -339,13 +339,13 @@ export function XpHistory() {
           </select>
         </label>
         <div className="w-40">
-          <TextField label="من" type="date" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} />
+          <TextField label={t('من')} type="date" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} />
         </div>
         <div className="w-40">
-          <TextField label="إلى" type="date" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} />
+          <TextField label={t('إلى')} type="date" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} />
         </div>
         <p className="ms-auto text-[13px] text-slate-600 dark:text-slate-400">
-          الإجمالي: <b className="tabular-nums text-slate-900 dark:text-white">{n(total)}</b> نقطة
+          {t('الإجمالي:')}{' '}<b className="tabular-nums text-slate-900 dark:text-white">{n(total)}</b>{' '}{t('نقطة')}
         </p>
       </div>
       {q.isPending ? (
@@ -355,9 +355,9 @@ export function XpHistory() {
           ))}
         </div>
       ) : q.isError ? (
-        <ErrorState message="تعذر تحميل السجل" onRetry={() => q.refetch()} />
+        <ErrorState message={t('تعذر تحميل السجل')} onRetry={() => q.refetch()} />
       ) : items.length === 0 ? (
-        <EmptyState icon={<Sparkles />} title="لا توجد نقاط مطابقة" description="سجّل دخلاً أو مصروفاً أو أكمل تحدياً لتبدأ رحلتك." />
+        <EmptyState icon={<Sparkles />} title={t('لا توجد نقاط مطابقة')} description={t('سجّل دخلاً أو مصروفاً أو أكمل تحدياً لتبدأ رحلتك.')} />
       ) : (
         <ul className="divide-y divide-slate-100 dark:divide-slate-800">
           {items.map((e) => (
@@ -375,7 +375,7 @@ export function XpHistory() {
       {q.hasNextPage && (
         <div className="p-3 text-center">
           <Button variant="secondary" size="sm" loading={q.isFetchingNextPage} onClick={() => q.fetchNextPage()}>
-            عرض المزيد
+            {t('عرض المزيد')}
           </Button>
         </div>
       )}
@@ -387,15 +387,15 @@ export function XpHistory() {
 
 export function HowToEarn({ rules }: { rules: GamificationSummary['rules'] }) {
   const scopeText = (r: GamificationSummary['rules'][number]) =>
-    r.monthlyCap ? `حتى ${r.monthlyCap} مرة شهرياً` : r.dailyCap ? 'مرة يومياً' : { once: 'مرة واحدة', daily: 'مرة يومياً', weekly: 'مرة أسبوعياً', monthly: 'مرة شهرياً', period: 'لكل مرة', per_ref: '' }[r.scope] ?? '';
+    r.monthlyCap ? t('حتى {0} مرة شهرياً', [r.monthlyCap]) : r.dailyCap ? t('مرة يومياً') : { once: t('مرة واحدة'), daily: t('مرة يومياً'), weekly: t('مرة أسبوعياً'), monthly: t('مرة شهرياً'), period: t('لكل مرة'), per_ref: '' }[r.scope] ?? '';
   return (
     <Card>
-      <CardHeader title="كيف تكسب النقاط" subtitle="نكافئ السلوك المالي الجيد — التسجيل والتخطيط والاستمرارية — لا حجم أموالك" />
+      <CardHeader title={t('كيف تكسب النقاط')} subtitle={t('نكافئ السلوك المالي الجيد — التسجيل والتخطيط والاستمرارية — لا حجم أموالك')} />
       <ul className="grid gap-x-6 px-5 py-3 sm:grid-cols-2">
         {rules.map((r) => (
           <li key={r.action} className="flex items-center justify-between gap-3 border-b border-slate-100 py-2 text-[13px] last:border-0 dark:border-slate-800">
             <span className="text-slate-700 dark:text-slate-300">{r.label}</span>
-            <span className="shrink-0 text-left">
+            <span className="shrink-0 text-end">
               <b className="tabular-nums text-brand-700 dark:text-brand-400">+{n(r.xp)}</b>
               <span className="ms-1.5 text-[11px] text-slate-500">{scopeText(r)}</span>
             </span>
@@ -403,7 +403,7 @@ export function HowToEarn({ rules }: { rules: GamificationSummary['rules'] }) {
         ))}
       </ul>
       <p className="px-5 pb-4 text-[11px] text-slate-500">
-        المعاملات (دخل ومصروفات وتحويلات) تكسب نقاطاً لأول 20 عملية في الشهر. الحذف لا يعيد الرصيد، وإعادة الإنشاء لا تتجاوز الحد. ندرة الإنجازات تعكس صعوبة السلوك لا الثروة.
+        {t('المعاملات (دخل ومصروفات وتحويلات) تكسب نقاطاً لأول 20 عملية في الشهر. الحذف لا يعيد الرصيد، وإعادة الإنشاء لا تتجاوز الحد. ندرة الإنجازات تعكس صعوبة السلوك لا الثروة.')}
       </p>
     </Card>
   );

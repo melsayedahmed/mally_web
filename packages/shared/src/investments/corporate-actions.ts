@@ -26,22 +26,23 @@ import { FinanceDecimal, Money, type MoneyString } from '../money';
 import { entityId, isoDate, nonNegativeMoney, optionalText, requiredText } from '../validation/primitives';
 import { type CorporateEvent, type CorporateEventResult, FRACTION_TREATMENTS, type FractionTreatment, QUANTITY_PATTERN, treatFraction } from './engine';
 import type { RightsPositionView } from './subscriptions';
+import { t } from '../i18n';
 
 export const CORPORATE_ACTION_TYPES = ['bonus', 'split', 'rights', 'spinoff'] as const;
 export type CorporateActionType = (typeof CORPORATE_ACTION_TYPES)[number];
 /** Everything the corporate-actions history lists (cash dividends come from the dividend records). */
 export type CorporateActionKind = CorporateActionType | 'cash_dividend';
 export const CORPORATE_ACTION_LABELS: Readonly<Record<CorporateActionKind, string>> = {
-  cash_dividend: 'توزيع نقدي',
-  bonus: 'أسهم مجانية',
-  split: 'تجزئة / تجميع أسهم',
-  rights: 'حق اكتتاب (زيادة رأس مال)',
-  spinoff: 'انقسام / توزيع عيني',
+  cash_dividend: t('توزيع نقدي'),
+  bonus: t('أسهم مجانية'),
+  split: t('تجزئة / تجميع أسهم'),
+  rights: t('حق اكتتاب (زيادة رأس مال)'),
+  spinoff: t('انقسام / توزيع عيني'),
 };
 export const FRACTION_TREATMENT_LABELS: Readonly<Record<FractionTreatment, string>> = {
-  round_down: 'تُقرَّب لأسفل (لا تُسلَّم ولا يُدفع مقابلها)',
-  cash_in_lieu: 'يُدفع مقابلها نقداً',
-  keep: 'تُسلَّم كسور أسهم (حتى 4 منازل)',
+  round_down: t('تُقرَّب لأسفل (لا تُسلَّم ولا يُدفع مقابلها)'),
+  cash_in_lieu: t('يُدفع مقابلها نقداً'),
+  keep: t('تُسلَّم كسور أسهم (حتى 4 منازل)'),
 };
 
 /** Stored status: recorded (not applied to holdings), applied, or cancelled (no effect). Rights are never "applied": they are exercised. */
@@ -64,22 +65,22 @@ export type CorporateActionState =
   | 'eligible'
   | 'paid';
 export const CORPORATE_ACTION_STATE_LABELS: Readonly<Record<CorporateActionState, string>> = {
-  announced: 'معلن — لم يُطبَّق',
-  applied: 'مُطبَّق',
-  cost_pending: 'مُطبَّق — التكلفة معلّقة',
-  available: 'متاح للاكتتاب',
-  subscribed: 'تم الاكتتاب',
-  partially_subscribed: 'اكتتاب جزئي',
-  expired: 'انتهت المدة',
-  rights_sold: 'بيعت الحقوق',
-  cancelled: 'ملغى',
-  expected: 'متوقع (تقديرك)',
-  eligible: 'مستحق',
-  paid: 'مدفوع',
+  announced: t('معلن — لم يُطبَّق'),
+  applied: t('مُطبَّق'),
+  cost_pending: t('مُطبَّق — التكلفة معلّقة'),
+  available: t('متاح للاكتتاب'),
+  subscribed: t('تم الاكتتاب'),
+  partially_subscribed: t('اكتتاب جزئي'),
+  expired: t('انتهت المدة'),
+  rights_sold: t('بيعت الحقوق'),
+  cancelled: t('ملغى'),
+  expected: t('متوقع (تقديرك)'),
+  eligible: t('مستحق'),
+  paid: t('مدفوع'),
 };
 /** Filter groups: pending, completed, partially completed, cancelled. */
 export type CorporateActionGroup = 'pending' | 'completed' | 'partial' | 'cancelled';
-export const CORPORATE_ACTION_GROUP_LABELS: Readonly<Record<CorporateActionGroup, string>> = { pending: 'قيد الانتظار', completed: 'مكتمل', partial: 'مكتمل جزئياً', cancelled: 'ملغى' };
+export const CORPORATE_ACTION_GROUP_LABELS: Readonly<Record<CorporateActionGroup, string>> = { pending: t('قيد الانتظار'), completed: t('مكتمل'), partial: t('مكتمل جزئياً'), cancelled: t('ملغى') };
 export const CORPORATE_ACTION_STATE_GROUPS: Readonly<Record<CorporateActionState, CorporateActionGroup>> = {
   announced: 'pending',
   available: 'pending',
@@ -101,15 +102,15 @@ export type CorporateActionSource = (typeof CORPORATE_ACTION_SOURCES)[number];
 export const CORPORATE_ACTION_VERIFICATIONS = ['unverified', 'user_verified', 'provider_verified'] as const;
 export type CorporateActionVerification = (typeof CORPORATE_ACTION_VERIFICATIONS)[number];
 export const CORPORATE_ACTION_VERIFICATION_LABELS: Readonly<Record<CorporateActionVerification, string>> = {
-  unverified: 'غير متحقق منه',
-  user_verified: 'تحققت منه من الإفصاح الرسمي',
-  provider_verified: 'من مزود بيانات موثق',
+  unverified: t('غير متحقق منه'),
+  user_verified: t('تحققت منه من الإفصاح الرسمي'),
+  provider_verified: t('من مزود بيانات موثق'),
 };
 
 // ---------------------------------------------------------------- validation
 
-const choice = <T extends readonly [string, ...string[]]>(values: T) => z.enum(values, { error: 'اختر قيمة من القائمة' });
-const requestId = z.uuid({ error: 'قيمة غير صالحة' }).optional();
+const choice = <T extends readonly [string, ...string[]]>(values: T) => z.enum(values, { error: t('اختر قيمة من القائمة') });
+const requestId = z.uuid({ error: t('قيمة غير صالحة') }).optional();
 const optionalDate = z
   .union([isoDate, z.literal(''), z.null()])
   .optional()
@@ -132,15 +133,15 @@ const shares = (message: string) =>
     .refine((v) => QUANTITY_PATTERN.test(v) && new FinanceDecimal(v).gt(0), { error: message })
     .transform((v) => new FinanceDecimal(v).toFixed(4));
 const price = z
-  .union([z.string(), z.number()], { error: 'سعر الاكتتاب رقم موجب بحد أقصى 4 منازل عشرية' })
+  .union([z.string(), z.number()], { error: t('سعر الاكتتاب رقم موجب بحد أقصى 4 منازل عشرية') })
   .transform((v) => String(v).trim())
-  .refine((v) => /^\d{1,10}(\.\d{1,4})?$/.test(v) && new FinanceDecimal(v).gt(0), { error: 'سعر الاكتتاب رقم موجب بحد أقصى 4 منازل عشرية' })
+  .refine((v) => /^\d{1,10}(\.\d{1,4})?$/.test(v) && new FinanceDecimal(v).gt(0), { error: t('سعر الاكتتاب رقم موجب بحد أقصى 4 منازل عشرية') })
   .transform((v) => new FinanceDecimal(v).toFixed(4));
 const allocation = z
   .union([z.string(), z.number(), z.literal(''), z.null()])
   .optional()
   .transform((v) => (v === '' || v === null || v === undefined ? null : String(v).trim()))
-  .refine((v) => v === null || (/^\d{1,3}(\.\d{1,4})?$/.test(v) && new FinanceDecimal(v).gt(0) && new FinanceDecimal(v).lt(100)), { error: 'نسبة التكلفة المنقولة بين 0% و100% (حتى 4 منازل)' })
+  .refine((v) => v === null || (/^\d{1,3}(\.\d{1,4})?$/.test(v) && new FinanceDecimal(v).gt(0) && new FinanceDecimal(v).lt(100)), { error: t('نسبة التكلفة المنقولة بين 0% و100% (حتى 4 منازل)') })
   .transform((v) => (v === null ? null : new FinanceDecimal(v).toFixed(4)));
 
 const common = {
@@ -165,9 +166,9 @@ export const corporateActionSchema = z
         ...common,
         effectiveDate: isoDate,
         /** Free shares per `ratioBase` eligible shares (1 for every 5: ratioNew 1, ratioBase 5). */
-        ratioNew: ratio('عدد الأسهم المجانية رقم موجب'),
-        ratioBase: ratio('عدد الأسهم المستحقة رقم موجب'),
-        eligibleQuantity: shares('عدد الأسهم المستحقة رقم موجب بحد أقصى 4 منازل عشرية'),
+        ratioNew: ratio(t('عدد الأسهم المجانية رقم موجب')),
+        ratioBase: ratio(t('عدد الأسهم المستحقة رقم موجب')),
+        eligibleQuantity: shares(t('عدد الأسهم المستحقة رقم موجب بحد أقصى 4 منازل عشرية')),
         ...fractionFields,
       }),
       z.object({
@@ -175,8 +176,8 @@ export const corporateActionSchema = z
         ...common,
         effectiveDate: isoDate,
         /** Every `ratioBase` shares become `ratioNew` shares (1→5 split; 5→1 reverse split). */
-        ratioBase: ratio('عدد الأسهم قبل التجزئة رقم موجب'),
-        ratioNew: ratio('عدد الأسهم بعد التجزئة رقم موجب'),
+        ratioBase: ratio(t('عدد الأسهم قبل التجزئة رقم موجب')),
+        ratioNew: ratio(t('عدد الأسهم بعد التجزئة رقم موجب')),
         ...fractionFields,
       }),
       z.object({
@@ -184,9 +185,9 @@ export const corporateActionSchema = z
         ...common,
         effectiveDate: optionalDate,
         /** New shares you may subscribe to per `ratioBase` eligible shares. */
-        ratioNew: ratio('عدد أسهم الاكتتاب رقم موجب'),
-        ratioBase: ratio('عدد الأسهم المستحقة رقم موجب'),
-        eligibleQuantity: shares('عدد الأسهم المستحقة رقم موجب بحد أقصى 4 منازل عشرية'),
+        ratioNew: ratio(t('عدد أسهم الاكتتاب رقم موجب')),
+        ratioBase: ratio(t('عدد الأسهم المستحقة رقم موجب')),
+        eligibleQuantity: shares(t('عدد الأسهم المستحقة رقم موجب بحد أقصى 4 منازل عشرية')),
         subscriptionPrice: price,
         subscriptionStart: optionalDate,
         subscriptionEnd: optionalDate,
@@ -198,26 +199,26 @@ export const corporateActionSchema = z
         effectiveDate: isoDate,
         /** The holding that receives the distributed shares / asset (in the same portfolio). */
         targetAssetId: entityId,
-        ratioNew: ratio('عدد الأسهم الموزعة رقم موجب'),
-        ratioBase: ratio('عدد الأسهم المستحقة رقم موجب'),
-        eligibleQuantity: shares('عدد الأسهم المستحقة رقم موجب بحد أقصى 4 منازل عشرية'),
+        ratioNew: ratio(t('عدد الأسهم الموزعة رقم موجب')),
+        ratioBase: ratio(t('عدد الأسهم المستحقة رقم موجب')),
+        eligibleQuantity: shares(t('عدد الأسهم المستحقة رقم موجب بحد أقصى 4 منازل عشرية')),
         /** Share of the source's cost basis moved to the new holding; empty = not known yet (pending). */
         allocationPercent: allocation,
         ...fractionFields,
       }),
     ],
-    { error: 'نوع الإجراء غير صالح' },
+    { error: t('نوع الإجراء غير صالح') },
   )
   .superRefine((v, ctx) => {
-    if (v.exDate && v.recordDate && v.recordDate < v.exDate) ctx.addIssue({ code: 'custom', path: ['recordDate'], message: 'تاريخ القيد في أو بعد تاريخ الاستحقاق (Ex-date)' });
-    if (v.announcementDate && v.exDate && v.exDate < v.announcementDate) ctx.addIssue({ code: 'custom', path: ['exDate'], message: 'تاريخ الاستحقاق بعد تاريخ الإعلان' });
-    if (v.effectiveDate && v.exDate && v.effectiveDate < v.exDate) ctx.addIssue({ code: 'custom', path: ['effectiveDate'], message: 'تاريخ التنفيذ في أو بعد تاريخ الاستحقاق' });
-    if (v.actionType === 'split' && v.ratioBase === v.ratioNew) ctx.addIssue({ code: 'custom', path: ['ratioNew'], message: 'النسبة قبل وبعد متساوية — لا تغيير' });
-    if (v.actionType === 'rights' && v.subscriptionStart && v.subscriptionEnd && v.subscriptionEnd < v.subscriptionStart) ctx.addIssue({ code: 'custom', path: ['subscriptionEnd'], message: 'نهاية الاكتتاب بعد بدايته' });
-    if (v.actionType === 'spinoff' && v.targetAssetId === v.assetId) ctx.addIssue({ code: 'custom', path: ['targetAssetId'], message: 'اختر السهم أو الأصل الموزَّع (غير السهم الأصلي)' });
+    if (v.exDate && v.recordDate && v.recordDate < v.exDate) ctx.addIssue({ code: 'custom', path: ['recordDate'], message: t('تاريخ القيد في أو بعد تاريخ الاستحقاق (Ex-date)') });
+    if (v.announcementDate && v.exDate && v.exDate < v.announcementDate) ctx.addIssue({ code: 'custom', path: ['exDate'], message: t('تاريخ الاستحقاق بعد تاريخ الإعلان') });
+    if (v.effectiveDate && v.exDate && v.effectiveDate < v.exDate) ctx.addIssue({ code: 'custom', path: ['effectiveDate'], message: t('تاريخ التنفيذ في أو بعد تاريخ الاستحقاق') });
+    if (v.actionType === 'split' && v.ratioBase === v.ratioNew) ctx.addIssue({ code: 'custom', path: ['ratioNew'], message: t('النسبة قبل وبعد متساوية — لا تغيير') });
+    if (v.actionType === 'rights' && v.subscriptionStart && v.subscriptionEnd && v.subscriptionEnd < v.subscriptionStart) ctx.addIssue({ code: 'custom', path: ['subscriptionEnd'], message: t('نهاية الاكتتاب بعد بدايته') });
+    if (v.actionType === 'spinoff' && v.targetAssetId === v.assetId) ctx.addIssue({ code: 'custom', path: ['targetAssetId'], message: t('اختر السهم أو الأصل الموزَّع (غير السهم الأصلي)') });
     if (v.actionType !== 'rights' && Money.of(v.cashInLieu).isPositive()) {
-      if (v.fractionTreatment !== 'cash_in_lieu') ctx.addIssue({ code: 'custom', path: ['cashInLieu'], message: 'المبلغ النقدي للكسور فقط عند اختيار «يُدفع مقابلها نقداً»' });
-      if (v.actionType === 'spinoff' && v.allocationPercent === null) ctx.addIssue({ code: 'custom', path: ['cashInLieu'], message: 'حدد نسبة التكلفة المنقولة أولاً؛ لا يمكن حساب ربح الكسور بتكلفة معلّقة' });
+      if (v.fractionTreatment !== 'cash_in_lieu') ctx.addIssue({ code: 'custom', path: ['cashInLieu'], message: t('المبلغ النقدي للكسور فقط عند اختيار «يُدفع مقابلها نقداً»') });
+      if (v.actionType === 'spinoff' && v.allocationPercent === null) ctx.addIssue({ code: 'custom', path: ['cashInLieu'], message: t('حدد نسبة التكلفة المنقولة أولاً؛ لا يمكن حساب ربح الكسور بتكلفة معلّقة') });
     }
   });
 export type CorporateActionInput = z.output<typeof corporateActionSchema>;
@@ -226,12 +227,12 @@ export type CorporateActionInput = z.output<typeof corporateActionSchema>;
 export const corporateActionCreateSchema = z.object({ action: corporateActionSchema, apply: z.boolean().default(false) });
 export const corporateActionReasonSchema = z.object({ reason: requiredText(300) });
 export const corporateActionAllocationSchema = z.object({
-  allocationPercent: allocation.refine((v) => v !== null, { error: 'أدخل نسبة التكلفة المنقولة' }).transform((v) => v!),
+  allocationPercent: allocation.refine((v) => v !== null, { error: t('أدخل نسبة التكلفة المنقولة') }).transform((v) => v!),
 });
 
 /** Exercise rights: a purchase at the subscription price, recorded only when you confirm the payment. */
 export const rightsExerciseSchema = z.object({
-  quantity: shares('عدد الأسهم المكتتب فيها رقم موجب بحد أقصى 4 منازل عشرية'),
+  quantity: shares(t('عدد الأسهم المكتتب فيها رقم موجب بحد أقصى 4 منازل عشرية')),
   date: isoDate,
   fees: zeroMoney,
   taxes: zeroMoney,

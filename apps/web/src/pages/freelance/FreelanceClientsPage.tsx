@@ -17,6 +17,7 @@ import { PaymentStatusBadge, ProgressBar, ProjectStatusBadge, TagChips } from '.
 import { StatTile } from '../../features/transactions/charts';
 import { ApiError } from '../../lib/api';
 import { formatShortDate } from '../../lib/format';
+import { t as tl } from '@pfm/shared';
 
 export function FreelanceClientsPage() {
   const q = useFreelanceClients();
@@ -29,7 +30,7 @@ export function FreelanceClientsPage() {
   const columns: Column<FreelanceClient>[] = [
     {
       key: 'name',
-      header: 'العميل',
+      header: tl('العميل'),
       sortValue: (c) => c.name,
       render: (c) => (
         <span className="flex min-w-0 flex-col gap-1">
@@ -39,18 +40,18 @@ export function FreelanceClientsPage() {
         </span>
       ),
     },
-    { key: 'projects', header: 'المشاريع', sortValue: (c) => c.projectCount, render: (c) => <span className="num">{c.activeProjects} نشط / {c.projectCount}</span>, hideOnMobile: true },
-    { key: 'contract', header: 'قيمة التعاقد', align: 'end', sortValue: (c) => Number(c.figures.contractValue), render: (c) => <MoneyText value={c.figures.contractValue} />, hideOnMobile: true },
-    { key: 'collected', header: 'المحصّل', align: 'end', sortValue: (c) => Number(c.figures.collected), render: (c) => <MoneyText value={c.figures.collected} className="text-emerald-700 dark:text-emerald-400" /> },
+    { key: 'projects', header: tl('المشاريع'), sortValue: (c) => c.projectCount, render: (c) => <span className="num">{tl('{0} نشط / {1}', [c.activeProjects, c.projectCount])}</span>, hideOnMobile: true },
+    { key: 'contract', header: tl('قيمة التعاقد'), align: 'end', sortValue: (c) => Number(c.figures.contractValue), render: (c) => <MoneyText value={c.figures.contractValue} />, hideOnMobile: true },
+    { key: 'collected', header: tl('المحصّل'), align: 'end', sortValue: (c) => Number(c.figures.collected), render: (c) => <MoneyText value={c.figures.collected} className="text-emerald-700 dark:text-emerald-400" /> },
     {
       key: 'outstanding',
-      header: 'المتبقي',
+      header: tl('المتبقي'),
       align: 'end',
       sortValue: (c) => Number(c.figures.outstanding),
       render: (c) => (
         <span className="flex flex-col items-end gap-0.5">
           <MoneyText value={c.figures.outstanding} className="font-semibold" />
-          {c.overdueCount > 0 && <Badge tone="danger">{c.overdueCount} متأخرة</Badge>}
+          {c.overdueCount > 0 && <Badge tone="danger">{tl('{0} متأخرة', [c.overdueCount])}</Badge>}
         </span>
       ),
     },
@@ -60,12 +61,12 @@ export function FreelanceClientsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <FreelanceNav />
         <Button icon={<Plus className="size-4" />} onClick={() => setForm({})}>
-          عميل جديد
+          {tl('عميل جديد')}
         </Button>
       </div>
       <Card>
         {q.isError ? (
-          <ErrorState message="تعذر تحميل العملاء" onRetry={() => void q.refetch()} />
+          <ErrorState message={tl('تعذر تحميل العملاء')} onRetry={() => void q.refetch()} />
         ) : (
           <DataTable
             rows={rows}
@@ -73,34 +74,34 @@ export function FreelanceClientsPage() {
             rowKey={(c) => c.id}
             loading={q.isLoading}
             searchText={(c) => `${c.name} ${c.company ?? ''} ${c.email ?? ''} ${c.phone ?? ''} ${c.tags.map((t) => t.name).join(' ')}`}
-            searchPlaceholder="بحث بالاسم أو الشركة أو التواصل…"
+            searchPlaceholder={tl('بحث بالاسم أو الشركة أو التواصل…')}
             initialSort={{ key: 'name', dir: 'asc' }}
             onRowClick={(c) => navigate(`/freelance/clients/${c.id}`)}
             toolbar={
               <div className="flex flex-wrap gap-2">
-                <select aria-label="تصفية بالوسم" className={filterControl} value={tagId} onChange={(e) => setTagId(e.target.value)}>
-                  <option value="">كل الوسوم</option>
+                <select aria-label={tl('تصفية بالوسم')} className={filterControl} value={tagId} onChange={(e) => setTagId(e.target.value)}>
+                  <option value="">{tl('كل الوسوم')}</option>
                   {(tags.data ?? []).map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.name}
                     </option>
                   ))}
                 </select>
-                <select aria-label="الحالة" className={filterControl} value={archived ? 'archived' : 'active'} onChange={(e) => setArchived(e.target.value === 'archived')}>
-                  <option value="active">العملاء الحاليون</option>
-                  <option value="archived">المؤرشفون</option>
+                <select aria-label={tl('الحالة')} className={filterControl} value={archived ? 'archived' : 'active'} onChange={(e) => setArchived(e.target.value === 'archived')}>
+                  <option value="active">{tl('العملاء الحاليون')}</option>
+                  <option value="archived">{tl('المؤرشفون')}</option>
                 </select>
               </div>
             }
             empty={
               <EmptyState
                 icon={<Briefcase className="size-7" />}
-                title={archived ? 'لا عملاء مؤرشفين' : 'لا عملاء بعد'}
-                description={archived ? undefined : 'أضف عميلك الأول — الاسم يكفي.'}
+                title={archived ? tl('لا عملاء مؤرشفين') : tl('لا عملاء بعد')}
+                description={archived ? undefined : tl('أضف عميلك الأول — الاسم يكفي.')}
                 action={
                   archived ? undefined : (
                     <Button icon={<Plus className="size-4" />} onClick={() => setForm({})}>
-                      عميل جديد
+                      {tl('عميل جديد')}
                     </Button>
                   )
                 }
@@ -123,84 +124,83 @@ export function FreelanceClientDetailPage() {
   const [dialog, setDialog] = useState<'edit' | 'project' | 'archive' | null>(null);
   const c = q.data;
   if (q.isLoading) return <Skeleton className="h-64" />;
-  if (q.isError || !c) return <ErrorState message={q.error instanceof ApiError ? q.error.message : 'تعذر تحميل العميل'} onRetry={() => void q.refetch()} />;
+  if (q.isError || !c) return <ErrorState message={q.error instanceof ApiError ? q.error.message : tl('تعذر تحميل العميل')} onRetry={() => void q.refetch()} />;
   const archive = () =>
     m.archiveClient.mutateAsync({ id, archived: !c.archivedAt }).then(
-      () => (toast.success(c.archivedAt ? 'تمت استعادة العميل' : 'تمت أرشفة العميل'), setDialog(null)),
-      (e: unknown) => toast.error(e instanceof ApiError ? e.message : 'تعذر الحفظ'),
+      () => (toast.success(c.archivedAt ? tl('تمت استعادة العميل') : tl('تمت أرشفة العميل')), setDialog(null)),
+      (e: unknown) => toast.error(e instanceof ApiError ? e.message : tl('تعذر الحفظ')),
     );
   const projectColumns: Column<FreelanceProjectSummary>[] = [
-    { key: 'name', header: 'المشروع', sortValue: (p) => p.name, render: (p) => <span className="font-semibold">{p.name}</span> },
-    { key: 'status', header: 'الحالة', render: (p) => <ProjectStatusBadge status={p.status} /> },
-    { key: 'progress', header: 'التقدم', render: (p) => <ProgressBar value={p.progress} label={`تقدم ${p.name}`} />, hideOnMobile: true },
-    { key: 'collected', header: 'المحصّل', align: 'end', sortValue: (p) => Number(p.figures.collected), render: (p) => <MoneyText value={p.figures.collected} /> },
-    { key: 'pay', header: 'الدفعات', render: (p) => <PaymentStatusBadge status={p.figures.paymentStatus} />, hideOnMobile: true },
+    { key: 'name', header: tl('المشروع'), sortValue: (p) => p.name, render: (p) => <span className="font-semibold">{p.name}</span> },
+    { key: 'status', header: tl('الحالة'), render: (p) => <ProjectStatusBadge status={p.status} /> },
+    { key: 'progress', header: tl('التقدم'), render: (p) => <ProgressBar value={p.progress} label={tl('تقدم {0}', [p.name])} />, hideOnMobile: true },
+    { key: 'collected', header: tl('المحصّل'), align: 'end', sortValue: (p) => Number(p.figures.collected), render: (p) => <MoneyText value={p.figures.collected} /> },
+    { key: 'pay', header: tl('الدفعات'), render: (p) => <PaymentStatusBadge status={p.figures.paymentStatus} />, hideOnMobile: true },
   ];
   return (
     <div className="flex flex-col gap-4">
       <FreelanceNav />
       <Card className="p-5">
         <Link to="/freelance/clients" className="mb-2 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-800 dark:hover:text-slate-200">
-          <ArrowRight className="size-3.5" aria-hidden /> العملاء
+          <ArrowRight className="size-3.5" aria-hidden />{' '}{tl('العملاء')}
         </Link>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 className="text-xl font-extrabold text-slate-900 dark:text-white">{c.name}</h2>
-            <p className="text-sm text-slate-500">{[c.company, c.email, c.phone].filter(Boolean).join(' · ') || 'لا بيانات تواصل'}</p>
+            <p className="text-sm text-slate-500">{[c.company, c.email, c.phone].filter(Boolean).join(' · ') || tl('لا بيانات تواصل')}</p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              {c.archivedAt && <Badge tone="neutral">مؤرشف</Badge>}
+              {c.archivedAt && <Badge tone="neutral">{tl('مؤرشف')}</Badge>}
               <TagChips tags={c.tags} />
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
             {!c.archivedAt && (
               <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setDialog('project')}>
-                مشروع لهذا العميل
+                {tl('مشروع لهذا العميل')}
               </Button>
             )}
             <Button size="sm" variant="secondary" icon={<Pencil className="size-4" />} onClick={() => setDialog('edit')}>
-              تعديل
+              {tl('تعديل')}
             </Button>
             <Button size="sm" variant="ghost" icon={c.archivedAt ? <ArchiveRestore className="size-4" /> : <Archive className="size-4" />} onClick={() => setDialog('archive')}>
-              {c.archivedAt ? 'استعادة' : 'أرشفة'}
+              {c.archivedAt ? tl('استعادة') : tl('أرشفة')}
             </Button>
           </div>
         </div>
         {c.notes && <p className="mt-3 whitespace-pre-wrap text-sm text-slate-600 dark:text-slate-300">{c.notes}</p>}
       </Card>
       <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
-        <StatTile label="قيمة التعاقد" hint="المشاريع المتفق عليها">
+        <StatTile label={tl('قيمة التعاقد')} hint={tl('المشاريع المتفق عليها')}>
           <MoneyText value={c.figures.contractValue} />
         </StatTile>
-        <StatTile label="المحصّل فعلاً">
+        <StatTile label={tl('المحصّل فعلاً')}>
           <MoneyText value={c.figures.collected} className="text-emerald-700 dark:text-emerald-400" />
         </StatTile>
-        <StatTile label="المتبقي للتحصيل">
+        <StatTile label={tl('المتبقي للتحصيل')}>
           <MoneyText value={c.figures.outstanding} />
         </StatTile>
-        <StatTile label="متأخر" hint={`${c.overdueCount} دفعة`}>
+        <StatTile label={tl('متأخر')} hint={tl('{0} دفعة', [c.overdueCount])}>
           <MoneyText value={c.figures.overdue} />
         </StatTile>
       </div>
       <Card>
-        <CardHeader title="المشاريع" subtitle={`${c.projectCount} مشروع`} />
+        <CardHeader title={tl('المشاريع')} subtitle={tl('{0} مشروع', [c.projectCount])} />
         <DataTable
           rows={c.projects}
           columns={projectColumns}
           rowKey={(p) => p.id}
           onRowClick={(p) => navigate(`/freelance/projects/${p.id}`)}
-          empty={<EmptyState compact title="لا مشاريع لهذا العميل" />}
+          empty={<EmptyState compact title={tl('لا مشاريع لهذا العميل')} />}
           initialSort={{ key: 'name', dir: 'asc' }}
         />
         {c.projects.some((p) => p.deadline) && (
           <p className="px-5 pb-3 text-xs text-slate-500">
-            أقرب موعد نهائي:{' '}
-            {formatShortDate(
+            {tl('أقرب موعد نهائي:{0}{1}', [' ', formatShortDate(
               c.projects
                 .filter((p) => p.deadline && !['completed', 'cancelled'].includes(p.status))
                 .map((p) => p.deadline!)
                 .sort()[0] ?? c.projects.find((p) => p.deadline)!.deadline!,
-            )}
+            )])}
           </p>
         )}
       </Card>
@@ -208,9 +208,9 @@ export function FreelanceClientDetailPage() {
       {dialog === 'project' && <ProjectFormModal clientId={c.id} onClose={() => setDialog(null)} onSaved={(pid) => navigate(`/freelance/projects/${pid}`)} />}
       <ConfirmDialog
         open={dialog === 'archive'}
-        title={c.archivedAt ? 'استعادة العميل' : 'أرشفة العميل'}
-        message={c.archivedAt ? 'يعود العميل إلى القائمة ويمكن إضافة مشاريع له.' : 'يُخفى العميل من القائمة ولا تُضاف له مشاريع جديدة. مشاريعه ودفعاته وتحصيلاته تبقى كما هي.'}
-        confirmLabel={c.archivedAt ? 'استعادة' : 'أرشفة'}
+        title={c.archivedAt ? tl('استعادة العميل') : tl('أرشفة العميل')}
+        message={c.archivedAt ? tl('يعود العميل إلى القائمة ويمكن إضافة مشاريع له.') : tl('يُخفى العميل من القائمة ولا تُضاف له مشاريع جديدة. مشاريعه ودفعاته وتحصيلاته تبقى كما هي.')}
+        confirmLabel={c.archivedAt ? tl('استعادة') : tl('أرشفة')}
         tone={c.archivedAt ? 'primary' : 'danger'}
         busy={m.archiveClient.isPending}
         onConfirm={() => void archive()}

@@ -13,6 +13,7 @@ import type { CertificatesSummary } from './certificate';
 import type { DailyTotal } from './daily';
 import type { TopExpense } from './expense';
 import type { GoldPortfolioSummary } from './gold';
+import { t } from '../i18n';
 
 // ---------------------------------------------------------------- savings
 
@@ -80,13 +81,13 @@ export function compareMonths(current: CashflowSummary, previous: CashflowSummar
     const c = current.savingsRatePercent;
     const p = previous.savingsRatePercent;
     if (c === null || p === null) {
-      return { key: 'savingsRate', label: 'نسبة الادخار', unit: 'percent', current: c, previous: p, change: null, changePercent: null, direction: 'same', favorable: null };
+      return { key: 'savingsRate', label: t('نسبة الادخار'), unit: 'percent', current: c, previous: p, change: null, changePercent: null, direction: 'same', favorable: null };
     }
     const change = new FinanceDecimal(c).minus(p);
     const direction: TrendDirection = change.isZero() ? 'same' : change.greaterThan(0) ? 'up' : 'down';
     return {
       key: 'savingsRate',
-      label: 'نسبة الادخار',
+      label: t('نسبة الادخار'),
       unit: 'percent',
       current: c,
       previous: p,
@@ -97,9 +98,9 @@ export function compareMonths(current: CashflowSummary, previous: CashflowSummar
     };
   };
   return [
-    moneyItem('income', 'الدخل', current.totalIncome, previous.totalIncome, true),
-    moneyItem('expenses', 'المصروفات', current.totalExpenses, previous.totalExpenses, false),
-    moneyItem('savings', 'الادخار', current.net, previous.net, true),
+    moneyItem('income', t('الدخل'), current.totalIncome, previous.totalIncome, true),
+    moneyItem('expenses', t('المصروفات'), current.totalExpenses, previous.totalExpenses, false),
+    moneyItem('savings', t('الادخار'), current.net, previous.net, true),
     rate(),
   ];
 }
@@ -107,7 +108,7 @@ export function compareMonths(current: CashflowSummary, previous: CashflowSummar
 // ---------------------------------------------------------------- calendar
 
 /** Week starts on Saturday (Egypt). Index 0 = Saturday … 6 = Friday. */
-export const CALENDAR_WEEKDAY_LABELS = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'] as const;
+export const CALENDAR_WEEKDAY_LABELS = [t('السبت'), t('الأحد'), t('الاثنين'), t('الثلاثاء'), t('الأربعاء'), t('الخميس'), t('الجمعة')] as const;
 
 export interface CalendarDay {
   date: IsoDate;

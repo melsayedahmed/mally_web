@@ -8,6 +8,7 @@ import { PasswordField } from '../../components/ui/Field';
 import { Spinner } from '../../components/ui/States';
 import { AuthLayout, FormAlert, PasswordRules, useAuthForm } from '../../features/auth/components';
 import { ApiError, api } from '../../lib/api';
+import { t } from '@pfm/shared';
 
 /** The token arrives in the URL fragment (#token=…), which browsers never send to a server. */
 function readToken(): string {
@@ -35,16 +36,16 @@ export function ResetPasswordPage() {
   const invalid = !token || check.isError;
   if (invalid) {
     const expired = check.error instanceof ApiError && check.error.code === 'RESET_LINK_EXPIRED';
-    const message = check.error instanceof ApiError ? check.error.message : 'رابط إعادة التعيين غير صالح أو ناقص. اطلب رابطاً جديداً.';
+    const message = check.error instanceof ApiError ? check.error.message : t('رابط إعادة التعيين غير صالح أو ناقص. اطلب رابطاً جديداً.');
     return (
-      <AuthLayout icon={LinkIcon} title={expired ? 'انتهت صلاحية الرابط' : 'رابط غير صالح'} subtitle="روابط إعادة التعيين صالحة لمدة ساعة ومرة واحدة فقط">
+      <AuthLayout icon={LinkIcon} title={expired ? t('انتهت صلاحية الرابط') : t('رابط غير صالح')} subtitle={t('روابط إعادة التعيين صالحة لمدة ساعة ومرة واحدة فقط')}>
         <div className="flex flex-col gap-4">
           <FormAlert>{message}</FormAlert>
           <Link to="/forgot-password" className={buttonClass('primary', 'md', 'h-11')}>
-            طلب رابط جديد
+            {t('طلب رابط جديد')}
           </Link>
           <Link to="/login" className="text-center text-sm font-semibold text-brand-700 hover:underline dark:text-brand-400">
-            العودة لتسجيل الدخول
+            {t('العودة لتسجيل الدخول')}
           </Link>
         </div>
       </AuthLayout>
@@ -52,14 +53,14 @@ export function ResetPasswordPage() {
   }
 
   return (
-    <AuthLayout icon={LockKeyhole} title="تعيين كلمة مرور جديدة" subtitle="اختر كلمة مرور قوية لم تستخدمها من قبل">
+    <AuthLayout icon={LockKeyhole} title={t('تعيين كلمة مرور جديدة')} subtitle={t('اختر كلمة مرور قوية لم تستخدمها من قبل')}>
       {check.isPending ? (
-        <Spinner label="جارٍ التحقق من الرابط…" />
+        <Spinner label={t('جارٍ التحقق من الرابط…')} />
       ) : (
         <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
           {formError && <FormAlert>{formError}</FormAlert>}
           <PasswordField
-            label="كلمة المرور الجديدة"
+            label={t('كلمة المرور الجديدة')}
             autoComplete="new-password"
             autoFocus
             required
@@ -69,7 +70,7 @@ export function ResetPasswordPage() {
           />
           <PasswordRules password={form.password} />
           <PasswordField
-            label="تأكيد كلمة المرور"
+            label={t('تأكيد كلمة المرور')}
             autoComplete="new-password"
             required
             value={form.confirmPassword}
@@ -77,7 +78,7 @@ export function ResetPasswordPage() {
             error={errors.confirmPassword ?? errors.token}
           />
           <Button type="submit" loading={pending} className="mt-1 h-11">
-            حفظ كلمة المرور
+            {t('حفظ كلمة المرور')}
           </Button>
         </form>
       )}

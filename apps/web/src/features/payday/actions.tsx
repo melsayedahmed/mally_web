@@ -26,6 +26,7 @@ import { useMasterList } from '../settings/hooks';
 import { optionLabel, selectableOptions } from '../settings/options';
 import { useEntityForm } from '../settings/useEntityForm';
 import { useSalaryMutations } from './hooks';
+import { t } from '@pfm/shared';
 
 const defaultDate = (expected: string) => (expected <= today() ? today() : expected);
 const remainder = (expected: string | null, received: string) => {
@@ -69,10 +70,10 @@ export function ReceiveSalaryModal({
       { date: payment.scheduledDate, body: { mode: 'link', incomeTransactionId: c.id } },
       {
         onSuccess: () => {
-          toast.success('تم ربط الدخل بموعد القبض');
+          toast.success(t('تم ربط الدخل بموعد القبض'));
           onClose();
         },
-        onError: (err) => toast.error(err instanceof ApiError ? err.message : 'تعذر الربط'),
+        onError: (err) => toast.error(err instanceof ApiError ? err.message : t('تعذر الربط')),
       },
     );
 
@@ -86,7 +87,7 @@ export function ReceiveSalaryModal({
         throw err;
       }
     },
-    'تم تسجيل استلام المرتب',
+    t('تم تسجيل استلام المرتب'),
     onClose,
     (f) => ({
       mode: 'create',
@@ -105,15 +106,15 @@ export function ReceiveSalaryModal({
       open
       onClose={onClose}
       busy={receive.isPending}
-      title={partial ? 'تسجيل جزء آخر من المرتب' : 'تأكيد استلام المرتب'}
-      description={`قبض ${formatDate(payment.expectedDate)} — يُسجَّل كدخل عادي في المحفظة التي تختارها.`}
+      title={partial ? t('تسجيل جزء آخر من المرتب') : t('تأكيد استلام المرتب')}
+      description={t('قبض {0} — يُسجَّل كدخل عادي في المحفظة التي تختارها.', [formatDate(payment.expectedDate)])}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={receive.isPending}>
-            إلغاء
+            {t('إلغاء')}
           </Button>
           <Button type="submit" form="salary-receive-form" variant="success" loading={receive.isPending}>
-            تسجيل الاستلام
+            {t('تسجيل الاستلام')}
           </Button>
         </>
       }
@@ -122,7 +123,7 @@ export function ReceiveSalaryModal({
         <div className="mb-4 rounded-xl border border-brand-200 bg-brand-50/70 p-3 dark:border-brand-500/25 dark:bg-brand-500/10">
           <p className="flex items-start gap-1.5 text-[13px] font-semibold text-brand-800 dark:text-brand-200">
             <Link2 className="mt-0.5 size-4 shrink-0" aria-hidden />
-            سجلت هذا المرتب كدخل من قبل؟ اربطه بدلاً من تسجيله مرتين.
+            {t('سجلت هذا المرتب كدخل من قبل؟ اربطه بدلاً من تسجيله مرتين.')}
           </p>
           <ul className="mt-2 flex flex-col gap-1.5">
             {nearby.map((c) => (
@@ -134,7 +135,7 @@ export function ReceiveSalaryModal({
                   </span>
                 </span>
                 <Button size="sm" variant="secondary" disabled={receive.isPending} onClick={() => link(c)}>
-                  ربط
+                  {t('ربط')}
                 </Button>
               </li>
             ))}
@@ -143,20 +144,20 @@ export function ReceiveSalaryModal({
       )}
       <form id="salary-receive-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          <MoneyField label="المبلغ المستلم" required value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} hint={payment.expectedAmount ? `المتوقع ${Money.of(payment.expectedAmount).toString()}` : undefined} />
-          <TextField label="تاريخ الاستلام" type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
+          <MoneyField label={t('المبلغ المستلم')} required value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} hint={payment.expectedAmount ? t('المتوقع {0}', [Money.of(payment.expectedAmount).toString()]) : undefined} />
+          <TextField label={t('تاريخ الاستلام')} type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
-          <SelectField label="إلى محفظة" required value={form.walletId} onChange={(e) => set('walletId', e.target.value)} error={errors.walletId}>
-            <option value="">اختر المحفظة…</option>
+          <SelectField label={t('إلى محفظة')} required value={form.walletId} onChange={(e) => set('walletId', e.target.value)} error={errors.walletId}>
+            <option value="">{t('اختر المحفظة…')}</option>
             {selectableOptions(wallets.data).map((o) => (
               <option key={o.id} value={o.id}>
                 {optionLabel(o)}
               </option>
             ))}
           </SelectField>
-          <SelectField label="مصدر الدخل" required value={form.incomeSourceId} onChange={(e) => set('incomeSourceId', e.target.value)} error={errors.incomeSourceId}>
-            <option value="">اختر المصدر…</option>
+          <SelectField label={t('مصدر الدخل')} required value={form.incomeSourceId} onChange={(e) => set('incomeSourceId', e.target.value)} error={errors.incomeSourceId}>
+            <option value="">{t('اختر المصدر…')}</option>
             {selectableOptions(sources.data).map((o) => (
               <option key={o.id} value={o.id}>
                 {optionLabel(o)}
@@ -164,11 +165,11 @@ export function ReceiveSalaryModal({
             ))}
           </SelectField>
         </div>
-        <TextAreaField label="ملاحظات" rows={2} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
+        <TextAreaField label={t('ملاحظات')} rows={2} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
         {duplicate && (
           <label className="flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-[13px] leading-6 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
             <input type="checkbox" className="mt-1.5 size-4 accent-amber-600" checked={form.allowDuplicate} onChange={(e) => set('allowDuplicate', e.target.checked)} />
-            هذا دخل مختلف عن الدخل المسجل — سجّله على أي حال.
+            {t('هذا دخل مختلف عن الدخل المسجل — سجّله على أي حال.')}
           </label>
         )}
       </form>
@@ -179,10 +180,10 @@ export function ReceiveSalaryModal({
 // ---------------------------------------------------------------- deduction paid
 
 const PAY_EFFECT: Record<SalaryDeductionItem['action'], string> = {
-  none: 'يُعلَّم كمدفوع فقط (مبلغ مُجنَّب) — لا تُسجَّل عملية ولا يتغير أي رصيد.',
-  expense: 'يُسجَّل مصروف من المحفظة المختارة.',
-  transfer: 'يُسجَّل تحويل بين المحفظتين (مع رسوم التحويل إن وُجدت).',
-  debt_repayment: 'يُسجَّل سداد على الدين من المحفظة المختارة.',
+  none: t('يُعلَّم كمدفوع فقط (مبلغ مُجنَّب) — لا تُسجَّل عملية ولا يتغير أي رصيد.'),
+  expense: t('يُسجَّل مصروف من المحفظة المختارة.'),
+  transfer: t('يُسجَّل تحويل بين المحفظتين (مع رسوم التحويل إن وُجدت).'),
+  debt_repayment: t('يُسجَّل سداد على الدين من المحفظة المختارة.'),
 };
 
 export function PayDeductionModal({ line, deduction, onClose }: { line: SalaryPlanLine; deduction: SalaryDeductionItem; onClose: () => void }) {
@@ -200,7 +201,7 @@ export function PayDeductionModal({ line, deduction, onClose }: { line: SalaryPl
   const onSubmit = submit(
     salaryDeductionPaySchema,
     (data) => payDeduction.mutateAsync({ id: deduction.id, body: data }),
-    'تم تسجيل الدفع',
+    t('تم تسجيل الدفع'),
     onClose,
     (f) => ({
       dueDate: line.dueDate,
@@ -217,15 +218,15 @@ export function PayDeductionModal({ line, deduction, onClose }: { line: SalaryPl
       open
       onClose={onClose}
       busy={payDeduction.isPending}
-      title={`دفع «${deduction.name}»`}
-      description={`مستحق ${formatDate(line.dueDate)} · ${SALARY_DEDUCTION_ACTION_LABELS[deduction.action]}`}
+      title={t('دفع «{0}»', [deduction.name])}
+      description={t('مستحق {0} · {1}', [formatDate(line.dueDate), SALARY_DEDUCTION_ACTION_LABELS[deduction.action]])}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={payDeduction.isPending}>
-            إلغاء
+            {t('إلغاء')}
           </Button>
           <Button type="submit" form="salary-pay-form" loading={payDeduction.isPending}>
-            تأكيد الدفع
+            {t('تأكيد الدفع')}
           </Button>
         </>
       }
@@ -234,16 +235,16 @@ export function PayDeductionModal({ line, deduction, onClose }: { line: SalaryPl
         <p className="flex items-start gap-2 rounded-xl bg-slate-50 p-3 text-[13px] leading-6 text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
           <Info className="mt-1 size-4 shrink-0 text-brand-600" aria-hidden />
           {PAY_EFFECT[deduction.action]}
-          {deduction.action === 'transfer' && deduction.toWalletName ? ` (إلى ${deduction.toWalletName})` : ''}
+          {deduction.action === 'transfer' && deduction.toWalletName ? t(' (إلى {0})', [deduction.toWalletName]) : ''}
         </p>
         <div className="grid gap-4 sm:grid-cols-2">
-          <MoneyField label="المبلغ المدفوع" required value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} />
-          <TextField label="تاريخ الدفع" type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
+          <MoneyField label={t('المبلغ المدفوع')} required value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} />
+          <TextField label={t('تاريخ الدفع')} type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
         </div>
         {needsWallet && (
           <div className="grid gap-4 sm:grid-cols-2">
-            <SelectField label={deduction.action === 'transfer' ? 'من محفظة' : 'من محفظة'} required value={form.walletId} onChange={(e) => set('walletId', e.target.value)} error={errors.walletId}>
-              <option value="">اختر المحفظة…</option>
+            <SelectField label={deduction.action === 'transfer' ? t('من محفظة') : t('من محفظة')} required value={form.walletId} onChange={(e) => set('walletId', e.target.value)} error={errors.walletId}>
+              <option value="">{t('اختر المحفظة…')}</option>
               {selectableOptions(wallets.data)
                 .filter((o) => o.id !== deduction.toWalletId)
                 .map((o) => (
@@ -253,7 +254,7 @@ export function PayDeductionModal({ line, deduction, onClose }: { line: SalaryPl
                 ))}
             </SelectField>
             {deduction.action === 'expense' && (
-              <SelectField label="التصنيف" required value={form.categoryId} onChange={(e) => set('categoryId', e.target.value)} error={errors.categoryId}>
+              <SelectField label={t('التصنيف')} required value={form.categoryId} onChange={(e) => set('categoryId', e.target.value)} error={errors.categoryId}>
                 {selectableOptions(categories.data, deduction.categoryId ?? undefined).map((o) => (
                   <option key={o.id} value={o.id}>
                     {optionLabel(o)}
@@ -263,7 +264,7 @@ export function PayDeductionModal({ line, deduction, onClose }: { line: SalaryPl
             )}
           </div>
         )}
-        <TextAreaField label="ملاحظات" rows={2} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
+        <TextAreaField label={t('ملاحظات')} rows={2} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
       </form>
     </Modal>
   );
@@ -279,7 +280,7 @@ export function AdjustPaymentModal({ payment, onClose }: { payment: SalaryPaymen
     note: payment.note ?? '',
   });
   const save = (values: typeof form) =>
-    submit(salaryPaymentAdjustSchema, (data) => adjustPayment.mutateAsync({ date: payment.scheduledDate, body: data }), 'تم حفظ موعد القبض', onClose, () => ({
+    submit(salaryPaymentAdjustSchema, (data) => adjustPayment.mutateAsync({ date: payment.scheduledDate, body: data }), t('تم حفظ موعد القبض'), onClose, () => ({
       expectedDate: values.expectedDate || null,
       expectedAmount: values.expectedAmount || null,
       note: values.note,
@@ -290,30 +291,30 @@ export function AdjustPaymentModal({ payment, onClose }: { payment: SalaryPaymen
       open
       onClose={onClose}
       busy={adjustPayment.isPending}
-      title="تعديل هذا القبض فقط"
-      description={`موعده في الجدول ${formatDate(payment.scheduledDate)}. باقي المواعيد لا تتغير.`}
+      title={t('تعديل هذا القبض فقط')}
+      description={t('موعده في الجدول {0}. باقي المواعيد لا تتغير.', [formatDate(payment.scheduledDate)])}
       footer={
         <>
           {(payment.dateOverridden || payment.amountOverridden) && (
             <Button variant="ghost" className="me-auto" disabled={adjustPayment.isPending} onClick={(e) => void save({ expectedDate: '', expectedAmount: '', note: form.note })(e as unknown as FormEvent)}>
-              استعادة الجدول
+              {t('استعادة الجدول')}
             </Button>
           )}
           <Button variant="secondary" onClick={onClose} disabled={adjustPayment.isPending}>
-            إلغاء
+            {t('إلغاء')}
           </Button>
           <Button type="submit" form="salary-adjust-form" loading={adjustPayment.isPending}>
-            حفظ
+            {t('حفظ')}
           </Button>
         </>
       }
     >
       <form id="salary-adjust-form" noValidate onSubmit={save(form)} className="flex flex-col gap-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          <TextField label="الموعد المتوقع" type="date" value={form.expectedDate} onChange={(e) => set('expectedDate', e.target.value)} error={errors.expectedDate} hint="مثلاً لو وافق عطلة رسمية." />
-          <MoneyField label="المبلغ المتوقع" value={form.expectedAmount} onChange={(e) => set('expectedAmount', e.target.value)} error={errors.expectedAmount} placeholder={payment.amountOverridden ? undefined : (payment.expectedAmount ?? '0.00')} />
+          <TextField label={t('الموعد المتوقع')} type="date" value={form.expectedDate} onChange={(e) => set('expectedDate', e.target.value)} error={errors.expectedDate} hint={t('مثلاً لو وافق عطلة رسمية.')} />
+          <MoneyField label={t('المبلغ المتوقع')} value={form.expectedAmount} onChange={(e) => set('expectedAmount', e.target.value)} error={errors.expectedAmount} placeholder={payment.amountOverridden ? undefined : (payment.expectedAmount ?? '0.00')} />
         </div>
-        <TextField label="ملاحظة" maxLength={300} value={form.note} onChange={(e) => set('note', e.target.value)} error={errors.note} />
+        <TextField label={t('ملاحظة')} maxLength={300} value={form.note} onChange={(e) => set('note', e.target.value)} error={errors.note} />
       </form>
     </Modal>
   );
@@ -327,7 +328,7 @@ export function VariableAmountModal({ line, onClose }: { line: SalaryPlanLine; o
   const onSubmit = submit(
     salaryDeductionAmountSchema,
     (data) => setDeductionAmount.mutateAsync({ id: line.deductionId!, dueDate: line.dueDate, amount: data.amount }),
-    'تم حفظ المبلغ',
+    t('تم حفظ المبلغ'),
     onClose,
   );
   return (
@@ -336,21 +337,21 @@ export function VariableAmountModal({ line, onClose }: { line: SalaryPlanLine; o
       onClose={onClose}
       busy={setDeductionAmount.isPending}
       size="sm"
-      title={`مبلغ «${line.name}»`}
-      description={`لقبض ${formatDate(line.dueDate)} فقط.`}
+      title={t('مبلغ «{0}»', [line.name])}
+      description={t('لقبض {0} فقط.', [formatDate(line.dueDate)])}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={setDeductionAmount.isPending}>
-            إلغاء
+            {t('إلغاء')}
           </Button>
           <Button type="submit" form="salary-amount-form" loading={setDeductionAmount.isPending}>
-            حفظ
+            {t('حفظ')}
           </Button>
         </>
       }
     >
       <form id="salary-amount-form" noValidate onSubmit={onSubmit}>
-        <MoneyField label="المبلغ" required value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} />
+        <MoneyField label={t('المبلغ')} required value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} />
       </form>
     </Modal>
   );

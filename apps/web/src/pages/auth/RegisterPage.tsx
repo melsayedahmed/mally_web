@@ -1,4 +1,5 @@
 import { type SessionState, registerSchema } from '@pfm/shared';
+import { pageLanguage } from '../../lib/locale';
 import { UserPlus } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
 import { Button } from '../../components/ui/Button';
@@ -6,6 +7,7 @@ import { PasswordField, TextField } from '../../components/ui/Field';
 import { AuthLayout, FormAlert, PasswordRules, useAuthForm } from '../../features/auth/components';
 import { api } from '../../lib/api';
 import { useAuth } from '../../state/auth';
+import { t } from '@pfm/shared';
 
 export function RegisterPage() {
   const { signedIn } = useAuth();
@@ -13,20 +15,20 @@ export function RegisterPage() {
   const { form, set, errors, formError, pending, submit } = useAuthForm({ email: '', phone: '', password: '', confirmPassword: '' });
 
   const onSubmit = submit(registerSchema, async (data) => {
-    signedIn(await api.post<SessionState>('/auth/register', data));
+    signedIn(await api.post<SessionState>('/auth/register', { ...data, language: pageLanguage() }));
     navigate('/', { replace: true });
   });
 
   return (
     <AuthLayout
       icon={UserPlus}
-      title="إنشاء حساب جديد"
-      subtitle="مساحتك المالية الخاصة — بياناتك لا يراها أحد غيرك"
+      title={t('إنشاء حساب جديد')}
+      subtitle={t('مساحتك المالية الخاصة — بياناتك لا يراها أحد غيرك')}
       footer={
         <>
-          لديك حساب بالفعل؟{' '}
+          {t('لديك حساب بالفعل؟{0}', [' '])}
           <Link to="/login" className="font-semibold text-brand-700 hover:underline dark:text-brand-400">
-            تسجيل الدخول
+            {t('تسجيل الدخول')}
           </Link>
         </>
       }
@@ -34,7 +36,7 @@ export function RegisterPage() {
       <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
         {formError && <FormAlert>{formError}</FormAlert>}
         <TextField
-          label="البريد الإلكتروني"
+          label={t('البريد الإلكتروني')}
           type="email"
           inputMode="email"
           autoComplete="email"
@@ -47,7 +49,7 @@ export function RegisterPage() {
           className="text-left"
         />
         <TextField
-          label="رقم الموبايل"
+          label={t('رقم الموبايل')}
           type="tel"
           inputMode="tel"
           autoComplete="tel"
@@ -59,10 +61,10 @@ export function RegisterPage() {
           error={errors.phone}
           className="text-left"
         />
-        <PasswordField label="كلمة المرور" autoComplete="new-password" required value={form.password} onChange={set('password')} error={errors.password} />
+        <PasswordField label={t('كلمة المرور')} autoComplete="new-password" required value={form.password} onChange={set('password')} error={errors.password} />
         <PasswordRules password={form.password} />
         <PasswordField
-          label="تأكيد كلمة المرور"
+          label={t('تأكيد كلمة المرور')}
           autoComplete="new-password"
           required
           value={form.confirmPassword}
@@ -70,7 +72,7 @@ export function RegisterPage() {
           error={errors.confirmPassword}
         />
         <Button type="submit" loading={pending} className="mt-1 h-11">
-          إنشاء الحساب
+          {t('إنشاء الحساب')}
         </Button>
       </form>
     </AuthLayout>

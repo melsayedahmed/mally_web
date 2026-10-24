@@ -8,6 +8,7 @@ import { EmptyState, ErrorState } from '../../components/ui/States';
 import { ApiError } from '../../lib/api';
 import { RowActions, StatusBadge, type StatusFilterValue, StatusFilter, matchesStatus, useRowActions } from './components';
 import { type MasterResource, type MasterRowMap, useMasterList } from './hooks';
+import { t } from '@pfm/shared';
 
 type BaseRow = { id: number; name: string; status: MasterStatus; usageCount: number; isSystem?: boolean };
 
@@ -43,7 +44,7 @@ export function MasterSection<R extends MasterResource>(props: MasterSectionProp
     ...props.columns,
     {
       key: 'status',
-      header: 'الحالة',
+      header: t('الحالة'),
       sortValue: (r) => (r as BaseRow).status,
       render: (r) => <StatusBadge domain="master" value={(r as BaseRow).status} />,
     },
@@ -73,7 +74,7 @@ export function MasterSection<R extends MasterResource>(props: MasterSectionProp
 
       <Card>
         {isError ? (
-          <ErrorState message={error instanceof ApiError ? error.message : 'حدث خطأ غير متوقع'} onRetry={() => refetch()} />
+          <ErrorState message={error instanceof ApiError ? error.message : t('حدث خطأ غير متوقع')} onRetry={() => refetch()} />
         ) : (
           <DataTable
             rows={visible}
@@ -81,7 +82,7 @@ export function MasterSection<R extends MasterResource>(props: MasterSectionProp
             rowKey={(r) => r.id}
             loading={isPending}
             searchText={props.searchText}
-            searchPlaceholder="بحث بالاسم…"
+            searchPlaceholder={t('بحث بالاسم…')}
             initialSort={props.initialSortKey ? { key: props.initialSortKey, dir: 'asc' } : undefined}
             rowClassName={(r) => ((r as BaseRow).status === 'archived' ? 'opacity-60' : undefined)}
             toolbar={<StatusFilter value={filter} onChange={setFilter} rows={rows} />}
@@ -89,7 +90,7 @@ export function MasterSection<R extends MasterResource>(props: MasterSectionProp
               rows.length === 0 ? (
                 <EmptyState
                   icon={props.emptyIcon}
-                  title="لا توجد بيانات بعد"
+                  title={t('لا توجد بيانات بعد')}
                   description={props.emptyDescription}
                   action={
                     <Button icon={<Plus className="size-4" />} onClick={() => setForm({})}>
@@ -98,7 +99,7 @@ export function MasterSection<R extends MasterResource>(props: MasterSectionProp
                   }
                 />
               ) : (
-                <EmptyState title="لا توجد عناصر بهذه الحالة" description="غيّر عامل التصفية لعرض عناصر أخرى." />
+                <EmptyState title={t('لا توجد عناصر بهذه الحالة')} description={t('غيّر عامل التصفية لعرض عناصر أخرى.')} />
               )
             }
           />

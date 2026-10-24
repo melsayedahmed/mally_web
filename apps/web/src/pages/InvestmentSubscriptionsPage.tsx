@@ -7,15 +7,16 @@ import { InvestmentSectionNav } from '../features/investments/section-nav';
 import { ApplicationFormModal, OfferingFormModal } from '../features/investments/subscriptions/forms';
 import { type AppFilters, ApplicationsPanel, CashPanel, OpportunitiesPanel, OverviewPanel, RightsPanel } from '../features/investments/subscriptions/panels';
 import { cn } from '../lib/cn';
+import { t as tl } from '@pfm/shared';
 
 const TABS = [
-  { key: 'overview', label: 'نظرة عامة' },
-  { key: 'opportunities', label: 'الفرص' },
-  { key: 'applications', label: 'طلباتي' },
-  { key: 'allocation', label: 'نتائج التخصيص' },
-  { key: 'rights', label: 'حقوق الاكتتاب' },
-  { key: 'cash', label: 'المدفوعات والاسترداد' },
-  { key: 'history', label: 'السجل' },
+  { key: 'overview', label: tl('نظرة عامة') },
+  { key: 'opportunities', label: tl('الفرص') },
+  { key: 'applications', label: tl('طلباتي') },
+  { key: 'allocation', label: tl('نتائج التخصيص') },
+  { key: 'rights', label: tl('حقوق الاكتتاب') },
+  { key: 'cash', label: tl('المدفوعات والاسترداد') },
+  { key: 'history', label: tl('السجل') },
 ] as const;
 type Tab = (typeof TABS)[number]['key'];
 
@@ -38,22 +39,22 @@ export function InvestmentSubscriptionsPage() {
       <InvestmentSectionNav />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-lg font-bold text-slate-900 dark:text-white">الاكتتابات وحقوق الاكتتاب</h1>
+          <h1 className="text-lg font-bold text-slate-900 dark:text-white">{tl('الاكتتابات وحقوق الاكتتاب')}</h1>
           <p className="max-w-2xl text-xs leading-5 text-slate-500">
-            الطروحات العامة والثانوية وزيادات رأس المال: الأحقية، الطلبات، الدفع، التخصيص، الاسترداد والأسهم المستلمة. سجل لمتابعتك فقط — لا يُرسل أي طلب لشركة السمسرة أو البورصة، ولا تتحرك أي أموال قبل أن تسجلها.
+            {tl('الطروحات العامة والثانوية وزيادات رأس المال: الأحقية، الطلبات، الدفع، التخصيص، الاسترداد والأسهم المستلمة. سجل لمتابعتك فقط — لا يُرسل أي طلب لشركة السمسرة أو البورصة، ولا تتحرك أي أموال قبل أن تسجلها.')}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="secondary" icon={<Plus className="size-4" />} onClick={() => setDialog('offering')}>
-            تسجيل طرح
+            {tl('تسجيل طرح')}
           </Button>
           <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setDialog('application')}>
-            طلب اكتتاب
+            {tl('طلب اكتتاب')}
           </Button>
         </div>
       </div>
       <div className="max-w-full overflow-x-auto">
-        <div role="tablist" aria-label="أقسام الاكتتابات" className={cn(segmented, 'w-max')}>
+        <div role="tablist" aria-label={tl('أقسام الاكتتابات')} className={cn(segmented, 'w-max')}>
           {TABS.map((t) => (
             <button key={t.key} type="button" role="tab" id={`sub-${t.key}`} aria-selected={tab === t.key} aria-controls={`sub-panel-${t.key}`} onClick={() => setTab(t.key)} className={cn(segment(tab === t.key), 'whitespace-nowrap px-3 py-1.5')}>
               {t.label}

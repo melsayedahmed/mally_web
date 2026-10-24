@@ -19,6 +19,7 @@ import { formatShortDate } from '../../lib/format';
 import { AlertsPanel } from './alerts';
 import { PriceChartPanel } from './price-chart';
 import { ActionsMenu, ChangeText, type MenuAction, Monogram, PercentPill, PriceMeta, PriceSource, PriceText, formatPrice, formatQty } from './ui';
+import { t as tl } from '@pfm/shared';
 
 export type HoldingAction = { type: 'buy' | 'sell' | 'price' | 'dividend' | 'edit' | 'delete' | 'details' | 'alert'; assetId: number } | { type: 'addStock' };
 
@@ -102,15 +103,15 @@ export function buildRows(d: InvestmentPortfolioDetail): Row[] {
 function rowActions(r: Row, act: (a: HoldingAction) => void, active: boolean): MenuAction[] {
   const id = r.h.asset.id;
   return [
-    { key: 'details', label: 'التفاصيل والسجل', icon: <Eye />, onSelect: () => act({ type: 'details', assetId: id }) },
-    { key: 'buy', label: 'شراء', icon: <ShoppingCart />, onSelect: () => act({ type: 'buy', assetId: id }), disabled: !active },
-    { key: 'sell', label: 'بيع', icon: <TrendingDown />, onSelect: () => act({ type: 'sell', assetId: id }), disabled: !active || r.status !== 'open' },
-    { key: 'price', label: 'تحديث السعر', icon: <Tag />, onSelect: () => act({ type: 'price', assetId: id }), disabled: !active },
-    { key: 'dividend', label: 'تسجيل توزيعات', icon: <Coins />, onSelect: () => act({ type: 'dividend', assetId: id }), disabled: !active },
-    { key: 'alert', label: 'تنبيه سعر', icon: <BellPlus />, onSelect: () => act({ type: 'alert', assetId: id }), disabled: !active },
-    { key: 'edit', label: 'تعديل بيانات السهم', icon: <Pencil />, onSelect: () => act({ type: 'edit', assetId: id }), disabled: !active },
+    { key: 'details', label: tl('التفاصيل والسجل'), icon: <Eye />, onSelect: () => act({ type: 'details', assetId: id }) },
+    { key: 'buy', label: tl('شراء'), icon: <ShoppingCart />, onSelect: () => act({ type: 'buy', assetId: id }), disabled: !active },
+    { key: 'sell', label: tl('بيع'), icon: <TrendingDown />, onSelect: () => act({ type: 'sell', assetId: id }), disabled: !active || r.status !== 'open' },
+    { key: 'price', label: tl('تحديث السعر'), icon: <Tag />, onSelect: () => act({ type: 'price', assetId: id }), disabled: !active },
+    { key: 'dividend', label: tl('تسجيل توزيعات'), icon: <Coins />, onSelect: () => act({ type: 'dividend', assetId: id }), disabled: !active },
+    { key: 'alert', label: tl('تنبيه سعر'), icon: <BellPlus />, onSelect: () => act({ type: 'alert', assetId: id }), disabled: !active },
+    { key: 'edit', label: tl('تعديل بيانات السهم'), icon: <Pencil />, onSelect: () => act({ type: 'edit', assetId: id }), disabled: !active },
     // Only a stock with nothing recorded yet (the server also checks dividends, actions and journal notes).
-    ...(r.status === 'new' ? [{ key: 'delete', label: 'حذف السهم', icon: <Trash2 />, onSelect: () => act({ type: 'delete', assetId: id }), danger: true, disabled: !active }] : []),
+    ...(r.status === 'new' ? [{ key: 'delete', label: tl('حذف السهم'), icon: <Trash2 />, onSelect: () => act({ type: 'delete', assetId: id }), danger: true, disabled: !active }] : []),
   ];
 }
 
@@ -129,16 +130,16 @@ function StockName({ r, onOpen, alerts = 0 }: { r: Row; onOpen: () => void; aler
               {a.symbol}
             </span>
           ) : (
-            <span className="text-slate-400">بدون رمز</span>
+            <span className="text-slate-400">{tl('بدون رمز')}</span>
           )}
-          {a.security && <BadgeCheck className="size-3.5 text-sky-600 dark:text-sky-400" aria-label="رمز من القائمة الموثقة" />}
-          {r.status === 'closed' && <span className="rounded bg-slate-100 px-1 text-[10px] font-semibold text-slate-500 dark:bg-slate-800">مُغلق</span>}
-          {r.status === 'new' && <span className="rounded bg-slate-100 px-1 text-[10px] font-semibold text-slate-500 dark:bg-slate-800">لم يُشترَ بعد</span>}
+          {a.security && <BadgeCheck className="size-3.5 text-sky-600 dark:text-sky-400" aria-label={tl('رمز من القائمة الموثقة')} />}
+          {r.status === 'closed' && <span className="rounded bg-slate-100 px-1 text-[10px] font-semibold text-slate-500 dark:bg-slate-800">{tl('مُغلق')}</span>}
+          {r.status === 'new' && <span className="rounded bg-slate-100 px-1 text-[10px] font-semibold text-slate-500 dark:bg-slate-800">{tl('لم يُشترَ بعد')}</span>}
           {alerts > 0 && (
-            <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-brand-700 dark:text-brand-300" title={`${alerts} تنبيه سعر نشط`}>
+            <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-brand-700 dark:text-brand-300" title={tl('{0} تنبيه سعر نشط', [alerts])}>
               <Bell className="size-3" aria-hidden />
               <span className="num">{alerts}</span>
-              <span className="sr-only">تنبيه نشط</span>
+              <span className="sr-only">{tl('تنبيه نشط')}</span>
             </span>
           )}
         </p>
@@ -205,10 +206,10 @@ export function HoldingsTable({ detail, onAction, alertCounts }: { detail: Inves
   };
   const totalPct = totals.pl ? toPercentString(totals.pl.ratioTo(totals.pricedCost)) : null;
   const filters: { key: Filter; label: string }[] = [
-    { key: 'all', label: 'الكل' },
-    { key: 'gain', label: 'رابحة' },
-    { key: 'loss', label: 'خاسرة' },
-    ...(counts.closed ? [{ key: 'closed' as const, label: 'مُغلقة' }] : []),
+    { key: 'all', label: tl('الكل') },
+    { key: 'gain', label: tl('رابحة') },
+    { key: 'loss', label: tl('خاسرة') },
+    ...(counts.closed ? [{ key: 'closed' as const, label: tl('مُغلقة') }] : []),
   ];
   const open = (r: Row) => onAction({ type: 'details', assetId: r.h.asset.id });
 
@@ -216,16 +217,16 @@ export function HoldingsTable({ detail, onAction, alertCounts }: { detail: Inves
     return (
       <section aria-labelledby="holdings-title" className="rounded-2xl bg-white shadow-xs ring-1 ring-slate-200/80 dark:bg-slate-900 dark:ring-slate-800">
         <h2 id="holdings-title" className="px-4 pt-4 text-base font-bold text-slate-900 sm:px-5 dark:text-white">
-          الأسهم
+          {tl('الأسهم')}
         </h2>
         <EmptyState
           icon={<ShoppingCart />}
-          title="لا توجد أسهم في هذه المحفظة بعد"
-          description={byHoldings ? 'أضف السهم باسمه ورمزه كما في تطبيق شركة السمسرة، ثم سجّل الشراء بالكمية والسعر. يظهر كل سهم صفاً في هذا الجدول.' : 'في التقييم اليدوي تكفي قيمة المحفظة، ويمكنك إضافة الأسهم أيضاً لمتابعتها.'}
+          title={tl('لا توجد أسهم في هذه المحفظة بعد')}
+          description={byHoldings ? tl('أضف السهم باسمه ورمزه كما في تطبيق شركة السمسرة، ثم سجّل الشراء بالكمية والسعر. يظهر كل سهم صفاً في هذا الجدول.') : tl('في التقييم اليدوي تكفي قيمة المحفظة، ويمكنك إضافة الأسهم أيضاً لمتابعتها.')}
           action={
             active ? (
               <Button icon={<Plus className="size-4" />} onClick={() => onAction({ type: 'addStock' })}>
-                إضافة أول سهم
+                {tl('إضافة أول سهم')}
               </Button>
             ) : undefined
           }
@@ -239,12 +240,12 @@ export function HoldingsTable({ detail, onAction, alertCounts }: { detail: Inves
       <div className="flex flex-col gap-3 px-4 pb-3 pt-4 sm:px-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="holdings-title" className="text-base font-bold text-slate-900 dark:text-white">
-            الأسهم <span className="num text-sm font-medium text-slate-500">({counts.all})</span>
+            {tl('الأسهم')}{' '}<span className="num text-sm font-medium text-slate-500">({counts.all})</span>
           </h2>
           {active && (
             <div className="flex gap-2">
               <Button size="sm" variant="secondary" icon={<Plus className="size-4" />} onClick={() => onAction({ type: 'addStock' })}>
-                إضافة سهم
+                {tl('إضافة سهم')}
               </Button>
             </div>
           )}
@@ -252,10 +253,10 @@ export function HoldingsTable({ detail, onAction, alertCounts }: { detail: Inves
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <div className="flex items-center gap-2">
             <div className="min-w-0 flex-1 sm:w-64 sm:flex-none">
-              <SearchBox value={query} onChange={setQuery} placeholder="ابحث باسم الشركة أو الرمز" />
+              <SearchBox value={query} onChange={setQuery} placeholder={tl('ابحث باسم الشركة أو الرمز')} />
             </div>
             <label className="shrink-0 lg:hidden">
-              <span className="sr-only">ترتيب حسب</span>
+              <span className="sr-only">{tl('ترتيب حسب')}</span>
               <select
                 className={cn(filterControl, 'pe-7 text-xs')}
                 value={`${sort.key}:${sort.dir}`}
@@ -264,18 +265,18 @@ export function HoldingsTable({ detail, onAction, alertCounts }: { detail: Inves
                   setSort({ key, dir });
                 }}
               >
-                <option value="value:desc">الأعلى قيمة</option>
-                <option value="pl:desc">الأعلى ربحاً</option>
-                <option value="pl:asc">الأعلى خسارة</option>
-                <option value="pct:desc">أعلى نسبة ربح</option>
-                <option value="pct:asc">أعلى نسبة خسارة</option>
-                <option value="cost:desc">الأعلى تكلفة</option>
-                <option value="name:asc">الاسم (أ–ي)</option>
+                <option value="value:desc">{tl('الأعلى قيمة')}</option>
+                <option value="pl:desc">{tl('الأعلى ربحاً')}</option>
+                <option value="pl:asc">{tl('الأعلى خسارة')}</option>
+                <option value="pct:desc">{tl('أعلى نسبة ربح')}</option>
+                <option value="pct:asc">{tl('أعلى نسبة خسارة')}</option>
+                <option value="cost:desc">{tl('الأعلى تكلفة')}</option>
+                <option value="name:asc">{tl('الاسم (أ–ي)')}</option>
               </select>
             </label>
           </div>
           <div className="min-w-0 overflow-x-auto">
-            <div className={cn(segmented, 'w-max')} role="radiogroup" aria-label="تصفية الأسهم">
+            <div className={cn(segmented, 'w-max')} role="radiogroup" aria-label={tl('تصفية الأسهم')}>
               {filters.map((f) => (
                 <button key={f.key} type="button" role="radio" aria-checked={filter === f.key} onClick={() => setFilter(f.key)} className={cn(segment(filter === f.key), 'whitespace-nowrap')}>
                   {f.label}
@@ -291,8 +292,8 @@ export function HoldingsTable({ detail, onAction, alertCounts }: { detail: Inves
         <EmptyState
           compact
           icon={<SearchX />}
-          title="لا توجد أسهم مطابقة"
-          description={query ? `لا يوجد سهم باسم أو رمز «${query}» في هذا التصنيف.` : filter === 'gain' ? 'لا يوجد سهم رابح حالياً حسب آخر الأسعار المسجلة.' : filter === 'loss' ? 'لا يوجد سهم خاسر حالياً حسب آخر الأسعار المسجلة.' : 'لا توجد أسهم هنا.'}
+          title={tl('لا توجد أسهم مطابقة')}
+          description={query ? tl('لا يوجد سهم باسم أو رمز «{0}» في هذا التصنيف.', [query]) : filter === 'gain' ? tl('لا يوجد سهم رابح حالياً حسب آخر الأسعار المسجلة.') : filter === 'loss' ? tl('لا يوجد سهم خاسر حالياً حسب آخر الأسعار المسجلة.') : tl('لا توجد أسهم هنا.')}
           action={
             <Button
               size="sm"
@@ -302,7 +303,7 @@ export function HoldingsTable({ detail, onAction, alertCounts }: { detail: Inves
                 setFilter('all');
               }}
             >
-              عرض كل الأسهم
+              {tl('عرض كل الأسهم')}
             </Button>
           }
         />
@@ -311,35 +312,35 @@ export function HoldingsTable({ detail, onAction, alertCounts }: { detail: Inves
           {/* Desktop: one dense table, every holding a row. */}
           <div className="hidden overflow-x-auto lg:block">
             <table className="w-full min-w-[920px] border-t border-slate-100 text-sm dark:border-slate-800">
-              <caption className="sr-only">أسهم المحفظة {detail.portfolio.name} — المبالغ بالجنيه المصري</caption>
+              <caption className="sr-only">{tl('أسهم المحفظة {0} — المبالغ بالجنيه المصري', [detail.portfolio.name])}</caption>
               <thead className="bg-slate-50/80 text-xs text-slate-500 dark:bg-slate-800/40 dark:text-slate-400">
                 <tr>
                   <SortHeader k="name" sort={sort} onSort={onSort} align="start">
-                    السهم
+                    {tl('السهم')}
                   </SortHeader>
                   <SortHeader k="quantity" sort={sort} onSort={onSort}>
-                    الكمية
+                    {tl('الكمية')}
                   </SortHeader>
                   <SortHeader k="avg" sort={sort} onSort={onSort}>
-                    متوسط الشراء
+                    {tl('متوسط الشراء')}
                   </SortHeader>
                   <SortHeader k="price" sort={sort} onSort={onSort}>
-                    السعر الحالي
+                    {tl('السعر الحالي')}
                   </SortHeader>
                   <SortHeader k="cost" sort={sort} onSort={onSort}>
-                    التكلفة (ج.م)
+                    {tl('التكلفة (ج.م)')}
                   </SortHeader>
                   <SortHeader k="value" sort={sort} onSort={onSort}>
-                    القيمة السوقية (ج.م)
+                    {tl('القيمة السوقية (ج.م)')}
                   </SortHeader>
                   <SortHeader k="pl" sort={sort} onSort={onSort}>
-                    الربح / الخسارة (ج.م)
+                    {tl('الربح / الخسارة (ج.م)')}
                   </SortHeader>
                   <SortHeader k="pct" sort={sort} onSort={onSort}>
-                    النسبة
+                    {tl('النسبة')}
                   </SortHeader>
                   <th scope="col" className="w-12 px-3 py-2.5">
-                    <span className="sr-only">إجراءات</span>
+                    <span className="sr-only">{tl('إجراءات')}</span>
                   </th>
                 </tr>
               </thead>
@@ -362,18 +363,18 @@ export function HoldingsTable({ detail, onAction, alertCounts }: { detail: Inves
                     <td className="num [direction:rtl] px-3 py-3 text-end">{r.status === 'open' ? amount(r.h.costBasis) : '—'}</td>
                     <td className="num [direction:rtl] px-3 py-3 text-end font-semibold text-slate-900 dark:text-white">
                       {r.status === 'open' ? amount(r.h.marketValue) : '—'}
-                      {r.status === 'open' && !r.h.priced && <div className="text-[11px] font-normal text-slate-500">بالتكلفة</div>}
+                      {r.status === 'open' && !r.h.priced && <div className="text-[11px] font-normal text-slate-500">{tl('بالتكلفة')}</div>}
                     </td>
                     <td className="px-3 py-3 text-end font-semibold">
                       <ChangeText value={r.pl} bare className="justify-end" />
-                      {r.status === 'closed' && <div className="text-[11px] font-normal text-slate-500">محقق</div>}
-                      {r.status === 'open' && r.h.costPending && <div className="text-[11px] font-normal text-amber-700 dark:text-amber-300">التكلفة معلّقة</div>}
+                      {r.status === 'closed' && <div className="text-[11px] font-normal text-slate-500">{tl('محقق')}</div>}
+                      {r.status === 'open' && r.h.costPending && <div className="text-[11px] font-normal text-amber-700 dark:text-amber-300">{tl('التكلفة معلّقة')}</div>}
                     </td>
                     <td className="px-3 py-3 text-end">
                       <PercentPill percent={r.pct} value={r.pl} />
                     </td>
                     <td className="px-3 py-3 pe-4 text-end" onClick={(e) => e.stopPropagation()}>
-                      <ActionsMenu label={`إجراءات ${r.h.asset.name}`} actions={rowActions(r, onAction, active)} />
+                      <ActionsMenu label={tl('إجراءات {0}', [r.h.asset.name])} actions={rowActions(r, onAction, active)} />
                     </td>
                   </tr>
                 ))}
@@ -382,7 +383,7 @@ export function HoldingsTable({ detail, onAction, alertCounts }: { detail: Inves
                 <tfoot className="border-t border-slate-200 bg-slate-50/80 text-sm font-bold text-slate-900 dark:border-slate-700 dark:bg-slate-800/40 dark:text-white">
                   <tr>
                     <th scope="row" colSpan={4} className="px-3 py-3 ps-5 text-start">
-                      الإجمالي <span className="num text-xs font-medium text-slate-500">({openRows.length} سهم مملوك)</span>
+                      {tl('الإجمالي')}{' '}<span className="num text-xs font-medium text-slate-500">{tl('({0} سهم مملوك)', [openRows.length])}</span>
                     </th>
                     <td className="num [direction:rtl] px-3 py-3 text-end">{amount(totals.cost.toString())}</td>
                     <td className="num [direction:rtl] px-3 py-3 text-end">{amount(totals.value.toString())}</td>
@@ -400,7 +401,7 @@ export function HoldingsTable({ detail, onAction, alertCounts }: { detail: Inves
           </div>
 
           {/* Phones and tablets: compact rows, every holding visible. */}
-          <ul className="divide-y divide-slate-100 border-t border-slate-100 lg:hidden dark:divide-slate-800 dark:border-slate-800" aria-label="قائمة الأسهم">
+          <ul className="divide-y divide-slate-100 border-t border-slate-100 lg:hidden dark:divide-slate-800 dark:border-slate-800" aria-label={tl('قائمة الأسهم')}>
             {visible.map((r) => (
               <li key={r.h.asset.id} className="flex items-start gap-3 px-4 py-3">
                 <Monogram name={r.h.asset.name} symbol={r.h.asset.symbol} className="mt-0.5" />
@@ -419,12 +420,12 @@ export function HoldingsTable({ detail, onAction, alertCounts }: { detail: Inves
                       {r.h.asset.symbol && ' · '}
                       {r.status === 'open' ? (
                         <>
-                          <span className="num">{formatQty(r.h.quantity)}</span> سهم
+                          <span className="num">{formatQty(r.h.quantity)}</span>{' '}{tl('سهم')}
                         </>
                       ) : r.status === 'closed' ? (
-                        'مركز مُغلق'
+                        tl('مركز مُغلق')
                       ) : (
-                        'لم يُشترَ بعد'
+                        tl('لم يُشترَ بعد')
                       )}
                     </span>
                     <span className="flex shrink-0 items-center gap-1.5 text-sm font-semibold">
@@ -435,26 +436,26 @@ export function HoldingsTable({ detail, onAction, alertCounts }: { detail: Inves
                   {r.status === 'open' && (
                     <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500">
                       <span>
-                        السعر <span className="num font-semibold text-slate-700 dark:text-slate-200">{r.h.price ? formatPrice(r.h.price.price) : '—'}</span>
+                        {tl('السعر')}{' '}<span className="num font-semibold text-slate-700 dark:text-slate-200">{r.h.price ? formatPrice(r.h.price.price) : '—'}</span>
                       </span>
                       <span>
-                        التكلفة <span className="num">{amount(r.h.costBasis)}</span>
+                        {tl('التكلفة')}{' '}<span className="num">{amount(r.h.costBasis)}</span>
                       </span>
                       <span>
-                        متوسط <span className="num">{r.h.averageCost ? formatPrice(r.h.averageCost) : '—'}</span>
+                        {tl('متوسط')}{' '}<span className="num">{r.h.averageCost ? formatPrice(r.h.averageCost) : '—'}</span>
                       </span>
                       <PriceMeta price={r.h.price} />
-                      {r.h.costPending && <span className="text-amber-700 dark:text-amber-300">التكلفة معلّقة</span>}
+                      {r.h.costPending && <span className="text-amber-700 dark:text-amber-300">{tl('التكلفة معلّقة')}</span>}
                     </span>
                   )}
                 </button>
-                <ActionsMenu label={`إجراءات ${r.h.asset.name}`} actions={rowActions(r, onAction, active)} className="-me-1" />
+                <ActionsMenu label={tl('إجراءات {0}', [r.h.asset.name])} actions={rowActions(r, onAction, active)} className="-me-1" />
               </li>
             ))}
             {openRows.length > 0 && (
               <li className="flex items-center justify-between gap-3 bg-slate-50/80 px-4 py-3 text-sm font-bold dark:bg-slate-800/40">
                 <span>
-                  الإجمالي <span className="num text-xs font-medium text-slate-500">({openRows.length})</span>
+                  {tl('الإجمالي')}{' '}<span className="num text-xs font-medium text-slate-500">({openRows.length})</span>
                 </span>
                 <span className="flex items-center gap-2">
                   <MoneyText value={totals.value} />
@@ -467,7 +468,7 @@ export function HoldingsTable({ detail, onAction, alertCounts }: { detail: Inves
       )}
       {!byHoldings && (
         <p className="border-t border-slate-100 px-4 py-2.5 text-xs text-slate-500 sm:px-5 dark:border-slate-800">
-          هذه المحفظة مُقيَّمة يدوياً، لذلك لا يُحسب ربح كل سهم من الأسعار — الربح الكلي من آخر تقييم سجلته.
+          {tl('هذه المحفظة مُقيَّمة يدوياً، لذلك لا يُحسب ربح كل سهم من الأسعار — الربح الكلي من آخر تقييم سجلته.')}
         </p>
       )}
     </section>
@@ -477,7 +478,7 @@ export function HoldingsTable({ detail, onAction, alertCounts }: { detail: Inves
 // ---------------------------------------------------------------- history and details
 
 export function TxList({ items, onReverse, onCorrect, showAsset = true }: { items: InvestmentTransaction[]; onReverse?: (t: InvestmentTransaction) => void; onCorrect?: (t: InvestmentTransaction) => void; showAsset?: boolean }) {
-  if (!items.length) return <EmptyState compact icon={<Receipt />} title="لا توجد عمليات بعد" />;
+  if (!items.length) return <EmptyState compact icon={<Receipt />} title={tl('لا توجد عمليات بعد')} />;
   return (
     <ul className="divide-y divide-slate-100 dark:divide-slate-800">
       {items.map((t) => (
@@ -491,7 +492,7 @@ export function TxList({ items, onReverse, onCorrect, showAsset = true }: { item
               {t.correctsId && (
                 <>
                   {' '}
-                  <Badge tone="info">تصحيح</Badge>
+                  <Badge tone="info">{tl('تصحيح')}</Badge>
                 </>
               )}
             </p>
@@ -504,23 +505,23 @@ export function TxList({ items, onReverse, onCorrect, showAsset = true }: { item
                   {formatQty(t.quantity)} × <PriceText value={t.unitPrice} />
                 </>
               ) : null}
-              {Money.of(t.fees).isPositive() ? ` · رسوم ${formatMoney(t.fees)}` : ''}
-              {Money.of(t.taxes).isPositive() ? ` · ضرائب ${formatMoney(t.taxes)}` : ''}
-              {t.walletName ? ` · ${t.type === 'deposit' ? 'خُصم من' : 'أُضيف إلى'} «${t.walletName}»` : ''}
+              {Money.of(t.fees).isPositive() ? tl(' · رسوم {0}', [formatMoney(t.fees)]) : ''}
+              {Money.of(t.taxes).isPositive() ? tl(' · ضرائب {0}', [formatMoney(t.taxes)]) : ''}
+              {t.walletName ? ` · ${t.type === 'deposit' ? tl('خُصم من') : tl('أُضيف إلى')} «${t.walletName}»` : ''}
             </p>
-            {t.reversedAt && <p className="text-xs text-rose-600 dark:text-rose-400">معكوسة: {t.reversalReason}</p>}
+            {t.reversedAt && <p className="text-xs text-rose-600 dark:text-rose-400">{tl('معكوسة: {0}', [t.reversalReason])}</p>}
             {t.notes && <p className="truncate text-xs text-slate-400">{t.notes}</p>}
           </div>
           <MoneyText value={t.netAmount} className={`font-semibold ${t.reversedAt ? 'line-through opacity-60' : ''}`} />
           {!t.reversedAt && (onCorrect || onReverse) && (
             <div className="flex gap-1">
               {onCorrect && (
-                <Button size="icon-sm" variant="ghost" onClick={() => onCorrect(t)} aria-label="تصحيح العملية" title="تصحيح">
+                <Button size="icon-sm" variant="ghost" onClick={() => onCorrect(t)} aria-label={tl('تصحيح العملية')} title={tl('تصحيح')}>
                   <Pencil className="size-4" />
                 </Button>
               )}
               {onReverse && (
-                <Button size="icon-sm" variant="ghost" onClick={() => onReverse(t)} aria-label="عكس العملية" title="عكس">
+                <Button size="icon-sm" variant="ghost" onClick={() => onReverse(t)} aria-label={tl('عكس العملية')} title={tl('عكس')}>
                   <Undo2 className="size-4" />
                 </Button>
               )}
@@ -551,12 +552,12 @@ export function HoldingDetails({ detail, assetId, onAction, onClose }: { detail:
     onAction(a);
   };
   return (
-    <Modal open onClose={onClose} variant="drawer" size="lg" title={h.asset.name} description={h.asset.symbol ? `الرمز ${h.asset.symbol}${h.asset.security ? ' — من القائمة الموثقة' : ''}` : 'بدون رمز'}>
+    <Modal open onClose={onClose} variant="drawer" size="lg" title={h.asset.name} description={h.asset.symbol ? tl('الرمز {0}{1}', [h.asset.symbol, h.asset.security ? tl(' — من القائمة الموثقة') : '']) : tl('بدون رمز')}>
       <div className="flex flex-col gap-5">
         <PriceChartPanel assetId={assetId} />
         <div className="flex items-end justify-between gap-3">
           <div>
-            <p className="text-xs text-slate-500">القيمة السوقية</p>
+            <p className="text-xs text-slate-500">{tl('القيمة السوقية')}</p>
             <p className="text-2xl font-extrabold text-slate-900 dark:text-white">{r.status === 'open' ? <MoneyText value={h.marketValue} /> : '—'}</p>
           </div>
           <div className="flex items-center gap-2 font-semibold">
@@ -565,46 +566,46 @@ export function HoldingDetails({ detail, assetId, onAction, onClose }: { detail:
           </div>
         </div>
         <dl className="grid grid-cols-2 gap-2 text-sm">
-          {cell('الكمية', <span className="num">{formatQty(h.quantity)}</span>)}
-          {cell('متوسط الشراء', h.averageCost ? <PriceText value={h.averageCost} /> : '—')}
-          {cell('التكلفة', <MoneyText value={h.costBasis} />)}
-          {cell('السعر الحالي', h.price ? <PriceText value={h.price.price} /> : '—')}
-          {cell('ربح محقق', <MoneyText value={h.realized} signed colored />)}
-          {cell('توزيعات (صافي)', <MoneyText value={h.dividends} />)}
-          {cell('رسوم وضرائب', <MoneyText value={Money.of(h.fees).plus(h.taxes)} />)}
-          {cell('العائد الكلي للسهم', h.totalReturn === null ? '—' : <MoneyText value={h.totalReturn} signed colored />)}
+          {cell(tl('الكمية'), <span className="num">{formatQty(h.quantity)}</span>)}
+          {cell(tl('متوسط الشراء'), h.averageCost ? <PriceText value={h.averageCost} /> : '—')}
+          {cell(tl('التكلفة'), <MoneyText value={h.costBasis} />)}
+          {cell(tl('السعر الحالي'), h.price ? <PriceText value={h.price.price} /> : '—')}
+          {cell(tl('ربح محقق'), <MoneyText value={h.realized} signed colored />)}
+          {cell(tl('توزيعات (صافي)'), <MoneyText value={h.dividends} />)}
+          {cell(tl('رسوم وضرائب'), <MoneyText value={Money.of(h.fees).plus(h.taxes)} />)}
+          {cell(tl('العائد الكلي للسهم'), h.totalReturn === null ? '—' : <MoneyText value={h.totalReturn} signed colored />)}
         </dl>
         <div className="flex flex-col gap-1.5">
-          <p className="text-xs font-semibold text-slate-500">مصدر السعر</p>
+          <p className="text-xs font-semibold text-slate-500">{tl('مصدر السعر')}</p>
           <PriceSource price={h.price} />
         </div>
         {active && (
           <div className="flex flex-wrap gap-2">
             <Button size="sm" icon={<ShoppingCart className="size-4" />} onClick={() => go({ type: 'buy', assetId })}>
-              شراء
+              {tl('شراء')}
             </Button>
             <Button size="sm" variant="secondary" disabled={r.status !== 'open'} onClick={() => go({ type: 'sell', assetId })}>
-              بيع
+              {tl('بيع')}
             </Button>
             <Button size="sm" variant="secondary" icon={<Tag className="size-4" />} onClick={() => go({ type: 'price', assetId })}>
-              تحديث السعر
+              {tl('تحديث السعر')}
             </Button>
             <Button size="sm" variant="ghost" icon={<Coins className="size-4" />} onClick={() => go({ type: 'dividend', assetId })}>
-              توزيعات
+              {tl('توزيعات')}
             </Button>
           </div>
         )}
         <section>
-          <h3 className="pb-1 text-sm font-bold text-slate-800 dark:text-slate-100">تنبيهات السعر</h3>
+          <h3 className="pb-1 text-sm font-bold text-slate-800 dark:text-slate-100">{tl('تنبيهات السعر')}</h3>
           <AlertsPanel detail={detail} assetId={assetId} compact />
         </section>
         <section className="-mx-4 sm:-mx-5">
-          <h3 className="px-4 pb-1 text-sm font-bold text-slate-800 sm:px-5 dark:text-slate-100">عمليات السهم</h3>
+          <h3 className="px-4 pb-1 text-sm font-bold text-slate-800 sm:px-5 dark:text-slate-100">{tl('عمليات السهم')}</h3>
           <TxList items={txs} showAsset={false} />
         </section>
         {prices.length > 0 && (
           <section>
-            <h3 className="pb-1 text-sm font-bold text-slate-800 dark:text-slate-100">الأسعار المسجلة</h3>
+            <h3 className="pb-1 text-sm font-bold text-slate-800 dark:text-slate-100">{tl('الأسعار المسجلة')}</h3>
             <ul className="divide-y divide-slate-100 text-sm dark:divide-slate-800">
               {prices.map((p) => (
                 <li key={p.id} className="flex items-center justify-between gap-3 py-2">

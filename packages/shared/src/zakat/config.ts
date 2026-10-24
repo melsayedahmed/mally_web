@@ -14,6 +14,7 @@ import type { IsoDate } from '../dates';
 import { GOLD_KARATS, type GoldKarat } from '../enums';
 import type { GramsString } from '../engine/gold';
 import { grams, isoDate, optionalEntityId, optionalIsoDate, optionalText, positiveMoney, ratePercent } from '../validation/primitives';
+import { t } from '../i18n';
 
 // ---------------------------------------------------------------- choices
 
@@ -49,34 +50,34 @@ export interface ZakatScenarioInfo {
 
 export const ZAKAT_SCENARIOS: Record<ZakatCertificateScenario, ZakatScenarioInfo> = {
   principal_and_period_returns: {
-    label: 'أصل الشهادات + العوائد المسجلة خلال الحول (توضيحي)',
+    label: t('أصل الشهادات + العوائد المسجلة خلال الحول (توضيحي)'),
     description:
-      'يجمع أصل الشهادات القائمة والعوائد المستلمة خلال فترة الحول، ويحسب عليها النسبة المحددة. هذا حساب توضيحي لإجمالي القيمة المسجلة، ولا يفترض أن كل هذا الإجمالي هو وعاء الزكاة الشرعي النهائي.',
+      t('يجمع أصل الشهادات القائمة والعوائد المستلمة خلال فترة الحول، ويحسب عليها النسبة المحددة. هذا حساب توضيحي لإجمالي القيمة المسجلة، ولا يفترض أن كل هذا الإجمالي هو وعاء الزكاة الشرعي النهائي.'),
     illustrative: true,
     references: ['dar-alifta-5025', 'dar-alifta-6743'],
   },
   principal_only: {
-    label: 'أصل الشهادات فقط',
-    description: 'يحسب النسبة المحددة على أصل الشهادات القائمة فقط، دون العوائد.',
+    label: t('أصل الشهادات فقط'),
+    description: t('يحسب النسبة المحددة على أصل الشهادات القائمة فقط، دون العوائد.'),
     illustrative: false,
     references: ['dar-alifta-2276', 'dar-alifta-3396', 'dar-alifta-6743'],
   },
   returns_tenth: {
-    label: 'عُشر العوائد المستلمة (لمن يعيش من العائد)',
+    label: t('عُشر العوائد المستلمة (لمن يعيش من العائد)'),
     description:
-      'يحسب نسبة العشر (قابلة للتعديل) على العوائد المستلمة خلال الفترة فقط، دون الأصل. ذكرته الفتوى رأياً لبعض العلماء المعاصرين لمن يتعيش من عائد وديعته، ولا يدخل في مقارنة النصاب ولا يُشترط له الحول حسب نص الفتوى.',
+      t('يحسب نسبة العشر (قابلة للتعديل) على العوائد المستلمة خلال الفترة فقط، دون الأصل. ذكرته الفتوى رأياً لبعض العلماء المعاصرين لمن يتعيش من عائد وديعته، ولا يدخل في مقارنة النصاب ولا يُشترط له الحول حسب نص الفتوى.'),
     illustrative: false,
     references: ['dar-alifta-2276', 'dar-alifta-3396'],
   },
 };
 
 export const ZAKAT_PRICE_SIDE_LABELS: Record<ZakatPriceSide, string> = {
-  sell: 'سعر البيع (ما يدفعه المحل لك)',
-  buy: 'سعر الشراء (ما يطلبه المحل منك)',
+  sell: t('سعر البيع (ما يدفعه المحل لك)'),
+  buy: t('سعر الشراء (ما يطلبه المحل منك)'),
 };
 export const ZAKAT_NISAB_MODE_LABELS: Record<ZakatNisabMode, string> = {
-  combined: 'ضم الذهب والشهادات معاً في النصاب',
-  separate: 'مقارنة كل نوع بالنصاب منفرداً',
+  combined: t('ضم الذهب والشهادات معاً في النصاب'),
+  separate: t('مقارنة كل نوع بالنصاب منفرداً'),
 };
 
 // ---------------------------------------------------------------- statuses
@@ -91,14 +92,14 @@ export const ZAKAT_NISAB_MODE_LABELS: Record<ZakatNisabMode, string> = {
 export const ZAKAT_STATUSES = ['estimate', 'conditions_met', 'needs_review', 'not_due'] as const;
 export type ZakatStatus = (typeof ZAKAT_STATUSES)[number];
 export const ZAKAT_STATUS_LABELS: Record<ZakatStatus, string> = {
-  estimate: 'تقدير حسابي',
-  conditions_met: 'الشروط مكتملة حسب الإعدادات المختارة',
-  needs_review: 'يحتاج مراجعة',
-  not_due: 'غير مستحق حسب الإعدادات المختارة',
+  estimate: t('تقدير حسابي'),
+  conditions_met: t('الشروط مكتملة حسب الإعدادات المختارة'),
+  needs_review: t('يحتاج مراجعة'),
+  not_due: t('غير مستحق حسب الإعدادات المختارة'),
 };
 
 export const ZAKAT_DISCLAIMER =
-  'هذه الأرقام حسابات تقديرية مبنية على بياناتك المسجلة والإعدادات التي تختارها، وليست فتوى. البرنامج لا يغني عن الرجوع إلى جهة إفتاء معتمدة، خاصة في الشهادات وعوائدها والديون والحاجات الأصلية.';
+  t('هذه الأرقام حسابات تقديرية مبنية على بياناتك المسجلة والإعدادات التي تختارها، وليست فتوى. البرنامج لا يغني عن الرجوع إلى جهة إفتاء معتمدة، خاصة في الشهادات وعوائدها والديون والحاجات الأصلية.');
 
 // ---------------------------------------------------------------- references
 
@@ -127,69 +128,69 @@ export const ZAKAT_REFERENCES_CHECKED_ON: IsoDate = '2026-10-18';
 export const ZAKAT_REFERENCES: readonly ZakatReference[] = [
   {
     id: 'dar-alifta-6203',
-    publisher: 'دار الإفتاء المصرية',
-    title: 'نصاب زكاة المال بالعملة المصرية',
+    publisher: t('دار الإفتاء المصرية'),
+    title: t('نصاب زكاة المال بالعملة المصرية'),
     fatwaNumber: '6203',
-    mufti: 'الدكتور محمد سيد طنطاوي',
+    mufti: t('الدكتور محمد سيد طنطاوي'),
     date: '1991-12-04',
     url: 'https://www.dar-alifta.org/ar/fatwa/details/16827',
-    quote: 'ونصاب المال قدّره الفقهاء بما قيمته 85 جرامًا من الذهب عيار 21 ... وجبت فيه الزكاة بمقدار 2.5% ... أن يحول عليه الحول وأن يكون فارغًا من الدين وفاضلًا عن حوائج صاحبه الأصلية وحوائج من تلزمه نفقتهم',
-    supports: 'النصاب (قيمة 85 جراماً عيار 21)، النسبة 2.5%، وشروط الحول والخلو من الدين والزيادة عن الحاجات الأصلية.',
+    quote: t('ونصاب المال قدّره الفقهاء بما قيمته 85 جرامًا من الذهب عيار 21 ... وجبت فيه الزكاة بمقدار 2.5% ... أن يحول عليه الحول وأن يكون فارغًا من الدين وفاضلًا عن حوائج صاحبه الأصلية وحوائج من تلزمه نفقتهم'),
+    supports: t('النصاب (قيمة 85 جراماً عيار 21)، النسبة 2.5%، وشروط الحول والخلو من الدين والزيادة عن الحاجات الأصلية.'),
   },
   {
     id: 'dar-alifta-6743',
-    publisher: 'دار الإفتاء المصرية',
-    title: 'شروط وجوب الزكاة في شهادات الاستثمار',
+    publisher: t('دار الإفتاء المصرية'),
+    title: t('شروط وجوب الزكاة في شهادات الاستثمار'),
     fatwaNumber: '6743',
-    mufti: 'الدكتور محمد سيد طنطاوي',
+    mufti: t('الدكتور محمد سيد طنطاوي'),
     date: '1996-03-16',
     url: 'https://www.dar-alifta.org/ar/fatwa/details/18453',
-    quote: 'وعند بلوغها النصاب تجب فيها الزكاة متى توافرت شروط وجوبها',
-    supports: 'أن شهادات الاستثمار تدخل في الزكاة عند بلوغ النصاب وتوافر الشروط. لا تحدد الفتوى حكم العوائد.',
+    quote: t('وعند بلوغها النصاب تجب فيها الزكاة متى توافرت شروط وجوبها'),
+    supports: t('أن شهادات الاستثمار تدخل في الزكاة عند بلوغ النصاب وتوافر الشروط. لا تحدد الفتوى حكم العوائد.'),
   },
   {
     id: 'dar-alifta-5025',
-    publisher: 'دار الإفتاء المصرية',
-    title: 'حكم الزكاة على القرض من البنك',
+    publisher: t('دار الإفتاء المصرية'),
+    title: t('حكم الزكاة على القرض من البنك'),
     fatwaNumber: '5025',
-    mufti: 'الأستاذ الدكتور شوقي إبراهيم علام',
+    mufti: t('الأستاذ الدكتور شوقي إبراهيم علام'),
     date: '2020-07-29',
     url: 'https://www.dar-alifta.org/ar/fatwa/details/15532',
-    quote: 'ومقدار الزكاة الواجبة فيها هو ربع العشر (أي: اثنان ونصف بالمائة) من أصل المال مضافًا إليه الأرباح خلال العام',
-    supports: 'سيناريو «الأصل + الأرباح خلال العام» بنسبة ربع العشر.',
+    quote: t('ومقدار الزكاة الواجبة فيها هو ربع العشر (أي: اثنان ونصف بالمائة) من أصل المال مضافًا إليه الأرباح خلال العام'),
+    supports: t('سيناريو «الأصل + الأرباح خلال العام» بنسبة ربع العشر.'),
   },
   {
     id: 'dar-alifta-2276',
-    publisher: 'دار الإفتاء المصرية',
-    title: 'زكاة الودائع البنكية عشر الأرباح',
+    publisher: t('دار الإفتاء المصرية'),
+    title: t('زكاة الودائع البنكية عشر الأرباح'),
     fatwaNumber: '2276',
-    mufti: 'الأستاذ الدكتور علي جمعة محمد',
+    mufti: t('الأستاذ الدكتور علي جمعة محمد'),
     date: '2010-08-04',
     url: 'https://www.dar-alifta.org/ar/fatwa/details/12354',
-    quote: 'ومقدار الزكاة الواجبة فيها هو ربع العشر أي: اثنان ونصف بالمائة من أصل المال ... فإن كان ذلك المال بالنسبة لصاحبه كالأرض بالنسبة لصاحبها في تعيشه منها وتضرره من انتقاص أصلها فله أن يكتفي بإخراج عشر أرباحه الناتجة منه',
-    supports: 'سيناريو «أصل الشهادات فقط» بنسبة ربع العشر، والرأي البديل «عشر الأرباح» بشرطه.',
+    quote: t('ومقدار الزكاة الواجبة فيها هو ربع العشر أي: اثنان ونصف بالمائة من أصل المال ... فإن كان ذلك المال بالنسبة لصاحبه كالأرض بالنسبة لصاحبها في تعيشه منها وتضرره من انتقاص أصلها فله أن يكتفي بإخراج عشر أرباحه الناتجة منه'),
+    supports: t('سيناريو «أصل الشهادات فقط» بنسبة ربع العشر، والرأي البديل «عشر الأرباح» بشرطه.'),
   },
   {
     id: 'dar-alifta-3396',
-    publisher: 'دار الإفتاء المصرية',
-    title: 'حكم الزكاة على المال المودع بالبنك للتعيش منه',
+    publisher: t('دار الإفتاء المصرية'),
+    title: t('حكم الزكاة على المال المودع بالبنك للتعيش منه'),
     fatwaNumber: '3396',
-    mufti: 'الأستاذ الدكتور علي جمعة محمد',
+    mufti: t('الأستاذ الدكتور علي جمعة محمد'),
     date: '2008-02-28',
     url: 'https://www.dar-alifta.org/ar/fatwa/details/12871',
-    quote: 'الأصل أن مقدار الزكاة هو ربع العشر عن أصل المال المودع إذا كان بالغًا للنصاب وحال عليه الحول ... يجوز للمودع أن يكتفي بإخراج عشر أرباح المال المودع بالبنك ... ولا نظر هنا إلى مرور الحول',
-    supports: 'الأصل ربع العشر على أصل المال، والرأي البديل عشر الأرباح دون اشتراط الحول.',
+    quote: t('الأصل أن مقدار الزكاة هو ربع العشر عن أصل المال المودع إذا كان بالغًا للنصاب وحال عليه الحول ... يجوز للمودع أن يكتفي بإخراج عشر أرباح المال المودع بالبنك ... ولا نظر هنا إلى مرور الحول'),
+    supports: t('الأصل ربع العشر على أصل المال، والرأي البديل عشر الأرباح دون اشتراط الحول.'),
   },
   {
     id: 'dar-alifta-8343',
-    publisher: 'دار الإفتاء المصرية',
-    title: 'حكم الزكاة في الحلي من الذهب الذي تمتلكه المرأة',
+    publisher: t('دار الإفتاء المصرية'),
+    title: t('حكم الزكاة في الحلي من الذهب الذي تمتلكه المرأة'),
     fatwaNumber: '8343',
-    mufti: 'الأستاذ الدكتور شوقي إبراهيم علام',
+    mufti: t('الأستاذ الدكتور شوقي إبراهيم علام'),
     date: '2024-04-08',
     url: 'https://www.dar-alifta.org/ar/fatwa/details/20631',
-    quote: 'أما إذا قصدت به الادخار أو الاتجار والتربح فلا خلاف بين العلماء في وجوب زكاته إذا بلغ النصاب المعتبر شرعًا ... يُقدَّر ثمن الحلي بسعر الذهب الحالي',
-    supports: 'أن ذهب الادخار والاستثمار يدخل في الزكاة (لا ذهب الزينة)، وتقديره بسعر الذهب الحالي.',
+    quote: t('أما إذا قصدت به الادخار أو الاتجار والتربح فلا خلاف بين العلماء في وجوب زكاته إذا بلغ النصاب المعتبر شرعًا ... يُقدَّر ثمن الحلي بسعر الذهب الحالي'),
+    supports: t('أن ذهب الادخار والاستثمار يدخل في الزكاة (لا ذهب الزينة)، وتقديره بسعر الذهب الحالي.'),
   },
 ];
 
@@ -263,7 +264,7 @@ export const NO_CONFIRMATIONS: ZakatConfirmations = {
 
 // ---------------------------------------------------------------- validation
 
-const karat = z.coerce.number({ error: 'اختر العيار' }).refine((v): v is GoldKarat => (GOLD_KARATS as readonly number[]).includes(v), { error: 'العيار غير مدعوم' });
+const karat = z.coerce.number({ error: t('اختر العيار') }).refine((v): v is GoldKarat => (GOLD_KARATS as readonly number[]).includes(v), { error: t('العيار غير مدعوم') });
 
 export const zakatSettingsUpdateSchema = z
   .object({
@@ -271,12 +272,12 @@ export const zakatSettingsUpdateSchema = z
     nisabKarat: karat,
     ratePercent,
     returnsTenthRatePercent: ratePercent,
-    certificateScenario: z.enum(ZAKAT_CERTIFICATE_SCENARIOS, { error: 'سيناريو غير معروف' }),
-    priceSide: z.enum(ZAKAT_PRICE_SIDES, { error: 'اختر سعر البيع أو الشراء' }),
-    nisabMode: z.enum(ZAKAT_NISAB_MODES, { error: 'طريقة النصاب غير معروفة' }),
+    certificateScenario: z.enum(ZAKAT_CERTIFICATE_SCENARIOS, { error: t('سيناريو غير معروف') }),
+    priceSide: z.enum(ZAKAT_PRICE_SIDES, { error: t('اختر سعر البيع أو الشراء') }),
+    nisabMode: z.enum(ZAKAT_NISAB_MODES, { error: t('طريقة النصاب غير معروفة') }),
     includeGold: z.boolean(),
     includeCertificates: z.boolean(),
-    stalePriceDays: z.coerce.number().int({ error: 'عدد أيام صحيح' }).min(0, { error: 'من 0 إلى 365 يوماً' }).max(365, { error: 'من 0 إلى 365 يوماً' }),
+    stalePriceDays: z.coerce.number().int({ error: t('عدد أيام صحيح') }).min(0, { error: t('من 0 إلى 365 يوماً') }).max(365, { error: t('من 0 إلى 365 يوماً') }),
     hawlStartDate: optionalIsoDate,
     /** true: the user confirms reviewing the settings now; false: withdraws it. */
     rulesReviewed: z.boolean(),
@@ -308,7 +309,7 @@ export const zakatCalculationRequestSchema = z
       .nullish()
       .transform((v) => v ?? null),
   })
-  .refine((v) => !v.nisabPrice || !v.date || v.nisabPrice.date <= v.date, { error: 'تاريخ سعر النصاب يجب ألا يكون بعد تاريخ الحساب', path: ['nisabPrice', 'date'] });
+  .refine((v) => !v.nisabPrice || !v.date || v.nisabPrice.date <= v.date, { error: t('تاريخ سعر النصاب يجب ألا يكون بعد تاريخ الحساب'), path: ['nisabPrice', 'date'] });
 export type ZakatCalculationRequest = z.input<typeof zakatCalculationRequestSchema>;
 
 export const zakatCalculationCreateSchema = zakatCalculationRequestSchema.and(z.object({ label: optionalText(120), notes: optionalText(1000) }));
@@ -332,8 +333,8 @@ export const zakatPreviewQuerySchema = z
     nisabPriceDate: isoDate.optional(),
     nisabPriceSource: optionalText(200),
   })
-  .refine((v) => !v.nisabPricePerGram === !v.nisabPriceDate, { error: 'سعر النصاب اليدوي يحتاج السعر وتاريخه معاً', path: ['nisabPriceDate'] })
-  .refine((v) => !v.nisabPriceDate || !v.date || v.nisabPriceDate <= v.date, { error: 'تاريخ سعر النصاب يجب ألا يكون بعد تاريخ الحساب', path: ['nisabPriceDate'] })
+  .refine((v) => !v.nisabPricePerGram === !v.nisabPriceDate, { error: t('سعر النصاب اليدوي يحتاج السعر وتاريخه معاً'), path: ['nisabPriceDate'] })
+  .refine((v) => !v.nisabPriceDate || !v.date || v.nisabPriceDate <= v.date, { error: t('تاريخ سعر النصاب يجب ألا يكون بعد تاريخ الحساب'), path: ['nisabPriceDate'] })
   .transform((v) => ({
     date: v.date,
     confirmations: {

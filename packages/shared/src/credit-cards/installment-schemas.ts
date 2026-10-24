@@ -23,14 +23,15 @@ import {
   type PlanPreview,
   type SettlementQuote,
 } from './installments';
+import { t } from '../i18n';
 
-const choice = <T extends readonly [string, ...string[]]>(values: T) => z.enum(values, { error: 'اختر قيمة من القائمة' });
+const choice = <T extends readonly [string, ...string[]]>(values: T) => z.enum(values, { error: t('اختر قيمة من القائمة') });
 const issue = (ctx: z.RefinementCtx, path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message });
 const count = z.coerce
-  .number({ error: 'عدد الأقساط مطلوب' })
-  .int('عدد الأقساط رقم صحيح')
-  .min(1, 'قسط واحد على الأقل')
-  .max(MAX_INSTALLMENTS, `حتى ${MAX_INSTALLMENTS} قسطاً`);
+  .number({ error: t('عدد الأقساط مطلوب') })
+  .int(t('عدد الأقساط رقم صحيح'))
+  .min(1, t('قسط واحد على الأقل'))
+  .max(MAX_INSTALLMENTS, t('حتى {0} قسطاً', [MAX_INSTALLMENTS]));
 const optionalMoney = z
   .union([nonNegativeMoney, z.literal(''), z.null()])
   .optional()
@@ -43,12 +44,12 @@ const rate = z
     if (v === '' || v === undefined || v === null) return null;
     const s = String(v);
     if (!/^\d{1,3}(\.\d{1,4})?$/.test(s) || Number(s) > 100) {
-      ctx.addIssue({ code: 'custom', message: 'النسبة بين 0 و 100 (حتى 4 أرقام عشرية)' });
+      ctx.addIssue({ code: 'custom', message: t('النسبة بين 0 و 100 (حتى 4 أرقام عشرية)') });
       return z.NEVER;
     }
     return s;
   });
-const requestId = z.uuid({ error: 'قيمة غير صالحة' }).optional();
+const requestId = z.uuid({ error: t('قيمة غير صالحة') }).optional();
 
 /** The calculation terms (creation, preview and rescheduling share them). */
 const terms = {
@@ -62,11 +63,11 @@ const terms = {
 
 function refineTerms(v: { method: InstallmentMethod; rate: string | null; rateBasis: InstallmentRateBasis | null; financeCharge: string | null }, ctx: z.RefinementCtx) {
   if (v.method === 'flat_rate' || v.method === 'reducing_balance') {
-    if (v.rate === null) issue(ctx, 'rate', 'حدد نسبة الفائدة');
-    if (v.rateBasis === null) issue(ctx, 'rateBasis', 'حدد هل النسبة شهرية أم سنوية');
-    if (v.method === 'flat_rate' && v.rateBasis === 'annual_effective') issue(ctx, 'rateBasis', 'الفائدة الثابتة تُحسب بنسبة شهرية أو سنوية اسمية');
+    if (v.rate === null) issue(ctx, 'rate', t('حدد نسبة الفائدة'));
+    if (v.rateBasis === null) issue(ctx, 'rateBasis', t('حدد هل النسبة شهرية أم سنوية'));
+    if (v.method === 'flat_rate' && v.rateBasis === 'annual_effective') issue(ctx, 'rateBasis', t('الفائدة الثابتة تُحسب بنسبة شهرية أو سنوية اسمية'));
   }
-  if (v.method === 'fixed_charge' && v.financeCharge === null) issue(ctx, 'financeCharge', 'حدد إجمالي تكلفة التمويل');
+  if (v.method === 'fixed_charge' && v.financeCharge === null) issue(ctx, 'financeCharge', t('حدد إجمالي تكلفة التمويل'));
 }
 
 /** Only the fields of the chosen method are kept. */
@@ -93,8 +94,8 @@ export const installmentPlanCreateSchema = z
   .strict()
   .superRefine((v, ctx) => {
     refineTerms(v, ctx);
-    if (!Money.of(v.downPayment).lt(v.amount)) issue(ctx, 'downPayment', 'الدفعة المقدمة أقل من مبلغ الشراء');
-    if (v.firstDueDate < v.date) issue(ctx, 'firstDueDate', 'موعد أول قسط بعد تاريخ الشراء');
+    if (!Money.of(v.downPayment).lt(v.amount)) issue(ctx, 'downPayment', t('الدفعة المقدمة أقل من مبلغ الشراء'));
+    if (v.firstDueDate < v.date) issue(ctx, 'firstDueDate', t('موعد أول قسط بعد تاريخ الشراء'));
   })
   .transform(normalizeTerms);
 export type InstallmentPlanCreate = z.output<typeof installmentPlanCreateSchema>;
@@ -162,7 +163,7 @@ export const installmentPaySchema = z
     requestId,
   })
   .strict()
-  .refine((v) => v.lineIds.length > 0 || v.amount !== null, { error: 'اختر الأقساط أو اكتب المبلغ', path: ['lineIds'] });
+  .refine((v) => v.lineIds.length > 0 || v.amount !== null, { error: t('اختر الأقساط أو اكتب المبلغ'), path: ['lineIds'] });
 export type InstallmentPay = z.output<typeof installmentPaySchema>;
 
 // ---------------------------------------------------------------- one installment
@@ -176,7 +177,7 @@ export const INSTALLMENT_PAYMENT_METHODS = ['wallet', 'external'] as const;
 export type InstallmentPaymentMethod = (typeof INSTALLMENT_PAYMENT_METHODS)[number];
 
 const paymentSource = {
-  method: z.enum(INSTALLMENT_PAYMENT_METHODS, { error: 'اختر طريقة السداد' }).default('wallet'),
+  method: z.enum(INSTALLMENT_PAYMENT_METHODS, { error: t('اختر طريقة السداد') }).default('wallet'),
   fromWalletId: z
     .union([entityId, z.literal(''), z.null()])
     .optional()
@@ -184,8 +185,8 @@ const paymentSource = {
   notes: optionalText(300),
 };
 const refineSource = (v: { method: InstallmentPaymentMethod; fromWalletId: number | null }, ctx: z.RefinementCtx) => {
-  if (v.method === 'wallet' && v.fromWalletId === null) issue(ctx, 'fromWalletId', 'اختر المحفظة التي تسدد منها');
-  if (v.method === 'external' && v.fromWalletId !== null) issue(ctx, 'fromWalletId', 'السداد بدون محفظة لا يُخصم من أي محفظة — لا تختر محفظة');
+  if (v.method === 'wallet' && v.fromWalletId === null) issue(ctx, 'fromWalletId', t('اختر المحفظة التي تسدد منها'));
+  if (v.method === 'external' && v.fromWalletId !== null) issue(ctx, 'fromWalletId', t('السداد بدون محفظة لا يُخصم من أي محفظة — لا تختر محفظة'));
 };
 
 /** Pay ONE installment (its remaining amount by default, or part of it): from a wallet (a card repayment assigned to it), or without any wallet. */
@@ -219,7 +220,7 @@ export const installmentPaymentAssignSchema = z.object({ transferId: entityId })
 
 /** A new number for an installment (a label; another installment holding it gets this one's number). */
 export const installmentLineNumberSchema = z
-  .object({ number: z.coerce.number({ error: 'رقم القسط غير صالح' }).int({ error: 'رقم القسط عدد صحيح' }).min(1, { error: 'رقم القسط من 1' }).max(MAX_INSTALLMENTS, { error: `رقم القسط حتى ${MAX_INSTALLMENTS}` }) })
+  .object({ number: z.coerce.number({ error: t('رقم القسط غير صالح') }).int({ error: t('رقم القسط عدد صحيح') }).min(1, { error: t('رقم القسط من 1') }).max(MAX_INSTALLMENTS, { error: t('رقم القسط حتى {0}', [MAX_INSTALLMENTS]) }) })
   .strict();
 
 export const installmentPlansQuerySchema = z.object({

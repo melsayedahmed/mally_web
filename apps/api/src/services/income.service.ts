@@ -19,7 +19,7 @@ import {
 } from '@pfm/shared';
 import type { Database, Queryable } from '../db/client';
 import { NotFoundError } from '../lib/errors';
-import { insertIncome } from '../repositories/ledger.repo';
+import { findIncomeByRequestId, insertIncomeOnce } from '../repositories/ledger.repo';
 import * as repo from '../repositories/transactions.repo';
 import { requireIncomeSource, requireWallet, requireWalletForEdit } from './guards';
 import { planForMonth } from './income-plan.service';
@@ -54,10 +54,15 @@ export async function getIncome(q: Queryable, id: number): Promise<IncomeListIte
 
 export function createIncome(db: Database, input: IncomeCreate): Promise<IncomeListItem> {
   return db.transaction(async (tx) => {
+    // A retry of a request already recorded returns that income as it is.
+    if (input.requestId) {
+      const existing = await findIncomeByRequestId(tx, input.requestId);
+      if (existing) return getIncome(tx, existing);
+    }
     await requireWallet(tx, input.walletId, input.date);
     await requireIncomeSource(tx, input.incomeSourceId);
-    const created = await insertIncome(tx, input);
-    return getIncome(tx, created.id);
+    const { id } = await insertIncomeOnce(tx, input);
+    return getIncome(tx, id);
   });
 }
 

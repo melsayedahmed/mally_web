@@ -14,23 +14,25 @@ import { StatTile } from '../features/transactions/charts';
 import { ApiError } from '../lib/api';
 import { cn } from '../lib/cn';
 import { formatDate, formatShortDate, trimDecimal } from '../lib/format';
+import { t as tl } from '@pfm/shared';
+import { appLocale } from '@pfm/shared';
 
 type Preset = 'all' | 'month' | 'year' | 'custom';
 const PRESETS: { key: Preset; label: string }[] = [
-  { key: 'all', label: 'كل الفترات' },
-  { key: 'month', label: 'هذا الشهر' },
-  { key: 'year', label: 'هذا العام' },
-  { key: 'custom', label: 'فترة محددة' },
+  { key: 'all', label: tl('كل الفترات') },
+  { key: 'month', label: tl('هذا الشهر') },
+  { key: 'year', label: tl('هذا العام') },
+  { key: 'custom', label: tl('فترة محددة') },
 ];
 const GRANULARITY: { key: GoldReportGranularity; label: string }[] = [
-  { key: 'day', label: 'يومي' },
-  { key: 'month', label: 'شهري' },
-  { key: 'year', label: 'سنوي' },
+  { key: 'day', label: tl('يومي') },
+  { key: 'month', label: tl('شهري') },
+  { key: 'year', label: tl('سنوي') },
 ];
 
 const none = <span className="text-xs text-slate-400">—</span>;
-const grams = (g: string) => <span className="num">{trimDecimal(g)} جم</span>;
-const monthName = new Intl.DateTimeFormat('ar-EG', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+const grams = (g: string) => <span className="num">{tl('{0} جم', [trimDecimal(g)])}</span>;
+const monthName = new Intl.DateTimeFormat(appLocale('ar-EG'), { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const periodLabel = (key: string) => (key.length === 4 ? key : key.length === 7 ? monthName.format(new Date(`${key}-01T00:00:00Z`)) : formatShortDate(key));
 
 /**
@@ -56,21 +58,21 @@ export function GoldReportPage() {
   const back = (
     <Link to="/gold" className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700 hover:underline dark:text-brand-400">
       <ArrowRight className="size-4" aria-hidden />
-      الذهب
+      {tl('الذهب')}
     </Link>
   );
 
   const filters = (
     <Card className="flex flex-col gap-3 p-4 sm:p-5">
       <div className="flex flex-wrap items-center gap-2">
-        <div className={cn(segmented, 'flex-wrap')} role="tablist" aria-label="الفترة">
+        <div className={cn(segmented, 'flex-wrap')} role="tablist" aria-label={tl('الفترة')}>
           {PRESETS.map((p) => (
             <button key={p.key} type="button" role="tab" aria-selected={preset === p.key} className={segment(preset === p.key)} onClick={() => setPreset(p.key)}>
               {p.label}
             </button>
           ))}
         </div>
-        <div className={segmented} role="tablist" aria-label="التجميع">
+        <div className={segmented} role="tablist" aria-label={tl('التجميع')}>
           {GRANULARITY.map((g) => (
             <button key={g.key} type="button" role="tab" aria-selected={granularity === g.key} className={segment(granularity === g.key)} onClick={() => setGranularity(g.key)}>
               {g.label}
@@ -80,27 +82,27 @@ export function GoldReportPage() {
       </div>
       {preset === 'custom' && (
         <div className="grid gap-3 sm:max-w-md sm:grid-cols-2">
-          <TextField label="من" type="date" value={custom.from} onChange={(e) => setCustom((c) => ({ ...c, from: e.target.value }))} />
-          <TextField label="إلى" type="date" value={custom.to} onChange={(e) => setCustom((c) => ({ ...c, to: e.target.value }))} />
+          <TextField label={tl('من')} type="date" value={custom.from} onChange={(e) => setCustom((c) => ({ ...c, from: e.target.value }))} />
+          <TextField label={tl('إلى')} type="date" value={custom.to} onChange={(e) => setCustom((c) => ({ ...c, to: e.target.value }))} />
         </div>
       )}
       <div className="flex flex-wrap gap-2">
-        <select aria-label="نوع العملية" className={filterControl} value={type} onChange={(e) => setType(e.target.value as typeof type)}>
-          <option value="all">الشراء والبيع</option>
-          <option value="buy">الشراء فقط</option>
-          <option value="sell">البيع فقط</option>
+        <select aria-label={tl('نوع العملية')} className={filterControl} value={type} onChange={(e) => setType(e.target.value as typeof type)}>
+          <option value="all">{tl('الشراء والبيع')}</option>
+          <option value="buy">{tl('الشراء فقط')}</option>
+          <option value="sell">{tl('البيع فقط')}</option>
         </select>
-        <select aria-label="العيار" className={filterControl} value={karat} onChange={(e) => setKarat(e.target.value)}>
-          <option value="">كل الأعيرة</option>
+        <select aria-label={tl('العيار')} className={filterControl} value={karat} onChange={(e) => setKarat(e.target.value)}>
+          <option value="">{tl('كل الأعيرة')}</option>
           {GOLD_KARATS.map((k) => (
             <option key={k} value={k}>
-              عيار {k}
+              {tl('عيار {0}', [k])}
             </option>
           ))}
         </select>
-        <select aria-label="المحفظة" className={filterControl} value={wallet} onChange={(e) => setWallet(e.target.value)}>
-          <option value="all">كل المحافظ</option>
-          <option value="none">بدون محفظة</option>
+        <select aria-label={tl('المحفظة')} className={filterControl} value={wallet} onChange={(e) => setWallet(e.target.value)}>
+          <option value="all">{tl('كل المحافظ')}</option>
+          <option value="none">{tl('بدون محفظة')}</option>
           {(wallets.data ?? []).map((w) => (
             <option key={w.id} value={w.id}>
               {w.name}
@@ -117,7 +119,7 @@ export function GoldReportPage() {
         {back}
         {filters}
         <Card>
-          <ErrorState message={q.error instanceof ApiError ? q.error.message : 'تعذر تحميل التقرير'} onRetry={() => q.refetch()} />
+          <ErrorState message={q.error instanceof ApiError ? q.error.message : tl('تعذر تحميل التقرير')} onRetry={() => q.refetch()} />
         </Card>
       </div>
     );
@@ -138,7 +140,7 @@ export function GoldReportPage() {
   const rowColumns: Column<GoldReportRow>[] = [
     {
       key: 'date',
-      header: 'التاريخ',
+      header: tl('التاريخ'),
       sortValue: (x) => x.date,
       render: (x) => (
         <span className="num whitespace-nowrap text-slate-600 dark:text-slate-300" title={formatDate(x.date)}>
@@ -146,78 +148,77 @@ export function GoldReportPage() {
         </span>
       ),
     },
-    { key: 'kind', header: 'النوع', render: (x) => (x.kind === 'buy' ? <Badge tone="info">شراء</Badge> : <Badge tone="success">بيع</Badge>) },
+    { key: 'kind', header: tl('النوع'), render: (x) => (x.kind === 'buy' ? <Badge tone="info">{tl('شراء')}</Badge> : <Badge tone="success">{tl('بيع')}</Badge>) },
     {
       key: 'weight',
-      header: 'الوزن والعيار',
+      header: tl('الوزن والعيار'),
       render: (x) => (
         <span className="flex flex-col">
           <span className="font-medium text-slate-800 dark:text-slate-100">{grams(x.weightGrams)}</span>
           <span className="text-[11px] text-slate-400">
-            عيار {x.karat}
-            {x.description ? ` · ${x.description}` : ''}
+            {tl('عيار {0}{1}', [x.karat, x.description ? ` · ${x.description}` : ''])}
           </span>
         </span>
       ),
     },
-    { key: 'unit', header: 'سعر الجرام', align: 'end', hideOnMobile: true, render: (x) => <MoneyText value={x.unitPrice} /> },
+    { key: 'unit', header: tl('سعر الجرام'), align: 'end', hideOnMobile: true, render: (x) => <MoneyText value={x.unitPrice} /> },
     {
       key: 'fees',
-      header: 'العمولة / الخصومات',
+      header: tl('العمولة / الخصومات'),
       align: 'end',
       hideOnMobile: true,
       render: (x) => (x.fees === null || Money.of(x.fees).isZero() ? none : <MoneyText value={x.fees} className="text-slate-500" />),
     },
-    { key: 'gross', header: 'إجمالي البيع', align: 'end', hideOnMobile: true, render: (x) => (x.grossAmount === null ? none : <MoneyText value={x.grossAmount} />) },
+    { key: 'gross', header: tl('إجمالي البيع'), align: 'end', hideOnMobile: true, render: (x) => (x.grossAmount === null ? none : <MoneyText value={x.grossAmount} />) },
     {
       key: 'total',
-      header: 'القيمة',
+      header: tl('القيمة'),
       align: 'end',
       compare: (a, b) => Money.of(a.total).compare(b.total),
       render: (x) => (
         <span className="flex flex-col items-end">
           <MoneyText value={x.total} className="font-semibold" />
-          <span className="text-[11px] text-slate-400">{x.kind === 'buy' ? 'المدفوع' : 'صافي المتحصل'}</span>
+          <span className="text-[11px] text-slate-400">{x.kind === 'buy' ? tl('المدفوع') : tl('صافي المتحصل')}</span>
         </span>
       ),
     },
     {
       key: 'wallet',
-      header: 'المحفظة',
+      header: tl('المحفظة'),
       hideOnMobile: true,
-      render: (x) => (x.walletName ? <span className="text-sm">{x.walletName}</span> : <span className="text-xs text-slate-400">بدون محفظة — لم يتغير رصيد</span>),
+      render: (x) => (x.walletName ? <span className="text-sm">{x.walletName}</span> : <span className="text-xs text-slate-400">{tl('بدون محفظة — لم يتغير رصيد')}</span>),
     },
-    { key: 'cost', header: 'تكلفة المباع', align: 'end', hideOnMobile: true, render: (x) => (x.costOfSold === null ? none : <MoneyText value={x.costOfSold} />) },
+    { key: 'cost', header: tl('تكلفة المباع'), align: 'end', hideOnMobile: true, render: (x) => (x.costOfSold === null ? none : <MoneyText value={x.costOfSold} />) },
     {
       key: 'profit',
-      header: 'الربح المحقق',
+      header: tl('الربح المحقق'),
       align: 'end',
       render: (x) =>
         x.kind === 'buy' ? (
           none
         ) : x.realizedProfit === null ? (
-          <span className="text-xs text-amber-600">غير متاح</span>
+          <span className="text-xs text-amber-600">{tl('غير متاح')}</span>
         ) : (
           <MoneyText value={x.realizedProfit} signed colored className="font-semibold" />
         ),
     },
   ];
   const periodColumns: Column<GoldReportPeriod>[] = [
-    { key: 'key', header: 'الفترة', sortValue: (p) => p.key, render: (p) => <span className="font-medium">{periodLabel(p.key)}</span> },
+    { key: 'key', header: tl('الفترة'), sortValue: (p) => p.key, render: (p) => <span className="font-medium">{periodLabel(p.key)}</span> },
     {
       key: 'buy',
-      header: 'المشتريات',
+      header: tl('المشتريات'),
       align: 'end',
-      render: (p) => (p.purchaseCount === 0 ? none : <span className="flex flex-col items-end"><MoneyText value={p.purchaseCost} /><span className="text-[11px] text-slate-400">{trimDecimal(p.purchaseGrams)} جم</span></span>),
+      render: (p) => (p.purchaseCount === 0 ? none : <span className="flex flex-col items-end"><MoneyText value={p.purchaseCost} /><span className="text-[11px] text-slate-400">{tl('{0} جم', [trimDecimal(p.purchaseGrams)])}</span></span>),
     },
     {
       key: 'sell',
-      header: 'صافي المبيعات',
+      header: tl('صافي المبيعات'),
       align: 'end',
-      render: (p) => (p.saleCount === 0 ? none : <span className="flex flex-col items-end"><MoneyText value={p.netProceeds} /><span className="text-[11px] text-slate-400">{trimDecimal(p.saleGrams)} جم</span></span>),
+      render: (p) => (p.saleCount === 0 ? none : <span className="flex flex-col items-end"><MoneyText value={p.netProceeds} /><span className="text-[11px] text-slate-400">{tl('{0} جم', [trimDecimal(p.saleGrams)])}</span></span>),
     },
-    { key: 'cost', header: 'تكلفة المباع', align: 'end', hideOnMobile: true, render: (p) => (p.saleCount === 0 ? none : <MoneyText value={p.costOfSold} />) },
-    { key: 'profit', header: 'الربح المحقق', align: 'end', render: (p) => (p.saleCount === 0 ? none : <MoneyText value={p.realizedProfit} signed colored className="font-semibold" />) },
+    { key: 'cost', header: tl('تكلفة المباع'), align: 'end', hideOnMobile: true, render: (p) => (p.saleCount === 0 ? none : <MoneyText value={p.costOfSold} />) },
+    { key: 'profit', header: tl('الربح المحقق'), align: 'end', render: (p) => (p.saleCount === 0 ? none : <MoneyText value={p.realizedProfit} signed colored className="font-semibold" />) },
   ];
 
   return (
@@ -226,58 +227,58 @@ export function GoldReportPage() {
       {filters}
 
       <section className="flex flex-col gap-3">
-        <SectionTitle title="في الفترة المحددة" subtitle="حسب عوامل التصفية أعلاه" />
+        <SectionTitle title={tl('في الفترة المحددة')} subtitle={tl('حسب عوامل التصفية أعلاه')} />
         <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4">
-          <StatTile label="المشتريات" hint={`${t.purchaseCount} عملية · ${trimDecimal(t.purchaseGrams)} جم`}>
+          <StatTile label={tl('المشتريات')} hint={tl('{0} عملية · {1} جم', [t.purchaseCount, trimDecimal(t.purchaseGrams)])}>
             <MoneyText value={t.purchaseCost} />
           </StatTile>
-          <StatTile label="صافي المبيعات" hint={`${t.saleCount} عملية · إجمالي ${formatMoney(t.grossProceeds)} − خصومات ${formatMoney(t.saleFees)}`}>
+          <StatTile label={tl('صافي المبيعات')} hint={tl('{0} عملية · إجمالي {1} − خصومات {2}', [t.saleCount, formatMoney(t.grossProceeds), formatMoney(t.saleFees)])}>
             <MoneyText value={t.netProceeds} />
           </StatTile>
-          <StatTile label="تكلفة الذهب المباع" hint={`${trimDecimal(t.saleGrams)} جم مباع`}>
+          <StatTile label={tl('تكلفة الذهب المباع')} hint={tl('{0} جم مباع', [trimDecimal(t.saleGrams)])}>
             <MoneyText value={t.costOfSold} />
           </StatTile>
-          <StatTile label="الربح المحقق" hint={t.unavailableCount ? `${t.unavailableCount} بيع بلا قطعة معروفة غير محسوب` : 'صافي المتحصل − تكلفة المباع'}>
+          <StatTile label={tl('الربح المحقق')} hint={t.unavailableCount ? tl('{0} بيع بلا قطعة معروفة غير محسوب', [t.unavailableCount]) : tl('صافي المتحصل − تكلفة المباع')}>
             <MoneyText value={t.realizedProfit} signed colored />
           </StatTile>
         </div>
       </section>
 
       <section className="flex flex-col gap-3">
-        <SectionTitle title="الآن" subtitle="الذهب المملوك بأسعار اليوم، وكل الربح المحقق حتى الآن — لا يتأثران بعوامل التصفية" />
+        <SectionTitle title={tl('الآن')} subtitle={tl('الذهب المملوك بأسعار اليوم، وكل الربح المحقق حتى الآن — لا يتأثران بعوامل التصفية')} />
         <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-5">
-          <StatTile label="الذهب المملوك" hint={<>التكلفة <MoneyText value={h.totalInvested} /></>}>
+          <StatTile label={tl('الذهب المملوك')} hint={<>{tl('التكلفة')}{' '}<MoneyText value={h.totalInvested} /></>}>
             {grams(h.totalGrams)}
           </StatTile>
-          <StatTile label="القيمة الحالية التقديرية" hint={h.unvaluedCount ? `منها ${formatMoney(h.unpricedCost)} بسعر الشراء لقطع بلا سعر` : undefined}>
+          <StatTile label={tl('القيمة الحالية التقديرية')} hint={h.unvaluedCount ? tl('منها {0} بسعر الشراء لقطع بلا سعر', [formatMoney(h.unpricedCost)]) : undefined}>
             <MoneyText value={h.estimatedCurrentValue} />
           </StatTile>
-          <StatTile label="الربح غير المحقق" hint="القيمة الحالية − تكلفة المملوك (القطع المُقيّمة)">
+          <StatTile label={tl('الربح غير المحقق')} hint={tl('القيمة الحالية − تكلفة المملوك (القطع المُقيّمة)')}>
             <MoneyText value={h.totalProfit} signed colored />
           </StatTile>
-          <StatTile label="الربح المحقق (كل الفترات)" hint={`${r.realizedAllTime.saleCount} عملية بيع`}>
+          <StatTile label={tl('الربح المحقق (كل الفترات)')} hint={tl('{0} عملية بيع', [r.realizedAllTime.saleCount])}>
             <MoneyText value={r.realizedAllTime.realizedProfit} signed colored />
           </StatTile>
-          <StatTile label="الأداء الإجمالي" hint="المحقق + غير المحقق">
+          <StatTile label={tl('الأداء الإجمالي')} hint={tl('المحقق + غير المحقق')}>
             <MoneyText value={r.combinedProfit} signed colored />
           </StatTile>
         </div>
       </section>
 
       <Card>
-        <CardHeader title={granularity === 'day' ? 'الملخص اليومي' : granularity === 'month' ? 'الملخص الشهري' : 'الملخص السنوي'} subtitle="المشتريات والمبيعات والربح المحقق لكل فترة" icon={<ChartColumn className="size-4" />} />
-        <DataTable rows={r.periods} columns={periodColumns} rowKey={(p) => p.key} pageSize={12} initialSort={{ key: 'key', dir: 'desc' }} empty={<EmptyState compact title="لا توجد عمليات في هذه الفترة" />} />
+        <CardHeader title={granularity === 'day' ? tl('الملخص اليومي') : granularity === 'month' ? tl('الملخص الشهري') : tl('الملخص السنوي')} subtitle={tl('المشتريات والمبيعات والربح المحقق لكل فترة')} icon={<ChartColumn className="size-4" />} />
+        <DataTable rows={r.periods} columns={periodColumns} rowKey={(p) => p.key} pageSize={12} initialSort={{ key: 'key', dir: 'desc' }} empty={<EmptyState compact title={tl('لا توجد عمليات في هذه الفترة')} />} />
       </Card>
 
       <Card>
-        <CardHeader title="العمليات" subtitle="كل عملية شراء وبيع مطابقة، مع المحفظة وتكلفة المباع والربح المحقق لكل بيع" />
+        <CardHeader title={tl('العمليات')} subtitle={tl('كل عملية شراء وبيع مطابقة، مع المحفظة وتكلفة المباع والربح المحقق لكل بيع')} />
         <DataTable
           rows={r.rows}
           columns={rowColumns}
           rowKey={(x) => `${x.kind}-${x.id}`}
           pageSize={20}
           initialSort={{ key: 'date', dir: 'desc' }}
-          empty={<EmptyState icon={<ChartColumn className="size-7" />} title="لا توجد عمليات مطابقة" description="غيّر الفترة أو عوامل التصفية." />}
+          empty={<EmptyState icon={<ChartColumn className="size-7" />} title={tl('لا توجد عمليات مطابقة')} description={tl('غيّر الفترة أو عوامل التصفية.')} />}
         />
       </Card>
     </div>

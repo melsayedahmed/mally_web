@@ -16,12 +16,13 @@ import {
   type FreelanceStageStatus,
   type ProjectFigures,
 } from './engine';
+import { t } from '../i18n';
 
-const choice = <T extends readonly [string, ...string[]]>(values: T) => z.enum(values, { error: 'اختر قيمة من القائمة' });
-const tagIds = z.array(entityId).max(20, { error: 'حتى 20 وسماً' }).default([]);
-const requestId = z.uuid({ error: 'قيمة غير صالحة' }).optional();
+const choice = <T extends readonly [string, ...string[]]>(values: T) => z.enum(values, { error: t('اختر قيمة من القائمة') });
+const tagIds = z.array(entityId).max(20, { error: t('حتى 20 وسماً') }).default([]);
+const requestId = z.uuid({ error: t('قيمة غير صالحة') }).optional();
 const optionalEmail = z
-  .union([z.literal(''), z.null(), z.email({ error: 'أدخل بريداً إلكترونياً صحيحاً' }).max(254)])
+  .union([z.literal(''), z.null(), z.email({ error: t('أدخل بريداً إلكترونياً صحيحاً') }).max(254)])
   .optional()
   .transform((v) => (v ? v.trim().toLowerCase() : null));
 
@@ -55,7 +56,7 @@ export const freelanceProjectSchema = z
     serviceType: optionalText(80),
     /** What the client agreed to pay (not cash, not income). */
     agreedAmount: nonNegativeMoney,
-    currency: z.literal('EGP', { error: 'العملة المدعومة: الجنيه المصري' }).default('EGP'),
+    currency: z.literal('EGP', { error: t('العملة المدعومة: الجنيه المصري') }).default('EGP'),
     status: choice(FREELANCE_PROJECT_STATUSES).default('active'),
     priority: choice(FREELANCE_PRIORITIES).default('medium'),
     startDate: optionalIsoDate,
@@ -66,7 +67,7 @@ export const freelanceProjectSchema = z
     stages: z.array(requiredText(120)).max(30).optional(),
   })
   .strict()
-  .refine((v) => !v.startDate || !v.deadline || v.deadline >= v.startDate, { error: 'الموعد النهائي لا يسبق تاريخ البدء', path: ['deadline'] });
+  .refine((v) => !v.startDate || !v.deadline || v.deadline >= v.startDate, { error: t('الموعد النهائي لا يسبق تاريخ البدء'), path: ['deadline'] });
 export type FreelanceProjectInput = z.output<typeof freelanceProjectSchema>;
 
 // ---------------------------------------------------------------- stages
@@ -82,7 +83,7 @@ export const freelanceStageSchema = z
     notes: optionalText(2000),
   })
   .strict()
-  .refine((v) => !v.startDate || !v.dueDate || v.dueDate >= v.startDate, { error: 'تاريخ الاستحقاق لا يسبق تاريخ البدء', path: ['dueDate'] });
+  .refine((v) => !v.startDate || !v.dueDate || v.dueDate >= v.startDate, { error: t('تاريخ الاستحقاق لا يسبق تاريخ البدء'), path: ['dueDate'] });
 export type FreelanceStageInput = z.output<typeof freelanceStageSchema>;
 
 /** The project's stages in their new order (every stage, once). */
@@ -124,11 +125,11 @@ export const freelanceReceiptSchema = z
   .strict()
   .superRefine((v, ctx) => {
     if (v.method === 'wallet') {
-      if (v.walletId === null) ctx.addIssue({ code: 'custom', path: ['walletId'], message: 'اختر المحفظة التي يُضاف إليها التحصيل' });
-      if (v.incomeSourceId === null) ctx.addIssue({ code: 'custom', path: ['incomeSourceId'], message: 'اختر مصدر الدخل' });
+      if (v.walletId === null) ctx.addIssue({ code: 'custom', path: ['walletId'], message: t('اختر المحفظة التي يُضاف إليها التحصيل') });
+      if (v.incomeSourceId === null) ctx.addIssue({ code: 'custom', path: ['incomeSourceId'], message: t('اختر مصدر الدخل') });
     } else {
-      if (v.walletId !== null) ctx.addIssue({ code: 'custom', path: ['walletId'], message: 'التحصيل بدون محفظة لا يضيف المبلغ لأي محفظة — لا تختر محفظة' });
-      if (v.incomeSourceId !== null) ctx.addIssue({ code: 'custom', path: ['incomeSourceId'], message: 'التحصيل بدون محفظة لا يُسجَّل دخلاً' });
+      if (v.walletId !== null) ctx.addIssue({ code: 'custom', path: ['walletId'], message: t('التحصيل بدون محفظة لا يضيف المبلغ لأي محفظة — لا تختر محفظة') });
+      if (v.incomeSourceId !== null) ctx.addIssue({ code: 'custom', path: ['incomeSourceId'], message: t('التحصيل بدون محفظة لا يُسجَّل دخلاً') });
     }
   });
 export type FreelanceReceiptInput = z.output<typeof freelanceReceiptSchema>;
@@ -192,7 +193,8 @@ export interface FreelanceProjectSummary {
   description: string | null;
   serviceType: string | null;
   agreedAmount: MoneyString;
-  currency: 'EGP';
+  /** The account's ledger currency when the project was created. */
+  currency: string;
   status: FreelanceProjectStatus;
   priority: FreelancePriority;
   startDate: IsoDate | null;

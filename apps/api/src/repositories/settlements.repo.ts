@@ -41,11 +41,14 @@ export interface SettlementRow {
   notes: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Debts only. */
+  debtType?: 'simple' | 'installment';
+  repaymentWalletId?: number | null;
 }
 
 const select = (s: SettlementSpec) => `
   SELECT x.id, x.date, x.${s.personColumn} AS person_name, x.affects_wallet, x.wallet_id, w.name AS wallet_name,
-         x.principal, x.due_date, x.status, x.notes, x.created_at, x.updated_at,
+         x.principal, x.due_date, x.status, x.notes, x.created_at, x.updated_at,${s.table === 'debts' ? ' x.debt_type, x.repayment_wallet_id,' : ''}
          coalesce(r.settled, 0)::numeric(20,2) AS settled,
          (x.principal - coalesce(r.settled, 0))::numeric(20,2) AS remaining,
          coalesce(r.cnt, 0)::int AS repayments_count,
@@ -68,6 +71,7 @@ const SORT: Record<string, string> = {
 export interface SettlementFilter {
   bounds: DateBounds;
   status?: SettlementStatus;
+  debtType?: 'simple' | 'installment';
   walletId?: number;
   search?: string;
   sortBy: string;
@@ -87,6 +91,7 @@ export async function listSettlements(q: Queryable, kind: SettlementKind, f: Set
   if (f.bounds.start) add((p) => `x.date >= ${p}`, f.bounds.start);
   if (f.bounds.endExclusive) add((p) => `x.date < ${p}`, f.bounds.endExclusive);
   if (f.status) add((p) => `x.status = ${p}`, f.status);
+  if (f.debtType && kind === 'debt') add((p) => `x.debt_type = ${p}`, f.debtType);
   if (f.walletId) add((p) => `x.wallet_id = ${p}`, f.walletId);
   if (f.search) add((p) => `(x.${s.personColumn} ILIKE ${p} OR x.notes ILIKE ${p} OR x.principal::text ILIKE ${p})`, likePattern(f.search));
   const where = conds.length ? conds.join(' AND ') : 'TRUE';
@@ -125,9 +130,19 @@ export async function lockSettlement(
   q: Queryable,
   kind: SettlementKind,
   id: number,
-): Promise<{ id: number; date: string; affectsWallet: boolean; walletId: number | null; principal: string; dueDate: string | null } | null> {
+): Promise<{
+  id: number;
+  date: string;
+  personName: string;
+  affectsWallet: boolean;
+  walletId: number | null;
+  principal: string;
+  dueDate: string | null;
+  debtType?: 'simple' | 'installment';
+} | null> {
+  const s = SPECS[kind];
   const { rows } = await q.query<Row>(
-    `SELECT id, date, affects_wallet, wallet_id, principal, due_date FROM ${SPECS[kind].table} WHERE id = $1 FOR UPDATE`,
+    `SELECT id, date, ${s.personColumn} AS person_name, affects_wallet, wallet_id, principal, due_date${kind === 'debt' ? ', debt_type' : ''} FROM ${s.table} WHERE id = $1 FOR UPDATE`,
     [id],
   );
   return rows[0] ? mapRow(rows[0]) : null;
@@ -150,7 +165,10 @@ export async function updateSettlement(q: Queryable, kind: SettlementKind, id: n
 
 export async function deleteSettlement(q: Queryable, kind: SettlementKind, id: number): Promise<void> {
   const s = SPECS[kind];
+  // A loan payment's interest / fees expense goes with it (after the payment that points to it).
+  const costs = kind === 'debt' ? (await q.query<{ id: number }>('SELECT cost_expense_id AS id FROM debt_repayments WHERE debt_id = $1 AND cost_expense_id IS NOT NULL', [id])).rows : [];
   await q.query(`DELETE FROM ${s.repayments} WHERE ${s.fk} = $1`, [id]);
+  if (costs.length) await q.query('DELETE FROM expense_transactions WHERE id = ANY($1::int[])', [costs.map((c) => c.id)]);
   await q.query(`DELETE FROM ${s.table} WHERE id = $1`, [id]);
 }
 
@@ -165,8 +183,16 @@ export async function repaymentIds(q: Queryable, kind: SettlementKind, id: numbe
 export async function listRepayments(q: Queryable, kind: SettlementKind, parentId: number): Promise<RepaymentItem[]> {
   const s = SPECS[kind];
   const { rows } = await q.query<Row>(
-    `SELECT r.id, r.date, r.amount, r.wallet_id, w.name AS wallet_name, r.notes, r.created_at, r.updated_at
-       FROM ${s.repayments} r JOIN wallets w ON w.id = r.wallet_id
+    `SELECT r.id, r.date, r.amount, r.wallet_id, w.name AS wallet_name, r.notes, r.created_at, r.updated_at${
+      kind === 'debt'
+        ? `, r.interest_paid, r.fees_paid, (r.amount + r.interest_paid + r.fees_paid)::numeric(20,2) AS total,
+           CASE WHEN r.wallet_id IS NULL THEN 'none'
+                WHEN r.wallet_amount IS NOT NULL OR coalesce(ce.amount, 0) <> r.interest_paid + r.fees_paid THEN 'kept'
+                ELSE 'wallet' END AS wallet_impact,
+           CASE WHEN r.wallet_id IS NULL THEN 0 ELSE coalesce(r.wallet_amount, r.amount) + coalesce(ce.amount, 0) END::numeric(20,2) AS wallet_total`
+        : ''
+    }
+       FROM ${s.repayments} r LEFT JOIN wallets w ON w.id = r.wallet_id${kind === 'debt' ? ' LEFT JOIN expense_transactions ce ON ce.id = r.cost_expense_id' : ''}
       WHERE r.${s.fk} = $1 ORDER BY r.date, r.id`,
     [parentId],
   );
@@ -194,10 +220,10 @@ export async function getRepayment(
   kind: SettlementKind,
   parentId: number,
   id: number,
-): Promise<{ id: number; date: string; amount: string; walletId: number } | null> {
+): Promise<{ id: number; date: string; amount: string; walletId: number | null; walletAmount?: string | null; walletDate?: string | null } | null> {
   const s = SPECS[kind];
   const { rows } = await q.query<Row>(
-    `SELECT id, date, amount, wallet_id FROM ${s.repayments} WHERE id = $1 AND ${s.fk} = $2 FOR UPDATE`,
+    `SELECT id, date, amount, wallet_id${kind === 'debt' ? ', wallet_amount, wallet_date' : ''} FROM ${s.repayments} WHERE id = $1 AND ${s.fk} = $2 FOR UPDATE`,
     [id, parentId],
   );
   return rows[0] ? mapRow(rows[0]) : null;
@@ -207,16 +233,16 @@ export async function insertRepayment(
   q: Queryable,
   kind: SettlementKind,
   parentId: number,
-  values: { date: string; amount: string; walletId: number; notes: string | null },
-): Promise<void> {
+  values: { date: string; amount: string; walletId: number | null; notes: string | null; requestId?: string | null },
+): Promise<number> {
   const s = SPECS[kind];
-  await q.query(`INSERT INTO ${s.repayments} (${s.fk}, date, amount, wallet_id, notes) VALUES ($1, $2, $3, $4, $5)`, [
-    parentId,
-    values.date,
-    values.amount,
-    values.walletId,
-    values.notes,
-  ]);
+  const { rows } = await q.query<{ id: number }>(
+    kind === 'debt'
+      ? `INSERT INTO debt_repayments (debt_id, date, amount, wallet_id, notes, request_id) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`
+      : `INSERT INTO ${s.repayments} (${s.fk}, date, amount, wallet_id, notes) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+    [parentId, values.date, values.amount, values.walletId, values.notes, ...(kind === 'debt' ? [values.requestId ?? null] : [])],
+  );
+  return rows[0]!.id;
 }
 
 export async function updateRepayment(q: Queryable, kind: SettlementKind, id: number, values: Record<string, unknown>): Promise<void> {
@@ -236,8 +262,8 @@ export async function setStatus(q: Queryable, kind: SettlementKind, id: number, 
 
 /** Every record's principal / settled / status / due date — input for outstanding totals. */
 export async function allPositions(q: Queryable, kind: SettlementKind) {
-  const { rows } = await q.query<Row>(`SELECT status, principal, due_date, settled FROM (${select(SPECS[kind])}) t`);
-  return mapRows<{ status: SettlementStatus; principal: string; dueDate: string | null; settled: string }>(rows);
+  const { rows } = await q.query<Row>(`SELECT id, status, principal, due_date, settled${kind === 'debt' ? ', debt_type' : ''} FROM (${select(SPECS[kind])}) t`);
+  return mapRows<{ id: number; status: SettlementStatus; principal: string; dueDate: string | null; settled: string; debtType?: 'simple' | 'installment' }>(rows);
 }
 
 export async function periodFlows(q: Queryable, kind: SettlementKind, range: DateRange) {

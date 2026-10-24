@@ -26,17 +26,18 @@ import { StatTile } from '../features/transactions/charts';
 import { ApiError } from '../lib/api';
 import { cn } from '../lib/cn';
 import { formatDate, formatShortDate, trimDecimal } from '../lib/format';
+import { t } from '@pfm/shared';
 
 function daysText(days: number) {
-  if (days < 0) return `منذ ${-days} يوم`;
-  if (days === 0) return 'اليوم';
-  return `${days} يوم`;
+  if (days < 0) return t('منذ {0} يوم', [-days]);
+  if (days === 0) return t('اليوم');
+  return t('{0} يوم', [days]);
 }
 
 /** When returns are paid during the year: every month, the listed months, or once with the principal. */
 function payoutMonthsText(c: CertificateListItem) {
-  if (c.payoutFrequency === 'monthly') return 'كل شهر';
-  if (c.payoutFrequency === 'at_maturity') return 'مرة واحدة مع الاستحقاق';
+  if (c.payoutFrequency === 'monthly') return t('كل شهر');
+  if (c.payoutFrequency === 'at_maturity') return t('مرة واحدة مع الاستحقاق');
   return c.returnMonths.join(' · ');
 }
 
@@ -45,13 +46,13 @@ function RateTimeline({ c, onRemove }: { c: CertificateDetail; onRemove: (change
   const recorded = CERTIFICATE_RECORDED_RATE_TYPES.includes(c.rateType);
   const floating = c.rateType === 'floating';
   const rows = [
-    { id: 0, from: c.issueDate, rate: c.annualRatePercent, reference: c.referenceRatePercent, notes: c.rateType === 'declining' ? 'السنة 1' : 'عند الإصدار' },
+    { id: 0, from: c.issueDate, rate: c.annualRatePercent, reference: c.referenceRatePercent, notes: c.rateType === 'declining' ? t('السنة 1') : t('عند الإصدار') },
     ...c.rateChanges.map((x, i) => ({
       id: x.id,
       from: x.effectiveDate,
       rate: x.ratePercent,
       reference: x.referenceRatePercent,
-      notes: c.rateType === 'declining' ? `السنة ${i + 2}` : (x.notes ?? ''),
+      notes: c.rateType === 'declining' ? t('السنة {0}', [i + 2]) : (x.notes ?? ''),
     })),
   ];
   return (
@@ -59,9 +60,9 @@ function RateTimeline({ c, onRemove }: { c: CertificateDetail; onRemove: (change
       <table className="w-full min-w-[420px] text-sm">
         <thead className="bg-slate-50 text-xs text-slate-500 dark:bg-slate-800/50">
           <tr>
-            <th className="px-3 py-2 text-start font-medium">يسري من</th>
-            {floating && <th className="px-3 py-2 text-end font-medium">السعر المرجعي</th>}
-            <th className="px-3 py-2 text-end font-medium">العائد السنوي</th>
+            <th className="px-3 py-2 text-start font-medium">{t('يسري من')}</th>
+            {floating && <th className="px-3 py-2 text-end font-medium">{t('السعر المرجعي')}</th>}
+            <th className="px-3 py-2 text-end font-medium">{t('العائد السنوي')}</th>
             <th className="px-3 py-2 text-start font-medium" />
             {recorded && <th className="px-3 py-2" />}
           </tr>
@@ -79,8 +80,8 @@ function RateTimeline({ c, onRemove }: { c: CertificateDetail; onRemove: (change
                     <Button
                       size="sm"
                       variant="ghost"
-                      aria-label="حذف التغيير"
-                      title="حذف التغيير (يُعاد حساب العوائد غير المستلمة)"
+                      aria-label={t('حذف التغيير')}
+                      title={t('حذف التغيير (يُعاد حساب العوائد غير المستلمة)')}
                       icon={<Trash2 className="size-4" />}
                       onClick={() => onRemove(r.id)}
                     />
@@ -109,7 +110,7 @@ function DetailsModal({ id, onClose, onEdit, onDelete }: { id: number; onClose: 
       await fn();
       toast.success(ok);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'تعذر تنفيذ العملية');
+      toast.error(err instanceof ApiError ? err.message : t('تعذر تنفيذ العملية'));
     }
   };
 
@@ -119,24 +120,24 @@ function DetailsModal({ id, onClose, onEdit, onDelete }: { id: number; onClose: 
         open
         onClose={onClose}
         size="lg"
-        title={c ? `شهادة ${c.certificateNumber}${c.bankName ? ` — ${c.bankName}` : ''}` : 'الشهادة'}
+        title={c ? t('شهادة {0}{1}', [c.certificateNumber, c.bankName ? ` — ${c.bankName}` : '']) : t('الشهادة')}
         footer={
           c && (
             <>
               <Button variant="secondary" icon={<Trash2 className="size-4" />} onClick={() => onDelete(c)}>
-                حذف
+                {t('حذف')}
               </Button>
               <Button variant="secondary" icon={<Pencil className="size-4" />} onClick={() => onEdit(c)}>
-                تعديل
+                {t('تعديل')}
               </Button>
               {c.redeemedDate ? (
-                <Button variant="secondary" icon={<Undo2 className="size-4" />} onClick={() => run(() => unredeem.mutateAsync(c.id), 'تم إلغاء الاسترداد')}>
-                  إلغاء استرداد الأصل
+                <Button variant="secondary" icon={<Undo2 className="size-4" />} onClick={() => run(() => unredeem.mutateAsync(c.id), t('تم إلغاء الاسترداد'))}>
+                  {t('إلغاء استرداد الأصل')}
                 </Button>
               ) : (
-                <Button onClick={() => setRedeeming(true)} aria-label="تسجيل استلام أصل الشهادة">
-                  <span className="sm:hidden">استلام الأصل</span>
-                  <span className="hidden sm:inline">تسجيل استلام أصل الشهادة</span>
+                <Button onClick={() => setRedeeming(true)} aria-label={t('تسجيل استلام أصل الشهادة')}>
+                  <span className="sm:hidden">{t('استلام الأصل')}</span>
+                  <span className="hidden sm:inline">{t('تسجيل استلام أصل الشهادة')}</span>
                 </Button>
               )}
             </>
@@ -146,15 +147,15 @@ function DetailsModal({ id, onClose, onEdit, onDelete }: { id: number; onClose: 
         {q.isPending ? (
           <Spinner />
         ) : q.isError || !c ? (
-          <ErrorState message="تعذر التحميل" onRetry={() => q.refetch()} />
+          <ErrorState message={t('تعذر التحميل')} onRetry={() => q.refetch()} />
         ) : (
           <div className="flex flex-col gap-4 text-sm">
             <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-4 sm:grid-cols-4 dark:bg-slate-800/50">
               {[
-                { l: 'الأصل', v: <MoneyText value={c.principal} /> },
+                { l: t('الأصل'), v: <MoneyText value={c.principal} /> },
                 { l: certificateReturnLabel(c.payoutFrequency), v: <ExactAmountText value={c.periodicReturn} /> },
-                { l: 'إجمالي العائد', v: <MoneyText value={c.totalReturn} /> },
-                { l: 'الإجمالي عند الاستحقاق', v: <MoneyText value={c.totalReceived} /> },
+                { l: t('إجمالي العائد'), v: <MoneyText value={c.totalReturn} /> },
+                { l: t('الإجمالي عند الاستحقاق'), v: <MoneyText value={c.totalReceived} /> },
               ].map((x) => (
                 <div key={x.l}>
                   <p className="text-xs text-slate-500">{x.l}</p>
@@ -163,55 +164,55 @@ function DetailsModal({ id, onClose, onEdit, onDelete }: { id: number; onClose: 
               ))}
             </div>
             <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
-              <dt className="text-slate-500">نوع العائد</dt>
+              <dt className="text-slate-500">{t('نوع العائد')}</dt>
               <dd>{CERTIFICATE_RATE_TYPE_LABELS[c.rateType]}</dd>
-              <dt className="text-slate-500">{c.rateType === 'fixed' ? 'العائد السنوي' : 'العائد الحالي'}</dt>
+              <dt className="text-slate-500">{c.rateType === 'fixed' ? t('العائد السنوي') : t('العائد الحالي')}</dt>
               <dd className="num">{trimDecimal(c.currentRatePercent)}%</dd>
               {c.rateType !== 'fixed' && (
                 <>
-                  <dt className="text-slate-500">متوسط العائد على المدة</dt>
+                  <dt className="text-slate-500">{t('متوسط العائد على المدة')}</dt>
                   <dd className="num">{trimDecimal(c.averageRatePercent)}%</dd>
                 </>
               )}
               {c.rateType === 'floating' && (
                 <>
-                  <dt className="text-slate-500">الهامش فوق السعر المرجعي</dt>
+                  <dt className="text-slate-500">{t('الهامش فوق السعر المرجعي')}</dt>
                   <dd className="num">{trimDecimal(c.rateMarginPercent!)}%</dd>
                 </>
               )}
-              <dt className="text-slate-500">المدة</dt>
-              <dd>{c.durationYears} سنة</dd>
-              <dt className="text-slate-500">الإصدار</dt>
+              <dt className="text-slate-500">{t('المدة')}</dt>
+              <dd>{t('{0} سنة', [c.durationYears])}</dd>
+              <dt className="text-slate-500">{t('الإصدار')}</dt>
               <dd>{formatDate(c.issueDate)}</dd>
-              <dt className="text-slate-500">الاستحقاق</dt>
+              <dt className="text-slate-500">{t('الاستحقاق')}</dt>
               <dd>{formatDate(c.maturityDate)}</dd>
-              <dt className="text-slate-500">المتبقي</dt>
+              <dt className="text-slate-500">{t('المتبقي')}</dt>
               <dd className="flex items-center gap-2">
                 {daysText(c.daysRemaining)} <StatusBadge domain="certificate" value={c.status} />
               </dd>
-              <dt className="text-slate-500">دورية صرف العائد</dt>
+              <dt className="text-slate-500">{t('دورية صرف العائد')}</dt>
               <dd>
-                {PAYOUT_FREQUENCY_LABELS[c.payoutFrequency]} · <span className="num">{c.payoutsCount}</span> صرفة
+                {PAYOUT_FREQUENCY_LABELS[c.payoutFrequency]} · <span className="num">{c.payoutsCount}</span>{' '}{t('صرفة')}
               </dd>
-              <dt className="text-slate-500">شهور العائد</dt>
+              <dt className="text-slate-500">{t('شهور العائد')}</dt>
               <dd className="num">{payoutMonthsText(c)}</dd>
               {c.redeemedDate && (
                 <>
-                  <dt className="text-slate-500">استلام الأصل</dt>
+                  <dt className="text-slate-500">{t('استلام الأصل')}</dt>
                   <dd>
                     {formatDate(c.redeemedDate)} ← {c.redemptionWalletName}
                     {c.maturityIncomeAmount && (
                       <span className="block text-xs text-slate-500">
-                        + متحصلات أخرى <MoneyText value={c.maturityIncomeAmount} />
+                        {t('+ متحصلات أخرى')}{' '}<MoneyText value={c.maturityIncomeAmount} />
                       </span>
                     )}
                   </dd>
                 </>
               )}
-              <dt className="text-slate-500">محفظة استلام العائد</dt>
-              <dd>{c.returnWalletName ?? <span className="text-slate-400">تُختار عند الاستلام</span>}</dd>
-              <dt className="text-slate-500">محفظة استلام الأصل</dt>
-              <dd>{c.maturityWalletName ?? <span className="text-slate-400">تُختار عند الاسترداد</span>}</dd>
+              <dt className="text-slate-500">{t('محفظة استلام العائد')}</dt>
+              <dd>{c.returnWalletName ?? <span className="text-slate-400">{t('تُختار عند الاستلام')}</span>}</dd>
+              <dt className="text-slate-500">{t('محفظة استلام الأصل')}</dt>
+              <dd>{c.maturityWalletName ?? <span className="text-slate-400">{t('تُختار عند الاسترداد')}</span>}</dd>
             </dl>
             {(() => {
               const next = c.returns.find((r) => r.status === 'expected');
@@ -219,14 +220,14 @@ function DetailsModal({ id, onClose, onEdit, onDelete }: { id: number; onClose: 
               return (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-100 bg-brand-50/60 p-3 dark:border-brand-900/50 dark:bg-brand-950/30">
                   <span className="text-sm">
-                    <span className="block text-xs text-slate-500">الدفعة المتوقعة التالية — العائد {next.sequence}</span>
+                    <span className="block text-xs text-slate-500">{t('الدفعة المتوقعة التالية — العائد {0}', [next.sequence])}</span>
                     <span className="font-semibold">
                       <MoneyText value={next.amount} /> · {formatDate(next.dueDate)}
                     </span>
-                    <span className="block text-xs text-slate-500">إلى {next.destinationWalletName ?? 'محفظة تُختار عند الاستلام'} — متوقع فقط حتى تأكيد الاستلام</span>
+                    <span className="block text-xs text-slate-500">{t('إلى')}{' '}{next.destinationWalletName ?? t('محفظة تُختار عند الاستلام')}{' '}{t('— متوقع فقط حتى تأكيد الاستلام')}</span>
                   </span>
                   <Button size="sm" onClick={() => setReceiving(next)}>
-                    استلام العائد
+                    {t('استلام العائد')}
                   </Button>
                 </div>
               );
@@ -236,16 +237,16 @@ function DetailsModal({ id, onClose, onEdit, onDelete }: { id: number; onClose: 
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs leading-5 text-slate-500">
                     {c.rateType === 'declining'
-                      ? 'نسبة كل سنة محددة مسبقاً؛ تُعدل من «تعديل» قبل استلام أي عائد.'
-                      : 'كل تغيير يسري من أول شهر عائد يبدأ في تاريخه أو بعده. العوائد المتوقعة بعد آخر تغيير محسوبة على آخر نسبة معروفة.'}
+                      ? t('نسبة كل سنة محددة مسبقاً؛ تُعدل من «تعديل» قبل استلام أي عائد.')
+                      : t('كل تغيير يسري من أول شهر عائد يبدأ في تاريخه أو بعده. العوائد المتوقعة بعد آخر تغيير محسوبة على آخر نسبة معروفة.')}
                   </p>
                   {CERTIFICATE_RECORDED_RATE_TYPES.includes(c.rateType) && (
                     <Button size="sm" variant="secondary" icon={<Plus className="size-4" />} onClick={() => setChangingRate(true)}>
-                      تسجيل تغيير في النسبة
+                      {t('تسجيل تغيير في النسبة')}
                     </Button>
                   )}
                 </div>
-                <RateTimeline c={c} onRemove={(changeId) => run(() => removeRateChange.mutateAsync({ id: c.id, changeId }), 'تم حذف التغيير وإعادة حساب العوائد')} />
+                <RateTimeline c={c} onRemove={(changeId) => run(() => removeRateChange.mutateAsync({ id: c.id, changeId }), t('تم حذف التغيير وإعادة حساب العوائد'))} />
               </div>
             )}
             <div className="overflow-x-auto rounded-xl border border-slate-100 dark:border-slate-800">
@@ -253,13 +254,13 @@ function DetailsModal({ id, onClose, onEdit, onDelete }: { id: number; onClose: 
                 <thead className="bg-slate-50 text-xs text-slate-500 dark:bg-slate-800/50">
                   <tr>
                     <th className="px-3 py-2 text-start font-medium">#</th>
-                    <th className="px-3 py-2 text-start font-medium">الموعد</th>
-                    <th className="px-3 py-2 text-end font-medium">المتوقع</th>
-                    <th className="px-3 py-2 text-end font-medium">الفعلي</th>
-                    <th className="px-3 py-2 text-end font-medium">الفرق</th>
-                    <th className="px-3 py-2 text-start font-medium">المحفظة</th>
-                    <th className="px-3 py-2 text-start font-medium">الاستلام</th>
-                    <th className="px-3 py-2 text-start font-medium">الحالة</th>
+                    <th className="px-3 py-2 text-start font-medium">{t('الموعد')}</th>
+                    <th className="px-3 py-2 text-end font-medium">{t('المتوقع')}</th>
+                    <th className="px-3 py-2 text-end font-medium">{t('الفعلي')}</th>
+                    <th className="px-3 py-2 text-end font-medium">{t('الفرق')}</th>
+                    <th className="px-3 py-2 text-start font-medium">{t('المحفظة')}</th>
+                    <th className="px-3 py-2 text-start font-medium">{t('الاستلام')}</th>
+                    <th className="px-3 py-2 text-start font-medium">{t('الحالة')}</th>
                     <th className="px-3 py-2" />
                   </tr>
                 </thead>
@@ -277,7 +278,7 @@ function DetailsModal({ id, onClose, onEdit, onDelete }: { id: number; onClose: 
                         {r.status === 'received' ? (
                           r.receiptMethod === 'no_wallet' ? (
                             <Badge tone="neutral" dot={false}>
-                              بدون محفظة
+                              {t('بدون محفظة')}
                             </Badge>
                           ) : (
                             r.walletName
@@ -291,11 +292,11 @@ function DetailsModal({ id, onClose, onEdit, onDelete }: { id: number; onClose: 
                           <>
                             {formatShortDate(r.receivedDate)}
                             {r.incomeTransactionId !== null ? (
-                              <span className="num block text-[10px] text-slate-400" title="رقم معاملة الدخل">
-                                مرجع #{r.incomeTransactionId}
+                              <span className="num block text-[10px] text-slate-400" title={t('رقم معاملة الدخل')}>
+                                {t('مرجع #{0}', [r.incomeTransactionId])}
                               </span>
                             ) : (
-                              <span className="block text-[10px] text-slate-400">لم يُضف لأي محفظة</span>
+                              <span className="block text-[10px] text-slate-400">{t('لم يُضف لأي محفظة')}</span>
                             )}
                           </>
                         ) : (
@@ -308,16 +309,16 @@ function DetailsModal({ id, onClose, onEdit, onDelete }: { id: number; onClose: 
                       <td className="px-3 py-2 text-end">
                         {r.status === 'expected' ? (
                           <Button size="sm" variant="secondary" onClick={() => setReceiving(r)}>
-                            استلام
+                            {t('استلام')}
                           </Button>
                         ) : (
                           <Button
                             size="sm"
                             variant="ghost"
-                            aria-label="إلغاء الاستلام"
-                            title={r.receiptMethod === 'no_wallet' ? 'إلغاء الاستلام' : 'إلغاء الاستلام (يحذف الدخل المرتبط)'}
+                            aria-label={t('إلغاء الاستلام')}
+                            title={r.receiptMethod === 'no_wallet' ? t('إلغاء الاستلام') : t('إلغاء الاستلام (يحذف الدخل المرتبط)')}
                             icon={<Undo2 className="size-4" />}
-                            onClick={() => run(() => unreceive.mutateAsync({ id: c.id, returnId: r.id }), 'تم إلغاء استلام العائد')}
+                            onClick={() => run(() => unreceive.mutateAsync({ id: c.id, returnId: r.id }), t('تم إلغاء استلام العائد'))}
                           />
                         )}
                       </td>
@@ -365,7 +366,7 @@ export function CertificatesPage() {
   if (q.isError) {
     return (
       <Card>
-        <ErrorState message={q.error instanceof ApiError ? q.error.message : 'حدث خطأ غير متوقع'} onRetry={() => q.refetch()} />
+        <ErrorState message={q.error instanceof ApiError ? q.error.message : t('حدث خطأ غير متوقع')} onRetry={() => q.refetch()} />
       </Card>
     );
   }
@@ -375,9 +376,9 @@ export function CertificatesPage() {
     if (!toDelete) return;
     try {
       await remove.mutateAsync(toDelete.id);
-      toast.success('تم حذف الشهادة');
+      toast.success(t('تم حذف الشهادة'));
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'تعذر الحذف');
+      toast.error(err instanceof ApiError ? err.message : t('تعذر الحذف'));
     }
     setToDelete(null);
   };
@@ -385,21 +386,21 @@ export function CertificatesPage() {
   const columns: Column<CertificateListItem>[] = [
     {
       key: 'number',
-      header: 'الشهادة',
+      header: t('الشهادة'),
       sortValue: (c) => c.certificateNumber,
       render: (c) => (
         <span className="flex flex-col">
           <span className="font-medium text-slate-800 dark:text-slate-100">{c.certificateNumber}</span>
           <span className="text-[11px] text-slate-400">
-            {c.bankName ?? '—'} · {trimDecimal(c.currentRatePercent)}%{c.rateType === 'fixed' ? '' : ` ${CERTIFICATE_RATE_TYPE_LABELS[c.rateType].replace('عائد ', '')}`} · {c.durationYears} سنة
+            {c.bankName ?? '—'} · {trimDecimal(c.currentRatePercent)}%{c.rateType === 'fixed' ? '' : ` ${CERTIFICATE_RATE_TYPE_LABELS[c.rateType].replace('عائد ', '')}`}{' '}{t('· {0} سنة', [c.durationYears])}
           </span>
         </span>
       ),
     },
-    { key: 'principal', header: 'الأصل', align: 'end', compare: (a, b) => Money.of(a.principal).compare(b.principal), render: (c) => <MoneyText value={c.principal} className="font-semibold" /> },
+    { key: 'principal', header: t('الأصل'), align: 'end', compare: (a, b) => Money.of(a.principal).compare(b.principal), render: (c) => <MoneyText value={c.principal} className="font-semibold" /> },
     {
       key: 'periodic',
-      header: 'العائد الدوري',
+      header: t('العائد الدوري'),
       align: 'end',
       hideOnMobile: true,
       render: (c) => (
@@ -411,22 +412,22 @@ export function CertificatesPage() {
     },
     {
       key: 'total',
-      header: 'إجمالي العائد',
+      header: t('إجمالي العائد'),
       align: 'end',
       hideOnMobile: true,
       render: (c) => (
         <span className="flex flex-col items-end">
           <MoneyText value={c.totalReturn} />
           <span className="text-[11px] text-slate-400">
-            مستلم <MoneyText value={c.receivedTotal} /> ({c.receivedCount}/{c.returnsCount})
+            {t('مستلم')}{' '}<MoneyText value={c.receivedTotal} /> ({c.receivedCount}/{c.returnsCount})
           </span>
         </span>
       ),
     },
-    { key: 'value', header: 'عند الاستحقاق', align: 'end', hideOnMobile: true, render: (c) => <MoneyText value={c.totalReceived} /> },
+    { key: 'value', header: t('عند الاستحقاق'), align: 'end', hideOnMobile: true, render: (c) => <MoneyText value={c.totalReceived} /> },
     {
       key: 'maturity',
-      header: 'الاستحقاق',
+      header: t('الاستحقاق'),
       sortValue: (c) => c.maturityDate,
       render: (c) => (
         <span className="flex flex-col">
@@ -435,15 +436,15 @@ export function CertificatesPage() {
         </span>
       ),
     },
-    { key: 'status', header: 'الحالة', sortValue: (c) => c.status, render: (c) => <StatusBadge domain="certificate" value={c.status} /> },
+    { key: 'status', header: t('الحالة'), sortValue: (c) => c.status, render: (c) => <StatusBadge domain="certificate" value={c.status} /> },
     {
       key: 'actions',
       header: '',
       align: 'end',
       render: (c) => (
         <div className="flex justify-end gap-0.5" onClick={(e) => e.stopPropagation()}>
-          <Button size="sm" variant="ghost" aria-label="تعديل" title="تعديل" onClick={() => setForm({ certificate: c })} icon={<Pencil className="size-4" />} />
-          <Button size="sm" variant="ghost" aria-label="حذف" title="حذف" onClick={() => setToDelete(c)} icon={<Trash2 className="size-4" />} />
+          <Button size="sm" variant="ghost" aria-label={t('تعديل')} title={t('تعديل')} onClick={() => setForm({ certificate: c })} icon={<Pencil className="size-4" />} />
+          <Button size="sm" variant="ghost" aria-label={t('حذف')} title={t('حذف')} onClick={() => setToDelete(c)} icon={<Trash2 className="size-4" />} />
         </div>
       ),
     },
@@ -454,63 +455,63 @@ export function CertificatesPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="flex max-w-3xl items-start gap-2 text-sm leading-6 text-slate-500">
           <Info className="mt-1 size-4 shrink-0 text-brand-600" />
-          الشهادة أصل استثماري. يُصرف العائد حسب دورية الشهادة (شهري، ربع سنوي، نصف سنوي، سنوي، أو في نهاية المدة): عائد كل صرفة = الأصل × العائد السنوي × أشهر الصرفة ÷ 12، ويُسجل دخلاً تحت «عائد شهادات» فقط عند استلامه فعلياً. العائد ثابت أو متغير أو مرتبط بسعر المركزي أو متناقص؛ عند تغير النسبة يُعاد حساب العوائد التي لم تُستلم فقط.
+          {t('الشهادة أصل استثماري. يُصرف العائد حسب دورية الشهادة (شهري، ربع سنوي، نصف سنوي، سنوي، أو في نهاية المدة): عائد كل صرفة = الأصل × العائد السنوي × أشهر الصرفة ÷ 12، ويُسجل دخلاً تحت «عائد شهادات» فقط عند استلامه فعلياً. العائد ثابت أو متغير أو مرتبط بسعر المركزي أو متناقص؛ عند تغير النسبة يُعاد حساب العوائد التي لم تُستلم فقط.')}
         </p>
         <Button icon={<Plus className="size-4" />} onClick={() => setForm({})}>
-          شهادة جديدة
+          {t('شهادة جديدة')}
         </Button>
       </div>
 
       <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4">
-        <StatTile label="إجمالي الأصول">
+        <StatTile label={t('إجمالي الأصول')}>
           <MoneyText value={s.totalPrincipal} />
         </StatTile>
-        <StatTile label="إجمالي العوائد المتوقعة">
+        <StatTile label={t('إجمالي العوائد المتوقعة')}>
           <MoneyText value={s.totalExpectedReturns} />
         </StatTile>
-        <StatTile label="إجمالي القيمة عند الاستحقاق">
+        <StatTile label={t('إجمالي القيمة عند الاستحقاق')}>
           <MoneyText value={s.totalMaturityValue} />
         </StatTile>
-        <StatTile label="عوائد خلال 90 يوماً" hint={<><span className="num">{upcomingReturns.filter((r) => !r.overdue).length}</span> عائد قادم</>}>
+        <StatTile label={t('عوائد خلال 90 يوماً')} hint={<><span className="num">{upcomingReturns.filter((r) => !r.overdue).length}</span>{' '}{t('عائد قادم')}</>}>
           <MoneyText value={upcomingTotal} />
         </StatTile>
       </div>
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 xl:grid-cols-5">
-        <StatTile label="إجمالي العائد السنوي" hint="عائد سنة للشهادات القائمة، أياً كانت دورية الصرف">
+        <StatTile label={t('إجمالي العائد السنوي')} hint={t('عائد سنة للشهادات القائمة، أياً كانت دورية الصرف')}>
           <ExactAmountText value={s.totalAnnualReturn} />
         </StatTile>
-        <StatTile label="المستلم فعلياً" hint="من العوائد المسجلة كمستلمة">
+        <StatTile label={t('المستلم فعلياً')} hint={t('من العوائد المسجلة كمستلمة')}>
           <MoneyText value={s.totalReceivedReturns} />
         </StatTile>
-        <StatTile label="نشطة">
+        <StatTile label={t('نشطة')}>
           <span className="num">{s.activeCount}</span>
         </StatTile>
-        <StatTile label="قريبة الاستحقاق" hint="خلال 90 يوماً">
+        <StatTile label={t('قريبة الاستحقاق')} hint={t('خلال 90 يوماً')}>
           <span className={cn('num', s.nearMaturityCount > 0 && 'text-amber-600')}>{s.nearMaturityCount}</span>
         </StatTile>
-        <StatTile label="مستحقة">
+        <StatTile label={t('مستحقة')}>
           <span className="num">{s.maturedCount}</span>
         </StatTile>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Card>
-          <CardHeader title="الشهادات" subtitle="الحالة تُحسب من الأيام المتبقية حتى الاستحقاق" />
+          <CardHeader title={t('الشهادات')} subtitle={t('الحالة تُحسب من الأيام المتبقية حتى الاستحقاق')} />
           <DataTable
             rows={certificates}
             columns={columns}
             rowKey={(c) => c.id}
             searchText={(c) => `${c.certificateNumber} ${c.bankName ?? ''}`}
-            searchPlaceholder="بحث برقم الشهادة أو البنك…"
+            searchPlaceholder={t('بحث برقم الشهادة أو البنك…')}
             onRowClick={(c) => setDetailsId(c.id)}
             empty={
               <EmptyState
                 icon={<Landmark className="size-7" />}
-                title="لا توجد شهادات"
-                description="أضف شهاداتك لتتابع عوائدها ومواعيد استحقاقها."
+                title={t('لا توجد شهادات')}
+                description={t('أضف شهاداتك لتتابع عوائدها ومواعيد استحقاقها.')}
                 action={
                   <Button icon={<Plus className="size-4" />} onClick={() => setForm({})}>
-                    شهادة جديدة
+                    {t('شهادة جديدة')}
                   </Button>
                 }
               />
@@ -519,9 +520,9 @@ export function CertificatesPage() {
         </Card>
 
         <Card>
-          <CardHeader title="العوائد القادمة" subtitle="المتأخرة أولاً ثم الأقرب" />
+          <CardHeader title={t('العوائد القادمة')} subtitle={t('المتأخرة أولاً ثم الأقرب')} />
           {upcomingReturns.length === 0 ? (
-            <EmptyState icon={<CalendarClock className="size-7" />} title="لا توجد عوائد قادمة" />
+            <EmptyState icon={<CalendarClock className="size-7" />} title={t('لا توجد عوائد قادمة')} />
           ) : (
             <ul className="divide-y divide-slate-100 dark:divide-slate-800">
               {upcomingReturns.map((r) => {
@@ -530,17 +531,17 @@ export function CertificatesPage() {
                   <li key={r.returnId} className="flex items-center gap-3 px-5 py-3 text-sm">
                     <span className="min-w-0 flex-1">
                       <span className="block font-medium text-slate-800 dark:text-slate-100">
-                        {r.certificateNumber} · العائد {r.sequence}
+                        {t('{0} · العائد {1}', [r.certificateNumber, r.sequence])}
                         {r.destinationWalletName && <span className="ms-1 text-xs font-normal text-slate-500">← {r.destinationWalletName}</span>}
                       </span>
                       <span className="flex items-center gap-1.5 text-xs text-slate-500">
                         {formatShortDate(r.dueDate)}
-                        {r.overdue && <Badge tone="warning">لم يُستلم</Badge>}
+                        {r.overdue && <Badge tone="warning">{t('لم يُستلم')}</Badge>}
                       </span>
                     </span>
                     <MoneyText value={r.expectedAmount} className="font-semibold" />
                     <Button size="sm" variant="secondary" onClick={() => setReceiving({ certificate: cert, ret: { id: r.returnId, sequence: r.sequence, dueDate: r.dueDate, amount: r.expectedAmount, destinationWalletId: r.destinationWalletId } })}>
-                      استلام
+                      {t('استلام')}
                     </Button>
                   </li>
                 );
@@ -568,13 +569,13 @@ export function CertificatesPage() {
       )}
       <ConfirmDialog
         open={!!toDelete}
-        title="حذف الشهادة"
+        title={t('حذف الشهادة')}
         message={
           toDelete
-            ? `سيتم حذف الشهادة ${toDelete.certificateNumber} (${formatMoney(toDelete.principal)})${toDelete.receivedCount ? ` مع ${toDelete.receivedCount} عائد مستلم والدخل المرتبط به` : ''}.`
+            ? t('سيتم حذف الشهادة {0} ({1}){2}.', [toDelete.certificateNumber, formatMoney(toDelete.principal), toDelete.receivedCount ? t(' مع {0} عائد مستلم والدخل المرتبط به', [toDelete.receivedCount]) : ''])
             : ''
         }
-        confirmLabel="حذف"
+        confirmLabel={t('حذف')}
         busy={remove.isPending}
         onConfirm={confirmDelete}
         onCancel={() => setToDelete(null)}

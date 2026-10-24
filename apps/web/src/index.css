@@ -193,3 +193,13 @@
   color: transparent;
   text-shadow: 0 0 0.45em rgb(100 116 139 / 0.95);
 }
+
+/*
+ * English (left-to-right): the interface was designed right-to-left, so the
+ * icons that point along the reading direction (back / forward chevrons and
+ * arrows, undo) are mirrored. Trend arrows (up-right / up-left) keep their
+ * meaning and are not.
+ */
+html[dir='ltr'] :is(.lucide-chevron-left, .lucide-chevron-right, .lucide-chevrons-left, .lucide-chevrons-right, .lucide-arrow-left, .lucide-arrow-right, .lucide-undo-2) {
+  transform: scaleX(-1);
+}

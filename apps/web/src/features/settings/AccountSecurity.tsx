@@ -17,8 +17,9 @@ import { formatTimestamp } from '../../lib/format';
 import { useAuth } from '../../state/auth';
 import { useAppConfig } from '../../state/config';
 import { FormAlert, useAuthForm } from '../auth/components';
+import { t } from '@pfm/shared';
 
-const errorText = (err: unknown) => (err instanceof ApiError ? err.message : 'حدث خطأ غير متوقع، حاول مرة أخرى');
+const errorText = (err: unknown) => (err instanceof ApiError ? err.message : t('حدث خطأ غير متوقع، حاول مرة أخرى'));
 
 /** "مؤكَّد" badge, or a button that (re)sends the verification link — only when the server can send email. */
 export function EmailVerificationStatus({ verified }: { verified: boolean }) {
@@ -29,18 +30,18 @@ export function EmailVerificationStatus({ verified }: { verified: boolean }) {
     mutationFn: () => api.post('/account/email-verification', {}),
     onSuccess: () => {
       setSent(true);
-      toast.success('تم إرسال رابط التأكيد إلى بريدك');
+      toast.success(t('تم إرسال رابط التأكيد إلى بريدك'));
     },
     onError: (err) => toast.error(errorText(err)),
   });
 
-  if (verified) return <Badge tone="success">مؤكَّد</Badge>;
-  if (!config?.features.email) return <Badge tone="neutral">غير مؤكَّد</Badge>;
+  if (verified) return <Badge tone="success">{t('مؤكَّد')}</Badge>;
+  if (!config?.features.email) return <Badge tone="neutral">{t('غير مؤكَّد')}</Badge>;
   return (
     <span className="flex flex-wrap items-center gap-2">
-      <Badge tone="warning">غير مؤكَّد</Badge>
+      <Badge tone="warning">{t('غير مؤكَّد')}</Badge>
       <Button size="sm" variant="secondary" loading={send.isPending} onClick={() => send.mutate()}>
-        {sent ? 'إعادة الإرسال' : 'إرسال رابط التأكيد'}
+        {sent ? t('إعادة الإرسال') : t('إرسال رابط التأكيد')}
       </Button>
     </span>
   );
@@ -64,7 +65,7 @@ export function SessionsCard() {
     mutationFn: (id: number) => api.delete<{ revoked: true; signedOut: boolean }>(`/account/sessions/${id}`),
     onSuccess: (res) => {
       if (res.signedOut) return signedOut();
-      toast.success('تم تسجيل الخروج من الجهاز');
+      toast.success(t('تم تسجيل الخروج من الجهاز'));
       void qc.invalidateQueries({ queryKey: SESSIONS_KEY });
     },
     onError: (err) => toast.error(errorText(err)),
@@ -72,7 +73,7 @@ export function SessionsCard() {
   const revokeOthers = useMutation({
     mutationFn: () => api.post<{ revoked: number }>('/account/sessions/revoke-others', {}),
     onSuccess: (res) => {
-      toast.success(res.revoked ? `تم تسجيل الخروج من ${res.revoked === 1 ? 'جهاز واحد' : `${res.revoked} أجهزة`}` : 'لا توجد أجهزة أخرى');
+      toast.success(res.revoked ? t('تم تسجيل الخروج من {0}', [res.revoked === 1 ? t('جهاز واحد') : t('{0} أجهزة', [res.revoked])]) : t('لا توجد أجهزة أخرى'));
       void qc.invalidateQueries({ queryKey: SESSIONS_KEY });
     },
     onError: (err) => toast.error(errorText(err)),
@@ -81,7 +82,7 @@ export function SessionsCard() {
   const others = sessions.data?.filter((s) => !s.current).length ?? 0;
   return (
     <Card>
-      <CardHeader title="الأجهزة المسجّلة" subtitle="كل جهاز دخلت منه إلى حسابك ولم تسجّل خروجه" icon={<MonitorSmartphone className="size-4" />} />
+      <CardHeader title={t('الأجهزة المسجّلة')} subtitle={t('كل جهاز دخلت منه إلى حسابك ولم تسجّل خروجه')} icon={<MonitorSmartphone className="size-4" />} />
       {sessions.isPending ? (
         <div className="p-5">
           <Spinner />
@@ -102,11 +103,11 @@ export function SessionsCard() {
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                      <span className="truncate">{s.device ?? 'جهاز غير معروف'}</span>
-                      {s.current && <Badge tone="brand">هذا الجهاز</Badge>}
+                      <span className="truncate">{s.device ?? t('جهاز غير معروف')}</span>
+                      {s.current && <Badge tone="brand">{t('هذا الجهاز')}</Badge>}
                     </p>
                     <p className="mt-0.5 text-xs text-slate-500">
-                      {s.location ? `${s.location} · ` : ''}آخر استخدام {formatTimestamp(s.lastSeenAt)}
+                      {t('{0}آخر استخدام {1}', [s.location ? `${s.location} · ` : '', formatTimestamp(s.lastSeenAt)])}
                     </p>
                   </div>
                   <Button
@@ -116,9 +117,9 @@ export function SessionsCard() {
                     loading={revoke.isPending && revoke.variables === s.id}
                     disabled={revoke.isPending}
                     onClick={() => revoke.mutate(s.id)}
-                    aria-label={s.current ? 'تسجيل الخروج من هذا الجهاز' : `تسجيل الخروج من ${s.device ?? 'الجهاز'}`}
+                    aria-label={s.current ? t('تسجيل الخروج من هذا الجهاز') : t('تسجيل الخروج من {0}', [s.device ?? t('الجهاز')])}
                   >
-                    خروج
+                    {t('خروج')}
                   </Button>
                 </li>
               );
@@ -127,7 +128,7 @@ export function SessionsCard() {
           {others > 0 && (
             <div className="border-t border-slate-100 px-5 py-4 dark:border-slate-800/80">
               <Button variant="secondary" loading={revokeOthers.isPending} onClick={() => revokeOthers.mutate()}>
-                تسجيل الخروج من كل الأجهزة الأخرى
+                {t('تسجيل الخروج من كل الأجهزة الأخرى')}
               </Button>
             </div>
           )}
@@ -149,25 +150,25 @@ export function DeleteAccountCard() {
 
   return (
     <Card className="border-rose-200 dark:border-rose-500/25">
-      <CardHeader title="حذف الحساب" subtitle="حذف نهائي للحساب وكل بياناته المالية — لا يمكن التراجع عنه" icon={<ShieldAlert className="size-4 text-rose-600" />} />
+      <CardHeader title={t('حذف الحساب')} subtitle={t('حذف نهائي للحساب وكل بياناته المالية — لا يمكن التراجع عنه')} icon={<ShieldAlert className="size-4 text-rose-600" />} />
       <div className="p-5">
         {!open ? (
           <div className="flex flex-col gap-3">
             <p className="text-sm leading-7 text-slate-600 dark:text-slate-300">
-              سيتم حذف حسابك وكل ما سجلته: الدخل والمصروفات والمحافظ والتحويلات والقروض والجمعيات والذهب والشهادات والتقارير والتقدم. ننصحك بتصدير نسخة من بياناتك أولاً من صفحة الاستيراد والتصدير.
+              {t('سيتم حذف حسابك وكل ما سجلته: الدخل والمصروفات والمحافظ والتحويلات والقروض والجمعيات والذهب والشهادات والتقارير والتقدم. ننصحك بتصدير نسخة من بياناتك أولاً من صفحة الاستيراد والتصدير.')}
             </p>
             <div>
               <Button variant="danger" icon={<Trash2 className="size-4" />} onClick={() => setOpen(true)}>
-                حذف حسابي
+                {t('حذف حسابي')}
               </Button>
             </div>
           </div>
         ) : (
           <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
             {formError && <FormAlert>{formError}</FormAlert>}
-            <PasswordField label="كلمة المرور الحالية" autoComplete="current-password" required autoFocus value={form.password} onChange={set('password')} error={errors.password} />
+            <PasswordField label={t('كلمة المرور الحالية')} autoComplete="current-password" required autoFocus value={form.password} onChange={set('password')} error={errors.password} />
             <TextField
-              label={`اكتب «${ACCOUNT_DELETE_CONFIRMATION}» للتأكيد`}
+              label={t('اكتب «{0}» للتأكيد', [ACCOUNT_DELETE_CONFIRMATION])}
               required
               autoComplete="off"
               value={form.confirmation}
@@ -176,7 +177,7 @@ export function DeleteAccountCard() {
             />
             <div className="flex flex-wrap gap-2">
               <Button type="submit" variant="danger" loading={pending} disabled={form.confirmation.trim() !== ACCOUNT_DELETE_CONFIRMATION}>
-                حذف الحساب نهائياً
+                {t('حذف الحساب نهائياً')}
               </Button>
               <Button
                 variant="secondary"
@@ -186,7 +187,7 @@ export function DeleteAccountCard() {
                   setForm({ password: '', confirmation: '' });
                 }}
               >
-                إلغاء
+                {t('إلغاء')}
               </Button>
             </div>
           </form>

@@ -4,6 +4,7 @@ import { addMonths, isValidIsoDate, type IsoDate } from '../dates';
 import { isoDate } from '../validation/primitives';
 import { IMPORT_DATASETS, IMPORT_FILE_TYPES, IMPORT_LIMITS, type ImportDatasetKey, type ImportFileType } from './datasets';
 import type { ColumnMapping } from './parse';
+import { t } from '../i18n';
 
 // ---------------------------------------------------------------- import: analysis
 
@@ -135,7 +136,7 @@ export interface ImportBatchItem {
   canUndo: boolean;
 }
 
-const cell = z.string().max(IMPORT_LIMITS.maxCellLength, { error: `الخلية أطول من ${IMPORT_LIMITS.maxCellLength} حرف` });
+const cell = z.string().max(IMPORT_LIMITS.maxCellLength, { error: t('الخلية أطول من {0} حرف', [IMPORT_LIMITS.maxCellLength]) });
 
 const importRowSchema = z.object({
   row: z.number().int().min(1),
@@ -149,9 +150,9 @@ export const importOptionsSchema = z.object({
 });
 
 export const importPreviewSchema = z.object({
-  dataset: z.enum(IMPORT_DATASETS, { error: 'نوع البيانات غير مدعوم' }),
+  dataset: z.enum(IMPORT_DATASETS, { error: t('نوع البيانات غير مدعوم') }),
   mapping: z.record(z.string().max(40), z.number().int().min(0).max(IMPORT_LIMITS.maxColumns - 1).nullable()),
-  rows: z.array(importRowSchema).max(IMPORT_LIMITS.maxRows, { error: `الحد الأقصى ${IMPORT_LIMITS.maxRows} صف في الاستيراد الواحد` }),
+  rows: z.array(importRowSchema).max(IMPORT_LIMITS.maxRows, { error: t('الحد الأقصى {0} صف في الاستيراد الواحد', [IMPORT_LIMITS.maxRows]) }),
   options: importOptionsSchema.default({ duplicates: 'skip', createMissing: false, mode: 'atomic' }),
 });
 export type ImportPreviewRequest = z.input<typeof importPreviewSchema>;
@@ -210,42 +211,42 @@ export type ExportDatasetKey = (typeof EXPORT_DATASETS)[number];
 
 /** What the user picks in "Data". */
 export const EXPORT_SCOPES = {
-  everything: { label: 'كل البيانات', datasets: EXPORT_DATASETS },
-  transactions: { label: 'المعاملات (دخل ومصروفات)', datasets: ['transactions'] },
-  income: { label: 'الدخل', datasets: ['income'] },
-  expenses: { label: 'المصروفات', datasets: ['expenses'] },
-  transfers: { label: 'التحويلات', datasets: ['transfers'] },
-  investments: { label: 'الاستثمارات (ذهب وشهادات)', datasets: ['gold', 'certificates'] },
-  gold: { label: 'الذهب', datasets: ['gold'] },
-  certificates: { label: 'الشهادات البنكية', datasets: ['certificates'] },
-  liabilities: { label: 'السلف والديون', datasets: ['loans', 'debts'] },
-  accounts: { label: 'المحافظ والحسابات', datasets: ['accounts'] },
-  categories: { label: 'التصنيفات ومصادر الدخل', datasets: ['categories', 'income_sources'] },
+  everything: { label: t('كل البيانات'), datasets: EXPORT_DATASETS },
+  transactions: { label: t('المعاملات (دخل ومصروفات)'), datasets: ['transactions'] },
+  income: { label: t('الدخل'), datasets: ['income'] },
+  expenses: { label: t('المصروفات'), datasets: ['expenses'] },
+  transfers: { label: t('التحويلات'), datasets: ['transfers'] },
+  investments: { label: t('الاستثمارات (ذهب وشهادات)'), datasets: ['gold', 'certificates'] },
+  gold: { label: t('الذهب'), datasets: ['gold'] },
+  certificates: { label: t('الشهادات البنكية'), datasets: ['certificates'] },
+  liabilities: { label: t('السلف والديون'), datasets: ['loans', 'debts'] },
+  accounts: { label: t('المحافظ والحسابات'), datasets: ['accounts'] },
+  categories: { label: t('التصنيفات ومصادر الدخل'), datasets: ['categories', 'income_sources'] },
 } as const satisfies Record<string, { label: string; datasets: readonly ExportDatasetKey[] }>;
 export type ExportScope = keyof typeof EXPORT_SCOPES;
 
 export const EXPORT_RANGES = ['all', 'this_month', 'last_month', 'this_year', 'last_year', 'custom'] as const;
 export type ExportRangePreset = (typeof EXPORT_RANGES)[number];
 export const EXPORT_RANGE_LABELS: Record<ExportRangePreset, string> = {
-  all: 'كل الفترات',
-  this_month: 'هذا الشهر',
-  last_month: 'الشهر الماضي',
-  this_year: 'هذا العام',
-  last_year: 'العام الماضي',
-  custom: 'فترة مخصصة',
+  all: t('كل الفترات'),
+  this_month: t('هذا الشهر'),
+  last_month: t('الشهر الماضي'),
+  this_year: t('هذا العام'),
+  last_year: t('العام الماضي'),
+  custom: t('فترة مخصصة'),
 };
 
 export const exportQuerySchema = z
   .object({
-    format: z.enum(EXPORT_FORMATS, { error: 'صيغة غير مدعومة' }),
+    format: z.enum(EXPORT_FORMATS, { error: t('صيغة غير مدعومة') }),
     scope: z.enum(Object.keys(EXPORT_SCOPES) as [ExportScope, ...ExportScope[]]).default('everything'),
     range: z.enum(EXPORT_RANGES).default('all'),
     from: isoDate.optional(),
     to: isoDate.optional(),
   })
   .superRefine((v, ctx) => {
-    if (v.range === 'custom' && (!v.from || !v.to)) ctx.addIssue({ code: 'custom', message: 'حدد تاريخ البداية والنهاية', path: ['from'] });
-    if (v.from && v.to && v.from > v.to) ctx.addIssue({ code: 'custom', message: 'تاريخ البداية يجب أن يسبق تاريخ النهاية', path: ['to'] });
+    if (v.range === 'custom' && (!v.from || !v.to)) ctx.addIssue({ code: 'custom', message: t('حدد تاريخ البداية والنهاية'), path: ['from'] });
+    if (v.from && v.to && v.from > v.to) ctx.addIssue({ code: 'custom', message: t('تاريخ البداية يجب أن يسبق تاريخ النهاية'), path: ['to'] });
   });
 export type ExportQuery = z.infer<typeof exportQuerySchema>;
 
@@ -279,7 +280,7 @@ export function resolveExportRange(preset: ExportRangePreset, todayDate: IsoDate
       return { from: `${y - 1}-01-01`, to: `${y - 1}-12-31`, label: `${EXPORT_RANGE_LABELS.last_year} (${y - 1})` };
     case 'custom':
       if (!from || !to || !isValidIsoDate(from) || !isValidIsoDate(to)) throw new RangeError('custom range needs from and to');
-      return { from, to, label: `من ${from} إلى ${to}` };
+      return { from, to, label: t('من {0} إلى {1}', [from, to]) };
     default:
       return { from: null, to: null, label: EXPORT_RANGE_LABELS.all };
   }

@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { FinancialRuleError } from '../errors';
 import { collectionTurnsProblem, resolveAssociationAmounts } from '../engine/association';
 import { floatingRate } from '../engine/certificate';
+import { DEBT_TYPES, LOAN_FEES_TIMINGS, LOAN_FREQUENCIES, LOAN_INTEREST_METHODS, LOAN_RATE_BASES, MAX_LOAN_INSTALLMENTS } from '../engine/installment-loan';
 import { exactDecimal, isValidCalculatorAmount } from '../engine/gold';
 import { type WalletTransferFeeFields, transferFeeRuleProblem, walletTransferFeeRule } from '../engine/transfer-fee';
 import { FinanceDecimal, Money } from '../money';
@@ -40,6 +41,7 @@ import {
   signedMoney,
   year,
 } from './primitives';
+import { t as tl } from '../i18n';
 
 const choice = <T extends readonly [string, ...string[]]>(values: T) =>
   z.enum(values, { error: (i) => (i.input === undefined ? MSG.required : MSG.invalid) });
@@ -58,9 +60,12 @@ export const idParamSchema = z.object({ id: z.coerce.number().int().positive({ e
 
 export const settingsUpdateSchema = z.object({
   /** The timezone is system configuration (APP_TIMEZONE), not a user setting. */
-  timezone: z.undefined({ error: 'المنطقة الزمنية تُضبط مركزياً من إعدادات النظام (APP_TIMEZONE) ولا يمكن تغييرها من هنا' }).optional(),
+  timezone: z.undefined({ error: tl('المنطقة الزمنية تُضبط مركزياً من إعدادات النظام (APP_TIMEZONE) ولا يمكن تغييرها من هنا') }).optional(),
   numberingSystem: z.enum(['latn', 'arab']).optional(),
   paydayDay: z.number().int().min(1).max(31).nullable().optional(),
+  /** The account's ledger currency (ISO 4217); the API decides whether it may change. */
+  currencyCode: z.string().regex(/^[A-Z]{3}$/, { error: tl('رمز عملة غير صالح') }).optional(),
+  language: z.enum(['ar', 'en']).optional(),
 });
 export type SettingsUpdateInput = z.infer<typeof settingsUpdateSchema>;
 
@@ -112,7 +117,7 @@ export const categoryUpdateSchema = z.object({
 export type CategoryUpdateInput = z.input<typeof categoryUpdateSchema>;
 export type CategoryUpdate = z.infer<typeof categoryUpdateSchema>;
 
-const OPENING_BALANCE_MSG = 'الرصيد الافتتاحي لا يمكن أن يكون سالباً إلا لبطاقات الائتمان';
+const OPENING_BALANCE_MSG = tl('الرصيد الافتتاحي لا يمكن أن يكون سالباً إلا لبطاقات الائتمان');
 
 /** Opening balance may only be negative for credit cards. */
 export function isValidOpeningBalance(openingBalance: string, type: string): boolean {
@@ -228,6 +233,8 @@ export const incomeCreateSchema = z.object({
   incomeSourceId: entityId,
   description: optionalText(200),
   notes: optionalText(),
+  /** One per income the user confirms: a retried request returns the same income. */
+  requestId: z.uuid({ error: MSG.invalid }).optional(),
 });
 export type IncomeCreate = z.infer<typeof incomeCreateSchema>;
 
@@ -248,6 +255,29 @@ export const expenseCreateSchema = z.object({
   requestId: z.uuid({ error: MSG.invalid }).optional(),
 });
 export type ExpenseCreate = z.infer<typeof expenseCreateSchema>;
+
+/**
+ * One entry from the home-screen widget (a linked device): an expense or an
+ * income, saved through the same services as the app's own form. requestId
+ * is required — the device sends the same one on every retry of the entry.
+ * Without a date it is today (the account's calendar day).
+ */
+const quickEntryBase = {
+  amount: positiveMoney,
+  walletId: entityId,
+  date: isoDate.optional(),
+  notes: optionalText(),
+  requestId: z.uuid({ error: MSG.invalid }),
+};
+export const quickEntrySchema = z.discriminatedUnion(
+  'kind',
+  [
+    z.object({ kind: z.literal('expense'), categoryId: entityId, applyFee: z.boolean({ error: MSG.invalid }).optional(), ...quickEntryBase }),
+    z.object({ kind: z.literal('income'), incomeSourceId: entityId, ...quickEntryBase }),
+  ],
+  { error: MSG.invalid },
+);
+export type QuickEntry = z.infer<typeof quickEntrySchema>;
 
 /** Edits: every field optional, omitted fields are left unchanged. */
 export const incomeUpdateSchema = z.object({
@@ -289,10 +319,10 @@ const dateFilterShape = {
 
 function refineDateFilter(v: { year?: number; month?: number; from?: string; to?: string }, ctx: z.RefinementCtx) {
   if (v.month !== undefined && v.year === undefined) {
-    ctx.addIssue({ code: 'custom', message: 'يجب تحديد السنة مع الشهر', path: ['year'] });
+    ctx.addIssue({ code: 'custom', message: tl('يجب تحديد السنة مع الشهر'), path: ['year'] });
   }
   if (v.from && v.to && v.from > v.to) {
-    ctx.addIssue({ code: 'custom', message: 'تاريخ البداية يجب أن يسبق تاريخ النهاية', path: ['to'] });
+    ctx.addIssue({ code: 'custom', message: tl('تاريخ البداية يجب أن يسبق تاريخ النهاية'), path: ['to'] });
   }
 }
 
@@ -345,7 +375,7 @@ export const transferCreateSchema = z
     applyFee: z.boolean({ error: MSG.invalid }).optional(),
   })
   .refine((t) => t.fromWalletId !== t.toWalletId, {
-    error: 'لا يمكن التحويل إلى نفس المحفظة',
+    error: tl('لا يمكن التحويل إلى نفس المحفظة'),
     path: ['toWalletId'],
   });
 export type TransferCreate = z.infer<typeof transferCreateSchema>;
@@ -362,7 +392,7 @@ export const transferUpdateSchema = z
   })
   // Checked here when both are sent; the service checks the merged record otherwise.
   .refine((t) => t.fromWalletId === undefined || t.fromWalletId !== t.toWalletId, {
-    error: 'لا يمكن التحويل إلى نفس المحفظة',
+    error: tl('لا يمكن التحويل إلى نفس المحفظة'),
     path: ['toWalletId'],
   });
 export type TransferUpdate = z.infer<typeof transferUpdateSchema>;
@@ -384,15 +414,15 @@ export const transferListQuerySchema = z
     sortBy: z.enum(TRANSFER_SORT_FIELDS).default('date'),
   })
   .superRefine((v, ctx) => {
-    if (v.month !== undefined && v.year === undefined) ctx.addIssue({ code: 'custom', message: 'يجب تحديد السنة مع الشهر', path: ['year'] });
-    if (v.from && v.to && v.from > v.to) ctx.addIssue({ code: 'custom', message: 'تاريخ البداية يجب أن يسبق تاريخ النهاية', path: ['to'] });
+    if (v.month !== undefined && v.year === undefined) ctx.addIssue({ code: 'custom', message: tl('يجب تحديد السنة مع الشهر'), path: ['year'] });
+    if (v.from && v.to && v.from > v.to) ctx.addIssue({ code: 'custom', message: tl('تاريخ البداية يجب أن يسبق تاريخ النهاية'), path: ['to'] });
   });
 export type TransferListQuery = z.infer<typeof transferListQuerySchema>;
 
 // ---------------------------------------------------------------- loans & debts
 
 const dueAfterDate = <T extends { date: string; dueDate: string | null }>(v: T) => !v.dueDate || v.dueDate >= v.date;
-const dueAfterMsg = { error: 'تاريخ الاستحقاق لا يمكن أن يسبق تاريخ العملية', path: ['dueDate'] };
+const dueAfterMsg = { error: tl('تاريخ الاستحقاق لا يمكن أن يسبق تاريخ العملية'), path: ['dueDate'] };
 
 /**
  * Whether recording the loan/debt moves money now: true (default, the
@@ -410,7 +440,7 @@ const settlementCreateShape = {
 };
 // Reported together with the other missing fields (runs even when they fail).
 const walletChosen = (v: { affectsWallet?: boolean; walletId?: number | null }) => v?.affectsWallet === false || !!v?.walletId;
-const walletChosenMsg = { error: 'اختر المحفظة', path: ['walletId'], when: () => true };
+const walletChosenMsg = { error: tl('اختر المحفظة'), path: ['walletId'], when: () => true };
 
 export const loanCreateSchema = z
   .object({ ...settlementCreateShape, borrowerName: requiredText(80) })
@@ -419,12 +449,108 @@ export const loanCreateSchema = z
   .transform((v) => ({ ...v, walletId: v.affectsWallet ? v.walletId : null }));
 export type LoanCreate = z.infer<typeof loanCreateSchema>;
 
+/** Empty / missing optional amount → null. */
+const loanMoney = (money: typeof positiveMoney) => z.union([money, z.literal(''), z.null()]).optional().transform((v) => (v === '' || v === undefined ? null : v));
+const loanCount = (min: number, max: number, message: string) =>
+  z
+    .union([z.coerce.number({ error: message }).int({ error: message }).min(min, { error: message }).max(max, { error: message }), z.literal(''), z.null()])
+    .optional()
+    .transform((v) => (v === '' || v === undefined ? null : v));
+/** Percent, up to 4 decimals, 0–100 (0 is allowed: a rate written as 0%). */
+const loanRate = z
+  .union([z.string().trim(), z.number(), z.null()])
+  .optional()
+  .transform((v, ctx) => {
+    if (v === '' || v === undefined || v === null) return null;
+    const s = String(v);
+    if (!/^\d{1,3}(\.\d{1,4})?$/.test(s) || Number(s) > 100) {
+      ctx.addIssue({ code: 'custom', message: tl('النسبة بين 0 و 100 (حتى 4 أرقام عشرية)') });
+      return z.NEVER;
+    }
+    return s;
+  });
+
+/**
+ * An installment loan's contract terms (قرض بالتقسيط). Only the terms the
+ * chosen method uses are kept; whether they are enough for a reliable
+ * schedule is decided by the engine (buildLoanSchedule), which names the
+ * missing term instead of assuming one.
+ */
+export const loanTermsSchema = z
+  .object({
+    firstDueDate: isoDate,
+    frequency: choice(LOAN_FREQUENCIES),
+    intervalDays: loanCount(1, 366, tl('عدد الأيام بين الأقساط من 1 إلى 366')),
+    count: loanCount(1, MAX_LOAN_INSTALLMENTS, tl('عدد الأقساط من 1 إلى {0}', [MAX_LOAN_INSTALLMENTS])),
+    installmentAmount: loanMoney(positiveMoney),
+    interestMethod: choice(LOAN_INTEREST_METHODS).default('none'),
+    rate: loanRate,
+    rateBasis: choice(LOAN_RATE_BASES).nullish().transform((v) => v ?? null),
+    interestAmount: loanMoney(nonNegativeMoney),
+    fees: loanMoney(nonNegativeMoney),
+    feesTiming: choice(LOAN_FEES_TIMINGS).default('first'),
+    balloon: loanMoney(nonNegativeMoney),
+    contractTotal: loanMoney(positiveMoney),
+  })
+  .transform((v) => {
+    const rated = v.interestMethod === 'flat_rate' || v.interestMethod === 'reducing_balance';
+    return {
+      ...v,
+      intervalDays: v.frequency === 'custom' ? v.intervalDays : null,
+      // The count wins when both are written; the amount alone gives the count.
+      installmentAmount: v.count === null ? v.installmentAmount : null,
+      rate: rated ? v.rate : null,
+      rateBasis: rated ? v.rateBasis : null,
+      interestAmount: v.interestMethod === 'fixed_amount' ? v.interestAmount : null,
+    };
+  });
+export type LoanTermsInput = z.input<typeof loanTermsSchema>;
+export type LoanTermsData = z.infer<typeof loanTermsSchema>;
+
+/**
+ * A debt: simple (دين عادي — the existing behaviour, the default) or an
+ * installment loan (قرض بالتقسيط) with its contract terms. For a loan, the
+ * expected repayment date is its last installment's.
+ */
 export const debtCreateSchema = z
-  .object({ ...settlementCreateShape, lenderName: requiredText(80) })
+  .object({
+    ...settlementCreateShape,
+    lenderName: requiredText(80),
+    debtType: choice(DEBT_TYPES).default('simple'),
+    loan: loanTermsSchema.nullish(),
+    repaymentWalletId: optionalEntityId,
+  })
   .refine(dueAfterDate, dueAfterMsg)
   .refine(walletChosen, walletChosenMsg)
-  .transform((v) => ({ ...v, walletId: v.affectsWallet ? v.walletId : null }));
+  .refine((v) => v.debtType === 'simple' || !!v.loan, { error: tl('اكتب شروط القرض: تاريخ أول قسط والدورية وعدد الأقساط أو قيمة القسط'), path: ['loan'] })
+  .transform((v) => ({
+    ...v,
+    walletId: v.affectsWallet ? v.walletId : null,
+    loan: v.debtType === 'installment' ? v.loan! : null,
+    repaymentWalletId: v.debtType === 'installment' ? v.repaymentWalletId : null,
+    dueDate: v.debtType === 'installment' ? null : v.dueDate,
+  }));
 export type DebtCreate = z.infer<typeof debtCreateSchema>;
+
+/** The schedule a loan's terms give, before it is recorded (the form's preview). */
+export const loanPreviewSchema = z.object({ principal: positiveMoney, date: isoDate, loan: loanTermsSchema });
+export type LoanPreviewInput = z.infer<typeof loanPreviewSchema>;
+
+/** Early settlement of an installment loan: everything still owed, or without the interest of installments not due yet. */
+export const loanSettleSchema = z.object({
+  date: isoDate,
+  walletId: entityId,
+  waiveFutureInterest: z.boolean({ error: MSG.invalid }).default(false),
+  notes: optionalText(),
+  requestId: z.uuid({ error: tl('قيمة غير صالحة') }).optional(),
+});
+export type LoanSettle = z.infer<typeof loanSettleSchema>;
+
+/** An installment no payment touched: its date, interest and fees (its principal stays). */
+export const loanInstallmentUpdateSchema = z
+  .object({ dueDate: isoDate.optional(), interest: nonNegativeMoney.optional(), fees: nonNegativeMoney.optional() })
+  .refine((v) => v.dueDate !== undefined || v.interest !== undefined || v.fees !== undefined, { error: tl('لا توجد تغييرات للحفظ') });
+export type LoanInstallmentUpdate = z.infer<typeof loanInstallmentUpdateSchema>;
 
 /** Loan repayment received or debt repayment made. */
 export const repaymentCreateSchema = z.object({
@@ -432,6 +558,8 @@ export const repaymentCreateSchema = z.object({
   amount: positiveMoney,
   walletId: entityId,
   notes: optionalText(),
+  /** A retried request returns the payment already recorded (debts). */
+  requestId: z.uuid({ error: tl('قيمة غير صالحة') }).optional(),
 });
 export type RepaymentCreate = z.infer<typeof repaymentCreateSchema>;
 
@@ -442,6 +570,71 @@ export const repaymentUpdateSchema = z.object({
   notes: optionalText().optional(),
 });
 export type RepaymentUpdate = z.infer<typeof repaymentUpdateSchema>;
+
+/** What a payment paid of one installment's principal, interest and fees (must add up to its amount). */
+const paymentSplit = z
+  .object({ principal: nonNegativeMoney, interest: nonNegativeMoney, fees: nonNegativeMoney })
+  .optional();
+const splitMatches = (v: { amount?: string; split?: { principal: string; interest: string; fees: string } }) =>
+  !v.split || !v.amount || Money.of(v.split.principal).plus(v.split.interest).plus(v.split.fees).eq(v.amount);
+const splitMsg = { error: tl('توزيع الدفعة (أصل + فائدة + رسوم) يجب أن يساوي المبلغ'), path: ['split'] };
+
+/**
+ * A debt payment. affectsWallet (default true, the existing behaviour) moves
+ * the chosen wallet; false records a payment whose money moved outside the app
+ * (e.g. installments paid before the loan was entered) — no wallet, no wallet
+ * transaction. Installment loans: installmentId pays that installment (split:
+ * its principal / interest / fees); without it the payment covers the oldest
+ * installments first.
+ */
+export const debtRepaymentCreateSchema = z
+  .object({
+    date: isoDate,
+    amount: positiveMoney,
+    affectsWallet: z.boolean({ error: MSG.invalid }).default(true),
+    walletId: optionalEntityId,
+    notes: optionalText(),
+    requestId: z.uuid({ error: tl('قيمة غير صالحة') }).optional(),
+    installmentId: entityId.optional(),
+    split: paymentSplit,
+  })
+  .refine(walletChosen, walletChosenMsg)
+  .refine(splitMatches, splitMsg)
+  .refine((v) => !v.split || v.installmentId !== undefined, { error: tl('اختر القسط الذي توزع عليه الدفعة'), path: ['installmentId'] })
+  .transform((v) => ({ ...v, walletId: v.affectsWallet ? v.walletId : null }));
+export type DebtRepaymentCreate = z.infer<typeof debtRepaymentCreateSchema>;
+
+/**
+ * Correcting a debt payment. walletImpact:
+ * - 'apply' (default): the wallet follows the corrected payment — its one
+ *   transaction is adjusted (or created once / removed, per affectsWallet).
+ * - 'keep': only the payment and its installments change; the wallet
+ *   transaction (if any) stays exactly as it is.
+ */
+export const debtRepaymentUpdateSchema = z
+  .object({
+    date: isoDate.optional(),
+    amount: positiveMoney.optional(),
+    walletId: optionalEntityId.optional(),
+    notes: optionalText().optional(),
+    walletImpact: z.enum(['apply', 'keep'], { error: MSG.invalid }).default('apply'),
+    affectsWallet: z.boolean({ error: MSG.invalid }).optional(),
+    installmentId: entityId.optional(),
+    split: paymentSplit,
+  })
+  .refine(splitMatches, splitMsg)
+  .refine((v) => v.walletImpact === 'apply' || (v.affectsWallet === undefined && v.walletId === undefined), {
+    error: tl('مع «تعديل القسط فقط» لا تتغير المحفظة ولا أثرها'),
+    path: ['walletImpact'],
+  });
+export type DebtRepaymentUpdate = z.infer<typeof debtRepaymentUpdateSchema>;
+
+/** Installments paid before the loan was entered: each one up to `throughNumber` is recorded paid, without wallet impact. */
+export const priorInstallmentsSchema = z.object({
+  throughNumber: z.coerce.number({ error: MSG.invalid }).int({ error: MSG.invalid }).min(1, { error: MSG.invalid }).max(360, { error: MSG.invalid }),
+  requestId: z.uuid({ error: tl('قيمة غير صالحة') }).optional(),
+});
+export type PriorInstallments = z.infer<typeof priorInstallmentsSchema>;
 
 const settlementUpdateShape = {
   date: isoDate.optional(),
@@ -457,8 +650,9 @@ export const loanUpdateSchema = z
   .refine(dueAfterIfBoth, dueAfterMsg);
 export type LoanUpdate = z.infer<typeof loanUpdateSchema>;
 
+/** A loan's terms change only while nothing is paid yet (its schedule is rebuilt); the type never changes. */
 export const debtUpdateSchema = z
-  .object({ ...settlementUpdateShape, lenderName: requiredText(80).optional() })
+  .object({ ...settlementUpdateShape, lenderName: requiredText(80).optional(), loan: loanTermsSchema.optional(), repaymentWalletId: optionalEntityId.optional() })
   .refine(dueAfterIfBoth, dueAfterMsg);
 export type DebtUpdate = z.infer<typeof debtUpdateSchema>;
 
@@ -472,6 +666,8 @@ export const settlementListQuerySchema = z
     from: isoDate.optional(),
     to: isoDate.optional(),
     status: z.enum(['open', 'settled']).optional(),
+    /** Debts only: دين عادي / قرض بالتقسيط. */
+    debtType: z.enum(DEBT_TYPES).optional(),
     walletId: z.coerce.number().int().positive({ error: MSG.id }).optional(),
     search: z.string().trim().max(100).optional(),
     page: z.coerce.number().int().min(1).default(1),
@@ -480,8 +676,8 @@ export const settlementListQuerySchema = z
     sortDir: z.enum(['asc', 'desc']).default('desc'),
   })
   .superRefine((v, ctx) => {
-    if (v.month !== undefined && v.year === undefined) ctx.addIssue({ code: 'custom', message: 'يجب تحديد السنة مع الشهر', path: ['year'] });
-    if (v.from && v.to && v.from > v.to) ctx.addIssue({ code: 'custom', message: 'تاريخ البداية يجب أن يسبق تاريخ النهاية', path: ['to'] });
+    if (v.month !== undefined && v.year === undefined) ctx.addIssue({ code: 'custom', message: tl('يجب تحديد السنة مع الشهر'), path: ['year'] });
+    if (v.from && v.to && v.from > v.to) ctx.addIssue({ code: 'custom', message: tl('تاريخ البداية يجب أن يسبق تاريخ النهاية'), path: ['to'] });
   });
 export type SettlementListQuery = z.infer<typeof settlementListQuerySchema>;
 
@@ -491,10 +687,10 @@ const installmentsCount = z
   .number({ error: MSG.required })
   .int({ error: MSG.invalid })
   // Matches the database constraint (installments_count BETWEEN 2 AND 120): a جمعية has at least two turns.
-  .min(2, { error: 'عدد الأقساط يجب أن يكون 2 على الأقل' })
-  .max(120, { error: 'عدد الأقساط لا يتجاوز 120' });
+  .min(2, { error: tl('عدد الأقساط يجب أن يكون 2 على الأقل') })
+  .max(120, { error: tl('عدد الأقساط لا يتجاوز 120') });
 
-const associationFrequency = z.enum(ASSOCIATION_FREQUENCIES, { error: 'اختر نظام الجمعية: شهري أو كل أسبوعين أو أسبوعي' });
+const associationFrequency = z.enum(ASSOCIATION_FREQUENCIES, { error: tl('اختر نظام الجمعية: شهري أو كل أسبوعين أو أسبوعي') });
 
 /**
  * «عدد الحصص»: whole or half shares — 0.5, 1, 1.5, 2 … Each whole share has
@@ -503,7 +699,7 @@ const associationFrequency = z.enum(ASSOCIATION_FREQUENCIES, { error: 'اختر 
 const sharesField = z.union([z.number({ error: MSG.invalid }), z.string({ error: MSG.invalid })]).transform((v, ctx) => {
   const s = typeof v === 'number' ? String(v) : v.trim();
   if (!/^\d{1,3}(\.(5|50|0|00))?$/.test(s) || !(Number(s) > 0) || Number(s) > 120) {
-    ctx.addIssue({ code: 'custom', message: 'عدد الحصص يكون بالحصة أو نصف الحصة (مثل 0.5 أو 1 أو 1.5 أو 2)' });
+    ctx.addIssue({ code: 'custom', message: tl('عدد الحصص يكون بالحصة أو نصف الحصة (مثل 0.5 أو 1 أو 1.5 أو 2)') });
     return z.NEVER;
   }
   return new FinanceDecimal(s).toString();
@@ -553,13 +749,13 @@ export const associationCreateSchema = z
   })
   .superRefine((a, ctx) => {
     if (a.currentInstallment > a.installmentsCount) {
-      ctx.addIssue({ code: 'custom', message: 'رقم القسط الحالي لا يتجاوز عدد الأقساط', path: ['currentInstallment'] });
+      ctx.addIssue({ code: 'custom', message: tl('رقم القسط الحالي لا يتجاوز عدد الأقساط'), path: ['currentInstallment'] });
     }
     checkTurns(a, ctx);
   })
   // Reported together with the other missing fields (runs even when they fail).
   .refine((a) => a?.shareAmount !== undefined || a?.installmentAmount !== undefined, {
-    message: 'قيمة الفرد لكل فترة مطلوبة',
+    message: tl('قيمة الفرد لكل فترة مطلوبة'),
     path: ['shareAmount'],
     when: () => true,
   })
@@ -594,7 +790,7 @@ export const associationUpdateSchema = z
   })
   .superRefine((a, ctx) => {
     if (a.installmentsCount !== undefined && a.currentInstallment !== undefined && a.currentInstallment > a.installmentsCount) {
-      ctx.addIssue({ code: 'custom', message: 'رقم القسط الحالي لا يتجاوز عدد الأقساط', path: ['currentInstallment'] });
+      ctx.addIssue({ code: 'custom', message: tl('رقم القسط الحالي لا يتجاوز عدد الأقساط'), path: ['currentInstallment'] });
     }
     // Checked here when the request carries everything needed; the service checks against the stored values too.
     if (a.shares !== undefined) checkTurns(a, ctx);
@@ -691,7 +887,7 @@ export const monthlyIncomePlanBulkSchema = z.object({
     .array(z.object({ month, expectedAmount }))
     .min(1, { error: MSG.required })
     .max(12)
-    .refine((ms) => new Set(ms.map((m) => m.month)).size === ms.length, { error: 'كل شهر يُذكر مرة واحدة فقط' }),
+    .refine((ms) => new Set(ms.map((m) => m.month)).size === ms.length, { error: tl('كل شهر يُذكر مرة واحدة فقط') }),
 });
 export type MonthlyIncomePlanBulk = z.infer<typeof monthlyIncomePlanBulkSchema>;
 
@@ -722,7 +918,7 @@ export type PaydayPlanCreate = z.infer<typeof paydayPlanCreateSchema>;
 export const goldKarat = z
   .number({ error: MSG.required })
   .refine((k): k is (typeof GOLD_KARATS)[number] => (GOLD_KARATS as readonly number[]).includes(k), {
-    error: `العيار يجب أن يكون أحد: ${GOLD_KARATS.join('، ')}`,
+    error: tl('العيار يجب أن يكون أحد: {0}', [GOLD_KARATS.join(tl('، '))]),
   });
 
 /** A gold purchase: only the inputs are stored; commission, sale value and profit are derived. */
@@ -770,7 +966,7 @@ const goldSaleFields = {
 };
 const feesWithinGross = (v: { grossProceeds?: string; saleFees?: string }) =>
   v.grossProceeds === undefined || v.saleFees === undefined || !Money.of(v.saleFees).gt(v.grossProceeds);
-const FEES_TOO_HIGH = { error: 'الخصومات لا يمكن أن تزيد على إجمالي البيع', path: ['saleFees'] };
+const FEES_TOO_HIGH = { error: tl('الخصومات لا يمكن أن تزيد على إجمالي البيع'), path: ['saleFees'] };
 
 /** A gold sale from one piece; its cost and realized profit are derived. */
 export const goldSaleCreateSchema = z
@@ -804,7 +1000,7 @@ export const goldReportQuerySchema = z
     wallet: z.union([z.enum(['all', 'none']), z.coerce.number().int().positive()]).default('all'),
     granularity: z.enum(['day', 'month', 'year']).default('month'),
   })
-  .refine((v) => !v.from || !v.to || v.from <= v.to, { error: 'تاريخ البداية بعد تاريخ النهاية', path: ['to'] });
+  .refine((v) => !v.from || !v.to || v.from <= v.to, { error: tl('تاريخ البداية بعد تاريخ النهاية'), path: ['to'] });
 export type GoldReportQuery = z.infer<typeof goldReportQuerySchema>;
 
 /** Current sale price of a predefined piece (karat + exact weight). */
@@ -830,11 +1026,11 @@ export const goldPriceHistoryQuerySchema = z.object({ karat: z.coerce.number({ e
 
 /** A calculator amount (commission / cash back per gram): a number ≥ 0 with at most 4 decimals, kept exactly as written. */
 const calculatorAmount = z
-  .union([z.string(), z.number()], { error: (issue) => (issue.input === undefined || issue.input === null ? 'هذا الحقل مطلوب' : 'رقم غير صالح') })
+  .union([z.string(), z.number()], { error: (issue) => (issue.input === undefined || issue.input === null ? tl('هذا الحقل مطلوب') : tl('رقم غير صالح')) })
   .transform((v) => String(v).trim())
-  .refine((v) => isValidCalculatorAmount(v), { error: 'أدخل رقماً موجباً أو صفراً بحد أقصى 4 منازل عشرية' })
+  .refine((v) => isValidCalculatorAmount(v), { error: tl('أدخل رقماً موجباً أو صفراً بحد أقصى 4 منازل عشرية') })
   .transform(exactDecimal);
-const calculatorGrams = grams.refine((v) => Number(v) < 1_000_000, { error: 'الوزن أقل من مليون جرام' }).transform(exactDecimal);
+const calculatorGrams = grams.refine((v) => Number(v) < 1_000_000, { error: tl('الوزن أقل من مليون جرام') }).transform(exactDecimal);
 
 /** One row of the gold calculator (حاسبة الذهب); its buy and sell prices are calculated from today's gold price. */
 export const goldCalculatorRowSchema = z.object({
@@ -848,19 +1044,19 @@ export type GoldCalculatorRowUpdate = z.infer<typeof goldCalculatorRowUpdateSche
 
 const durationYears = z
   .number({ error: MSG.required })
-  .int({ error: 'المدة بالسنوات يجب أن تكون عدداً صحيحاً' })
-  .min(1, { error: 'المدة سنة واحدة على الأقل' })
-  .max(30, { error: 'المدة لا تتجاوز 30 سنة' });
+  .int({ error: tl('المدة بالسنوات يجب أن تكون عدداً صحيحاً') })
+  .min(1, { error: tl('المدة سنة واحدة على الأقل') })
+  .max(30, { error: tl('المدة لا تتجاوز 30 سنة') });
 
-const payoutFrequency = z.enum(PAYOUT_FREQUENCIES, { error: 'اختر دورية صرف العائد: شهري أو ربع سنوي أو نصف سنوي أو سنوي أو في نهاية المدة' });
+const payoutFrequency = z.enum(PAYOUT_FREQUENCIES, { error: tl('اختر دورية صرف العائد: شهري أو ربع سنوي أو نصف سنوي أو سنوي أو في نهاية المدة') });
 
-const rateType = z.enum(CERTIFICATE_RATE_TYPES, { error: 'اختر نوع العائد: ثابت أو متغير أو مرتبط بسعر المركزي أو متناقص' });
+const rateType = z.enum(CERTIFICATE_RATE_TYPES, { error: tl('اختر نوع العائد: ثابت أو متغير أو مرتبط بسعر المركزي أو متناقص') });
 
 /** A floating certificate's margin over its reference rate, in percent; may be negative (e.g. −0.5). */
 const rateMarginPercent = z
   .union([z.string(), z.number()], { error: (i) => (i.input === undefined ? MSG.required : MSG.invalid) })
   .transform((v) => String(v).trim())
-  .refine((v) => /^-?\d{1,2}(\.\d{1,4})?$/.test(v), { error: 'الهامش نسبة بين −99 و 99 بحد أقصى 4 منازل عشرية' });
+  .refine((v) => /^-?\d{1,2}(\.\d{1,4})?$/.test(v), { error: tl('الهامش نسبة بين −99 و 99 بحد أقصى 4 منازل عشرية') });
 
 /** Rates of years 2 … N of a declining certificate (year 1 is annualRatePercent). */
 const decliningRates = z.array(ratePercent, { error: MSG.invalid }).max(29);
@@ -907,7 +1103,7 @@ export const certificateCreateSchema = z
         if (v.rateMarginPercent === undefined) required('rateMarginPercent');
       } else if (v?.annualRatePercent === undefined) required('annualRatePercent');
       if (v?.rateType === 'declining' && !v.decliningRates?.length) {
-        ctx.addIssue({ code: 'custom', message: 'أدخل عائد كل سنة بعد السنة الأولى', path: ['decliningRates'] });
+        ctx.addIssue({ code: 'custom', message: tl('أدخل عائد كل سنة بعد السنة الأولى'), path: ['decliningRates'] });
       }
     },
     { when: () => true },
@@ -974,14 +1170,14 @@ export const certificateRateChangeCreateSchema = z
     referenceRatePercent: ratePercent.optional(),
     notes: optionalText(200),
   })
-  .refine((v) => v.ratePercent !== undefined || v.referenceRatePercent !== undefined, { error: 'أدخل النسبة الجديدة', path: ['ratePercent'] });
+  .refine((v) => v.ratePercent !== undefined || v.referenceRatePercent !== undefined, { error: tl('أدخل النسبة الجديدة'), path: ['ratePercent'] });
 export type CertificateRateChangeCreate = z.infer<typeof certificateRateChangeCreateSchema>;
 
 /** Record a return as received: it becomes income under "عائد شهادات". */
 export const certificateReturnReceiveSchema = z
   .object({
     /** Chosen for this return only: into a wallet (income), or without affecting any wallet. Older clients: 'wallet'. */
-    receiptMethod: z.enum(CERTIFICATE_RECEIPT_METHODS, { error: 'اختر طريقة الاستلام' }).default('wallet'),
+    receiptMethod: z.enum(CERTIFICATE_RECEIPT_METHODS, { error: tl('اختر طريقة الاستلام') }).default('wallet'),
     receivedDate: isoDate,
     /** Wallet receipts: defaults to the return's planned destination. */
     walletId: entityId.optional(),
@@ -990,7 +1186,7 @@ export const certificateReturnReceiveSchema = z
     notes: optionalText(),
   })
   .refine((v) => v.receiptMethod === 'wallet' || v.walletId === undefined, {
-    error: 'الاستلام بدون محفظة لا يضيف المبلغ لأي محفظة — لا تختر محفظة',
+    error: tl('الاستلام بدون محفظة لا يضيف المبلغ لأي محفظة — لا تختر محفظة'),
     path: ['walletId'],
   });
 export type CertificateReturnReceive = z.infer<typeof certificateReturnReceiveSchema>;

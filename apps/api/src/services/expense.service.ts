@@ -52,6 +52,9 @@ function assertEditable(row: ExpenseListItem): void {
   if (row.linkedTo === 'expense_fee') {
     throw new FinancialRuleError('LINKED_RECORD', 'هذه رسوم عملية على مصروف وتُدار مع المصروف الأصلي (تتغير أو تُحذف معه)');
   }
+  if (row.linkedTo === 'debt') {
+    throw new FinancialRuleError('LINKED_RECORD', 'هذا المصروف فوائد ورسوم دفعة قرض بالتقسيط ويُدار من صفحة الديون (يتغير أو يُحذف مع الدفعة)');
+  }
   if (row.linkedTo === 'installment_plan') {
     throw new FinancialRuleError('LINKED_RECORD', 'هذا المصروف جزء من خطة تقسيط على بطاقة ائتمان ويُدار من صفحة الخطة (تعديل أو إعادة جدولة أو إلغاء)');
   }

@@ -1,6 +1,7 @@
 import { Plus } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { cn } from '../../lib/cn';
+import { t } from '@pfm/shared';
 
 export interface FloatingAction {
   key: string;
@@ -77,15 +78,14 @@ export function FloatingActionMenu({ label, actions, hidden }: { label: string; 
   return (
     <div
       ref={rootRef}
-      dir="rtl"
-      className="fixed bottom-[max(1.25rem,calc(env(safe-area-inset-bottom)+0.75rem))] left-4 z-40 sm:left-6 lg:bottom-7 lg:left-8 print:hidden"
+      className="fixed bottom-[max(1.25rem,calc(env(safe-area-inset-bottom)+0.75rem))] end-4 z-40 sm:end-6 lg:bottom-7 lg:end-8 print:hidden"
     >
       {open && (
         <div
           id={menuId}
           role="menu"
           aria-label={label}
-          className="absolute bottom-[calc(100%+0.75rem)] left-0 w-[min(17rem,calc(100vw-2rem))] origin-bottom-left animate-pop-in overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 p-1.5 shadow-pop backdrop-blur-md dark:border-slate-700/70 dark:bg-slate-900/95"
+          className="absolute bottom-[calc(100%+0.75rem)] end-0 w-[min(17rem,calc(100vw-2rem))] origin-bottom-left rtl:origin-bottom-left ltr:origin-bottom-right animate-pop-in overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 p-1.5 shadow-pop backdrop-blur-md dark:border-slate-700/70 dark:bg-slate-900/95"
         >
           <p className="px-3 pb-1.5 pt-2 text-[11px] font-semibold tracking-wide text-slate-400 dark:text-slate-500">{label}</p>
           {actions.map((a, i) => (
@@ -117,7 +117,7 @@ export function FloatingActionMenu({ label, actions, hidden }: { label: string; 
       <button
         ref={buttonRef}
         type="button"
-        aria-label={open ? `إغلاق ${label}` : label}
+        aria-label={open ? t('إغلاق {0}', [label]) : label}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}

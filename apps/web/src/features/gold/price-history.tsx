@@ -17,11 +17,12 @@ import { formatShortDate, formatTimestamp } from '../../lib/format';
 import { PriceLineChart } from '../investments/price-chart';
 import { PercentPill, formatPrice } from '../investments/ui';
 import { useGoldPriceHistory } from './hooks';
+import { t } from '@pfm/shared';
 
 type Side = 'buy' | 'sell';
 type GoldRange = (typeof GOLD_PRICE_CHART_RANGES)[number];
-const SIDE_LABELS: Record<Side, string> = { buy: 'سعر الشراء', sell: 'سعر البيع' };
-const UNIT = 'ج.م/جم';
+const SIDE_LABELS: Record<Side, string> = { buy: t('سعر الشراء'), sell: t('سعر البيع') };
+const UNIT = t('ج.م/جم');
 
 /** The chart's series: one karat, one side (buy or sell), one point per recorded day. */
 export function goldChartPoints(points: readonly GoldPriceHistoryPoint[], side: Side): PriceChartPoint[] {
@@ -50,31 +51,31 @@ export function GoldPriceHistoryPanel() {
       <>
         {change !== null && (
           <span className={cn('num block', change > 0 ? 'text-emerald-300' : change < 0 ? 'text-rose-300' : '')} dir="ltr">
-            {change === 0 ? 'بدون تغيير' : `${signed(change)} ${UNIT}`}
+            {change === 0 ? t('بدون تغيير') : `${signed(change)} ${UNIT}`}
           </span>
         )}
-        {day && <span className="block">حُفظ {formatTimestamp(day.savedAt)}</span>}
-        {day && day.updates.length > 1 && <span className="block">{day.updates.length} تحديثات في هذا اليوم</span>}
+        {day && <span className="block">{t('حُفظ {0}', [formatTimestamp(day.savedAt)])}</span>}
+        {day && day.updates.length > 1 && <span className="block">{t('{0} تحديثات في هذا اليوم', [day.updates.length])}</span>}
       </>
     );
   };
 
   return (
     <Card>
-      <CardHeader title="تاريخ سعر الذهب" subtitle={`بالجنيه المصري للجرام (${UNIT}) · الأسعار التي سجلتها في «سعر الذهب اليوم» لكل عيار على حدة`} icon={<LineChart className="size-4" />} />
-      <section aria-label="رسم سعر الذهب" className="flex flex-col gap-3 p-4 sm:p-5">
+      <CardHeader title={t('تاريخ سعر الذهب')} subtitle={t('بالجنيه المصري للجرام ({0}) · الأسعار التي سجلتها في «سعر الذهب اليوم» لكل عيار على حدة', [UNIT])} icon={<LineChart className="size-4" />} />
+      <section aria-label={t('رسم سعر الذهب')} className="flex flex-col gap-3 p-4 sm:p-5">
         <div className="flex flex-wrap items-center gap-2">
-          <div className={cn(segmented, 'w-fit')} role="radiogroup" aria-label="العيار">
+          <div className={cn(segmented, 'w-fit')} role="radiogroup" aria-label={t('العيار')}>
             {GOLD_KARATS.slice()
               .reverse()
               .map((k) => (
                 <button key={k} type="button" role="radio" aria-checked={karat === k} onClick={() => setKarat(k)} className={cn(segment(karat === k), 'whitespace-nowrap')}>
-                  عيار {k}
-                  {q.data && q.data.daysByKarat[k] === 0 && <span className="ms-1 text-[10px] opacity-60">(لا يوجد)</span>}
+                  {t('عيار {0}', [k])}
+                  {q.data && q.data.daysByKarat[k] === 0 && <span className="ms-1 text-[10px] opacity-60">{t('(لا يوجد)')}</span>}
                 </button>
               ))}
           </div>
-          <div className={cn(segmented, 'w-fit')} role="radiogroup" aria-label="السعر">
+          <div className={cn(segmented, 'w-fit')} role="radiogroup" aria-label={t('السعر')}>
             {(['buy', 'sell'] as const).map((s) => (
               <button key={s} type="button" role="radio" aria-checked={side === s} onClick={() => setSide(s)} className={cn(segment(side === s), 'whitespace-nowrap')}>
                 {SIDE_LABELS[s]}
@@ -83,7 +84,7 @@ export function GoldPriceHistoryPanel() {
           </div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className={cn(segmented, 'w-fit flex-wrap')} role="radiogroup" aria-label="الفترة">
+          <div className={cn(segmented, 'w-fit flex-wrap')} role="radiogroup" aria-label={t('الفترة')}>
             {GOLD_PRICE_CHART_RANGES.map((r) => (
               <button key={r} type="button" role="radio" aria-checked={range === r} onClick={() => setPicked(r)} className={cn(segment(range === r), 'whitespace-nowrap')}>
                 {PRICE_CHART_RANGE_LABELS[r]}
@@ -103,32 +104,32 @@ export function GoldPriceHistoryPanel() {
         {q.isPending ? (
           <Skeleton className="h-64 rounded-xl" />
         ) : q.isError ? (
-          <ErrorState message={q.error instanceof ApiError ? q.error.message : 'تعذر تحميل أسعار الذهب'} onRetry={() => q.refetch()} />
+          <ErrorState message={q.error instanceof ApiError ? q.error.message : t('تعذر تحميل أسعار الذهب')} onRetry={() => q.refetch()} />
         ) : series.length === 0 ? (
           <EmptyState
             compact
             icon={<LineChart />}
-            title={`لا توجد أسعار مسجلة لعيار ${karat}`}
-            description="سجّل سعر هذا العيار من «سعر الذهب اليوم» في تاريخين مختلفين على الأقل ليظهر الرسم. لا يعرض التطبيق أسعاراً لم تُسجَّل."
+            title={t('لا توجد أسعار مسجلة لعيار {0}', [karat])}
+            description={t('سجّل سعر هذا العيار من «سعر الذهب اليوم» في تاريخين مختلفين على الأقل ليظهر الرسم. لا يعرض التطبيق أسعاراً لم تُسجَّل.')}
           />
         ) : !w.available ? (
           <EmptyState
             compact
             icon={<LineChart />}
-            title="لا يوجد سعران مسجلان في هذه الفترة"
+            title={t('لا يوجد سعران مسجلان في هذه الفترة')}
             description={
               series.length === 1
-                ? `سعر واحد فقط مسجل لعيار ${karat} (${formatPrice(series[0]!.price)} ${UNIT} بتاريخ ${formatShortDate(series[0]!.date)}). يظهر الرسم بعد تسجيل سعر في تاريخ آخر.`
-                : 'اختر فترة أطول، أو سجّل أسعاراً أحدث.'
+                ? t('سعر واحد فقط مسجل لعيار {0} ({1} {2} بتاريخ {3}). يظهر الرسم بعد تسجيل سعر في تاريخ آخر.', [karat, formatPrice(series[0]!.price), UNIT, formatShortDate(series[0]!.date)])
+                : t('اختر فترة أطول، أو سجّل أسعاراً أحدث.')
             }
           />
         ) : (
-          <PriceLineChart key={`${karat}-${side}-${range}`} window={w} unit={UNIT} legend={`${SIDE_LABELS[side]} — عيار ${karat}`} describe={describe} subject={`${SIDE_LABELS[side]} لعيار ${karat}`} />
+          <PriceLineChart key={`${karat}-${side}-${range}`} window={w} unit={UNIT} legend={t('{0} — عيار {1}', [SIDE_LABELS[side], karat])} describe={describe} subject={t('{0} لعيار {1}', [SIDE_LABELS[side], karat])} />
         )}
 
         <p className="text-xs leading-5 text-slate-500">
-          أسعار يدوية أدخلتها بنفسك — ليست بيانات سوق آلية. نقطة واحدة لكل يوم (آخر سعر حفظته فيه، وهو المستخدم في صفحة الذهب).
-          {w.available && ` التغير من ${formatShortDate(w.baseline.date)} إلى ${formatShortDate(w.last.date)}.`}
+          {t('أسعار يدوية أدخلتها بنفسك — ليست بيانات سوق آلية. نقطة واحدة لكل يوم (آخر سعر حفظته فيه، وهو المستخدم في صفحة الذهب).')}
+          {w.available && t(' التغير من {0} إلى {1}.', [formatShortDate(w.baseline.date), formatShortDate(w.last.date)])}
         </p>
       </section>
     </Card>

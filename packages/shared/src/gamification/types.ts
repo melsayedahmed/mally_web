@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import { isoDate, month, nonNegativeMoney, year } from '../validation/primitives';
 import { type AchievementCategory, type ChallengeCategory, type ChallengeDifficulty, type ChallengeKind, type League, type LevelInfo, type Rarity, type XpCategory, XP_CATEGORIES, LEADERBOARD_VISIBILITIES, type LeaderboardVisibility } from './catalog';
+import { t } from '../i18n';
 
 export interface XpEntry {
   id: number;
@@ -162,7 +163,7 @@ export interface LeaderboardResponse {
 }
 
 export const gamificationSettingsSchema = z.object({
-  leaderboardVisibility: z.enum(LEADERBOARD_VISIBILITIES, { error: 'اختيار غير صالح' }),
+  leaderboardVisibility: z.enum(LEADERBOARD_VISIBILITIES, { error: t('اختيار غير صالح') }),
 });
 export type GamificationSettings = z.infer<typeof gamificationSettingsSchema>;
 
@@ -177,8 +178,8 @@ const targetAmount = (min: string, message: string) =>
 
 export const savingsGoalsSchema = z
   .object({
-    monthlySavingsTarget: targetAmount(SAVINGS_TARGET_LIMITS.monthlyMin, 'الهدف الشهري لا يقل عن 100 ج.م'),
-    emergencyFundTarget: targetAmount(SAVINGS_TARGET_LIMITS.emergencyMin, 'صندوق الطوارئ لا يقل عن 1,000 ج.م'),
+    monthlySavingsTarget: targetAmount(SAVINGS_TARGET_LIMITS.monthlyMin, t('الهدف الشهري لا يقل عن 100 ج.م')),
+    emergencyFundTarget: targetAmount(SAVINGS_TARGET_LIMITS.emergencyMin, t('صندوق الطوارئ لا يقل عن 1,000 ج.م')),
   })
   .strict();
 export type SavingsGoalsInput = z.output<typeof savingsGoalsSchema>;
@@ -195,7 +196,7 @@ export const xpHistoryQuerySchema = z
     before: z.coerce.number().int().positive().optional(),
     limit: z.coerce.number().int().min(1).max(100).default(30),
   })
-  .refine((v) => !v.from || !v.to || v.from <= v.to, { error: 'تاريخ البداية يجب أن يسبق تاريخ النهاية', path: ['to'] });
+  .refine((v) => !v.from || !v.to || v.from <= v.to, { error: t('تاريخ البداية يجب أن يسبق تاريخ النهاية'), path: ['to'] });
 export type XpHistoryQuery = z.infer<typeof xpHistoryQuerySchema>;
 
 export const leaderboardQuerySchema = z.object({

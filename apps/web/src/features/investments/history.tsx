@@ -11,6 +11,7 @@ import { EmptyState, ErrorState, Skeleton } from '../../components/ui/States';
 import { api, ApiError } from '../../lib/api';
 import { formatTimestamp } from '../../lib/format';
 import { INVESTMENTS_KEY } from './hooks';
+import { t } from '@pfm/shared';
 
 export type HistoryTarget = { kind: 'transactions' | 'prices' | 'valuations'; id: number; title: string };
 
@@ -21,28 +22,28 @@ interface Change {
   changedAt: string;
 }
 
-const ACTIONS: Record<string, string> = { INSERT: 'إنشاء', UPDATE: 'تعديل', DELETE: 'حذف' };
+const ACTIONS: Record<string, string> = { INSERT: t('إنشاء'), UPDATE: t('تعديل'), DELETE: t('حذف') };
 const FIELDS: Record<string, string> = {
   type: 'النوع',
-  trade_date: 'التاريخ',
-  quantity: 'الكمية',
-  unit_price: 'سعر الوحدة',
-  gross_amount: 'القيمة',
-  amount: 'المبلغ',
-  net_amount: 'الصافي',
-  fees: 'الرسوم',
-  taxes: 'الضرائب',
-  wallet_id: 'المحفظة النقدية',
-  notes: 'الملاحظات',
-  reversed_at: 'وقت الحذف',
-  reverse_reason: 'سبب الحذف',
-  corrects_id: 'تصحيح للعملية',
-  price: 'السعر',
-  price_date: 'تاريخ السعر',
-  note: 'الملاحظة',
+  trade_date: t('التاريخ'),
+  quantity: t('الكمية'),
+  unit_price: t('سعر الوحدة'),
+  gross_amount: t('القيمة'),
+  amount: t('المبلغ'),
+  net_amount: t('الصافي'),
+  fees: t('الرسوم'),
+  taxes: t('الضرائب'),
+  wallet_id: t('المحفظة النقدية'),
+  notes: t('الملاحظات'),
+  reversed_at: t('وقت الحذف'),
+  reverse_reason: t('سبب الحذف'),
+  corrects_id: t('تصحيح للعملية'),
+  price: t('السعر'),
+  price_date: t('تاريخ السعر'),
+  note: t('الملاحظة'),
   value: 'القيمة',
-  valuation_date: 'تاريخ التقييم',
-  asset_id: 'السهم',
+  valuation_date: t('تاريخ التقييم'),
+  asset_id: t('السهم'),
 };
 /** Bookkeeping columns that change with every write. */
 const SKIP = new Set(['id', 'user_id', 'portfolio_id', 'created_at', 'updated_at', 'request_id']);
@@ -66,7 +67,7 @@ export function HistoryModal({ target, onClose }: { target: HistoryTarget; onClo
     queryFn: () => api.get<Change[]>(`/investments/${target.kind}/${target.id}/history`),
   });
   return (
-    <Modal open onClose={onClose} title="سجل التعديلات" description={target.title} size="lg">
+    <Modal open onClose={onClose} title={t('سجل التعديلات')} description={target.title} size="lg">
       {q.isPending ? (
         <div className="flex flex-col gap-2">
           {[0, 1, 2].map((i) => (
@@ -74,9 +75,9 @@ export function HistoryModal({ target, onClose }: { target: HistoryTarget; onClo
           ))}
         </div>
       ) : q.isError ? (
-        <ErrorState message={q.error instanceof ApiError ? q.error.message : 'تعذر تحميل السجل'} onRetry={() => q.refetch()} />
+        <ErrorState message={q.error instanceof ApiError ? q.error.message : t('تعذر تحميل السجل')} onRetry={() => q.refetch()} />
       ) : q.data.length === 0 ? (
-        <EmptyState compact icon={<History />} title="لا توجد تغييرات مسجلة" />
+        <EmptyState compact icon={<History />} title={t('لا توجد تغييرات مسجلة')} />
       ) : (
         <ol className="flex flex-col gap-3">
           {q.data.map((c, i) => {
@@ -88,7 +89,7 @@ export function HistoryModal({ target, onClose }: { target: HistoryTarget; onClo
                   <span className="text-xs text-slate-500">{formatTimestamp(c.changedAt)}</span>
                 </p>
                 {fields.length === 0 ? (
-                  <p className="text-xs text-slate-500">لا تغيير في الحقول الظاهرة</p>
+                  <p className="text-xs text-slate-500">{t('لا تغيير في الحقول الظاهرة')}</p>
                 ) : (
                   <dl className="grid gap-1 text-xs">
                     {fields.map((d) => (

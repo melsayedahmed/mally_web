@@ -1,13 +1,14 @@
 /** Domain enumerations with Arabic labels. Values mirror database CHECK constraints. */
+import { t } from './i18n';
 
 export const WALLET_TYPES = ['cash', 'bank', 'e_wallet', 'card', 'other'] as const;
 export type WalletType = (typeof WALLET_TYPES)[number];
 export const WALLET_TYPE_LABELS: Record<WalletType, string> = {
-  cash: 'نقدي',
-  bank: 'حساب بنكي',
-  e_wallet: 'محفظة إلكترونية',
-  card: 'بطاقة',
-  other: 'أخرى',
+  cash: t('نقدي'),
+  bank: t('حساب بنكي'),
+  e_wallet: t('محفظة إلكترونية'),
+  card: t('بطاقة'),
+  other: t('أخرى'),
 };
 
 export const INCOME_SOURCE_TYPES = [
@@ -21,13 +22,13 @@ export const INCOME_SOURCE_TYPES = [
 ] as const;
 export type IncomeSourceType = (typeof INCOME_SOURCE_TYPES)[number];
 export const INCOME_SOURCE_TYPE_LABELS: Record<IncomeSourceType, string> = {
-  salary: 'مرتب',
-  freelance: 'عمل حر',
-  family: 'من الأهل',
-  business: 'نشاط تجاري',
-  investment: 'عائد استثمار',
-  rental: 'إيجار',
-  other: 'أخرى',
+  salary: t('مرتب'),
+  freelance: t('عمل حر'),
+  family: t('من الأهل'),
+  business: t('نشاط تجاري'),
+  investment: t('عائد استثمار'),
+  rental: t('إيجار'),
+  other: t('أخرى'),
 };
 
 /**
@@ -39,18 +40,18 @@ export const INCOME_SOURCE_TYPE_LABELS: Record<IncomeSourceType, string> = {
 export const MASTER_STATUSES = ['active', 'inactive', 'archived'] as const;
 export type MasterStatus = (typeof MASTER_STATUSES)[number];
 export const MASTER_STATUS_LABELS: Record<MasterStatus, string> = {
-  active: 'نشط',
-  inactive: 'موقوف',
-  archived: 'مؤرشف',
+  active: t('نشط'),
+  inactive: t('موقوف'),
+  archived: t('مؤرشف'),
 };
 
 export const CATEGORY_KINDS = ['essential', 'lifestyle', 'obligation', 'other'] as const;
 export type CategoryKind = (typeof CATEGORY_KINDS)[number];
 export const CATEGORY_KIND_LABELS: Record<CategoryKind, string> = {
-  essential: 'أساسي',
-  lifestyle: 'نمط حياة',
-  obligation: 'التزامات',
-  other: 'أخرى',
+  essential: t('أساسي'),
+  lifestyle: t('نمط حياة'),
+  obligation: t('التزامات'),
+  other: t('أخرى'),
 };
 
 /**
@@ -61,19 +62,19 @@ export const CATEGORY_KIND_LABELS: Record<CategoryKind, string> = {
 export const SETTLEMENT_STATUSES = ['open', 'settled'] as const;
 export type SettlementStatus = (typeof SETTLEMENT_STATUSES)[number];
 export const LOAN_STATUS_LABELS: Record<SettlementStatus, string> = {
-  open: 'لم تُرد',
-  settled: 'تم ردها',
+  open: t('لم تُرد'),
+  settled: t('تم ردها'),
 };
 export const DEBT_STATUS_LABELS: Record<SettlementStatus, string> = {
-  open: 'لسه عليا',
-  settled: 'اتسددت',
+  open: t('لسه عليا'),
+  settled: t('اتسددت'),
 };
 
 export const ASSOCIATION_STATUSES = ['active', 'completed'] as const;
 export type AssociationStatus = (typeof ASSOCIATION_STATUSES)[number];
 export const ASSOCIATION_STATUS_LABELS: Record<AssociationStatus, string> = {
-  active: 'نشطة',
-  completed: 'منتهية',
+  active: t('نشطة'),
+  completed: t('منتهية'),
 };
 
 /** How often an association's installments fall due (one installment per period). */
@@ -81,21 +82,21 @@ export const ASSOCIATION_FREQUENCIES = ['monthly', 'biweekly', 'weekly'] as cons
 export type AssociationFrequency = (typeof ASSOCIATION_FREQUENCIES)[number];
 /** «نظام الجمعية» */
 export const ASSOCIATION_FREQUENCY_LABELS: Record<AssociationFrequency, string> = {
-  monthly: 'شهري',
-  biweekly: 'كل أسبوعين',
-  weekly: 'أسبوعي',
+  monthly: t('شهري'),
+  biweekly: t('كل أسبوعين'),
+  weekly: t('أسبوعي'),
 };
 /** "1,000 ج.م شهرياً" */
 export const ASSOCIATION_FREQUENCY_ADVERBS: Record<AssociationFrequency, string> = {
-  monthly: 'شهرياً',
-  biweekly: 'كل أسبوعين',
-  weekly: 'أسبوعياً',
+  monthly: t('شهرياً'),
+  biweekly: t('كل أسبوعين'),
+  weekly: t('أسبوعياً'),
 };
 /** What one period is called: «الشهر 3», «الفترة 3», «الأسبوع 3». */
 export const ASSOCIATION_PERIOD_NOUNS: Record<AssociationFrequency, string> = {
-  monthly: 'الشهر',
-  biweekly: 'الفترة',
-  weekly: 'الأسبوع',
+  monthly: t('الشهر'),
+  biweekly: t('الفترة'),
+  weekly: t('الأسبوع'),
 };
 
 export type StatusTone = 'success' | 'warning' | 'danger' | 'neutral' | 'info';
@@ -114,56 +115,56 @@ export interface StatusDefinition {
  */
 export const STATUS_CATALOG = {
   loan: {
-    title: 'السلف',
+    title: t('السلف'),
     statuses: [
-      { value: 'open', label: LOAN_STATUS_LABELS.open, tone: 'warning', description: 'سلفة أعطيتها ولم تُسترد بالكامل بعد (حتى لو استُرد جزء منها).' },
-      { value: 'settled', label: LOAN_STATUS_LABELS.settled, tone: 'success', description: 'تم استرداد كامل مبلغ السلفة.' },
+      { value: 'open', label: LOAN_STATUS_LABELS.open, tone: 'warning', description: t('سلفة أعطيتها ولم تُسترد بالكامل بعد (حتى لو استُرد جزء منها).') },
+      { value: 'settled', label: LOAN_STATUS_LABELS.settled, tone: 'success', description: t('تم استرداد كامل مبلغ السلفة.') },
     ],
   },
   debt: {
-    title: 'الديون',
+    title: t('الديون'),
     statuses: [
-      { value: 'open', label: DEBT_STATUS_LABELS.open, tone: 'danger', description: 'دين عليك لم يُسدد بالكامل بعد (حتى لو سُدد جزء منه).' },
-      { value: 'settled', label: DEBT_STATUS_LABELS.settled, tone: 'success', description: 'تم سداد كامل مبلغ الدين.' },
+      { value: 'open', label: DEBT_STATUS_LABELS.open, tone: 'danger', description: t('دين عليك لم يُسدد بالكامل بعد (حتى لو سُدد جزء منه).') },
+      { value: 'settled', label: DEBT_STATUS_LABELS.settled, tone: 'success', description: t('تم سداد كامل مبلغ الدين.') },
     ],
   },
   association: {
-    title: 'الجمعيات',
+    title: t('الجمعيات'),
     statuses: [
-      { value: 'active', label: ASSOCIATION_STATUS_LABELS.active, tone: 'info', description: 'جمعية جارية ما زالت لها أقساط.' },
-      { value: 'completed', label: ASSOCIATION_STATUS_LABELS.completed, tone: 'neutral', description: 'تم دفع كل أقساط الجمعية.' },
+      { value: 'active', label: ASSOCIATION_STATUS_LABELS.active, tone: 'info', description: t('جمعية جارية ما زالت لها أقساط.') },
+      { value: 'completed', label: ASSOCIATION_STATUS_LABELS.completed, tone: 'neutral', description: t('تم دفع كل أقساط الجمعية.') },
     ],
   },
   incomePlan: {
-    title: 'تخطيط الدخل',
+    title: t('تخطيط الدخل'),
     statuses: [
-      { value: 'no_plan', label: 'لا يوجد خطة', tone: 'neutral', description: 'لم يُحدد دخل متوقع لهذا الشهر.' },
-      { value: 'matched', label: 'مطابق', tone: 'success', description: 'الدخل الفعلي يساوي المتوقع تماماً.' },
-      { value: 'above', label: 'أعلى من المتوقع', tone: 'info', description: 'الدخل الفعلي أكبر من المتوقع.' },
-      { value: 'below', label: 'أقل من المتوقع', tone: 'warning', description: 'الدخل الفعلي أقل من المتوقع.' },
+      { value: 'no_plan', label: t('لا يوجد خطة'), tone: 'neutral', description: t('لم يُحدد دخل متوقع لهذا الشهر.') },
+      { value: 'matched', label: t('مطابق'), tone: 'success', description: t('الدخل الفعلي يساوي المتوقع تماماً.') },
+      { value: 'above', label: t('أعلى من المتوقع'), tone: 'info', description: t('الدخل الفعلي أكبر من المتوقع.') },
+      { value: 'below', label: t('أقل من المتوقع'), tone: 'warning', description: t('الدخل الفعلي أقل من المتوقع.') },
     ],
   },
   certificate: {
-    title: 'الشهادات البنكية',
+    title: t('الشهادات البنكية'),
     statuses: [
-      { value: 'active', label: 'نشطة', tone: 'success', description: 'متبقٍ على الاستحقاق أكثر من 90 يوماً.' },
-      { value: 'near_maturity', label: 'قريبة الاستحقاق', tone: 'warning', description: 'متبقٍ 90 يوماً أو أقل على الاستحقاق.' },
-      { value: 'matured', label: 'مستحقة', tone: 'info', description: 'حلّ تاريخ الاستحقاق.' },
+      { value: 'active', label: t('نشطة'), tone: 'success', description: t('متبقٍ على الاستحقاق أكثر من 90 يوماً.') },
+      { value: 'near_maturity', label: t('قريبة الاستحقاق'), tone: 'warning', description: t('متبقٍ 90 يوماً أو أقل على الاستحقاق.') },
+      { value: 'matured', label: t('مستحقة'), tone: 'info', description: t('حلّ تاريخ الاستحقاق.') },
     ],
   },
   certificateReturn: {
-    title: 'عوائد الشهادات',
+    title: t('عوائد الشهادات'),
     statuses: [
-      { value: 'expected', label: 'متوقع', tone: 'neutral', description: 'عائد مجدول لم يُستلم بعد.' },
-      { value: 'received', label: 'تم الاستلام', tone: 'success', description: 'استُلم العائد وسُجل دخلاً تحت «عائد شهادات».' },
+      { value: 'expected', label: t('متوقع'), tone: 'neutral', description: t('عائد مجدول لم يُستلم بعد.') },
+      { value: 'received', label: t('تم الاستلام'), tone: 'success', description: t('استُلم العائد وسُجل دخلاً تحت «عائد شهادات».') },
     ],
   },
   master: {
-    title: 'البيانات الأساسية',
+    title: t('البيانات الأساسية'),
     statuses: [
-      { value: 'active', label: MASTER_STATUS_LABELS.active, tone: 'success', description: 'متاح للاستخدام في كل العمليات.' },
-      { value: 'inactive', label: MASTER_STATUS_LABELS.inactive, tone: 'warning', description: 'محفوظ ويُحتسب في الأرصدة والتقارير، لكن لا يمكن استخدامه في عمليات جديدة.' },
-      { value: 'archived', label: MASTER_STATUS_LABELS.archived, tone: 'neutral', description: 'مخفي افتراضياً، وكل العمليات السابقة المرتبطة به محفوظة كما هي. يمكن استعادته.' },
+      { value: 'active', label: MASTER_STATUS_LABELS.active, tone: 'success', description: t('متاح للاستخدام في كل العمليات.') },
+      { value: 'inactive', label: MASTER_STATUS_LABELS.inactive, tone: 'warning', description: t('محفوظ ويُحتسب في الأرصدة والتقارير، لكن لا يمكن استخدامه في عمليات جديدة.') },
+      { value: 'archived', label: MASTER_STATUS_LABELS.archived, tone: 'neutral', description: t('مخفي افتراضياً، وكل العمليات السابقة المرتبطة به محفوظة كما هي. يمكن استعادته.') },
     ],
   },
 } as const satisfies Record<string, { title: string; statuses: readonly StatusDefinition[] }>;
@@ -180,8 +181,8 @@ export type GoldKarat = (typeof GOLD_KARATS)[number];
 export const GOLD_TRANSACTION_TYPES = ['buy', 'sell'] as const;
 export type GoldTransactionType = (typeof GOLD_TRANSACTION_TYPES)[number];
 export const GOLD_TRANSACTION_TYPE_LABELS: Record<GoldTransactionType, string> = {
-  buy: 'شراء',
-  sell: 'بيع',
+  buy: t('شراء'),
+  sell: t('بيع'),
 };
 
 export const PAYOUT_FREQUENCIES = [
@@ -193,11 +194,11 @@ export const PAYOUT_FREQUENCIES = [
 ] as const;
 export type PayoutFrequency = (typeof PAYOUT_FREQUENCIES)[number];
 export const PAYOUT_FREQUENCY_LABELS: Record<PayoutFrequency, string> = {
-  monthly: 'شهري',
-  quarterly: 'ربع سنوي',
-  semi_annual: 'نصف سنوي',
-  annual: 'سنوي',
-  at_maturity: 'في نهاية المدة',
+  monthly: t('شهري'),
+  quarterly: t('ربع سنوي'),
+  semi_annual: t('نصف سنوي'),
+  annual: t('سنوي'),
+  at_maturity: t('في نهاية المدة'),
 };
 /** Months per payout; null for at-maturity. */
 export const PAYOUT_FREQUENCY_MONTHS: Record<PayoutFrequency, number | null> = {
@@ -219,16 +220,16 @@ export const PAYOUT_FREQUENCY_MONTHS: Record<PayoutFrequency, number | null> = {
 export const CERTIFICATE_RATE_TYPES = ['fixed', 'variable', 'floating', 'declining'] as const;
 export type CertificateRateType = (typeof CERTIFICATE_RATE_TYPES)[number];
 export const CERTIFICATE_RATE_TYPE_LABELS: Record<CertificateRateType, string> = {
-  fixed: 'عائد ثابت',
-  variable: 'عائد متغير',
-  floating: 'عائد مرتبط بسعر المركزي',
-  declining: 'عائد متناقص',
+  fixed: t('عائد ثابت'),
+  variable: t('عائد متغير'),
+  floating: t('عائد مرتبط بسعر المركزي'),
+  declining: t('عائد متناقص'),
 };
 export const CERTIFICATE_RATE_TYPE_HINTS: Record<CertificateRateType, string> = {
-  fixed: 'نفس النسبة طوال مدة الشهادة',
-  variable: 'يغيّرها البنك؛ سجّل كل تغيير عند إعلانه ويُعاد حساب العوائد القادمة',
-  floating: 'سعر مرجعي (مثل سعر الإيداع لدى البنك المركزي) + هامش ثابت',
-  declining: 'نسبة محددة لكل سنة، تقل كل سنة عن السابقة',
+  fixed: t('نفس النسبة طوال مدة الشهادة'),
+  variable: t('يغيّرها البنك؛ سجّل كل تغيير عند إعلانه ويُعاد حساب العوائد القادمة'),
+  floating: t('سعر مرجعي (مثل سعر الإيداع لدى البنك المركزي) + هامش ثابت'),
+  declining: t('نسبة محددة لكل سنة، تقل كل سنة عن السابقة'),
 };
 /** Rate types whose rate changes are recorded during the term (not preset). */
 export const CERTIFICATE_RECORDED_RATE_TYPES: readonly CertificateRateType[] = ['variable', 'floating'];
@@ -237,9 +238,9 @@ export const CERTIFICATE_RECORDED_RATE_TYPES: readonly CertificateRateType[] = [
 export const CERTIFICATE_STATUSES = ['active', 'near_maturity', 'matured'] as const;
 export type CertificateStatus = (typeof CERTIFICATE_STATUSES)[number];
 export const CERTIFICATE_STATUS_LABELS: Record<CertificateStatus, string> = {
-  active: 'نشطة',
-  near_maturity: 'قريبة الاستحقاق',
-  matured: 'مستحقة',
+  active: t('نشطة'),
+  near_maturity: t('قريبة الاستحقاق'),
+  matured: t('مستحقة'),
 };
 /** A certificate is "near maturity" within this many days. */
 export const CERTIFICATE_NEAR_MATURITY_DAYS = 90;
@@ -247,8 +248,8 @@ export const CERTIFICATE_NEAR_MATURITY_DAYS = 90;
 export const CERTIFICATE_RETURN_STATUSES = ['expected', 'received'] as const;
 export type CertificateReturnStatus = (typeof CERTIFICATE_RETURN_STATUSES)[number];
 export const CERTIFICATE_RETURN_STATUS_LABELS: Record<CertificateReturnStatus, string> = {
-  expected: 'متوقع',
-  received: 'تم الاستلام',
+  expected: t('متوقع'),
+  received: t('تم الاستلام'),
 };
 
 /**
@@ -258,8 +259,8 @@ export const CERTIFICATE_RETURN_STATUS_LABELS: Record<CertificateReturnStatus, s
 export const CERTIFICATE_RECEIPT_METHODS = ['wallet', 'no_wallet'] as const;
 export type CertificateReceiptMethod = (typeof CERTIFICATE_RECEIPT_METHODS)[number];
 export const CERTIFICATE_RECEIPT_METHOD_LABELS: Record<CertificateReceiptMethod, string> = {
-  wallet: 'استلام العائد وإضافته إلى محفظة',
-  no_wallet: 'تسجيل الاستلام بدون التأثير على المحفظة',
+  wallet: t('استلام العائد وإضافته إلى محفظة'),
+  no_wallet: t('تسجيل الاستلام بدون التأثير على المحفظة'),
 };
 
 /**
@@ -272,29 +273,29 @@ export const CERTIFICATE_RECEIPT_METHOD_LABELS: Record<CertificateReceiptMethod,
 export const TRANSFER_FEE_METHODS = ['fixed', 'percentage', 'per_unit'] as const;
 export type TransferFeeMethod = (typeof TRANSFER_FEE_METHODS)[number];
 export const TRANSFER_FEE_METHOD_LABELS: Record<TransferFeeMethod, string> = {
-  fixed: 'مبلغ ثابت',
-  percentage: 'نسبة من المبلغ',
-  per_unit: 'مبلغ لكل شريحة',
+  fixed: t('مبلغ ثابت'),
+  percentage: t('نسبة من المبلغ'),
+  per_unit: t('مبلغ لكل شريحة'),
 };
 /** Counting units of a per-unit fee: in proportion (1,100 = 1.1 units), every started unit (2), or whole units only (1). */
 export const TRANSFER_FEE_UNIT_ROUNDINGS = ['proportional', 'ceiling', 'floor'] as const;
 export type TransferFeeUnitRounding = (typeof TRANSFER_FEE_UNIT_ROUNDINGS)[number];
 export const TRANSFER_FEE_UNIT_ROUNDING_LABELS: Record<TransferFeeUnitRounding, string> = {
-  proportional: 'بالتناسب (1,100 = 1.1 شريحة)',
-  ceiling: 'كل شريحة بدأت تُحسب كاملة (1,100 = 2)',
-  floor: 'الشرائح الكاملة فقط (1,100 = 1)',
+  proportional: t('بالتناسب (1,100 = 1.1 شريحة)'),
+  ceiling: t('كل شريحة بدأت تُحسب كاملة (1,100 = 2)'),
+  floor: t('الشرائح الكاملة فقط (1,100 = 1)'),
 };
 /** Who bears the fee: the source wallet pays it on top, or the destination receives the amount less the fee. */
 export const TRANSFER_FEE_PAYERS = ['source', 'destination'] as const;
 export type TransferFeePayer = (typeof TRANSFER_FEE_PAYERS)[number];
 export const TRANSFER_FEE_PAYER_LABELS: Record<TransferFeePayer, string> = {
-  source: 'المحفظة المحوِّلة (تُخصم فوق المبلغ)',
-  destination: 'المحفظة المستلمة (تستلم المبلغ ناقص الرسوم)',
+  source: t('المحفظة المحوِّلة (تُخصم فوق المبلغ)'),
+  destination: t('المحفظة المستلمة (تستلم المبلغ ناقص الرسوم)'),
 };
 /** System expense category that transfer fees are booked under (created on the first fee). */
-export const TRANSFER_FEES_CATEGORY_NAME = 'رسوم التحويل';
+export const TRANSFER_FEES_CATEGORY_NAME = t('رسوم التحويل');
 
 /** System expense category that association installment payments are booked under. */
-export const ASSOCIATIONS_CATEGORY_NAME = 'جمعيات';
+export const ASSOCIATIONS_CATEGORY_NAME = t('جمعيات');
 /** System income source that received certificate returns are booked under. */
-export const CERTIFICATE_RETURNS_SOURCE_NAME = 'عائد شهادات';
+export const CERTIFICATE_RETURNS_SOURCE_NAME = t('عائد شهادات');

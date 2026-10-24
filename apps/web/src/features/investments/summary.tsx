@@ -16,13 +16,14 @@ import { formatShortDate } from '../../lib/format';
 import { formatMoney } from '../../lib/money';
 import { usePrivacy } from '../../lib/privacy';
 import { ChangeText, PercentPill, useWidth } from './ui';
+import { t } from '@pfm/shared';
 
 const DAY_REASONS: Record<DayChangeReason, string> = {
-  manual_prices: 'يتطلب أسعار سوق من مزود مرخص؛ الأسعار الحالية يدوية',
-  stale: 'آخر أسعار المزود قديمة',
-  different_sessions: 'أسعار الأسهم من جلسات مختلفة',
-  missing_previous: 'لا يوجد سعر للجلسة السابقة بعد',
-  no_holdings: 'لا توجد أسهم مملوكة',
+  manual_prices: t('يتطلب أسعار سوق من مزود مرخص؛ الأسعار الحالية يدوية'),
+  stale: t('آخر أسعار المزود قديمة'),
+  different_sessions: t('أسعار الأسهم من جلسات مختلفة'),
+  missing_previous: t('لا يوجد سعر للجلسة السابقة بعد'),
+  no_holdings: t('لا توجد أسهم مملوكة'),
 };
 
 function Figure({ label, children, note, info }: { label: string; children: ReactNode; note?: ReactNode; info?: string }) {
@@ -70,7 +71,7 @@ function SparklinePlot({ points }: { points: PerformancePoint[] }) {
   return (
     <div className="w-full min-w-0 lg:w-72">
       <p className="mb-1 flex items-center justify-between gap-2 text-xs text-slate-500">
-        <span>القيمة عبر الوقت</span>
+        <span>{t('القيمة عبر الوقت')}</span>
         <span>
           {formatShortDate(first.date)} – {formatShortDate(last.date)}
         </span>
@@ -80,7 +81,7 @@ function SparklinePlot({ points }: { points: PerformancePoint[] }) {
           width={width}
           height={height}
           role="img"
-          aria-label={`قيمة المحفظة من ${formatShortDate(first.date)} إلى ${formatShortDate(last.date)}: تغيرت ${formatMoney(change)}`}
+          aria-label={t('قيمة المحفظة من {0} إلى {1}: تغيرت {2}', [formatShortDate(first.date), formatShortDate(last.date), formatMoney(change)])}
           className="block overflow-visible"
           onPointerMove={(e) => {
             const box = e.currentTarget.getBoundingClientRect();
@@ -125,54 +126,54 @@ export function PerformanceSummary({ detail }: { detail: InvestmentPortfolioDeta
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0">
-          <p className="text-xs font-medium text-slate-500">القيمة الإجمالية للمحفظة (الأسهم + النقدية{Money.of(f.subscriptionFunds).isPositive() ? ' + أموال اكتتاب محجوزة' : ''})</p>
+          <p className="text-xs font-medium text-slate-500">{t('القيمة الإجمالية للمحفظة (الأسهم + النقدية')}{Money.of(f.subscriptionFunds).isPositive() ? t(' + أموال اكتتاب محجوزة') : ''})</p>
           <p className="mt-1 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl dark:text-white">
-            {f.value === null ? <span className="text-2xl font-bold text-slate-400">لم تُقيَّم بعد</span> : <MoneyText value={f.value} />}
+            {f.value === null ? <span className="text-2xl font-bold text-slate-400">{t('لم تُقيَّم بعد')}</span> : <MoneyText value={f.value} />}
           </p>
           <div className="mt-1.5 flex flex-wrap items-center gap-2 text-sm font-semibold">
             <ChangeText value={f.totalReturn} />
             <PercentPill percent={f.returnPercent} value={f.totalReturn} />
-            <span className="text-xs font-normal text-slate-500">{f.valueSource === 'manual_valuation' && f.valuationDate ? `تقييم يدوي ${formatShortDate(f.valuationDate)}` : 'العائد الكلي منذ البداية'}</span>
+            <span className="text-xs font-normal text-slate-500">{f.valueSource === 'manual_valuation' && f.valuationDate ? t('تقييم يدوي {0}', [formatShortDate(f.valuationDate)]) : t('العائد الكلي منذ البداية')}</span>
           </div>
         </div>
-        {curve.length >= 2 ? <Sparkline points={detail.performance} /> : <p className="text-xs text-slate-500 lg:max-w-56">يظهر أداء المحفظة عبر الوقت بعد تسجيل عمليات أو أسعار في تاريخين مختلفين.</p>}
+        {curve.length >= 2 ? <Sparkline points={detail.performance} /> : <p className="text-xs text-slate-500 lg:max-w-56">{t('يظهر أداء المحفظة عبر الوقت بعد تسجيل عمليات أو أسعار في تاريخين مختلفين.')}</p>}
       </div>
 
       <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3 lg:grid-cols-6">
         <Figure
-          label="القيمة السوقية للأسهم"
+          label={t('القيمة السوقية للأسهم')}
           note={
             Money.of(f.unpricedCost).isPositive() ? (
               <span className="text-amber-700 dark:text-amber-300">
-                {f.unpricedHoldings} سهم بدون سعر (تكلفته <MoneyText value={f.unpricedCost} />) غير محسوب هنا
+                {t('{0} سهم بدون سعر (تكلفته', [f.unpricedHoldings])}{' '}<MoneyText value={f.unpricedCost} />{t(') غير محسوب هنا')}
               </span>
             ) : (
-              `${open.length} سهم مملوك`
+              t('{0} سهم مملوك', [open.length])
             )
           }
         >
           <MoneyText value={f.pricedHoldingsValue} />
         </Figure>
-        <Figure label="تكلفة الأسهم المتبقية" info="متوسط التكلفة المرجّح × الأسهم المتبقية، شاملاً عمولات ورسوم الشراء" note="شاملة رسوم الشراء">
+        <Figure label={t('تكلفة الأسهم المتبقية')} info={t('متوسط التكلفة المرجّح × الأسهم المتبقية، شاملاً عمولات ورسوم الشراء')} note={t('شاملة رسوم الشراء')}>
           <MoneyText value={f.costBasis} />
         </Figure>
-        <Figure label="ربح / خسارة غير محققة" info="القيمة السوقية − تكلفة الأسهم المتبقية المسعّرة" note={byHoldings ? (unrealizedPct !== null ? <PercentPill percent={unrealizedPct} value={f.unrealized} /> : null) : 'غير متاح في التقييم اليدوي'}>
+        <Figure label={t('ربح / خسارة غير محققة')} info={t('القيمة السوقية − تكلفة الأسهم المتبقية المسعّرة')} note={byHoldings ? (unrealizedPct !== null ? <PercentPill percent={unrealizedPct} value={f.unrealized} /> : null) : t('غير متاح في التقييم اليدوي')}>
           <ChangeText value={f.unrealized} />
         </Figure>
-        <Figure label="ربح / خسارة محققة" info="من عمليات البيع: صافي حصيلة البيع − تكلفة الأسهم المباعة" note={`من ${detail.sales.length} عملية بيع`}>
+        <Figure label={t('ربح / خسارة محققة')} info={t('من عمليات البيع: صافي حصيلة البيع − تكلفة الأسهم المباعة')} note={t('من {0} عملية بيع', [detail.sales.length])}>
           <ChangeText value={f.realized} />
         </Figure>
-        <Figure label="العائد الكلي" info="(القيمة − صافي المستثمر) ÷ رأس المال المضاف — عائد بسيط غير سنوي" note="على رأس المال المضاف">
+        <Figure label={t('العائد الكلي')} info={t('(القيمة − صافي المستثمر) ÷ رأس المال المضاف — عائد بسيط غير سنوي')} note={t('على رأس المال المضاف')}>
           <PercentPill percent={f.returnPercent} value={f.totalReturn} className="text-sm" />
         </Figure>
-        <Figure label="ربح / خسارة اليوم" note={dc.available ? `جلسة ${formatShortDate(dc.date!)} مقابل ${formatShortDate(dc.previousDate!)}` : DAY_REASONS[dc.reason ?? 'manual_prices']}>
+        <Figure label={t('ربح / خسارة اليوم')} note={dc.available ? t('جلسة {0} مقابل {1}', [formatShortDate(dc.date!), formatShortDate(dc.previousDate!)]) : DAY_REASONS[dc.reason ?? 'manual_prices']}>
           {dc.available ? (
             <span className="flex flex-wrap items-center gap-1.5">
               <ChangeText value={dc.value} />
               <PercentPill percent={dc.percent} value={dc.value} />
             </span>
           ) : (
-            <span className="text-sm font-semibold text-slate-400">غير متاح</span>
+            <span className="text-sm font-semibold text-slate-400">{t('غير متاح')}</span>
           )}
         </Figure>
       </dl>
@@ -180,40 +181,40 @@ export function PerformanceSummary({ detail }: { detail: InvestmentPortfolioDeta
       <div className="flex flex-col gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500 dark:border-slate-800">
         <div className="flex flex-wrap gap-x-4 gap-y-1">
           <span>
-            النقدية <b className="text-slate-700 dark:text-slate-200"><MoneyText value={f.cash} /></b>
+            {t('النقدية')}{' '}<b className="text-slate-700 dark:text-slate-200"><MoneyText value={f.cash} /></b>
           </span>
           {Money.of(f.subscriptionFunds).isPositive() && (
             <span>
-              محجوز لاكتتابات <b className="text-slate-700 dark:text-slate-200"><MoneyText value={f.subscriptionFunds} /></b>{' '}
+              {t('محجوز لاكتتابات')}{' '}<b className="text-slate-700 dark:text-slate-200"><MoneyText value={f.subscriptionFunds} /></b>{' '}
               <Link to="/investments/subscriptions?tab=applications" className="text-brand-700 hover:underline dark:text-brand-300">
-                (ليس نقداً متاحاً)
+                {t('(ليس نقداً متاحاً)')}
               </Link>
             </span>
           )}
           <span>
-            صافي المستثمر <b className="text-slate-700 dark:text-slate-200"><MoneyText value={f.netInvested} /></b>
+            {t('صافي المستثمر')}{' '}<b className="text-slate-700 dark:text-slate-200"><MoneyText value={f.netInvested} /></b>
           </span>
           <span>
-            توزيعات (صافي) <b className="text-slate-700 dark:text-slate-200"><MoneyText value={f.dividends} /></b>
+            {t('توزيعات (صافي)')}{' '}<b className="text-slate-700 dark:text-slate-200"><MoneyText value={f.dividends} /></b>
           </span>
           {fees.isPositive() && (
             <span>
-              رسوم وضرائب مدفوعة <b className="text-slate-700 dark:text-slate-200"><MoneyText value={fees} /></b>
+              {t('رسوم وضرائب مدفوعة')}{' '}<b className="text-slate-700 dark:text-slate-200"><MoneyText value={fees} /></b>
             </span>
           )}
         </div>
         <details className="group">
-          <summary className="w-fit cursor-pointer select-none font-medium text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white">كيف تُحسب هذه الأرقام؟</summary>
+          <summary className="w-fit cursor-pointer select-none font-medium text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white">{t('كيف تُحسب هذه الأرقام؟')}</summary>
           <div className="mt-2 flex flex-col gap-1.5 rounded-xl bg-slate-50 p-3 leading-5 dark:bg-slate-800/50">
             {byHoldings && f.unrealized !== null && f.totalReturn !== null && (
               <p className="flex flex-wrap items-center gap-x-1.5">
-                الربح الكلي <ChangeText value={f.totalReturn} /> = محقق <ChangeText value={f.realized} /> + غير محقق <ChangeText value={f.unrealized} /> + توزيعات <MoneyText value={f.dividends} /> − رسوم وضرائب مستقلة{' '}
+                {t('الربح الكلي')}{' '}<ChangeText value={f.totalReturn} />{' '}{t('= محقق')}{' '}<ChangeText value={f.realized} />{' '}{t('+ غير محقق')}{' '}<ChangeText value={f.unrealized} />{' '}{t('+ توزيعات')}{' '}<MoneyText value={f.dividends} />{' '}{t('− رسوم وضرائب مستقلة{0}', [' '])}
                 <MoneyText value={f.standaloneCosts} />
               </p>
             )}
-            <p>العائد الكلي % = الربح الكلي ÷ رأس المال المضاف ({' '}<MoneyText value={f.contributions} />). عائد بسيط، ليس سنوياً ولا مرجّحاً زمنياً.</p>
-            <p>المبالغ التي تضيفها للمحفظة رأس مال وليست ربحاً، ورسوم الشراء جزء من التكلفة، ورسوم البيع تُخصم من حصيلته — فلا يُحتسب شيء مرتين.</p>
-            {Money.of(f.unpricedCost).isPositive() && <p>السهم بدون سعر يُحسب في القيمة الإجمالية بتكلفته ولا يدخل في الربح غير المحقق حتى تسجل سعره.</p>}
+            <p>{t('العائد الكلي % = الربح الكلي ÷ رأس المال المضاف ({0}', [' '])}<MoneyText value={f.contributions} />{t('). عائد بسيط، ليس سنوياً ولا مرجّحاً زمنياً.')}</p>
+            <p>{t('المبالغ التي تضيفها للمحفظة رأس مال وليست ربحاً، ورسوم الشراء جزء من التكلفة، ورسوم البيع تُخصم من حصيلته — فلا يُحتسب شيء مرتين.')}</p>
+            {Money.of(f.unpricedCost).isPositive() && <p>{t('السهم بدون سعر يُحسب في القيمة الإجمالية بتكلفته ولا يدخل في الربح غير المحقق حتى تسجل سعره.')}</p>}
           </div>
         </details>
       </div>

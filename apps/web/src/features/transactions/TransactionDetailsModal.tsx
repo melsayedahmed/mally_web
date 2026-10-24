@@ -6,14 +6,16 @@ import { MoneyText } from '../../components/ui/Card';
 import { Modal } from '../../components/ui/Modal';
 import { formatDate, formatTimestamp, formatWeekday } from '../../lib/format';
 import { TX_CONFIG, type TxKind, type TxRow, refOf } from './config';
+import { t } from '@pfm/shared';
 
-const LINK_TEXT: Record<'association' | 'certificate' | 'freelance' | 'transfer' | 'expense_fee' | 'installment_plan', string> = {
-  expense_fee: 'هذه رسوم عملية على مصروف وتُدار مع المصروف الأصلي: تتغير أو تُحذف معه.',
-  association: 'هذا المصروف ناتج عن قسط جمعية ويُدار من شاشة الجمعيات.',
-  transfer: 'هذا المصروف رسوم تحويل ويُدار من شاشة التحويلات: يتغير أو يُحذف مع التحويل.',
-  certificate: 'هذا الدخل ناتج عن عائد شهادة بنكية ويُدار من شاشة الشهادات.',
-  freelance: 'هذا الدخل تحصيل من مشروع فريلانس ويُدار من شاشة الفريلانس: التراجع عن التحصيل يحذفه.',
-  installment_plan: 'هذا المصروف جزء من خطة تقسيط على بطاقة ائتمان ويُدار من صفحة الخطة في البطاقات.',
+const LINK_TEXT: Record<'association' | 'certificate' | 'freelance' | 'transfer' | 'expense_fee' | 'installment_plan' | 'debt', string> = {
+  expense_fee: t('هذه رسوم عملية على مصروف وتُدار مع المصروف الأصلي: تتغير أو تُحذف معه.'),
+  association: t('هذا المصروف ناتج عن قسط جمعية ويُدار من شاشة الجمعيات.'),
+  transfer: t('هذا المصروف رسوم تحويل ويُدار من شاشة التحويلات: يتغير أو يُحذف مع التحويل.'),
+  certificate: t('هذا الدخل ناتج عن عائد شهادة بنكية ويُدار من شاشة الشهادات.'),
+  freelance: t('هذا الدخل تحصيل من مشروع فريلانس ويُدار من شاشة الفريلانس: التراجع عن التحصيل يحذفه.'),
+  installment_plan: t('هذا المصروف جزء من خطة تقسيط على بطاقة ائتمان ويُدار من صفحة الخطة في البطاقات.'),
+  debt: t('هذا المصروف فوائد ورسوم دفعة على قرض بالتقسيط ويُدار من صفحة الديون: يتغير أو يُحذف مع الدفعة.'),
 };
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -48,16 +50,16 @@ export function TransactionDetailsModal({
     <Modal
       open
       onClose={onClose}
-      title={kind === 'income' ? 'تفاصيل الدخل' : 'تفاصيل المصروف'}
+      title={kind === 'income' ? t('تفاصيل الدخل') : t('تفاصيل المصروف')}
       size="sm"
       footer={
         row.linkedTo ? undefined : (
           <>
             <Button variant="secondary" icon={<Trash2 className="size-4" />} onClick={onDelete}>
-              حذف
+              {t('حذف')}
             </Button>
             <Button icon={<Pencil className="size-4" />} onClick={onEdit}>
-              تعديل
+              {t('تعديل')}
             </Button>
           </>
         )
@@ -65,11 +67,11 @@ export function TransactionDetailsModal({
     >
       <div className="mb-2 rounded-xl bg-slate-50 px-4 py-4 text-center dark:bg-slate-800/50">
         <MoneyText value={fee?.outgoingTotal ?? row.amount} className="text-2xl font-bold text-slate-900 dark:text-white" />
-        {fee?.outgoingTotal && <p className="mt-0.5 text-xs text-slate-500">إجمالي ما خرج من المحفظة</p>}
-        {withFee && <p className="mt-0.5 text-xs text-slate-500">مبلغ المصروف (بدون الرسوم)</p>}
+        {fee?.outgoingTotal && <p className="mt-0.5 text-xs text-slate-500">{t('إجمالي ما خرج من المحفظة')}</p>}
+        {withFee && <p className="mt-0.5 text-xs text-slate-500">{t('مبلغ المصروف (بدون الرسوم)')}</p>}
         {'linkedTo' in row && row.linkedTo === 'expense_fee' && 'parentAmount' in row && row.parentAmount && (
           <p className="mt-0.5 text-xs text-slate-500">
-            رسوم على مصروف <MoneyText value={row.parentAmount} />
+            {t('رسوم على مصروف')}{' '}<MoneyText value={row.parentAmount} />
           </p>
         )}
         <p className="mt-1 text-xs text-slate-500">
@@ -78,27 +80,27 @@ export function TransactionDetailsModal({
       </div>
       {withFee && (
         <dl className="mb-2 divide-y divide-slate-100 rounded-xl border border-slate-100 px-3 dark:divide-slate-800 dark:border-slate-800">
-          <Row label="مبلغ المصروف">
+          <Row label={t('مبلغ المصروف')}>
             <MoneyText value={withFee.amount} />
           </Row>
-          <Row label="رسوم العملية (مصروف منفصل)">
+          <Row label={t('رسوم العملية (مصروف منفصل)')}>
             <MoneyText value={withFee.feeAmount} className="font-semibold" />
           </Row>
-          <Row label="إجمالي الخصم من المحفظة">
+          <Row label={t('إجمالي الخصم من المحفظة')}>
             <MoneyText value={Money.of(withFee.amount).plus(withFee.feeAmount).toString()} className="font-semibold" />
           </Row>
         </dl>
       )}
       {fee && (
         <dl className="mb-2 divide-y divide-slate-100 rounded-xl border border-slate-100 px-3 dark:divide-slate-800 dark:border-slate-800">
-          <Row label="مبلغ التحويل">
+          <Row label={t('مبلغ التحويل')}>
             <MoneyText value={fee.transferAmount!} />
           </Row>
-          <Row label="رسوم التحويل (المصروف المحتسب)">
+          <Row label={t('رسوم التحويل (المصروف المحتسب)')}>
             <MoneyText value={row.amount} className="font-semibold" />
           </Row>
           {fee.outgoingTotal && (
-            <Row label="إجمالي الخارج">
+            <Row label={t('إجمالي الخارج')}>
               <MoneyText value={fee.outgoingTotal} className="font-semibold" />
             </Row>
           )}
@@ -111,13 +113,13 @@ export function TransactionDetailsModal({
             {ref.name}
           </span>
         </Row>
-        <Row label="المحفظة">{row.walletName}</Row>
-        <Row label="ملاحظات">{row.notes ?? row.description ?? <span className="text-slate-400">—</span>}</Row>
-        <Row label="تاريخ التسجيل">
+        <Row label={t('المحفظة')}>{row.walletName}</Row>
+        <Row label={t('ملاحظات')}>{row.notes ?? row.description ?? <span className="text-slate-400">—</span>}</Row>
+        <Row label={t('تاريخ التسجيل')}>
           <span className="num text-xs">{formatTimestamp(row.createdAt)}</span>
         </Row>
         {row.updatedAt !== row.createdAt && (
-          <Row label="آخر تعديل">
+          <Row label={t('آخر تعديل')}>
             <span className="num text-xs">{formatTimestamp(row.updatedAt)}</span>
           </Row>
         )}

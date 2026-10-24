@@ -26,10 +26,10 @@ describe('floating action button', () => {
     // Touch-friendly 56px target, a visible keyboard focus ring.
     expect(button).toMatch(/size-14/);
     expect(button).toMatch(/focus-visible:ring-4/);
-    // Physical left (bottom-left in RTL too), above the page (z-40) and under dialogs (z-50), clear of the notch.
+    // The inline end (bottom-left in Arabic, mirrored in English), above the page (z-40) and under dialogs (z-50), clear of the notch.
     const root = /<div[^>]*>/.exec(html)![0];
     expect(root).toMatch(/\bfixed\b/);
-    expect(root).toMatch(/\bleft-4\b/);
+    expect(root).toMatch(/\bend-4\b/);
     expect(root).toMatch(/\bz-40\b/);
     expect(root).toContain('safe-area-inset-bottom');
     expect(root).toContain('print:hidden');

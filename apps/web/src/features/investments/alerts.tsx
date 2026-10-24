@@ -30,21 +30,22 @@ import { formatShortDate, formatTimestamp } from '../../lib/format';
 import { useEntityForm } from '../settings/useEntityForm';
 import { useAlerts, useInvestmentMutations } from './hooks';
 import { formatPrice } from './ui';
+import { t } from '@pfm/shared';
 
 const byPrice = (c: InvestmentAlertCondition) => c === 'price_above' || c === 'price_below';
 
 export function alertRuleText(a: Pick<InvestmentAlert, 'condition' | 'targetPrice' | 'referencePrice' | 'changePercent'>) {
-  if (byPrice(a.condition)) return `${INVESTMENT_ALERT_LABELS[a.condition]} ${formatPrice(a.targetPrice)} ج.م`;
-  return `${a.condition === 'change_up' ? 'ارتفاع' : 'انخفاض'} ${Number(a.changePercent)}% من ${formatPrice(a.referencePrice!)} ← ${formatPrice(a.targetPrice)} ج.م`;
+  if (byPrice(a.condition)) return t('{0} {1} ج.م', [INVESTMENT_ALERT_LABELS[a.condition], formatPrice(a.targetPrice)]);
+  return t('{0} {1}% من {2} ← {3} ج.م', [a.condition === 'change_up' ? t('ارتفاع') : t('انخفاض'), Number(a.changePercent), formatPrice(a.referencePrice!), formatPrice(a.targetPrice)]);
 }
 
 /** How alerts are checked, in one line (never "real time"). */
 export function AlertsCadence({ market }: { market: MarketDataStatus }) {
   return (
     <p className="text-xs leading-5 text-slate-500">
-      التنبيهات داخل التطبيق وليست لحظية: تُفحص عند تسجيل سعر يدوي جديد
-      {market.state === 'active' ? ` وعند تحديث أسعار ${market.providerName ?? 'المزود'} اليومي` : ''}، ولا يُعتدّ بسعر قديم أو بسعر سُجِّل قبل إنشاء التنبيه. يصل كل تنبيه مرة واحدة حتى تعيد تفعيله.
-      {market.state === 'active' && market.lastRun && ` آخر تحديث للأسعار: ${formatTimestamp(market.lastRun.finishedAt)}.`}
+      {t('التنبيهات داخل التطبيق وليست لحظية: تُفحص عند تسجيل سعر يدوي جديد')}
+      {market.state === 'active' ? t(' وعند تحديث أسعار {0} اليومي', [market.providerName ?? t('المزود')]) : ''}{t('، ولا يُعتدّ بسعر قديم أو بسعر سُجِّل قبل إنشاء التنبيه. يصل كل تنبيه مرة واحدة حتى تعيد تفعيله.')}
+      {market.state === 'active' && market.lastRun && t(' آخر تحديث للأسعار: {0}.', [formatTimestamp(market.lastRun.finishedAt)])}
     </p>
   );
 }
@@ -54,8 +55,8 @@ function AlertRow({ a, onEdit, onDelete }: { a: InvestmentAlert; onEdit: () => v
   const toast = useToast();
   const toggle = (enabled: boolean) =>
     setAlertEnabled.mutateAsync({ id: a.id, enabled }).then(
-      () => toast.success(enabled ? (a.status === 'triggered' ? 'أُعيد تفعيل التنبيه' : 'تم تفعيل التنبيه') : 'تم إيقاف التنبيه'),
-      (err: unknown) => toast.error(err instanceof ApiError ? err.message : 'تعذر التنفيذ'),
+      () => toast.success(enabled ? (a.status === 'triggered' ? t('أُعيد تفعيل التنبيه') : t('تم تفعيل التنبيه')) : t('تم إيقاف التنبيه')),
+      (err: unknown) => toast.error(err instanceof ApiError ? err.message : t('تعذر التنفيذ')),
     );
   return (
     <li className="flex flex-wrap items-start gap-x-3 gap-y-2 px-4 py-3 sm:px-5">
@@ -76,43 +77,43 @@ function AlertRow({ a, onEdit, onDelete }: { a: InvestmentAlert; onEdit: () => v
               {a.symbol}
             </span>
           )}
-          <Badge tone={a.status === 'triggered' ? 'warning' : a.status === 'active' ? 'success' : 'neutral'}>{a.status === 'triggered' ? 'تحقق' : a.status === 'active' ? 'نشط' : 'متوقف'}</Badge>
+          <Badge tone={a.status === 'triggered' ? 'warning' : a.status === 'active' ? 'success' : 'neutral'}>{a.status === 'triggered' ? t('تحقق') : a.status === 'active' ? t('نشط') : t('متوقف')}</Badge>
         </p>
         <p className="mt-0.5 text-sm text-slate-700 dark:text-slate-200">{alertRuleText(a)}</p>
         <p className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-slate-500">
           {a.currentPrice ? (
             <span className={a.currentPrice.stale ? 'text-amber-700 dark:text-amber-300' : undefined}>
-              السعر الحالي <span className="num font-semibold">{formatPrice(a.currentPrice.price)}</span> ({a.currentPrice.source === 'manual' ? 'يدوي' : 'مزود'} · {formatShortDate(a.currentPrice.date)}
-              {a.currentPrice.stale ? ' · قديم' : ''})
+              {t('السعر الحالي')}{' '}<span className="num font-semibold">{formatPrice(a.currentPrice.price)}</span> ({a.currentPrice.source === 'manual' ? t('يدوي') : t('مزود')} · {formatShortDate(a.currentPrice.date)}
+              {a.currentPrice.stale ? t(' · قديم') : ''})
             </span>
           ) : (
-            <span className="text-amber-700 dark:text-amber-300">لا يوجد سعر مسجل</span>
+            <span className="text-amber-700 dark:text-amber-300">{t('لا يوجد سعر مسجل')}</span>
           )}
-          <span>أُنشئ {formatTimestamp(a.createdAt)}</span>
+          <span>{t('أُنشئ {0}', [formatTimestamp(a.createdAt)])}</span>
           {a.triggeredAt && (
             <span className="font-medium text-amber-800 dark:text-amber-200">
-              تحقق {formatTimestamp(a.triggeredAt)} عند <span className="num">{formatPrice(a.triggeredPrice!)}</span> ({a.triggeredSource === 'manual' ? 'سعر يدوي' : 'سعر المزود'} بتاريخ {formatShortDate(a.triggeredPriceDate!)})
+              {t('تحقق {0} عند', [formatTimestamp(a.triggeredAt)])}{' '}<span className="num">{formatPrice(a.triggeredPrice!)}</span> ({a.triggeredSource === 'manual' ? t('سعر يدوي') : t('سعر المزود')}{' '}{t('بتاريخ {0})', [formatShortDate(a.triggeredPriceDate!)])}
             </span>
           )}
-          {a.status === 'active' && a.meetsNow && <span>الشرط متحقق عند السعر الحالي — سيُنبَّه عند أول سعر جديد يحققه.</span>}
-          {a.lastCheckedAt && a.status === 'active' && <span>آخر فحص {formatTimestamp(a.lastCheckedAt)}</span>}
+          {a.status === 'active' && a.meetsNow && <span>{t('الشرط متحقق عند السعر الحالي — سيُنبَّه عند أول سعر جديد يحققه.')}</span>}
+          {a.lastCheckedAt && a.status === 'active' && <span>{t('آخر فحص {0}', [formatTimestamp(a.lastCheckedAt)])}</span>}
         </p>
         {a.note && <p className="mt-0.5 truncate text-xs text-slate-400">{a.note}</p>}
       </div>
       <div className="flex shrink-0 items-center gap-1">
         {a.status === 'active' ? (
           <Button size="sm" variant="ghost" onClick={() => toggle(false)} disabled={setAlertEnabled.isPending}>
-            إيقاف
+            {t('إيقاف')}
           </Button>
         ) : (
           <Button size="sm" variant="secondary" onClick={() => toggle(true)} disabled={setAlertEnabled.isPending}>
-            {a.status === 'triggered' ? 'إعادة تفعيل' : 'تفعيل'}
+            {a.status === 'triggered' ? t('إعادة تفعيل') : t('تفعيل')}
           </Button>
         )}
-        <Button size="icon-sm" variant="ghost" onClick={onEdit} aria-label={`تعديل تنبيه ${a.assetName}`} title="تعديل">
+        <Button size="icon-sm" variant="ghost" onClick={onEdit} aria-label={t('تعديل تنبيه {0}', [a.assetName])} title={t('تعديل')}>
           <Pencil className="size-4" />
         </Button>
-        <Button size="icon-sm" variant="ghost" onClick={onDelete} aria-label={`حذف تنبيه ${a.assetName}`} title="حذف">
+        <Button size="icon-sm" variant="ghost" onClick={onDelete} aria-label={t('حذف تنبيه {0}', [a.assetName])} title={t('حذف')}>
           <Trash2 className="size-4" />
         </Button>
       </div>
@@ -129,12 +130,12 @@ export function AlertsPanel({ detail, assetId, compact = false }: { detail: Inve
   const [deleting, setDeleting] = useState<InvestmentAlert | null>(null);
   const active = detail.portfolio.status === 'active';
   if (q.isPending) return <Skeleton className="m-4 h-24" />;
-  if (q.isError) return <ErrorState message={q.error instanceof ApiError ? q.error.message : 'تعذر تحميل التنبيهات'} onRetry={() => q.refetch()} />;
+  if (q.isError) return <ErrorState message={q.error instanceof ApiError ? q.error.message : t('تعذر تحميل التنبيهات')} onRetry={() => q.refetch()} />;
   const list = q.data.filter((a) => assetId === undefined || a.assetId === assetId);
   const groups: [string, InvestmentAlert[]][] = [
-    ['تحققت', list.filter((a) => a.status === 'triggered')],
-    ['نشطة', list.filter((a) => a.status === 'active')],
-    ['متوقفة', list.filter((a) => a.status === 'disabled')],
+    [t('تحققت'), list.filter((a) => a.status === 'triggered')],
+    [t('نشطة'), list.filter((a) => a.status === 'active')],
+    [t('متوقفة'), list.filter((a) => a.status === 'disabled')],
   ];
   return (
     <div className="flex flex-col">
@@ -142,7 +143,7 @@ export function AlertsPanel({ detail, assetId, compact = false }: { detail: Inve
         {!compact && <AlertsCadence market={detail.market} />}
         {active && detail.assets.length > 0 && (
           <Button size="sm" variant={compact ? 'secondary' : 'primary'} icon={<Plus className="size-4" />} onClick={() => setEditing('new')} className={compact ? undefined : 'ms-auto'}>
-            إضافة تنبيه
+            {t('إضافة تنبيه')}
           </Button>
         )}
       </div>
@@ -150,13 +151,13 @@ export function AlertsPanel({ detail, assetId, compact = false }: { detail: Inve
         <EmptyState
           compact
           icon={<Bell />}
-          title="لا توجد تنبيهات"
-          description={detail.assets.length ? 'أنشئ تنبيهاً ليصلك إشعار داخل التطبيق عندما يصل سعر سهم إلى هدفك أو يتغير بنسبة تحددها.' : 'أضف سهماً أولاً (يمكنك متابعة سهم دون شرائه).'}
+          title={t('لا توجد تنبيهات')}
+          description={detail.assets.length ? t('أنشئ تنبيهاً ليصلك إشعار داخل التطبيق عندما يصل سعر سهم إلى هدفك أو يتغير بنسبة تحددها.') : t('أضف سهماً أولاً (يمكنك متابعة سهم دون شرائه).')}
         />
       ) : (
         groups.map(([title, items]) =>
           items.length ? (
-            <section key={title} aria-label={`تنبيهات ${title}`}>
+            <section key={title} aria-label={t('تنبيهات {0}', [title])}>
               <h3 className={cn('pb-1 pt-3 text-xs font-bold text-slate-500', compact ? '' : 'px-4 sm:px-5')}>
                 {title} <span className="num font-medium">({items.length})</span>
               </h3>
@@ -172,16 +173,16 @@ export function AlertsPanel({ detail, assetId, compact = false }: { detail: Inve
       {editing && <AlertModal detail={detail} alert={editing === 'new' ? undefined : editing} assetId={assetId} onClose={() => setEditing(null)} />}
       <ConfirmDialog
         open={deleting !== null}
-        title="حذف التنبيه؟"
+        title={t('حذف التنبيه؟')}
         message={deleting ? `${deleting.assetName}: ${alertRuleText(deleting)}` : ''}
-        confirmLabel="حذف"
+        confirmLabel={t('حذف')}
         busy={removeAlert.isPending}
         onCancel={() => setDeleting(null)}
         onConfirm={() =>
           deleting &&
           removeAlert.mutateAsync(deleting.id).then(
-            () => (setDeleting(null), toast.success('تم حذف التنبيه')),
-            (err: unknown) => (setDeleting(null), toast.error(err instanceof ApiError ? err.message : 'تعذر الحذف')),
+            () => (setDeleting(null), toast.success(t('تم حذف التنبيه'))),
+            (err: unknown) => (setDeleting(null), toast.error(err instanceof ApiError ? err.message : t('تعذر الحذف'))),
           )
         }
       />
@@ -211,7 +212,7 @@ export function AlertModal({ detail, alert, assetId, onClose }: { detail: Invest
   const onSubmit = submit(
     investmentAlertSchema,
     (data) => (alert ? updateAlert.mutateAsync({ id: alert.id, body: { condition: data.condition, targetPrice: data.targetPrice, referencePrice: data.referencePrice, changePercent: data.changePercent, note: data.note } }) : createAlert.mutateAsync(data)),
-    alert ? 'تم حفظ التنبيه وإعادة تفعيله' : 'تم إنشاء التنبيه',
+    alert ? t('تم حفظ التنبيه وإعادة تفعيله') : t('تم إنشاء التنبيه'),
     onClose,
     prepare,
   );
@@ -225,21 +226,21 @@ export function AlertModal({ detail, alert, assetId, onClose }: { detail: Invest
       open
       onClose={onClose}
       busy={busy}
-      title={alert ? `تعديل تنبيه ${alert.assetName}` : 'تنبيه سعر جديد'}
-      description="إشعار داخل التطبيق عند تحقق الشرط على سعر جديد يُسجَّل بعد الحفظ. ليس تنبيهاً لحظياً."
+      title={alert ? t('تعديل تنبيه {0}', [alert.assetName]) : t('تنبيه سعر جديد')}
+      description={t('إشعار داخل التطبيق عند تحقق الشرط على سعر جديد يُسجَّل بعد الحفظ. ليس تنبيهاً لحظياً.')}
       footer={
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose} disabled={busy}>
-            إلغاء
+            {t('إلغاء')}
           </Button>
           <Button type="submit" form="alert-form" loading={busy}>
-            {alert ? 'حفظ' : 'إنشاء التنبيه'}
+            {alert ? t('حفظ') : t('إنشاء التنبيه')}
           </Button>
         </div>
       }
     >
       <form id="alert-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
-        <SelectField label="السهم" required value={form.assetId} onChange={(e) => set('assetId', e.target.value)} error={errors.assetId} disabled={Boolean(alert)}>
+        <SelectField label={t('السهم')} required value={form.assetId} onChange={(e) => set('assetId', e.target.value)} error={errors.assetId} disabled={Boolean(alert)}>
           {detail.assets.map((a) => (
             <option key={a.id} value={a.id}>
               {a.name}
@@ -250,14 +251,14 @@ export function AlertModal({ detail, alert, assetId, onClose }: { detail: Invest
         <p className="-mt-2 text-xs text-slate-500">
           {current ? (
             <>
-              السعر الحالي <span className="num font-semibold">{formatPrice(current.price)}</span> ج.م ({current.source === 'manual' ? 'يدوي' : 'مزود'} · {formatShortDate(current.date)}
-              {current.stale ? ' · قديم' : ''})
+              {t('السعر الحالي')}{' '}<span className="num font-semibold">{formatPrice(current.price)}</span>{' '}{t('ج.م (')}{current.source === 'manual' ? t('يدوي') : t('مزود')} · {formatShortDate(current.date)}
+              {current.stale ? t(' · قديم') : ''})
             </>
           ) : (
-            'لا يوجد سعر مسجل لهذا السهم بعد — سيُفحص التنبيه عند تسجيل أول سعر.'
+            t('لا يوجد سعر مسجل لهذا السهم بعد — سيُفحص التنبيه عند تسجيل أول سعر.')
           )}
         </p>
-        <SelectField label="الشرط" required value={form.condition} onChange={(e) => set('condition', e.target.value as InvestmentAlertCondition)} error={errors.condition}>
+        <SelectField label={t('الشرط')} required value={form.condition} onChange={(e) => set('condition', e.target.value as InvestmentAlertCondition)} error={errors.condition}>
           {INVESTMENT_ALERT_CONDITIONS.map((c) => (
             <option key={c} value={c}>
               {INVESTMENT_ALERT_LABELS[c]}
@@ -265,29 +266,29 @@ export function AlertModal({ detail, alert, assetId, onClose }: { detail: Invest
           ))}
         </SelectField>
         {byPrice(form.condition) ? (
-          <TextField money label="السعر المستهدف (ج.م)" required inputMode="decimal" dir="ltr" value={form.targetPrice} onChange={(e) => set('targetPrice', e.target.value)} error={errors.targetPrice} placeholder="0.00" />
+          <TextField money label={t('السعر المستهدف (ج.م)')} required inputMode="decimal" dir="ltr" value={form.targetPrice} onChange={(e) => set('targetPrice', e.target.value)} error={errors.targetPrice} placeholder="0.00" />
         ) : (
           <div className="grid gap-3 sm:grid-cols-2">
             <TextField
-              label="السعر المرجعي (ج.م)"
+              label={t('السعر المرجعي (ج.م)')}
               required
               inputMode="decimal"
               dir="ltr"
               value={form.referencePrice}
               onChange={(e) => set('referencePrice', e.target.value)}
               error={errors.referencePrice}
-              hint={h?.averageCost ? `متوسط تكلفتك ${formatPrice(h.averageCost)}` : undefined}
+              hint={h?.averageCost ? t('متوسط تكلفتك {0}', [formatPrice(h.averageCost)]) : undefined}
             />
-            <TextField label="نسبة التغير (%)" required inputMode="decimal" dir="ltr" value={form.changePercent} onChange={(e) => set('changePercent', e.target.value)} error={errors.changePercent} placeholder="10" />
+            <TextField label={t('نسبة التغير (%)')} required inputMode="decimal" dir="ltr" value={form.changePercent} onChange={(e) => set('changePercent', e.target.value)} error={errors.changePercent} placeholder="10" />
           </div>
         )}
         {target && (
           <p className={cn('rounded-xl px-3 py-2 text-sm', meetsNow ? 'bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-200' : 'bg-slate-50 text-slate-700 dark:bg-slate-800/60 dark:text-slate-200')}>
-            يتحقق عند سعر <b className="num">{formatPrice(target)}</b> ج.م {form.condition === 'price_above' || form.condition === 'change_up' ? 'أو أعلى' : 'أو أقل'}.
-            {meetsNow && ' السعر الحالي يحقق الشرط بالفعل؛ سيصلك التنبيه عند أول سعر جديد يحققه.'}
+            {t('يتحقق عند سعر')}{' '}<b className="num">{formatPrice(target)}</b>{' '}{t('ج.م')}{' '}{form.condition === 'price_above' || form.condition === 'change_up' ? t('أو أعلى') : t('أو أقل')}.
+            {meetsNow && t(' السعر الحالي يحقق الشرط بالفعل؛ سيصلك التنبيه عند أول سعر جديد يحققه.')}
           </p>
         )}
-        <TextAreaField label="ملاحظة (اختياري)" maxLength={200} rows={2} value={form.note} onChange={(e) => set('note', e.target.value)} error={errors.note} />
+        <TextAreaField label={t('ملاحظة (اختياري)')} maxLength={200} rows={2} value={form.note} onChange={(e) => set('note', e.target.value)} error={errors.note} />
       </form>
     </Modal>
   );

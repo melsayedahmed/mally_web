@@ -32,6 +32,7 @@ import { z } from 'zod';
 import { type IsoDate, addDays, daysBetween, daysInMonth, parseIsoDate } from '../dates';
 import { type DecimalValue, FinanceDecimal, Money, type MoneyString } from '../money';
 import { isoDate, optionalEntityId, optionalIsoDate, optionalText, positiveMoney, requiredText } from '../validation/primitives';
+import { t as tl } from '../i18n';
 
 // ---------------------------------------------------------------- constants
 
@@ -39,16 +40,16 @@ export const CLOUD_ICONS = ['cloud', 'piggy', 'home', 'car', 'plane', 'graduatio
 export type CloudIcon = (typeof CLOUD_ICONS)[number];
 export const CLOUD_DISPLAY_MODES = ['daily', 'monthly'] as const;
 export type CloudDisplayMode = (typeof CLOUD_DISPLAY_MODES)[number];
-export const CLOUD_DISPLAY_MODE_LABELS: Readonly<Record<CloudDisplayMode, string>> = { daily: 'يومي / مرن', monthly: 'شهري' };
+export const CLOUD_DISPLAY_MODE_LABELS: Readonly<Record<CloudDisplayMode, string>> = { daily: tl('يومي / مرن'), monthly: tl('شهري') };
 export const CLOUD_RETURN_MODES = ['simulated', 'recorded'] as const;
 export type CloudReturnMode = (typeof CLOUD_RETURN_MODES)[number];
 export const CLOUD_RETURN_MODE_LABELS: Readonly<Record<CloudReturnMode, string>> = {
-  simulated: 'عائد تقديري يحسبه التطبيق',
-  recorded: 'أسجّل العائد الفعلي بنفسي',
+  simulated: tl('عائد تقديري يحسبه التطبيق'),
+  recorded: tl('أسجّل العائد الفعلي بنفسي'),
 };
 export const CLOUD_TX_TYPES = ['deposit', 'withdrawal', 'return'] as const;
 export type CloudTxType = (typeof CLOUD_TX_TYPES)[number];
-export const CLOUD_TX_LABELS: Readonly<Record<CloudTxType, string>> = { deposit: 'إيداع', withdrawal: 'سحب', return: 'عائد مستلم فعلياً' };
+export const CLOUD_TX_LABELS: Readonly<Record<CloudTxType, string>> = { deposit: tl('إيداع'), withdrawal: tl('سحب'), return: tl('عائد مستلم فعلياً') };
 /** Upper bound of the configured APY (a typo guard, not a market assumption). */
 export const CLOUD_MAX_APY = '100';
 
@@ -252,23 +253,23 @@ export const accrualDaysBetween = (from: IsoDate, to: IsoDate) => Math.max(0, da
 
 /** APY in percent: 0 to 100, up to 4 decimals. */
 export const cloudApy = z
-  .union([z.string(), z.number()], { error: 'النسبة السنوية رقم بين 0 و100' })
+  .union([z.string(), z.number()], { error: tl('النسبة السنوية رقم بين 0 و100') })
   .transform((v) => String(v).trim())
-  .refine((v) => /^\d{1,3}(\.\d{1,4})?$/.test(v) && D(v).gte(0) && D(v).lte(CLOUD_MAX_APY), { error: 'النسبة السنوية رقم بين 0 و100 بحد أقصى 4 منازل عشرية' })
+  .refine((v) => /^\d{1,3}(\.\d{1,4})?$/.test(v) && D(v).gte(0) && D(v).lte(CLOUD_MAX_APY), { error: tl('النسبة السنوية رقم بين 0 و100 بحد أقصى 4 منازل عشرية') })
   .transform((v) => D(v).toFixed(4));
 
 const optionalMoney = z
   .union([positiveMoney, z.literal(''), z.null()])
   .optional()
   .transform((v) => (v ? v : null));
-const requestId = z.uuid({ error: 'قيمة غير صالحة' }).optional();
+const requestId = z.uuid({ error: tl('قيمة غير صالحة') }).optional();
 
 const cloudSettings = {
   name: requiredText(60),
   description: optionalText(300),
-  icon: z.enum(CLOUD_ICONS, { error: 'اختر أيقونة من القائمة' }).default('cloud'),
-  displayMode: z.enum(CLOUD_DISPLAY_MODES, { error: 'اختر طريقة العرض' }).default('daily'),
-  returnMode: z.enum(CLOUD_RETURN_MODES, { error: 'اختر طريقة حساب العائد' }).default('simulated'),
+  icon: z.enum(CLOUD_ICONS, { error: tl('اختر أيقونة من القائمة') }).default('cloud'),
+  displayMode: z.enum(CLOUD_DISPLAY_MODES, { error: tl('اختر طريقة العرض') }).default('daily'),
+  returnMode: z.enum(CLOUD_RETURN_MODES, { error: tl('اختر طريقة حساب العائد') }).default('simulated'),
   /** Optional savings goal. */
   goalAmount: optionalMoney,
   /** Monthly mode: optional monthly target and planned withdrawal date. */
@@ -277,7 +278,7 @@ const cloudSettings = {
 };
 
 export const cloudCreateSchema = z.object({
-  portfolioId: z.coerce.number({ error: 'اختر المحفظة' }).int().positive({ error: 'اختر المحفظة' }),
+  portfolioId: z.coerce.number({ error: tl('اختر المحفظة') }).int().positive({ error: tl('اختر المحفظة') }),
   ...cloudSettings,
   apy: cloudApy,
   startDate: isoDate,
@@ -286,11 +287,11 @@ export const cloudCreateSchema = z.object({
   /** Linked portfolios only: the wallet that pays the starting balance (explicit). */
   walletId: optionalEntityId,
   /** The starting balance comes from the portfolio's cash (the investment wallet). */
-  fromPortfolioCash: z.boolean({ error: 'قيمة غير صالحة' }).optional().default(false),
+  fromPortfolioCash: z.boolean({ error: tl('قيمة غير صالحة') }).optional().default(false),
   requestId,
 }).superRefine((v, ctx) => {
-  if (v.fromPortfolioCash && v.walletId) ctx.addIssue({ code: 'custom', path: ['walletId'], message: 'اختر مصدراً واحداً: نقدية المحفظة الاستثمارية أو محفظة شخصية' });
-  if (v.fromPortfolioCash && !v.startingBalance) ctx.addIssue({ code: 'custom', path: ['startingBalance'], message: 'حدد الرصيد الابتدائي الذي سيُحوَّل من النقدية' });
+  if (v.fromPortfolioCash && v.walletId) ctx.addIssue({ code: 'custom', path: ['walletId'], message: tl('اختر مصدراً واحداً: نقدية المحفظة الاستثمارية أو محفظة شخصية') });
+  if (v.fromPortfolioCash && !v.startingBalance) ctx.addIssue({ code: 'custom', path: ['startingBalance'], message: tl('حدد الرصيد الابتدائي الذي سيُحوَّل من النقدية') });
 });
 export type CloudCreateInput = z.output<typeof cloudCreateSchema>;
 
@@ -303,23 +304,23 @@ export type CloudRateInput = z.output<typeof cloudRateSchema>;
 
 export const cloudTransactionSchema = z
   .object({
-    type: z.enum(CLOUD_TX_TYPES, { error: 'نوع العملية غير صالح' }),
+    type: z.enum(CLOUD_TX_TYPES, { error: tl('نوع العملية غير صالح') }),
     amount: positiveMoney,
     date: isoDate,
     walletId: optionalEntityId,
     /** Deposit from / withdrawal to the portfolio's cash (the investment wallet), checked against it. */
-    fromPortfolioCash: z.boolean({ error: 'قيمة غير صالحة' }).optional().default(false),
+    fromPortfolioCash: z.boolean({ error: tl('قيمة غير صالحة') }).optional().default(false),
     notes: optionalText(300),
     requestId,
   })
   .superRefine((v, ctx) => {
-    if (v.type === 'return' && v.walletId) ctx.addIssue({ code: 'custom', path: ['walletId'], message: 'العائد يُضاف للسحابة نفسها؛ لا يرتبط بمحفظة' });
-    if (v.type === 'return' && v.fromPortfolioCash) ctx.addIssue({ code: 'custom', path: ['fromPortfolioCash'], message: 'العائد يُضاف للسحابة نفسها؛ لا يأتي من النقدية' });
-    if (v.fromPortfolioCash && v.walletId) ctx.addIssue({ code: 'custom', path: ['walletId'], message: 'اختر مصدراً واحداً: نقدية المحفظة الاستثمارية أو محفظة شخصية' });
+    if (v.type === 'return' && v.walletId) ctx.addIssue({ code: 'custom', path: ['walletId'], message: tl('العائد يُضاف للسحابة نفسها؛ لا يرتبط بمحفظة') });
+    if (v.type === 'return' && v.fromPortfolioCash) ctx.addIssue({ code: 'custom', path: ['fromPortfolioCash'], message: tl('العائد يُضاف للسحابة نفسها؛ لا يأتي من النقدية') });
+    if (v.fromPortfolioCash && v.walletId) ctx.addIssue({ code: 'custom', path: ['walletId'], message: tl('اختر مصدراً واحداً: نقدية المحفظة الاستثمارية أو محفظة شخصية') });
   });
 export type CloudTransactionInput = z.output<typeof cloudTransactionSchema>;
 
-export const cloudStatusSchema = z.object({ status: z.enum(['active', 'archived'], { error: 'قيمة غير صالحة' }) });
+export const cloudStatusSchema = z.object({ status: z.enum(['active', 'archived'], { error: tl('قيمة غير صالحة') }) });
 export const cloudReverseSchema = z.object({ reason: requiredText(300) });
 export const cloudQuerySchema = z.object({ portfolioId: z.coerce.number().int().positive().optional() });
 

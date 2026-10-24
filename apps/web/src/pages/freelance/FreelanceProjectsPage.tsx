@@ -15,6 +15,7 @@ import { PaymentStatusBadge, PriorityBadge, ProgressBar, ProjectStatusBadge, Tag
 import { cn } from '../../lib/cn';
 import { formatShortDate } from '../../lib/format';
 import { readStored, writeStored } from '../../lib/storage';
+import { t as tl } from '@pfm/shared';
 
 const PRIORITY_ORDER = { urgent: 0, high: 1, medium: 2, low: 3 } as const;
 
@@ -53,7 +54,7 @@ export function FreelanceProjectsPage() {
   const columns: Column<FreelanceProjectSummary>[] = [
     {
       key: 'name',
-      header: 'المشروع',
+      header: tl('المشروع'),
       sortValue: (p) => p.name,
       render: (p) => (
         <span className="flex min-w-0 flex-col gap-1">
@@ -66,14 +67,14 @@ export function FreelanceProjectsPage() {
         </span>
       ),
     },
-    { key: 'status', header: 'الحالة', sortValue: (p) => FREELANCE_PROJECT_STATUSES.indexOf(p.status), render: (p) => <ProjectStatusBadge status={p.status} /> },
-    { key: 'priority', header: 'الأولوية', sortValue: (p) => PRIORITY_ORDER[p.priority], render: (p) => <PriorityBadge priority={p.priority} />, hideOnMobile: true },
-    { key: 'deadline', header: 'الموعد النهائي', sortValue: (p) => p.deadline ?? '9999', render: (p) => <Deadline p={p} />, hideOnMobile: true },
-    { key: 'progress', header: 'التقدم', sortValue: (p) => p.progress ?? -1, render: (p) => <ProgressBar value={p.progress} label={`تقدم ${p.name}`} />, hideOnMobile: true },
-    { key: 'contract', header: 'التعاقد', align: 'end', sortValue: (p) => Number(p.agreedAmount), render: (p) => <MoneyText value={p.agreedAmount} />, hideOnMobile: true },
+    { key: 'status', header: tl('الحالة'), sortValue: (p) => FREELANCE_PROJECT_STATUSES.indexOf(p.status), render: (p) => <ProjectStatusBadge status={p.status} /> },
+    { key: 'priority', header: tl('الأولوية'), sortValue: (p) => PRIORITY_ORDER[p.priority], render: (p) => <PriorityBadge priority={p.priority} />, hideOnMobile: true },
+    { key: 'deadline', header: tl('الموعد النهائي'), sortValue: (p) => p.deadline ?? '9999', render: (p) => <Deadline p={p} />, hideOnMobile: true },
+    { key: 'progress', header: tl('التقدم'), sortValue: (p) => p.progress ?? -1, render: (p) => <ProgressBar value={p.progress} label={tl('تقدم {0}', [p.name])} />, hideOnMobile: true },
+    { key: 'contract', header: tl('التعاقد'), align: 'end', sortValue: (p) => Number(p.agreedAmount), render: (p) => <MoneyText value={p.agreedAmount} />, hideOnMobile: true },
     {
       key: 'outstanding',
-      header: 'المحصّل / المتبقي',
+      header: tl('المحصّل / المتبقي'),
       align: 'end',
       sortValue: (p) => Number(p.figures.outstanding),
       render: (p) => (
@@ -87,44 +88,44 @@ export function FreelanceProjectsPage() {
   ];
   const filters = (
     <div className="flex flex-wrap gap-2">
-      <select aria-label="الحالة" className={filterControl} value={status} onChange={(e) => setStatus(e.target.value)}>
-        <option value="">كل الحالات</option>
+      <select aria-label={tl('الحالة')} className={filterControl} value={status} onChange={(e) => setStatus(e.target.value)}>
+        <option value="">{tl('كل الحالات')}</option>
         {FREELANCE_PROJECT_STATUSES.map((s) => (
           <option key={s} value={s}>
             {FREELANCE_PROJECT_STATUS_LABELS[s]}
           </option>
         ))}
       </select>
-      <select aria-label="العميل" className={filterControl} value={clientId} onChange={(e) => setClientId(e.target.value)}>
-        <option value="">كل العملاء</option>
+      <select aria-label={tl('العميل')} className={filterControl} value={clientId} onChange={(e) => setClientId(e.target.value)}>
+        <option value="">{tl('كل العملاء')}</option>
         {(clients.data ?? []).map((c) => (
           <option key={c.id} value={c.id}>
             {c.name}
           </option>
         ))}
       </select>
-      <select aria-label="الوسم" className={filterControl} value={tagId} onChange={(e) => setTagId(e.target.value)}>
-        <option value="">كل الوسوم</option>
+      <select aria-label={tl('الوسم')} className={filterControl} value={tagId} onChange={(e) => setTagId(e.target.value)}>
+        <option value="">{tl('كل الوسوم')}</option>
         {(tags.data ?? []).map((t) => (
           <option key={t.id} value={t.id}>
             {t.name}
           </option>
         ))}
       </select>
-      <select aria-label="الأرشيف" className={filterControl} value={archived ? '1' : ''} onChange={(e) => setArchived(e.target.value === '1')}>
-        <option value="">المشاريع الحالية</option>
-        <option value="1">المؤرشفة</option>
+      <select aria-label={tl('الأرشيف')} className={filterControl} value={archived ? '1' : ''} onChange={(e) => setArchived(e.target.value === '1')}>
+        <option value="">{tl('المشاريع الحالية')}</option>
+        <option value="1">{tl('المؤرشفة')}</option>
       </select>
     </div>
   );
   const empty = (
     <EmptyState
       icon={<FolderKanban className="size-7" />}
-      title="لا مشاريع هنا"
-      description="أضف مشروعاً بقيمته ومراحله، ثم دفعاته المتوقعة."
+      title={tl('لا مشاريع هنا')}
+      description={tl('أضف مشروعاً بقيمته ومراحله، ثم دفعاته المتوقعة.')}
       action={
         <Button icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-          مشروع جديد
+          {tl('مشروع جديد')}
         </Button>
       }
     />
@@ -134,21 +135,21 @@ export function FreelanceProjectsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <FreelanceNav />
         <div className="flex items-center gap-2">
-          <div role="radiogroup" aria-label="طريقة العرض" className={segmented}>
+          <div role="radiogroup" aria-label={tl('طريقة العرض')} className={segmented}>
             <button type="button" role="radio" aria-checked={view === 'table'} className={cn(segment(view === 'table'), 'flex items-center gap-1 px-2.5 py-1 text-xs')} onClick={() => pickView('table')}>
-              <LayoutList className="size-4" aria-hidden /> جدول
+              <LayoutList className="size-4" aria-hidden />{' '}{tl('جدول')}
             </button>
             <button type="button" role="radio" aria-checked={view === 'board'} className={cn(segment(view === 'board'), 'flex items-center gap-1 px-2.5 py-1 text-xs')} onClick={() => pickView('board')}>
-              <SquareKanban className="size-4" aria-hidden /> لوحة
+              <SquareKanban className="size-4" aria-hidden />{' '}{tl('لوحة')}
             </button>
           </div>
           <Button icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-            مشروع جديد
+            {tl('مشروع جديد')}
           </Button>
         </div>
       </div>
       {q.isError ? (
-        <ErrorState message="تعذر تحميل المشاريع" onRetry={() => void q.refetch()} />
+        <ErrorState message={tl('تعذر تحميل المشاريع')} onRetry={() => void q.refetch()} />
       ) : view === 'table' ? (
         <Card>
           <DataTable
@@ -157,7 +158,7 @@ export function FreelanceProjectsPage() {
             rowKey={(p) => p.id}
             loading={q.isLoading}
             searchText={(p) => `${p.name} ${p.clientName} ${p.serviceType ?? ''} ${p.tags.map((t) => t.name).join(' ')}`}
-            searchPlaceholder="بحث باسم المشروع أو العميل…"
+            searchPlaceholder={tl('بحث باسم المشروع أو العميل…')}
             initialSort={{ key: 'deadline', dir: 'asc' }}
             onRowClick={(p) => navigate(`/freelance/projects/${p.id}`)}
             toolbar={filters}
@@ -194,7 +195,7 @@ export function FreelanceProjectsPage() {
                             <PriorityBadge priority={p.priority} />
                             <PaymentStatusBadge status={p.figures.paymentStatus} />
                           </span>
-                          <ProgressBar value={p.progress} label={`تقدم ${p.name}`} />
+                          <ProgressBar value={p.progress} label={tl('تقدم {0}', [p.name])} />
                           <span className="flex items-center justify-between gap-2 text-xs text-slate-500">
                             <Deadline p={p} />
                             <MoneyText value={p.figures.outstanding} />

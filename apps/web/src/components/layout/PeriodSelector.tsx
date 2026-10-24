@@ -1,6 +1,10 @@
 import { ARABIC_MONTH_NAMES, MAX_YEAR, MIN_YEAR, currentPeriod } from '@pfm/shared';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { usePeriod } from '../../state/period';
+import { currentLanguage, t } from '@pfm/shared';
+
+// English month names are much longer than the Arabic ones: the compact header shows the short form (Jan … Dec).
+const SHORT_ENGLISH = Array.from({ length: 12 }, (_, i) => new Intl.DateTimeFormat('en-GB', { month: 'short', timeZone: 'UTC' }).format(Date.UTC(2000, i, 1)));
 
 /**
  * Shared month/year selector used by every period-based screen.
@@ -23,14 +27,14 @@ export function PeriodSelector({ mode = 'month' }: { mode?: 'month' | 'year' }) 
         type="button"
         onClick={yearly ? () => stepYear(-1) : goPrevious}
         className="grid size-7 place-items-center rounded-lg text-slate-500 sm:size-8 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white"
-        aria-label={yearly ? 'السنة السابقة' : 'الشهر السابق'}
+        aria-label={yearly ? t('السنة السابقة') : t('الشهر السابق')}
       >
         <ChevronRight className="size-4" />
       </button>
       {!yearly && (
         <>
           <label className="sr-only" htmlFor="period-month">
-            الشهر
+            {t('الشهر')}
           </label>
           <select
             id="period-month"
@@ -38,7 +42,7 @@ export function PeriodSelector({ mode = 'month' }: { mode?: 'month' | 'year' }) 
             value={period.month}
             onChange={(e) => setPeriod({ ...period, month: Number(e.target.value) })}
           >
-            {ARABIC_MONTH_NAMES.map((name, i) => (
+            {(currentLanguage() === 'en' ? SHORT_ENGLISH : ARABIC_MONTH_NAMES).map((name, i) => (
               <option key={name} value={i + 1}>
                 {name}
               </option>
@@ -47,7 +51,7 @@ export function PeriodSelector({ mode = 'month' }: { mode?: 'month' | 'year' }) 
         </>
       )}
       <label className="sr-only" htmlFor="period-year">
-        السنة
+        {t('السنة')}
       </label>
       <select
         id="period-year"
@@ -65,7 +69,7 @@ export function PeriodSelector({ mode = 'month' }: { mode?: 'month' | 'year' }) 
         type="button"
         onClick={yearly ? () => stepYear(1) : goNext}
         className="grid size-7 place-items-center rounded-lg text-slate-500 sm:size-8 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white"
-        aria-label={yearly ? 'السنة التالية' : 'الشهر التالي'}
+        aria-label={yearly ? t('السنة التالية') : t('الشهر التالي')}
       >
         <ChevronLeft className="size-4" />
       </button>
@@ -75,7 +79,7 @@ export function PeriodSelector({ mode = 'month' }: { mode?: 'month' | 'year' }) 
           onClick={yearly ? () => setPeriod({ ...period, year: currentYear }) : goToCurrent}
           className="hidden h-8 rounded-lg px-2.5 text-xs font-bold text-brand-700 transition-colors hover:bg-brand-50 sm:block dark:text-brand-300 dark:hover:bg-brand-500/10"
         >
-          {yearly ? 'السنة الحالية' : 'الشهر الحالي'}
+          {yearly ? t('السنة الحالية') : t('الشهر الحالي')}
         </button>
       )}
     </div>

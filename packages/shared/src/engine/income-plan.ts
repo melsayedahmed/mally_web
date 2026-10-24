@@ -11,15 +11,16 @@
  */
 import { Money, type MoneyInput, type MoneyString, toPercentString } from '../money';
 import { ARABIC_MONTH_NAMES } from '../period';
+import { t } from '../i18n';
 
 export const INCOME_PLAN_STATUSES = ['no_plan', 'matched', 'above', 'below'] as const;
 export type IncomePlanStatus = (typeof INCOME_PLAN_STATUSES)[number];
 
 export const INCOME_PLAN_STATUS_LABELS: Record<IncomePlanStatus, string> = {
-  no_plan: 'لا يوجد خطة',
-  matched: 'مطابق',
-  above: 'أعلى من المتوقع',
-  below: 'أقل من المتوقع',
+  no_plan: t('لا يوجد خطة'),
+  matched: t('مطابق'),
+  above: t('أعلى من المتوقع'),
+  below: t('أقل من المتوقع'),
 };
 
 export interface IncomePlanEvaluation {
@@ -90,7 +91,7 @@ export function buildIncomePlanYear(year: number, months: Iterable<IncomePlanMon
   }
   const rows: IncomePlanMonth[] = Array.from({ length: 12 }, (_, i) => {
     const input = byMonth.get(i + 1);
-    return { month: i + 1, label: ARABIC_MONTH_NAMES[i]!, ...evaluateIncomePlan(input?.expected ?? null, input?.actual ?? '0') };
+    return { month: i + 1, label: t(ARABIC_MONTH_NAMES[i]!), ...evaluateIncomePlan(input?.expected ?? null, input?.actual ?? '0') };
   });
 
   const planned = rows.filter((r) => r.expected !== null);

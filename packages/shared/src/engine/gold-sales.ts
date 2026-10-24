@@ -27,6 +27,7 @@ import type { GoldKarat } from '../enums';
 import { FinancialRuleError } from '../errors';
 import { FinanceDecimal, Money, type MoneyInput, type MoneyString, toPercentString } from '../money';
 import { GOLD_WEIGHT_SCALE, type GramsString } from './gold';
+import { t as tl } from '../i18n';
 
 const g = (v: GramsString | Decimal) => new FinanceDecimal(v);
 const gramsString = (v: Decimal): GramsString => v.toFixed(GOLD_WEIGHT_SCALE);
@@ -126,7 +127,7 @@ export function allocateGoldSales(pieces: Iterable<GoldPiece>, sales: Iterable<G
     for (const s of own) {
       sold = sold.plus(g(s.weightGrams));
       if (sold.greaterThan(weight)) {
-        throw new FinancialRuleError('INSUFFICIENT_GOLD', `مبيعات القطعة (${gramsString(sold)} جم) أكبر من وزنها (${gramsString(weight)} جم)`, { purchaseId: piece.id });
+        throw new FinancialRuleError('INSUFFICIENT_GOLD', tl('مبيعات القطعة ({0} جم) أكبر من وزنها ({1} جم)', [gramsString(sold), gramsString(weight)]), { purchaseId: piece.id });
       }
       // Cumulative: the piece's cost × grams sold so far ÷ its weight, rounded once (all of it when fully sold).
       const allocatedAfter = sold.equals(weight) ? cost : Money.fromDecimal(cost.toDecimal().times(sold).dividedBy(weight));

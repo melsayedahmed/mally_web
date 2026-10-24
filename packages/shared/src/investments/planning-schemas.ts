@@ -18,8 +18,9 @@ import {
   type RealizedSale,
   type RealizedSummary,
 } from './planning';
+import { t } from '../i18n';
 
-const choice = <T extends readonly [string, ...string[]]>(values: T) => z.enum(values, { error: 'اختر قيمة من القائمة' });
+const choice = <T extends readonly [string, ...string[]]>(values: T) => z.enum(values, { error: t('اختر قيمة من القائمة') });
 /** Optional date: empty means none. */
 const optionalDate = z
   .union([isoDate, z.literal(''), z.null()])
@@ -41,15 +42,15 @@ export const investmentGoalSchema = z
       .optional()
       .transform((v) => (v ? v : null)),
     /** None = every portfolio (active ones for value goals). A portfolio-value goal has exactly one. */
-    portfolioIds: z.array(entityId, { error: 'قيمة غير صالحة' }).max(20, { error: 'الحد الأقصى 20 محفظة' }).default([]),
+    portfolioIds: z.array(entityId, { error: t('قيمة غير صالحة') }).max(20, { error: t('الحد الأقصى 20 محفظة') }).default([]),
     notes: optionalText(500),
   })
   .superRefine((v, ctx) => {
     const ids = new Set(v.portfolioIds);
-    if (v.goalType === 'portfolio_value' && ids.size !== 1) ctx.addIssue({ code: 'custom', path: ['portfolioIds'], message: 'اختر المحفظة التي يقاس بها الهدف' });
-    if (v.goalType === 'dividend_income' && !v.dividendPeriod) ctx.addIssue({ code: 'custom', path: ['dividendPeriod'], message: 'اختر فترة حساب التوزيعات' });
-    if (v.goalType === 'dividend_income' && v.dividendPeriod === 'since_start' && !v.startDate) ctx.addIssue({ code: 'custom', path: ['startDate'], message: 'حدد تاريخ البدء' });
-    if (v.startDate && v.targetDate && v.targetDate < v.startDate) ctx.addIssue({ code: 'custom', path: ['targetDate'], message: 'التاريخ المستهدف بعد تاريخ البدء' });
+    if (v.goalType === 'portfolio_value' && ids.size !== 1) ctx.addIssue({ code: 'custom', path: ['portfolioIds'], message: t('اختر المحفظة التي يقاس بها الهدف') });
+    if (v.goalType === 'dividend_income' && !v.dividendPeriod) ctx.addIssue({ code: 'custom', path: ['dividendPeriod'], message: t('اختر فترة حساب التوزيعات') });
+    if (v.goalType === 'dividend_income' && v.dividendPeriod === 'since_start' && !v.startDate) ctx.addIssue({ code: 'custom', path: ['startDate'], message: t('حدد تاريخ البدء') });
+    if (v.startDate && v.targetDate && v.targetDate < v.startDate) ctx.addIssue({ code: 'custom', path: ['targetDate'], message: t('التاريخ المستهدف بعد تاريخ البدء') });
   })
   .transform((v) => {
     const countsFrom = v.goalType === 'realized_profit' || (v.goalType === 'dividend_income' && v.dividendPeriod === 'since_start');
@@ -106,7 +107,7 @@ export const investmentRealizedQuerySchema = z
     to: optionalDate,
     result: choice(REALIZED_RESULTS).default('all'),
   })
-  .refine((v) => !v.from || !v.to || v.from <= v.to, { path: ['to'], error: 'تاريخ النهاية بعد البداية' });
+  .refine((v) => !v.from || !v.to || v.from <= v.to, { path: ['to'], error: t('تاريخ النهاية بعد البداية') });
 export type InvestmentRealizedQuery = z.output<typeof investmentRealizedQuerySchema>;
 
 export interface InvestmentRealizedReport {
@@ -140,11 +141,11 @@ const thresholdPercent = (message: string) =>
 
 export const investmentConcentrationSettingsSchema = z
   .object({
-    stockWarning: thresholdPercent('النسبة بين 5% و100%'),
-    stockHigh: thresholdPercent('النسبة بين 5% و100%'),
-    sectorWarning: thresholdPercent('النسبة بين 5% و100%'),
+    stockWarning: thresholdPercent(t('النسبة بين 5% و100%')),
+    stockHigh: thresholdPercent(t('النسبة بين 5% و100%')),
+    sectorWarning: thresholdPercent(t('النسبة بين 5% و100%')),
   })
-  .refine((v) => new FinanceDecimal(v.stockHigh).gt(v.stockWarning), { path: ['stockHigh'], error: 'حد التركّز المرتفع أكبر من حد التنبيه' });
+  .refine((v) => new FinanceDecimal(v.stockHigh).gt(v.stockWarning), { path: ['stockHigh'], error: t('حد التركّز المرتفع أكبر من حد التنبيه') });
 export type InvestmentConcentrationSettings = z.output<typeof investmentConcentrationSettingsSchema>;
 
 export interface InvestmentConcentrationAlert {

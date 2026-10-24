@@ -10,6 +10,7 @@ import { Loader2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Button } from '../components/ui/Button';
 import { ApiError, api } from '../lib/api';
+import { t } from '@pfm/shared';
 
 export interface AppConfig {
   timezone: string;
@@ -43,7 +44,7 @@ export function ConfigGate({ children }: { children: ReactNode }) {
       <div className="grid min-h-dvh place-items-center text-sm text-slate-500" role="status">
         <span className="flex items-center gap-2">
           <Loader2 className="size-5 animate-spin text-brand-600" aria-hidden />
-          جارٍ التحميل…
+          {t('جارٍ التحميل…')}
         </span>
       </div>
     );
@@ -52,10 +53,10 @@ export function ConfigGate({ children }: { children: ReactNode }) {
     return (
       <div className="grid min-h-dvh place-items-center px-6 text-center" role="alert">
         <div>
-          <p className="font-semibold text-slate-800 dark:text-slate-100">تعذر تحميل إعدادات النظام</p>
-          <p className="mt-1 text-sm text-slate-500">{q.error instanceof ApiError ? q.error.message : 'حدث خطأ غير متوقع'}</p>
+          <p className="font-semibold text-slate-800 dark:text-slate-100">{t('تعذر تحميل إعدادات النظام')}</p>
+          <p className="mt-1 text-sm text-slate-500">{q.error instanceof ApiError ? q.error.message : t('حدث خطأ غير متوقع')}</p>
           <Button className="mt-4" variant="secondary" onClick={() => q.refetch()}>
-            إعادة المحاولة
+            {t('إعادة المحاولة')}
           </Button>
         </div>
       </div>

@@ -20,8 +20,9 @@ import {
   DEFAULT_CARD_REMINDERS,
   DEFAULT_UTILIZATION_THRESHOLDS,
 } from './engine';
+import { t } from '../i18n';
 
-const choice = <T extends readonly [string, ...string[]]>(values: T) => z.enum(values, { error: 'اختر قيمة من القائمة' });
+const choice = <T extends readonly [string, ...string[]]>(values: T) => z.enum(values, { error: t('اختر قيمة من القائمة') });
 const int = (min: number, max: number, message: string) => z.coerce.number({ error: message }).int(message).min(min, message).max(max, message);
 const nullableInt = (min: number, max: number, message: string) =>
   z
@@ -35,17 +36,17 @@ const settings = {
   issuer: optionalText(60),
   /** Optional last four digits — never a full card number, CVV or PIN. */
   lastFour: z
-    .union([z.string().trim().regex(/^\d{4}$/, { error: 'آخر 4 أرقام فقط' }), z.literal(''), z.null()])
+    .union([z.string().trim().regex(/^\d{4}$/, { error: t('آخر 4 أرقام فقط') }), z.literal(''), z.null()])
     .optional()
     .transform((v) => (v ? v : null)),
   creditLimit: positiveMoney,
   repaymentMode: choice(CREDIT_CARD_REPAYMENT_MODES),
-  repaymentDays: nullableInt(1, 120, 'عدد الأيام بين 1 و 120'),
+  repaymentDays: nullableInt(1, 120, t('عدد الأيام بين 1 و 120')),
   purchaseDayCounts: z.boolean().default(false),
-  statementClosingDay: nullableInt(1, 31, 'اليوم بين 1 و 31'),
+  statementClosingDay: nullableInt(1, 31, t('اليوم بين 1 و 31')),
   dueRule: choice(CREDIT_CARD_DUE_RULES).default('days_after_close'),
-  paymentDueDays: nullableInt(1, 60, 'عدد الأيام بين 1 و 60'),
-  paymentDueDay: nullableInt(1, 31, 'اليوم بين 1 و 31'),
+  paymentDueDays: nullableInt(1, 60, t('عدد الأيام بين 1 و 60')),
+  paymentDueDay: nullableInt(1, 31, t('اليوم بين 1 و 31')),
   minPaymentType: choice(CREDIT_CARD_MIN_PAYMENT_TYPES).default('none'),
   minPaymentValue: z
     .union([positiveMoney, z.literal(''), z.null()])
@@ -54,10 +55,10 @@ const settings = {
   reminderDays: z
     .array(z.number().int())
     .default([...DEFAULT_CARD_REMINDERS])
-    .refine((v) => v.every((d) => (CREDIT_CARD_REMINDER_STAGES as readonly number[]).includes(d)), { error: 'اختيار غير صالح' })
+    .refine((v) => v.every((d) => (CREDIT_CARD_REMINDER_STAGES as readonly number[]).includes(d)), { error: t('اختيار غير صالح') })
     .transform((v) => [...new Set(v)].sort((a, b) => b - a)),
   utilizationThresholds: z
-    .array(z.number().int().min(1, 'النسبة بين 1 و 100').max(100, 'النسبة بين 1 و 100'))
+    .array(z.number().int().min(1, t('النسبة بين 1 و 100')).max(100, t('النسبة بين 1 و 100')))
     .max(5)
     .default([...DEFAULT_UTILIZATION_THRESHOLDS])
     .transform((v) => [...new Set(v)].sort((a, b) => a - b)),
@@ -66,15 +67,15 @@ const settings = {
 };
 
 function refineSettings(v: Record<string, unknown>, ctx: z.RefinementCtx) {
-  if (v.repaymentMode === 'purchase_days' && v.repaymentDays === null) issue(ctx, 'repaymentDays', 'حدد عدد أيام السداد');
+  if (v.repaymentMode === 'purchase_days' && v.repaymentDays === null) issue(ctx, 'repaymentDays', t('حدد عدد أيام السداد'));
   if (v.repaymentMode === 'statement') {
-    if (v.statementClosingDay === null) issue(ctx, 'statementClosingDay', 'حدد يوم إغلاق الكشف');
-    if (v.dueRule === 'days_after_close' && v.paymentDueDays === null) issue(ctx, 'paymentDueDays', 'حدد عدد الأيام حتى موعد السداد');
-    if (v.dueRule === 'fixed_day' && v.paymentDueDay === null) issue(ctx, 'paymentDueDay', 'حدد يوم السداد');
+    if (v.statementClosingDay === null) issue(ctx, 'statementClosingDay', t('حدد يوم إغلاق الكشف'));
+    if (v.dueRule === 'days_after_close' && v.paymentDueDays === null) issue(ctx, 'paymentDueDays', t('حدد عدد الأيام حتى موعد السداد'));
+    if (v.dueRule === 'fixed_day' && v.paymentDueDay === null) issue(ctx, 'paymentDueDay', t('حدد يوم السداد'));
   }
   if (v.minPaymentType !== 'none') {
-    if (v.minPaymentValue === null) issue(ctx, 'minPaymentValue', 'حدد الحد الأدنى للسداد');
-    else if (v.minPaymentType === 'percent' && Number(v.minPaymentValue) > 100) issue(ctx, 'minPaymentValue', 'النسبة لا تزيد عن 100');
+    if (v.minPaymentValue === null) issue(ctx, 'minPaymentValue', t('حدد الحد الأدنى للسداد'));
+    else if (v.minPaymentType === 'percent' && Number(v.minPaymentValue) > 100) issue(ctx, 'minPaymentValue', t('النسبة لا تزيد عن 100'));
   }
 }
 
@@ -120,7 +121,7 @@ export const creditCardPurchaseSchema = z
     description: optionalText(200),
     notes: optionalText(),
     /** One per purchase the user confirms: a retried request returns the same purchase. */
-    requestId: z.uuid({ error: 'قيمة غير صالحة' }).optional(),
+    requestId: z.uuid({ error: t('قيمة غير صالحة') }).optional(),
   })
   .strict();
 export type CreditCardPurchase = z.output<typeof creditCardPurchaseSchema>;
@@ -131,7 +132,7 @@ export const creditCardRepaymentSchema = z
     date: isoDate,
     amount: positiveMoney,
     notes: optionalText(),
-    requestId: z.uuid({ error: 'قيمة غير صالحة' }).optional(),
+    requestId: z.uuid({ error: t('قيمة غير صالحة') }).optional(),
   })
   .strict();
 export type CreditCardRepayment = z.output<typeof creditCardRepaymentSchema>;

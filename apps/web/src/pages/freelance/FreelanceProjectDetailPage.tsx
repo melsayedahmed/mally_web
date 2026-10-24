@@ -21,12 +21,13 @@ import { ApiError } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { formatShortDate, formatTimestamp } from '../../lib/format';
 import { formatMoney } from '../../lib/money';
+import { t as tl } from '@pfm/shared';
 
 const TABS = [
-  { key: 'overview', label: 'نظرة عامة' },
-  { key: 'stages', label: 'المراحل' },
-  { key: 'payments', label: 'الدفعات والتحصيل' },
-  { key: 'activity', label: 'السجل' },
+  { key: 'overview', label: tl('نظرة عامة') },
+  { key: 'stages', label: tl('المراحل') },
+  { key: 'payments', label: tl('الدفعات والتحصيل') },
+  { key: 'activity', label: tl('السجل') },
 ] as const;
 type Tab = (typeof TABS)[number]['key'];
 
@@ -55,23 +56,23 @@ function ReceiptLine({ r, onReverse }: { r: FreelanceReceipt; onReverse?: () => 
         <span className="flex flex-wrap items-center gap-1.5">
           <span className="num">{formatShortDate(r.date)}</span>
           <Badge tone={r.method === 'wallet' ? 'brand' : 'neutral'} dot={false}>
-            {r.method === 'wallet' ? `إلى ${r.walletName ?? 'محفظة'}` : 'بدون محفظة'}
+            {r.method === 'wallet' ? tl('إلى {0}', [r.walletName ?? tl('محفظة')]) : tl('بدون محفظة')}
           </Badge>
           {r.reversedAt && (
             <Badge tone="neutral" dot={false}>
-              <Undo2 className="me-0.5 size-3" aria-hidden /> تم التراجع عنه
+              <Undo2 className="me-0.5 size-3" aria-hidden />{' '}{tl('تم التراجع عنه')}
             </Badge>
           )}
         </span>
         <span className="block text-xs text-slate-500">
-          {r.method === 'wallet' ? `دخل تحت «${r.incomeSourceName ?? ''}»` : FREELANCE_RECEIPT_METHOD_LABELS.no_wallet}
+          {r.method === 'wallet' ? tl('دخل تحت «{0}»', [r.incomeSourceName ?? '']) : FREELANCE_RECEIPT_METHOD_LABELS.no_wallet}
           {r.notes ? ` · ${r.notes}` : ''}
-          {r.reversalReason ? ` · السبب: ${r.reversalReason}` : ''}
+          {r.reversalReason ? tl(' · السبب: {0}', [r.reversalReason]) : ''}
         </span>
       </span>
       <MoneyText value={r.amount} className={cn('font-semibold', r.reversedAt ? 'text-slate-400 line-through' : 'text-emerald-700 dark:text-emerald-400')} />
       {onReverse && !r.reversedAt && (
-        <Button size="icon-sm" variant="ghost" aria-label="التراجع عن التحصيل" title="التراجع عن التحصيل" icon={<Undo2 className="size-4" />} onClick={onReverse} />
+        <Button size="icon-sm" variant="ghost" aria-label={tl('التراجع عن التحصيل')} title={tl('التراجع عن التحصيل')} icon={<Undo2 className="size-4" />} onClick={onReverse} />
       )}
     </li>
   );
@@ -86,10 +87,10 @@ export function FreelanceProjectDetailPage() {
   const tab = (TABS.find((t) => t.key === params.get('tab'))?.key ?? 'overview') as Tab;
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const close = () => setDialog(null);
-  const fail = (e: unknown) => toast.error(e instanceof ApiError ? e.message : 'تعذر الحفظ');
+  const fail = (e: unknown) => toast.error(e instanceof ApiError ? e.message : tl('تعذر الحفظ'));
   const p = q.data;
   if (q.isLoading) return <Skeleton className="h-72" />;
-  if (q.isError || !p) return <ErrorState message={q.error instanceof ApiError ? q.error.message : 'تعذر تحميل المشروع'} onRetry={() => void q.refetch()} />;
+  if (q.isError || !p) return <ErrorState message={q.error instanceof ApiError ? q.error.message : tl('تعذر تحميل المشروع')} onRetry={() => void q.refetch()} />;
   const open = !p.archivedAt;
   const move = (stage: FreelanceStage, dir: -1 | 1) => {
     const ids = p.stagesList.map((s) => s.id);
@@ -107,7 +108,7 @@ export function FreelanceProjectDetailPage() {
       <FreelanceNav />
       <Card className="p-5">
         <Link to="/freelance/projects" className="mb-2 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-800 dark:hover:text-slate-200">
-          <ArrowRight className="size-3.5" aria-hidden /> المشاريع
+          <ArrowRight className="size-3.5" aria-hidden />{' '}{tl('المشاريع')}
         </Link>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
@@ -122,29 +123,29 @@ export function FreelanceProjectDetailPage() {
               <ProjectStatusBadge status={p.status} />
               <PriorityBadge priority={p.priority} />
               <PaymentStatusBadge status={p.figures.paymentStatus} />
-              {p.archivedAt && <Badge tone="neutral">مؤرشف</Badge>}
+              {p.archivedAt && <Badge tone="neutral">{tl('مؤرشف')}</Badge>}
               <TagChips tags={p.tags} />
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
             {open && (
               <Button size="sm" variant="success" icon={<HandCoins className="size-4" />} onClick={() => setDialog({ kind: 'receipt' })}>
-                تسجيل تحصيل
+                {tl('تسجيل تحصيل')}
               </Button>
             )}
             {open && (
               <Button size="sm" variant="secondary" icon={<Pencil className="size-4" />} onClick={() => setDialog({ kind: 'edit' })}>
-                تعديل
+                {tl('تعديل')}
               </Button>
             )}
             <Button size="sm" variant="ghost" icon={open ? <Archive className="size-4" /> : <ArchiveRestore className="size-4" />} onClick={() => setDialog({ kind: 'archive' })}>
-              {open ? 'أرشفة' : 'استعادة'}
+              {open ? tl('أرشفة') : tl('استعادة')}
             </Button>
           </div>
         </div>
       </Card>
 
-      <div role="tablist" aria-label="أقسام المشروع" className={cn(segmented, 'w-max max-w-full overflow-x-auto')}>
+      <div role="tablist" aria-label={tl('أقسام المشروع')} className={cn(segmented, 'w-max max-w-full overflow-x-auto')}>
         {TABS.map((t) => (
           <button
             key={t.key}
@@ -166,30 +167,30 @@ export function FreelanceProjectDetailPage() {
             {p.description && <p className="mt-4 whitespace-pre-wrap text-sm text-slate-600 dark:text-slate-300">{p.description}</p>}
             {p.notes && (
               <div className="mt-4 rounded-xl bg-slate-50 p-3 text-sm dark:bg-slate-800/50">
-                <p className="mb-1 text-xs font-semibold text-slate-500">ملاحظات</p>
+                <p className="mb-1 text-xs font-semibold text-slate-500">{tl('ملاحظات')}</p>
                 <p className="whitespace-pre-wrap text-slate-700 dark:text-slate-200">{p.notes}</p>
               </div>
             )}
           </Card>
           <Card className="p-5">
             <dl className="divide-y divide-slate-100 dark:divide-slate-800">
-              <Row label="تاريخ البدء">{p.startDate ? formatShortDate(p.startDate) : '—'}</Row>
-              <Row label="الموعد النهائي">
+              <Row label={tl('تاريخ البدء')}>{p.startDate ? formatShortDate(p.startDate) : '—'}</Row>
+              <Row label={tl('الموعد النهائي')}>
                 {p.deadline ? (
                   <span className={cn(p.daysToDeadline! < 0 && !['completed', 'cancelled'].includes(p.status) && 'font-semibold text-rose-600 dark:text-rose-400')}>
-                    {formatShortDate(p.deadline)} ({p.daysToDeadline! < 0 ? `فات منذ ${-p.daysToDeadline!} يوم` : `بعد ${p.daysToDeadline} يوم`})
+                    {formatShortDate(p.deadline)} ({p.daysToDeadline! < 0 ? tl('فات منذ {0} يوم', [-p.daysToDeadline!]) : tl('بعد {0} يوم', [p.daysToDeadline])})
                   </span>
                 ) : (
                   '—'
                 )}
               </Row>
-              <Row label="التقدم">
-                <ProgressBar value={p.progress} label="تقدم المراحل" />
+              <Row label={tl('التقدم')}>
+                <ProgressBar value={p.progress} label={tl('تقدم المراحل')} />
               </Row>
-              <Row label="المراحل">
-                {p.stages.done} من {p.stages.total} منتهية
+              <Row label={tl('المراحل')}>
+                {tl('{0} من {1} منتهية', [p.stages.done, p.stages.total])}
               </Row>
-              <Row label="الدفعة القادمة">
+              <Row label={tl('الدفعة القادمة')}>
                 {p.nextDue ? (
                   <>
                     <MoneyText value={p.nextDue.remaining} /> · {formatShortDate(p.nextDue.dueDate)}
@@ -206,18 +207,18 @@ export function FreelanceProjectDetailPage() {
       {tab === 'stages' && (
         <Card>
           <CardHeader
-            title="مراحل المشروع"
-            subtitle="خاصة بهذا المشروع — إنهاء مرحلة لا يسجّل أي تحصيل"
+            title={tl('مراحل المشروع')}
+            subtitle={tl('خاصة بهذا المشروع — إنهاء مرحلة لا يسجّل أي تحصيل')}
             actions={
               open && (
                 <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setDialog({ kind: 'stage' })}>
-                  مرحلة
+                  {tl('مرحلة')}
                 </Button>
               )
             }
           />
           {p.stagesList.length === 0 ? (
-            <EmptyState compact title="لا مراحل بعد" description="أضف مراحل هذا المشروع بالترتيب الذي يناسبه." />
+            <EmptyState compact title={tl('لا مراحل بعد')} description={tl('أضف مراحل هذا المشروع بالترتيب الذي يناسبه.')} />
           ) : (
             <ol className="divide-y divide-slate-100 dark:divide-slate-800">
               {p.stagesList.map((s, i) => (
@@ -229,16 +230,16 @@ export function FreelanceProjectDetailPage() {
                       <StageStatusBadge status={s.status} />
                     </span>
                     <span className="block text-xs text-slate-500">
-                      {[s.startDate && `من ${formatShortDate(s.startDate)}`, s.dueDate && `حتى ${formatShortDate(s.dueDate)}`, s.completedAt && `أُنجزت ${formatShortDate(s.completedAt)}`, s.obligationIds.length && `${s.obligationIds.length} دفعة مرتبطة`]
+                      {[s.startDate && tl('من {0}', [formatShortDate(s.startDate)]), s.dueDate && tl('حتى {0}', [formatShortDate(s.dueDate)]), s.completedAt && tl('أُنجزت {0}', [formatShortDate(s.completedAt)]), s.obligationIds.length && tl('{0} دفعة مرتبطة', [s.obligationIds.length])]
                         .filter(Boolean)
                         .join(' · ')}
                     </span>
                   </span>
                   {open && (
                     <span className="flex items-center gap-1">
-                      <Button size="icon-sm" variant="ghost" aria-label={`نقل ${s.name} لأعلى`} disabled={i === 0 || m.reorderStages.isPending} icon={<ArrowUp className="size-4" />} onClick={() => move(s, -1)} />
-                      <Button size="icon-sm" variant="ghost" aria-label={`نقل ${s.name} لأسفل`} disabled={i === p.stagesList.length - 1 || m.reorderStages.isPending} icon={<ArrowDown className="size-4" />} onClick={() => move(s, 1)} />
-                      <Button size="icon-sm" variant="ghost" aria-label={`تعديل ${s.name}`} icon={<Pencil className="size-4" />} onClick={() => setDialog({ kind: 'stage', stage: s })} />
+                      <Button size="icon-sm" variant="ghost" aria-label={tl('نقل {0} لأعلى', [s.name])} disabled={i === 0 || m.reorderStages.isPending} icon={<ArrowUp className="size-4" />} onClick={() => move(s, -1)} />
+                      <Button size="icon-sm" variant="ghost" aria-label={tl('نقل {0} لأسفل', [s.name])} disabled={i === p.stagesList.length - 1 || m.reorderStages.isPending} icon={<ArrowDown className="size-4" />} onClick={() => move(s, 1)} />
+                      <Button size="icon-sm" variant="ghost" aria-label={tl('تعديل {0}', [s.name])} icon={<Pencil className="size-4" />} onClick={() => setDialog({ kind: 'stage', stage: s })} />
                     </span>
                   )}
                 </li>
@@ -252,18 +253,18 @@ export function FreelanceProjectDetailPage() {
         <div className="flex flex-col gap-4">
           <Card>
             <CardHeader
-              title="الدفعات المستحقة"
-              subtitle="المتوقع من العميل — لا تحرك أي مال حتى تسجّل تحصيلها"
+              title={tl('الدفعات المستحقة')}
+              subtitle={tl('المتوقع من العميل — لا تحرك أي مال حتى تسجّل تحصيلها')}
               actions={
                 open && (
                   <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setDialog({ kind: 'obligation' })}>
-                    دفعة
+                    {tl('دفعة')}
                   </Button>
                 )
               }
             />
             {p.obligations.length === 0 ? (
-              <EmptyState compact title="لا دفعات مجدولة" description="قسّم قيمة التعاقد إلى دفعات بمواعيدها." />
+              <EmptyState compact title={tl('لا دفعات مجدولة')} description={tl('قسّم قيمة التعاقد إلى دفعات بمواعيدها.')} />
             ) : (
               <ul className="divide-y divide-slate-100 dark:divide-slate-800">
                 {p.obligations.map((o) => (
@@ -275,35 +276,34 @@ export function FreelanceProjectDetailPage() {
                           <ObligationStatusBadge status={o.status} />
                         </span>
                         <span className="block text-xs text-slate-500">
-                          استحقاق {formatShortDate(o.dueDate)}
-                          {o.stageName ? ` · ${o.stageName}` : ''}
-                          {o.cancelReason ? ` · أُلغيت: ${o.cancelReason}` : ''}
+                          {tl('استحقاق {0}{1}', [formatShortDate(o.dueDate), o.stageName ? ` · ${o.stageName}` : ''])}
+                          {o.cancelReason ? tl(' · أُلغيت: {0}', [o.cancelReason]) : ''}
                         </span>
                       </span>
                       <span className="flex flex-col items-end text-xs text-slate-500">
                         <MoneyText value={o.amount} className="text-sm font-semibold text-slate-800 dark:text-slate-100" />
                         <span>
-                          حُصِّل <MoneyText value={o.collected} /> · متبقٍ <MoneyText value={o.remaining} />
+                          {tl('حُصِّل')}{' '}<MoneyText value={o.collected} />{' '}{tl('· متبقٍ')}{' '}<MoneyText value={o.remaining} />
                         </span>
                       </span>
                       {open && (
                         <span className="flex items-center gap-1">
                           {o.status !== 'paid' && o.status !== 'cancelled' && (
                             <Button size="sm" variant="success" onClick={() => setDialog({ kind: 'receipt', obligationId: o.id })}>
-                              تحصيل
+                              {tl('تحصيل')}
                             </Button>
                           )}
-                          {o.status !== 'cancelled' && <Button size="icon-sm" variant="ghost" aria-label={`تعديل ${o.description}`} icon={<Pencil className="size-4" />} onClick={() => setDialog({ kind: 'obligation', obligation: o })} />}
+                          {o.status !== 'cancelled' && <Button size="icon-sm" variant="ghost" aria-label={tl('تعديل {0}', [o.description])} icon={<Pencil className="size-4" />} onClick={() => setDialog({ kind: 'obligation', obligation: o })} />}
                           {o.status === 'cancelled' ? (
-                            <Button size="icon-sm" variant="ghost" aria-label={`إعادة فتح ${o.description}`} title="إعادة فتح" icon={<RotateCcw className="size-4" />} onClick={() => void m.reopenObligation.mutateAsync(o.id).then(() => toast.success('أُعيد فتح الدفعة'), fail)} />
+                            <Button size="icon-sm" variant="ghost" aria-label={tl('إعادة فتح {0}', [o.description])} title={tl('إعادة فتح')} icon={<RotateCcw className="size-4" />} onClick={() => void m.reopenObligation.mutateAsync(o.id).then(() => toast.success(tl('أُعيد فتح الدفعة')), fail)} />
                           ) : (
-                            Number(o.collected) === 0 && <Button size="icon-sm" variant="ghost" aria-label={`إلغاء ${o.description}`} title="إلغاء الدفعة" icon={<Ban className="size-4" />} onClick={() => setDialog({ kind: 'cancel', obligation: o })} />
+                            Number(o.collected) === 0 && <Button size="icon-sm" variant="ghost" aria-label={tl('إلغاء {0}', [o.description])} title={tl('إلغاء الدفعة')} icon={<Ban className="size-4" />} onClick={() => setDialog({ kind: 'cancel', obligation: o })} />
                           )}
                         </span>
                       )}
                     </div>
                     {receiptsOf(o.id).length > 0 && (
-                      <ul className="ms-4 divide-y divide-slate-100 border-s-2 border-slate-100 ps-3 dark:divide-slate-800 dark:border-slate-800" aria-label={`تحصيلات ${o.description}`}>
+                      <ul className="ms-4 divide-y divide-slate-100 border-s-2 border-slate-100 ps-3 dark:divide-slate-800 dark:border-slate-800" aria-label={tl('تحصيلات {0}', [o.description])}>
                         {receiptsOf(o.id).map((r) => (
                           <ReceiptLine key={r.id} r={r} onReverse={open ? () => setDialog({ kind: 'reverse', receipt: r }) : undefined} />
                         ))}
@@ -316,7 +316,7 @@ export function FreelanceProjectDetailPage() {
           </Card>
           {advances.length > 0 && (
             <Card>
-              <CardHeader title="دفعات مقدمة" subtitle="تحصيلات على المشروع بدون دفعة محددة" />
+              <CardHeader title={tl('دفعات مقدمة')} subtitle={tl('تحصيلات على المشروع بدون دفعة محددة')} />
               <ul className="divide-y divide-slate-100 px-5 dark:divide-slate-800">
                 {advances.map((r) => (
                   <ReceiptLine key={r.id} r={r} onReverse={open ? () => setDialog({ kind: 'reverse', receipt: r }) : undefined} />
@@ -329,7 +329,7 @@ export function FreelanceProjectDetailPage() {
 
       {tab === 'activity' && (
         <Card>
-          <CardHeader title="سجل المشروع" subtitle="كل تغيير مهم يُحفظ هنا" />
+          <CardHeader title={tl('سجل المشروع')} subtitle={tl('كل تغيير مهم يُحفظ هنا')} />
           <ol className="divide-y divide-slate-100 dark:divide-slate-800">
             {p.events.map((e) => (
               <li key={e.id} className="flex flex-wrap items-baseline gap-x-2 px-5 py-2.5 text-sm">
@@ -348,10 +348,10 @@ export function FreelanceProjectDetailPage() {
       {dialog?.kind === 'receipt' && <ReceiptFormModal project={p} obligationId={dialog.obligationId} onClose={close} />}
       {dialog?.kind === 'cancel' && (
         <ReasonModal
-          title={`إلغاء دفعة «${dialog.obligation.description}»`}
-          message={`لن تُنتظر ${formatMoney(dialog.obligation.amount)} من العميل بعد الآن. تبقى الدفعة في السجل ويمكن إعادة فتحها.`}
-          confirmLabel="إلغاء الدفعة"
-          success="تم إلغاء الدفعة"
+          title={tl('إلغاء دفعة «{0}»', [dialog.obligation.description])}
+          message={tl('لن تُنتظر {0} من العميل بعد الآن. تبقى الدفعة في السجل ويمكن إعادة فتحها.', [formatMoney(dialog.obligation.amount)])}
+          confirmLabel={tl('إلغاء الدفعة')}
+          success={tl('تم إلغاء الدفعة')}
           busy={m.cancelObligation.isPending}
           onConfirm={(reason) => m.cancelObligation.mutateAsync({ id: dialog.obligation.id, reason })}
           onClose={close}
@@ -359,14 +359,14 @@ export function FreelanceProjectDetailPage() {
       )}
       {dialog?.kind === 'reverse' && (
         <ReasonModal
-          title="التراجع عن تحصيل"
+          title={tl('التراجع عن تحصيل')}
           message={
             dialog.receipt.method === 'wallet'
-              ? `يُحذف دخل ${formatMoney(dialog.receipt.amount)} من «${dialog.receipt.walletName ?? 'المحفظة'}» (يقل رصيدها بنفس المبلغ مرة واحدة)، ويعود المبلغ مستحقاً. يبقى التحصيل في السجل مع السبب.`
-              : `يعود ${formatMoney(dialog.receipt.amount)} مستحقاً دون أي أثر على محافظك. يبقى التحصيل في السجل مع السبب.`
+              ? tl('يُحذف دخل {0} من «{1}» (يقل رصيدها بنفس المبلغ مرة واحدة)، ويعود المبلغ مستحقاً. يبقى التحصيل في السجل مع السبب.', [formatMoney(dialog.receipt.amount), dialog.receipt.walletName ?? tl('المحفظة')])
+              : tl('يعود {0} مستحقاً دون أي أثر على محافظك. يبقى التحصيل في السجل مع السبب.', [formatMoney(dialog.receipt.amount)])
           }
-          confirmLabel="تأكيد التراجع"
-          success="تم التراجع عن التحصيل"
+          confirmLabel={tl('تأكيد التراجع')}
+          success={tl('تم التراجع عن التحصيل')}
           busy={m.reverseReceipt.isPending}
           onConfirm={(reason) => m.reverseReceipt.mutateAsync({ id: dialog.receipt.id, reason })}
           onClose={close}
@@ -374,12 +374,12 @@ export function FreelanceProjectDetailPage() {
       )}
       <ConfirmDialog
         open={dialog?.kind === 'archive'}
-        title={open ? 'أرشفة المشروع' : 'استعادة المشروع'}
-        message={open ? 'يُخفى المشروع من القوائم الحالية. دفعاته وتحصيلاته والدخل المسجل في المحافظ تبقى كما هي.' : 'يعود المشروع إلى القوائم الحالية.'}
-        confirmLabel={open ? 'أرشفة' : 'استعادة'}
+        title={open ? tl('أرشفة المشروع') : tl('استعادة المشروع')}
+        message={open ? tl('يُخفى المشروع من القوائم الحالية. دفعاته وتحصيلاته والدخل المسجل في المحافظ تبقى كما هي.') : tl('يعود المشروع إلى القوائم الحالية.')}
+        confirmLabel={open ? tl('أرشفة') : tl('استعادة')}
         tone={open ? 'danger' : 'primary'}
         busy={m.archiveProject.isPending}
-        onConfirm={() => void m.archiveProject.mutateAsync({ id: p.id, archived: open }).then(() => (toast.success(open ? 'تمت أرشفة المشروع' : 'تمت استعادة المشروع'), close()), fail)}
+        onConfirm={() => void m.archiveProject.mutateAsync({ id: p.id, archived: open }).then(() => (toast.success(open ? tl('تمت أرشفة المشروع') : tl('تمت استعادة المشروع')), close()), fail)}
         onCancel={close}
       />
     </div>

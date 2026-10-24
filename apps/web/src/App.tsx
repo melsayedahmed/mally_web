@@ -69,6 +69,7 @@ import { AdminUsersPage } from './pages/admin/AdminUsersPage';
 import { AuthProvider, PublicOnly, RequireAdmin, RequireAuth } from './state/auth';
 import { ConfigGate } from './state/config';
 import { PeriodProvider } from './state/period';
+import { t } from '@pfm/shared';
 
 const queryClient: QueryClient = new QueryClient({
   // Any saved change can earn XP or move a challenge, and any recorded transaction can change the salary
@@ -96,11 +97,11 @@ function NotFound() {
   return (
     <Card>
       <EmptyState
-        title="الصفحة غير موجودة"
-        description="ربما تم نقل الصفحة أو أن الرابط غير صحيح."
+        title={t('الصفحة غير موجودة')}
+        description={t('ربما تم نقل الصفحة أو أن الرابط غير صحيح.')}
         action={
           <Link to="/" className="text-sm font-medium text-brand-700 hover:underline">
-            العودة إلى لوحة التحكم
+            {t('العودة إلى لوحة التحكم')}
           </Link>
         }
       />

@@ -31,26 +31,27 @@ import { useEntityForm } from '../../features/settings/useEntityForm';
 import { ApiError } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { formatShortDate, formatTimestamp } from '../../lib/format';
+import { t as tl } from '@pfm/shared';
 
 const TABS = [
-  { key: 'overview', label: 'نظرة عامة' },
-  { key: 'exchanges', label: 'البورصات' },
-  { key: 'securities', label: 'الأوراق المالية' },
-  { key: 'offerings', label: 'الطروحات والاكتتابات' },
-  { key: 'sync', label: 'المزامنة والإعدادات' },
+  { key: 'overview', label: tl('نظرة عامة') },
+  { key: 'exchanges', label: tl('البورصات') },
+  { key: 'securities', label: tl('الأوراق المالية') },
+  { key: 'offerings', label: tl('الطروحات والاكتتابات') },
+  { key: 'sync', label: tl('المزامنة والإعدادات') },
 ] as const;
 type Tab = (typeof TABS)[number]['key'];
 
 const STATE: Record<string, { label: string; tone: BadgeTone }> = {
-  active: { label: 'مفعّل', tone: 'success' },
-  pending_license: { label: 'بانتظار تأكيد الترخيص', tone: 'warning' },
-  not_configured: { label: 'غير مُعدّ', tone: 'neutral' },
+  active: { label: tl('مفعّل'), tone: 'success' },
+  pending_license: { label: tl('بانتظار تأكيد الترخيص'), tone: 'warning' },
+  not_configured: { label: tl('غير مُعدّ'), tone: 'neutral' },
 };
-const DATA_TYPE: Record<string, string> = { real_time: 'لحظي (حسب المزود)', delayed: 'متأخر', end_of_day: 'نهاية اليوم' };
-const RUN_KIND: Record<string, string> = { symbols: 'قائمة الرموز', quotes: 'الأسعار', benchmarks: 'المؤشرات', news: 'الأخبار' };
-const RUN_STATUS: Record<string, { label: string; tone: BadgeTone }> = { ok: { label: 'ناجحة', tone: 'success' }, partial: { label: 'جزئية', tone: 'warning' }, failed: { label: 'فشلت', tone: 'danger' } };
-const failText = (err: unknown) => (err instanceof ApiError ? err.message : 'تعذر التنفيذ');
-const when = (v: string | null) => (v ? formatTimestamp(v) : 'لم يحدث بعد');
+const DATA_TYPE: Record<string, string> = { real_time: tl('لحظي (حسب المزود)'), delayed: tl('متأخر'), end_of_day: tl('نهاية اليوم') };
+const RUN_KIND: Record<string, string> = { symbols: tl('قائمة الرموز'), quotes: tl('الأسعار'), benchmarks: tl('المؤشرات'), news: tl('الأخبار') };
+const RUN_STATUS: Record<string, { label: string; tone: BadgeTone }> = { ok: { label: tl('ناجحة'), tone: 'success' }, partial: { label: tl('جزئية'), tone: 'warning' }, failed: { label: tl('فشلت'), tone: 'danger' } };
+const failText = (err: unknown) => (err instanceof ApiError ? err.message : tl('تعذر التنفيذ'));
+const when = (v: string | null) => (v ? formatTimestamp(v) : tl('لم يحدث بعد'));
 
 /**
  * /admin/market — البورصة: provider status and sync health, exchanges, the
@@ -61,9 +62,9 @@ export function AdminMarketPage() {
   const [tab, setTab] = useState<Tab>('overview');
   return (
     <div className="flex flex-col gap-5">
-      <p className="text-xs leading-5 text-slate-500">بيانات مرجعية عامة: البورصات وقائمة الأوراق المالية ومزود الأسعار. لا تُعرض هنا محافظ المستخدمين أو عملياتهم.</p>
+      <p className="text-xs leading-5 text-slate-500">{tl('بيانات مرجعية عامة: البورصات وقائمة الأوراق المالية ومزود الأسعار. لا تُعرض هنا محافظ المستخدمين أو عملياتهم.')}</p>
       <div className="max-w-full overflow-x-auto">
-        <div role="tablist" aria-label="أقسام البورصة" className={cn(segmented, 'w-max')}>
+        <div role="tablist" aria-label={tl('أقسام البورصة')} className={cn(segmented, 'w-max')}>
           {TABS.map((t) => (
             <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)} className={cn(segment(tab === t.key), 'whitespace-nowrap px-3 py-1.5')}>
               {t.label}
@@ -94,8 +95,8 @@ function ProviderCard({ compact = false }: { compact?: boolean }) {
   return (
     <Card>
       <CardHeader
-        title="مزود أسعار السوق"
-        subtitle="يُضبط على الخادم فقط (متغيرات البيئة). المفاتيح لا تظهر هنا أبداً."
+        title={tl('مزود أسعار السوق')}
+        subtitle={tl('يُضبط على الخادم فقط (متغيرات البيئة). المفاتيح لا تظهر هنا أبداً.')}
         icon={<PlugZap className="size-4" />}
         actions={
           p.canSync ? (
@@ -104,9 +105,9 @@ function ProviderCard({ compact = false }: { compact?: boolean }) {
               variant="secondary"
               icon={<RefreshCw className="size-4" />}
               loading={sync.isPending}
-              onClick={() => sync.mutateAsync(undefined).then(() => toast.success('تمت المزامنة؛ راجع النتيجة في سجل المزامنة'), (err: unknown) => toast.error(failText(err)))}
+              onClick={() => sync.mutateAsync(undefined).then(() => toast.success(tl('تمت المزامنة؛ راجع النتيجة في سجل المزامنة')), (err: unknown) => toast.error(failText(err)))}
             >
-              مزامنة الآن
+              {tl('مزامنة الآن')}
             </Button>
           ) : undefined
         }
@@ -119,19 +120,18 @@ function ProviderCard({ compact = false }: { compact?: boolean }) {
         </div>
         {p.state === 'not_configured' && (
           <p className="leading-6 text-slate-600 dark:text-slate-300">
-            لا يوجد مزود أسعار. التطبيق يعمل بالأسعار اليدوية التي يدخلها المستخدمون، ولا تُعرض أي أسعار سوق لحظية. لتفعيل مزود: اضبط <code dir="ltr">MARKET_DATA_PROVIDER</code> و<code dir="ltr">MARKET_DATA_API_KEY</code> على الخادم،
-            ثم <code dir="ltr">MARKET_DATA_LICENSE_CONFIRMED=true</code> بعد التحقق من تغطية EGX وحقوق العرض والاستخدام التجاري.
+            {tl('لا يوجد مزود أسعار. التطبيق يعمل بالأسعار اليدوية التي يدخلها المستخدمون، ولا تُعرض أي أسعار سوق لحظية. لتفعيل مزود: اضبط')}{' '}<code dir="ltr">MARKET_DATA_PROVIDER</code>{' '}{tl('و')}<code dir="ltr">MARKET_DATA_API_KEY</code>{' '}{tl('على الخادم، ثم')}{' '}<code dir="ltr">MARKET_DATA_LICENSE_CONFIRMED=true</code>{' '}{tl('بعد التحقق من تغطية EGX وحقوق العرض والاستخدام التجاري.')}
           </p>
         )}
         {p.state === 'pending_license' && (
-          <p className="leading-6 text-amber-800 dark:text-amber-200">المزود مُعدّ لكنه لا يُستدعى حتى يُؤكَّد ترخيص عرض أسعاره للمستخدمين (MARKET_DATA_LICENSE_CONFIRMED). تحقق من الترخيص وتغطية EGX أولاً.</p>
+          <p className="leading-6 text-amber-800 dark:text-amber-200">{tl('المزود مُعدّ لكنه لا يُستدعى حتى يُؤكَّد ترخيص عرض أسعاره للمستخدمين (MARKET_DATA_LICENSE_CONFIRMED). تحقق من الترخيص وتغطية EGX أولاً.')}</p>
         )}
         {!compact && p.state !== 'not_configured' && (
           <p className="text-xs text-slate-500">
-            الأخبار: {STATE[p.newsState]?.label ?? p.newsState} · المؤشرات المرجعية المُعدّة: {p.benchmarks}
+            {tl('الأخبار: {0} · المؤشرات المرجعية المُعدّة: {1}', [STATE[p.newsState]?.label ?? p.newsState, p.benchmarks])}
           </p>
         )}
-        <p className="text-xs text-slate-500">الأسعار اليدوية متاحة دائماً للمستخدمين، ولا تستبدلها أسعار المزود تلقائياً (مصدر السعر يختاره المستخدم لكل سهم).</p>
+        <p className="text-xs text-slate-500">{tl('الأسعار اليدوية متاحة دائماً للمستخدمين، ولا تستبدلها أسعار المزود تلقائياً (مصدر السعر يختاره المستخدم لكل سهم).')}</p>
       </div>
     </Card>
   );
@@ -145,23 +145,23 @@ function OverviewTab({ onOpen }: { onOpen: (t: Tab) => void }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <AdminStat label="البورصات" icon={Landmark} hint={`${count(o.exchanges.active)} نشطة`}>
+        <AdminStat label={tl('البورصات')} icon={Landmark} hint={tl('{0} نشطة', [count(o.exchanges.active)])}>
           {count(o.exchanges.total)}
         </AdminStat>
-        <AdminStat label="الأوراق المالية النشطة" icon={Building2} accent="sky" hint={`من المزود ${count(o.securities.provider)} · من الإدارة ${count(o.securities.manual)} · مؤرشفة ${count(o.securities.archived)}`}>
+        <AdminStat label={tl('الأوراق المالية النشطة')} icon={Building2} accent="sky" hint={tl('من المزود {0} · من الإدارة {1} · مؤرشفة {2}', [count(o.securities.provider), count(o.securities.manual), count(o.securities.archived)])}>
           {count(o.securities.active)}
         </AdminStat>
-        <AdminStat label="أسهم مسعّرة من المزود" icon={CandlestickChart} accent="violet" hint={o.pricing.latestQuoteDate ? `أحدث سعر بتاريخ ${formatShortDate(o.pricing.latestQuoteDate)}` : 'لا توجد أسعار مزود مخزنة'}>
+        <AdminStat label={tl('أسهم مسعّرة من المزود')} icon={CandlestickChart} accent="violet" hint={o.pricing.latestQuoteDate ? tl('أحدث سعر بتاريخ {0}', [formatShortDate(o.pricing.latestQuoteDate)]) : tl('لا توجد أسعار مزود مخزنة')}>
           {count(o.pricing.providerPricedSecurities)}
         </AdminStat>
-        <AdminStat label="بيانات ناقصة أو قديمة" icon={FileWarning} accent={o.pricing.withoutQuote + o.pricing.stale + o.securities.missingArabic > 0 ? 'amber' : 'emerald'} hint={`بلا سعر ${o.pricing.withoutQuote} · أقدم من ${o.pricing.staleAfterDays} أيام ${o.pricing.stale} · بلا اسم عربي ${o.securities.missingArabic}`}>
+        <AdminStat label={tl('بيانات ناقصة أو قديمة')} icon={FileWarning} accent={o.pricing.withoutQuote + o.pricing.stale + o.securities.missingArabic > 0 ? 'amber' : 'emerald'} hint={tl('بلا سعر {0} · أقدم من {1} أيام {2} · بلا اسم عربي {3}', [o.pricing.withoutQuote, o.pricing.staleAfterDays, o.pricing.stale, o.securities.missingArabic])}>
           {count(o.pricing.withoutQuote + o.pricing.stale)}
         </AdminStat>
       </div>
       <ProviderCard />
       <StockActivityCard a={o.activity} onOpen={onOpen} />
       <Card>
-        <CardHeader title="آخر مزامنة ناجحة" icon={<Clock className="size-4" />} actions={<Button size="sm" variant="ghost" onClick={() => onOpen('sync')}>سجل المزامنة</Button>} />
+        <CardHeader title={tl('آخر مزامنة ناجحة')} icon={<Clock className="size-4" />} actions={<Button size="sm" variant="ghost" onClick={() => onOpen('sync')}>{tl('سجل المزامنة')}</Button>} />
         <dl className="grid grid-cols-1 gap-3 p-5 text-sm sm:grid-cols-2 lg:grid-cols-4">
           {Object.entries(o.lastSuccess).map(([kind, at]) => (
             <div key={kind}>
@@ -172,8 +172,8 @@ function OverviewTab({ onOpen }: { onOpen: (t: Tab) => void }) {
         </dl>
       </Card>
       <Card>
-        <CardHeader title="أخطاء المزامنة الأخيرة" icon={<AlertTriangle className="size-4" />} />
-        {o.recentFailures.length === 0 ? <EmptyState compact icon={<AlertTriangle />} title="لا توجد أخطاء مسجلة" /> : <RunsList runs={o.recentFailures} />}
+        <CardHeader title={tl('أخطاء المزامنة الأخيرة')} icon={<AlertTriangle className="size-4" />} />
+        {o.recentFailures.length === 0 ? <EmptyState compact icon={<AlertTriangle />} title={tl('لا توجد أخطاء مسجلة')} /> : <RunsList runs={o.recentFailures} />}
       </Card>
     </div>
   );
@@ -216,12 +216,12 @@ function ExchangesTab() {
   return (
     <Card>
       <CardHeader
-        title="البورصات"
-        subtitle="أيام وساعات التداول تُدخَل يدوياً من مصدر رسمي ولا تُفترض."
+        title={tl('البورصات')}
+        subtitle={tl('أيام وساعات التداول تُدخَل يدوياً من مصدر رسمي ولا تُفترض.')}
         icon={<Landmark className="size-4" />}
         actions={
           <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setEditing('new')}>
-            بورصة جديدة
+            {tl('بورصة جديدة')}
           </Button>
         }
       />
@@ -234,30 +234,30 @@ function ExchangesTab() {
                   {e.code}
                 </span>
                 {e.nameAr}
-                {e.status === 'archived' && <Badge tone="neutral">مؤرشفة</Badge>}
+                {e.status === 'archived' && <Badge tone="neutral">{tl('مؤرشفة')}</Badge>}
               </p>
               <p className="text-xs text-slate-500">
-                {[e.nameEn, e.country, e.currency, e.timezone].filter(Boolean).join(' · ')} · {count(e.securities)} ورقة نشطة
+                {tl('{0} · {1} ورقة نشطة', [[e.nameEn, e.country, e.currency, e.timezone].filter(Boolean).join(' · '), count(e.securities)])}
               </p>
               <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
-                التداول: {e.tradingDays.length ? e.tradingDays.map((d) => WEEKDAY_LABELS[d]).join('، ') : 'أيام غير محددة'} ·{' '}
+                {tl('التداول:')}{' '}{e.tradingDays.length ? e.tradingDays.map((d) => WEEKDAY_LABELS[d]).join(tl('، ')) : tl('أيام غير محددة')} ·{' '}
                 {e.sessionOpen && e.sessionClose ? (
                   <span dir="ltr">
                     {e.sessionOpen}–{e.sessionClose}
                   </span>
                 ) : (
-                  'ساعات غير محددة'
+                  tl('ساعات غير محددة')
                 )}
               </p>
               {e.notes && <p className="mt-1 text-xs text-slate-500">{e.notes}</p>}
             </div>
             <div className="flex gap-1">
-              <Button size="sm" variant="ghost" icon={<Pencil className="size-4" />} onClick={() => setEditing(e)} aria-label={`تعديل ${e.nameAr}`}>
-                تعديل
+              <Button size="sm" variant="ghost" icon={<Pencil className="size-4" />} onClick={() => setEditing(e)} aria-label={tl('تعديل {0}', [e.nameAr])}>
+                {tl('تعديل')}
               </Button>
               {e.status === 'active' ? (
-                <Button size="sm" variant="ghost" icon={<Archive className="size-4" />} onClick={() => setArchiving(e)} aria-label={`أرشفة ${e.nameAr}`}>
-                  أرشفة
+                <Button size="sm" variant="ghost" icon={<Archive className="size-4" />} onClick={() => setArchiving(e)} aria-label={tl('أرشفة {0}', [e.nameAr])}>
+                  {tl('أرشفة')}
                 </Button>
               ) : (
                 <Button
@@ -265,9 +265,9 @@ function ExchangesTab() {
                   variant="ghost"
                   icon={<ArchiveRestore className="size-4" />}
                   loading={exchangeStatus.isPending}
-                  onClick={() => exchangeStatus.mutateAsync({ code: e.code, status: 'active' }).then(() => toast.success('أُعيد تفعيل البورصة'), (err: unknown) => toast.error(failText(err)))}
+                  onClick={() => exchangeStatus.mutateAsync({ code: e.code, status: 'active' }).then(() => toast.success(tl('أُعيد تفعيل البورصة')), (err: unknown) => toast.error(failText(err)))}
                 >
-                  استعادة
+                  {tl('استعادة')}
                 </Button>
               )}
             </div>
@@ -277,15 +277,15 @@ function ExchangesTab() {
       {editing && <ExchangeModal exchange={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
       <ConfirmDialog
         open={archiving !== null}
-        title={archiving ? `أرشفة ${archiving.nameAr}؟` : ''}
-        message="تُرفض الأرشفة إن كانت لها أوراق مالية نشطة. لا يتغير أي سجل لمستخدم."
-        confirmLabel="أرشفة"
+        title={archiving ? tl('أرشفة {0}؟', [archiving.nameAr]) : ''}
+        message={tl('تُرفض الأرشفة إن كانت لها أوراق مالية نشطة. لا يتغير أي سجل لمستخدم.')}
+        confirmLabel={tl('أرشفة')}
         busy={exchangeStatus.isPending}
         onCancel={() => setArchiving(null)}
         onConfirm={() =>
           archiving &&
           exchangeStatus.mutateAsync({ code: archiving.code, status: 'archived' }).then(
-            () => (setArchiving(null), toast.success('تمت الأرشفة')),
+            () => (setArchiving(null), toast.success(tl('تمت الأرشفة'))),
             (err: unknown) => (setArchiving(null), toast.error(failText(err))),
           )
         }
@@ -312,7 +312,7 @@ function ExchangeModal({ exchange, onClose }: { exchange?: MarketExchange; onClo
   const onSubmit = submit(
     marketExchangeSchema,
     (data) => (exchange ? updateExchange.mutateAsync({ code: exchange.code, body: data }) : createExchange.mutateAsync(data)),
-    exchange ? 'تم حفظ البورصة' : 'تمت إضافة البورصة',
+    exchange ? tl('تم حفظ البورصة') : tl('تمت إضافة البورصة'),
     onClose,
   );
   const toggleDay = (d: number) => set('tradingDays', form.tradingDays.includes(d) ? form.tradingDays.filter((x) => x !== d) : [...form.tradingDays, d]);
@@ -322,28 +322,28 @@ function ExchangeModal({ exchange, onClose }: { exchange?: MarketExchange; onClo
       onClose={onClose}
       busy={busy}
       size="lg"
-      title={exchange ? `تعديل ${exchange.nameAr}` : 'بورصة جديدة'}
-      description="أدخل البيانات من مصدر رسمي. اترك أيام وساعات التداول فارغة إن لم تكن متأكداً."
+      title={exchange ? tl('تعديل {0}', [exchange.nameAr]) : tl('بورصة جديدة')}
+      description={tl('أدخل البيانات من مصدر رسمي. اترك أيام وساعات التداول فارغة إن لم تكن متأكداً.')}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>
-            إلغاء
+            {tl('إلغاء')}
           </Button>
           <Button type="submit" form="exchange-form" loading={busy}>
-            حفظ
+            {tl('حفظ')}
           </Button>
         </>
       }
     >
       <form id="exchange-form" noValidate onSubmit={onSubmit} className="grid gap-3 sm:grid-cols-2">
-        <TextField label="الكود" required dir="ltr" maxLength={10} disabled={Boolean(exchange)} value={form.code} onChange={(e) => set('code', e.target.value.toUpperCase())} error={errors.code} hint={exchange ? 'لا يتغير بعد الإنشاء' : 'مثل EGX'} />
-        <TextField label="العملة" required dir="ltr" maxLength={3} value={form.currency} onChange={(e) => set('currency', e.target.value.toUpperCase())} error={errors.currency} placeholder="EGP" />
-        <TextField label="الاسم بالعربية" required maxLength={120} value={form.nameAr} onChange={(e) => set('nameAr', e.target.value)} error={errors.nameAr} />
-        <TextField label="الاسم بالإنجليزية" dir="ltr" maxLength={120} value={form.nameEn} onChange={(e) => set('nameEn', e.target.value)} error={errors.nameEn} />
-        <TextField label="الدولة (ISO)" dir="ltr" maxLength={2} value={form.country} onChange={(e) => set('country', e.target.value.toUpperCase())} error={errors.country} placeholder="EG" />
-        <TextField label="المنطقة الزمنية" dir="ltr" maxLength={60} value={form.timezone} onChange={(e) => set('timezone', e.target.value)} error={errors.timezone} placeholder="Africa/Cairo" />
+        <TextField label={tl('الكود')} required dir="ltr" maxLength={10} disabled={Boolean(exchange)} value={form.code} onChange={(e) => set('code', e.target.value.toUpperCase())} error={errors.code} hint={exchange ? tl('لا يتغير بعد الإنشاء') : tl('مثل EGX')} />
+        <TextField label={tl('العملة')} required dir="ltr" maxLength={3} value={form.currency} onChange={(e) => set('currency', e.target.value.toUpperCase())} error={errors.currency} placeholder="EGP" />
+        <TextField label={tl('الاسم بالعربية')} required maxLength={120} value={form.nameAr} onChange={(e) => set('nameAr', e.target.value)} error={errors.nameAr} />
+        <TextField label={tl('الاسم بالإنجليزية')} dir="ltr" maxLength={120} value={form.nameEn} onChange={(e) => set('nameEn', e.target.value)} error={errors.nameEn} />
+        <TextField label={tl('الدولة (ISO)')} dir="ltr" maxLength={2} value={form.country} onChange={(e) => set('country', e.target.value.toUpperCase())} error={errors.country} placeholder="EG" />
+        <TextField label={tl('المنطقة الزمنية')} dir="ltr" maxLength={60} value={form.timezone} onChange={(e) => set('timezone', e.target.value)} error={errors.timezone} placeholder="Africa/Cairo" />
         <fieldset className="sm:col-span-2">
-          <legend className="mb-1.5 text-sm font-medium text-slate-700 dark:text-slate-200">أيام التداول</legend>
+          <legend className="mb-1.5 text-sm font-medium text-slate-700 dark:text-slate-200">{tl('أيام التداول')}</legend>
           <div className="flex flex-wrap gap-1.5">
             {WEEKDAY_LABELS.map((label, d) => (
               <button key={label} type="button" aria-pressed={form.tradingDays.includes(d)} onClick={() => toggleDay(d)} className={cn(segment(form.tradingDays.includes(d)), 'rounded-lg px-3 py-1.5 ring-1 ring-inset ring-slate-200 dark:ring-slate-700')}>
@@ -353,10 +353,10 @@ function ExchangeModal({ exchange, onClose }: { exchange?: MarketExchange; onClo
           </div>
           {errors.tradingDays && <p className="mt-1 text-xs text-rose-600">{errors.tradingDays}</p>}
         </fieldset>
-        <TextField label="بداية الجلسة" type="time" value={form.sessionOpen} onChange={(e) => set('sessionOpen', e.target.value)} error={errors.sessionOpen} />
-        <TextField label="نهاية الجلسة" type="time" value={form.sessionClose} onChange={(e) => set('sessionClose', e.target.value)} error={errors.sessionClose} />
+        <TextField label={tl('بداية الجلسة')} type="time" value={form.sessionOpen} onChange={(e) => set('sessionOpen', e.target.value)} error={errors.sessionOpen} />
+        <TextField label={tl('نهاية الجلسة')} type="time" value={form.sessionClose} onChange={(e) => set('sessionClose', e.target.value)} error={errors.sessionClose} />
         <div className="sm:col-span-2">
-          <TextAreaField label="ملاحظات / المصدر" rows={2} maxLength={500} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
+          <TextAreaField label={tl('ملاحظات / المصدر')} rows={2} maxLength={500} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
         </div>
       </form>
     </Modal>
@@ -382,7 +382,7 @@ function SecuritiesTab() {
   const columns: Column<AdminMarketSecurity>[] = [
     {
       key: 'symbol',
-      header: 'الرمز',
+      header: tl('الرمز'),
       sortValue: (s) => s.symbol,
       render: (s) => (
         <span className="num font-bold" dir="ltr">
@@ -392,11 +392,11 @@ function SecuritiesTab() {
     },
     {
       key: 'name',
-      header: 'الاسم',
+      header: tl('الاسم'),
       sortValue: (s) => s.nameAr ?? s.nameEn ?? '',
       render: (s) => (
         <div className="min-w-0">
-          <p className="truncate font-semibold">{s.nameAr ?? <span className="text-amber-700 dark:text-amber-300">بلا اسم عربي</span>}</p>
+          <p className="truncate font-semibold">{s.nameAr ?? <span className="text-amber-700 dark:text-amber-300">{tl('بلا اسم عربي')}</span>}</p>
           {s.nameEn && (
             <p className="truncate text-xs text-slate-500" dir="ltr">
               {s.nameEn}
@@ -405,31 +405,31 @@ function SecuritiesTab() {
         </div>
       ),
     },
-    { key: 'exchange', header: 'البورصة', render: (s) => <span dir="ltr">{s.exchange}</span>, hideOnMobile: true },
-    { key: 'source', header: 'المصدر', render: (s) => (s.provider === 'manual' ? <Badge tone="brand" dot={false}>الإدارة</Badge> : <Badge tone="info" dot={false}>{s.provider}</Badge>), hideOnMobile: true },
-    { key: 'status', header: 'الحالة', render: (s) => (s.active ? <Badge tone="success">نشطة</Badge> : <Badge tone="neutral">مؤرشفة</Badge>) },
-    { key: 'inUse', header: 'مستخدمة', align: 'end', render: (s) => <span className="num">{count(s.inUse)}</span>, hideOnMobile: true },
-    { key: 'updated', header: 'آخر تحديث', sortValue: (s) => s.adminEditedAt ?? s.verifiedAt, render: (s) => <span className="text-xs text-slate-500">{formatShortDate((s.adminEditedAt ?? s.verifiedAt).slice(0, 10))}</span>, hideOnMobile: true },
+    { key: 'exchange', header: tl('البورصة'), render: (s) => <span dir="ltr">{s.exchange}</span>, hideOnMobile: true },
+    { key: 'source', header: tl('المصدر'), render: (s) => (s.provider === 'manual' ? <Badge tone="brand" dot={false}>{tl('الإدارة')}</Badge> : <Badge tone="info" dot={false}>{s.provider}</Badge>), hideOnMobile: true },
+    { key: 'status', header: tl('الحالة'), render: (s) => (s.active ? <Badge tone="success">{tl('نشطة')}</Badge> : <Badge tone="neutral">{tl('مؤرشفة')}</Badge>) },
+    { key: 'inUse', header: tl('مستخدمة'), align: 'end', render: (s) => <span className="num">{count(s.inUse)}</span>, hideOnMobile: true },
+    { key: 'updated', header: tl('آخر تحديث'), sortValue: (s) => s.adminEditedAt ?? s.verifiedAt, render: (s) => <span className="text-xs text-slate-500">{formatShortDate((s.adminEditedAt ?? s.verifiedAt).slice(0, 10))}</span>, hideOnMobile: true },
     {
       key: 'actions',
       header: '',
       align: 'end',
       render: (s) => (
         <div className="flex justify-end gap-1">
-          <Button size="icon-sm" variant="ghost" aria-label={`تعديل ${s.symbol}`} title="تعديل" onClick={(e) => (e.stopPropagation(), setEditing(s))}>
+          <Button size="icon-sm" variant="ghost" aria-label={tl('تعديل {0}', [s.symbol])} title={tl('تعديل')} onClick={(e) => (e.stopPropagation(), setEditing(s))}>
             <Pencil className="size-4" />
           </Button>
           {s.active ? (
-            <Button size="icon-sm" variant="ghost" aria-label={`أرشفة ${s.symbol}`} title="أرشفة" onClick={(e) => (e.stopPropagation(), setArchiving(s))}>
+            <Button size="icon-sm" variant="ghost" aria-label={tl('أرشفة {0}', [s.symbol])} title={tl('أرشفة')} onClick={(e) => (e.stopPropagation(), setArchiving(s))}>
               <Archive className="size-4" />
             </Button>
           ) : (
             <Button
               size="icon-sm"
               variant="ghost"
-              aria-label={`استعادة ${s.symbol}`}
-              title="استعادة"
-              onClick={(e) => (e.stopPropagation(), securityStatus.mutateAsync({ id: s.id, status: 'active' }).then(() => toast.success('أُعيدت الورقة المالية'), (err: unknown) => toast.error(failText(err))))}
+              aria-label={tl('استعادة {0}', [s.symbol])}
+              title={tl('استعادة')}
+              onClick={(e) => (e.stopPropagation(), securityStatus.mutateAsync({ id: s.id, status: 'active' }).then(() => toast.success(tl('أُعيدت الورقة المالية')), (err: unknown) => toast.error(failText(err))))}
             >
               <ArchiveRestore className="size-4" />
             </Button>
@@ -442,12 +442,12 @@ function SecuritiesTab() {
   return (
     <Card>
       <CardHeader
-        title="الأوراق المالية"
-        subtitle="من المزود (موثقة آلياً) أو مُدخلة من الإدارة. الأرقام في «مستخدمة» عدد فقط — لا تظهر هوية أي مستخدم."
+        title={tl('الأوراق المالية')}
+        subtitle={tl('من المزود (موثقة آلياً) أو مُدخلة من الإدارة. الأرقام في «مستخدمة» عدد فقط — لا تظهر هوية أي مستخدم.')}
         icon={<Database className="size-4" />}
         actions={
           <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setEditing('new')} disabled={!exchanges.data?.some((e) => e.status === 'active')}>
-            ورقة مالية جديدة
+            {tl('ورقة مالية جديدة')}
           </Button>
         }
       />
@@ -459,33 +459,33 @@ function SecuritiesTab() {
           columns={columns}
           rowKey={(s) => s.id}
           loading={q.isPending}
-          empty={<EmptyState icon={<Database />} title="لا توجد أوراق مالية مطابقة" description="أضف ورقة مالية يدوياً أو فعّل مزود أسعار مرخصاً وقم بالمزامنة." />}
+          empty={<EmptyState icon={<Database />} title={tl('لا توجد أوراق مالية مطابقة')} description={tl('أضف ورقة مالية يدوياً أو فعّل مزود أسعار مرخصاً وقم بالمزامنة.')} />}
           toolbar={
             <div className="flex w-full flex-wrap items-center gap-2">
               <div className="min-w-[12rem] flex-1">
-                <SearchBox value={search} onChange={setSearch} placeholder="بحث بالرمز أو الاسم أو ISIN…" />
+                <SearchBox value={search} onChange={setSearch} placeholder={tl('بحث بالرمز أو الاسم أو ISIN…')} />
               </div>
-              <select aria-label="البورصة" className={filterControl} value={filters.exchange} onChange={(e) => set('exchange', e.target.value)}>
-                <option value="">كل البورصات</option>
+              <select aria-label={tl('البورصة')} className={filterControl} value={filters.exchange} onChange={(e) => set('exchange', e.target.value)}>
+                <option value="">{tl('كل البورصات')}</option>
                 {exchanges.data?.map((e) => (
                   <option key={e.code} value={e.code}>
                     {e.code}
                   </option>
                 ))}
               </select>
-              <select aria-label="الحالة" className={filterControl} value={filters.status} onChange={(e) => set('status', e.target.value as SecurityFilters['status'])}>
-                <option value="">كل الحالات</option>
-                <option value="active">نشطة</option>
-                <option value="archived">مؤرشفة</option>
+              <select aria-label={tl('الحالة')} className={filterControl} value={filters.status} onChange={(e) => set('status', e.target.value as SecurityFilters['status'])}>
+                <option value="">{tl('كل الحالات')}</option>
+                <option value="active">{tl('نشطة')}</option>
+                <option value="archived">{tl('مؤرشفة')}</option>
               </select>
-              <select aria-label="المصدر" className={filterControl} value={filters.source} onChange={(e) => set('source', e.target.value as SecurityFilters['source'])}>
-                <option value="">كل المصادر</option>
-                <option value="provider">المزود</option>
-                <option value="manual">الإدارة</option>
+              <select aria-label={tl('المصدر')} className={filterControl} value={filters.source} onChange={(e) => set('source', e.target.value as SecurityFilters['source'])}>
+                <option value="">{tl('كل المصادر')}</option>
+                <option value="provider">{tl('المزود')}</option>
+                <option value="manual">{tl('الإدارة')}</option>
               </select>
               <label className="flex items-center gap-1.5 text-sm text-slate-600 dark:text-slate-300">
                 <input type="checkbox" className="size-4 accent-brand-600" checked={filters.missingArabic} onChange={(e) => set('missingArabic', e.target.checked)} />
-                بلا اسم عربي
+                {tl('بلا اسم عربي')}
               </label>
             </div>
           }
@@ -502,20 +502,20 @@ function SecuritiesTab() {
       {editing && <SecurityModal security={editing === 'new' ? undefined : editing} exchanges={(exchanges.data ?? []).filter((e) => e.status === 'active' || (editing !== 'new' && e.code === editing.exchange))} onClose={() => setEditing(null)} />}
       <ConfirmDialog
         open={archiving !== null}
-        title={archiving ? `أرشفة ${archiving.symbol}؟` : ''}
+        title={archiving ? tl('أرشفة {0}؟', [archiving.symbol]) : ''}
         message={
           archiving && archiving.inUse > 0
-            ? `مستخدمة في ${count(archiving.inUse)} سهم لدى المستخدمين: تختفي من البحث وتتوقف أسعار المزود الجديدة لها، وتبقى أسهمهم وسجلاتهم كما هي (يمكنهم التسعير اليدوي).`
-            : 'تختفي من البحث. لا يتغير أي سجل لمستخدم.'
+            ? tl('مستخدمة في {0} سهم لدى المستخدمين: تختفي من البحث وتتوقف أسعار المزود الجديدة لها، وتبقى أسهمهم وسجلاتهم كما هي (يمكنهم التسعير اليدوي).', [count(archiving.inUse)])
+            : tl('تختفي من البحث. لا يتغير أي سجل لمستخدم.')
         }
-        confirmLabel="أرشفة"
+        confirmLabel={tl('أرشفة')}
         tone="danger"
         busy={securityStatus.isPending}
         onCancel={() => setArchiving(null)}
         onConfirm={() =>
           archiving &&
           securityStatus.mutateAsync({ id: archiving.id, status: 'archived' }).then(
-            () => (setArchiving(null), toast.success('تمت الأرشفة')),
+            () => (setArchiving(null), toast.success(tl('تمت الأرشفة'))),
             (err: unknown) => (setArchiving(null), toast.error(failText(err))),
           )
         }
@@ -540,7 +540,7 @@ function SecurityModal({ security, exchanges, onClose }: { security?: AdminMarke
   const onSubmit = submit(
     marketSecuritySchema,
     (data) => (security ? updateSecurity.mutateAsync({ id: security.id, body: data }) : createSecurity.mutateAsync(data)),
-    security ? 'تم حفظ الورقة المالية' : 'تمت إضافة الورقة المالية',
+    security ? tl('تم حفظ الورقة المالية') : tl('تمت إضافة الورقة المالية'),
     onClose,
   );
   return (
@@ -548,36 +548,36 @@ function SecurityModal({ security, exchanges, onClose }: { security?: AdminMarke
       open
       onClose={onClose}
       busy={busy}
-      title={security ? `تعديل ${security.symbol}` : 'ورقة مالية جديدة'}
+      title={security ? tl('تعديل {0}', [security.symbol]) : tl('ورقة مالية جديدة')}
       description={
         fromProvider
-          ? 'بيانات من مزود الأسعار: يمكن تصحيح الاسمين فقط، ويُحتفظ بتصحيحك في المزامنات القادمة.'
-          : 'أدخل الرمز والاسم كما في المصدر الرسمي للبورصة. تظهر للمستخدمين في البحث وتُسعَّر يدوياً.'
+          ? tl('بيانات من مزود الأسعار: يمكن تصحيح الاسمين فقط، ويُحتفظ بتصحيحك في المزامنات القادمة.')
+          : tl('أدخل الرمز والاسم كما في المصدر الرسمي للبورصة. تظهر للمستخدمين في البحث وتُسعَّر يدوياً.')
       }
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>
-            إلغاء
+            {tl('إلغاء')}
           </Button>
           <Button type="submit" form="security-form" loading={busy}>
-            حفظ
+            {tl('حفظ')}
           </Button>
         </>
       }
     >
       <form id="security-form" noValidate onSubmit={onSubmit} className="grid gap-3 sm:grid-cols-2">
-        <SelectField label="البورصة" required disabled={locked} value={form.exchange} onChange={(e) => set('exchange', e.target.value)} error={errors.exchange}>
+        <SelectField label={tl('البورصة')} required disabled={locked} value={form.exchange} onChange={(e) => set('exchange', e.target.value)} error={errors.exchange}>
           {exchanges.map((e) => (
             <option key={e.code} value={e.code}>
               {e.code} — {e.nameAr}
             </option>
           ))}
         </SelectField>
-        <TextField label="الرمز" required dir="ltr" maxLength={20} disabled={locked} value={form.symbol} onChange={(e) => set('symbol', e.target.value.toUpperCase())} error={errors.symbol} hint={locked && !fromProvider ? 'مستخدم لدى المستخدمين؛ لا يتغير' : undefined} />
-        <TextField label="الاسم بالعربية" maxLength={200} value={form.nameAr} onChange={(e) => set('nameAr', e.target.value)} error={errors.nameAr} />
-        <TextField label="الاسم بالإنجليزية" dir="ltr" maxLength={200} value={form.nameEn} onChange={(e) => set('nameEn', e.target.value)} error={errors.nameEn} />
-        <TextField label="ISIN (اختياري)" dir="ltr" maxLength={12} disabled={fromProvider} value={form.isin} onChange={(e) => set('isin', e.target.value.toUpperCase())} error={errors.isin} />
-        <TextField label="العملة" required dir="ltr" maxLength={3} disabled={fromProvider} value={form.currency} onChange={(e) => set('currency', e.target.value.toUpperCase())} error={errors.currency} />
+        <TextField label={tl('الرمز')} required dir="ltr" maxLength={20} disabled={locked} value={form.symbol} onChange={(e) => set('symbol', e.target.value.toUpperCase())} error={errors.symbol} hint={locked && !fromProvider ? tl('مستخدم لدى المستخدمين؛ لا يتغير') : undefined} />
+        <TextField label={tl('الاسم بالعربية')} maxLength={200} value={form.nameAr} onChange={(e) => set('nameAr', e.target.value)} error={errors.nameAr} />
+        <TextField label={tl('الاسم بالإنجليزية')} dir="ltr" maxLength={200} value={form.nameEn} onChange={(e) => set('nameEn', e.target.value)} error={errors.nameEn} />
+        <TextField label={tl('ISIN (اختياري)')} dir="ltr" maxLength={12} disabled={fromProvider} value={form.isin} onChange={(e) => set('isin', e.target.value.toUpperCase())} error={errors.isin} />
+        <TextField label={tl('العملة')} required dir="ltr" maxLength={3} disabled={fromProvider} value={form.currency} onChange={(e) => set('currency', e.target.value.toUpperCase())} error={errors.currency} />
       </form>
     </Modal>
   );
@@ -593,8 +593,8 @@ function SyncTab() {
       <ProviderCard compact />
       {overview.data && <SettingsCard key={overview.data.settings.updatedAt} settings={overview.data.settings} providerActive={overview.data.provider.state === 'active'} />}
       <Card>
-        <CardHeader title="سجل المزامنة" subtitle="آخر 30 عملية. الأخطاء تُحفظ بنوعها ورسالتها فقط — بلا مفاتيح أو روابط." icon={<Clock className="size-4" />} />
-        {runs.isPending ? <SkeletonCards count={1} /> : runs.isError ? <ErrorState message={failText(runs.error)} onRetry={() => runs.refetch()} /> : runs.data.length === 0 ? <EmptyState compact icon={<Clock />} title="لم تُسجَّل أي مزامنة" description="تبدأ المزامنة بعد تفعيل مزود مرخص." /> : <RunsList runs={runs.data} />}
+        <CardHeader title={tl('سجل المزامنة')} subtitle={tl('آخر 30 عملية. الأخطاء تُحفظ بنوعها ورسالتها فقط — بلا مفاتيح أو روابط.')} icon={<Clock className="size-4" />} />
+        {runs.isPending ? <SkeletonCards count={1} /> : runs.isError ? <ErrorState message={failText(runs.error)} onRetry={() => runs.refetch()} /> : runs.data.length === 0 ? <EmptyState compact icon={<Clock />} title={tl('لم تُسجَّل أي مزامنة')} description={tl('تبدأ المزامنة بعد تفعيل مزود مرخص.')} /> : <RunsList runs={runs.data} />}
       </Card>
     </div>
   );
@@ -603,24 +603,24 @@ function SyncTab() {
 function SettingsCard({ settings, providerActive }: { settings: { autoRefresh: boolean; symbolsRefreshDays: number }; providerActive: boolean }) {
   const { saveSettings } = useMarketMutations();
   const { form, set, errors, submit } = useEntityForm({ autoRefresh: settings.autoRefresh, symbolsRefreshDays: String(settings.symbolsRefreshDays) });
-  const onSubmit = submit(marketSettingsSchema, (data) => saveSettings.mutateAsync(data), 'تم حفظ الإعدادات', () => undefined);
+  const onSubmit = submit(marketSettingsSchema, (data) => saveSettings.mutateAsync(data), tl('تم حفظ الإعدادات'), () => undefined);
   return (
     <Card>
-      <CardHeader title="إعدادات المزامنة" icon={<Settings2 className="size-4" />} />
+      <CardHeader title={tl('إعدادات المزامنة')} icon={<Settings2 className="size-4" />} />
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4 p-5">
         <label className="flex items-start gap-2 text-sm text-slate-700 dark:text-slate-200">
           <input type="checkbox" className="mt-1 size-4 accent-brand-600" checked={form.autoRefresh} onChange={(e) => set('autoRefresh', e.target.checked)} />
           <span>
-            التحديث اليومي التلقائي
-            <span className="block text-xs text-slate-500">{providerActive ? 'يُحدّث المهمة اليومية الرموز والأسعار. عند الإيقاف تبقى «مزامنة الآن» متاحة.' : 'يسري عند تفعيل مزود مرخص.'}</span>
+            {tl('التحديث اليومي التلقائي')}
+            <span className="block text-xs text-slate-500">{providerActive ? tl('يُحدّث المهمة اليومية الرموز والأسعار. عند الإيقاف تبقى «مزامنة الآن» متاحة.') : tl('يسري عند تفعيل مزود مرخص.')}</span>
           </span>
         </label>
         <div className="max-w-xs">
-          <TextField label="إعادة قراءة قائمة الرموز كل (يوم)" inputMode="numeric" dir="ltr" value={form.symbolsRefreshDays} onChange={(e) => set('symbolsRefreshDays', e.target.value)} error={errors.symbolsRefreshDays} hint="من 1 إلى 90" />
+          <TextField label={tl('إعادة قراءة قائمة الرموز كل (يوم)')} inputMode="numeric" dir="ltr" value={form.symbolsRefreshDays} onChange={(e) => set('symbolsRefreshDays', e.target.value)} error={errors.symbolsRefreshDays} hint={tl('من 1 إلى 90')} />
         </div>
         <div>
           <Button type="submit" size="sm" loading={saveSettings.isPending}>
-            حفظ الإعدادات
+            {tl('حفظ الإعدادات')}
           </Button>
         </div>
       </form>
@@ -649,17 +649,17 @@ function OfferingsTab() {
   return (
     <Card>
       <CardHeader
-        title="الطروحات والاكتتابات"
-        subtitle="من الإعلان الرسمي فقط: الرابط أو المصدر وتاريخ التحقق مطلوبان. لا تُنشر مواعيد أو أسعار تقديرية."
+        title={tl('الطروحات والاكتتابات')}
+        subtitle={tl('من الإعلان الرسمي فقط: الرابط أو المصدر وتاريخ التحقق مطلوبان. لا تُنشر مواعيد أو أسعار تقديرية.')}
         icon={<CandlestickChart className="size-4" />}
         actions={
           <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setEditing('new')}>
-            طرح جديد
+            {tl('طرح جديد')}
           </Button>
         }
       />
       {q.data.length === 0 ? (
-        <EmptyState compact icon={<CandlestickChart />} title="لا توجد طروحات في التقويم" description="أضف الطروحات العامة والثانوية وزيادات رأس المال المعلنة رسمياً ليتابعها المستخدمون." />
+        <EmptyState compact icon={<CandlestickChart />} title={tl('لا توجد طروحات في التقويم')} description={tl('أضف الطروحات العامة والثانوية وزيادات رأس المال المعلنة رسمياً ليتابعها المستخدمون.')} />
       ) : (
         <ul className="divide-y divide-slate-100 dark:divide-slate-800">
           {q.data.map((o) => (
@@ -672,7 +672,7 @@ function OfferingsTab() {
                       {o.symbol}
                     </span>
                   )}
-                  {o.status === 'archived' && <Badge tone="neutral">مؤرشف</Badge>}
+                  {o.status === 'archived' && <Badge tone="neutral">{tl('مؤرشف')}</Badge>}
                 </p>
                 <p className="mt-1 flex flex-wrap gap-1.5">
                   <OfferingTypeBadge type={o.offeringType} />
@@ -682,15 +682,15 @@ function OfferingsTab() {
                   </Badge>
                 </p>
                 <p className="mt-1 text-xs text-slate-500">
-                  {o.exchange} · الاكتتاب {dateText(o.subscriptionStart)} – {dateText(o.subscriptionEnd)} · تحقق {dateText(o.verifiedOn)} · يتابعه {count(o.followers)} مستخدم
+                  {tl('{0} · الاكتتاب {1} – {2} · تحقق {3} · يتابعه {4} مستخدم', [o.exchange, dateText(o.subscriptionStart), dateText(o.subscriptionEnd), dateText(o.verifiedOn), count(o.followers)])}
                 </p>
               </div>
               <div className="flex flex-wrap gap-1">
-                <Button size="sm" variant="ghost" icon={<Pencil className="size-4" />} onClick={() => setEditing(o)} aria-label={`تعديل ${o.companyName}`}>
-                  تعديل
+                <Button size="sm" variant="ghost" icon={<Pencil className="size-4" />} onClick={() => setEditing(o)} aria-label={tl('تعديل {0}', [o.companyName])}>
+                  {tl('تعديل')}
                 </Button>
                 <Button size="sm" variant="ghost" onClick={() => setPhase(o)}>
-                  المرحلة
+                  {tl('المرحلة')}
                 </Button>
                 <Button
                   size="sm"
@@ -699,12 +699,12 @@ function OfferingsTab() {
                   loading={offeringStatus.isPending}
                   onClick={() =>
                     offeringStatus.mutateAsync({ id: o.id, status: o.status === 'published' ? 'archived' : 'published' }).then(
-                      () => toast.success(o.status === 'published' ? 'أُرشف الطرح' : 'نُشر الطرح'),
+                      () => toast.success(o.status === 'published' ? tl('أُرشف الطرح') : tl('نُشر الطرح')),
                       (err: unknown) => toast.error(failText(err)),
                     )
                   }
                 >
-                  {o.status === 'published' ? 'أرشفة' : 'نشر'}
+                  {o.status === 'published' ? tl('أرشفة') : tl('نشر')}
                 </Button>
               </div>
             </li>
@@ -729,30 +729,30 @@ function OfferingsTab() {
 /** How accounts use the stock market — counts over all accounts only (no account, holding or amount). */
 function StockActivityCard({ a, onOpen }: { a: AdminMarketOverview['activity']; onOpen: (t: Tab) => void }) {
   const rows: [string, ReactNode][] = [
-    ['حسابات لديها محافظ نشطة', count(a.users)],
-    ['محافظ نشطة / مؤرشفة', `${count(a.portfolios.active)} / ${count(a.portfolios.archived)}`],
-    ['محافظ مرتبطة بمحافظ نقدية', count(a.portfolios.linkedToWallets)],
-    ['سحابات ادخار نشطة', count(a.clouds.active)],
-    ['طروحات التقويم (منشورة / مؤرشفة)', `${count(a.offerings.calendarPublished)} / ${count(a.offerings.calendarArchived)}`],
-    ['نسخ متابَعة من التقويم', count(a.offerings.followedCopies)],
-    ['طروحات أدخلها المستخدمون (غير متحقق منها)', `${count(a.offerings.userEntered)} (${count(a.offerings.unverified)})`],
-    ['طلبات: مسودة · مقدَّمة · مكتملة', `${count(a.applications.draft)} · ${count(a.applications.submitted)} · ${count(a.applications.completed)}`],
-    ['طلبات مرفوضة · ملغاة', `${count(a.applications.rejected)} · ${count(a.applications.cancelled)}`],
-    ['بانتظار نتيجة التخصيص', count(a.applications.awaitingResult)],
-    ['طلبات عليها استرداد لم يُسجَّل', count(a.applications.refundsPending)],
-    ['مراكز حقوق اكتتاب', count(a.rightsPositions)],
-    ['نقاط البورصة في الرصيد الموحد', `${count(a.points.points)} نقطة · ${count(a.points.awards)} مكافأة · ${count(a.points.users)} حساب`],
-    ['نقاط البورصة آخر 30 يوماً', count(a.points.last30Days)],
+    [tl('حسابات لديها محافظ نشطة'), count(a.users)],
+    [tl('محافظ نشطة / مؤرشفة'), `${count(a.portfolios.active)} / ${count(a.portfolios.archived)}`],
+    [tl('محافظ مرتبطة بمحافظ نقدية'), count(a.portfolios.linkedToWallets)],
+    [tl('سحابات ادخار نشطة'), count(a.clouds.active)],
+    [tl('طروحات التقويم (منشورة / مؤرشفة)'), `${count(a.offerings.calendarPublished)} / ${count(a.offerings.calendarArchived)}`],
+    [tl('نسخ متابَعة من التقويم'), count(a.offerings.followedCopies)],
+    [tl('طروحات أدخلها المستخدمون (غير متحقق منها)'), `${count(a.offerings.userEntered)} (${count(a.offerings.unverified)})`],
+    [tl('طلبات: مسودة · مقدَّمة · مكتملة'), `${count(a.applications.draft)} · ${count(a.applications.submitted)} · ${count(a.applications.completed)}`],
+    [tl('طلبات مرفوضة · ملغاة'), `${count(a.applications.rejected)} · ${count(a.applications.cancelled)}`],
+    [tl('بانتظار نتيجة التخصيص'), count(a.applications.awaitingResult)],
+    [tl('طلبات عليها استرداد لم يُسجَّل'), count(a.applications.refundsPending)],
+    [tl('مراكز حقوق اكتتاب'), count(a.rightsPositions)],
+    [tl('نقاط البورصة في الرصيد الموحد'), tl('{0} نقطة · {1} مكافأة · {2} حساب', [count(a.points.points), count(a.points.awards), count(a.points.users)])],
+    [tl('نقاط البورصة آخر 30 يوماً'), count(a.points.last30Days)],
   ];
   return (
     <Card>
       <CardHeader
-        title="نشاط البورصة"
-        subtitle="أعداد على مستوى كل الحسابات فقط — لا أسماء ولا مبالغ ولا أسهم"
+        title={tl('نشاط البورصة')}
+        subtitle={tl('أعداد على مستوى كل الحسابات فقط — لا أسماء ولا مبالغ ولا أسهم')}
         icon={<CandlestickChart className="size-4" />}
         actions={
           <Button size="sm" variant="ghost" onClick={() => onOpen('offerings')}>
-            تقويم الطروحات
+            {tl('تقويم الطروحات')}
           </Button>
         }
       />

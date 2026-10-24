@@ -9,6 +9,7 @@
 import { z } from 'zod';
 import type { IsoDate } from '../dates';
 import type { AiMessageMeta } from './actions';
+import { t } from '../i18n';
 
 export * from './actions';
 
@@ -27,28 +28,28 @@ const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
 export const aiAskSchema = z
   .object({
     question: z
-      .string({ error: 'اكتب سؤالك' })
+      .string({ error: t('اكتب سؤالك') })
       .trim()
-      .min(2, 'اكتب سؤالك')
-      .max(AI_LIMITS.maxQuestionChars, `السؤال طويل جداً (${AI_LIMITS.maxQuestionChars} حرف كحد أقصى)`)
-      .refine((v) => !CONTROL.test(v), 'السؤال يحتوي على رموز غير مسموحة'),
+      .min(2, t('اكتب سؤالك'))
+      .max(AI_LIMITS.maxQuestionChars, t('السؤال طويل جداً ({0} حرف كحد أقصى)', [AI_LIMITS.maxQuestionChars]))
+      .refine((v) => !CONTROL.test(v), t('السؤال يحتوي على رموز غير مسموحة')),
     conversationId: z.number().int().positive().nullish(),
     /** One per question sent: a retried request returns the first answer (and never prepares or runs an operation twice). */
-    requestId: z.uuid({ error: 'قيمة غير صالحة' }).optional(),
+    requestId: z.uuid({ error: t('قيمة غير صالحة') }).optional(),
   })
   .strict();
 export type AiAskInput = z.infer<typeof aiAskSchema>;
 
-export const aiConsentSchema = z.object({ accept: z.literal(true, { error: 'يجب الموافقة للمتابعة' }) }).strict();
+export const aiConsentSchema = z.object({ accept: z.literal(true, { error: t('يجب الموافقة للمتابعة') }) }).strict();
 
 /** Starting points shown on the assistant page. */
 export const AI_SUGGESTED_PROMPTS = [
-  'لخّص وضعي المالي هذا الشهر',
-  'فين بصرف أكتر من اللازم؟',
-  'قارن مصروفاتي بالشهر اللي فات',
-  'إزاي أوفر 10% من دخلي؟',
-  'هل أنا ماشي على الميزانية؟',
-  'إيه المصاريف المتكررة الجاية؟',
+  t('لخّص وضعي المالي هذا الشهر'),
+  t('فين بصرف أكتر من اللازم؟'),
+  t('قارن مصروفاتي بالشهر اللي فات'),
+  t('إزاي أوفر 10% من دخلي؟'),
+  t('هل أنا ماشي على الميزانية؟'),
+  t('إيه المصاريف المتكررة الجاية؟'),
 ] as const;
 
 // ---------------------------------------------------------------- snapshot (deterministic, server-calculated)

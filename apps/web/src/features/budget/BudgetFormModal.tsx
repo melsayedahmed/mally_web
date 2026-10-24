@@ -6,6 +6,7 @@ import { Modal } from '../../components/ui/Modal';
 import { cn } from '../../lib/cn';
 import { useEntityForm } from '../settings/useEntityForm';
 import { useSetBudget } from './hooks';
+import { t } from '@pfm/shared';
 
 export function BudgetFormModal({ line, period, onClose }: { line: MonthlyBudgetLine; period: Period; onClose: () => void }) {
   const setBudget = useSetBudget();
@@ -15,11 +16,11 @@ export function BudgetFormModal({ line, period, onClose }: { line: MonthlyBudget
   });
   const label = periodLabel(period);
   const prepare = (f: typeof form) => ({ year: period.year, month: period.month, scope: f.scope, amount: f.amount.trim() === '' ? null : f.amount });
-  const onSubmit = submit(budgetSetSchema, (data) => setBudget.mutateAsync({ categoryId: line.categoryId, ...data }), 'تم حفظ الميزانية', onClose, prepare);
+  const onSubmit = submit(budgetSetSchema, (data) => setBudget.mutateAsync({ categoryId: line.categoryId, ...data }), t('تم حفظ الميزانية'), onClose, prepare);
 
   const scopes = [
-    { value: 'default' as const, title: 'كل الشهور', text: 'الميزانية الشهرية الافتراضية للتصنيف — تُطبق على كل شهر ليس له ميزانية خاصة.' },
-    { value: 'month' as const, title: `${label} فقط`, text: 'ميزانية خاصة بهذا الشهر تتقدم على الميزانية الافتراضية.' },
+    { value: 'default' as const, title: t('كل الشهور'), text: t('الميزانية الشهرية الافتراضية للتصنيف — تُطبق على كل شهر ليس له ميزانية خاصة.') },
+    { value: 'month' as const, title: t('{0} فقط', [label]), text: t('ميزانية خاصة بهذا الشهر تتقدم على الميزانية الافتراضية.') },
   ];
 
   return (
@@ -28,8 +29,8 @@ export function BudgetFormModal({ line, period, onClose }: { line: MonthlyBudget
       onClose={onClose}
       busy={setBudget.isPending}
       size="sm"
-      title={`ميزانية ${line.name}`}
-      description={`المصروف الفعلي في ${label}: ${formatMoney(line.actual)}`}
+      title={t('ميزانية {0}', [line.name])}
+      description={t('المصروف الفعلي في {0}: {1}', [label, formatMoney(line.actual)])}
       footer={
         <>
           {line.budgetSource === 'month' && (
@@ -41,21 +42,21 @@ export function BudgetFormModal({ line, period, onClose }: { line: MonthlyBudget
                 setBudget.mutateAsync({ categoryId: line.categoryId, year: period.year, month: period.month, scope: 'month', amount: null }).then(onClose)
               }
             >
-              إزالة ميزانية الشهر
+              {t('إزالة ميزانية الشهر')}
             </Button>
           )}
           <Button variant="secondary" onClick={onClose} disabled={setBudget.isPending}>
-            إلغاء
+            {t('إلغاء')}
           </Button>
           <Button type="submit" form="budget-form" loading={setBudget.isPending}>
-            حفظ
+            {t('حفظ')}
           </Button>
         </>
       }
     >
       <form id="budget-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         <fieldset className="grid gap-2">
-          <legend className="mb-1.5 text-sm font-medium text-slate-700 dark:text-slate-300">تطبيق الميزانية على</legend>
+          <legend className="mb-1.5 text-sm font-medium text-slate-700 dark:text-slate-300">{t('تطبيق الميزانية على')}</legend>
           {scopes.map((s) => (
             <label
               key={s.value}
@@ -83,11 +84,11 @@ export function BudgetFormModal({ line, period, onClose }: { line: MonthlyBudget
           ))}
         </fieldset>
         <MoneyField
-          label="مبلغ الميزانية"
+          label={t('مبلغ الميزانية')}
           value={form.amount}
           onChange={(e) => set('amount', e.target.value)}
           error={errors.amount}
-          hint={form.scope === 'default' ? 'اتركه فارغاً لإلغاء الميزانية الافتراضية' : 'اتركه فارغاً لإزالة ميزانية هذا الشهر'}
+          hint={form.scope === 'default' ? t('اتركه فارغاً لإلغاء الميزانية الافتراضية') : t('اتركه فارغاً لإزالة ميزانية هذا الشهر')}
         />
       </form>
     </Modal>

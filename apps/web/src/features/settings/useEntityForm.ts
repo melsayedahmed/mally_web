@@ -3,6 +3,7 @@ import { type FormEvent, useRef, useState } from 'react';
 import type { z } from 'zod';
 import { useToast } from '../../components/ui/Toast';
 import { ApiError } from '../../lib/api';
+import { t } from '@pfm/shared';
 
 /**
  * Form state + submit flow shared by the master-data forms:
@@ -46,7 +47,7 @@ export function useEntityForm<F extends Record<string, unknown>>(initial: F) {
         onDone();
       } catch (err) {
         if (err instanceof ApiError && Object.keys(err.fields).length) setErrors(err.fields);
-        toast.error(err instanceof ApiError ? err.message : 'تعذر الحفظ');
+        toast.error(err instanceof ApiError ? err.message : t('تعذر الحفظ'));
       } finally {
         saving.current = false;
       }

@@ -1,11 +1,12 @@
 /** Web push (device notifications): validation and API types. */
 import { z } from 'zod';
+import { t } from '../i18n';
 
-const b64url = (min: number, max: number) => z.string().regex(new RegExp(`^[A-Za-z0-9_-]{${min},${max}}$`), 'مفتاح غير صالح');
+const b64url = (min: number, max: number) => z.string().regex(new RegExp(`^[A-Za-z0-9_-]{${min},${max}}$`), t('مفتاح غير صالح'));
 
 /** What PushSubscription.toJSON() gives in the browser. */
 export const pushSubscriptionSchema = z.object({
-  endpoint: z.string().url('عنوان غير صالح').max(1000).startsWith('https://', 'عنوان غير صالح'),
+  endpoint: z.string().url(t('عنوان غير صالح')).max(1000).startsWith('https://', 'عنوان غير صالح'),
   keys: z.object({ p256dh: b64url(80, 100), auth: b64url(16, 30) }),
 });
 export type PushSubscriptionInput = z.infer<typeof pushSubscriptionSchema>;

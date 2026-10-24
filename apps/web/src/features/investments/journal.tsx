@@ -34,6 +34,7 @@ import { formatShortDate } from '../../lib/format';
 import { useEntityForm } from '../settings/useEntityForm';
 import { useInvestmentMutations, useJournal } from './hooks';
 import { ActionsMenu, formatPrice, formatQty } from './ui';
+import { t as tl } from '@pfm/shared';
 
 const KIND_TONE: Record<JournalKind, 'success' | 'danger' | 'info' | 'neutral' | 'brand' | 'warning'> = { buy: 'success', sell: 'danger', hold: 'info', watch: 'neutral', review: 'brand', other: 'neutral' };
 
@@ -77,7 +78,7 @@ export function JournalPanel({
         <Skeleton className="h-28" />
       </div>
     );
-  if (q.isError) return <ErrorState message={q.error instanceof ApiError ? q.error.message : 'تعذر تحميل السجل'} onRetry={() => q.refetch()} />;
+  if (q.isError) return <ErrorState message={q.error instanceof ApiError ? q.error.message : tl('تعذر تحميل السجل')} onRetry={() => q.refetch()} />;
 
   const needle = f.text.trim().toLowerCase();
   const rows = entries.filter(
@@ -98,33 +99,33 @@ export function JournalPanel({
     <div className="flex flex-col gap-4 p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="max-w-2xl text-xs leading-5 text-slate-500">
-          سجلّ اختياري لأسباب قراراتك وافتراضاتك ونتائجها لتراجعها لاحقاً. ما تكتبه هنا رأيك وتقديرك الشخصي، وليس توقعاً مضموناً أو نصيحة استثمارية، ولا يؤثر على أي رقم.
+          {tl('سجلّ اختياري لأسباب قراراتك وافتراضاتك ونتائجها لتراجعها لاحقاً. ما تكتبه هنا رأيك وتقديرك الشخصي، وليس توقعاً مضموناً أو نصيحة استثمارية، ولا يؤثر على أي رقم.')}
         </p>
         <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setEditing('new')}>
-          ملاحظة جديدة
+          {tl('ملاحظة جديدة')}
         </Button>
       </div>
       {dueReview > 0 && (
         <p className="flex items-center gap-1.5 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
-          <CalendarClock className="size-4" aria-hidden /> {dueReview} ملاحظة حلّ موعد مراجعتها ولم تُسجَّل نتيجتها بعد.
+          <CalendarClock className="size-4" aria-hidden />{' '}{tl('{0} ملاحظة حلّ موعد مراجعتها ولم تُسجَّل نتيجتها بعد.', [dueReview])}
         </p>
       )}
 
       {entries.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           <div className="min-w-48 flex-1">
-            <SearchBox value={f.text} onChange={(v) => set('text', v)} placeholder="ابحث في العنوان والأسباب والدروس" />
+            <SearchBox value={f.text} onChange={(v) => set('text', v)} placeholder={tl('ابحث في العنوان والأسباب والدروس')} />
           </div>
-          <select aria-label="السهم" className={cn(filterControl, 'w-auto')} value={f.asset} onChange={(e) => set('asset', e.target.value)}>
-            <option value="all">كل الأسهم</option>
+          <select aria-label={tl('السهم')} className={cn(filterControl, 'w-auto')} value={f.asset} onChange={(e) => set('asset', e.target.value)}>
+            <option value="all">{tl('كل الأسهم')}</option>
             {detail.assets.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name}
               </option>
             ))}
           </select>
-          <select aria-label="النوع" className={cn(filterControl, 'w-auto')} value={f.kind} onChange={(e) => set('kind', e.target.value)}>
-            <option value="all">كل الأنواع</option>
+          <select aria-label={tl('النوع')} className={cn(filterControl, 'w-auto')} value={f.kind} onChange={(e) => set('kind', e.target.value)}>
+            <option value="all">{tl('كل الأنواع')}</option>
             {JOURNAL_KINDS.map((k) => (
               <option key={k} value={k}>
                 {JOURNAL_KIND_LABELS[k]}
@@ -132,8 +133,8 @@ export function JournalPanel({
             ))}
           </select>
           {tags.length > 0 && (
-            <select aria-label="الوسم" className={cn(filterControl, 'w-auto')} value={f.tag} onChange={(e) => set('tag', e.target.value)}>
-              <option value="all">كل الوسوم</option>
+            <select aria-label={tl('الوسم')} className={cn(filterControl, 'w-auto')} value={f.tag} onChange={(e) => set('tag', e.target.value)}>
+              <option value="all">{tl('كل الوسوم')}</option>
               {tags.map((t) => (
                 <option key={t} value={t}>
                   {t}
@@ -142,8 +143,8 @@ export function JournalPanel({
             </select>
           )}
           {linkedTxs.length > 0 && (
-            <select aria-label="العملية" className={cn(filterControl, 'w-auto max-w-56')} value={f.tx} onChange={(e) => set('tx', e.target.value)}>
-              <option value="all">كل العمليات</option>
+            <select aria-label={tl('العملية')} className={cn(filterControl, 'w-auto max-w-56')} value={f.tx} onChange={(e) => set('tx', e.target.value)}>
+              <option value="all">{tl('كل العمليات')}</option>
               {linkedTxs.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.label}
@@ -151,11 +152,11 @@ export function JournalPanel({
               ))}
             </select>
           )}
-          <input type="date" aria-label="من تاريخ" className={cn(filterControl, 'w-auto')} value={f.from} onChange={(e) => set('from', e.target.value)} />
-          <input type="date" aria-label="إلى تاريخ" className={cn(filterControl, 'w-auto')} value={f.to} onChange={(e) => set('to', e.target.value)} />
+          <input type="date" aria-label={tl('من تاريخ')} className={cn(filterControl, 'w-auto')} value={f.from} onChange={(e) => set('from', e.target.value)} />
+          <input type="date" aria-label={tl('إلى تاريخ')} className={cn(filterControl, 'w-auto')} value={f.to} onChange={(e) => set('to', e.target.value)} />
           {filtered && (
             <Button size="sm" variant="ghost" onClick={() => setF(NO_FILTERS)}>
-              مسح التصفية
+              {tl('مسح التصفية')}
             </Button>
           )}
         </div>
@@ -165,8 +166,8 @@ export function JournalPanel({
         <EmptyState
           compact
           icon={<BookOpenText />}
-          title={entries.length ? 'لا توجد ملاحظات مطابقة' : 'لا توجد ملاحظات بعد'}
-          description={entries.length ? undefined : 'اكتب سبب قرار شراء أو بيع، وما تتوقعه، والمخاطر التي تراقبها — ثم سجّل النتيجة والدرس عند المراجعة.'}
+          title={entries.length ? tl('لا توجد ملاحظات مطابقة') : tl('لا توجد ملاحظات بعد')}
+          description={entries.length ? undefined : tl('اكتب سبب قرار شراء أو بيع، وما تتوقعه، والمخاطر التي تراقبها — ثم سجّل النتيجة والدرس عند المراجعة.')}
         />
       ) : (
         <ul className="flex flex-col gap-2.5">
@@ -183,7 +184,7 @@ export function JournalPanel({
                       <Badge tone={KIND_TONE[e.kind]} dot={false}>
                         {JOURNAL_KIND_LABELS[e.kind]}
                       </Badge>
-                      {due && <Badge tone="warning">حان موعد المراجعة</Badge>}
+                      {due && <Badge tone="warning">{tl('حان موعد المراجعة')}</Badge>}
                     </div>
                     <h4 className="mt-1 font-bold text-slate-900 dark:text-white">{e.title}</h4>
                     <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
@@ -205,7 +206,7 @@ export function JournalPanel({
                         >
                           <Link2 className="size-3" aria-hidden />
                           {txLabel(e.transaction)}
-                          {e.transaction.reversed && ' (محذوفة)'}
+                          {e.transaction.reversed && tl(' (محذوفة)')}
                         </button>
                       )}
                       {e.tags.map((t) => (
@@ -219,26 +220,25 @@ export function JournalPanel({
                       <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-300">
                         {e.priceTarget && (
                           <>
-                            هدفك السعري <span className="num font-semibold">{formatPrice(e.priceTarget)}</span> ج.م
+                            {tl('هدفك السعري')}{' '}<span className="num font-semibold">{formatPrice(e.priceTarget)}</span>{' '}{tl('ج.م')}
                             {h?.price && (
                               <span className="text-slate-500">
-                                {' '}
-                                (السعر المسجل الآن <span className="num">{formatPrice(h.price.price)}</span> في {formatShortDate(h.price.date)})
+                                {tl('{0}(السعر المسجل الآن', [' '])}{' '}<span className="num">{formatPrice(h.price.price)}</span>{' '}{tl('في {0})', [formatShortDate(h.price.date)])}
                               </span>
                             )}
                             {' · '}
                           </>
                         )}
-                        {e.horizon && <>المدة {JOURNAL_HORIZON_LABELS[e.horizon]} · </>}
-                        {e.reviewDate && <>المراجعة {formatShortDate(e.reviewDate)}</>}
+                        {e.horizon && <>{tl('المدة {0} ·', [JOURNAL_HORIZON_LABELS[e.horizon]])}{' '}</>}
+                        {e.reviewDate && <>{tl('المراجعة {0}', [formatShortDate(e.reviewDate)])}</>}
                       </p>
                     )}
                   </div>
                   <ActionsMenu
-                    label={`إجراءات ${e.title}`}
+                    label={tl('إجراءات {0}', [e.title])}
                     actions={[
-                      { key: 'edit', label: 'تعديل / تسجيل النتيجة', icon: <Pencil />, onSelect: () => setEditing(e) },
-                      { key: 'delete', label: 'حذف', icon: <Trash2 />, onSelect: () => setDeleting(e), danger: true },
+                      { key: 'edit', label: tl('تعديل / تسجيل النتيجة'), icon: <Pencil />, onSelect: () => setEditing(e) },
+                      { key: 'delete', label: tl('حذف'), icon: <Trash2 />, onSelect: () => setDeleting(e), danger: true },
                     ]}
                   />
                 </div>
@@ -251,18 +251,18 @@ export function JournalPanel({
                       className="flex w-full items-center gap-1 border-t border-slate-100 px-3.5 py-1.5 text-xs font-semibold text-slate-500 hover:text-slate-700 dark:border-slate-800 dark:hover:text-slate-200"
                     >
                       <ChevronDown className={cn('size-3.5 transition-transform', expanded && 'rotate-180')} aria-hidden />
-                      {expanded ? 'إخفاء التفاصيل' : 'التفاصيل'}
+                      {expanded ? tl('إخفاء التفاصيل') : tl('التفاصيل')}
                     </button>
                     {expanded && (
                       <dl className="grid gap-3 px-3.5 pb-3.5 text-sm sm:grid-cols-2">
                         {(
                           [
-                            ['الفكرة والسبب', e.thesis],
-                            ['المخاطر', e.risks],
-                            ['الافتراضات', e.assumptions],
-                            ['متابعة', e.followUp],
-                            ['النتيجة الفعلية', e.outcome],
-                            ['الدروس المستفادة', e.lessons],
+                            [tl('الفكرة والسبب'), e.thesis],
+                            [tl('المخاطر'), e.risks],
+                            [tl('الافتراضات'), e.assumptions],
+                            [tl('متابعة'), e.followUp],
+                            [tl('النتيجة الفعلية'), e.outcome],
+                            [tl('الدروس المستفادة'), e.lessons],
                           ] as const
                         )
                           .filter(([, v]) => v)
@@ -285,16 +285,16 @@ export function JournalPanel({
       {editing && <JournalModal detail={detail} entry={editing === 'new' ? undefined : editing} initial={editing === 'new' ? initial : null} onClose={() => setEditing(null)} />}
       <ConfirmDialog
         open={deleting !== null}
-        title="حذف الملاحظة؟"
-        message="تُحذف الملاحظة نهائياً. لا يتأثر أي رقم أو عملية."
-        confirmLabel="حذف"
+        title={tl('حذف الملاحظة؟')}
+        message={tl('تُحذف الملاحظة نهائياً. لا يتأثر أي رقم أو عملية.')}
+        confirmLabel={tl('حذف')}
         busy={removeJournal.isPending}
         onCancel={() => setDeleting(null)}
         onConfirm={() =>
           deleting &&
           removeJournal.mutateAsync(deleting.id).then(
-            () => (setDeleting(null), toast.success('تم حذف الملاحظة')),
-            (err: unknown) => (setDeleting(null), toast.error(err instanceof ApiError ? err.message : 'تعذر الحذف')),
+            () => (setDeleting(null), toast.success(tl('تم حذف الملاحظة'))),
+            (err: unknown) => (setDeleting(null), toast.error(err instanceof ApiError ? err.message : tl('تعذر الحذف'))),
           )
         }
       />
@@ -320,7 +320,7 @@ function JournalModal({ detail, entry, initial, onClose }: { detail: InvestmentP
     followUp: entry?.followUp ?? '',
     outcome: entry?.outcome ?? '',
     lessons: entry?.lessons ?? '',
-    tags: (entry?.tags ?? []).join('، '),
+    tags: (entry?.tags ?? []).join(tl('، ')),
   });
   const trades = detail.transactions.filter((t) => !t.reversedAt && t.assetId && (!form.assetId || String(t.assetId) === form.assetId));
   const prepare = (f: typeof form) => ({
@@ -337,7 +337,7 @@ function JournalModal({ detail, entry, initial, onClose }: { detail: InvestmentP
   const onSubmit = submit(
     investmentJournalSchema,
     (data) => (entry ? updateJournal.mutateAsync({ id: entry.id, body: data }) : createJournal.mutateAsync({ portfolioId: detail.portfolio.id, body: data })),
-    'تم حفظ الملاحظة',
+    tl('تم حفظ الملاحظة'),
     onClose,
     prepare,
   );
@@ -347,66 +347,66 @@ function JournalModal({ detail, entry, initial, onClose }: { detail: InvestmentP
       onClose={onClose}
       busy={busy}
       size="lg"
-      title={entry ? 'تعديل الملاحظة' : 'ملاحظة قرار جديدة'}
-      description="كل الحقول اختيارية عدا العنوان. تقديراتك هنا افتراضات شخصية وليست توقعات."
+      title={entry ? tl('تعديل الملاحظة') : tl('ملاحظة قرار جديدة')}
+      description={tl('كل الحقول اختيارية عدا العنوان. تقديراتك هنا افتراضات شخصية وليست توقعات.')}
       footer={
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose} disabled={busy}>
-            إلغاء
+            {tl('إلغاء')}
           </Button>
           <Button type="submit" form="journal-form" loading={busy}>
-            حفظ
+            {tl('حفظ')}
           </Button>
         </div>
       }
     >
       <form id="journal-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         <div className="grid gap-3 sm:grid-cols-2">
-          <TextField label="العنوان" required maxLength={120} value={form.title} onChange={(e) => set('title', e.target.value)} error={errors.title} />
-          <SelectField label="النوع" required value={form.kind} onChange={(e) => set('kind', e.target.value as JournalKind)} error={errors.kind}>
+          <TextField label={tl('العنوان')} required maxLength={120} value={form.title} onChange={(e) => set('title', e.target.value)} error={errors.title} />
+          <SelectField label={tl('النوع')} required value={form.kind} onChange={(e) => set('kind', e.target.value as JournalKind)} error={errors.kind}>
             {JOURNAL_KINDS.map((k) => (
               <option key={k} value={k}>
                 {JOURNAL_KIND_LABELS[k]}
               </option>
             ))}
           </SelectField>
-          <TextField label="التاريخ" type="date" required value={form.entryDate} onChange={(e) => set('entryDate', e.target.value)} error={errors.entryDate} />
-          <SelectField label="السهم (اختياري)" value={form.assetId} onChange={(e) => (set('assetId', e.target.value), set('transactionId', ''))} error={errors.assetId}>
-            <option value="">بدون</option>
+          <TextField label={tl('التاريخ')} type="date" required value={form.entryDate} onChange={(e) => set('entryDate', e.target.value)} error={errors.entryDate} />
+          <SelectField label={tl('السهم (اختياري)')} value={form.assetId} onChange={(e) => (set('assetId', e.target.value), set('transactionId', ''))} error={errors.assetId}>
+            <option value="">{tl('بدون')}</option>
             {detail.assets.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name}
               </option>
             ))}
           </SelectField>
-          <SelectField label="العملية المرتبطة (اختياري)" value={form.transactionId} onChange={(e) => set('transactionId', e.target.value)} error={errors.transactionId}>
-            <option value="">بدون</option>
+          <SelectField label={tl('العملية المرتبطة (اختياري)')} value={form.transactionId} onChange={(e) => set('transactionId', e.target.value)} error={errors.transactionId}>
+            <option value="">{tl('بدون')}</option>
             {trades.map((t) => (
               <option key={t.id} value={t.id}>
                 {txLabel(t, form.assetId ? null : t.assetName)}
               </option>
             ))}
           </SelectField>
-          <TextField money label="هدفك السعري (اختياري، ج.م)" inputMode="decimal" dir="ltr" value={form.priceTarget} onChange={(e) => set('priceTarget', e.target.value)} error={errors.priceTarget} />
-          <SelectField label="المدة المتوقعة للاحتفاظ" value={form.horizon} onChange={(e) => set('horizon', e.target.value as JournalHorizon | '')} error={errors.horizon}>
-            <option value="">غير محددة</option>
+          <TextField money label={tl('هدفك السعري (اختياري، ج.م)')} inputMode="decimal" dir="ltr" value={form.priceTarget} onChange={(e) => set('priceTarget', e.target.value)} error={errors.priceTarget} />
+          <SelectField label={tl('المدة المتوقعة للاحتفاظ')} value={form.horizon} onChange={(e) => set('horizon', e.target.value as JournalHorizon | '')} error={errors.horizon}>
+            <option value="">{tl('غير محددة')}</option>
             {JOURNAL_HORIZONS.map((h) => (
               <option key={h} value={h}>
                 {JOURNAL_HORIZON_LABELS[h]}
               </option>
             ))}
           </SelectField>
-          <TextField label="موعد المراجعة (اختياري)" type="date" value={form.reviewDate} onChange={(e) => set('reviewDate', e.target.value)} error={errors.reviewDate} />
+          <TextField label={tl('موعد المراجعة (اختياري)')} type="date" value={form.reviewDate} onChange={(e) => set('reviewDate', e.target.value)} error={errors.reviewDate} />
         </div>
-        <TextAreaField label="الفكرة وسبب القرار" rows={3} maxLength={4000} value={form.thesis} onChange={(e) => set('thesis', e.target.value)} error={errors.thesis} />
+        <TextAreaField label={tl('الفكرة وسبب القرار')} rows={3} maxLength={4000} value={form.thesis} onChange={(e) => set('thesis', e.target.value)} error={errors.thesis} />
         <div className="grid gap-3 sm:grid-cols-2">
-          <TextAreaField label="المخاطر الرئيسية" rows={2} maxLength={4000} value={form.risks} onChange={(e) => set('risks', e.target.value)} error={errors.risks} />
-          <TextAreaField label="الافتراضات" rows={2} maxLength={4000} value={form.assumptions} onChange={(e) => set('assumptions', e.target.value)} error={errors.assumptions} />
-          <TextAreaField label="ملاحظات المتابعة" rows={2} maxLength={4000} value={form.followUp} onChange={(e) => set('followUp', e.target.value)} error={errors.followUp} />
-          <TextAreaField label="النتيجة الفعلية" rows={2} maxLength={4000} value={form.outcome} onChange={(e) => set('outcome', e.target.value)} error={errors.outcome} />
+          <TextAreaField label={tl('المخاطر الرئيسية')} rows={2} maxLength={4000} value={form.risks} onChange={(e) => set('risks', e.target.value)} error={errors.risks} />
+          <TextAreaField label={tl('الافتراضات')} rows={2} maxLength={4000} value={form.assumptions} onChange={(e) => set('assumptions', e.target.value)} error={errors.assumptions} />
+          <TextAreaField label={tl('ملاحظات المتابعة')} rows={2} maxLength={4000} value={form.followUp} onChange={(e) => set('followUp', e.target.value)} error={errors.followUp} />
+          <TextAreaField label={tl('النتيجة الفعلية')} rows={2} maxLength={4000} value={form.outcome} onChange={(e) => set('outcome', e.target.value)} error={errors.outcome} />
         </div>
-        <TextAreaField label="الدروس المستفادة" rows={2} maxLength={4000} value={form.lessons} onChange={(e) => set('lessons', e.target.value)} error={errors.lessons} />
-        <TextField label="وسوم (اختياري، افصل بفاصلة)" value={form.tags} onChange={(e) => set('tags', e.target.value)} error={errors.tags} placeholder="نمو، بنوك، توزيعات" />
+        <TextAreaField label={tl('الدروس المستفادة')} rows={2} maxLength={4000} value={form.lessons} onChange={(e) => set('lessons', e.target.value)} error={errors.lessons} />
+        <TextField label={tl('وسوم (اختياري، افصل بفاصلة)')} value={form.tags} onChange={(e) => set('tags', e.target.value)} error={errors.tags} placeholder={tl('نمو، بنوك، توزيعات')} />
       </form>
     </Modal>
   );

@@ -19,29 +19,30 @@ import { DEFAULT_PREFS, type Prefs, PreferencesForm } from '../features/notifica
 import { ApiError, api } from '../lib/api';
 import { cn } from '../lib/cn';
 import { FullPageSpinner, useAuth } from '../state/auth';
+import { t as tl } from '@pfm/shared';
 
-const STEPS = ['مرحباً', 'بياناتك', 'ما تتابعه', 'أرصدتك الحالية', 'الإشعارات', 'جاهز'];
+const STEPS = [tl('مرحباً'), tl('بياناتك'), tl('ما تتابعه'), tl('أرصدتك الحالية'), tl('الإشعارات'), tl('جاهز')];
 
 const COUNTRIES: [string, string][] = [
-  ['EG', 'مصر'],
-  ['SA', 'السعودية'],
-  ['AE', 'الإمارات'],
-  ['KW', 'الكويت'],
-  ['QA', 'قطر'],
-  ['JO', 'الأردن'],
-  ['OM', 'عُمان'],
-  ['BH', 'البحرين'],
-  ['US', 'الولايات المتحدة'],
-  ['GB', 'المملكة المتحدة'],
+  ['EG', tl('مصر')],
+  ['SA', tl('السعودية')],
+  ['AE', tl('الإمارات')],
+  ['KW', tl('الكويت')],
+  ['QA', tl('قطر')],
+  ['JO', tl('الأردن')],
+  ['OM', tl('عُمان')],
+  ['BH', tl('البحرين')],
+  ['US', tl('الولايات المتحدة')],
+  ['GB', tl('المملكة المتحدة')],
 ];
 
 const TRACKING: { key: TrackingOption; label: string; hint: string; icon: typeof Wallet; emoji: string }[] = [
-  { key: 'cash', label: 'النقدية', hint: 'الكاش والمحافظ', icon: Wallet, emoji: '💰' },
-  { key: 'income_expenses', label: 'الدخل والمصروفات', hint: 'المرتب والمصاريف اليومية', icon: TrendingUp, emoji: '💳' },
-  { key: 'gold', label: 'الذهب', hint: 'المشتريات وقيمتها الحالية', icon: Coins, emoji: '🟡' },
-  { key: 'certificates', label: 'الشهادات البنكية', hint: 'العوائد ومواعيد الاستحقاق', icon: ScrollText, emoji: '🏦' },
-  { key: 'investments', label: 'الاستثمارات', hint: 'الذهب والشهادات معاً', icon: Landmark, emoji: '📈' },
-  { key: 'associations', label: 'الجمعيات', hint: 'الأقساط ودورك في القبض', icon: Users, emoji: '🤝' },
+  { key: 'cash', label: tl('النقدية'), hint: tl('الكاش والمحافظ'), icon: Wallet, emoji: '💰' },
+  { key: 'income_expenses', label: tl('الدخل والمصروفات'), hint: tl('المرتب والمصاريف اليومية'), icon: TrendingUp, emoji: '💳' },
+  { key: 'gold', label: tl('الذهب'), hint: tl('المشتريات وقيمتها الحالية'), icon: Coins, emoji: '🟡' },
+  { key: 'certificates', label: tl('الشهادات البنكية'), hint: tl('العوائد ومواعيد الاستحقاق'), icon: ScrollText, emoji: '🏦' },
+  { key: 'investments', label: tl('الاستثمارات'), hint: tl('الذهب والشهادات معاً'), icon: Landmark, emoji: '📈' },
+  { key: 'associations', label: tl('الجمعيات'), hint: tl('الأقساط ودورك في القبض'), icon: Users, emoji: '🤝' },
 ];
 
 const STATE_KEY = ['onboarding'] as const;
@@ -51,11 +52,11 @@ function Progress({ step }: { step: number }) {
     <div>
       <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
         <span>
-          الخطوة {step} من {STEPS.length}
+          {tl('الخطوة {0} من {1}', [step, STEPS.length])}
         </span>
         <span className="text-slate-700 dark:text-slate-300">{STEPS[step - 1]}</span>
       </div>
-      <ol className="mt-2 flex gap-1.5" aria-label="مراحل الإعداد">
+      <ol className="mt-2 flex gap-1.5" aria-label={tl('مراحل الإعداد')}>
         {STEPS.map((label, i) => (
           <li key={label} className="flex-1" aria-current={i + 1 === step ? 'step' : undefined}>
             <span className={cn('block h-1.5 rounded-full transition-colors', i + 1 <= step ? 'bg-brand-500' : 'bg-slate-200 dark:bg-slate-800')} />
@@ -86,7 +87,7 @@ function Footer({ onBack, children }: { onBack?: () => void; children: ReactNode
     <div className="mt-8 flex flex-col-reverse gap-2 border-t border-slate-100 pt-5 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
       {onBack ? (
         <Button variant="ghost" icon={<ArrowRight className="size-4" />} onClick={onBack}>
-          رجوع
+          {tl('رجوع')}
         </Button>
       ) : (
         <span />
@@ -131,7 +132,7 @@ export function OnboardingPage() {
       if (user) updateUser({ ...user, onboarding: { completed: s.completed, step: s.step } });
       setError(null);
     },
-    onError: (e) => setError(e instanceof ApiError ? e.message : 'تعذر الحفظ، تحقق من الاتصال وحاول مرة أخرى'),
+    onError: (e) => setError(e instanceof ApiError ? e.message : tl('تعذر الحفظ، تحقق من الاتصال وحاول مرة أخرى')),
   });
   const positionSave = useMutation({
     mutationFn: (body: unknown) => api.post<{ state: OnboardingState; created: string[] }>('/onboarding/initial-position', body),
@@ -143,19 +144,19 @@ export function OnboardingPage() {
       if (user) updateUser({ ...user, onboarding: { completed: true, step: 6 } });
       navigate('/', { replace: true });
     },
-    onError: (e) => setError(e instanceof ApiError ? e.message : 'تعذر الحفظ، حاول مرة أخرى'),
+    onError: (e) => setError(e instanceof ApiError ? e.message : tl('تعذر الحفظ، حاول مرة أخرى')),
   });
 
   if (user?.onboarding.completed) return <Navigate to="/" replace />;
   if (q.isPending) return <FullPageSpinner />;
-  if (q.isError) return <ErrorState message="تعذر تحميل الإعداد" onRetry={() => q.refetch()} />;
+  if (q.isError) return <ErrorState message={tl('تعذر تحميل الإعداد')} onRetry={() => q.refetch()} />;
 
   const state = q.data;
   const step = state.step;
   const go = (next: number, extra: Record<string, unknown> = {}) => {
     const body = { step: next, ...extra };
     const parsed = onboardingProgressSchema.safeParse(body);
-    if (!parsed.success) return setError('تحقق من البيانات المدخلة');
+    if (!parsed.success) return setError(tl('تحقق من البيانات المدخلة'));
     progress.mutate(parsed.data);
   };
   const busy = progress.isPending || positionSave.isPending || savePrefs.isPending || complete.isPending;
@@ -170,7 +171,7 @@ export function OnboardingPage() {
       go(5, anything ? {} : { initialPositionSkipped: true });
     } catch (e) {
       if (e instanceof ApiError && e.fields) setPositionErrors(e.fields);
-      setError(e instanceof ApiError ? e.message : 'تعذر حفظ الأرصدة');
+      setError(e instanceof ApiError ? e.message : tl('تعذر حفظ الأرصدة'));
     }
   };
 
@@ -182,7 +183,7 @@ export function OnboardingPage() {
           <Brand />
           <button type="button" onClick={logout} className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200">
             <LogOut className="size-4" aria-hidden />
-            تسجيل الخروج
+            {tl('تسجيل الخروج')}
           </button>
         </div>
         <Card className="animate-fade-in p-5 sm:p-8">
@@ -200,19 +201,19 @@ export function OnboardingPage() {
                   <p className="text-4xl" aria-hidden>
                     👋
                   </p>
-                  <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl dark:text-white">أهلاً بك في مساحتك المالية</h1>
+                  <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl dark:text-white">{tl('أهلاً بك في مساحتك المالية')}</h1>
                   <p className="mx-auto mt-2 max-w-md text-sm leading-7 text-slate-500">
-                    «مالي» يساعدك على فهم وضعك المالي بوضوح — كل بياناتك خاصة بك وحدك.
+                    {tl('«مالي» يساعدك على فهم وضعك المالي بوضوح — كل بياناتك خاصة بك وحدك.')}
                   </p>
                 </div>
                 <ul className="mt-8 grid gap-2.5 sm:grid-cols-2">
                   {[
-                    [TrendingUp, 'تتبع الدخل والمصروفات'],
-                    [Coins, 'إدارة الذهب وقيمته الحالية'],
-                    [ScrollText, 'الشهادات البنكية وعوائدها'],
-                    [Landmark, 'متابعة استثماراتك'],
-                    [Users, 'الجمعيات والسلف والديون'],
-                    [Sparkles, 'فهم وضعك المالي بالتقارير'],
+                    [TrendingUp, tl('تتبع الدخل والمصروفات')],
+                    [Coins, tl('إدارة الذهب وقيمته الحالية')],
+                    [ScrollText, tl('الشهادات البنكية وعوائدها')],
+                    [Landmark, tl('متابعة استثماراتك')],
+                    [Users, tl('الجمعيات والسلف والديون')],
+                    [Sparkles, tl('فهم وضعك المالي بالتقارير')],
                   ].map(([Icon, label]) => {
                     const I = Icon as typeof Wallet;
                     return (
@@ -225,7 +226,7 @@ export function OnboardingPage() {
                 </ul>
                 <Footer>
                   <Button className="h-11 px-6" loading={busy} onClick={() => go(2)}>
-                    ابدأ الآن
+                    {tl('ابدأ الآن')}
                     <ArrowLeft className="size-4" aria-hidden />
                   </Button>
                 </Footer>
@@ -234,25 +235,25 @@ export function OnboardingPage() {
 
             {step === 2 && (
               <>
-                <StepHeader icon={UserRound} title="بياناتك الأساسية" subtitle="نستخدمها لتخصيص الواجهة فقط. كل الحقول اختيارية." />
+                <StepHeader icon={UserRound} title={tl('بياناتك الأساسية')} subtitle={tl('نستخدمها لتخصيص الواجهة فقط. كل الحقول اختيارية.')} />
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <TextField label="الاسم بالكامل" autoComplete="name" value={profile.fullName} onChange={(e) => setProfile({ ...profile, fullName: e.target.value })} maxLength={100} />
-                  <TextField label="الاسم الظاهر" hint="كيف نناديك في التطبيق" value={profile.displayName} onChange={(e) => setProfile({ ...profile, displayName: e.target.value })} maxLength={40} />
-                  <SelectField label="الدولة" value={profile.country} onChange={(e) => setProfile({ ...profile, country: e.target.value })}>
+                  <TextField label={tl('الاسم بالكامل')} autoComplete="name" value={profile.fullName} onChange={(e) => setProfile({ ...profile, fullName: e.target.value })} maxLength={100} />
+                  <TextField label={tl('الاسم الظاهر')} hint={tl('كيف نناديك في التطبيق')} value={profile.displayName} onChange={(e) => setProfile({ ...profile, displayName: e.target.value })} maxLength={40} />
+                  <SelectField label={tl('الدولة')} value={profile.country} onChange={(e) => setProfile({ ...profile, country: e.target.value })}>
                     {COUNTRIES.map(([code, name]) => (
                       <option key={code} value={code}>
                         {name}
                       </option>
                     ))}
                   </SelectField>
-                  <TextField label="العملة" value="جنيه مصري (EGP)" disabled hint="الحسابات حالياً بالجنيه المصري؛ عملات أخرى لاحقاً." />
+                  <TextField label={tl('العملة')} value={tl('جنيه مصري (EGP)')} disabled hint={tl('الحسابات حالياً بالجنيه المصري؛ عملات أخرى لاحقاً.')} />
                 </div>
                 <Footer onBack={() => go(1)}>
                   <Button variant="secondary" disabled={busy} onClick={() => go(3)}>
-                    تخطي
+                    {tl('تخطي')}
                   </Button>
                   <Button className="h-11 px-6" loading={busy} onClick={() => go(3, { profile })}>
-                    متابعة
+                    {tl('متابعة')}
                   </Button>
                 </Footer>
               </>
@@ -260,7 +261,7 @@ export function OnboardingPage() {
 
             {step === 3 && (
               <>
-                <StepHeader icon={Sparkles} title="ماذا تريد أن تتابع؟" subtitle="اختر كل ما يناسبك — لن نطلب منك إدخال أي مبالغ الآن." />
+                <StepHeader icon={Sparkles} title={tl('ماذا تريد أن تتابع؟')} subtitle={tl('اختر كل ما يناسبك — لن نطلب منك إدخال أي مبالغ الآن.')} />
                 <div className="grid gap-2.5 sm:grid-cols-2">
                   {TRACKING.map((t) => {
                     const on = tracking.includes(t.key);
@@ -293,7 +294,7 @@ export function OnboardingPage() {
                 </div>
                 <Footer onBack={() => go(2)}>
                   <Button className="h-11 px-6" loading={busy} onClick={() => go(4, { tracking })}>
-                    متابعة
+                    {tl('متابعة')}
                   </Button>
                 </Footer>
               </>
@@ -301,15 +302,15 @@ export function OnboardingPage() {
 
             {step === 4 && (
               <>
-                <StepHeader icon={Wallet} title="وضعك المالي الحالي" subtitle="اختياري تماماً — يمكنك التخطي وإضافة كل شيء لاحقاً." />
+                <StepHeader icon={Wallet} title={tl('وضعك المالي الحالي')} subtitle={tl('اختياري تماماً — يمكنك التخطي وإضافة كل شيء لاحقاً.')} />
                 {state.initialPositionSaved ? (
-                  <FormAlert tone="success">تم حفظ أرصدتك الافتتاحية. يمكنك تعديلها من صفحات المحافظ والذهب.</FormAlert>
+                  <FormAlert tone="success">{tl('تم حفظ أرصدتك الافتتاحية. يمكنك تعديلها من صفحات المحافظ والذهب.')}</FormAlert>
                 ) : (
                   <div className="grid gap-4 sm:grid-cols-2">
-                    <MoneyField label="النقدية الحالية (كاش)" value={position.cash} onChange={(e) => setPosition({ ...position, cash: e.target.value })} error={positionErrors.cash} />
-                    <MoneyField label="رصيد البنك الحالي" value={position.bank} onChange={(e) => setPosition({ ...position, bank: e.target.value })} error={positionErrors.bank} />
+                    <MoneyField label={tl('النقدية الحالية (كاش)')} value={position.cash} onChange={(e) => setPosition({ ...position, cash: e.target.value })} error={positionErrors.cash} />
+                    <MoneyField label={tl('رصيد البنك الحالي')} value={position.bank} onChange={(e) => setPosition({ ...position, bank: e.target.value })} error={positionErrors.bank} />
                     <TextField
-                      label="الذهب (بالجرام)"
+                      label={tl('الذهب (بالجرام)')}
                       inputMode="decimal"
                       dir="ltr"
                       placeholder="0.000"
@@ -319,25 +320,25 @@ export function OnboardingPage() {
                       error={positionErrors.goldGrams}
                     />
                     <MoneyField
-                      label="قيمة الذهب الحالية"
-                      hint="يُسجَّل كرصيد ذهب بتاريخ اليوم بهذه القيمة"
+                      label={tl('قيمة الذهب الحالية')}
+                      hint={tl('يُسجَّل كرصيد ذهب بتاريخ اليوم بهذه القيمة')}
                       value={position.goldValue}
                       onChange={(e) => setPosition({ ...position, goldValue: e.target.value })}
                       error={positionErrors.goldValue}
                     />
                     <p className="text-xs leading-5 text-slate-500 sm:col-span-2">
-                      الشهادات البنكية تُضاف من صفحة الشهادات بتفاصيلها (العائد ومواعيد الاستحقاق) لتصلك تذكيراتها بدقة.
+                      {tl('الشهادات البنكية تُضاف من صفحة الشهادات بتفاصيلها (العائد ومواعيد الاستحقاق) لتصلك تذكيراتها بدقة.')}
                     </p>
                   </div>
                 )}
                 <Footer onBack={() => go(3)}>
                   {!state.initialPositionSaved && (
                     <Button variant="secondary" disabled={busy} onClick={() => go(5, { initialPositionSkipped: true })}>
-                      تخطي الآن
+                      {tl('تخطي الآن')}
                     </Button>
                   )}
                   <Button className="h-11 px-6" loading={busy} onClick={state.initialPositionSaved ? () => go(5) : savePosition}>
-                    {state.initialPositionSaved ? 'متابعة' : 'حفظ ومتابعة'}
+                    {state.initialPositionSaved ? tl('متابعة') : tl('حفظ ومتابعة')}
                   </Button>
                 </Footer>
               </>
@@ -345,11 +346,11 @@ export function OnboardingPage() {
 
             {step === 5 && (
               <>
-                <StepHeader icon={BellRing} title="الإشعارات" subtitle="اختر التذكيرات التي تريدها. يمكنك تغييرها لاحقاً من الإعدادات." />
+                <StepHeader icon={BellRing} title={tl('الإشعارات')} subtitle={tl('اختر التذكيرات التي تريدها. يمكنك تغييرها لاحقاً من الإعدادات.')} />
                 <PreferencesForm value={prefs} onChange={setPrefs} emailAvailable={prefsQuery.data?.channels.email ?? false} pushAvailable={prefsQuery.data?.channels.push ?? false} />
                 <Footer onBack={() => go(4)}>
                   <Button variant="secondary" disabled={busy} onClick={() => go(6)}>
-                    تخطي
+                    {tl('تخطي')}
                   </Button>
                   <Button
                     className="h-11 px-6"
@@ -359,11 +360,11 @@ export function OnboardingPage() {
                         await savePrefs.mutateAsync(prefs);
                         go(6);
                       } catch {
-                        setError('تعذر حفظ تفضيلات الإشعارات');
+                        setError(tl('تعذر حفظ تفضيلات الإشعارات'));
                       }
                     }}
                   >
-                    حفظ ومتابعة
+                    {tl('حفظ ومتابعة')}
                   </Button>
                 </Footer>
               </>
@@ -375,28 +376,28 @@ export function OnboardingPage() {
                   <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-brand-500/10 text-brand-600 dark:text-brand-400">
                     <PartyPopper className="size-7" aria-hidden />
                   </span>
-                  <h1 className="mt-4 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl dark:text-white">مساحتك المالية جاهزة 🎉</h1>
-                  <p className="mt-2 text-sm text-slate-500">{state.profile.displayName ? `يا ${state.profile.displayName}، ` : ''}هذا ما أعددناه لك:</p>
+                  <h1 className="mt-4 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl dark:text-white">{tl('مساحتك المالية جاهزة 🎉')}</h1>
+                  <p className="mt-2 text-sm text-slate-500">{state.profile.displayName ? tl('يا {0}، ', [state.profile.displayName]) : ''}{tl('هذا ما أعددناه لك:')}</p>
                 </div>
                 <ul className="mt-6 flex flex-col gap-2 text-sm">
                   <li className="flex items-center gap-2 rounded-xl bg-slate-50 px-4 py-3 dark:bg-slate-800/50">
                     <Check className="size-4 text-brand-600" aria-hidden />
                     {state.tracking.length
-                      ? `تتابع: ${state.tracking.map((k) => TRACKING.find((t) => t.key === k)?.label).join('، ')}`
-                      : 'لم تحدد ما تتابعه — كل الميزات متاحة لك'}
+                      ? tl('تتابع: {0}', [state.tracking.map((k) => TRACKING.find((t) => t.key === k)?.label).join(tl('، '))])
+                      : tl('لم تحدد ما تتابعه — كل الميزات متاحة لك')}
                   </li>
                   <li className="flex items-center gap-2 rounded-xl bg-slate-50 px-4 py-3 dark:bg-slate-800/50">
                     <Check className="size-4 text-brand-600" aria-hidden />
-                    {state.initialPositionSaved ? 'تم حفظ أرصدتك الافتتاحية' : 'الأرصدة الافتتاحية: ستضيفها لاحقاً'}
+                    {state.initialPositionSaved ? tl('تم حفظ أرصدتك الافتتاحية') : tl('الأرصدة الافتتاحية: ستضيفها لاحقاً')}
                   </li>
                   <li className="flex items-center gap-2 rounded-xl bg-slate-50 px-4 py-3 dark:bg-slate-800/50">
                     <Check className="size-4 text-brand-600" aria-hidden />
-                    {`الإشعارات: ${[prefs.inAppCertificates && 'الشهادات', prefs.inAppFinancial && 'التذكيرات المالية', prefs.inAppGeneral && 'العامة'].filter(Boolean).join('، ') || 'تنبيهات الأمان فقط'}`}
+                    {tl('الإشعارات: {0}', [[prefs.inAppCertificates && tl('الشهادات'), prefs.inAppFinancial && tl('التذكيرات المالية'), prefs.inAppGeneral && tl('العامة')].filter(Boolean).join(tl('، ')) || tl('تنبيهات الأمان فقط')])}
                   </li>
                 </ul>
                 <Footer onBack={() => go(5)}>
                   <Button className="h-11 px-6" loading={complete.isPending} onClick={() => complete.mutate()}>
-                    الذهاب إلى لوحة التحكم
+                    {tl('الذهاب إلى لوحة التحكم')}
                     <ArrowLeft className="size-4" aria-hidden />
                   </Button>
                 </Footer>

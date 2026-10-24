@@ -62,6 +62,7 @@ import * as repo from '../repositories/gold.repo';
 import { assertNotOnClosedStatement } from './credit-card-guards';
 import { requireWallet, requireWalletForEdit } from './guards';
 import { assertWalletCovers } from './wallet.service';
+import { requestDisplay } from '../lib/display';
 
 const PURCHASE_NOT_FOUND = 'عملية الذهب غير موجودة';
 const SALE_NOT_FOUND = 'عملية بيع الذهب غير موجودة';
@@ -440,7 +441,7 @@ export async function getPriceHistory(q: Queryable, karat: GoldKarat): Promise<G
   for (const { date, ...u } of updates) byDay.set(date, [...(byDay.get(date) ?? []), u]);
   return {
     karat,
-    currency: 'EGP',
+    currency: requestDisplay().currency,
     unit: 'gram',
     points: days.map((d) => ({ ...d, updates: byDay.get(d.date) ?? [] })),
     daysByKarat: Object.fromEntries(GOLD_KARATS.map((k) => [k, counts.find((c) => c.karat === k)?.days ?? 0])) as Record<GoldKarat, number>,

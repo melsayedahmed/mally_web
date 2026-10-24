@@ -7,6 +7,7 @@ import { EmptyState, ErrorState, Skeleton } from '../../components/ui/States';
 import { api, ApiError } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { formatShortDate } from '../../lib/format';
+import { t } from '@pfm/shared';
 
 export function useWalletStatement(walletId: number, period: Period) {
   return useQuery({
@@ -19,9 +20,9 @@ export function useWalletStatement(walletId: number, period: Period) {
 
 type Direction = 'all' | 'in' | 'out';
 const DIRECTIONS: { key: Direction; label: string }[] = [
-  { key: 'all', label: 'الكل' },
-  { key: 'in', label: 'داخل' },
-  { key: 'out', label: 'خارج' },
+  { key: 'all', label: t('الكل') },
+  { key: 'in', label: t('داخل') },
+  { key: 'out', label: t('خارج') },
 ];
 const normalize = (s: string) => s.toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').trim();
 
@@ -45,7 +46,7 @@ export function WalletStatement({ walletId, period }: { walletId: number; period
   if (q.isError) {
     return (
       <Card>
-        <ErrorState message={q.error instanceof ApiError ? q.error.message : 'حدث خطأ غير متوقع'} onRetry={() => q.refetch()} />
+        <ErrorState message={q.error instanceof ApiError ? q.error.message : t('حدث خطأ غير متوقع')} onRetry={() => q.refetch()} />
       </Card>
     );
   }
@@ -60,12 +61,12 @@ export function WalletStatement({ walletId, period }: { walletId: number; period
   const filtered = term !== '' || direction !== 'all';
   return (
     <Card className={cn('transition-opacity', q.isPlaceholderData && 'opacity-60')}>
-      <CardHeader title={`كشف حساب ${label}`} subtitle="كل حركة على المحفظة مع الرصيد بعدها" />
+      <CardHeader title={t('كشف حساب {0}', [label])} subtitle={t('كل حركة على المحفظة مع الرصيد بعدها')} />
       <div className="grid grid-cols-3 gap-px border-b border-slate-100 bg-slate-100 text-center text-xs dark:border-slate-800 dark:bg-slate-800">
         {[
-          { l: 'رصيد أول الشهر', v: s.carriedForward },
-          { l: 'داخل', v: s.inflow },
-          { l: 'خارج', v: s.outflow },
+          { l: t('رصيد أول الشهر'), v: s.carriedForward },
+          { l: t('داخل'), v: s.inflow },
+          { l: t('خارج'), v: s.outflow },
         ].map((x) => (
           <div key={x.l} className="bg-white px-3 py-2.5 dark:bg-slate-900">
             <p className="text-slate-500">{x.l}</p>
@@ -76,9 +77,9 @@ export function WalletStatement({ walletId, period }: { walletId: number; period
       {s.entries.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 py-2.5 dark:border-slate-800">
           <div className="min-w-0 flex-1 basis-48">
-            <SearchBox value={query} onChange={setQuery} placeholder="ابحث في الحركات أو الملاحظات" />
+            <SearchBox value={query} onChange={setQuery} placeholder={t('ابحث في الحركات أو الملاحظات')} />
           </div>
-          <div role="group" aria-label="اتجاه الحركة" className={segmented}>
+          <div role="group" aria-label={t('اتجاه الحركة')} className={segmented}>
             {DIRECTIONS.map((d) => (
               <button key={d.key} type="button" aria-pressed={direction === d.key} onClick={() => setDirection(d.key)} className={cn(segment(direction === d.key), 'px-3 py-1')}>
                 {d.label}
@@ -87,24 +88,24 @@ export function WalletStatement({ walletId, period }: { walletId: number; period
           </div>
           {filtered && (
             <p className="w-full text-[11px] text-slate-500" aria-live="polite">
-              {rows.length} من {s.entries.length} حركة · الرصيد بعد كل حركة محسوب على كل حركات الشهر
+              {t('{0} من {1} حركة · الرصيد بعد كل حركة محسوب على كل حركات الشهر', [rows.length, s.entries.length])}
             </p>
           )}
         </div>
       )}
       {s.entries.length === 0 ? (
-        <EmptyState title={`لا توجد حركات في ${label}`} description="الرصيد لم يتغير خلال هذا الشهر." />
+        <EmptyState title={t('لا توجد حركات في {0}', [label])} description={t('الرصيد لم يتغير خلال هذا الشهر.')} />
       ) : rows.length === 0 ? (
-        <EmptyState compact title="لا توجد حركات مطابقة" description="غيّر البحث أو الاتجاه." />
+        <EmptyState compact title={t('لا توجد حركات مطابقة')} description={t('غيّر البحث أو الاتجاه.')} />
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[540px] text-sm">
             <thead>
               <tr className="border-b border-slate-100 bg-slate-50/70 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-800/40">
-                <th className="px-4 py-2 text-start font-medium">التاريخ</th>
-                <th className="px-4 py-2 text-start font-medium">الحركة</th>
-                <th className="px-4 py-2 text-end font-medium">المبلغ</th>
-                <th className="px-4 py-2 text-end font-medium">الرصيد</th>
+                <th className="px-4 py-2 text-start font-medium">{t('التاريخ')}</th>
+                <th className="px-4 py-2 text-start font-medium">{t('الحركة')}</th>
+                <th className="px-4 py-2 text-end font-medium">{t('المبلغ')}</th>
+                <th className="px-4 py-2 text-end font-medium">{t('الرصيد')}</th>
               </tr>
             </thead>
             <tbody>
@@ -119,17 +120,17 @@ export function WalletStatement({ walletId, period }: { walletId: number; period
                     {e.notes && <p className="line-clamp-1 text-xs text-slate-400">{e.notes}</p>}
                     {e.transferFee && e.kind === 'transfer_out' && e.transferFeePayer === 'source' && (
                       <p className="text-xs text-amber-700 dark:text-amber-400">
-                        + رسوم <MoneyText value={e.transferFee} /> (مصروف منفصل) · إجمالي الخارج <MoneyText value={Money.of(e.amount).plus(e.transferFee).toString()} className="font-semibold" />
+                        {t('+ رسوم')}{' '}<MoneyText value={e.transferFee} />{' '}{t('(مصروف منفصل) · إجمالي الخارج')}{' '}<MoneyText value={Money.of(e.amount).plus(e.transferFee).toString()} className="font-semibold" />
                       </p>
                     )}
                     {e.expenseFee && e.kind === 'expense' && (
                       <p className="text-xs text-amber-700 dark:text-amber-400">
-                        + رسوم <MoneyText value={e.expenseFee} /> (مصروف منفصل) · إجمالي الخصم <MoneyText value={Money.of(e.amount).plus(e.expenseFee).toString()} className="font-semibold" />
+                        {t('+ رسوم')}{' '}<MoneyText value={e.expenseFee} />{' '}{t('(مصروف منفصل) · إجمالي الخصم')}{' '}<MoneyText value={Money.of(e.amount).plus(e.expenseFee).toString()} className="font-semibold" />
                       </p>
                     )}
                     {e.transferFee && e.kind === 'transfer_in' && e.transferFeePayer === 'destination' && (
                       <p className="text-xs text-amber-700 dark:text-amber-400">
-                        − رسوم <MoneyText value={e.transferFee} /> (مصروف منفصل) · صافي الوارد <MoneyText value={Money.of(e.amount).minus(e.transferFee).toString()} className="font-semibold" />
+                        {t('− رسوم')}{' '}<MoneyText value={e.transferFee} />{' '}{t('(مصروف منفصل) · صافي الوارد')}{' '}<MoneyText value={Money.of(e.amount).minus(e.transferFee).toString()} className="font-semibold" />
                       </p>
                     )}
                   </td>
@@ -146,7 +147,7 @@ export function WalletStatement({ walletId, period }: { walletId: number; period
         </div>
       )}
       <div className="flex items-center justify-between border-t border-slate-200 px-5 py-3 text-sm font-semibold dark:border-slate-700">
-        <span>رصيد آخر الشهر</span>
+        <span>{t('رصيد آخر الشهر')}</span>
         <MoneyText value={s.closingBalance} colored />
       </div>
     </Card>

@@ -9,13 +9,14 @@ import creatorPhoto from '../../assets/creator.webp';
 import { buttonClass } from '../../components/ui/Button';
 import { Card, CardHeader } from '../../components/ui/Card';
 import { cn } from '../../lib/cn';
+import { t } from '@pfm/shared';
 
 export const CREATOR = {
-  name: 'مهاب محمد',
+  name: t('مهاب محمد'),
   nameEn: 'Mohab Mohammed',
-  role: 'مدير المشاريع والمنتجات',
+  role: t('مدير المشاريع والمنتجات'),
   roleEn: 'Project & Product Manager',
-  subtitle: 'مطوّر واجهات أمامية ومدرّب Frontend',
+  subtitle: t('مطوّر واجهات أمامية ومدرّب Frontend'),
   portfolio: 'https://mohab-mohamed.vercel.app',
   links: [
     { label: 'LinkedIn', href: 'https://www.linkedin.com/in/mohab-mohammed-pm/', icon: Linkedin },
@@ -23,10 +24,10 @@ export const CREATOR = {
   ],
   // As listed on the portfolio.
   stats: [
-    { value: '5+', label: 'سنوات خبرة' },
-    { value: '50+', label: 'مشروع مكتمل' },
-    { value: '200+', label: 'طالب تم تدريبه' },
-    { value: '10+', label: 'شهادات معتمدة' },
+    { value: '5+', label: t('سنوات خبرة') },
+    { value: '50+', label: t('مشروع مكتمل') },
+    { value: '200+', label: t('طالب تم تدريبه') },
+    { value: '10+', label: t('شهادات معتمدة') },
   ],
 };
 
@@ -42,7 +43,7 @@ function Avatar() {
         className={cn(frame, 'grid place-items-center bg-brand-50 text-2xl font-extrabold text-brand-700 dark:bg-brand-500/10 dark:text-brand-300')}
         aria-hidden
       >
-        م
+        {t('م')}
       </span>
     );
   }
@@ -51,7 +52,7 @@ function Avatar() {
     <span className={cn(frame, 'block overflow-hidden bg-slate-100 dark:bg-slate-800')}>
       <img
         src={creatorPhoto}
-        alt={`صورة ${CREATOR.name}`}
+        alt={t('صورة {0}', [CREATOR.name])}
         width={96}
         height={96}
         loading="lazy"
@@ -66,7 +67,7 @@ function Avatar() {
 export function AboutSection() {
   return (
     <Card className="overflow-hidden">
-      <CardHeader title="عن المطوّر" subtitle="من صمّم «مالي» وطوّره" icon={<Info className="size-4" aria-hidden />} />
+      <CardHeader title={t('عن المطوّر')} subtitle={t('من صمّم «مالي» وطوّره')} icon={<Info className="size-4" aria-hidden />} />
 
       <div className="relative p-5 sm:p-6">
         <div className="pointer-events-none absolute -end-20 -top-24 size-56 rounded-full bg-brand-500/10 blur-3xl" aria-hidden />
@@ -83,10 +84,9 @@ export function AboutSection() {
 
             <div className="mt-4 flex max-w-2xl flex-col gap-2 text-sm leading-7 text-slate-600 dark:text-slate-300">
               <p>
-                مدير مشاريع ومطوّر واجهات أمامية ومدرّب Frontend، أركّز على بناء منتجات رقمية عالية الجودة وقابلة للتوسع، وأساعد الفرق على تحويل الأفكار إلى
-                برمجيات حقيقية.
+                {t('مدير مشاريع ومطوّر واجهات أمامية ومدرّب Frontend، أركّز على بناء منتجات رقمية عالية الجودة وقابلة للتوسع، وأساعد الفرق على تحويل الأفكار إلى برمجيات حقيقية.')}
               </p>
-              <p>أقود المشاريع من التخطيط والتنفيذ حتى التسليم، وأجمع بين المعرفة التقنية والتفكير في المنتج والقيادة، مع اهتمام واضح بتجربة المستخدم.</p>
+              <p>{t('أقود المشاريع من التخطيط والتنفيذ حتى التسليم، وأجمع بين المعرفة التقنية والتفكير في المنتج والقيادة، مع اهتمام واضح بتجربة المستخدم.')}</p>
             </div>
           </div>
         </div>
@@ -104,18 +104,18 @@ export function AboutSection() {
 
         <div className="relative mt-6 flex flex-col gap-4 border-t border-slate-100 pt-5 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800/80">
           <p className="text-sm text-slate-600 dark:text-slate-300">
-            صُمّمت هذه المنصة وطُوّرت بواسطة <span className="font-bold text-slate-900 dark:text-white">{CREATOR.name}</span>.
+            {t('صُمّمت هذه المنصة وطُوّرت بواسطة')}{' '}<span className="font-bold text-slate-900 dark:text-white">{CREATOR.name}</span>.
           </p>
           <div className="flex flex-wrap items-center gap-2">
             {CREATOR.links.map(({ label, href, icon: Icon }) => (
-              <a key={label} href={href} {...external} aria-label={`${label} (يفتح في نافذة جديدة)`} title={label} className={buttonClass('secondary', 'icon')}>
+              <a key={label} href={href} {...external} aria-label={t('{0} (يفتح في نافذة جديدة)', [label])} title={label} className={buttonClass('secondary', 'icon')}>
                 <Icon className="size-4" aria-hidden />
               </a>
             ))}
             <a href={CREATOR.portfolio} {...external} className={buttonClass('primary')}>
-              زيارة معرض أعمالي
+              {t('زيارة معرض أعمالي')}
               <ArrowUpLeft className="size-4" aria-hidden />
-              <span className="sr-only">(يفتح في نافذة جديدة)</span>
+              <span className="sr-only">{t('(يفتح في نافذة جديدة)')}</span>
             </a>
           </div>
         </div>

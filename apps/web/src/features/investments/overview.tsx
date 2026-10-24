@@ -22,6 +22,7 @@ import { Skeleton } from '../../components/ui/States';
 import { cn } from '../../lib/cn';
 import { useClouds, useInvestmentDashboard } from './hooks';
 import { ChangeText, PercentPill } from './ui';
+import { t } from '@pfm/shared';
 
 const panel = 'rounded-2xl bg-white shadow-xs ring-1 ring-slate-200/80 dark:bg-slate-900 dark:ring-slate-800';
 
@@ -51,39 +52,38 @@ export function ProfitBreakdown({ totals }: { totals: InvestmentsOverview['total
     <section aria-labelledby="profit-heading" className={panel}>
       <div className="flex flex-wrap items-baseline justify-between gap-2 px-4 pt-4 sm:px-5">
         <h2 id="profit-heading" className="text-base font-bold text-slate-900 dark:text-white">
-          من أين يأتي العائد؟
+          {t('من أين يأتي العائد؟')}
         </h2>
-        <p className="text-xs text-slate-500">كل رقم بنوعه: فعلي، على الورق، نقدي، أو تقديري</p>
+        <p className="text-xs text-slate-500">{t('كل رقم بنوعه: فعلي، على الورق، نقدي، أو تقديري')}</p>
       </div>
       <dl className="grid grid-cols-2 divide-slate-100 lg:grid-cols-4 lg:divide-x dark:divide-slate-800">
-        <Tile label="ربح / خسارة محققة" tag="فعلي" tagTone="solid" note="من عمليات البيع: لا تتغير بعد البيع">
+        <Tile label={t('ربح / خسارة محققة')} tag={t('فعلي')} tagTone="solid" note={t('من عمليات البيع: لا تتغير بعد البيع')}>
           <ChangeText value={totals.realized} />
         </Tile>
-        <Tile label="ربح / خسارة غير محققة" tag="على الورق" tagTone="paper" note="على الأسهم التي ما زلت تملكها، تتغير مع السعر">
+        <Tile label={t('ربح / خسارة غير محققة')} tag={t('على الورق')} tagTone="paper" note={t('على الأسهم التي ما زلت تملكها، تتغير مع السعر')}>
           <ChangeText value={totals.unrealized} />
         </Tile>
-        <Tile label="توزيعات نقدية" tag="دخل نقدي" tagTone="cash" note="صافي ما استلمته فعلاً في المحافظ">
+        <Tile label={t('توزيعات نقدية')} tag={t('دخل نقدي')} tagTone="cash" note={t('صافي ما استلمته فعلاً في المحافظ')}>
           <MoneyText value={totals.dividends} />
         </Tile>
         <Tile
-          label="سحابات الادخار"
-          tag="منفصلة"
+          label={t('سحابات الادخار')}
+          tag={t('منفصلة')}
           tagTone="estimate"
           note={
             c ? (
               Money.of(c.simulatedAccrued).isZero() && Money.of(c.recordedReturns).isZero() ? (
-                c.count ? 'لا عائد بعد' : <Link to="/investments/clouds" className="font-semibold text-brand-700 hover:underline dark:text-brand-400">أنشئ سحابة</Link>
+                c.count ? t('لا عائد بعد') : <Link to="/investments/clouds" className="font-semibold text-brand-700 hover:underline dark:text-brand-400">{t('أنشئ سحابة')}</Link>
               ) : (
                 <>
                   {!Money.of(c.simulatedAccrued).isZero() && (
                     <>
-                      منها عائد تقديري <MoneyText value={c.simulatedAccrued} /> (من النسبة التي حددتها، غير مستلم)
+                      {t('منها عائد تقديري')}{' '}<MoneyText value={c.simulatedAccrued} />{' '}{t('(من النسبة التي حددتها، غير مستلم)')}
                     </>
                   )}
                   {!Money.of(c.recordedReturns).isZero() && (
                     <>
-                      {' '}
-                      · عائد مستلم فعلياً <MoneyText value={c.recordedReturns} />
+                      {t('{0}· عائد مستلم فعلياً', [' '])}{' '}<MoneyText value={c.recordedReturns} />
                     </>
                   )}
                 </>
@@ -95,7 +95,7 @@ export function ProfitBreakdown({ totals }: { totals: InvestmentsOverview['total
         </Tile>
       </dl>
       <p className="border-t border-slate-100 px-4 py-2.5 text-[11px] leading-5 text-slate-500 sm:px-5 dark:border-slate-800">
-        العائد الكلي للمحافظ = محقق + غير محقق + توزيعات − رسوم وضرائب مستقلة. السحابات لا تدخل في قيمة المحافظ ولا عائدها.
+        {t('العائد الكلي للمحافظ = محقق + غير محقق + توزيعات − رسوم وضرائب مستقلة. السحابات لا تدخل في قيمة المحافظ ولا عائدها.')}
       </p>
     </section>
   );
@@ -110,18 +110,18 @@ export function PerformanceStrip() {
     <section aria-labelledby="perf-heading" className={cn(panel, 'px-4 py-3 sm:px-5')}>
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="perf-heading" className="text-sm font-bold text-slate-900 dark:text-white">
-          الأداء عبر الوقت
+          {t('الأداء عبر الوقت')}
         </h2>
         <p className="text-[11px] text-slate-500">
-          عائد مرجّح زمنياً لكل المحافظ النشطة — لا يتأثر بتوقيت الإيداع والسحب
-          {d.performanceExcluded > 0 ? ` · ${d.performanceExcluded} محفظة بتقييم يدوي غير محسوبة` : ''}
+          {t('عائد مرجّح زمنياً لكل المحافظ النشطة — لا يتأثر بتوقيت الإيداع والسحب')}
+          {d.performanceExcluded > 0 ? t(' · {0} محفظة بتقييم يدوي غير محسوبة', [d.performanceExcluded]) : ''}
         </p>
       </div>
       <dl className="grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-2">
         {d.performance.map((p) => (
           <div key={p.period} className="rounded-xl bg-slate-50 px-2.5 py-2 text-center dark:bg-slate-800/50">
             <dt className="truncate text-[11px] text-slate-500">{RETURN_PERIOD_LABELS[p.period]}</dt>
-            <dd className="mt-0.5 text-sm font-bold">{p.available ? <PercentPill percent={p.twr} /> : <span className="text-xs font-medium text-slate-400">غير متاح</span>}</dd>
+            <dd className="mt-0.5 text-sm font-bold">{p.available ? <PercentPill percent={p.twr} /> : <span className="text-xs font-medium text-slate-400">{t('غير متاح')}</span>}</dd>
           </div>
         ))}
       </dl>
@@ -131,17 +131,17 @@ export function PerformanceStrip() {
 
 type QuickAction = 'buy' | 'sell' | 'dividend' | 'price' | 'deposit';
 const ACTIONS: { key: QuickAction; label: string; icon: typeof ShoppingCart }[] = [
-  { key: 'buy', label: 'شراء أسهم', icon: ShoppingCart },
-  { key: 'sell', label: 'بيع', icon: TrendingDown },
-  { key: 'dividend', label: 'تسجيل توزيعات', icon: Coins },
-  { key: 'price', label: 'تحديث سعر', icon: Tag },
-  { key: 'deposit', label: 'إضافة رأس مال', icon: ArrowDownToLine },
+  { key: 'buy', label: t('شراء أسهم'), icon: ShoppingCart },
+  { key: 'sell', label: t('بيع'), icon: TrendingDown },
+  { key: 'dividend', label: t('تسجيل توزيعات'), icon: Coins },
+  { key: 'price', label: t('تحديث سعر'), icon: Tag },
+  { key: 'deposit', label: t('إضافة رأس مال'), icon: ArrowDownToLine },
 ];
 const LINKS = [
-  { to: '/investments/clouds', label: 'سحابات الادخار', icon: Cloud },
-  { to: '/investments/actions', label: 'إجراء مؤسسي', icon: Layers3 },
-  { to: '/investments/goals', label: 'الأهداف', icon: Goal },
-  { to: '/investments/realized', label: 'تقرير الأرباح', icon: FileBarChart },
+  { to: '/investments/clouds', label: t('سحابات الادخار'), icon: Cloud },
+  { to: '/investments/actions', label: t('إجراء مؤسسي'), icon: Layers3 },
+  { to: '/investments/goals', label: t('الأهداف'), icon: Goal },
+  { to: '/investments/realized', label: t('تقرير الأرباح'), icon: FileBarChart },
 ];
 const chip =
   'inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xl bg-slate-50 px-3 text-sm font-medium text-slate-700 ring-1 ring-slate-200/80 transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-brand-500 dark:bg-slate-800/60 dark:text-slate-200 dark:ring-slate-700 dark:hover:bg-slate-800';
@@ -160,7 +160,7 @@ export function QuickActions({ portfolios }: { portfolios: InvestmentPortfolioSu
   };
   if (!active.length) return null;
   return (
-    <section aria-label="إجراءات سريعة" className="flex flex-col gap-2">
+    <section aria-label={t('إجراءات سريعة')} className="flex flex-col gap-2">
       <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 lg:flex-wrap lg:overflow-visible">
         {ACTIONS.map(({ key, label, icon: Icon }) => (
           <button key={key} type="button" className={chip} disabled={!eligible(key).length} onClick={() => start(key)}>
@@ -177,7 +177,7 @@ export function QuickActions({ portfolios }: { portfolios: InvestmentPortfolioSu
         ))}
       </div>
       {picking && (
-        <Modal open onClose={() => setPicking(null)} title={`${ACTIONS.find((a) => a.key === picking)!.label} — اختر المحفظة`} size="sm">
+        <Modal open onClose={() => setPicking(null)} title={t('{0} — اختر المحفظة', [ACTIONS.find((a) => a.key === picking)!.label])} size="sm">
           <ul className="flex flex-col gap-1.5">
             {eligible(picking).map((p) => (
               <li key={p.portfolio.id}>
@@ -189,7 +189,7 @@ export function QuickActions({ portfolios }: { portfolios: InvestmentPortfolioSu
                   <span className="min-w-0">
                     <span className="block truncate font-semibold text-slate-900 dark:text-white">{p.portfolio.name}</span>
                     <span className="block text-xs text-slate-500">
-                      <span className="num">{p.openHoldings}</span> سهم · نقدية <MoneyText value={p.figures.cash} />
+                      <span className="num">{p.openHoldings}</span>{' '}{t('سهم · نقدية')}{' '}<MoneyText value={p.figures.cash} />
                     </span>
                   </span>
                   <ChevronLeft className="size-4 shrink-0 text-slate-400" aria-hidden />

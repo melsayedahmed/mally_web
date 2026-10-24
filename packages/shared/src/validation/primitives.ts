@@ -7,17 +7,18 @@ import { isValidIsoDate } from '../dates';
 import { isValidGrams } from '../engine/gold';
 import { Money, MONEY_MAX_INTEGER_DIGITS } from '../money';
 import { MAX_YEAR, MIN_YEAR } from '../period';
+import { t } from '../i18n';
 
 export const MSG = {
-  required: 'هذا الحقل مطلوب',
-  invalid: 'قيمة غير صالحة',
-  moneyFormat: 'صيغة المبلغ غير صحيحة (رقم بحد أقصى منزلتين عشريتين)',
-  moneyPositive: 'المبلغ يجب أن يكون أكبر من صفر',
-  moneyNonNegative: 'المبلغ لا يمكن أن يكون سالباً',
-  date: 'تاريخ غير صالح (الصيغة YYYY-MM-DD)',
+  required: t('هذا الحقل مطلوب'),
+  invalid: t('قيمة غير صالحة'),
+  moneyFormat: t('صيغة المبلغ غير صحيحة (رقم بحد أقصى منزلتين عشريتين)'),
+  moneyPositive: t('المبلغ يجب أن يكون أكبر من صفر'),
+  moneyNonNegative: t('المبلغ لا يمكن أن يكون سالباً'),
+  date: t('تاريخ غير صالح (الصيغة YYYY-MM-DD)'),
   id: 'يجب اختيار عنصر صالح',
-  tooLong: (max: number) => `الحد الأقصى ${max} حرفاً`,
-  grams: 'الوزن يجب أن يكون رقماً موجباً بحد أقصى 3 منازل عشرية',
+  tooLong: (max: number) => t('الحد الأقصى {0} حرفاً', [max]),
+  grams: t('الوزن يجب أن يكون رقماً موجباً بحد أقصى 3 منازل عشرية'),
 } as const;
 
 const requiredOr = (fallback: string) => (issue: { input?: unknown }) =>
@@ -84,24 +85,24 @@ export const ratePercent = z
   .union([z.string(), z.number()], { error: requiredOr(MSG.invalid) })
   .transform((v) => String(v).trim())
   .refine((v) => /^\d{1,3}(\.\d{1,4})?$/.test(v) && Number(v) > 0 && Number(v) <= 100, {
-    error: 'نسبة العائد يجب أن تكون بين 0 و 100 بحد أقصى 4 منازل عشرية',
+    error: t('نسبة العائد يجب أن تكون بين 0 و 100 بحد أقصى 4 منازل عشرية'),
   });
 
 export const year = z.coerce
   .number({ error: MSG.invalid })
   .int({ error: MSG.invalid })
-  .min(MIN_YEAR, { error: `السنة يجب أن تكون بين ${MIN_YEAR} و ${MAX_YEAR}` })
-  .max(MAX_YEAR, { error: `السنة يجب أن تكون بين ${MIN_YEAR} و ${MAX_YEAR}` });
+  .min(MIN_YEAR, { error: t('السنة يجب أن تكون بين {0} و {1}', [MIN_YEAR, MAX_YEAR]) })
+  .max(MAX_YEAR, { error: t('السنة يجب أن تكون بين {0} و {1}', [MIN_YEAR, MAX_YEAR]) });
 
 export const month = z.coerce
   .number({ error: MSG.invalid })
   .int({ error: MSG.invalid })
-  .min(1, { error: 'الشهر يجب أن يكون بين 1 و 12' })
-  .max(12, { error: 'الشهر يجب أن يكون بين 1 و 12' });
+  .min(1, { error: t('الشهر يجب أن يكون بين 1 و 12') })
+  .max(12, { error: t('الشهر يجب أن يكون بين 1 و 12') });
 
 export const hexColor = z
   .string()
-  .regex(/^#[0-9a-fA-F]{6}$/, { error: 'لون غير صالح' });
+  .regex(/^#[0-9a-fA-F]{6}$/, { error: t('لون غير صالح') });
 
 /** Flatten zod issues into { "field.path": "message" } (first message per field). */
 export function issuesToFieldErrors(issues: readonly { path: PropertyKey[]; message: string }[]): Record<string, string> {

@@ -12,49 +12,50 @@
  */
 import { type IsoDate, daysBetween } from '../dates';
 import { Money, type MoneyInput, type MoneyString } from '../money';
+import { t } from '../i18n';
 
 export const FREELANCE_PROJECT_STATUSES = ['lead', 'quoted', 'active', 'on_hold', 'completed', 'cancelled'] as const;
 export type FreelanceProjectStatus = (typeof FREELANCE_PROJECT_STATUSES)[number];
 export const FREELANCE_PROJECT_STATUS_LABELS: Record<FreelanceProjectStatus, string> = {
-  lead: 'فرصة',
-  quoted: 'عرض سعر',
-  active: 'نشط',
-  on_hold: 'متوقف مؤقتاً',
-  completed: 'مكتمل',
-  cancelled: 'ملغي',
+  lead: t('فرصة'),
+  quoted: t('عرض سعر'),
+  active: t('نشط'),
+  on_hold: t('متوقف مؤقتاً'),
+  completed: t('مكتمل'),
+  cancelled: t('ملغي'),
 };
 
 export const FREELANCE_PRIORITIES = ['low', 'medium', 'high', 'urgent'] as const;
 export type FreelancePriority = (typeof FREELANCE_PRIORITIES)[number];
-export const FREELANCE_PRIORITY_LABELS: Record<FreelancePriority, string> = { low: 'منخفضة', medium: 'متوسطة', high: 'عالية', urgent: 'عاجلة' };
+export const FREELANCE_PRIORITY_LABELS: Record<FreelancePriority, string> = { low: t('منخفضة'), medium: t('متوسطة'), high: t('عالية'), urgent: t('عاجلة') };
 
 export const FREELANCE_STAGE_STATUSES = ['todo', 'in_progress', 'review', 'changes_requested', 'done', 'cancelled'] as const;
 export type FreelanceStageStatus = (typeof FREELANCE_STAGE_STATUSES)[number];
 export const FREELANCE_STAGE_STATUS_LABELS: Record<FreelanceStageStatus, string> = {
-  todo: 'لم تبدأ',
-  in_progress: 'قيد التنفيذ',
-  review: 'مراجعة',
-  changes_requested: 'تعديلات مطلوبة',
-  done: 'منتهية',
-  cancelled: 'ملغاة',
+  todo: t('لم تبدأ'),
+  in_progress: t('قيد التنفيذ'),
+  review: t('مراجعة'),
+  changes_requested: t('تعديلات مطلوبة'),
+  done: t('منتهية'),
+  cancelled: t('ملغاة'),
 };
 
 export const FREELANCE_OBLIGATION_STATUSES = ['scheduled', 'due', 'partially_paid', 'paid', 'overdue', 'cancelled'] as const;
 export type FreelanceObligationStatus = (typeof FREELANCE_OBLIGATION_STATUSES)[number];
 export const FREELANCE_OBLIGATION_STATUS_LABELS: Record<FreelanceObligationStatus, string> = {
-  scheduled: 'مجدولة',
-  due: 'مستحقة قريباً',
-  partially_paid: 'مدفوعة جزئياً',
-  paid: 'مدفوعة',
-  overdue: 'متأخرة',
-  cancelled: 'ملغاة',
+  scheduled: t('مجدولة'),
+  due: t('مستحقة قريباً'),
+  partially_paid: t('مدفوعة جزئياً'),
+  paid: t('مدفوعة'),
+  overdue: t('متأخرة'),
+  cancelled: t('ملغاة'),
 };
 
 export const FREELANCE_RECEIPT_METHODS = ['wallet', 'no_wallet'] as const;
 export type FreelanceReceiptMethod = (typeof FREELANCE_RECEIPT_METHODS)[number];
 export const FREELANCE_RECEIPT_METHOD_LABELS: Record<FreelanceReceiptMethod, string> = {
-  wallet: 'تسجيل التحصيل وإضافته إلى محفظة',
-  no_wallet: 'تسجيل التحصيل بدون التأثير على المحفظة',
+  wallet: t('تسجيل التحصيل وإضافته إلى محفظة'),
+  no_wallet: t('تسجيل التحصيل بدون التأثير على المحفظة'),
 };
 
 /** "Due" means due within this many days (and not yet overdue). */
@@ -99,11 +100,11 @@ export function obligationState(o: ObligationFacts, today: IsoDate): ObligationS
 
 export type FreelancePaymentStatus = 'none' | 'unpaid' | 'partial' | 'paid' | 'overdue';
 export const FREELANCE_PAYMENT_STATUS_LABELS: Record<FreelancePaymentStatus, string> = {
-  none: 'لا دفعات مجدولة',
-  unpaid: 'لم يُحصَّل',
-  partial: 'محصّل جزئياً',
-  paid: 'محصّل بالكامل',
-  overdue: 'به دفعات متأخرة',
+  none: t('لا دفعات مجدولة'),
+  unpaid: t('لم يُحصَّل'),
+  partial: t('محصّل جزئياً'),
+  paid: t('محصّل بالكامل'),
+  overdue: t('به دفعات متأخرة'),
 };
 
 export interface ProjectFigures {

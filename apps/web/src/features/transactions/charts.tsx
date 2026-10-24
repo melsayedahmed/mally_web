@@ -16,6 +16,7 @@ import { formatMoney } from '../../lib/money';
 import { usePrivacy } from '../../lib/privacy';
 import { segment, segmented } from '../../components/ui/Filters';
 import { formatDate, formatShortDate, formatWeekday } from '../../lib/format';
+import { t } from '@pfm/shared';
 
 /** Percentage (0–100) of value against max, as an exact 2-dp string for CSS. */
 export const pct = (value: string, max: Money) => (max.isZero() ? '0' : (toPercentString(Money.of(value).ratioTo(max)) ?? '0'));
@@ -38,11 +39,11 @@ export function DailyChart({ title, subtitle, days, barClass }: { title: string;
         title={title}
         subtitle={subtitle}
         actions={
-          <div role="radiogroup" aria-label="طريقة العرض" className={segmented}>
+          <div role="radiogroup" aria-label={t('طريقة العرض')} className={segmented}>
             {(
               [
-                ['chart', 'رسم', <BarChart3 key="c" className="size-3.5" />],
-                ['table', 'جدول', <Table2 key="t" className="size-3.5" />],
+                ['chart', t('رسم'), <BarChart3 key="c" className="size-3.5" />],
+                ['table', t('جدول'), <Table2 key="t" className="size-3.5" />],
               ] as const
             ).map(([v, label, icon]) => (
               <button
@@ -61,7 +62,7 @@ export function DailyChart({ title, subtitle, days, barClass }: { title: string;
         }
       />
       {!hasData ? (
-        <EmptyState title="لا توجد عمليات في هذا الشهر" />
+        <EmptyState title={t('لا توجد عمليات في هذا الشهر')} />
       ) : view === 'chart' ? (
         <PrivacyBlur active={hidden}>
           <div className="px-5 pb-4 pt-6">
@@ -80,7 +81,7 @@ export function DailyChart({ title, subtitle, days, barClass }: { title: string;
                     onMouseEnter={() => setActive(i)}
                     onFocus={() => setActive(i)}
                     onBlur={() => setActive(null)}
-                    aria-label={`${formatDate(d.date)}: ${formatMoney(d.total)}، ${d.count} عملية`}
+                    aria-label={t('{0}: {1}، {2} عملية', [formatDate(d.date), formatMoney(d.total), d.count])}
                   >
                     <span
                       className={cn(
@@ -111,7 +112,7 @@ export function DailyChart({ title, subtitle, days, barClass }: { title: string;
                     <MoneyText value={activeDay.total} />
                   </p>
                   <p className="text-slate-300">
-                    <span className="num">{activeDay.count}</span> عملية
+                    <span className="num">{activeDay.count}</span>{' '}{t('عملية')}
                   </p>
                 </div>
               )}
@@ -130,9 +131,9 @@ export function DailyChart({ title, subtitle, days, barClass }: { title: string;
           <table className="w-full text-sm">
             <thead className="sticky top-0 bg-slate-50 text-xs text-slate-500 dark:bg-slate-800">
               <tr>
-                <th className="px-5 py-2 text-start font-medium">اليوم</th>
-                <th className="px-5 py-2 text-center font-medium">العمليات</th>
-                <th className="px-5 py-2 text-end font-medium">الإجمالي</th>
+                <th className="px-5 py-2 text-start font-medium">{t('اليوم')}</th>
+                <th className="px-5 py-2 text-center font-medium">{t('العمليات')}</th>
+                <th className="px-5 py-2 text-end font-medium">{t('الإجمالي')}</th>
               </tr>
             </thead>
             <tbody>

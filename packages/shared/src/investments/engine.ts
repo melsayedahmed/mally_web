@@ -44,23 +44,24 @@
 import type { IsoDate } from '../dates';
 import { FinancialRuleError } from '../errors';
 import { FinanceDecimal, Money, type MoneyString, toPercentString } from '../money';
+import { t as tl } from '../i18n';
 
 export const INVESTMENT_TX_TYPES = ['deposit', 'withdrawal', 'buy', 'sell', 'dividend', 'fee', 'tax', 'subscription_payment', 'subscription_refund', 'rights_sale', 'cloud_deposit', 'cloud_withdrawal'] as const;
 export type InvestmentTxType = (typeof INVESTMENT_TX_TYPES)[number];
 
 export const INVESTMENT_TX_LABELS: Readonly<Record<InvestmentTxType, string>> = {
-  deposit: 'إضافة رأس مال',
-  withdrawal: 'سحب رأس مال',
-  buy: 'شراء أسهم',
-  sell: 'بيع أسهم',
-  dividend: 'توزيعات أرباح',
-  fee: 'رسوم',
-  tax: 'ضرائب',
-  subscription_payment: 'دفع اكتتاب',
-  subscription_refund: 'استرداد اكتتاب',
-  rights_sale: 'بيع حقوق اكتتاب',
-  cloud_deposit: 'تحويل إلى سحابة ادخار',
-  cloud_withdrawal: 'تحويل من سحابة ادخار',
+  deposit: tl('إضافة رأس مال'),
+  withdrawal: tl('سحب رأس مال'),
+  buy: tl('شراء أسهم'),
+  sell: tl('بيع أسهم'),
+  dividend: tl('توزيعات أرباح'),
+  fee: tl('رسوم'),
+  tax: tl('ضرائب'),
+  subscription_payment: tl('دفع اكتتاب'),
+  subscription_refund: tl('استرداد اكتتاب'),
+  rights_sale: tl('بيع حقوق اكتتاب'),
+  cloud_deposit: tl('تحويل إلى سحابة ادخار'),
+  cloud_withdrawal: tl('تحويل من سحابة ادخار'),
 };
 /** Recorded only by the subscriptions and rights workflows (never from the general transaction form). */
 export const SUBSCRIPTION_TX_TYPES: readonly InvestmentTxType[] = ['subscription_payment', 'subscription_refund', 'rights_sale'];
@@ -82,10 +83,10 @@ export type InvestmentPriceSource = (typeof INVESTMENT_PRICE_SOURCES)[number];
 export const QUOTE_DATA_TYPES = ['real_time', 'delayed', 'end_of_day', 'manual'] as const;
 export type QuoteDataType = (typeof QUOTE_DATA_TYPES)[number];
 export const QUOTE_DATA_TYPE_LABELS: Readonly<Record<QuoteDataType, string>> = {
-  real_time: 'لحظي',
-  delayed: 'متأخر',
-  end_of_day: 'سعر إغلاق',
-  manual: 'سعر يدوي',
+  real_time: tl('لحظي'),
+  delayed: tl('متأخر'),
+  end_of_day: tl('سعر إغلاق'),
+  manual: tl('سعر يدوي'),
 };
 
 /** Provider quotes older than this many calendar days are stale (EGX trades Sunday–Thursday). */
@@ -622,7 +623,7 @@ export function assertNoViolations(violations: readonly InvestmentViolation[], a
   const v = violations[0];
   if (!v) return;
   if (v.code === 'INSUFFICIENT_SHARES') {
-    throw new FinancialRuleError('INSUFFICIENT_SHARES', `لا يمكن بيع ${v.requested} سهم من «${assetName(v.assetId)}» بتاريخ ${v.date}: المتاح وقتها ${v.held} سهم فقط`, {
+    throw new FinancialRuleError('INSUFFICIENT_SHARES', tl('لا يمكن بيع {0} سهم من «{1}» بتاريخ {2}: المتاح وقتها {3} سهم فقط', [v.requested, assetName(v.assetId), v.date, v.held]), {
       field: 'quantity',
       held: v.held,
     });
@@ -630,18 +631,18 @@ export function assertNoViolations(violations: readonly InvestmentViolation[], a
   if (v.code === 'SUBSCRIPTION_FUNDS') {
     throw new FinancialRuleError(
       'INSUFFICIENT_CASH',
-      `المبلغ المدفوع لهذا الاكتتاب لا يكفي (المحجوز بتاريخ ${v.date} سيصبح ${v.held}). سجّل الدفع أولاً، أو راجع مبلغ الاسترداد أو الرسوم.`,
+      tl('المبلغ المدفوع لهذا الاكتتاب لا يكفي (المحجوز بتاريخ {0} سيصبح {1}). سجّل الدفع أولاً، أو راجع مبلغ الاسترداد أو الرسوم.', [v.date, v.held]),
       { field: 'amount', held: v.held },
     );
   }
   if (v.code === 'NEGATIVE_CASH') {
     throw new FinancialRuleError(
       'INSUFFICIENT_CASH',
-      `نقدية المحفظة الاستثمارية لا تكفي (الرصيد بتاريخ ${v.date} سيصبح ${v.cash}). أضف رأس مال أولاً أو اختر «تمويل من رأس مال جديد».`,
+      tl('نقدية المحفظة الاستثمارية لا تكفي (الرصيد بتاريخ {0} سيصبح {1}). أضف رأس مال أولاً أو اختر «تمويل من رأس مال جديد».', [v.date, v.cash]),
       { field: 'amount', cash: v.cash },
     );
   }
-  throw new FinancialRuleError('INVALID_INPUT', 'الرسوم والضرائب أكبر من قيمة البيع', { field: 'fees' });
+  throw new FinancialRuleError('INVALID_INPUT', tl('الرسوم والضرائب أكبر من قيمة البيع'), { field: 'fees' });
 }
 
 // ---------------------------------------------------------------- prices and valuation

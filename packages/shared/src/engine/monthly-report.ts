@@ -18,6 +18,7 @@ import { Money, type MoneyString } from '../money';
 import { type Period, periodRange } from '../period';
 import type { BudgetTotals, MonthlyBudgetLine } from './budget';
 import type { DashboardOverview } from './dashboard-overview';
+import { t } from '../i18n';
 
 export interface MonthlyReport {
   period: Period;
@@ -114,31 +115,31 @@ export function buildMonthlyReport(o: DashboardOverview): MonthlyReport {
  */
 export function monthlyReportRows(r: MonthlyReport): [string, string, string][] {
   const rows: [string, string, string][] = [
-    ['التقرير', 'الفترة', r.label],
-    ['الملخص', 'إجمالي الدخل', r.summary.totalIncome],
-    ['الملخص', 'إجمالي المصروفات', r.summary.totalExpenses],
-    ['الملخص', 'الصافي', r.summary.net],
-    ['الملخص', 'نسبة الادخار %', r.summary.savingsRatePercent ?? '-'],
-    ['الأموال', 'إجمالي أرصدة المحافظ', r.money.totalWalletBalance],
-    ['الأموال', 'السيولة المتاحة', r.money.availableLiquidity],
-    ['الأموال', 'قيمة الاستثمارات', r.money.investmentValue],
-    ['الأموال', 'الذهب', r.money.goldValue],
-    ['الأموال', 'الشهادات', r.money.certificatesValue],
-    ['الأموال', 'البورصة', r.money.stocksValue],
-    ['الأموال', 'سحابات الادخار', r.money.cloudsValue],
-    ['الأموال', 'صافي المركز المالي', r.money.netFinancialPosition],
-    ['الميزانية', 'إجمالي الميزانية', r.budget.totalBudget],
-    ['الميزانية', 'الصرف الفعلي', r.budget.totalActual],
-    ['الميزانية', 'المتبقي', r.budget.totalRemaining],
-    ['الميزانية', 'الاستخدام %', r.budget.overallUsagePercent ?? '-'],
-    ['الميزانية', 'تصنيفات تجاوزت الميزانية', String(r.budget.overBudgetCount)],
-    ...r.budget.overBudgetCategories.map((c): [string, string, string] => ['تجاوز الميزانية', c.name, `${c.actual} / ${c.budget ?? '-'}`]),
-    ['الالتزامات', 'سلف لم تُرد', r.loans.outstanding],
-    ['الالتزامات', 'ديون لسه عليا', r.debts.outstanding],
-    ['الالتزامات', 'المتبقي في الجمعيات', r.associations.remaining],
-    ['إحصائيات', 'أعلى تصنيف صرفاً', r.statistics.highestSpendingCategory ? `${r.statistics.highestSpendingCategory.name} (${r.statistics.highestSpendingCategory.amount})` : '-'],
-    ['إحصائيات', 'متوسط الصرف اليومي', r.statistics.averageDailySpending],
-    ['إحصائيات', 'عدد العمليات', String(r.statistics.totalTransactions)],
+    [t('التقرير'), t('الفترة'), r.label],
+    [t('الملخص'), t('إجمالي الدخل'), r.summary.totalIncome],
+    [t('الملخص'), t('إجمالي المصروفات'), r.summary.totalExpenses],
+    [t('الملخص'), t('الصافي'), r.summary.net],
+    [t('الملخص'), t('نسبة الادخار %'), r.summary.savingsRatePercent ?? '-'],
+    [t('الأموال'), t('إجمالي أرصدة المحافظ'), r.money.totalWalletBalance],
+    [t('الأموال'), t('السيولة المتاحة'), r.money.availableLiquidity],
+    [t('الأموال'), t('قيمة الاستثمارات'), r.money.investmentValue],
+    [t('الأموال'), t('الذهب'), r.money.goldValue],
+    [t('الأموال'), t('الشهادات'), r.money.certificatesValue],
+    [t('الأموال'), t('البورصة'), r.money.stocksValue],
+    [t('الأموال'), t('سحابات الادخار'), r.money.cloudsValue],
+    [t('الأموال'), t('صافي المركز المالي'), r.money.netFinancialPosition],
+    [t('الميزانية'), t('إجمالي الميزانية'), r.budget.totalBudget],
+    [t('الميزانية'), t('الصرف الفعلي'), r.budget.totalActual],
+    [t('الميزانية'), t('المتبقي'), r.budget.totalRemaining],
+    [t('الميزانية'), t('الاستخدام %'), r.budget.overallUsagePercent ?? '-'],
+    [t('الميزانية'), t('تصنيفات تجاوزت الميزانية'), String(r.budget.overBudgetCount)],
+    ...r.budget.overBudgetCategories.map((c): [string, string, string] => [t('تجاوز الميزانية'), c.name, `${c.actual} / ${c.budget ?? '-'}`]),
+    [t('الالتزامات'), t('سلف لم تُرد'), r.loans.outstanding],
+    [t('الالتزامات'), t('ديون لسه عليا'), r.debts.outstanding],
+    [t('الالتزامات'), t('المتبقي في الجمعيات'), r.associations.remaining],
+    [t('إحصائيات'), t('أعلى تصنيف صرفاً'), r.statistics.highestSpendingCategory ? `${r.statistics.highestSpendingCategory.name} (${r.statistics.highestSpendingCategory.amount})` : '-'],
+    [t('إحصائيات'), t('متوسط الصرف اليومي'), r.statistics.averageDailySpending],
+    [t('إحصائيات'), t('عدد العمليات'), String(r.statistics.totalTransactions)],
   ];
   return rows;
 }

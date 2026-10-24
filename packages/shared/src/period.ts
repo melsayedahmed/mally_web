@@ -9,6 +9,7 @@
  */
 import { type IsoDate, daysInMonth, formatIsoDate, nextDay, parseIsoDate, todayIn } from './dates';
 import { appTimeZone } from './time';
+import { t } from './i18n';
 
 export interface Period {
   year: number;
@@ -19,18 +20,18 @@ export const MIN_YEAR = 2000;
 export const MAX_YEAR = 2100;
 
 export const ARABIC_MONTH_NAMES = [
-  'يناير',
-  'فبراير',
-  'مارس',
-  'أبريل',
-  'مايو',
-  'يونيو',
-  'يوليو',
-  'أغسطس',
-  'سبتمبر',
-  'أكتوبر',
-  'نوفمبر',
-  'ديسمبر',
+  t('يناير'),
+  t('فبراير'),
+  t('مارس'),
+  t('أبريل'),
+  t('مايو'),
+  t('يونيو'),
+  t('يوليو'),
+  t('أغسطس'),
+  t('سبتمبر'),
+  t('أكتوبر'),
+  t('نوفمبر'),
+  t('ديسمبر'),
 ] as const;
 
 export function isValidPeriod(p: Period): boolean {
@@ -115,7 +116,8 @@ export function currentPeriod(timeZone: string = appTimeZone(), now?: Date): Per
 }
 
 export function periodLabel({ year, month }: Period): string {
-  return `${ARABIC_MONTH_NAMES[month - 1]} ${year}`;
+  // Translated when used: the names are prepared once, the language is the current one.
+  return `${t(ARABIC_MONTH_NAMES[month - 1]!)} ${year}`;
 }
 
 export interface DateFilterInput {

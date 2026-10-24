@@ -38,6 +38,7 @@ import { optionLabel, selectableOptions } from '../settings/options';
 import { useEntityForm } from '../settings/useEntityForm';
 import { useSettlementList } from '../settlements/hooks';
 import { useSalaryMutations } from './hooks';
+import { t as tl } from '@pfm/shared';
 
 const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
 
@@ -79,9 +80,9 @@ function FormSection({ title, hint, children }: { title: string; hint?: string; 
 // ---------------------------------------------------------------- schedule
 
 const PRESETS: { label: string; days: [number, number] }[] = [
-  { label: '1 و 16', days: [1, 16] },
-  { label: '1 و 15', days: [1, 15] },
-  { label: '15 و 30', days: [15, 30] },
+  { label: tl('1 و 16'), days: [1, 16] },
+  { label: tl('1 و 15'), days: [1, 15] },
+  { label: tl('15 و 30'), days: [15, 30] },
 ];
 const slotCount: Record<SalaryFrequency, number> = { monthly: 1, semi_monthly: 2, weekly: 1, biweekly: 1, custom: 2 };
 
@@ -135,7 +136,7 @@ export function ScheduleFormModal({ schedule, onClose }: { schedule: SalarySched
     incomeSourceId: f.incomeSourceId ? Number(f.incomeSourceId) : null,
     walletId: f.walletId ? Number(f.walletId) : null,
   });
-  const onSubmit = submit(salaryScheduleSchema, (data) => saveSchedule.mutateAsync(data), 'تم حفظ جدول المرتب', onClose, prepare);
+  const onSubmit = submit(salaryScheduleSchema, (data) => saveSchedule.mutateAsync(data), tl('تم حفظ جدول المرتب'), onClose, prepare);
 
   // Live preview of the next expected dates.
   const parsed = salaryScheduleSchema.safeParse(prepare(form));
@@ -151,23 +152,23 @@ export function ScheduleFormModal({ schedule, onClose }: { schedule: SalarySched
       onClose={onClose}
       busy={saveSchedule.isPending}
       variant="drawer"
-      title="جدول المرتب"
-      description="متى يصلك المرتب وكم يصلك في كل مرة. تغيير الجدول لا يغيّر أي مرتب أو عملية سُجّلت من قبل."
+      title={tl('جدول المرتب')}
+      description={tl('متى يصلك المرتب وكم يصلك في كل مرة. تغيير الجدول لا يغيّر أي مرتب أو عملية سُجّلت من قبل.')}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={saveSchedule.isPending}>
-            إلغاء
+            {tl('إلغاء')}
           </Button>
           <Button type="submit" form="salary-schedule-form" loading={saveSchedule.isPending}>
-            حفظ الجدول
+            {tl('حفظ الجدول')}
           </Button>
         </>
       }
     >
       <form id="salary-schedule-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-5">
-        <FormSection title="كم مرة يصلك المرتب؟">
+        <FormSection title={tl('كم مرة يصلك المرتب؟')}>
           <Segmented
-            label="عدد مرات القبض"
+            label={tl('عدد مرات القبض')}
             value={form.frequency}
             onChange={setFrequency}
             className="grid grid-cols-2 sm:grid-cols-3"
@@ -175,20 +176,20 @@ export function ScheduleFormModal({ schedule, onClose }: { schedule: SalarySched
           />
         </FormSection>
 
-        <FormSection title="المواعيد والمبالغ" hint={monthDays ? 'لو اليوم غير موجود في الشهر (مثل 31 في أبريل) يكون القبض في آخر يوم من الشهر.' : undefined}>
+        <FormSection title={tl('المواعيد والمبالغ')} hint={monthDays ? tl('لو اليوم غير موجود في الشهر (مثل 31 في أبريل) يكون القبض في آخر يوم من الشهر.') : undefined}>
           <Segmented
-            label="مصدر المبلغ المتوقع"
+            label={tl('مصدر المبلغ المتوقع')}
             value={form.amountSource}
             onChange={(v) => set('amountSource', v)}
             options={[
-              { value: 'per_payment', label: 'مبلغ محدد لكل قبض' },
-              { value: 'income_plan', label: 'من تخطيط الدخل' },
+              { value: 'per_payment', label: tl('مبلغ محدد لكل قبض') },
+              { value: 'income_plan', label: tl('من تخطيط الدخل') },
             ]}
           />
-          {!perPayment && <p className="text-xs leading-5 text-slate-500">يُقسم الدخل المتوقع لكل شهر (من صفحة تخطيط الدخل) بالتساوي على مرات القبض في ذلك الشهر.</p>}
+          {!perPayment && <p className="text-xs leading-5 text-slate-500">{tl('يُقسم الدخل المتوقع لكل شهر (من صفحة تخطيط الدخل) بالتساوي على مرات القبض في ذلك الشهر.')}</p>}
 
           {form.frequency === 'semi_monthly' && (
-            <div className="flex flex-wrap items-center gap-1.5" aria-label="اختيارات سريعة">
+            <div className="flex flex-wrap items-center gap-1.5" aria-label={tl('اختيارات سريعة')}>
               {PRESETS.map((p) => {
                 const active = form.slots.map((s) => s.day).join(',') === p.days.join(',');
                 return (
@@ -202,11 +203,11 @@ export function ScheduleFormModal({ schedule, onClose }: { schedule: SalarySched
                       active ? 'bg-brand-50 text-brand-700 ring-brand-300 dark:bg-brand-500/15 dark:text-brand-300 dark:ring-brand-500/40' : 'text-slate-600 ring-slate-200 hover:bg-slate-50 dark:text-slate-300 dark:ring-slate-700 dark:hover:bg-slate-800',
                     )}
                   >
-                    يوم {p.label}
+                    {tl('يوم {0}', [p.label])}
                   </button>
                 );
               })}
-              <span className="text-xs text-slate-400">أو اختر يومين بنفسك</span>
+              <span className="text-xs text-slate-400">{tl('أو اختر يومين بنفسك')}</span>
             </div>
           )}
 
@@ -214,8 +215,8 @@ export function ScheduleFormModal({ schedule, onClose }: { schedule: SalarySched
             <div className="flex flex-col gap-3">
               {form.slots.map((s, i) => (
                 <div key={i} className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)_auto] items-start gap-2">
-                  <SelectField label={form.slots.length > 1 ? `اليوم ${i + 1}` : 'يوم القبض'} required value={s.day} onChange={(e) => setSlot(i, { day: e.target.value })} error={errors[`slots.${i}.day`]}>
-                    <option value="">اليوم…</option>
+                  <SelectField label={form.slots.length > 1 ? tl('اليوم {0}', [i + 1]) : tl('يوم القبض')} required value={s.day} onChange={(e) => setSlot(i, { day: e.target.value })} error={errors[`slots.${i}.day`]}>
+                    <option value="">{tl('اليوم…')}</option>
                     {DAYS.map((d) => (
                       <option key={d} value={d}>
                         {d}
@@ -223,12 +224,12 @@ export function ScheduleFormModal({ schedule, onClose }: { schedule: SalarySched
                     ))}
                   </SelectField>
                   {perPayment ? (
-                    <MoneyField label="المبلغ المتوقع" required value={s.amount} onChange={(e) => setSlot(i, { amount: e.target.value })} error={errors[`slots.${i}.amount`]} />
+                    <MoneyField label={tl('المبلغ المتوقع')} required value={s.amount} onChange={(e) => setSlot(i, { amount: e.target.value })} error={errors[`slots.${i}.amount`]} />
                   ) : (
                     <span />
                   )}
                   {form.frequency === 'custom' && form.slots.length > 1 ? (
-                    <Button variant="ghost" size="icon" className="mt-6" aria-label={`حذف الموعد ${i + 1}`} icon={<Trash2 className="size-4" />} onClick={() => set('slots', form.slots.filter((_, j) => j !== i))} />
+                    <Button variant="ghost" size="icon" className="mt-6" aria-label={tl('حذف الموعد {0}', [i + 1])} icon={<Trash2 className="size-4" />} onClick={() => set('slots', form.slots.filter((_, j) => j !== i))} />
                   ) : (
                     <span className="w-0" />
                   )}
@@ -236,15 +237,15 @@ export function ScheduleFormModal({ schedule, onClose }: { schedule: SalarySched
               ))}
               {form.frequency === 'custom' && form.slots.length < 4 && (
                 <Button variant="secondary" size="sm" className="self-start" icon={<Plus className="size-4" />} onClick={() => set('slots', [...form.slots, { day: '', amount: '' }])}>
-                  إضافة موعد
+                  {tl('إضافة موعد')}
                 </Button>
               )}
-              <TextField label="أول موعد قبض متوقع" type="date" required value={form.anchorDate} onChange={(e) => set('anchorDate', e.target.value)} error={errors.anchorDate} hint="لا يُتوقع أي مرتب قبل هذا التاريخ." />
+              <TextField label={tl('أول موعد قبض متوقع')} type="date" required value={form.anchorDate} onChange={(e) => set('anchorDate', e.target.value)} error={errors.anchorDate} hint={tl('لا يُتوقع أي مرتب قبل هذا التاريخ.')} />
             </div>
           ) : (
             <div className="grid gap-3 sm:grid-cols-2">
               {form.frequency === 'weekly' ? (
-                <SelectField label="يوم القبض" required value={form.weekday} onChange={(e) => set('weekday', e.target.value)}>
+                <SelectField label={tl('يوم القبض')} required value={form.weekday} onChange={(e) => set('weekday', e.target.value)}>
                   {WEEKDAY_NAMES.map((n, i) => (
                     <option key={n} value={i}>
                       {n}
@@ -253,15 +254,15 @@ export function ScheduleFormModal({ schedule, onClose }: { schedule: SalarySched
                 </SelectField>
               ) : null}
               <TextField
-                label={form.frequency === 'weekly' ? 'بدءاً من' : 'أول موعد قبض متوقع'}
+                label={form.frequency === 'weekly' ? tl('بدءاً من') : tl('أول موعد قبض متوقع')}
                 type="date"
                 required
                 value={form.anchorDate}
                 onChange={(e) => set('anchorDate', e.target.value)}
                 error={errors.anchorDate}
-                hint={form.frequency === 'biweekly' && isValidIsoDate(form.anchorDate) ? `كل أسبوعين يوم ${formatWeekday(form.anchorDate)}` : undefined}
+                hint={form.frequency === 'biweekly' && isValidIsoDate(form.anchorDate) ? tl('كل أسبوعين يوم {0}', [formatWeekday(form.anchorDate)]) : undefined}
               />
-              {perPayment && <MoneyField label="المبلغ المتوقع كل مرة" required value={form.slots[0]?.amount ?? ''} onChange={(e) => setSlot(0, { amount: e.target.value })} error={errors['slots.0.amount']} />}
+              {perPayment && <MoneyField label={tl('المبلغ المتوقع كل مرة')} required value={form.slots[0]?.amount ?? ''} onChange={(e) => setSlot(0, { amount: e.target.value })} error={errors['slots.0.amount']} />}
             </div>
           )}
           {errors.slots && (
@@ -272,7 +273,7 @@ export function ScheduleFormModal({ schedule, onClose }: { schedule: SalarySched
           {preview.length > 0 && (
             <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/50">
               <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-500">
-                <CalendarClock className="size-3.5" aria-hidden /> المواعيد القادمة
+                <CalendarClock className="size-3.5" aria-hidden />{' '}{tl('المواعيد القادمة')}
               </p>
               <ul className="flex flex-wrap gap-1.5">
                 {preview.map((d) => (
@@ -281,13 +282,13 @@ export function ScheduleFormModal({ schedule, onClose }: { schedule: SalarySched
                   </li>
                 ))}
               </ul>
-              {form.frequency === 'weekly' && anchor !== form.anchorDate && isValidIsoDate(anchor) && <p className="mt-1.5 text-[11px] text-slate-400">أول قبض: {formatDate(anchor)}</p>}
+              {form.frequency === 'weekly' && anchor !== form.anchorDate && isValidIsoDate(anchor) && <p className="mt-1.5 text-[11px] text-slate-400">{tl('أول قبض: {0}', [formatDate(anchor)])}</p>}
             </div>
           )}
         </FormSection>
 
-        <FormSection title="العطلات" hint="لو وافق موعد القبض يوم عطلة، متى تتوقع وصوله؟ يمكنك أيضاً تغيير موعد قبض واحد (مثل الأعياد) من الخطة.">
-          <SelectField label="موعد القبض في العطلة" value={form.weekendRule} onChange={(e) => set('weekendRule', e.target.value as SalaryWeekendRule)}>
+        <FormSection title={tl('العطلات')} hint={tl('لو وافق موعد القبض يوم عطلة، متى تتوقع وصوله؟ يمكنك أيضاً تغيير موعد قبض واحد (مثل الأعياد) من الخطة.')}>
+          <SelectField label={tl('موعد القبض في العطلة')} value={form.weekendRule} onChange={(e) => set('weekendRule', e.target.value as SalaryWeekendRule)}>
             {(['none', 'previous', 'next'] as const).map((r) => (
               <option key={r} value={r}>
                 {SALARY_WEEKEND_RULE_LABELS[r]}
@@ -295,7 +296,7 @@ export function ScheduleFormModal({ schedule, onClose }: { schedule: SalarySched
             ))}
           </SelectField>
           {form.weekendRule !== 'none' && (
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label="أيام العطلة">
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label={tl('أيام العطلة')}>
               {WEEKDAY_NAMES.map((n, i) => {
                 const on = form.weekendDays.includes(i);
                 return (
@@ -317,18 +318,18 @@ export function ScheduleFormModal({ schedule, onClose }: { schedule: SalarySched
           )}
         </FormSection>
 
-        <FormSection title="الاستلام والجمعيات">
+        <FormSection title={tl('الاستلام والجمعيات')}>
           <div className="grid gap-3 sm:grid-cols-2">
-            <SelectField label="مصدر الدخل" value={form.incomeSourceId} onChange={(e) => set('incomeSourceId', e.target.value)} error={errors.incomeSourceId} hint="يُستخدم عند تأكيد استلام المرتب.">
-              <option value="">اختر المصدر…</option>
+            <SelectField label={tl('مصدر الدخل')} value={form.incomeSourceId} onChange={(e) => set('incomeSourceId', e.target.value)} error={errors.incomeSourceId} hint={tl('يُستخدم عند تأكيد استلام المرتب.')}>
+              <option value="">{tl('اختر المصدر…')}</option>
               {selectableOptions(sources.data, schedule.incomeSourceId ?? undefined).map((o) => (
                 <option key={o.id} value={o.id}>
                   {optionLabel(o)}
                 </option>
               ))}
             </SelectField>
-            <SelectField label="المحفظة التي يصلها المرتب" value={form.walletId} onChange={(e) => set('walletId', e.target.value)} error={errors.walletId}>
-              <option value="">اختر المحفظة…</option>
+            <SelectField label={tl('المحفظة التي يصلها المرتب')} value={form.walletId} onChange={(e) => set('walletId', e.target.value)} error={errors.walletId}>
+              <option value="">{tl('اختر المحفظة…')}</option>
               {selectableOptions(wallets.data, schedule.walletId ?? undefined).map((o) => (
                 <option key={o.id} value={o.id}>
                   {optionLabel(o)}
@@ -336,7 +337,7 @@ export function ScheduleFormModal({ schedule, onClose }: { schedule: SalarySched
               ))}
             </SelectField>
           </div>
-          <SelectField label="أقساط الجمعيات" value={form.associationTiming} onChange={(e) => set('associationTiming', e.target.value as SalaryAssociationTiming)}>
+          <SelectField label={tl('أقساط الجمعيات')} value={form.associationTiming} onChange={(e) => set('associationTiming', e.target.value as SalaryAssociationTiming)}>
             {(['first_payment', 'due_date', 'none'] as const).map((t) => (
               <option key={t} value={t}>
                 {SALARY_ASSOCIATION_TIMING_LABELS[t]}
@@ -389,8 +390,8 @@ export function DeductionFormModal({ item, recurring, onClose }: { item?: Salary
     endDate: f.endDate || null,
   });
   const onSubmit = item
-    ? submit(salaryDeductionSchema, (data) => updateDeduction.mutateAsync({ id: item.id, body: data }), 'تم حفظ الخصم', onClose, prepare)
-    : submit(salaryDeductionSchema, (data) => createDeduction.mutateAsync(data), 'تمت إضافة الخصم', onClose, prepare);
+    ? submit(salaryDeductionSchema, (data) => updateDeduction.mutateAsync({ id: item.id, body: data }), tl('تم حفظ الخصم'), onClose, prepare)
+    : submit(salaryDeductionSchema, (data) => createDeduction.mutateAsync(data), tl('تمت إضافة الخصم'), onClose, prepare);
 
   const linkable = recurring.filter((r) => r.deductionId === null || r.deductionId === item?.id);
   const walletOptions = selectableOptions(wallets.data, item?.walletId ?? undefined, item?.toWalletId ?? undefined);
@@ -402,30 +403,30 @@ export function DeductionFormModal({ item, recurring, onClose }: { item?: Salary
       onClose={onClose}
       busy={busy}
       variant="drawer"
-      title={item ? 'تعديل الخصم' : 'خصم جديد من القبض'}
-      description="مبلغ تخطط لخصمه من المرتب. لا يُسجَّل أي شيء ولا يتغير رصيد إلا عندما تؤكد الدفع."
+      title={item ? tl('تعديل الخصم') : tl('خصم جديد من القبض')}
+      description={tl('مبلغ تخطط لخصمه من المرتب. لا يُسجَّل أي شيء ولا يتغير رصيد إلا عندما تؤكد الدفع.')}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>
-            إلغاء
+            {tl('إلغاء')}
           </Button>
           <Button type="submit" form="salary-deduction-form" loading={busy}>
-            {item ? 'حفظ' : 'إضافة'}
+            {item ? tl('حفظ') : tl('إضافة')}
           </Button>
         </>
       }
     >
       <form id="salary-deduction-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-5">
-        <FormSection title="الخصم">
-          <TextField label="الاسم" required maxLength={100} value={form.name} onChange={(e) => set('name', e.target.value)} error={errors.name} placeholder="مثال: الإيجار، الادخار" />
+        <FormSection title={tl('الخصم')}>
+          <TextField label={tl('الاسم')} required maxLength={100} value={form.name} onChange={(e) => set('name', e.target.value)} error={errors.name} placeholder={tl('مثال: الإيجار، الادخار')} />
           <SelectField
-            label="ربط بمعاملة متكررة (اختياري)"
+            label={tl('ربط بمعاملة متكررة (اختياري)')}
             value={form.recurringId}
             onChange={(e) => set('recurringId', e.target.value)}
             error={errors.recurringId}
-            hint={linked ? 'يتبع مواعيد المعاملة المتكررة ومبلغها، ويُحسب مرة واحدة فقط في الخطة. يُسجَّل الدفع من خلالها.' : 'اربطه لو كان له معاملة متكررة، حتى لا يُحسب مرتين.'}
+            hint={linked ? tl('يتبع مواعيد المعاملة المتكررة ومبلغها، ويُحسب مرة واحدة فقط في الخطة. يُسجَّل الدفع من خلالها.') : tl('اربطه لو كان له معاملة متكررة، حتى لا يُحسب مرتين.')}
           >
-            <option value="">بدون ربط</option>
+            <option value="">{tl('بدون ربط')}</option>
             {linkable.map((r) => (
               <option key={r.id} value={r.id}>
                 {r.name} — {r.frequencyLabel}
@@ -435,16 +436,16 @@ export function DeductionFormModal({ item, recurring, onClose }: { item?: Salary
           {chosen && (
             <p className="flex items-center gap-1.5 rounded-xl bg-brand-50 px-3 py-2 text-xs text-brand-800 dark:bg-brand-500/10 dark:text-brand-200">
               <Link2 className="size-3.5 shrink-0" aria-hidden />
-              {chosen.kind === 'transfer' ? `تحويل ${chosen.walletName} ← ${chosen.toWalletName}` : `مصروف ${chosen.categoryName ?? ''} من ${chosen.walletName}`}
+              {chosen.kind === 'transfer' ? tl('تحويل {0} ← {1}', [chosen.walletName, chosen.toWalletName]) : tl('مصروف {0} من {1}', [chosen.categoryName ?? '', chosen.walletName])}
             </p>
           )}
         </FormSection>
 
         {!linked && (
           <>
-            <FormSection title="المبلغ">
+            <FormSection title={tl('المبلغ')}>
               <Segmented
-                label="نوع المبلغ"
+                label={tl('نوع المبلغ')}
                 value={form.kind}
                 onChange={(v) => set('kind', v)}
                 className="grid grid-cols-2"
@@ -452,28 +453,28 @@ export function DeductionFormModal({ item, recurring, onClose }: { item?: Salary
               />
               {form.kind === 'fixed' || form.kind === 'variable' ? (
                 <MoneyField
-                  label={form.kind === 'variable' ? 'المبلغ التقريبي (اختياري)' : 'المبلغ'}
+                  label={form.kind === 'variable' ? tl('المبلغ التقريبي (اختياري)') : tl('المبلغ')}
                   required={form.kind === 'fixed'}
                   value={form.amount}
                   onChange={(e) => set('amount', e.target.value)}
                   error={errors.amount}
-                  hint={form.kind === 'variable' ? 'تحدد المبلغ الفعلي لكل قبض من الخطة.' : undefined}
+                  hint={form.kind === 'variable' ? tl('تحدد المبلغ الفعلي لكل قبض من الخطة.') : undefined}
                 />
               ) : (
                 <TextField
-                  label="النسبة %"
+                  label={tl('النسبة %')}
                   required
                   inputMode="decimal"
                   value={form.percent}
                   onChange={(e) => set('percent', e.target.value)}
                   error={errors.percent}
-                  hint={form.kind === 'percent_net' ? 'من المرتب بعد باقي خصومات نفس القبض.' : 'من مبلغ المرتب (الفعلي بعد استلامه، والمتوقع قبله).'}
+                  hint={form.kind === 'percent_net' ? tl('من المرتب بعد باقي خصومات نفس القبض.') : tl('من مبلغ المرتب (الفعلي بعد استلامه، والمتوقع قبله).')}
                 />
               )}
             </FormSection>
 
-            <FormSection title="متى يُخصم؟">
-              <SelectField label="التوقيت" value={form.timing} onChange={(e) => set('timing', e.target.value as SalaryDeductionTiming)} error={errors.timing}>
+            <FormSection title={tl('متى يُخصم؟')}>
+              <SelectField label={tl('التوقيت')} value={form.timing} onChange={(e) => set('timing', e.target.value as SalaryDeductionTiming)} error={errors.timing}>
                 {(['every_payment', 'first_payment_of_month', 'second_payment_of_month', 'day_of_month', 'once'] as const).map((t) => (
                   <option key={t} value={t}>
                     {SALARY_DEDUCTION_TIMING_LABELS[t]}
@@ -482,31 +483,31 @@ export function DeductionFormModal({ item, recurring, onClose }: { item?: Salary
               </SelectField>
               {form.timing === 'day_of_month' && (
                 <div className="grid grid-cols-2 gap-3">
-                  <SelectField label="اليوم" required value={form.dayOfMonth} onChange={(e) => set('dayOfMonth', e.target.value)} error={errors.dayOfMonth} hint="يُخصم من القبض السابق لهذا اليوم.">
-                    <option value="">اليوم…</option>
+                  <SelectField label={tl('اليوم')} required value={form.dayOfMonth} onChange={(e) => set('dayOfMonth', e.target.value)} error={errors.dayOfMonth} hint={tl('يُخصم من القبض السابق لهذا اليوم.')}>
+                    <option value="">{tl('اليوم…')}</option>
                     {DAYS.map((d) => (
                       <option key={d} value={d}>
                         {d}
                       </option>
                     ))}
                   </SelectField>
-                  <SelectField label="التكرار" value={form.intervalMonths} onChange={(e) => set('intervalMonths', e.target.value)} error={errors.intervalMonths}>
+                  <SelectField label={tl('التكرار')} value={form.intervalMonths} onChange={(e) => set('intervalMonths', e.target.value)} error={errors.intervalMonths}>
                     {[1, 2, 3, 6, 12].map((n) => (
                       <option key={n} value={n}>
-                        {n === 1 ? 'كل شهر' : n === 2 ? 'كل شهرين' : n === 12 ? 'كل سنة' : `كل ${n} أشهر`}
+                        {n === 1 ? tl('كل شهر') : n === 2 ? tl('كل شهرين') : n === 12 ? tl('كل سنة') : tl('كل {0} أشهر', [n])}
                       </option>
                     ))}
                   </SelectField>
                 </div>
               )}
               <div className="grid grid-cols-2 gap-3">
-                <TextField label={form.timing === 'once' ? 'التاريخ' : 'يبدأ من'} type="date" required value={form.startDate} onChange={(e) => set('startDate', e.target.value)} error={errors.startDate} />
-                {form.timing !== 'once' && <TextField label="ينتهي في (اختياري)" type="date" value={form.endDate} onChange={(e) => set('endDate', e.target.value)} error={errors.endDate} />}
+                <TextField label={form.timing === 'once' ? tl('التاريخ') : tl('يبدأ من')} type="date" required value={form.startDate} onChange={(e) => set('startDate', e.target.value)} error={errors.startDate} />
+                {form.timing !== 'once' && <TextField label={tl('ينتهي في (اختياري)')} type="date" value={form.endDate} onChange={(e) => set('endDate', e.target.value)} error={errors.endDate} />}
               </div>
             </FormSection>
 
-            <FormSection title="عند الدفع" hint="ماذا يُسجَّل عندما تؤكد دفع هذا الخصم؟">
-              <SelectField label="العملية" value={form.action} onChange={(e) => set('action', e.target.value as SalaryDeductionAction)}>
+            <FormSection title={tl('عند الدفع')} hint={tl('ماذا يُسجَّل عندما تؤكد دفع هذا الخصم؟')}>
+              <SelectField label={tl('العملية')} value={form.action} onChange={(e) => set('action', e.target.value as SalaryDeductionAction)}>
                 {(['none', 'expense', 'transfer', 'debt_repayment'] as const).map((a) => (
                   <option key={a} value={a}>
                     {SALARY_DEDUCTION_ACTION_LABELS[a]}
@@ -515,8 +516,8 @@ export function DeductionFormModal({ item, recurring, onClose }: { item?: Salary
               </SelectField>
               {form.action !== 'none' && (
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <SelectField label={form.action === 'transfer' ? 'من محفظة' : 'المحفظة'} value={form.walletId} onChange={(e) => set('walletId', e.target.value)} error={errors.walletId} hint="يمكنك تغييرها عند الدفع.">
-                    <option value="">تُحدد عند الدفع</option>
+                  <SelectField label={form.action === 'transfer' ? tl('من محفظة') : tl('المحفظة')} value={form.walletId} onChange={(e) => set('walletId', e.target.value)} error={errors.walletId} hint={tl('يمكنك تغييرها عند الدفع.')}>
+                    <option value="">{tl('تُحدد عند الدفع')}</option>
                     {walletOptions.map((o) => (
                       <option key={o.id} value={o.id}>
                         {optionLabel(o)}
@@ -524,8 +525,8 @@ export function DeductionFormModal({ item, recurring, onClose }: { item?: Salary
                     ))}
                   </SelectField>
                   {form.action === 'expense' && (
-                    <SelectField label="التصنيف" required value={form.categoryId} onChange={(e) => set('categoryId', e.target.value)} error={errors.categoryId}>
-                      <option value="">اختر التصنيف…</option>
+                    <SelectField label={tl('التصنيف')} required value={form.categoryId} onChange={(e) => set('categoryId', e.target.value)} error={errors.categoryId}>
+                      <option value="">{tl('اختر التصنيف…')}</option>
                       {selectableOptions(categories.data, item?.categoryId ?? undefined).map((o) => (
                         <option key={o.id} value={o.id}>
                           {optionLabel(o)}
@@ -534,8 +535,8 @@ export function DeductionFormModal({ item, recurring, onClose }: { item?: Salary
                     </SelectField>
                   )}
                   {form.action === 'transfer' && (
-                    <SelectField label="إلى محفظة" required value={form.toWalletId} onChange={(e) => set('toWalletId', e.target.value)} error={errors.toWalletId}>
-                      <option value="">اختر المحفظة…</option>
+                    <SelectField label={tl('إلى محفظة')} required value={form.toWalletId} onChange={(e) => set('toWalletId', e.target.value)} error={errors.toWalletId}>
+                      <option value="">{tl('اختر المحفظة…')}</option>
                       {walletOptions
                         .filter((o) => String(o.id) !== form.walletId)
                         .map((o) => (
@@ -546,8 +547,8 @@ export function DeductionFormModal({ item, recurring, onClose }: { item?: Salary
                     </SelectField>
                   )}
                   {form.action === 'debt_repayment' && (
-                    <SelectField label="الدين" required value={form.debtId} onChange={(e) => set('debtId', e.target.value)} error={errors.debtId}>
-                      <option value="">اختر الدين…</option>
+                    <SelectField label={tl('الدين')} required value={form.debtId} onChange={(e) => set('debtId', e.target.value)} error={errors.debtId}>
+                      <option value="">{tl('اختر الدين…')}</option>
                       {(debts.data?.items ?? []).map((d) => (
                         <option key={d.id} value={d.id}>
                           {d.personName}
@@ -562,12 +563,12 @@ export function DeductionFormModal({ item, recurring, onClose }: { item?: Salary
           </>
         )}
 
-        <FormSection title="الحالة">
+        <FormSection title={tl('الحالة')}>
           <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
             <input type="checkbox" className="size-4 accent-brand-600" checked={form.active} onChange={(e) => set('active', e.target.checked)} />
-            مفعّل — يظهر في الخطة
+            {tl('مفعّل — يظهر في الخطة')}
           </label>
-          <TextAreaField label="ملاحظات" rows={2} maxLength={500} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
+          <TextAreaField label={tl('ملاحظات')} rows={2} maxLength={500} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
         </FormSection>
       </form>
     </Modal>

@@ -25,12 +25,13 @@ import { optionLabel, selectableOptions } from '../settings/options';
 import { useEntityForm } from '../settings/useEntityForm';
 import { useInstallmentMutations } from './hooks';
 import { LINE_STATUS, lineTitle } from './installments';
+import { t } from '@pfm/shared';
 
-function WalletSelect({ value, onChange, error, exclude, label = 'من محفظة' }: { value: string; onChange: (v: string) => void; error?: string | undefined; exclude?: number | undefined; label?: string }) {
+function WalletSelect({ value, onChange, error, exclude, label = t('من محفظة') }: { value: string; onChange: (v: string) => void; error?: string | undefined; exclude?: number | undefined; label?: string }) {
   const wallets = useMasterList('wallets');
   return (
     <SelectField label={label} required value={value} onChange={(e) => onChange(e.target.value)} error={error}>
-      <option value="">اختر المحفظة…</option>
+      <option value="">{t('اختر المحفظة…')}</option>
       {selectableOptions(wallets.data)
         .filter((w) => w.id !== exclude)
         .map((o) => (
@@ -43,11 +44,11 @@ function WalletSelect({ value, onChange, error, exclude, label = 'من محفظ�
 }
 
 const METHODS: { value: InstallmentPaymentMethod; label: string; hint: string }[] = [
-  { value: 'wallet', label: 'من محفظة', hint: 'سداد للبطاقة من محفظتك مخصص لهذا القسط: يُخصم من المحفظة مرة واحدة ويُسدد هذا القسط أولاً، ولا يُحسب مصروفاً جديداً.' },
+  { value: 'wallet', label: t('من محفظة'), hint: t('سداد للبطاقة من محفظتك مخصص لهذا القسط: يُخصم من المحفظة مرة واحدة ويُسدد هذا القسط أولاً، ولا يُحسب مصروفاً جديداً.') },
   {
     value: 'external',
-    label: 'تسجيل السداد بدون التأثير على المحفظة',
-    hint: 'سيتم تسجيل القسط كمدفوع دون خصم أي مبلغ من المحافظ المسجلة في التطبيق. ينخفض المستحق على البطاقة فقط.',
+    label: t('تسجيل السداد بدون التأثير على المحفظة'),
+    hint: t('سيتم تسجيل القسط كمدفوع دون خصم أي مبلغ من المحافظ المسجلة في التطبيق. ينخفض المستحق على البطاقة فقط.'),
   },
 ];
 
@@ -55,13 +56,13 @@ const METHODS: { value: InstallmentPaymentMethod; label: string; hint: string }[
 function MethodField({ value, onChange }: { value: InstallmentPaymentMethod; onChange: (v: InstallmentPaymentMethod) => void }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <Segmented label="طريقة السداد" value={value} onChange={onChange} options={METHODS} className="[&>button]:whitespace-normal [&>button]:py-1.5" />
+      <Segmented label={t('طريقة السداد')} value={value} onChange={onChange} options={METHODS} className="[&>button]:whitespace-normal [&>button]:py-1.5" />
       <p className="text-xs leading-5 text-slate-500">{METHODS.find((x) => x.value === value)!.hint}</p>
     </div>
   );
 }
 
-const paidFrom = (p: { method: InstallmentPaymentMethod; fromWalletName: string | null }) => (p.method === 'external' ? 'بدون محفظة' : `من ${p.fromWalletName ?? 'محفظة'}`);
+const paidFrom = (p: { method: InstallmentPaymentMethod; fromWalletName: string | null }) => (p.method === 'external' ? t('بدون محفظة') : t('من {0}', [p.fromWalletName ?? t('محفظة')]));
 
 const section = 'flex flex-col gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700';
 const heading = 'flex items-center gap-1.5 text-[13px] font-bold text-slate-800 dark:text-slate-100';
@@ -72,13 +73,13 @@ export function InstallmentLineModal({ plan, lineId, walletIdOfCard, onClose }: 
   const toast = useToast();
   const active = plan.status !== 'cancelled' && !line.superseded;
   const busy = m.payLine.isPending || m.unpayLine.isPending || m.correctLinePayment.isPending || m.assignLinePayment.isPending || m.renumberLine.isPending;
-  const fail = (err: unknown) => toast.error(err instanceof ApiError ? err.message : 'تعذر الحفظ');
+  const fail = (err: unknown) => toast.error(err instanceof ApiError ? err.message : t('تعذر الحفظ'));
   // One id per payment: a double click or a retry is recorded once; the next payment gets a new one.
   const [requestId, setRequestId] = useState(newRequestId);
 
   // Pay
   const pay = useEntityForm({ method: 'wallet' as InstallmentPaymentMethod, fromWalletId: '', date: today(), amount: line.remaining, notes: '' });
-  const onPay = pay.submit(installmentLinePaySchema, (body) => m.payLine.mutateAsync({ lineId, body }), `تم سداد ${lineTitle(line, plan.count)}`, () => setRequestId(newRequestId()), (f) => ({
+  const onPay = pay.submit(installmentLinePaySchema, (body) => m.payLine.mutateAsync({ lineId, body }), t('تم سداد {0}', [lineTitle(line, plan.count)]), () => setRequestId(newRequestId()), (f) => ({
     method: f.method,
     // Only a wallet payment names a wallet; without one the server refuses (never silently another method).
     fromWalletId: f.method === 'wallet' && f.fromWalletId ? Number(f.fromWalletId) : null,
@@ -106,7 +107,7 @@ export function InstallmentLineModal({ plan, lineId, walletIdOfCard, onClose }: 
   const onFix = fix.submit(
     installmentPaymentCorrectSchema,
     (body) => m.correctLinePayment.mutateAsync({ lineId, paymentId: editing!, body }),
-    'تم تصحيح السداد',
+    t('تم تصحيح السداد'),
     () => {
       setEditing(null);
       setFixRequest(newRequestId());
@@ -128,11 +129,11 @@ export function InstallmentLineModal({ plan, lineId, walletIdOfCard, onClose }: 
   const unpay = () =>
     reason.trim()
       ? m.unpayLine.mutateAsync({ lineId, reason: reason.trim() }).then(() => {
-          toast.success(`${lineTitle(line, plan.count)} أصبح غير مدفوع`);
+          toast.success(t('{0} أصبح غير مدفوع', [lineTitle(line, plan.count)]));
           setUnpaying(false);
           setReason('');
         }, fail)
-      : toast.error('اكتب سبب التراجع');
+      : toast.error(t('اكتب سبب التراجع'));
 
   // Assign an existing card payment
   const assignable = plan.payments.filter((p) => p.method === 'wallet' && p.transferId !== null && !p.reversedAt && p.lineId !== lineId);
@@ -143,58 +144,58 @@ export function InstallmentLineModal({ plan, lineId, walletIdOfCard, onClose }: 
 
   const st = LINE_STATUS[line.status];
   return (
-    <Modal open onClose={onClose} busy={busy} variant="drawer" title={`${lineTitle(line, plan.count)} — ${plan.description}`} description="كل تغيير هنا يمر بمدفوعات البطاقة نفسها: لا يُكرر سداداً ولا يغيّر الرصيد إلا مرة واحدة.">
+    <Modal open onClose={onClose} busy={busy} variant="drawer" title={`${lineTitle(line, plan.count)} — ${plan.description}`} description={t('كل تغيير هنا يمر بمدفوعات البطاقة نفسها: لا يُكرر سداداً ولا يغيّر الرصيد إلا مرة واحدة.')}>
       <div className="flex flex-col gap-4">
         <dl className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3 text-sm sm:grid-cols-4 dark:bg-slate-800/50">
           <div>
-            <dt className="text-xs text-slate-500">الاستحقاق</dt>
+            <dt className="text-xs text-slate-500">{t('الاستحقاق')}</dt>
             <dd className="num font-semibold">{formatShortDate(line.dueDate)}</dd>
           </div>
           <div>
-            <dt className="text-xs text-slate-500">المبلغ</dt>
+            <dt className="text-xs text-slate-500">{t('المبلغ')}</dt>
             <dd className="font-semibold">
               <MoneyText value={line.amount} />
             </dd>
           </div>
           <div>
-            <dt className="text-xs text-slate-500">المدفوع</dt>
+            <dt className="text-xs text-slate-500">{t('المدفوع')}</dt>
             <dd className="font-semibold text-emerald-700 dark:text-emerald-400">
               <MoneyText value={line.paid} />
             </dd>
           </div>
           <div>
-            <dt className="text-xs text-slate-500">المتبقي</dt>
+            <dt className="text-xs text-slate-500">{t('المتبقي')}</dt>
             <dd className="flex flex-wrap items-center gap-1.5 font-semibold">
               <MoneyText value={line.remaining} />
-              <Badge tone={st.tone}>{line.superseded ? 'مستبدل' : st.label}</Badge>
+              <Badge tone={st.tone}>{line.superseded ? t('مستبدل') : st.label}</Badge>
             </dd>
           </div>
         </dl>
 
         {active && Money.of(line.remaining).isPositive() && (
-          <form noValidate onSubmit={onPay} className={section} aria-label="سداد هذا القسط">
+          <form noValidate onSubmit={onPay} className={section} aria-label={t('سداد هذا القسط')}>
             <p className={heading}>
-              <Wallet className="size-4" aria-hidden /> سداد هذا القسط
+              <Wallet className="size-4" aria-hidden />{' '}{t('سداد هذا القسط')}
             </p>
             <MethodField value={pay.form.method} onChange={(v) => pay.set('method', v)} />
             <div className={pay.form.method === 'wallet' ? 'grid gap-3 sm:grid-cols-3' : 'grid gap-3 sm:grid-cols-2'}>
               {pay.form.method === 'wallet' && <WalletSelect value={pay.form.fromWalletId} onChange={(v) => pay.set('fromWalletId', v)} error={pay.errors.fromWalletId} exclude={walletIdOfCard} />}
-              <TextField label="تاريخ السداد" type="date" required value={pay.form.date} onChange={(e) => pay.set('date', e.target.value)} error={pay.errors.date} />
-              <MoneyField label="المبلغ" required value={pay.form.amount} onChange={(e) => pay.set('amount', e.target.value)} error={pay.errors.amount} hint={`المتبقي ${formatMoney(line.remaining)}`} />
+              <TextField label={t('تاريخ السداد')} type="date" required value={pay.form.date} onChange={(e) => pay.set('date', e.target.value)} error={pay.errors.date} />
+              <MoneyField label={t('المبلغ')} required value={pay.form.amount} onChange={(e) => pay.set('amount', e.target.value)} error={pay.errors.amount} hint={t('المتبقي {0}', [formatMoney(line.remaining)])} />
             </div>
             {pay.form.method === 'external' && (
-              <TextField label="ملاحظة (اختياري)" maxLength={300} placeholder="مثلاً: دُفع من حساب خارج التطبيق" value={pay.form.notes} onChange={(e) => pay.set('notes', e.target.value)} error={pay.errors.notes} />
+              <TextField label={t('ملاحظة (اختياري)')} maxLength={300} placeholder={t('مثلاً: دُفع من حساب خارج التطبيق')} value={pay.form.notes} onChange={(e) => pay.set('notes', e.target.value)} error={pay.errors.notes} />
             )}
             <Button type="submit" variant="success" className="self-start" loading={m.payLine.isPending} disabled={busy}>
-              تأكيد السداد
+              {t('تأكيد السداد')}
             </Button>
           </form>
         )}
 
         {line.payments.length > 0 && (
-          <section className={section} aria-label="مدفوعات هذا القسط">
+          <section className={section} aria-label={t('مدفوعات هذا القسط')}>
             <p className={heading}>
-              <Link2 className="size-4" aria-hidden /> مدفوعات مخصصة لهذا القسط
+              <Link2 className="size-4" aria-hidden />{' '}{t('مدفوعات مخصصة لهذا القسط')}
             </p>
             <ul className="divide-y divide-slate-100 dark:divide-slate-800">
               {line.payments.map((p) => (
@@ -205,7 +206,7 @@ export function InstallmentLineModal({ plan, lineId, walletIdOfCard, onClose }: 
                       {p.method === 'external' && (
                         <span className="ms-1.5 inline-block">
                           <Badge tone="neutral" dot={false}>
-                            لم يمس أي محفظة
+                            {t('لم يمس أي محفظة')}
                           </Badge>
                         </span>
                       )}
@@ -214,26 +215,26 @@ export function InstallmentLineModal({ plan, lineId, walletIdOfCard, onClose }: 
                     <MoneyText value={p.amount} className="font-semibold" />
                     {active && editing !== p.id && (
                       <Button size="sm" variant="ghost" icon={<Pencil className="size-4" />} onClick={() => startEdit(p.id)} disabled={busy}>
-                        تصحيح
+                        {t('تصحيح')}
                       </Button>
                     )}
                   </div>
                   {editing === p.id && editingPayment && (
-                    <form noValidate onSubmit={onFix} className="flex flex-col gap-3 rounded-lg bg-slate-50 p-3 dark:bg-slate-800/50" aria-label="تصحيح السداد">
-                      <p className="text-xs leading-5 text-slate-500">يُتراجع عن السداد الأصلي (يبقى في السجل مع السبب) ويُسجَّل السداد المصحح بدلاً منه في خطوة واحدة.</p>
+                    <form noValidate onSubmit={onFix} className="flex flex-col gap-3 rounded-lg bg-slate-50 p-3 dark:bg-slate-800/50" aria-label={t('تصحيح السداد')}>
+                      <p className="text-xs leading-5 text-slate-500">{t('يُتراجع عن السداد الأصلي (يبقى في السجل مع السبب) ويُسجَّل السداد المصحح بدلاً منه في خطوة واحدة.')}</p>
                       <MethodField value={fix.form.method} onChange={(v) => fix.set('method', v)} />
                       <div className={fix.form.method === 'wallet' ? 'grid gap-3 sm:grid-cols-3' : 'grid gap-3 sm:grid-cols-2'}>
                         {fix.form.method === 'wallet' && <WalletSelect value={fix.form.fromWalletId} onChange={(v) => fix.set('fromWalletId', v)} error={fix.errors.fromWalletId} exclude={walletIdOfCard} />}
-                        <TextField label="التاريخ" type="date" required value={fix.form.date} onChange={(e) => fix.set('date', e.target.value)} error={fix.errors.date} />
-                        <MoneyField label="المبلغ" required value={fix.form.amount} onChange={(e) => fix.set('amount', e.target.value)} error={fix.errors.amount} />
+                        <TextField label={t('التاريخ')} type="date" required value={fix.form.date} onChange={(e) => fix.set('date', e.target.value)} error={fix.errors.date} />
+                        <MoneyField label={t('المبلغ')} required value={fix.form.amount} onChange={(e) => fix.set('amount', e.target.value)} error={fix.errors.amount} />
                       </div>
-                      <TextField label="سبب التصحيح" required maxLength={300} value={fix.form.reason} onChange={(e) => fix.set('reason', e.target.value)} error={fix.errors.reason} />
+                      <TextField label={t('سبب التصحيح')} required maxLength={300} value={fix.form.reason} onChange={(e) => fix.set('reason', e.target.value)} error={fix.errors.reason} />
                       <div className="flex gap-2">
                         <Button type="submit" loading={m.correctLinePayment.isPending} disabled={busy}>
-                          حفظ التصحيح
+                          {t('حفظ التصحيح')}
                         </Button>
                         <Button variant="secondary" onClick={() => setEditing(null)} disabled={busy}>
-                          إلغاء
+                          {t('إلغاء')}
                         </Button>
                       </div>
                     </form>
@@ -246,23 +247,23 @@ export function InstallmentLineModal({ plan, lineId, walletIdOfCard, onClose }: 
                 <div className="flex flex-col gap-2 rounded-lg bg-rose-50 p-3 text-sm text-rose-900 dark:bg-rose-500/10 dark:text-rose-100" role="alert">
                   <p className="flex items-start gap-2">
                     <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
-                    سيُتراجع عن {line.payments.length === 1 ? 'هذا السداد' : `${line.payments.length} مدفوعات`} ({formatMoney(Money.sum(line.payments.map((p) => p.amount)))}): يعود مستحقاً على البطاقة
-                    {line.payments.some((p) => p.method === 'wallet') ? '، ويعود مبلغ السداد من محفظة إلى محفظته' : ''}
-                    {line.payments.some((p) => p.method === 'external') ? '؛ السداد بدون محفظة يُلغى دون أي أثر على محافظك' : ''}. يبقى السداد في السجل مع السبب.
+                    {t('سيُتراجع عن')}{' '}{line.payments.length === 1 ? t('هذا السداد') : t('{0} مدفوعات', [line.payments.length])}{' '}{t('({0}): يعود مستحقاً على البطاقة', [formatMoney(Money.sum(line.payments.map((p) => p.amount)))])}
+                    {line.payments.some((p) => p.method === 'wallet') ? t('، ويعود مبلغ السداد من محفظة إلى محفظته') : ''}
+                    {line.payments.some((p) => p.method === 'external') ? t('؛ السداد بدون محفظة يُلغى دون أي أثر على محافظك') : ''}{t('. يبقى السداد في السجل مع السبب.')}
                   </p>
-                  <TextField label="سبب التراجع" required maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
+                  <TextField label={t('سبب التراجع')} required maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
                   <div className="flex gap-2">
                     <Button variant="danger" icon={<Undo2 className="size-4" />} loading={m.unpayLine.isPending} disabled={busy} onClick={unpay}>
-                      تأكيد: غير مدفوع
+                      {t('تأكيد: غير مدفوع')}
                     </Button>
                     <Button variant="secondary" onClick={() => setUnpaying(false)} disabled={busy}>
-                      إلغاء
+                      {t('إلغاء')}
                     </Button>
                   </div>
                 </div>
               ) : (
                 <Button variant="ghost" className="self-start text-rose-700 dark:text-rose-300" icon={<Undo2 className="size-4" />} onClick={() => setUnpaying(true)} disabled={busy}>
-                  تعليم كغير مدفوع
+                  {t('تعليم كغير مدفوع')}
                 </Button>
               ))}
           </section>
@@ -271,26 +272,26 @@ export function InstallmentLineModal({ plan, lineId, walletIdOfCard, onClose }: 
         {active && Money.of(line.paid).isPositive() && line.payments.length === 0 && (
           <p className="flex items-start gap-2 rounded-xl bg-sky-50 px-3 py-2 text-xs leading-5 text-sky-900 dark:bg-sky-500/10 dark:text-sky-100">
             <Link2 className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-            هذا القسط مسدد ضمن سداد عام للبطاقة (يُوزَّع على الأقدم استحقاقاً). لتعليمه كغير مدفوع أو تصحيح سداده، اربط ذلك السداد بهذا القسط أولاً من الأسفل.
+            {t('هذا القسط مسدد ضمن سداد عام للبطاقة (يُوزَّع على الأقدم استحقاقاً). لتعليمه كغير مدفوع أو تصحيح سداده، اربط ذلك السداد بهذا القسط أولاً من الأسفل.')}
           </p>
         )}
 
         {active && assignable.length > 0 && (
-          <section className={section} aria-label="ربط سداد موجود">
+          <section className={section} aria-label={t('ربط سداد موجود')}>
             <p className={heading}>
-              <Link2 className="size-4" aria-hidden /> ربط سداد مسجل بهذا القسط
+              <Link2 className="size-4" aria-hidden />{' '}{t('ربط سداد مسجل بهذا القسط')}
             </p>
-            <p className="text-xs leading-5 text-slate-500">لا تتحرك أي أموال: يُحسب السداد لهذا القسط أولاً بدلاً من الأقدم استحقاقاً.</p>
+            <p className="text-xs leading-5 text-slate-500">{t('لا تتحرك أي أموال: يُحسب السداد لهذا القسط أولاً بدلاً من الأقدم استحقاقاً.')}</p>
             <div className="flex flex-wrap items-end gap-2">
               <div className="min-w-56 flex-1">
-                <SelectField label="السداد" value={assignId} onChange={(e) => setAssignId(e.target.value)}>
-                  <option value="">اختر سداداً…</option>
+                <SelectField label={t('السداد')} value={assignId} onChange={(e) => setAssignId(e.target.value)}>
+                  <option value="">{t('اختر سداداً…')}</option>
                   {assignable.map((p) => {
                     const other = p.lineId ? plan.lines.find((l) => l.id === p.lineId) : null;
                     return (
                       <option key={p.transferId} value={p.transferId ?? ''}>
-                        {formatShortDate(p.date)} — {formatMoney(p.amount)} من {p.fromWalletName ?? 'محفظة'}
-                        {other ? ` (مربوط حالياً بـ${lineTitle(other, plan.count)})` : ''}
+                        {t('{0} — {1} من', [formatShortDate(p.date), formatMoney(p.amount)])}{' '}{p.fromWalletName ?? t('محفظة')}
+                        {other ? t(' (مربوط حالياً بـ{0})', [lineTitle(other, plan.count)]) : ''}
                       </option>
                     );
                   })}
@@ -300,33 +301,33 @@ export function InstallmentLineModal({ plan, lineId, walletIdOfCard, onClose }: 
                 variant="secondary"
                 disabled={!assignId || busy}
                 loading={m.assignLinePayment.isPending}
-                onClick={() => m.assignLinePayment.mutateAsync({ lineId, transferId: Number(assignId) }).then(() => (toast.success('تم ربط السداد بهذا القسط'), setAssignId('')), fail)}
+                onClick={() => m.assignLinePayment.mutateAsync({ lineId, transferId: Number(assignId) }).then(() => (toast.success(t('تم ربط السداد بهذا القسط')), setAssignId('')), fail)}
               >
-                ربط
+                {t('ربط')}
               </Button>
             </div>
           </section>
         )}
 
         {active && line.kind === 'installment' && (
-          <section className={section} aria-label="رقم القسط">
+          <section className={section} aria-label={t('رقم القسط')}>
             <p className={heading}>
-              <Hash className="size-4" aria-hidden /> رقم القسط
+              <Hash className="size-4" aria-hidden />{' '}{t('رقم القسط')}
             </p>
             <div className="flex flex-wrap items-end gap-2">
               <div className="w-32">
-                <TextField label="الرقم" inputMode="numeric" dir="ltr" value={number} onChange={(e) => setNumber(e.target.value)} />
+                <TextField label={t('الرقم')} inputMode="numeric" dir="ltr" value={number} onChange={(e) => setNumber(e.target.value)} />
               </div>
               <Button
                 variant="secondary"
                 disabled={busy || number === String(line.number)}
                 loading={m.renumberLine.isPending}
-                onClick={() => m.renumberLine.mutateAsync({ lineId, number: Number(number) }).then(() => toast.success('تم تغيير رقم القسط'), fail)}
+                onClick={() => m.renumberLine.mutateAsync({ lineId, number: Number(number) }).then(() => toast.success(t('تم تغيير رقم القسط')), fail)}
               >
-                حفظ الرقم
+                {t('حفظ الرقم')}
               </Button>
             </div>
-            <p className="text-xs leading-5 text-slate-500">من 1 إلى {plan.count}. إن كان الرقم لقسط آخر يُبدَّل الرقمان. الاستحقاق والمبلغ والمدفوعات لا تتغير؛ ترتيب السداد العام يتبع تاريخ الاستحقاق.</p>
+            <p className="text-xs leading-5 text-slate-500">{t('من 1 إلى {0}. إن كان الرقم لقسط آخر يُبدَّل الرقمان. الاستحقاق والمبلغ والمدفوعات لا تتغير؛ ترتيب السداد العام يتبع تاريخ الاستحقاق.', [plan.count])}</p>
           </section>
         )}
       </div>

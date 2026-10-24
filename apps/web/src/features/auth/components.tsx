@@ -1,11 +1,13 @@
 import { PASSWORD_MIN_LENGTH, issuesToFieldErrors } from '@pfm/shared';
-import { AlertCircle, Check, type LucideIcon } from 'lucide-react';
+import { AlertCircle, Check, Languages, type LucideIcon } from 'lucide-react';
 import { type FormEvent, type ReactNode, useState } from 'react';
 import type { z } from 'zod';
 import { Brand } from '../../components/layout/Sidebar';
 import { Card } from '../../components/ui/Card';
 import { ApiError } from '../../lib/api';
 import { cn } from '../../lib/cn';
+import { applyLanguage, pageLanguage } from '../../lib/locale';
+import { t } from '@pfm/shared';
 
 /** Centered card used by sign-in, registration and password reset. */
 export function AuthLayout({
@@ -45,8 +47,27 @@ export function AuthLayout({
           {children}
         </Card>
         {footer && <div className="mt-5 text-center text-sm text-slate-500">{footer}</div>}
+        <LanguageSwitch />
       </div>
     </main>
+  );
+}
+
+/** Before signing in: the interface language on this device (each name in its own language). */
+function LanguageSwitch() {
+  const other = pageLanguage() === 'ar' ? { code: 'en' as const, name: 'English' } : { code: 'ar' as const, name: 'العربية' };
+  return (
+    <div className="mt-4 flex justify-center">
+      <button
+        type="button"
+        lang={other.code}
+        onClick={() => applyLanguage(other.code)}
+        className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+      >
+        <Languages className="size-4" aria-hidden />
+        {other.name}
+      </button>
+    </div>
   );
 }
 
@@ -71,9 +92,9 @@ export function FormAlert({ children, tone = 'error' }: { children: ReactNode; t
 /** Live checklist of the password rules the server enforces. */
 export function PasswordRules({ password }: { password: string }) {
   const rules = [
-    { ok: password.length >= PASSWORD_MIN_LENGTH, label: `${PASSWORD_MIN_LENGTH} أحرف على الأقل` },
-    { ok: /\p{L}/u.test(password), label: 'حرف واحد على الأقل' },
-    { ok: /\p{N}/u.test(password), label: 'رقم واحد على الأقل' },
+    { ok: password.length >= PASSWORD_MIN_LENGTH, label: t('{0} أحرف على الأقل', [PASSWORD_MIN_LENGTH]) },
+    { ok: /\p{L}/u.test(password), label: t('حرف واحد على الأقل') },
+    { ok: /\p{N}/u.test(password), label: t('رقم واحد على الأقل') },
   ];
   const passed = rules.filter((r) => r.ok).length;
   return (
@@ -135,7 +156,7 @@ export function useAuthForm<F extends Record<string, string>>(initial: F) {
         await action(parsed.data);
       } catch (err) {
         if (err instanceof ApiError && err.fields && Object.keys(err.fields).length) setErrors(err.fields);
-        else setFormError(err instanceof ApiError ? err.message : 'حدث خطأ غير متوقع، حاول مرة أخرى');
+        else setFormError(err instanceof ApiError ? err.message : t('حدث خطأ غير متوقع، حاول مرة أخرى'));
       } finally {
         setPending(false);
       }

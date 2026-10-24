@@ -18,6 +18,7 @@ import {
 } from '../enums';
 import type Decimal from 'decimal.js';
 import { FinanceDecimal, Money, type MoneyInput, type MoneyString } from '../money';
+import { t as tl } from '../i18n';
 
 export type RatePercentString = string;
 const RATE_PATTERN = /^\d{1,3}(\.\d{1,4})?$/;
@@ -41,11 +42,11 @@ function assertTerms(t: CertificateTerms): number {
   if (!Money.of(t.principal).isPositive()) throw new RangeError('principal must be positive');
   if (!RATE_PATTERN.test(t.annualRatePercent)) throw new RangeError(`Invalid rate "${t.annualRatePercent}"`);
   if (t.maturityDate <= t.startDate) {
-    throw new FinancialRuleError('INVALID_INPUT', 'تاريخ الاستحقاق يجب أن يكون بعد تاريخ الشراء');
+    throw new FinancialRuleError('INVALID_INPUT', tl('تاريخ الاستحقاق يجب أن يكون بعد تاريخ الشراء'));
   }
   const termMonths = wholeMonthsBetween(t.startDate, t.maturityDate);
   if (termMonths < 1 || addMonths(t.startDate, termMonths) !== t.maturityDate) {
-    throw new FinancialRuleError('INVALID_INPUT', 'مدة الشهادة يجب أن تكون عدداً صحيحاً من الأشهر');
+    throw new FinancialRuleError('INVALID_INPUT', tl('مدة الشهادة يجب أن تكون عدداً صحيحاً من الأشهر'));
   }
   return termMonths;
 }
@@ -73,7 +74,7 @@ export function generateReturnSchedule(terms: CertificateTerms): CertificateRetu
     return [{ sequence: 1, dueDate: terms.maturityDate, amount: returnFor(terms, termMonths).toString() }];
   }
   if (termMonths % step !== 0) {
-    throw new FinancialRuleError('INVALID_INPUT', 'مدة الشهادة لا تتوافق مع دورية صرف العائد');
+    throw new FinancialRuleError('INVALID_INPUT', tl('مدة الشهادة لا تتوافق مع دورية صرف العائد'));
   }
   const amount = returnFor(terms, step).toString();
   return Array.from({ length: termMonths / step }, (_, i) => ({
@@ -166,18 +167,18 @@ export interface CertificatePlanTerms {
 const validRate = (r: string) => RATE_PATTERN.test(String(r)) && new FinanceDecimal(r).gt(0) && new FinanceDecimal(r).lte(100);
 
 function assertPlanTerms(t: CertificatePlanTerms): void {
-  if (!Money.of(t.principal).isPositive()) throw new FinancialRuleError('INVALID_INPUT', 'أصل الشهادة يجب أن يكون أكبر من صفر', { field: 'principal' });
+  if (!Money.of(t.principal).isPositive()) throw new FinancialRuleError('INVALID_INPUT', tl('أصل الشهادة يجب أن يكون أكبر من صفر'), { field: 'principal' });
   if (!RATE_PATTERN.test(String(t.annualRatePercent)) || new FinanceDecimal(t.annualRatePercent).lte(0)) {
-    throw new FinancialRuleError('INVALID_INPUT', 'نسبة العائد غير صالحة', { field: 'annualRatePercent' });
+    throw new FinancialRuleError('INVALID_INPUT', tl('نسبة العائد غير صالحة'), { field: 'annualRatePercent' });
   }
   if (!Number.isInteger(t.durationYears) || t.durationYears < 1 || t.durationYears > 30) {
-    throw new FinancialRuleError('INVALID_INPUT', 'مدة الشهادة يجب أن تكون عدداً صحيحاً من السنوات (1 إلى 30)', { field: 'durationYears' });
+    throw new FinancialRuleError('INVALID_INPUT', tl('مدة الشهادة يجب أن تكون عدداً صحيحاً من السنوات (1 إلى 30)'), { field: 'durationYears' });
   }
   if (t.payoutFrequency !== undefined && !(t.payoutFrequency in PAYOUT_FREQUENCY_MONTHS)) {
-    throw new FinancialRuleError('INVALID_INPUT', 'دورية صرف العائد غير صالحة', { field: 'payoutFrequency' });
+    throw new FinancialRuleError('INVALID_INPUT', tl('دورية صرف العائد غير صالحة'), { field: 'payoutFrequency' });
   }
   if (t.rateType !== undefined && !CERTIFICATE_RATE_TYPES.includes(t.rateType)) {
-    throw new FinancialRuleError('INVALID_INPUT', 'نوع العائد غير صالح', { field: 'rateType' });
+    throw new FinancialRuleError('INVALID_INPUT', tl('نوع العائد غير صالح'), { field: 'rateType' });
   }
 }
 
@@ -186,25 +187,25 @@ function validRateChanges(t: CertificatePlanTerms, issueDate: IsoDate): Certific
   const rateType = t.rateType ?? DEFAULT_RATE_TYPE;
   const changes = [...(t.rateChanges ?? [])].sort((a, b) => (a.effectiveDate < b.effectiveDate ? -1 : a.effectiveDate > b.effectiveDate ? 1 : 0));
   if (rateType === 'fixed' && changes.length) {
-    throw new FinancialRuleError('INVALID_INPUT', 'الشهادة ذات العائد الثابت لا تقبل تغيير النسبة', { field: 'rateType' });
+    throw new FinancialRuleError('INVALID_INPUT', tl('الشهادة ذات العائد الثابت لا تقبل تغيير النسبة'), { field: 'rateType' });
   }
   if (rateType === 'declining' && !changes.length) {
-    throw new FinancialRuleError('INVALID_INPUT', 'حدد عائد كل سنة للشهادة ذات العائد المتناقص', { field: 'decliningRates' });
+    throw new FinancialRuleError('INVALID_INPUT', tl('حدد عائد كل سنة للشهادة ذات العائد المتناقص'), { field: 'decliningRates' });
   }
   changes.forEach((c, i) => {
-    if (!validRate(c.ratePercent)) throw new FinancialRuleError('INVALID_INPUT', 'نسبة العائد غير صالحة', { field: 'ratePercent' });
+    if (!validRate(c.ratePercent)) throw new FinancialRuleError('INVALID_INPUT', tl('نسبة العائد غير صالحة'), { field: 'ratePercent' });
     if (c.effectiveDate <= issueDate || c.effectiveDate >= t.maturityDate) {
-      throw new FinancialRuleError('INVALID_INPUT', 'تاريخ سريان النسبة يجب أن يكون بعد تاريخ الإصدار وقبل تاريخ الاستحقاق', { field: 'effectiveDate' });
+      throw new FinancialRuleError('INVALID_INPUT', tl('تاريخ سريان النسبة يجب أن يكون بعد تاريخ الإصدار وقبل تاريخ الاستحقاق'), { field: 'effectiveDate' });
     }
     if (i > 0 && changes[i - 1]!.effectiveDate === c.effectiveDate) {
-      throw new FinancialRuleError('DUPLICATE', 'يوجد تغيير آخر للنسبة بنفس التاريخ', { field: 'effectiveDate' });
+      throw new FinancialRuleError('DUPLICATE', tl('يوجد تغيير آخر للنسبة بنفس التاريخ'), { field: 'effectiveDate' });
     }
   });
   if (rateType === 'declining') {
     let previous = new FinanceDecimal(t.annualRatePercent);
     for (const c of changes) {
       if (!new FinanceDecimal(c.ratePercent).lt(previous)) {
-        throw new FinancialRuleError('INVALID_INPUT', 'في العائد المتناقص كل نسبة يجب أن تكون أقل من نسبة السنة السابقة', { field: 'decliningRates' });
+        throw new FinancialRuleError('INVALID_INPUT', tl('في العائد المتناقص كل نسبة يجب أن تكون أقل من نسبة السنة السابقة'), { field: 'decliningRates' });
       }
       previous = new FinanceDecimal(c.ratePercent);
     }
@@ -232,10 +233,10 @@ export function certificateRateOn(t: Pick<CertificatePlanTerms, 'annualRatePerce
  */
 export function decliningRateChanges(maturityDate: IsoDate, durationYears: number, laterYearRates: readonly RatePercentString[]): CertificateRateChangeTerms[] {
   if (durationYears < 2) {
-    throw new FinancialRuleError('INVALID_INPUT', 'الشهادة ذات العائد المتناقص مدتها سنتان على الأقل', { field: 'durationYears' });
+    throw new FinancialRuleError('INVALID_INPUT', tl('الشهادة ذات العائد المتناقص مدتها سنتان على الأقل'), { field: 'durationYears' });
   }
   if (laterYearRates.length !== durationYears - 1) {
-    throw new FinancialRuleError('INVALID_INPUT', `أدخل عائد كل سنة من السنة الثانية حتى السنة ${durationYears}`, { field: 'decliningRates' });
+    throw new FinancialRuleError('INVALID_INPUT', tl('أدخل عائد كل سنة من السنة الثانية حتى السنة {0}', [durationYears]), { field: 'decliningRates' });
   }
   return laterYearRates.map((ratePercent, i) => ({ effectiveDate: addMonths(maturityDate, -12 * (durationYears - 1 - i)), ratePercent }));
 }
@@ -244,7 +245,7 @@ export function decliningRateChanges(maturityDate: IsoDate, durationYears: numbe
 export function floatingRate(referenceRatePercent: RatePercentString, marginPercent: RatePercentString): RatePercentString {
   const rate = new FinanceDecimal(referenceRatePercent).plus(marginPercent);
   if (rate.lte(0) || rate.gt(100)) {
-    throw new FinancialRuleError('INVALID_INPUT', 'السعر المرجعي + الهامش يجب أن يكون أكبر من صفر ولا يتجاوز 100%', { field: 'rateMarginPercent' });
+    throw new FinancialRuleError('INVALID_INPUT', tl('السعر المرجعي + الهامش يجب أن يكون أكبر من صفر ولا يتجاوز 100%'), { field: 'rateMarginPercent' });
   }
   return rate.toFixed();
 }
@@ -256,7 +257,7 @@ export function certificateIssueDate(maturityDate: IsoDate, durationYears: numbe
 
 /** "العائد الشهري" / "العائد الربع سنوي" / "العائد النصف سنوي" / "العائد السنوي" / "العائد في نهاية المدة". */
 export function certificateReturnLabel(frequency: PayoutFrequency): string {
-  return frequency === 'at_maturity' ? 'العائد في نهاية المدة' : `العائد ال${PAYOUT_FREQUENCY_LABELS[frequency]}`;
+  return frequency === 'at_maturity' ? tl('العائد في نهاية المدة') : tl('العائد ال{0}', [PAYOUT_FREQUENCY_LABELS[frequency]]);
 }
 
 /** Months between two payouts: 1, 3, 6, 12 — or the whole term when paid at maturity. */
@@ -352,7 +353,7 @@ function accrual(t: CertificatePlanTerms): Accrual {
  */
 export function certificateFigures(t: CertificatePlanTerms, asOf?: IsoDate): CertificateFigures {
   const a = accrual(t);
-  if (a.minPayout.lt('0.01')) throw new FinancialRuleError('INVALID_INPUT', 'عائد الصرفة الواحدة أقل من قرش واحد', { field: 'principal' });
+  if (a.minPayout.lt('0.01')) throw new FinancialRuleError('INVALID_INPUT', tl('عائد الصرفة الواحدة أقل من قرش واحد'), { field: 'principal' });
   const payoutFrequency = t.payoutFrequency ?? DEFAULT_PAYOUT_FREQUENCY;
   const currentRatePercent = certificateRateOn({ annualRatePercent: t.annualRatePercent, rateChanges: a.changes }, asOf ?? a.issueDate);
   const total = Money.fromDecimal(a.cumulative(a.payoutsCount));

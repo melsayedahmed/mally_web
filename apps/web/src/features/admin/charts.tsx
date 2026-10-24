@@ -9,10 +9,12 @@
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { MoneyText } from '../../components/ui/Card';
 import { cn } from '../../lib/cn';
+import { t as tl } from '@pfm/shared';
+import { appLocale } from '@pfm/shared';
 
-const compact = new Intl.NumberFormat('ar-EG-u-nu-latn', { notation: 'compact', maximumFractionDigits: 1 });
-const integer = new Intl.NumberFormat('ar-EG-u-nu-latn');
-const percent = new Intl.NumberFormat('ar-EG-u-nu-latn', { maximumFractionDigits: 1 });
+const compact = new Intl.NumberFormat(appLocale(), { notation: 'compact', maximumFractionDigits: 1 });
+const integer = new Intl.NumberFormat(appLocale());
+const percent = new Intl.NumberFormat(appLocale(), { maximumFractionDigits: 1 });
 
 function useWidth(min = 300) {
   const ref = useRef<HTMLDivElement>(null);
@@ -223,7 +225,7 @@ export function GroupedBars({
             onMouseEnter={() => setActive(i)}
             onFocus={() => setActive(i)}
             onBlur={() => setActive(null)}
-            aria-label={`${g.label}: ${series.map((s) => `${s.label} ${g.values[s.key] ?? 0}`).join('، ')}`}
+            aria-label={`${g.label}: ${series.map((s) => `${s.label} ${g.values[s.key] ?? 0}`).join(tl('، '))}`}
           />
         ))}
       </svg>
@@ -339,7 +341,7 @@ export function AssetDonut({ slices, centerLabel, centerValue }: { slices: Donut
   return (
     <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-center">
       <div className="relative size-44 shrink-0">
-        <svg viewBox="0 0 100 100" className="size-full -rotate-90" role="img" aria-label="توزيع الأصول">
+        <svg viewBox="0 0 100 100" className="size-full -rotate-90" role="img" aria-label={tl('توزيع الأصول')}>
           <circle cx="50" cy="50" r={r} fill="none" strokeWidth="11" className="stroke-slate-100 dark:stroke-slate-800" />
           {total > 0 &&
             slices.map((s, i) => {
@@ -390,7 +392,7 @@ export function AssetDonut({ slices, centerLabel, centerValue }: { slices: Donut
         ))}
       </ul>
       {slices.some((sl) => Number(sl.value) < 0) && (
-        <p className="mt-2 px-2 text-xs leading-5 text-slate-500">الأرصدة السالبة لا تُرسم في الدائرة؛ النسب محسوبة من الأصول الموجبة فقط، والإجمالي يشملها.</p>
+        <p className="mt-2 px-2 text-xs leading-5 text-slate-500">{tl('الأرصدة السالبة لا تُرسم في الدائرة؛ النسب محسوبة من الأصول الموجبة فقط، والإجمالي يشملها.')}</p>
       )}
       </div>
     </div>

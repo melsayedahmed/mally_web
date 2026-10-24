@@ -6,6 +6,7 @@
 import { RefreshCw, WifiOff } from 'lucide-react';
 import { useSyncExternalStore } from 'react';
 import { installState } from './pwa';
+import { t } from '@pfm/shared';
 
 const subscribeOnline = (fn: () => void) => {
   window.addEventListener('online', fn);
@@ -25,15 +26,15 @@ export function StatusBanners() {
       {!online && (
         <div role="status" className="flex items-center justify-center gap-2 bg-amber-500 px-4 py-1.5 text-center text-[13px] font-semibold text-amber-950">
           <WifiOff className="size-4 shrink-0" aria-hidden />
-          أنت غير متصل بالإنترنت — الأرقام قد لا تكون محدّثة، ولن يُحفظ أي تعديل حتى يعود الاتصال.
+          {t('أنت غير متصل بالإنترنت — الأرقام قد لا تكون محدّثة، ولن يُحفظ أي تعديل حتى يعود الاتصال.')}
         </div>
       )}
       {online && updateReady && (
         <div role="status" className="flex items-center justify-center gap-3 bg-brand-600 px-4 py-1.5 text-[13px] font-semibold text-white">
-          يتوفر إصدار جديد من التطبيق.
+          {t('يتوفر إصدار جديد من التطبيق.')}
           <button type="button" onClick={() => window.location.reload()} className="inline-flex items-center gap-1 rounded-md bg-white/15 px-2 py-0.5 hover:bg-white/25">
             <RefreshCw className="size-3.5" aria-hidden />
-            تحديث الآن
+            {t('تحديث الآن')}
           </button>
         </div>
       )}

@@ -1,0 +1,2810 @@
+{
+  "generated": "2026-10-18",
+  "source": "docs/audit/2026-10-18",
+  "estimatesArePreliminary": true,
+  "tasks": [
+    {
+      "id": "PFM-001",
+      "phase": 0,
+      "title": "Identify the production database provider, project and access path",
+      "type": "Investigation",
+      "status": "Blocked",
+      "priority": "Critical",
+      "risk": "Low",
+      "auditRefs": [
+        "AUD-04",
+        "AUD-15",
+        "AUD-16"
+      ],
+      "problem": "Nothing in the repository states which PostgreSQL provider and project back production. Local evidence only suggests Vercel + Neon (`.vercel/project.json` exists; Neon agent skills are installed). Without this, no backup or migration status can be verified.",
+      "impact": "Every production-affecting task is blocked until the provider and a safe, read-only access path are known.",
+      "modules": [
+        ".vercel/project.json (non-secret ids)",
+        "Vercel project environment (owner access)",
+        "README.md deployment section"
+      ],
+      "evidence": [
+        "Preflight 2026-10-18: no DATABASE_URL on this machine; .env.local holds a Vercel token only; no backup records in the repository"
+      ],
+      "solution": "Owner confirms provider, project/branch name, plan (history retention / point-in-time recovery) and who can access it. Record only non-secret facts.",
+      "steps": [
+        "Owner opens the Vercel project settings and names the database integration",
+        "Owner records provider, project name, production branch name, retention window in docs/implementation-plan/decision-log (no URLs/credentials)",
+        "Decide the read-only access method for PFM-002/003 (owner-run queries, or a read-only role used by the owner)"
+      ],
+      "effortHours": 1,
+      "effortAssumptions": "Owner has dashboard access; no provider migration needed.",
+      "acceptance": [
+        "Provider, project, production branch and retention window recorded without secrets",
+        "A named person and method for read-only checks is agreed"
+      ],
+      "autoTests": [],
+      "manualVerification": [
+        "Owner confirms the recorded facts match the provider console"
+      ],
+      "productionImpact": "Read-only (console inspection).",
+      "rollback": "Not applicable (no change).",
+      "deployment": "No deployment (documentation / investigation / local tooling only).",
+      "needsApprovalBeforeDeploy": false,
+      "blockedBy": "Owner access to Vercel / database provider",
+      "dependencies": [],
+      "migration": "None",
+      "needsDisposableDb": false,
+      "dod": [
+        "Findings written into the task / decision log",
+        "Follow-up tasks updated (status, scope, estimate)"
+      ],
+      "phaseName": "Phase 0 — Safety and readiness",
+      "requiresProductionAccess": true,
+      "releaseRequiresSafetyGate": false
+    },
+    {
+      "id": "PFM-002",
+      "phase": 0,
+      "title": "Verify a recent, restorable production backup (safety gate)",
+      "type": "Verification",
+      "status": "Blocked",
+      "priority": "Critical",
+      "risk": "Medium",
+      "auditRefs": [
+        "AUD-04",
+        "AUD-16"
+      ],
+      "dependencies": [
+        "PFM-001"
+      ],
+      "problem": "Production backup readiness is unverified. Local PGlite copies under apps/api/data/ are not production backups. Migrations 0054-0056 were pushed to main and may already be applied.",
+      "impact": "Without a verified restore point, any production-affecting release risks unrecoverable financial data loss.",
+      "modules": [
+        "Database provider console",
+        "docs/implementation-plan/execution-checklist.md"
+      ],
+      "evidence": [
+        "Preflight report 2026-10-18 (gate 0.2 failed)",
+        "README.md:55 recommends a manual backup but no record exists"
+      ],
+      "solution": "Owner creates (or identifies) a backup/branch/snapshot taken after the last production financial writes, and proves it restores by restoring it into a disposable branch and running read-only row counts.",
+      "steps": [
+        "Owner creates a named snapshot/branch (or pg_dump) of production and notes its timestamp",
+        "Owner restores it into a disposable branch/database (never over production)",
+        "Run read-only counts on the restored copy (users, wallets, expense_transactions, schema_migrations) and compare with production counts taken at the same time",
+        "Record backup name, timestamp, restore test result in the decision log (no URLs/credentials)",
+        "Delete nothing; keep the disposable restore until the next release is verified"
+      ],
+      "effortHours": 3,
+      "effortAssumptions": "Provider supports branches/snapshots or the owner can run pg_dump; database small enough to restore within an hour.",
+      "acceptance": [
+        "A backup newer than the last production write before the planned release exists, with timestamp recorded",
+        "A restore into a disposable target succeeded and counts match",
+        "Gate recorded as PASSED with date in the decision log"
+      ],
+      "autoTests": [],
+      "manualVerification": [
+        "Owner signs off the restore result"
+      ],
+      "productionImpact": "Reads production (backup creation is provider-side). No writes to production data.",
+      "rollback": "Not applicable; the disposable restore target can be removed later by the owner.",
+      "deployment": "No deployment (documentation / investigation / local tooling only).",
+      "needsApprovalBeforeDeploy": false,
+      "blockedBy": "PFM-001; owner action/authorisation",
+      "migration": "None",
+      "needsDisposableDb": false,
+      "dod": [
+        "Findings written into the task / decision log",
+        "Follow-up tasks updated (status, scope, estimate)"
+      ],
+      "phaseName": "Phase 0 — Safety and readiness",
+      "requiresProductionAccess": true,
+      "releaseRequiresSafetyGate": false
+    },
+    {
+      "id": "PFM-003",
+      "phase": 0,
+      "title": "Determine production migration status read-only (0054-0056)",
+      "type": "Investigation",
+      "status": "Blocked",
+      "priority": "High",
+      "risk": "Low",
+      "auditRefs": [
+        "AUD-04"
+      ],
+      "dependencies": [
+        "PFM-001"
+      ],
+      "problem": "Production auto-applies migrations on the first request after deploy; whether 0054_gold_sales, 0055_association_payment_reversals and 0056_credit_card_repayment_reversals already ran is unknown.",
+      "impact": "Release planning (and rollback strategy) differs depending on which migrations are applied.",
+      "modules": [
+        "schema_migrations table (production, read-only)",
+        "Vercel deployment history"
+      ],
+      "evidence": [
+        "apps/api/src/bootstrap.ts:35 runMigrations on start",
+        "git log: ed5f97e (0054), 3a57772 (0055), 934a4bc (0056) pushed to main"
+      ],
+      "solution": "Owner runs `SELECT id, applied_at FROM schema_migrations ORDER BY id DESC LIMIT 5` on production through a read-only session (or on the PFM-002 restored copy) and checks which commit is deployed.",
+      "steps": [
+        "Check the deployed commit in Vercel",
+        "Run the read-only query (or inspect the restored copy from PFM-002)",
+        "Record ids and applied_at in the decision log"
+      ],
+      "effortHours": 1,
+      "effortAssumptions": "Read-only access available via PFM-001.",
+      "acceptance": [
+        "Applied migration ids and deployed commit recorded"
+      ],
+      "autoTests": [],
+      "manualVerification": [
+        "Owner confirms"
+      ],
+      "productionImpact": "Read-only query.",
+      "rollback": "Not applicable.",
+      "deployment": "No deployment (documentation / investigation / local tooling only).",
+      "needsApprovalBeforeDeploy": false,
+      "blockedBy": "PFM-001; owner access",
+      "migration": "None",
+      "needsDisposableDb": false,
+      "dod": [
+        "Findings written into the task / decision log",
+        "Follow-up tasks updated (status, scope, estimate)"
+      ],
+      "phaseName": "Phase 0 — Safety and readiness",
+      "requiresProductionAccess": true,
+      "releaseRequiresSafetyGate": false
+    },
+    {
+      "id": "PFM-004",
+      "phase": 0,
+      "title": "Make the test-database helper refuse non-disposable databases",
+      "type": "Implementation",
+      "status": "Ready",
+      "priority": "High",
+      "risk": "Low",
+      "auditRefs": [
+        "NEW-F24"
+      ],
+      "problem": "When TEST_DATABASE_URL is set, apps/api/test/helpers.ts openTestDatabase() runs `DROP SCHEMA public CASCADE` on that database with no check of what it points to. A mis-set variable (e.g. copied from production) would wipe it.",
+      "impact": "Catastrophic data loss if a test run is ever pointed at a real database; PostgreSQL CI (PFM-041) will start using this variable.",
+      "modules": [
+        "apps/api/test/helpers.ts openTestDatabase()"
+      ],
+      "evidence": [
+        "apps/api/test/helpers.ts:57-62 (DROP SCHEMA public CASCADE when TEST_DATABASE_URL is set)",
+        "Preflight confirmed the variable is unset on this machine today"
+      ],
+      "solution": "Refuse to run unless the target is clearly disposable: host is localhost/127.0.0.1/a CI service name AND the database name ends in `_test`, or an explicit TEST_DATABASE_DISPOSABLE=yes plus name check. Never print the URL.",
+      "steps": [
+        "Parse the URL (without logging it); check host and database name",
+        "Throw a clear error otherwise",
+        "Document the rule in README testing section"
+      ],
+      "effortHours": 2,
+      "effortAssumptions": "No change to tests themselves.",
+      "acceptance": [
+        "A TEST_DATABASE_URL with a non-test database name or non-local host makes the suite fail before any SQL runs",
+        "A local `pfm_test` database still works"
+      ],
+      "autoTests": [
+        "Unit test of the guard with sample URLs (no connection)"
+      ],
+      "manualVerification": [
+        "Run one API test file with a local disposable Postgres (when disk allows)"
+      ],
+      "productionImpact": "None (test tooling only).",
+      "rollback": "Revert the commit.",
+      "deployment": "Merge only; not deployed.",
+      "needsApprovalBeforeDeploy": false,
+      "dod": [
+        "Code reviewed; diff limited to the task scope",
+        "Automated tests listed below added and passing locally (PGlite) and, once PFM-041 exists, in CI including the PostgreSQL job",
+        "Typecheck and lint clean",
+        "README / help text updated where behaviour changes",
+        "No production data, configuration or secrets touched",
+        "Guard error message names the rule, not the URL"
+      ],
+      "dependencies": [],
+      "migration": "None",
+      "needsDisposableDb": false,
+      "phaseName": "Phase 0 — Safety and readiness",
+      "blockedBy": "",
+      "requiresProductionAccess": false,
+      "releaseRequiresSafetyGate": false
+    },
+    {
+      "id": "PFM-005",
+      "phase": 0,
+      "title": "Adopt the safety gate and preflight checklist for every financial change",
+      "type": "Documentation",
+      "status": "Ready",
+      "priority": "High",
+      "risk": "Low",
+      "auditRefs": [
+        "AUD-04",
+        "AUD-16"
+      ],
+      "problem": "Preflight steps were reconstructed per task; there is no standing checklist or pull-request template enforcing them.",
+      "impact": "Inconsistent preflight before financial changes.",
+      "modules": [
+        "docs/implementation-plan/execution-checklist.md",
+        ".github/pull_request_template.md (new, with PFM-040)"
+      ],
+      "evidence": [
+        "This planning package (execution-checklist.md)"
+      ],
+      "solution": "Use execution-checklist.md as the source; add a PR template linking it once CI exists.",
+      "steps": [
+        "Review execution-checklist.md with the owner",
+        "Add .github/pull_request_template.md with the gate checkboxes (with PFM-040)"
+      ],
+      "effortHours": 1,
+      "effortAssumptions": "Checklist already drafted in this package.",
+      "acceptance": [
+        "Owner approves the checklist",
+        "PR template references it"
+      ],
+      "autoTests": [],
+      "manualVerification": [
+        "Owner review"
+      ],
+      "productionImpact": "None.",
+      "rollback": "Not applicable.",
+      "deployment": "No deployment (documentation / investigation / local tooling only).",
+      "needsApprovalBeforeDeploy": false,
+      "dependencies": [],
+      "migration": "None",
+      "needsDisposableDb": false,
+      "dod": [
+        "Findings written into the task / decision log",
+        "Follow-up tasks updated (status, scope, estimate)"
+      ],
+      "phaseName": "Phase 0 — Safety and readiness",
+      "blockedBy": "",
+      "requiresProductionAccess": false,
+      "releaseRequiresSafetyGate": false
+    },
+    {
+      "id": "PFM-040",
+      "phase": 1,
+      "title": "CI workflow: typecheck, lint, tests (PGlite) and production build on every push and PR",
+      "type": "Implementation",
+      "status": "Ready",
+      "priority": "High",
+      "risk": "Low",
+      "auditRefs": [
+        "AUD-03"
+      ],
+      "problem": "No CI exists; every check runs only on one developer machine and main is pushed directly.",
+      "impact": "Regressions in money paths can be pushed unseen.",
+      "modules": [
+        ".github/workflows/ci.yml (new)",
+        "package.json scripts verify/build:vercel"
+      ],
+      "evidence": [
+        "No .github/workflows directory",
+        "Local suite 2026-10-18: 131 files, 1,635 passed, 1 skipped"
+      ],
+      "solution": "GitHub Actions on push/PR: Node 22, npm ci, npm run typecheck, npm run lint, npm test, npm run build:vercel. Uses in-memory PGlite only (no secrets).",
+      "steps": [
+        "Add workflow with caching",
+        "Ensure no production secrets are referenced",
+        "Owner enables branch protection on main requiring the check"
+      ],
+      "effortHours": 4,
+      "effortAssumptions": "GitHub-hosted runners; suite fits in the free tier time.",
+      "acceptance": [
+        "Workflow runs on push and PR",
+        "A failing test makes the run fail",
+        "No secrets referenced in the workflow"
+      ],
+      "autoTests": [
+        "The workflow itself (deliberately failing commit on a throwaway branch)"
+      ],
+      "manualVerification": [
+        "Owner enables branch protection"
+      ],
+      "productionImpact": "None.",
+      "rollback": "Disable or revert the workflow.",
+      "deployment": "Merge only.",
+      "needsApprovalBeforeDeploy": false,
+      "dependencies": [],
+      "migration": "None",
+      "needsDisposableDb": false,
+      "dod": [
+        "Code reviewed; diff limited to the task scope",
+        "Automated tests listed below added and passing locally (PGlite) and, once PFM-041 exists, in CI including the PostgreSQL job",
+        "Typecheck and lint clean",
+        "README / help text updated where behaviour changes",
+        "No production data, configuration or secrets touched"
+      ],
+      "phaseName": "Phase 1 — CI baseline and high-risk financial integrity",
+      "blockedBy": "",
+      "requiresProductionAccess": false,
+      "releaseRequiresSafetyGate": false
+    },
+    {
+      "id": "PFM-041",
+      "phase": 1,
+      "title": "CI PostgreSQL job running the concurrency and integration tests on a disposable service database",
+      "type": "Implementation",
+      "status": "Ready",
+      "priority": "High",
+      "risk": "Low",
+      "auditRefs": [
+        "AUD-03"
+      ],
+      "dependencies": [
+        "PFM-004",
+        "PFM-040"
+      ],
+      "needsDisposableDb": true,
+      "problem": "Tests gated by `it.runIf(!!process.env.TEST_DATABASE_URL)` (true concurrency on separate connections) have never run.",
+      "impact": "Race conditions in payments/reversals are untested on real PostgreSQL.",
+      "modules": [
+        ".github/workflows/ci.yml",
+        "apps/api/test/*.test.ts (runIf TEST_DATABASE_URL)"
+      ],
+      "evidence": [
+        "apps/api/test/association-partial-payments.test.ts:159",
+        "PGlite has a single connection (comment in the same file)"
+      ],
+      "solution": "Second CI job with a postgres:17 service container, TEST_DATABASE_URL pointing at a `pfm_test` database on localhost (passes PFM-004 guard).",
+      "steps": [
+        "Add the job and service container",
+        "Run the API project with TEST_DATABASE_URL",
+        "Fail on any skipped runIf test in this job (assert skip count = 0)"
+      ],
+      "effortHours": 4,
+      "effortAssumptions": "Suite runtime on Postgres similar to PGlite.",
+      "acceptance": [
+        "Job runs the previously skipped tests and they pass",
+        "Skip count in this job is 0"
+      ],
+      "autoTests": [
+        "Existing runIf(TEST_DATABASE_URL) tests"
+      ],
+      "manualVerification": [
+        "Read the job log once to confirm the tests executed"
+      ],
+      "productionImpact": "None (disposable CI database).",
+      "rollback": "Revert the job.",
+      "deployment": "Merge only.",
+      "needsApprovalBeforeDeploy": false,
+      "migration": "None",
+      "dod": [
+        "Code reviewed; diff limited to the task scope",
+        "Automated tests listed below added and passing locally (PGlite) and, once PFM-041 exists, in CI including the PostgreSQL job",
+        "Typecheck and lint clean",
+        "README / help text updated where behaviour changes",
+        "No production data, configuration or secrets touched"
+      ],
+      "phaseName": "Phase 1 — CI baseline and high-risk financial integrity",
+      "blockedBy": "",
+      "requiresProductionAccess": false,
+      "releaseRequiresSafetyGate": false
+    },
+    {
+      "id": "PFM-010",
+      "phase": 1,
+      "title": "Inventory every client-supplied date that reaches a write path",
+      "type": "Investigation",
+      "status": "Needs Investigation",
+      "priority": "High",
+      "risk": "Low",
+      "auditRefs": [
+        "AUD-01",
+        "NEW-F23"
+      ],
+      "problem": "AUD-01 covered credit-card routes; preflight found the salary routes also pass a client `?date=` as \"today\" into allCardDues() -> load() -> syncCard(), and into salary write services. Other routes may do the same.",
+      "impact": "Unknown number of paths where a client date can change financial state.",
+      "modules": [
+        "apps/api/src/routes/credit-cards.routes.ts:35",
+        "apps/api/src/routes/salary.routes.ts:22,32,63,74,77,81",
+        "apps/api/src/services/salary.service.ts (paymentOf, planBetween, payDeduction, adjustPayment, receiveSalary, unlinkReceipt)",
+        "all routes with a `date` query schema"
+      ],
+      "evidence": [
+        "credit-cards.routes.ts:35 todayOf()",
+        "salary.routes.ts:32 todayOf() used by 4 write routes",
+        "salary.service.ts:457 allCardDues(q, today)",
+        "credit-card.service.ts:552-555 allCardDues -> load -> syncCard"
+      ],
+      "solution": "Grep every query schema with a date-like field and trace whether it reaches INSERT/UPDATE/DELETE or a function that does; classify each as \"display filter\" or \"mutation input\".",
+      "steps": [
+        "List all query schemas with date/asOf/today fields",
+        "Trace each to services; mark writes",
+        "Record a table: route, parameter, reaches writes (yes/no), intended meaning",
+        "Update PFM-011..014 scope"
+      ],
+      "effortHours": 3,
+      "effortAssumptions": "Static tracing only.",
+      "acceptance": [
+        "Table of every date query parameter with its write reachability",
+        "Each write-reaching parameter has an owning task"
+      ],
+      "autoTests": [],
+      "manualVerification": [
+        "Peer review of the table"
+      ],
+      "productionImpact": "None.",
+      "rollback": "Not applicable.",
+      "deployment": "No deployment (documentation / investigation / local tooling only).",
+      "needsApprovalBeforeDeploy": false,
+      "dependencies": [],
+      "migration": "None",
+      "needsDisposableDb": false,
+      "dod": [
+        "Findings written into the task / decision log",
+        "Follow-up tasks updated (status, scope, estimate)"
+      ],
+      "phaseName": "Phase 1 — CI baseline and high-risk financial integrity",
+      "blockedBy": "",
+      "requiresProductionAccess": false,
+      "releaseRequiresSafetyGate": false
+    },
+    {
+      "id": "PFM-011",
+      "phase": 1,
+      "title": "Server-authoritative clock: injectable clock for tests, no client \"today\" in production",
+      "type": "Implementation",
+      "status": "Ready",
+      "priority": "High",
+      "risk": "Medium",
+      "auditRefs": [
+        "AUD-01"
+      ],
+      "dependencies": [
+        "PFM-010"
+      ],
+      "problem": "Tests rely on `?date=` to simulate time, which is why the parameter exists in production.",
+      "impact": "Removing the parameter without a replacement would break hundreds of card/salary tests.",
+      "modules": [
+        "apps/api/src/app.ts buildApp options",
+        "apps/api/src/routes/credit-cards.routes.ts",
+        "apps/api/src/routes/salary.routes.ts",
+        "apps/api/test/helpers.ts",
+        "card/salary test files"
+      ],
+      "evidence": [
+        "credit-cards.routes.ts:35, salary.routes.ts:32",
+        "tests call ?date= extensively (e.g. credit-card-installments.test.ts)"
+      ],
+      "solution": "Add a `clock` option to buildApp (default: Africa/Cairo today()); routes use clock.today() for state; tests set the clock instead of ?date. The query parameter is kept only as an explicit read-only `asOf` (PFM-012).",
+      "steps": [
+        "Add clock to BuildAppOptions and createTestContext",
+        "Replace todayOf() for state with clock.today()",
+        "Migrate tests from ?date= to the injected clock (mechanical)",
+        "Keep timezone handling (configureTimeZone) unchanged"
+      ],
+      "effortHours": 8,
+      "effortAssumptions": "Mostly mechanical test changes; ~10 test files touched.",
+      "acceptance": [
+        "No production code path takes \"today\" from the request",
+        "All card and salary suites pass with the injected clock",
+        "Statement-boundary tests (closing day 20, month ends, 31st) unchanged in outcome"
+      ],
+      "autoTests": [
+        "Existing credit-cards, card-statement-history, credit-card-installments, salary suites",
+        "New: request with ?date in the future changes nothing on write routes"
+      ],
+      "manualVerification": [
+        "Card page and salary planner behave identically in the browser"
+      ],
+      "deployment": "Release only after the Phase 0 safety gate (PFM-002 backup verified, PFM-003 migration status known) and explicit owner approval; follow execution-checklist.md \"Deployment\".",
+      "rollback": "Revert the commit (no schema or data change).",
+      "migration": "None",
+      "productionImpact": "None while unreleased. On release: application behaviour only, no data change.",
+      "needsDisposableDb": false,
+      "needsApprovalBeforeDeploy": true,
+      "dod": [
+        "Code reviewed; diff limited to the task scope",
+        "Automated tests listed below added and passing locally (PGlite) and, once PFM-041 exists, in CI including the PostgreSQL job",
+        "Typecheck and lint clean",
+        "README / help text updated where behaviour changes",
+        "No production data, configuration or secrets touched"
+      ],
+      "phaseName": "Phase 1 — CI baseline and high-risk financial integrity",
+      "blockedBy": "",
+      "requiresProductionAccess": false,
+      "releaseRequiresSafetyGate": true
+    },
+    {
+      "id": "PFM-012",
+      "phase": 1,
+      "title": "Card reads become side-effect free; historical \"as of\" view is display-only",
+      "type": "Implementation",
+      "status": "Ready",
+      "priority": "High",
+      "risk": "High",
+      "auditRefs": [
+        "AUD-01",
+        "AUD-18"
+      ],
+      "dependencies": [
+        "PFM-011"
+      ],
+      "problem": "Every card read calls load() -> syncCard(), which inserts statements and assigns charges/lines. Approved decision 4 forbids historical dates from triggering synchronization; today even a past-date read writes.",
+      "impact": "Reads can create permanent ledger state; historical views cannot be offered safely.",
+      "modules": [
+        "apps/api/src/services/credit-card.service.ts syncCard() (221-300), load() (478), getOverview, getCard, allCardDues",
+        "credit-card-installments.service.ts statesFor()"
+      ],
+      "evidence": [
+        "credit-card.service.ts:478 load() = compute(await syncCard(...))",
+        "Audit probe: GET ?date=2030-01-01 closed the 2026-10-20 cycle and locked a purchase"
+      ],
+      "solution": "Split syncCard into (a) a write step that runs only with the server clock (on write routes, daily job, and once per read with the server date if still needed) and (b) a pure compute step that projects state as of a requested past date from stored rows without writing. A requested asOf later than server today is rejected (400).",
+      "steps": [
+        "Introduce syncCardAt(serverToday) used by writes and the daily job",
+        "Make compute accept asOf <= serverToday and treat statements with period_end >= asOf as not yet closed (display only)",
+        "GET routes: run sync with server date (or not at all, decided in PFM-010), then compute asOf",
+        "Validate asOf at the boundary (isoDate, <= today, >= card opening date)",
+        "Read-only transaction test proving GET with asOf issues no writes"
+      ],
+      "effortHours": 12,
+      "effortAssumptions": "Statement projection logic reuses statementCycleFor; preliminary — may grow if the as-of semantics for installment lines need design.",
+      "acceptance": [
+        "GET with any asOf issues no INSERT/UPDATE/DELETE (verified in a read-only transaction)",
+        "A future asOf returns 400 with a clear Arabic message",
+        "Statement history for seeded scenarios identical before/after the change",
+        "Normal closing still happens with the server clock"
+      ],
+      "autoTests": [
+        "Crafted early-close request: statements unchanged",
+        "Future date on mutation endpoints refused/ignored",
+        "Historical asOf read returns expected figures",
+        "Normal close + edit/lock behaviour",
+        "Closing-day/month-end/timezone boundaries (Africa/Cairo midnight)",
+        "Another user's card id with asOf -> 404"
+      ],
+      "manualVerification": [
+        "Card page, statements and installment plan pages unchanged for current date"
+      ],
+      "deployment": "Release only after the Phase 0 safety gate (PFM-002 backup verified, PFM-003 migration status known) and explicit owner approval; follow execution-checklist.md \"Deployment\".",
+      "rollback": "Revert the commit; no schema change. Statements created meanwhile by the server clock are valid.",
+      "migration": "None",
+      "productionImpact": "None while unreleased. On release: application behaviour only, no data change.",
+      "needsDisposableDb": false,
+      "needsApprovalBeforeDeploy": true,
+      "dod": [
+        "Code reviewed; diff limited to the task scope",
+        "Automated tests listed below added and passing locally (PGlite) and, once PFM-041 exists, in CI including the PostgreSQL job",
+        "Typecheck and lint clean",
+        "README / help text updated where behaviour changes",
+        "No production data, configuration or secrets touched"
+      ],
+      "phaseName": "Phase 1 — CI baseline and high-risk financial integrity",
+      "blockedBy": "",
+      "requiresProductionAccess": false,
+      "releaseRequiresSafetyGate": true
+    },
+    {
+      "id": "PFM-013",
+      "phase": 1,
+      "title": "Salary planner: separate the as-of query from salary write operations",
+      "type": "Implementation",
+      "status": "Needs Investigation",
+      "priority": "High",
+      "risk": "Medium",
+      "auditRefs": [
+        "AUD-01",
+        "NEW-F23"
+      ],
+      "dependencies": [
+        "PFM-010",
+        "PFM-011"
+      ],
+      "problem": "salary.routes.ts passes the client date to payDeduction, adjustPayment, receiveSalary and unlinkReceipt, and the planner's card dues call syncCard.",
+      "impact": "A client date can influence salary write decisions and close card statements.",
+      "modules": [
+        "apps/api/src/routes/salary.routes.ts",
+        "apps/api/src/services/salary.service.ts"
+      ],
+      "evidence": [
+        "salary.routes.ts:63,74,77,81 pass todayOf(req)",
+        "salary.service.ts:457 allCardDues(q, today)"
+      ],
+      "solution": "Writes use the server clock; the planner view accepts a validated asOf for display only and uses PFM-012's side-effect-free card projection.",
+      "steps": [
+        "Confirm from PFM-010 what each salary write uses \"today\" for",
+        "Switch writes to the server clock",
+        "Keep a validated display asOf",
+        "Tests"
+      ],
+      "effortHours": 5,
+      "effortAssumptions": "Preliminary until PFM-010 confirms the uses.",
+      "acceptance": [
+        "Salary writes ignore/refuse client dates",
+        "Planner view with past asOf writes nothing"
+      ],
+      "autoTests": [
+        "Salary suite with injected clock",
+        "Read-only transaction test for the planner view"
+      ],
+      "manualVerification": [
+        "Salary planner page"
+      ],
+      "deployment": "Release only after the Phase 0 safety gate (PFM-002 backup verified, PFM-003 migration status known) and explicit owner approval; follow execution-checklist.md \"Deployment\".",
+      "rollback": "Revert the commit.",
+      "migration": "None",
+      "productionImpact": "None while unreleased. On release: application behaviour only, no data change.",
+      "needsDisposableDb": false,
+      "needsApprovalBeforeDeploy": true,
+      "dod": [
+        "Code reviewed; diff limited to the task scope",
+        "Automated tests listed below added and passing locally (PGlite) and, once PFM-041 exists, in CI including the PostgreSQL job",
+        "Typecheck and lint clean",
+        "README / help text updated where behaviour changes",
+        "No production data, configuration or secrets touched"
+      ],
+      "phaseName": "Phase 1 — CI baseline and high-risk financial integrity",
+      "blockedBy": "",
+      "requiresProductionAccess": false,
+      "releaseRequiresSafetyGate": true
+    },
+    {
+      "id": "PFM-014",
+      "phase": 1,
+      "title": "Read-only check for statements closed before their period ended",
+      "type": "Verification",
+      "status": "Blocked",
+      "priority": "High",
+      "risk": "Low",
+      "auditRefs": [
+        "AUD-01"
+      ],
+      "dependencies": [
+        "PFM-002"
+      ],
+      "problem": "Unknown whether any production or local statement was closed early through ?date.",
+      "impact": "If any exist, purchases are wrongly locked; repair must be designed separately.",
+      "modules": [
+        "credit_card_statements (read-only query)"
+      ],
+      "evidence": [
+        "credit_card_statements has period_end and created_at (migration 0034)"
+      ],
+      "solution": "Query statements where created_at::date <= period_end (closed on or before their own last day). Run on the PFM-002 restored copy, not on production.",
+      "steps": [
+        "Run the query on the restored copy and on the local database",
+        "Record counts only (no personal data) in the decision log",
+        "If any found: open a separate, owner-approved repair task"
+      ],
+      "effortHours": 1,
+      "effortAssumptions": "Query only.",
+      "acceptance": [
+        "Count recorded for production copy and local DB"
+      ],
+      "autoTests": [],
+      "manualVerification": [
+        "Owner reviews counts"
+      ],
+      "productionImpact": "None (runs on a restored copy).",
+      "rollback": "Not applicable.",
+      "deployment": "No deployment (documentation / investigation / local tooling only).",
+      "needsApprovalBeforeDeploy": false,
+      "blockedBy": "PFM-002 (restored copy)",
+      "migration": "None",
+      "needsDisposableDb": false,
+      "dod": [
+        "Findings written into the task / decision log",
+        "Follow-up tasks updated (status, scope, estimate)"
+      ],
+      "phaseName": "Phase 1 — CI baseline and high-risk financial integrity",
+      "requiresProductionAccess": true,
+      "releaseRequiresSafetyGate": false
+    },
+    {
+      "id": "PFM-015",
+      "phase": 1,
+      "title": "Classify every path that adds spending to a card wallet (new vs historical vs correction vs reversal)",
+      "type": "Investigation",
+      "status": "Needs Investigation",
+      "priority": "High",
+      "risk": "Low",
+      "auditRefs": [
+        "AUD-02"
+      ],
+      "problem": "Card rules (paused, over limit) are enforced only on card-page purchases, but createExpense() is called by recurring transactions, imports, the AI assistant, salary deductions, installment-plan creation/rescheduling, and other modules can take money out of a card wallet (gold, transfers, loans, certificates, investments, clouds, association payments).",
+      "impact": "Without a classification, a central guard would either block legitimate history/corrections or leave gaps.",
+      "modules": [
+        "expense.service.ts createExpense/updateExpense",
+        "recurring.service.ts:378",
+        "import-export/commit.ts:96",
+        "ai/actions.ts:335",
+        "salary.service.ts:772",
+        "credit-card-installments.service.ts:185,497,500",
+        "credit-card.service.ts:773",
+        "gold.service.ts",
+        "transfer.service.ts",
+        "settlement.service.ts",
+        "certificates.service.ts",
+        "investments.service.ts",
+        "investment-clouds.service.ts",
+        "associations.service.ts"
+      ],
+      "evidence": [
+        "grep createExpense call sites (preflight)",
+        "credit-card.service.ts:729-730 paused card keeps wallet active",
+        "credit-card.service.ts:768-770 limit check only in addPurchase"
+      ],
+      "solution": "Produce a table: entry point -> category (new activity / historical record / correction (edit) / reversal / plan cost) -> rule (block when paused? check limit?). Owner approves the table.",
+      "steps": [
+        "List entry points",
+        "Propose a category and rule for each",
+        "Identify the controlled historical path (see PFM-018)",
+        "Owner sign-off"
+      ],
+      "effortHours": 4,
+      "effortAssumptions": "Static analysis.",
+      "acceptance": [
+        "Every card-wallet outflow path classified with an approved rule"
+      ],
+      "autoTests": [],
+      "manualVerification": [
+        "Owner approval"
+      ],
+      "productionImpact": "None.",
+      "rollback": "Not applicable.",
+      "deployment": "No deployment (documentation / investigation / local tooling only).",
+      "needsApprovalBeforeDeploy": false,
+      "dependencies": [],
+      "migration": "None",
+      "needsDisposableDb": false,
+      "dod": [
+        "Findings written into the task / decision log",
+        "Follow-up tasks updated (status, scope, estimate)"
+      ],
+      "phaseName": "Phase 1 — CI baseline and high-risk financial integrity",
+      "blockedBy": "",
+      "requiresProductionAccess": false,
+      "releaseRequiresSafetyGate": false
+    },
+    {
+      "id": "PFM-016",
+      "phase": 1,
+      "title": "Central card-spending guard: paused cards reject new activity from every entry point",
+      "type": "Implementation",
+      "status": "Blocked",
+      "priority": "High",
+      "risk": "Medium",
+      "auditRefs": [
+        "AUD-02a"
+      ],
+      "dependencies": [
+        "PFM-015"
+      ],
+      "problem": "A paused card's wallet stays active, so new spending through other screens is accepted.",
+      "impact": "Card figures include spending the card is set to refuse (approved decision 2).",
+      "modules": [
+        "new services/card-spending-guard.ts (one place)",
+        "every entry point classified \"new activity\" in PFM-015"
+      ],
+      "evidence": [
+        "credit-card.service.ts:729-730",
+        "guards.ts:27-50 requireWallet checks only wallet status/date"
+      ],
+      "solution": "assertCardAcceptsSpending(q, walletId, amount, kind) called by every new-activity path; repayments and reversals unaffected; historical path handled by PFM-018.",
+      "steps": [
+        "Implement the guard with cardOfWallet()",
+        "Call it from each new-activity entry point (per PFM-015)",
+        "Arabic message naming the card and its status",
+        "Tests per entry point"
+      ],
+      "effortHours": 8,
+      "effortAssumptions": "About 10 entry points; preliminary until PFM-015 is approved.",
+      "acceptance": [
+        "Each new-activity entry point on a paused card returns 422 with the card message",
+        "Repayments, reversals and edits of existing records keep working",
+        "Re-activated card accepts spending"
+      ],
+      "autoTests": [
+        "API test per entry point (expense, recurring run, import, AI action, gold, transfer out, loan given, certificate, investment funding, cloud deposit, association payment, installment plan)",
+        "Cross-user card id -> 404"
+      ],
+      "manualVerification": [
+        "Expenses screen with a paused card shows the message"
+      ],
+      "deployment": "Release only after the Phase 0 safety gate (PFM-002 backup verified, PFM-003 migration status known) and explicit owner approval; follow execution-checklist.md \"Deployment\".",
+      "rollback": "Revert the commit (no data change).",
+      "blockedBy": "PFM-015 approval",
+      "migration": "None",
+      "productionImpact": "None while unreleased. On release: application behaviour only, no data change.",
+      "needsDisposableDb": false,
+      "needsApprovalBeforeDeploy": true,
+      "dod": [
+        "Code reviewed; diff limited to the task scope",
+        "Automated tests listed below added and passing locally (PGlite) and, once PFM-041 exists, in CI including the PostgreSQL job",
+        "Typecheck and lint clean",
+        "README / help text updated where behaviour changes",
+        "No production data, configuration or secrets touched"
+      ],
+      "phaseName": "Phase 1 — CI baseline and high-risk financial integrity",
+      "requiresProductionAccess": false,
+      "releaseRequiresSafetyGate": true
+    },
+    {
+      "id": "PFM-017",
+      "phase": 1,
+      "title": "Apply the over-limit policy (block / warn) in the same guard",
+      "type": "Implementation",
+      "status": "Blocked",
+      "priority": "High",
+      "risk": "Medium",
+      "auditRefs": [
+        "AUD-02b"
+      ],
+      "dependencies": [
+        "PFM-016"
+      ],
+      "problem": "over_limit_policy = block is enforced only in addPurchase; other paths ignore the limit.",
+      "impact": "Available credit can go negative without the configured block or warning.",
+      "modules": [
+        "card-spending-guard.ts",
+        "credit-card.service.ts cardFigures usage"
+      ],
+      "evidence": [
+        "credit-card.service.ts:768-770",
+        "wallet.service.ts:66-75 card wallets skipped by assertWalletCovers"
+      ],
+      "solution": "Guard computes limitUsed + amount with the existing cardFigures (no second formula); block -> 422 with available amount; warn -> allowed + overLimit flag in the response.",
+      "steps": [
+        "Extend guard",
+        "Return warning flag through each entry point response where the UI can show it",
+        "Tests"
+      ],
+      "effortHours": 5,
+      "effortAssumptions": "UI warning display may need small changes per screen.",
+      "acceptance": [
+        "Over-limit on block card refused everywhere with the available amount",
+        "warn card saved with a visible warning",
+        "Same figures as the card page"
+      ],
+      "autoTests": [
+        "block/warn per entry point",
+        "Engine cardFigures unchanged (existing tests)"
+      ],
+      "manualVerification": [
+        "Warning visible on expenses screen"
+      ],
+      "deployment": "Release only after the Phase 0 safety gate (PFM-002 backup verified, PFM-003 migration status known) and explicit owner approval; follow execution-checklist.md \"Deployment\".",
+      "rollback": "Revert the commit.",
+      "blockedBy": "PFM-016 (which waits for PFM-015 approval)",
+      "migration": "None",
+      "productionImpact": "None while unreleased. On release: application behaviour only, no data change.",
+      "needsDisposableDb": false,
+      "needsApprovalBeforeDeploy": true,
+      "dod": [
+        "Code reviewed; diff limited to the task scope",
+        "Automated tests listed below added and passing locally (PGlite) and, once PFM-041 exists, in CI including the PostgreSQL job",
+        "Typecheck and lint clean",
+        "README / help text updated where behaviour changes",
+        "No production data, configuration or secrets touched"
+      ],
+      "phaseName": "Phase 1 — CI baseline and high-risk financial integrity",
+      "requiresProductionAccess": false,
+      "releaseRequiresSafetyGate": true
+    },
+    {
+      "id": "PFM-018",
+      "phase": 1,
+      "title": "Controlled historical-entry path for card wallets",
+      "type": "Implementation",
+      "status": "Needs Investigation",
+      "priority": "Medium",
+      "risk": "Medium",
+      "auditRefs": [
+        "AUD-02a"
+      ],
+      "dependencies": [
+        "PFM-015"
+      ],
+      "problem": "Approved decision 2 requires historical transactions and corrections to use a separate, explicitly controlled path, which does not exist (imports bypass with `history: true` only for gold).",
+      "impact": "Without it, PFM-016 would block legitimate late-arriving or historical card records.",
+      "modules": [
+        "expense creation API (new explicit flag or endpoint)",
+        "import-export/commit.ts",
+        "web expense form (advanced option)"
+      ],
+      "evidence": [
+        "import-export/commit.ts uses createPurchase(..., { history: true }) for gold only"
+      ],
+      "solution": "Option to decide: an explicit `recordType: \"historical\"` flag allowed only for dates before the card was paused (or before the open cycle), audited (tagged on the record), and still validated for amount/category/wallet ownership; never usable to create a dated-today purchase.",
+      "steps": [
+        "Owner chooses the exact rule (date bound, who can use it, UI placement)",
+        "Implement flag + audit tag",
+        "Imports use it explicitly",
+        "Tests"
+      ],
+      "effortHours": 8,
+      "effortAssumptions": "Preliminary; depends on the chosen rule.",
+      "acceptance": [
+        "Historical entry on a paused card succeeds only within the approved bound and is tagged",
+        "Same request without the flag is refused",
+        "Cannot bypass amount/ownership validation"
+      ],
+      "autoTests": [
+        "Flag within/outside bound",
+        "Cross-user",
+        "Import of historical card rows"
+      ],
+      "manualVerification": [
+        "Owner tries the UI flow"
+      ],
+      "migration": "Possibly an additive tag column on expense_transactions (e.g. entry_kind).",
+      "productionImpact": "Additive column when released.",
+      "deployment": "Release only after the Phase 0 safety gate (PFM-002 backup verified, PFM-003 migration status known) and explicit owner approval; follow execution-checklist.md \"Deployment\".",
+      "rollback": "Revert code; additive column can stay unused.",
+      "needsDisposableDb": false,
+      "needsApprovalBeforeDeploy": true,
+      "dod": [
+        "Code reviewed; diff limited to the task scope",
+        "Automated tests listed below added and passing locally (PGlite) and, once PFM-041 exists, in CI including the PostgreSQL job",
+        "Typecheck and lint clean",
+        "README / help text updated where behaviour changes",
+        "No production data, configuration or secrets touched"
+      ],
+      "phaseName": "Phase 1 — CI baseline and high-risk financial integrity",
+      "blockedBy": "",
+      "requiresProductionAccess": false,
+      "releaseRequiresSafetyGate": true
+    },
+    {
+      "id": "PFM-020",
+      "phase": 2,
+      "title": "Duplicate-submission protection (requestId) for income records",
+      "type": "Implementation",
+      "status": "Ready",
+      "priority": "High",
+      "risk": "Low",
+      "auditRefs": [
+        "AUD-05",
+        "AUD-05a"
+      ],
+      "dependencies": [
+        "PFM-041"
+      ],
+      "problem": "Income records have no idempotency key; a retry, second tab or network failure can save the same money twice.",
+      "impact": "Double-counted money in balances, reports and progress figures.",
+      "modules": [
+        "packages/shared/src/validation/schemas.ts incomeCreateSchema (:223)",
+        "apps/api/src/services/income.service.ts",
+        "apps/web income form"
+      ],
+      "evidence": [
+        "schemas.ts:223 no requestId"
+      ],
+      "solution": "Same pattern as gold/expenses: optional `requestId` (UUID) in the create schema; `request_id UUID` column with unique partial index (user_id, request_id); look up first and return the existing record; ON CONFLICT DO NOTHING for races; forms send newRequestId() per opened form.",
+      "steps": [
+        "Additive migration (column + partial unique index)",
+        "Schema + service lookup-first + conflict handling",
+        "Reuse across types -> 409",
+        "Web forms send requestId",
+        "Tests incl. PostgreSQL concurrency in CI"
+      ],
+      "effortHours": 5,
+      "effortAssumptions": "Pattern already exists (gold_transactions, expense_transactions).",
+      "acceptance": [
+        "Same requestId twice -> one record, one wallet movement, identical response",
+        "Two different requestIds with identical amount/date -> two records (legitimate)",
+        "Concurrent duplicates (PostgreSQL job) -> one record",
+        "A failed attempt can be retried with the same id",
+        "Another user's requestId never returns my record"
+      ],
+      "autoTests": [
+        "Retry",
+        "Concurrent retry (TEST_DATABASE_URL)",
+        "Legitimate repeat with new id",
+        "Failure then retry",
+        "Isolation",
+        "Migration test: existing rows unchanged"
+      ],
+      "manualVerification": [
+        "Double-click on the form saves once"
+      ],
+      "migration": "Additive: request_id UUID column + partial unique index; no data change.",
+      "productionImpact": "Additive schema change on release.",
+      "deployment": "Release only after the Phase 0 safety gate (PFM-002 backup verified, PFM-003 migration status known) and explicit owner approval; follow execution-checklist.md \"Deployment\".",
+      "rollback": "Revert code; column/index are additive and can remain.",
+      "needsDisposableDb": false,
+      "needsApprovalBeforeDeploy": true,
+      "dod": [
+        "Code reviewed; diff limited to the task scope",
+        "Automated tests listed below added and passing locally (PGlite) and, once PFM-041 exists, in CI including the PostgreSQL job",
+        "Typecheck and lint clean",
+        "README / help text updated where behaviour changes",
+        "No production data, configuration or secrets touched"
+      ],
+      "phaseName": "Phase 2 — Transaction integrity and business rules",
+      "blockedBy": "",
+      "requiresProductionAccess": false,
+      "releaseRequiresSafetyGate": true
+    },
+    {
+      "id": "PFM-021",
+      "phase": 2,
+      "title": "Duplicate-submission protection (requestId) for association installment payments",
+      "type": "Implementation",
+      "status": "Ready",
+      "priority": "High",
+      "risk": "Low",
+      "auditRefs": [
+        "AUD-05",
+        "AUD-05b"
+      ],
+      "dependencies": [
+        "PFM-041"
+      ],
+      "problem": "Association installment payments have no idempotency key; a retry, second tab or network failure can save the same money twice.",
+      "impact": "Double-counted money in balances, reports and progress figures.",
+      "modules": [
+        "schemas.ts associationPaymentCreateSchema (:612)",
+        "associations.service.ts payNextInstallment",
+        "apps/web/src/features/associations/forms.tsx"
+      ],
+      "evidence": [
+        "schemas.ts:612 no requestId"
+      ],
+      "solution": "Same pattern as gold/expenses: optional `requestId` (UUID) in the create schema; `request_id UUID` column with unique partial index (user_id, request_id); look up first and return the existing record; ON CONFLICT DO NOTHING for races; forms send newRequestId() per opened form.",
+      "steps": [
+        "Additive migration (column + partial unique index)",
+        "Schema + service lookup-first + conflict handling",
+        "Reuse across types -> 409",
+        "Web forms send requestId",
+        "Tests incl. PostgreSQL concurrency in CI"
+      ],
+      "effortHours": 5,
+      "effortAssumptions": "Pattern already exists (gold_transactions, expense_transactions).",
+      "acceptance": [
+        "Same requestId twice -> one record, one wallet movement, identical response",
+        "Two different requestIds with identical amount/date -> two records (legitimate)",
+        "Concurrent duplicates (PostgreSQL job) -> one record",
+        "A failed attempt can be retried with the same id",
+        "Another user's requestId never returns my record"
+      ],
+      "autoTests": [
+        "Retry",
+        "Concurrent retry (TEST_DATABASE_URL)",
+        "Legitimate repeat with new id",
+        "Failure then retry",
+        "Isolation",
+        "Migration test: existing rows unchanged"
+      ],
+      "manualVerification": [
+        "Double-click on the form saves once"
+      ],
+      "migration": "Additive: request_id UUID column + partial unique index; no data change.",
+      "productionImpact": "Additive schema change on release.",
+      "deployment": "Release only after the Phase 0 safety gate (PFM-002 backup verified, PFM-003 migration status known) and explicit owner approval; follow execution-checklist.md \"Deployment\".",
+      "rollback": "Revert code; column/index are additive and can remain.",
+      "needsDisposableDb": false,
+      "needsApprovalBeforeDeploy": true,
+      "dod": [
+        "Code reviewed; diff limited to the task scope",
+        "Automated tests listed below added and passing locally (PGlite) and, once PFM-041 exists, in CI including the PostgreSQL job",
+        "Typecheck and lint clean",
+        "README / help text updated where behaviour changes",
+        "No production data, configuration or secrets touched"
+      ],
+      "phaseName": "Phase 2 — Transaction integrity and business rules",
+      "blockedBy": "",
+      "requiresProductionAccess": false,
+      "releaseRequiresSafetyGate": true
+    },
+    {
+      "id": "PFM-022",
+      "phase": 2,
+      "title": "Duplicate-submission protection (requestId) for loans/debts and their repayments",
+      "type": "Implementation",
+      "status": "Ready",
+      "priority": "High",
+      "risk": "Low",
+      "auditRefs": [
+        "AUD-05",
+        "AUD-05c"
+      ],
+      "dependencies": [
+        "PFM-041"
+      ],
+      "problem": "Loans/debts and their repayments have no idempotency key; a retry, second tab or network failure can save the same money twice.",
+      "impact": "Double-counted money in balances, reports and progress figures.",
+      "modules": [
+        "schemas.ts settlement create + repaymentCreateSchema (:429)",
+        "settlement.service.ts"
+      ],
+      "evidence": [
+        "schemas.ts:429 no requestId"
+      ],
+      "solution": "Same pattern as gold/expenses: optional `requestId` (UUID) in the create schema; `request_id UUID` column with unique partial index (user_id, request_id); look up first and return the existing record; ON CONFLICT DO NOTHING for races; forms send newRequestId() per opened form.",
+      "steps": [
+        "Additive migration (column + partial unique index)",
+        "Schema + service lookup-first + conflict handling",
+        "Reuse across types -> 409",
+        "Web forms send requestId",
+        "Tests incl. PostgreSQL concurrency in CI"
+      ],
+      "effortHours": 6,
+      "effortAssumptions": "Pattern already exists (gold_transactions, expense_transactions).",
+      "acceptance": [
+        "Same requestId twice -> one record, one wallet movement, identical response",
+        "Two different requestIds with identical amount/date -> two records (legitimate)",
+        "Concurrent duplicates (PostgreSQL job) -> one record",
+        "A failed attempt can be retried with the same id",
+        "Another user's requestId never returns my record"
+      ],
+      "autoTests": [
+        "Retry",
+        "Concurrent retry (TEST_DATABASE_URL)",
+        "Legitimate repeat with new id",
+        "Failure then retry",
+        "Isolation",
+        "Migration test: existing rows unchanged"
+      ],
+      "manualVerification": [
+        "Double-click on the form saves once"
+      ],
+      "migration": "Additive: request_id UUID column + partial unique index; no data change.",
+      "productionImpact": "Additive schema change on release.",
+      "deployment": "Release only after the Phase 0 safety gate (PFM-002 backup verified, PFM-003 migration status known) and explicit owner approval; follow execution-checklist.md \"Deployment\".",
+      "rollback": "Revert code; column/index are additive and can remain.",
+      "needsDisposableDb": false,
+      "needsApprovalBeforeDeploy": true,
+      "dod": [
+        "Code reviewed; diff limited to the task scope",
+        "Automated tests listed below added and passing locally (PGlite) and, once PFM-041 exists, in CI including the PostgreSQL job",
+        "Typecheck and lint clean",
+        "README / help text updated where behaviour changes",
+        "No production data, configuration or secrets touched"
+      ],
+      "phaseName": "Phase 2 — Transaction integrity and business rules",
+      "blockedBy": "",
+      "requiresProductionAccess": false,
+      "releaseRequiresSafetyGate": true
+    },
+    {
+      "id": "PFM-023",
+      "phase": 2,
+      "title": "Duplicate-submission protection (requestId) for certificate purchases and return receipts",
+      "type": "Implementation",
+      "status": "Ready",
+      "priority": "High",
+      "risk": "Low",
+      "auditRefs": [
+        "AUD-05",
+        "AUD-05d"
+      ],
+      "dependencies": [
+        "PFM-041"
+      ],
+      "problem": "Certificate purchases and return receipts have no idempotency key; a retry, second tab or network failure can save the same money twice.",
+      "impact": "Double-counted money in balances, reports and progress figures.",
+      "modules": [
+        "certificates.service.ts",
+        "certificate schemas"
+      ],
+      "evidence": [
+        "No request_id in bank_certificates/certificate_returns migrations"
+      ],
+      "solution": "Same pattern as gold/expenses: optional `requestId` (UUID) in the create schema; `request_id UUID` column with unique partial index (user_id, request_id); look up first and return the existing record; ON CONFLICT DO NOTHING for races; forms send newRequestId() per opened form.",
+      "steps": [
+        "Additive migration (column + partial unique index)",
+        "Schema + service lookup-first + conflict handling",
+        "Reuse across types -> 409",
+        "Web forms send requestId",
+        "Tests incl. PostgreSQL concurrency in CI"
+      ],
+      "effortHours": 5,
+      "effortAssumptions": "Pattern already exists (gold_transactions, expense_transactions).",
+      "acceptance": [
+        "Same requestId twice -> one record, one wallet movement, identical response",
+        "Two different requestIds with identical amount/date -> two records (legitimate)",
+        "Concurrent duplicates (PostgreSQL job) -> one record",
+        "A failed attempt can be retried with the same id",
+        "Another user's requestId never returns my record"
+      ],
+      "autoTests": [
+        "Retry",
+        "Concurrent retry (TEST_DATABASE_URL)",
+        "Legitimate repeat with new id",
+        "Failure then retry",
+        "Isolation",
+        "Migration test: existing rows unchanged"
+      ],
+      "manualVerification": [
+        "Double-click on the form saves once"
+      ],
+      "migration": "Additive: request_id UUID column + partial unique index; no data change.",
+      "productionImpact": "Additive schema change on release.",
+      "deployment": "Release only after the Phase 0 safety gate (PFM-002 backup verified, PFM-003 migration status known) and explicit owner approval; follow execution-checklist.md \"Deployment\".",
+      "rollback": "Revert code; column/index are additive and can remain.",
+      "needsDisposableDb": false,
+      "needsApprovalBeforeDeploy": true,
+      "dod": [
+        "Code reviewed; diff limited to the task scope",
+        "Automated tests listed below added and passing locally (PGlite) and, once PFM-041 exists, in CI including the PostgreSQL job",
+        "Typecheck and lint clean",
+        "README / help text updated where behaviour changes",
+        "No production data, configuration or secrets touched"
+      ],
+      "phaseName": "Phase 2 — Transaction integrity and business rules",
+      "blockedBy": "",
+      "requiresProductionAccess": false,
+      "releaseRequiresSafetyGate": true
+    },
+    {
+      "id": "PFM-024",
+      "phase": 2,
+      "title": "Apply the approved overdraft policy: wallets may go negative (remove funds-only refusals)",
+      "type": "Implementation",
+      "status": "Blocked",
+      "priority": "High",
+      "risk": "Medium",
+      "auditRefs": [
+        "AUD-06"
+      ],
+      "dependencies": [
+        "PFM-025"
+      ],
+      "problem": "Approved decision 1 allows negative balances everywhere, but assertWalletCovers() still refuses transfers (with fees), gold purchases, association payments, investment funding and savings-cloud deposits.",
+      "impact": "Inconsistent behaviour between screens; the approved rule is not implemented.",
+      "modules": [
+        "wallet.service.ts assertWalletCovers()",
+        "associations.service.ts (2 calls)",
+        "gold.service.ts (2)",
+        "investments.service.ts (2)",
+        "investment-clouds.service.ts (1)",
+        "transfer.service.ts (1)",
+        "tests asserting INSUFFICIENT_FUNDS: association-partial-payments (4), gold-sales (1), investment-integration (1), transfer-fee-toggle (2)"
+      ],
+      "evidence": [
+        "grep assertWalletCovers call sites (8)",
+        "grep INSUFFICIENT_FUNDS in tests (8 assertions)"
+      ],
+      "solution": "Remove only the balance-sufficiency refusal; keep row locking where it serialises other checks; keep unrelated rules (card repayment <= outstanding, portfolio cash for buys, limits via PFM-017, amount/ownership validation). Update UI messages that promise a funds check.",
+      "steps": [
+        "Confirm PFM-025 resolution",
+        "Replace assertWalletCovers refusals; keep the lock if other checks depend on it",
+        "Update the 8 test assertions to the new rule (do not delete tests — rewrite them to assert negative balances are allowed and reconciled)",
+        "Update wallet-impact UI text and README"
+      ],
+      "effortHours": 8,
+      "effortAssumptions": "No schema change.",
+      "acceptance": [
+        "Each former refusal now saves and the wallet shows the negative balance",
+        "Portfolio cash, card repayment and limit rules unchanged",
+        "Balances reconcile (PFM-042)"
+      ],
+      "autoTests": [
+        "Per entry point: negative balance allowed, movement recorded once",
+        "Unrelated validation still refuses bad input"
+      ],
+      "manualVerification": [
+        "Wallet page shows negative balance clearly"
+      ],
+      "deployment": "Release only after the Phase 0 safety gate (PFM-002 backup verified, PFM-003 migration status known) and explicit owner approval; follow execution-checklist.md \"Deployment\".",
+      "rollback": "Revert the commit (no data change; negative balances created meanwhile remain valid history).",
+      "blockedBy": "PFM-025 owner confirmation",
+      "migration": "None",
+      "productionImpact": "None while unreleased. On release: application behaviour only, no data change.",
+      "needsDisposableDb": false,
+      "needsApprovalBeforeDeploy": true,
+      "dod": [
+        "Code reviewed; diff limited to the task scope",
+        "Automated tests listed below added and passing locally (PGlite) and, once PFM-041 exists, in CI including the PostgreSQL job",
+        "Typecheck and lint clean",
+        "README / help text updated where behaviour changes",
+        "No production data, configuration or secrets touched"
+      ],
+      "phaseName": "Phase 2 — Transaction integrity and business rules",
+      "requiresProductionAccess": false,
+      "releaseRequiresSafetyGate": true
+    },
+    {
+      "id": "PFM-025",
+      "phase": 2,
+      "title": "Resolve conflicts between the overdraft decision and earlier explicit requirements",
+      "type": "Investigation",
+      "status": "Needs Investigation",
+      "priority": "High",
+      "risk": "Low",
+      "auditRefs": [
+        "AUD-06",
+        "DECISION-1"
+      ],
+      "problem": "Earlier task specifications explicitly required sufficient-funds checks (gold purchases: \"Validate sufficient funds\"; association payments: wallet must cover the payment). Decision 1 now says all wallets may go negative. Card wallets are already negative by design but have a limit policy (decision 2).",
+      "impact": "Implementing decision 1 silently would contradict documented feature behaviour and tests.",
+      "modules": [
+        "gold.service.ts",
+        "associations.service.ts",
+        "README sections for gold/associations"
+      ],
+      "evidence": [
+        "Gold feature spec (session 2026-10-17) and tests gold-sales.test.ts INSUFFICIENT_FUNDS",
+        "association-partial-payments.test.ts INSUFFICIENT_FUNDS (4)"
+      ],
+      "solution": "Owner confirms: (1) decision 1 overrides the earlier gold/association funds checks; (2) \"all wallet types\" excludes the card credit-limit policy (card limit stays governed by decision 2 / PFM-017); (3) whether a warning (not a refusal) should be shown when a payment makes a wallet negative.",
+      "steps": [
+        "Present the three questions",
+        "Record answers in the decision log",
+        "Adjust PFM-024 scope"
+      ],
+      "effortHours": 1,
+      "effortAssumptions": "Owner available.",
+      "acceptance": [
+        "Three answers recorded"
+      ],
+      "autoTests": [],
+      "manualVerification": [
+        "Owner confirmation"
+      ],
+      "productionImpact": "None.",
+      "rollback": "Not applicable.",
+      "deployment": "No deployment (documentation / investigation / local tooling only).",
+      "needsApprovalBeforeDeploy": false,
+      "dependencies": [],
+      "migration": "None",
+      "needsDisposableDb": false,
+      "dod": [
+        "Findings written into the task / decision log",
+        "Follow-up tasks updated (status, scope, estimate)"
+      ],
+      "phaseName": "Phase 2 — Transaction integrity and business rules",
+      "blockedBy": "",
+      "requiresProductionAccess": false,
+      "releaseRequiresSafetyGate": false
+    },
+    {
+      "id": "PFM-026",
+      "phase": 2,
+      "title": "Reversal design per record type (trace callers, reports, exports, foreign keys)",
+      "type": "Investigation",
+      "status": "Needs Investigation",
+      "priority": "High",
+      "risk": "Low",
+      "auditRefs": [
+        "AUD-07",
+        "DECISION-3"
+      ],
+      "problem": "Expenses, income, transfers, gold, certificates, loans/debts and association payouts are hard-deleted (copy only in audit_log). Two reversal models already exist: \"reversed_at + filtered readers\" (association payments, investments) and \"reversal record table, source row removed\" (card payments 0056).",
+      "impact": "Without a per-type design, reversals could double-count (missed reader filter) or lose links.",
+      "modules": [
+        "DELETE call sites: expense_transactions (7), income_transactions (5), wallet_transfers (2), gold_transactions (2), bank_certificates (1), association_payouts (1)",
+        "wallet_movements view",
+        "reports, budgets, gamification, exports, import undo"
+      ],
+      "evidence": [
+        "Audit F-08 grep counts",
+        "69 queries read expense_transactions (association reversal analysis)"
+      ],
+      "solution": "For each type choose the model, list every reader that must change, FK impacts (e.g. expense fee rows, transfer fee expenses, linked records), import-undo behaviour, and edit behaviour (edits stay edits).",
+      "steps": [
+        "Per type: callers, readers, FKs, exports",
+        "Choose model with rationale",
+        "Define what \"actor\" is recorded (user id from session)",
+        "Owner review"
+      ],
+      "effortHours": 6,
+      "effortAssumptions": "Static analysis.",
+      "acceptance": [
+        "Design table approved; each type has a model, reader list and test list"
+      ],
+      "autoTests": [],
+      "manualVerification": [
+        "Owner approval"
+      ],
+      "productionImpact": "None.",
+      "rollback": "Not applicable.",
+      "deployment": "No deployment (documentation / investigation / local tooling only).",
+      "needsApprovalBeforeDeploy": false,
+      "dependencies": [],
+      "migration": "None",
+      "needsDisposableDb": false,
+      "dod": [
+        "Findings written into the task / decision log",
+        "Follow-up tasks updated (status, scope, estimate)"
+      ],
+      "phaseName": "Phase 2 — Transaction integrity and business rules",
+      "blockedBy": "",
+      "requiresProductionAccess": false,
+      "releaseRequiresSafetyGate": false
+    },
+    {
+      "id": "PFM-027",
+      "phase": 2,
+      "title": "Reverse instead of delete: expenses and income (including fee expenses)",
+      "type": "Implementation",
+      "status": "Blocked",
+      "priority": "Medium",
+      "risk": "High",
+      "auditRefs": [
+        "AUD-07b",
+        "DECISION-3"
+      ],
+      "dependencies": [
+        "PFM-026",
+        "PFM-041"
+      ],
+      "problem": "Deleting expenses and income (including fee expenses) removes them from history (approved decision 3 requires reversal with history).",
+      "impact": "Lost financial history; reconciliation against bank statements is impossible after a delete.",
+      "modules": [
+        "expense.service.ts",
+        "income.service.ts",
+        "transactions.repo.ts",
+        "ledger readers",
+        "web expenses/income pages"
+      ],
+      "evidence": [
+        "Audit F-08 (hard-delete call sites)",
+        "PFM-026 design"
+      ],
+      "solution": "Implement the PFM-026 model: original kept and marked (reason, timestamp, actor), effects reversed exactly once in one transaction, excluded from active totals, visible in history; duplicate reversal -> 409; owner-only (RLS).",
+      "steps": [
+        "Additive migration per PFM-026",
+        "Service reverse function (lock row, check state, apply, record)",
+        "Update every reader listed in PFM-026",
+        "UI: reverse action + marked history",
+        "Tests"
+      ],
+      "effortHours": 16,
+      "effortAssumptions": "Preliminary; depends on PFM-026 reader counts.",
+      "acceptance": [
+        "Reversed record visible and marked; excluded from balances, reports, dashboards, exports",
+        "Effects restored exactly once; concurrent reversal -> one success",
+        "Other user -> 404",
+        "Edits of active records unchanged"
+      ],
+      "autoTests": [
+        "Reversal per type",
+        "Duplicate and concurrent reversal",
+        "Totals/reports/export reconciliation",
+        "Isolation",
+        "Migration test (existing rows unchanged)"
+      ],
+      "manualVerification": [
+        "Reverse from the UI at phone and desktop widths"
+      ],
+      "migration": "Additive (per PFM-026).",
+      "productionImpact": "Additive schema change on release; no rewrite of existing rows.",
+      "deployment": "Release only after the Phase 0 safety gate (PFM-002 backup verified, PFM-003 migration status known) and explicit owner approval; follow execution-checklist.md \"Deployment\".",
+      "rollback": "Revert code; additive schema remains; reversed records stay valid history.",
+      "blockedBy": "PFM-026 design approval",
+      "needsDisposableDb": false,
+      "needsApprovalBeforeDeploy": true,
+      "dod": [
+        "Code reviewed; diff limited to the task scope",
+        "Automated tests listed below added and passing locally (PGlite) and, once PFM-041 exists, in CI including the PostgreSQL job",
+        "Typecheck and lint clean",
+        "README / help text updated where behaviour changes",
+        "No production data, configuration or secrets touched"
+      ],
+      "phaseName": "Phase 2 — Transaction integrity and business rules",
+      "requiresProductionAccess": false,
+      "releaseRequiresSafetyGate": true
+    },
+    {
+      "id": "PFM-028",
+      "phase": 2,
+      "title": "Reverse instead of delete: wallet transfers, routing card-destination transfers to the existing card reversal",
+      "type": "Implementation",
+      "status": "Blocked",
+      "priority": "Medium",
+      "risk": "High",
+      "auditRefs": [
+        "AUD-07c",
+        "AUD-22",
+        "DECISION-3"
+      ],
+      "dependencies": [
+        "PFM-026",
+        "PFM-041"
+      ],
+      "problem": "Deleting wallet transfers, routing card-destination transfers to the existing card reversal removes them from history (approved decision 3 requires reversal with history).",
+      "impact": "Lost financial history; reconciliation against bank statements is impossible after a delete.",
+      "modules": [
+        "transfer.service.ts deleteTransfer",
+        "transfers.routes.ts:22",
+        "credit-card.service.ts reverseRepayment (reuse, no second implementation)",
+        "web transfers page"
+      ],
+      "evidence": [
+        "Audit F-08 (hard-delete call sites)",
+        "PFM-026 design"
+      ],
+      "solution": "Implement the PFM-026 model: original kept and marked (reason, timestamp, actor), effects reversed exactly once in one transaction, excluded from active totals, visible in history; duplicate reversal -> 409; owner-only (RLS).",
+      "steps": [
+        "Additive migration per PFM-026",
+        "Service reverse function (lock row, check state, apply, record)",
+        "Update every reader listed in PFM-026",
+        "UI: reverse action + marked history",
+        "Tests"
+      ],
+      "effortHours": 10,
+      "effortAssumptions": "Preliminary; depends on PFM-026 reader counts.",
+      "acceptance": [
+        "Reversed record visible and marked; excluded from balances, reports, dashboards, exports",
+        "Effects restored exactly once; concurrent reversal -> one success",
+        "Other user -> 404",
+        "Edits of active records unchanged"
+      ],
+      "autoTests": [
+        "Reversal per type",
+        "Duplicate and concurrent reversal",
+        "Totals/reports/export reconciliation",
+        "Isolation",
+        "Migration test (existing rows unchanged)"
+      ],
+      "manualVerification": [
+        "Reverse from the UI at phone and desktop widths"
+      ],
+      "migration": "Additive (per PFM-026).",
+      "productionImpact": "Additive schema change on release; no rewrite of existing rows.",
+      "deployment": "Release only after the Phase 0 safety gate (PFM-002 backup verified, PFM-003 migration status known) and explicit owner approval; follow execution-checklist.md \"Deployment\".",
+      "rollback": "Revert code; additive schema remains; reversed records stay valid history.",
+      "blockedBy": "PFM-026 design approval",
+      "needsDisposableDb": false,
+      "needsApprovalBeforeDeploy": true,
+      "dod": [
+        "Code reviewed; diff limited to the task scope",
+        "Automated tests listed below added and passing locally (PGlite) and, once PFM-041 exists, in CI including the PostgreSQL job",
+        "Typecheck and lint clean",
+        "README / help text updated where behaviour changes",
+        "No production data, configuration or secrets touched"
+      ],
+      "phaseName": "Phase 2 — Transaction integrity and business rules",
+      "requiresProductionAccess": false,
+      "releaseRequiresSafetyGate": true
+    },
+    {
+      "id": "PFM-029",
+      "phase": 2,
+      "title": "Reverse instead of delete: gold purchases and sales",
+      "type": "Implementation",
+      "status": "Blocked",
+      "priority": "Medium",
+      "risk": "High",
+      "auditRefs": [
+        "AUD-07d",
+        "DECISION-3"
+      ],
+      "dependencies": [
+        "PFM-026",
+        "PFM-041"
+      ],
+      "problem": "Deleting gold purchases and sales removes them from history (approved decision 3 requires reversal with history).",
+      "impact": "Lost financial history; reconciliation against bank statements is impossible after a delete.",
+      "modules": [
+        "gold.service.ts deletePurchase/deleteSale",
+        "gold report, admin held CTE, export"
+      ],
+      "evidence": [
+        "Audit F-08 (hard-delete call sites)",
+        "PFM-026 design"
+      ],
+      "solution": "Implement the PFM-026 model: original kept and marked (reason, timestamp, actor), effects reversed exactly once in one transaction, excluded from active totals, visible in history; duplicate reversal -> 409; owner-only (RLS).",
+      "steps": [
+        "Additive migration per PFM-026",
+        "Service reverse function (lock row, check state, apply, record)",
+        "Update every reader listed in PFM-026",
+        "UI: reverse action + marked history",
+        "Tests"
+      ],
+      "effortHours": 10,
+      "effortAssumptions": "Preliminary; depends on PFM-026 reader counts.",
+      "acceptance": [
+        "Reversed record visible and marked; excluded from balances, reports, dashboards, exports",
+        "Effects restored exactly once; concurrent reversal -> one success",
+        "Other user -> 404",
+        "Edits of active records unchanged"
+      ],
+      "autoTests": [
+        "Reversal per type",
+        "Duplicate and concurrent reversal",
+        "Totals/reports/export reconciliation",
+        "Isolation",
+        "Migration test (existing rows unchanged)"
+      ],
+      "manualVerification": [
+        "Reverse from the UI at phone and desktop widths"
+      ],
+      "migration": "Additive (per PFM-026).",
+      "productionImpact": "Additive schema change on release; no rewrite of existing rows.",
+      "deployment": "Release only after the Phase 0 safety gate (PFM-002 backup verified, PFM-003 migration status known) and explicit owner approval; follow execution-checklist.md \"Deployment\".",
+      "rollback": "Revert code; additive schema remains; reversed records stay valid history.",
+      "blockedBy": "PFM-026 design approval",
+      "needsDisposableDb": false,
+      "needsApprovalBeforeDeploy": true,
+      "dod": [
+        "Code reviewed; diff limited to the task scope",
+        "Automated tests listed below added and passing locally (PGlite) and, once PFM-041 exists, in CI including the PostgreSQL job",
+        "Typecheck and lint clean",
+        "README / help text updated where behaviour changes",
+        "No production data, configuration or secrets touched"
+      ],
+      "phaseName": "Phase 2 — Transaction integrity and business rules",
+      "requiresProductionAccess": false,
+      "releaseRequiresSafetyGate": true
+    },
+    {
+      "id": "PFM-030",
+      "phase": 2,
+      "title": "Reverse instead of delete: certificates, loans/debts and their repayments, association payouts",
+      "type": "Implementation",
+      "status": "Blocked",
+      "priority": "Medium",
+      "risk": "High",
+      "auditRefs": [
+        "AUD-07",
+        "DECISION-3"
+      ],
+      "dependencies": [
+        "PFM-026",
+        "PFM-041"
+      ],
+      "problem": "Deleting certificates, loans/debts and their repayments, association payouts removes them from history (approved decision 3 requires reversal with history).",
+      "impact": "Lost financial history; reconciliation against bank statements is impossible after a delete.",
+      "modules": [
+        "certificates.service.ts",
+        "settlement.service.ts",
+        "associations.service.ts deletePayout"
+      ],
+      "evidence": [
+        "Audit F-08 (hard-delete call sites)",
+        "PFM-026 design"
+      ],
+      "solution": "Implement the PFM-026 model: original kept and marked (reason, timestamp, actor), effects reversed exactly once in one transaction, excluded from active totals, visible in history; duplicate reversal -> 409; owner-only (RLS).",
+      "steps": [
+        "Additive migration per PFM-026",
+        "Service reverse function (lock row, check state, apply, record)",
+        "Update every reader listed in PFM-026",
+        "UI: reverse action + marked history",
+        "Tests"
+      ],
+      "effortHours": 14,
+      "effortAssumptions": "Preliminary; depends on PFM-026 reader counts.",
+      "acceptance": [
+        "Reversed record visible and marked; excluded from balances, reports, dashboards, exports",
+        "Effects restored exactly once; concurrent reversal -> one success",
+        "Other user -> 404",
+        "Edits of active records unchanged"
+      ],
+      "autoTests": [
+        "Reversal per type",
+        "Duplicate and concurrent reversal",
+        "Totals/reports/export reconciliation",
+        "Isolation",
+        "Migration test (existing rows unchanged)"
+      ],
+      "manualVerification": [
+        "Reverse from the UI at phone and desktop widths"
+      ],
+      "migration": "Additive (per PFM-026).",
+      "productionImpact": "Additive schema change on release; no rewrite of existing rows.",
+      "deployment": "Release only after the Phase 0 safety gate (PFM-002 backup verified, PFM-003 migration status known) and explicit owner approval; follow execution-checklist.md \"Deployment\".",
+      "rollback": "Revert code; additive schema remains; reversed records stay valid history.",
+      "blockedBy": "PFM-026 design approval",
+      "needsDisposableDb": false,
+      "needsApprovalBeforeDeploy": true,
+      "dod": [
+        "Code reviewed; diff limited to the task scope",
+        "Automated tests listed below added and passing locally (PGlite) and, once PFM-041 exists, in CI including the PostgreSQL job",
+        "Typecheck and lint clean",
+        "README / help text updated where behaviour changes",
+        "No production data, configuration or secrets touched"
+      ],
+      "phaseName": "Phase 2 — Transaction integrity and business rules",
+      "requiresProductionAccess": false,
+      "releaseRequiresSafetyGate": true
+    },
+    {
+      "id": "PFM-031",
+      "phase": 2,
+      "title": "Retire the hard-delete endpoints superseded by reversals",
+      "type": "Implementation",
+      "status": "Blocked",
+      "priority": "Medium",
+      "risk": "Medium",
+      "auditRefs": [
+        "AUD-22"
+      ],
+      "dependencies": [
+        "PFM-028"
+      ],
+      "problem": "DELETE /api/associations/:id/payments/:paymentId and DELETE /api/credit-cards/:id/repayments/:transferId still hard-delete; the web app no longer calls them.",
+      "impact": "A second, history-losing way to undo a payment.",
+      "modules": [
+        "transactions.routes.ts",
+        "credit-cards.routes.ts",
+        "associations.service.ts deletePayment",
+        "credit-card.service.ts deleteRepayment",
+        "tests using them"
+      ],
+      "evidence": [
+        "Web uses reverse endpoints only (AssociationsPage.tsx, CreditCardDetailPage.tsx)"
+      ],
+      "solution": "Return 410/redirect to the reversal (or route the call through the reversal); update tests that used the delete endpoints to use reversal.",
+      "steps": [
+        "Confirm no client uses them (web, AI tools)",
+        "Change endpoints",
+        "Update tests"
+      ],
+      "effortHours": 3,
+      "effortAssumptions": "No external API consumers.",
+      "acceptance": [
+        "No route hard-deletes an association payment or card repayment"
+      ],
+      "autoTests": [
+        "Endpoints return the documented status; reversal tests unchanged"
+      ],
+      "manualVerification": [
+        "None beyond tests"
+      ],
+      "deployment": "Release only after the Phase 0 safety gate (PFM-002 backup verified, PFM-003 migration status known) and explicit owner approval; follow execution-checklist.md \"Deployment\".",
+      "rollback": "Revert the commit.",
+      "blockedBy": "PFM-028",
+      "migration": "None",
+      "productionImpact": "None while unreleased. On release: application behaviour only, no data change.",
+      "needsDisposableDb": false,
+      "needsApprovalBeforeDeploy": true,
+      "dod": [
+        "Code reviewed; diff limited to the task scope",
+        "Automated tests listed below added and passing locally (PGlite) and, once PFM-041 exists, in CI including the PostgreSQL job",
+        "Typecheck and lint clean",
+        "README / help text updated where behaviour changes",
+        "No production data, configuration or secrets touched"
+      ],
+      "phaseName": "Phase 2 — Transaction integrity and business rules",
+      "requiresProductionAccess": false,
+      "releaseRequiresSafetyGate": true
+    },
+    {
+      "id": "PFM-032",
+      "phase": 2,
+      "title": "Associations with recorded payments are cancelled, not deleted",
+      "type": "Implementation",
+      "status": "Ready",
+      "priority": "Medium",
+      "risk": "Medium",
+      "auditRefs": [
+        "AUD-08"
+      ],
+      "problem": "deleteAssociation() removes all payments (active and reversed) and their expenses.",
+      "impact": "The reversal history the user asked to keep is lost on delete.",
+      "modules": [
+        "associations.repo.ts deleteAssociation",
+        "associations.service.ts",
+        "AssociationsPage.tsx"
+      ],
+      "evidence": [
+        "associations.repo.ts deleteAssociation: DELETE FROM association_payments ... then associations"
+      ],
+      "solution": "Hard delete only when no payment/payout exists; otherwise offer \"cancel\" (status cancelled already allowed) which keeps records and stops reminders; decide whether cancelled associations count in totals (open question).",
+      "steps": [
+        "Guard delete",
+        "Cancel action + UI",
+        "Reminders skip cancelled",
+        "Tests"
+      ],
+      "effortHours": 6,
+      "effortAssumptions": "Status value already exists in schema.",
+      "acceptance": [
+        "Delete refused when records exist, with a pointer to cancel",
+        "Cancel keeps all payments visible and stops reminders"
+      ],
+      "autoTests": [
+        "Delete refused",
+        "Cancel keeps rows",
+        "Reminders skip cancelled",
+        "Isolation"
+      ],
+      "manualVerification": [
+        "UI flow"
+      ],
+      "deployment": "Release only after the Phase 0 safety gate (PFM-002 backup verified, PFM-003 migration status known) and explicit owner approval; follow execution-checklist.md \"Deployment\".",
+      "rollback": "Revert the commit.",
+      "dependencies": [],
+      "migration": "None",
+      "productionImpact": "None while unreleased. On release: application behaviour only, no data change.",
+      "needsDisposableDb": false,
+      "needsApprovalBeforeDeploy": true,
+      "dod": [
+        "Code reviewed; diff limited to the task scope",
+        "Automated tests listed below added and passing locally (PGlite) and, once PFM-041 exists, in CI including the PostgreSQL job",
+        "Typecheck and lint clean",
+        "README / help text updated where behaviour changes",
+        "No production data, configuration or secrets touched"
+      ],
+      "phaseName": "Phase 2 — Transaction integrity and business rules",
+      "blockedBy": "",
+      "requiresProductionAccess": false,
+      "releaseRequiresSafetyGate": true
+    },
+    {
+      "id": "PFM-033",
+      "phase": 2,
+      "title": "Send the \"installment paid\" notice again after a reversal and a new payment",
+      "type": "Implementation",
+      "status": "Ready",
+      "priority": "Low",
+      "risk": "Low",
+      "auditRefs": [
+        "AUD-19"
+      ],
+      "problem": "uq_credit_card_installment_events_paid allows one \"paid\" event per line ever.",
+      "impact": "Missing confirmation notice after reverse + re-pay.",
+      "modules": [
+        "credit-card-installments.service.ts recordPaidLines",
+        "migration (index replacement)"
+      ],
+      "evidence": [
+        "0046: unique index (line_id) WHERE kind = 'paid'"
+      ],
+      "solution": "Allow a new paid event when the latest event for that line is payment_reversed; replace the unique index with an equivalent constraint on (line_id, sequence) or a check in code under a row lock.",
+      "steps": [
+        "Design index change",
+        "Additive migration (new index first, then drop old in a later release)",
+        "Tests"
+      ],
+      "effortHours": 3,
+      "effortAssumptions": "Small.",
+      "acceptance": [
+        "Pay -> reverse -> pay yields two paid events and one new notice"
+      ],
+      "autoTests": [
+        "API test"
+      ],
+      "manualVerification": [
+        "Notification appears"
+      ],
+      "migration": "Index replacement (two-step to stay backward compatible).",
+      "productionImpact": "Index change on release.",
+      "deployment": "Release only after the Phase 0 safety gate (PFM-002 backup verified, PFM-003 migration status known) and explicit owner approval; follow execution-checklist.md \"Deployment\".",
+      "rollback": "Keep old index until the new code is stable; revert code.",
+      "dependencies": [],
+      "needsDisposableDb": false,
+      "needsApprovalBeforeDeploy": true,
+      "dod": [
+        "Code reviewed; diff limited to the task scope",
+        "Automated tests listed below added and passing locally (PGlite) and, once PFM-041 exists, in CI including the PostgreSQL job",
+        "Typecheck and lint clean",
+        "README / help text updated where behaviour changes",
+        "No production data, configuration or secrets touched"
+      ],
+      "phaseName": "Phase 2 — Transaction integrity and business rules",
+      "blockedBy": "",
+      "requiresProductionAccess": false,
+      "releaseRequiresSafetyGate": true
+    },
+    {
+      "id": "PFM-042",
+      "phase": 3,
+      "title": "Financial reconciliation test harness (invariants across modules)",
+      "type": "Implementation",
+      "status": "Ready",
+      "priority": "High",
+      "risk": "Low",
+      "auditRefs": [
+        "AUD-03",
+        "AUD-14"
+      ],
+      "dependencies": [
+        "PFM-040"
+      ],
+      "problem": "Consistency is tested feature by feature; there is no single invariant check that would catch double counting across modules.",
+      "impact": "Cross-module drift (wallets vs reports vs exports vs admin) can go unnoticed.",
+      "modules": [
+        "apps/api/test/reconciliation.test.ts (new)",
+        "helpers"
+      ],
+      "evidence": [
+        "Existing per-feature reconciliation (transfer-fee-toggle.test.ts reconcile(), gold consistency tests)"
+      ],
+      "solution": "Seed a scenario touching every module (incl. reversals) and assert invariants: each wallet balance = raw table sum; card outstanding = -card wallet balance; association paid = active payments; gold held = purchases - sold grams; dashboard/report/export/admin totals equal the module figures; reversed items excluded everywhere.",
+      "steps": [
+        "Seed builder",
+        "Invariant assertions",
+        "Run in CI (both jobs)"
+      ],
+      "effortHours": 10,
+      "effortAssumptions": "Uses public API + read-only SQL.",
+      "acceptance": [
+        "Harness fails when an invariant is broken (proven by a deliberate mutation)",
+        "Runs in < 60 s"
+      ],
+      "autoTests": [
+        "The harness"
+      ],
+      "manualVerification": [
+        "None"
+      ],
+      "productionImpact": "None.",
+      "rollback": "Revert.",
+      "deployment": "Merge only.",
+      "needsApprovalBeforeDeploy": false,
+      "migration": "None",
+      "needsDisposableDb": false,
+      "dod": [
+        "Code reviewed; diff limited to the task scope",
+        "Automated tests listed below added and passing locally (PGlite) and, once PFM-041 exists, in CI including the PostgreSQL job",
+        "Typecheck and lint clean",
+        "README / help text updated where behaviour changes",
+        "No production data, configuration or secrets touched"
+      ],
+      "phaseName": "Phase 3 — Testing and delivery safety",
+      "blockedBy": "",
+      "requiresProductionAccess": false,
+      "releaseRequiresSafetyGate": false
+    },
+    {
+      "id": "PFM-043",
+      "phase": 3,
+      "title": "Transaction-lifecycle regression suite (create, edit, reverse, re-create) per module",
+      "type": "Implementation",
+      "status": "Ready",
+      "priority": "Medium",
+      "risk": "Low",
+      "auditRefs": [
+        "AUD-03"
+      ],
+      "dependencies": [
+        "PFM-042"
+      ],
+      "problem": "Lifecycle sequences across edits and reversals are tested unevenly.",
+      "impact": "Regressions in edit/reverse paths.",
+      "modules": [
+        "apps/api/test/lifecycle.test.ts (new)"
+      ],
+      "evidence": [
+        "Per-feature tests only"
+      ],
+      "solution": "Table-driven lifecycle tests reusing the reconciliation harness after each step.",
+      "steps": [
+        "Define per-module lifecycle",
+        "Assert invariants after each step"
+      ],
+      "effortHours": 8,
+      "effortAssumptions": "Grows with PFM-027..030.",
+      "acceptance": [
+        "Each module lifecycle passes with invariants after every step"
+      ],
+      "autoTests": [
+        "The suite"
+      ],
+      "manualVerification": [
+        "None"
+      ],
+      "productionImpact": "None.",
+      "rollback": "Revert.",
+      "deployment": "Merge only.",
+      "needsApprovalBeforeDeploy": false,
+      "migration": "None",
+      "needsDisposableDb": false,
+      "dod": [
+        "Code reviewed; diff limited to the task scope",
+        "Automated tests listed below added and passing locally (PGlite) and, once PFM-041 exists, in CI including the PostgreSQL job",
+        "Typecheck and lint clean",
+        "README / help text updated where behaviour changes",
+        "No production data, configuration or secrets touched"
+      ],
+      "phaseName": "Phase 3 — Testing and delivery safety",
+      "blockedBy": "",
+      "requiresProductionAccess": false,
+      "releaseRequiresSafetyGate": false
+    },
+    {
+      "id": "PFM-044",
+      "phase": 3,
+      "title": "Commit an end-to-end browser suite for the core journeys",
+      "type": "Implementation",
+      "status": "Ready",
+      "priority": "Medium",
+      "risk": "Low",
+      "auditRefs": [
+        "AUD-14"
+      ],
+      "dependencies": [
+        "PFM-040"
+      ],
+      "problem": "Browser checks exist only as scratch scripts outside the repository.",
+      "impact": "UI regressions undetected.",
+      "modules": [
+        "e2e/ (new, Playwright)",
+        "CI job"
+      ],
+      "evidence": [
+        "No playwright/cypress in package.json files"
+      ],
+      "solution": "Port the session QA scripts (gold sales, association/card reversals) and add sign-up, expense, transfer, card purchase/payment; run against the production build with a throwaway PGlite server; phone + desktop, light + dark; assert no overflow and no console errors.",
+      "steps": [
+        "Add Playwright",
+        "Port scripts",
+        "CI job"
+      ],
+      "effortHours": 12,
+      "effortAssumptions": "Chromium only.",
+      "acceptance": [
+        "Suite runs in CI < 10 min and fails on a broken journey"
+      ],
+      "autoTests": [
+        "The suite"
+      ],
+      "manualVerification": [
+        "None"
+      ],
+      "productionImpact": "None.",
+      "rollback": "Revert.",
+      "deployment": "Merge only.",
+      "needsApprovalBeforeDeploy": false,
+      "migration": "None",
+      "needsDisposableDb": false,
+      "dod": [
+        "Code reviewed; diff limited to the task scope",
+        "Automated tests listed below added and passing locally (PGlite) and, once PFM-041 exists, in CI including the PostgreSQL job",
+        "Typecheck and lint clean",
+        "README / help text updated where behaviour changes",
+        "No production data, configuration or secrets touched"
+      ],
+      "phaseName": "Phase 3 — Testing and delivery safety",
+      "blockedBy": "",
+      "requiresProductionAccess": false,
+      "releaseRequiresSafetyGate": false
+    },
+    {
+      "id": "PFM-045",
+      "phase": 3,
+      "title": "Coverage reporting for the shared engine and services",
+      "type": "Implementation",
+      "status": "Ready",
+      "priority": "Low",
+      "risk": "Low",
+      "auditRefs": [
+        "AUD-17"
+      ],
+      "dependencies": [
+        "PFM-040"
+      ],
+      "problem": "Coverage unknown.",
+      "impact": "Blind spots in money logic.",
+      "modules": [
+        "vitest.config.ts",
+        "CI"
+      ],
+      "evidence": [
+        "No coverage configuration"
+      ],
+      "solution": "@vitest/coverage-v8 report in CI; thresholds later.",
+      "steps": [
+        "Configure",
+        "Publish artifact"
+      ],
+      "effortHours": 2,
+      "effortAssumptions": "Report only first.",
+      "acceptance": [
+        "Coverage artifact per CI run"
+      ],
+      "autoTests": [
+        "CI"
+      ],
+      "manualVerification": [
+        "Read the first report"
+      ],
+      "productionImpact": "None.",
+      "rollback": "Revert.",
+      "deployment": "Merge only.",
+      "needsApprovalBeforeDeploy": false,
+      "migration": "None",
+      "needsDisposableDb": false,
+      "dod": [
+        "Code reviewed; diff limited to the task scope",
+        "Automated tests listed below added and passing locally (PGlite) and, once PFM-041 exists, in CI including the PostgreSQL job",
+        "Typecheck and lint clean",
+        "README / help text updated where behaviour changes",
+        "No production data, configuration or secrets touched"
+      ],
+      "phaseName": "Phase 3 — Testing and delivery safety",
+      "blockedBy": "",
+      "requiresProductionAccess": false,
+      "releaseRequiresSafetyGate": false
+    },
+    {
+      "id": "PFM-046",
+      "phase": 3,
+      "title": "Run production migrations as an explicit, backed-up deploy step; app only checks schema version",
+      "type": "Implementation",
+      "status": "Blocked",
+      "priority": "High",
+      "risk": "High",
+      "auditRefs": [
+        "AUD-04"
+      ],
+      "dependencies": [
+        "PFM-002",
+        "PFM-003",
+        "PFM-040",
+        "PFM-047"
+      ],
+      "problem": "Production applies migrations on the first request of a new function instance (bootstrap.ts:35); a failure means a full 503 outage and there is no automatic backup.",
+      "impact": "Outage risk and no guaranteed restore point for every schema change.",
+      "modules": [
+        "apps/api/src/bootstrap.ts",
+        "apps/api/src/vercel.ts",
+        "apps/api/src/db/migrate.ts",
+        "CI deploy workflow (new)",
+        "README deployment section"
+      ],
+      "evidence": [
+        "bootstrap.ts:35",
+        "README.md:55",
+        "migrate.ts advisory lock + checksum (keep)"
+      ],
+      "solution": "Deploy pipeline: backup/branch -> `npm run db:migrate` (owner-approved, manual trigger) -> deploy. In production createApplication() verifies schema_migrations is current and refuses to start otherwise; local PGlite keeps auto-apply.",
+      "steps": [
+        "Schema-version check function",
+        "Production flag disables auto-apply",
+        "Manual-approval deploy workflow (environment protection)",
+        "Runbook update"
+      ],
+      "effortHours": 8,
+      "effortAssumptions": "Vercel + GitHub environments; provider from PFM-001.",
+      "acceptance": [
+        "Production start never executes DDL",
+        "Pending migration -> deploy job fails before traffic shifts",
+        "Each migration run preceded by a recorded backup"
+      ],
+      "autoTests": [
+        "Integration: app start against a DB missing a migration -> clear error",
+        "Local auto-apply unchanged"
+      ],
+      "manualVerification": [
+        "Dry run against a disposable branch"
+      ],
+      "productionImpact": "Changes how production migrations are applied (configuration + workflow).",
+      "rollback": "Re-enable auto-apply flag; no schema change.",
+      "deployment": "Requires owner approval and a passed safety gate; first run against a disposable branch.",
+      "blockedBy": "PFM-002, PFM-003",
+      "migration": "None",
+      "needsDisposableDb": false,
+      "needsApprovalBeforeDeploy": true,
+      "dod": [
+        "Code reviewed; diff limited to the task scope",
+        "Automated tests listed below added and passing locally (PGlite) and, once PFM-041 exists, in CI including the PostgreSQL job",
+        "Typecheck and lint clean",
+        "README / help text updated where behaviour changes",
+        "No production data, configuration or secrets touched"
+      ],
+      "phaseName": "Phase 3 — Testing and delivery safety",
+      "requiresProductionAccess": false,
+      "releaseRequiresSafetyGate": true
+    },
+    {
+      "id": "PFM-047",
+      "phase": 3,
+      "title": "Backup and restore runbook with a restore drill",
+      "type": "Documentation",
+      "status": "Blocked",
+      "priority": "High",
+      "risk": "Low",
+      "auditRefs": [
+        "AUD-16"
+      ],
+      "dependencies": [
+        "PFM-001",
+        "PFM-002"
+      ],
+      "problem": "No written backup schedule or restore procedure.",
+      "impact": "Unknown data-loss window.",
+      "modules": [
+        "docs/operations/backup-restore.md (new)"
+      ],
+      "evidence": [
+        "README.md:55 only"
+      ],
+      "solution": "Document the provider's retention/PITR, pre-release backup steps, restore steps into a disposable target, verification queries and who approves; schedule a periodic drill.",
+      "steps": [
+        "Write runbook from PFM-001/002 facts",
+        "Perform one drill",
+        "Record result"
+      ],
+      "effortHours": 4,
+      "effortAssumptions": "Provider supports branching or pg_dump.",
+      "acceptance": [
+        "Runbook reviewed",
+        "One drill recorded"
+      ],
+      "autoTests": [],
+      "manualVerification": [
+        "Drill"
+      ],
+      "productionImpact": "Read-only on production; restores only into disposable targets.",
+      "rollback": "Not applicable.",
+      "deployment": "No deployment (documentation / investigation / local tooling only).",
+      "needsApprovalBeforeDeploy": false,
+      "blockedBy": "PFM-001, PFM-002",
+      "migration": "None",
+      "needsDisposableDb": false,
+      "dod": [
+        "Findings written into the task / decision log",
+        "Follow-up tasks updated (status, scope, estimate)"
+      ],
+      "phaseName": "Phase 3 — Testing and delivery safety",
+      "requiresProductionAccess": true,
+      "releaseRequiresSafetyGate": false
+    },
+    {
+      "id": "PFM-050",
+      "phase": 4,
+      "title": "Complete the data export (associations, cards, loans/debts, investments, clouds, reversals)",
+      "type": "Implementation",
+      "status": "Blocked",
+      "priority": "Medium",
+      "risk": "Low",
+      "auditRefs": [
+        "AUD-09"
+      ],
+      "dependencies": [
+        "PFM-027",
+        "PFM-028",
+        "PFM-029",
+        "PFM-030",
+        "PFM-032"
+      ],
+      "problem": "Export covers transactions, income, expenses, transfers, gold, certificates, accounts, categories, income sources only.",
+      "impact": "Users' exported copy does not reconcile with card debt, associations or investments.",
+      "modules": [
+        "apps/api/src/import-export/export-data.ts"
+      ],
+      "evidence": [
+        "export-data.ts table keys (audit F-10)"
+      ],
+      "solution": "One table per module from existing services (no second calculation); a status column for reversed/cancelled records.",
+      "steps": [
+        "Tables per module",
+        "Reconciliation test against module screens"
+      ],
+      "effortHours": 14,
+      "effortAssumptions": "Preliminary.",
+      "acceptance": [
+        "Every financial module exported; sums match screens for a seeded account"
+      ],
+      "autoTests": [
+        "Export reconciliation per module"
+      ],
+      "manualVerification": [
+        "Open the XLSX"
+      ],
+      "deployment": "Release only after the Phase 0 safety gate (PFM-002 backup verified, PFM-003 migration status known) and explicit owner approval; follow execution-checklist.md \"Deployment\".",
+      "rollback": "Revert.",
+      "blockedBy": "PFM-027 to PFM-030 and PFM-032 (reversed/cancelled records must exist first)",
+      "migration": "None",
+      "productionImpact": "None while unreleased. On release: application behaviour only, no data change.",
+      "needsDisposableDb": false,
+      "needsApprovalBeforeDeploy": true,
+      "dod": [
+        "Code reviewed; diff limited to the task scope",
+        "Automated tests listed below added and passing locally (PGlite) and, once PFM-041 exists, in CI including the PostgreSQL job",
+        "Typecheck and lint clean",
+        "README / help text updated where behaviour changes",
+        "No production data, configuration or secrets touched"
+      ],
+      "phaseName": "Phase 4 — Reporting, performance and maintenance",
+      "requiresProductionAccess": false,
+      "releaseRequiresSafetyGate": true
+    },
+    {
+      "id": "PFM-051",
+      "phase": 4,
+      "title": "Measure the daily job per step (duration, per-user cost)",
+      "type": "Investigation",
+      "status": "Ready",
+      "priority": "Medium",
+      "risk": "Low",
+      "auditRefs": [
+        "AUD-10"
+      ],
+      "problem": "Daily job runs all users sequentially inside one 60 s function; actual durations unknown.",
+      "impact": "Future timeouts → missed reminders/recurring.",
+      "modules": [
+        "admin.routes.ts:207-258",
+        "job_runs"
+      ],
+      "evidence": [
+        "Sequential per-user loops (reminders, card reminders, recurring)"
+      ],
+      "solution": "Add per-step durations to job_runs.steps (local measurement first with seeded accounts).",
+      "steps": [
+        "Seed N accounts locally",
+        "Time each step",
+        "Record"
+      ],
+      "effortHours": 3,
+      "effortAssumptions": "Local PGlite timings indicative only.",
+      "acceptance": [
+        "Per-step timings for 100 and 1,000 seeded accounts recorded"
+      ],
+      "autoTests": [],
+      "manualVerification": [
+        "Review numbers"
+      ],
+      "productionImpact": "None.",
+      "rollback": "Not applicable.",
+      "deployment": "No deployment (documentation / investigation / local tooling only).",
+      "needsApprovalBeforeDeploy": false,
+      "dependencies": [],
+      "migration": "None",
+      "needsDisposableDb": false,
+      "dod": [
+        "Findings written into the task / decision log",
+        "Follow-up tasks updated (status, scope, estimate)"
+      ],
+      "phaseName": "Phase 4 — Reporting, performance and maintenance",
+      "blockedBy": "",
+      "requiresProductionAccess": false,
+      "releaseRequiresSafetyGate": false
+    },
+    {
+      "id": "PFM-052",
+      "phase": 4,
+      "title": "Batch and resume the daily job",
+      "type": "Implementation",
+      "status": "Needs Investigation",
+      "priority": "Medium",
+      "risk": "Medium",
+      "auditRefs": [
+        "AUD-10"
+      ],
+      "dependencies": [
+        "PFM-051",
+        "PFM-041"
+      ],
+      "problem": "See PFM-051.",
+      "impact": "Missed reminders at scale.",
+      "modules": [
+        "admin.routes.ts",
+        "reminders/recurring/credit-card services",
+        "job_runs"
+      ],
+      "evidence": [
+        "PFM-051 measurements"
+      ],
+      "solution": "Cursor-based batches per step with job_runs progress; idempotent per user.",
+      "steps": [
+        "Cursor column (additive)",
+        "Batch loop with time budget",
+        "Resume on next call",
+        "Tests"
+      ],
+      "effortHours": 10,
+      "effortAssumptions": "Preliminary until measured.",
+      "acceptance": [
+        "Each invocation < 30 s at 1,000 seeded accounts",
+        "Retry after partial failure creates no duplicates"
+      ],
+      "autoTests": [
+        "Resume idempotency"
+      ],
+      "manualVerification": [
+        "Admin system page shows progress"
+      ],
+      "migration": "Additive cursor column on job_runs.",
+      "productionImpact": "Additive schema change on release.",
+      "deployment": "Release only after the Phase 0 safety gate (PFM-002 backup verified, PFM-003 migration status known) and explicit owner approval; follow execution-checklist.md \"Deployment\".",
+      "rollback": "Revert code; column stays.",
+      "needsDisposableDb": false,
+      "needsApprovalBeforeDeploy": true,
+      "dod": [
+        "Code reviewed; diff limited to the task scope",
+        "Automated tests listed below added and passing locally (PGlite) and, once PFM-041 exists, in CI including the PostgreSQL job",
+        "Typecheck and lint clean",
+        "README / help text updated where behaviour changes",
+        "No production data, configuration or secrets touched"
+      ],
+      "phaseName": "Phase 4 — Reporting, performance and maintenance",
+      "blockedBy": "",
+      "requiresProductionAccess": false,
+      "releaseRequiresSafetyGate": true
+    },
+    {
+      "id": "PFM-053",
+      "phase": 4,
+      "title": "Verify production connection limits and pooling",
+      "type": "Investigation",
+      "status": "Blocked",
+      "priority": "Medium",
+      "risk": "Low",
+      "auditRefs": [
+        "AUD-15"
+      ],
+      "dependencies": [
+        "PFM-001"
+      ],
+      "problem": "DATABASE_POOL_MAX defaults to 3 per instance; whether a pooled endpoint is used is unknown.",
+      "impact": "Connection exhaustion at peak.",
+      "modules": [
+        "apps/api/src/config.ts:88",
+        "Vercel env (names only)"
+      ],
+      "evidence": [
+        "config.ts:88"
+      ],
+      "solution": "Owner checks whether DATABASE_URL is the pooled endpoint and the plan's connection limit; record numbers.",
+      "steps": [
+        "Check (owner)",
+        "Record budget"
+      ],
+      "effortHours": 1,
+      "effortAssumptions": "Owner access.",
+      "acceptance": [
+        "Connection budget documented"
+      ],
+      "autoTests": [],
+      "manualVerification": [
+        "Owner"
+      ],
+      "productionImpact": "Read-only.",
+      "rollback": "Not applicable.",
+      "deployment": "No deployment (documentation / investigation / local tooling only).",
+      "needsApprovalBeforeDeploy": false,
+      "blockedBy": "PFM-001",
+      "migration": "None",
+      "needsDisposableDb": false,
+      "dod": [
+        "Findings written into the task / decision log",
+        "Follow-up tasks updated (status, scope, estimate)"
+      ],
+      "phaseName": "Phase 4 — Reporting, performance and maintenance",
+      "requiresProductionAccess": true,
+      "releaseRequiresSafetyGate": false
+    },
+    {
+      "id": "PFM-054",
+      "phase": 4,
+      "title": "Route-level code splitting of the web app",
+      "type": "Implementation",
+      "status": "Ready",
+      "priority": "Medium",
+      "risk": "Low",
+      "auditRefs": [
+        "AUD-11"
+      ],
+      "dependencies": [
+        "PFM-044"
+      ],
+      "problem": "One 1,685 KB (424 KB gzip) bundle; no lazy routes.",
+      "impact": "Slow first load on mobile.",
+      "modules": [
+        "apps/web/src/App.tsx"
+      ],
+      "evidence": [
+        "dist/assets/index-*.js size; 0 lazy() in App.tsx"
+      ],
+      "solution": "React.lazy per route group.",
+      "steps": [
+        "Split",
+        "Measure",
+        "E2E smoke"
+      ],
+      "effortHours": 6,
+      "effortAssumptions": "No routing redesign.",
+      "acceptance": [
+        "Initial JS < 200 KB gzip",
+        "All routes load (E2E)"
+      ],
+      "autoTests": [
+        "E2E smoke",
+        "Bundle-size check in CI"
+      ],
+      "manualVerification": [
+        "Phone load test"
+      ],
+      "deployment": "Release only after the Phase 0 safety gate (PFM-002 backup verified, PFM-003 migration status known) and explicit owner approval; follow execution-checklist.md \"Deployment\".",
+      "rollback": "Revert.",
+      "migration": "None",
+      "productionImpact": "None while unreleased. On release: application behaviour only, no data change.",
+      "needsDisposableDb": false,
+      "needsApprovalBeforeDeploy": true,
+      "dod": [
+        "Code reviewed; diff limited to the task scope",
+        "Automated tests listed below added and passing locally (PGlite) and, once PFM-041 exists, in CI including the PostgreSQL job",
+        "Typecheck and lint clean",
+        "README / help text updated where behaviour changes",
+        "No production data, configuration or secrets touched"
+      ],
+      "phaseName": "Phase 4 — Reporting, performance and maintenance",
+      "blockedBy": "",
+      "requiresProductionAccess": false,
+      "releaseRequiresSafetyGate": true
+    },
+    {
+      "id": "PFM-055",
+      "phase": 4,
+      "title": "Upgrade development tooling with critical advisories (vitest, concurrently/shell-quote, tinypool)",
+      "type": "Implementation",
+      "status": "Ready",
+      "priority": "Medium",
+      "risk": "Medium",
+      "auditRefs": [
+        "AUD-12"
+      ],
+      "dependencies": [
+        "PFM-040"
+      ],
+      "problem": "npm audit: 4 critical in dev/test tooling (not in the deployed bundle).",
+      "impact": "Developer-machine risk.",
+      "modules": [
+        "package.json devDependencies"
+      ],
+      "evidence": [
+        "npm audit 2026-10-18"
+      ],
+      "solution": "Upgrade on a branch; fix breaking config changes.",
+      "steps": [
+        "Upgrade",
+        "Full suite"
+      ],
+      "effortHours": 4,
+      "effortAssumptions": "vitest major upgrade may need config changes.",
+      "acceptance": [
+        "npm audit: no critical/high"
+      ],
+      "autoTests": [
+        "Full suite"
+      ],
+      "manualVerification": [
+        "None"
+      ],
+      "productionImpact": "None (dev only).",
+      "rollback": "Revert lockfile.",
+      "deployment": "Merge only.",
+      "needsApprovalBeforeDeploy": false,
+      "migration": "None",
+      "needsDisposableDb": false,
+      "dod": [
+        "Code reviewed; diff limited to the task scope",
+        "Automated tests listed below added and passing locally (PGlite) and, once PFM-041 exists, in CI including the PostgreSQL job",
+        "Typecheck and lint clean",
+        "README / help text updated where behaviour changes",
+        "No production data, configuration or secrets touched"
+      ],
+      "phaseName": "Phase 4 — Reporting, performance and maintenance",
+      "blockedBy": "",
+      "requiresProductionAccess": false,
+      "releaseRequiresSafetyGate": false
+    },
+    {
+      "id": "PFM-056",
+      "phase": 4,
+      "title": "Assess the runtime exceljs -> uuid advisory",
+      "type": "Investigation",
+      "status": "Ready",
+      "priority": "Low",
+      "risk": "Low",
+      "auditRefs": [
+        "AUD-12"
+      ],
+      "problem": "Moderate advisory in a runtime dependency; npm suggests a downgrade (exceljs@3.4.0).",
+      "impact": "Possibly unreachable.",
+      "modules": [
+        "import-export/writers.ts",
+        "node_modules/exceljs"
+      ],
+      "evidence": [
+        "npm audit"
+      ],
+      "solution": "Check whether exceljs calls uuid v3/v5/v6 with a buffer; if unreachable document; else override uuid.",
+      "steps": [
+        "Inspect usage",
+        "Decide"
+      ],
+      "effortHours": 2,
+      "effortAssumptions": "Static check.",
+      "acceptance": [
+        "Documented reachability and decision"
+      ],
+      "autoTests": [],
+      "manualVerification": [
+        "Review"
+      ],
+      "productionImpact": "None.",
+      "rollback": "Not applicable.",
+      "deployment": "No deployment (documentation / investigation / local tooling only).",
+      "needsApprovalBeforeDeploy": false,
+      "dependencies": [],
+      "migration": "None",
+      "needsDisposableDb": false,
+      "dod": [
+        "Findings written into the task / decision log",
+        "Follow-up tasks updated (status, scope, estimate)"
+      ],
+      "phaseName": "Phase 4 — Reporting, performance and maintenance",
+      "blockedBy": "",
+      "requiresProductionAccess": false,
+      "releaseRequiresSafetyGate": false
+    },
+    {
+      "id": "PFM-057",
+      "phase": 4,
+      "title": "Show cash and card debt separately in dashboard and report totals",
+      "type": "Implementation",
+      "status": "Ready",
+      "priority": "Low",
+      "risk": "Low",
+      "auditRefs": [
+        "AUD-13"
+      ],
+      "problem": "totalWalletBalance nets card debt without saying so.",
+      "impact": "Misread liquidity.",
+      "modules": [
+        "packages/shared/src/engine/dashboard-overview.ts:290",
+        "engine/monthly-report.ts:79",
+        "dashboard/report pages"
+      ],
+      "evidence": [
+        "dashboard-overview.ts:290"
+      ],
+      "solution": "Add cash/bank total and card debt KPIs; keep the net; explanations in Arabic.",
+      "steps": [
+        "Engine fields",
+        "UI",
+        "Tests"
+      ],
+      "effortHours": 4,
+      "effortAssumptions": "No formula change.",
+      "acceptance": [
+        "cash + card debt = existing total"
+      ],
+      "autoTests": [
+        "Engine unit test",
+        "Dashboard reconciliation"
+      ],
+      "manualVerification": [
+        "Dashboard"
+      ],
+      "deployment": "Release only after the Phase 0 safety gate (PFM-002 backup verified, PFM-003 migration status known) and explicit owner approval; follow execution-checklist.md \"Deployment\".",
+      "rollback": "Revert.",
+      "dependencies": [],
+      "migration": "None",
+      "productionImpact": "None while unreleased. On release: application behaviour only, no data change.",
+      "needsDisposableDb": false,
+      "needsApprovalBeforeDeploy": true,
+      "dod": [
+        "Code reviewed; diff limited to the task scope",
+        "Automated tests listed below added and passing locally (PGlite) and, once PFM-041 exists, in CI including the PostgreSQL job",
+        "Typecheck and lint clean",
+        "README / help text updated where behaviour changes",
+        "No production data, configuration or secrets touched"
+      ],
+      "phaseName": "Phase 4 — Reporting, performance and maintenance",
+      "blockedBy": "",
+      "requiresProductionAccess": false,
+      "releaseRequiresSafetyGate": true
+    },
+    {
+      "id": "PFM-058",
+      "phase": 4,
+      "title": "Tablet and accessibility pass (keyboard, screen reader, disabled-action reasons)",
+      "type": "Investigation",
+      "status": "Ready",
+      "priority": "Low",
+      "risk": "Low",
+      "auditRefs": [
+        "AUD-21"
+      ],
+      "dependencies": [
+        "PFM-044"
+      ],
+      "problem": "Only 390 px and 1366 px were checked; disabled-action reasons live only in title attributes.",
+      "impact": "Usability for some users.",
+      "modules": [
+        "web pages",
+        "e2e"
+      ],
+      "evidence": [
+        "Session QA widths",
+        "Reversal buttons: disabled + title"
+      ],
+      "solution": "axe checks in E2E + manual keyboard pass; list fixes as follow-up tasks.",
+      "steps": [
+        "axe in E2E",
+        "Manual pass at 768/1024 px",
+        "File fixes"
+      ],
+      "effortHours": 8,
+      "effortAssumptions": "Fixes estimated separately.",
+      "acceptance": [
+        "Findings list with severities"
+      ],
+      "autoTests": [
+        "axe in E2E"
+      ],
+      "manualVerification": [
+        "Keyboard-only pass"
+      ],
+      "productionImpact": "None.",
+      "rollback": "Not applicable.",
+      "deployment": "No deployment (documentation / investigation / local tooling only).",
+      "needsApprovalBeforeDeploy": false,
+      "migration": "None",
+      "needsDisposableDb": false,
+      "dod": [
+        "Findings written into the task / decision log",
+        "Follow-up tasks updated (status, scope, estimate)"
+      ],
+      "phaseName": "Phase 4 — Reporting, performance and maintenance",
+      "blockedBy": "",
+      "requiresProductionAccess": false,
+      "releaseRequiresSafetyGate": false
+    },
+    {
+      "id": "PFM-059",
+      "phase": 4,
+      "title": "AI assistant: prompt-injection tests for direct execution",
+      "type": "Implementation",
+      "status": "Ready",
+      "priority": "Low",
+      "risk": "Low",
+      "auditRefs": [
+        "AUD-20"
+      ],
+      "problem": "User-entered text reaches prompts; no adversarial tests (design itself verified sound).",
+      "impact": "Low: own account, low-risk tools, opt-in.",
+      "modules": [
+        "apps/api/test/ai-actions.test.ts",
+        "ai.service.ts systemPrompt"
+      ],
+      "evidence": [
+        "AI_LOW_RISK_TOOLS; ai.service.ts:457, 523-535"
+      ],
+      "solution": "Mocked-provider tests where injected instructions appear in descriptions; assert no executed action without an explicit user ask.",
+      "steps": [
+        "Fixtures",
+        "Assertions"
+      ],
+      "effortHours": 4,
+      "effortAssumptions": "Mocked provider.",
+      "acceptance": [
+        "Injected text never yields an executed action"
+      ],
+      "autoTests": [
+        "ai-actions additions"
+      ],
+      "manualVerification": [
+        "None"
+      ],
+      "productionImpact": "None.",
+      "rollback": "Revert.",
+      "deployment": "Merge only.",
+      "needsApprovalBeforeDeploy": false,
+      "dependencies": [],
+      "migration": "None",
+      "needsDisposableDb": false,
+      "dod": [
+        "Code reviewed; diff limited to the task scope",
+        "Automated tests listed below added and passing locally (PGlite) and, once PFM-041 exists, in CI including the PostgreSQL job",
+        "Typecheck and lint clean",
+        "README / help text updated where behaviour changes",
+        "No production data, configuration or secrets touched"
+      ],
+      "phaseName": "Phase 4 — Reporting, performance and maintenance",
+      "blockedBy": "",
+      "requiresProductionAccess": false,
+      "releaseRequiresSafetyGate": false
+    }
+  ]
+}

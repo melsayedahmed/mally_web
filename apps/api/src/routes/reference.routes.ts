@@ -19,6 +19,7 @@ import { validate } from '../lib/validate';
 import * as ref from '../repositories/reference.repo';
 import * as masterData from '../services/master-data.service';
 import * as walletService from '../services/wallet.service';
+import * as accountSettings from '../services/account-settings.service';
 
 const walletListQuery = masterListQuerySchema.extend({ asOf: isoDate.optional() });
 
@@ -27,9 +28,9 @@ export function referenceRoutes(app: FastifyInstance, db: Database, features: { 
   app.get('/api/config', async () => ({ data: { timezone: appTimeZone(), currencyCode: 'EGP', locale: 'ar-EG', features: { email: features.emailAvailable, ai: features.aiAvailable ?? false, push: features.pushAvailable ?? false } } }));
 
   // ---------------------------------------------------------- settings
-  app.get('/api/settings', async () => ({ data: await ref.getSettings(db) }));
+  app.get('/api/settings', async () => ({ data: await accountSettings.getSettingsView(db) }));
   app.patch('/api/settings', async (req) => ({
-    data: await ref.updateSettings(db, validate(settingsUpdateSchema, req.body)),
+    data: await accountSettings.updateSettings(db, validate(settingsUpdateSchema, req.body)),
   }));
 
   /** Every business status with its label/tone/description, plus live counts. */

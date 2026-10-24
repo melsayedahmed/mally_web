@@ -144,6 +144,7 @@ export async function setUserStatus(db: Database, actor: { userId: number; clien
     if (input.status === 'suspended') {
       const { rows: ended } = await tx.query<{ n: number }>('WITH d AS (DELETE FROM sessions WHERE user_id = $1 RETURNING 1) SELECT count(*)::int AS n FROM d', [targetId]);
       sessionsEnded = ended[0]!.n;
+      await tx.query('DELETE FROM device_tokens WHERE user_id = $1', [targetId]);
     }
     await logSecurityEvent(tx, {
       kind: input.status === 'suspended' ? 'admin_user_suspended' : 'admin_user_reactivated',

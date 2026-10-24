@@ -14,6 +14,7 @@
  * Nested `transaction()` calls become savepoints inside the request transaction.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { displayOf, withDisplay } from '../lib/display';
 import type { Database, Queryable, QueryResult } from './client';
 
 /** The restricted role user requests run as (created in migration 0013). */
@@ -81,7 +82,8 @@ async function enterTenant(tx: Queryable, userId: number): Promise<Database> {
 export async function asTenantWithin<T>(tx: Queryable, userId: number, fn: (tenant: Database) => Promise<T>): Promise<T> {
   const tenant = await enterTenant(tx, userId);
   try {
-    return await scope.run(tenant, () => fn(tenant));
+    const display = await accountDisplay(tenant);
+    return await scope.run(tenant, () => withDisplay(display, () => fn(tenant)));
   } finally {
     await tx.exec('RESET ROLE');
     await tx.query(`SELECT set_config('app.user_id', '', true)`);
@@ -92,8 +94,18 @@ export async function asTenantWithin<T>(tx: Queryable, userId: number, fn: (tena
 export function runAsTenant<T>(db: Database, userId: number, fn: (tenant: Database) => Promise<T>): Promise<T> {
   return db.transaction(async (tx) => {
     const tenant = await enterTenant(tx, userId);
-    return scope.run(tenant, () => fn(tenant));
+    const display = await accountDisplay(tenant);
+    return scope.run(tenant, () => withDisplay(display, () => fn(tenant)));
   });
+}
+
+/** The account's currency and language (jobs and other work done as the user outside a request). */
+async function accountDisplay(tenant: Queryable) {
+  // to_jsonb: a database before migration 0068 has no language column.
+  const { rows } = await tenant.query<{ currency_code: string | null; language: string | null }>(
+    "SELECT currency_code, to_jsonb(s) ->> 'language' AS language FROM settings s",
+  );
+  return displayOf(rows[0]);
 }
 
 const ROLLBACK = Symbol('rollback');

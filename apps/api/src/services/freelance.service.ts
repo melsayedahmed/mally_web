@@ -157,7 +157,7 @@ function projectSummary(b: Book, p: repo.ProjectRow, today: IsoDate): FreelanceP
     description: p.description,
     serviceType: p.serviceType,
     agreedAmount: Money.of(p.agreedAmount).toString(),
-    currency: 'EGP',
+    currency: p.currency,
     status: p.status as FreelanceProjectStatus,
     priority: p.priority as FreelancePriority,
     startDate: p.startDate,

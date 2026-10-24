@@ -7,6 +7,7 @@ import type { NotificationPreferences } from '@pfm/shared';
 import { Bell, Lock, Mail, Smartphone } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cn } from '../../lib/cn';
+import { t } from '@pfm/shared';
 
 export type Prefs = Omit<NotificationPreferences, 'channels'>;
 
@@ -15,6 +16,7 @@ export const DEFAULT_PREFS: Prefs = {
   inAppFinancial: true,
   inAppGeneral: true,
   inAppProgress: true,
+  inAppBudget: true,
   emailSecurity: true,
   emailCertificates: false,
   emailSummaries: false,
@@ -80,43 +82,46 @@ export function PreferencesForm({
   const set = (k: keyof Prefs) => (v: boolean) => onChange({ ...value, [k]: v });
   return (
     <div className="flex flex-col gap-6">
-      <Group icon={Bell} title="داخل التطبيق">
-        <Row title="تذكيرات الشهادات" hint="قبل الاستحقاق بـ 30 و7 أيام وقبله بيوم، ومواعيد صرف العوائد أياً كانت دوريتها.">
-          <Toggle label="تذكيرات الشهادات" checked={value.inAppCertificates} onChange={set('inAppCertificates')} />
+      <Group icon={Bell} title={t('داخل التطبيق')}>
+        <Row title={t('تذكيرات الشهادات')} hint={t('قبل الاستحقاق بـ 30 و7 أيام وقبله بيوم، ومواعيد صرف العوائد أياً كانت دوريتها.')}>
+          <Toggle label={t('تذكيرات الشهادات')} checked={value.inAppCertificates} onChange={set('inAppCertificates')} />
         </Row>
-        <Row title="التذكيرات المالية" hint="تذكير بتسجيل المصروفات وملخص الشهر.">
-          <Toggle label="التذكيرات المالية" checked={value.inAppFinancial} onChange={set('inAppFinancial')} />
+        <Row title={t('تنبيهات الميزانية')} hint={t('عند استهلاك 25% و50% و75% و100% من ميزانية الشهر — مرة واحدة لكل ميزانية في الشهر.')}>
+          <Toggle label={t('تنبيهات الميزانية')} checked={value.inAppBudget} onChange={set('inAppBudget')} />
         </Row>
-        <Row title="إشعارات عامة" hint="الإعلانات وتحديثات المنتج (إشعارات الصيانة تصل دائماً).">
-          <Toggle label="إشعارات عامة" checked={value.inAppGeneral} onChange={set('inAppGeneral')} />
+        <Row title={t('التذكيرات المالية')} hint={t('تذكير بتسجيل المصروفات وملخص الشهر.')}>
+          <Toggle label={t('التذكيرات المالية')} checked={value.inAppFinancial} onChange={set('inAppFinancial')} />
         </Row>
-        <Row title="رحلتي المالية" hint="المستويات الجديدة والإنجازات والتحديات والسلاسل والدوريات (لا إشعار لكل نقطة).">
-          <Toggle label="رحلتي المالية" checked={value.inAppProgress} onChange={set('inAppProgress')} />
+        <Row title={t('إشعارات عامة')} hint={t('الإعلانات وتحديثات المنتج (إشعارات الصيانة تصل دائماً).')}>
+          <Toggle label={t('إشعارات عامة')} checked={value.inAppGeneral} onChange={set('inAppGeneral')} />
         </Row>
-      </Group>
-      <Group icon={Lock} title="الأمان">
-        <Row title="تنبيهات الأمان" hint="تسجيل دخول جديد، تغيير كلمة المرور أو رقم الموبايل. تبقى مفعّلة دائماً لحماية حسابك.">
-          <Toggle label="تنبيهات الأمان" checked disabled />
+        <Row title={t('رحلتي المالية')} hint={t('المستويات الجديدة والإنجازات والتحديات والسلاسل والدوريات (لا إشعار لكل نقطة).')}>
+          <Toggle label={t('رحلتي المالية')} checked={value.inAppProgress} onChange={set('inAppProgress')} />
         </Row>
       </Group>
-      <Group icon={Mail} title="البريد الإلكتروني" note={emailAvailable ? undefined : 'إرسال الإشعارات بالبريد غير مفعّل بعد على المنصة — نحفظ اختيارك ليُطبَّق عند تفعيله.'}>
-        <Row title="تنبيهات الأمان بالبريد">
-          <Toggle label="تنبيهات الأمان بالبريد" checked={value.emailSecurity} onChange={set('emailSecurity')} />
-        </Row>
-        <Row title="تذكيرات الشهادات بالبريد">
-          <Toggle label="تذكيرات الشهادات بالبريد" checked={value.emailCertificates} onChange={set('emailCertificates')} />
-        </Row>
-        <Row title="الملخصات المالية بالبريد">
-          <Toggle label="الملخصات المالية بالبريد" checked={value.emailSummaries} onChange={set('emailSummaries')} />
+      <Group icon={Lock} title={t('الأمان')}>
+        <Row title={t('تنبيهات الأمان')} hint={t('تسجيل دخول جديد، تغيير كلمة المرور أو رقم الموبايل. تبقى مفعّلة دائماً لحماية حسابك.')}>
+          <Toggle label={t('تنبيهات الأمان')} checked disabled />
         </Row>
       </Group>
-      <Group icon={Smartphone} title="إشعارات الجهاز (Push)" note={
+      <Group icon={Mail} title={t('البريد الإلكتروني')} note={emailAvailable ? undefined : t('إرسال الإشعارات بالبريد غير مفعّل بعد على المنصة — نحفظ اختيارك ليُطبَّق عند تفعيله.')}>
+        <Row title={t('تنبيهات الأمان بالبريد')}>
+          <Toggle label={t('تنبيهات الأمان بالبريد')} checked={value.emailSecurity} onChange={set('emailSecurity')} />
+        </Row>
+        <Row title={t('تذكيرات الشهادات بالبريد')}>
+          <Toggle label={t('تذكيرات الشهادات بالبريد')} checked={value.emailCertificates} onChange={set('emailCertificates')} />
+        </Row>
+        <Row title={t('الملخصات المالية بالبريد')}>
+          <Toggle label={t('الملخصات المالية بالبريد')} checked={value.emailSummaries} onChange={set('emailSummaries')} />
+        </Row>
+      </Group>
+      <Group icon={Smartphone} title={t('إشعارات الجهاز (Push)')} note={
           pushAvailable
-            ? 'مفتاح عام لكل أجهزتك. فعّل الإشعارات على كل جهاز من بطاقة «هذا الجهاز» في إعدادات الإشعارات.'
-            : 'إشعارات الجهاز غير مفعّلة على الخادم حالياً — نحفظ اختيارك ليُطبَّق عند تفعيلها.'
+            ? t('مفتاح عام لكل أجهزتك. فعّل الإشعارات على كل جهاز من بطاقة «هذا الجهاز» في إعدادات الإشعارات.')
+            : t('إشعارات الجهاز غير مفعّلة على الخادم حالياً — نحفظ اختيارك ليُطبَّق عند تفعيلها.')
         }>
-        <Row title="السماح بإشعارات الجهاز">
-          <Toggle label="السماح بإشعارات الجهاز" checked={value.pushEnabled} onChange={set('pushEnabled')} />
+        <Row title={t('السماح بإشعارات الجهاز')}>
+          <Toggle label={t('السماح بإشعارات الجهاز')} checked={value.pushEnabled} onChange={set('pushEnabled')} />
         </Row>
       </Group>
     </div>

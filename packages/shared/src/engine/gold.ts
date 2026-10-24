@@ -8,6 +8,7 @@ import { FinancialRuleError } from '../errors';
 import { type GoldKarat, type GoldTransactionType } from '../enums';
 import type { IsoDate } from '../dates';
 import { FinanceDecimal, Money, type MoneyInput, type MoneyString, toPercentString } from '../money';
+import { t } from '../i18n';
 
 export const GOLD_WEIGHT_SCALE = 3;
 export type GramsString = string;
@@ -97,7 +98,7 @@ export function computeGoldHoldings(transactions: Iterable<GoldTransactionInput>
       if (w.greaterThan(s.weight)) {
         throw new FinancialRuleError(
           'INSUFFICIENT_GOLD',
-          `لا يمكن بيع ${gramsString(w)} جرام عيار ${tx.karat}؛ المتاح ${gramsString(s.weight)} جرام فقط`,
+          t('لا يمكن بيع {0} جرام عيار {1}؛ المتاح {2} جرام فقط', [gramsString(w), tx.karat, gramsString(s.weight)]),
         );
       }
       const costRemoved = w.equals(s.weight)
@@ -210,9 +211,9 @@ export interface GoldPurchaseAnalysis {
 
 export function analyzeGoldPurchase(input: GoldPurchaseInput, saleValue: MoneyInput | null): GoldPurchaseAnalysis {
   const w = grams(input.weightGrams);
-  if (!w.greaterThan(0)) throw new FinancialRuleError('INVALID_INPUT', 'الوزن يجب أن يكون أكبر من صفر', { field: 'weightGrams' });
+  if (!w.greaterThan(0)) throw new FinancialRuleError('INVALID_INPUT', t('الوزن يجب أن يكون أكبر من صفر'), { field: 'weightGrams' });
   const price = Money.of(input.purchasePrice);
-  if (price.isNegative()) throw new FinancialRuleError('INVALID_INPUT', 'سعر الشراء لا يمكن أن يكون سالباً', { field: 'purchasePrice' });
+  if (price.isNegative()) throw new FinancialRuleError('INVALID_INPUT', t('سعر الشراء لا يمكن أن يكون سالباً'), { field: 'purchasePrice' });
   const goldPrice = input.goldPricePerGram === null || input.goldPricePerGram === '' ? null : Money.of(input.goldPricePerGram).toDecimal();
 
   const ppgExact = price.toDecimal().dividedBy(w);
@@ -252,7 +253,7 @@ export interface GoldCalculatorResult {
 
 export function goldCalculator(input: GoldCalculatorInput): GoldCalculatorResult {
   const w = grams(input.weightGrams);
-  if (!w.greaterThan(0)) throw new FinancialRuleError('INVALID_INPUT', 'الوزن يجب أن يكون أكبر من صفر', { field: 'weightGrams' });
+  if (!w.greaterThan(0)) throw new FinancialRuleError('INVALID_INPUT', t('الوزن يجب أن يكون أكبر من صفر'), { field: 'weightGrams' });
   const side = (price: MoneyInput | null | undefined, extra: MoneyInput | null | undefined) =>
     price === null || price === undefined ? null : Money.fromDecimal(Money.of(price).plus(extra ?? '0').toDecimal().times(w));
   const purchase = side(input.purchaseGoldPrice, input.commissionPerGram);
@@ -432,7 +433,7 @@ export interface GoldCalculatorRowQuote {
 /** A row's buy and sell amounts for its weight or another one (its per-gram commission and cash back apply). */
 export function quoteFromCalculatorRow(row: GoldCalculatorRow, prices: GoldCalculatorPrices, weightGrams: string = row.weightGrams): GoldCalculatorRowQuote {
   const w = grams(weightGrams);
-  if (!w.greaterThan(0)) throw new FinancialRuleError('INVALID_INPUT', 'الوزن يجب أن يكون أكبر من صفر', { field: 'weightGrams' });
+  if (!w.greaterThan(0)) throw new FinancialRuleError('INVALID_INPUT', t('الوزن يجب أن يكون أكبر من صفر'), { field: 'weightGrams' });
   const totals = calculatorRowTotals({ ...row, weightGrams: gramsString(w) }, prices);
   const purchase = new FinanceDecimal(totals.buyPrice!);
   const sale = new FinanceDecimal(totals.sellPrice!);

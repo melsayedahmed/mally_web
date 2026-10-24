@@ -6,6 +6,7 @@ import { StatTile } from '../features/transactions/charts';
 import { ApiError } from '../lib/api';
 import { cn } from '../lib/cn';
 import { usePeriod } from '../state/period';
+import { t } from '@pfm/shared';
 
 // Same 2-decimal percent format as the dashboard (engine strings shown as-is).
 const percent = (v: string | null) => (v === null ? '—' : `${v}%`);
@@ -23,7 +24,7 @@ export function AnnualReportPage() {
   if (report.isError) {
     return (
       <Card>
-        <ErrorState message={report.error instanceof ApiError ? report.error.message : 'تعذر تحميل التقرير'} onRetry={() => report.refetch()} />
+        <ErrorState message={report.error instanceof ApiError ? report.error.message : t('تعذر تحميل التقرير')} onRetry={() => report.refetch()} />
       </Card>
     );
   }
@@ -45,31 +46,31 @@ export function AnnualReportPage() {
 
   return (
     <div className={cn('flex flex-col gap-6 transition-opacity', report.isPlaceholderData && 'opacity-60')}>
-      <h2 className="text-xl font-bold text-slate-900 dark:text-white">الملخص المالي لسنة {r.year}</h2>
+      <h2 className="text-xl font-bold text-slate-900 dark:text-white">{t('الملخص المالي لسنة {0}', [r.year])}</h2>
 
-      <section aria-label="إجماليات السنة" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile label="إجمالي الدخل" hint={r.averageMonthlyIncome ? <>متوسط شهري <MoneyText value={r.averageMonthlyIncome} /></> : undefined}>
+      <section aria-label={t('إجماليات السنة')} className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatTile label={t('إجمالي الدخل')} hint={r.averageMonthlyIncome ? <>{t('متوسط شهري')}{' '}<MoneyText value={r.averageMonthlyIncome} /></> : undefined}>
           <MoneyText value={r.totals.totalIncome} />
         </StatTile>
-        <StatTile label="إجمالي المصروفات" hint={r.averageMonthlyExpenses ? <>متوسط شهري <MoneyText value={r.averageMonthlyExpenses} /></> : undefined}>
+        <StatTile label={t('إجمالي المصروفات')} hint={r.averageMonthlyExpenses ? <>{t('متوسط شهري')}{' '}<MoneyText value={r.averageMonthlyExpenses} /></> : undefined}>
           <MoneyText value={r.totals.totalExpenses} />
         </StatTile>
-        <StatTile label="الصافي" hint="الدخل − المصروفات">
+        <StatTile label={t('الصافي')} hint={t('الدخل − المصروفات')}>
           <MoneyText value={r.totals.net} colored />
         </StatTile>
-        <StatTile label="نسبة الادخار" hint={`${r.activeMonths} شهر به عمليات`}>
+        <StatTile label={t('نسبة الادخار')} hint={t('{0} شهر به عمليات', [r.activeMonths])}>
           <span className="num">{percent(r.totals.savingsRatePercent)}</span>
         </StatTile>
       </section>
 
       <Card>
         <CardHeader
-          title="الدخل مقابل المصروفات والصافي"
-          subtitle={`كل شهور ${r.year}`}
+          title={t('الدخل مقابل المصروفات والصافي')}
+          subtitle={t('كل شهور {0}', [r.year])}
           actions={!empty && <AnnualChartLegend />}
         />
         {empty ? (
-          <EmptyState title={`لا توجد عمليات في ${r.year}`} description="سجّل دخلاً أو مصروفاً أو اختر سنة أخرى." />
+          <EmptyState title={t('لا توجد عمليات في {0}', [r.year])} description={t('سجّل دخلاً أو مصروفاً أو اختر سنة أخرى.')} />
         ) : (
           <div className="px-3 pb-3 pt-5 sm:px-5">
             <AnnualChart months={r.months} />
@@ -78,16 +79,16 @@ export function AnnualReportPage() {
       </Card>
 
       <Card>
-        <CardHeader title="الشهور" subtitle="الصافي = الدخل − المصروفات" />
+        <CardHeader title={t('الشهور')} subtitle={t('الصافي = الدخل − المصروفات')} />
         <div className="overflow-x-auto">
           <table className="w-full min-w-[560px] text-sm">
             <thead className="bg-slate-50 text-xs text-slate-500 dark:bg-slate-800/60">
               <tr>
-                <th className="px-5 py-2.5 text-start font-medium">الشهر</th>
-                <th className="px-5 py-2.5 text-end font-medium">الدخل</th>
-                <th className="px-5 py-2.5 text-end font-medium">المصروفات</th>
-                <th className="px-5 py-2.5 text-end font-medium">الصافي</th>
-                <th className="px-5 py-2.5 text-end font-medium">نسبة الادخار</th>
+                <th className="px-5 py-2.5 text-start font-medium">{t('الشهر')}</th>
+                <th className="px-5 py-2.5 text-end font-medium">{t('الدخل')}</th>
+                <th className="px-5 py-2.5 text-end font-medium">{t('المصروفات')}</th>
+                <th className="px-5 py-2.5 text-end font-medium">{t('الصافي')}</th>
+                <th className="px-5 py-2.5 text-end font-medium">{t('نسبة الادخار')}</th>
               </tr>
             </thead>
             <tbody>
@@ -112,7 +113,7 @@ export function AnnualReportPage() {
             </tbody>
             <tfoot className="border-t-2 border-slate-200 bg-slate-50/70 font-bold text-slate-900 dark:border-slate-700 dark:bg-slate-800/40 dark:text-white">
               <tr>
-                <td className="px-5 py-3">إجمالي {r.year}</td>
+                <td className="px-5 py-3">{t('إجمالي {0}', [r.year])}</td>
                 <td className="px-5 py-3 text-end">
                   <MoneyText value={r.totals.totalIncome} />
                 </td>

@@ -75,6 +75,21 @@ export async function pushNewNotifications(db: Database, vapid: VapidConfig | nu
   return { ...(await deliver(db, vapid, rows)), enabled: true };
 }
 
+/** Right after a new notice (e.g. a budget threshold): wake this account's devices, if it allows device notifications. */
+export async function pushToUser(db: Database, vapid: VapidConfig, userId: number) {
+  const { rows } = await db.query<Target>(
+    `SELECT s.id, s.endpoint FROM push_subscriptions s
+      WHERE s.user_id = $1
+        AND EXISTS (SELECT 1 FROM notification_preferences p WHERE p.user_id = s.user_id AND p.push_enabled)
+        AND EXISTS (SELECT 1 FROM notifications n
+                     WHERE n.user_id = s.user_id AND n.read_at IS NULL
+                       AND n.created_at > coalesce(s.last_notified_at, s.created_at))
+      ORDER BY s.id`,
+    [userId],
+  );
+  return deliver(db, vapid, rows);
+}
+
 /** "Send a test" from the settings page: only the caller's own devices. */
 export async function sendTest(db: Database, vapid: VapidConfig | null, userId: number) {
   if (!vapid) throw new HttpError(503, 'SERVICE_UNAVAILABLE', 'إشعارات الجهاز غير مفعّلة على الخادم');

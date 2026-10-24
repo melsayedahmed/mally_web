@@ -9,6 +9,7 @@ import { ApiError } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { segment, segmented } from '../../components/ui/Filters';
 import { type MasterResource, useMasterMutations } from './hooks';
+import { t } from '@pfm/shared';
 
 /** Badge for any status in the shared catalogue — same label and colour everywhere. */
 export function StatusBadge({ domain, value }: { domain: StatusDomain; value: string }) {
@@ -18,9 +19,9 @@ export function StatusBadge({ domain, value }: { domain: StatusDomain; value: st
 
 export function SystemBadge() {
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500 dark:bg-slate-800" title="من بيانات النظام">
+    <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500 dark:bg-slate-800" title={t('من بيانات النظام')}>
       <Lock className="size-3" />
-      نظام
+      {t('نظام')}
     </span>
   );
 }
@@ -30,11 +31,11 @@ export function SystemBadge() {
 export type StatusFilterValue = MasterStatus | 'current' | 'all';
 
 const FILTERS: { value: StatusFilterValue; label: string }[] = [
-  { value: 'current', label: 'الحالية' },
+  { value: 'current', label: t('الحالية') },
   { value: 'active', label: MASTER_STATUS_LABELS.active },
   { value: 'inactive', label: MASTER_STATUS_LABELS.inactive },
   { value: 'archived', label: MASTER_STATUS_LABELS.archived },
-  { value: 'all', label: 'الكل' },
+  { value: 'all', label: t('الكل') },
 ];
 
 export function matchesStatus(status: MasterStatus, filter: StatusFilterValue): boolean {
@@ -53,7 +54,7 @@ export function StatusFilter({
   rows: { status: MasterStatus }[];
 }) {
   return (
-    <div role="radiogroup" aria-label="تصفية حسب الحالة" className={cn(segmented, 'flex-wrap gap-0.5')}>
+    <div role="radiogroup" aria-label={t('تصفية حسب الحالة')} className={cn(segmented, 'flex-wrap gap-0.5')}>
       {FILTERS.map((f) => {
         const n = rows.filter((r) => matchesStatus(r.status, f.value)).length;
         const active = value === f.value;
@@ -111,32 +112,32 @@ export function RowActions({ row, onEdit, onAction }: { row: MasterRow; onEdit: 
   return (
     <div className="flex items-center justify-end gap-0.5">
       {row.status !== 'archived' && (
-        <IconButton label={`تعديل ${row.name}`} onClick={onEdit}>
+        <IconButton label={t('تعديل {0}', [row.name])} onClick={onEdit}>
           <Pencil className={icon} />
         </IconButton>
       )}
       {!row.isSystem && row.status === 'active' && (
-        <IconButton label={`إيقاف ${row.name}`} onClick={() => onAction('deactivate')}>
+        <IconButton label={t('إيقاف {0}', [row.name])} onClick={() => onAction('deactivate')}>
           <PowerOff className={icon} />
         </IconButton>
       )}
       {!row.isSystem && row.status === 'inactive' && (
-        <IconButton label={`تفعيل ${row.name}`} onClick={() => onAction('activate')}>
+        <IconButton label={t('تفعيل {0}', [row.name])} onClick={() => onAction('activate')}>
           <Power className={icon} />
         </IconButton>
       )}
       {!row.isSystem &&
         (row.status === 'archived' ? (
-          <IconButton label={`استعادة ${row.name}`} onClick={() => onAction('restore')}>
+          <IconButton label={t('استعادة {0}', [row.name])} onClick={() => onAction('restore')}>
             <ArchiveRestore className={icon} />
           </IconButton>
         ) : (
-          <IconButton label={`أرشفة ${row.name}`} onClick={() => onAction('archive')}>
+          <IconButton label={t('أرشفة {0}', [row.name])} onClick={() => onAction('archive')}>
             <Archive className={icon} />
           </IconButton>
         ))}
       {!row.isSystem && row.usageCount === 0 && (
-        <IconButton label={`حذف ${row.name}`} tone="danger" onClick={() => onAction('delete')}>
+        <IconButton label={t('حذف {0}', [row.name])} tone="danger" onClick={() => onAction('delete')}>
           <Trash2 className={icon} />
         </IconButton>
       )}
@@ -168,15 +169,15 @@ export function useRowActions(
     try {
       if (action === 'delete') {
         await remove.mutateAsync(row.id);
-        toast.success(`تم حذف "${row.name}"`);
+        toast.success(t('تم حذف "{0}"', [row.name]));
       } else {
         await update.mutateAsync({ id: row.id, patch: { status: ACTION_STATUS[action] } });
-        const verb = { activate: 'تفعيل', deactivate: 'إيقاف', archive: 'أرشفة', restore: 'استعادة' }[action];
-        toast.success(`تم ${verb} "${row.name}"`);
+        const verb = { activate: t('تفعيل'), deactivate: t('إيقاف'), archive: t('أرشفة'), restore: t('استعادة') }[action];
+        toast.success(t('تم {0} "{1}"', [verb, row.name]));
       }
       setPending(null);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'تعذر تنفيذ العملية');
+      toast.error(err instanceof ApiError ? err.message : t('تعذر تنفيذ العملية'));
       setPending(null);
     }
   };
@@ -187,12 +188,12 @@ export function useRowActions(
   };
 
   const messages: Record<'deactivate' | 'archive' | 'delete', (r: MasterRow) => string> = {
-    deactivate: (r) => `لن يمكن استخدام ${noun} "${r.name}" في عمليات جديدة، لكنه سيبقى ظاهراً ويُحتسب في الأرصدة والتقارير. يمكنك تفعيله في أي وقت.`,
+    deactivate: (r) => t('لن يمكن استخدام {0} "{1}" في عمليات جديدة، لكنه سيبقى ظاهراً ويُحتسب في الأرصدة والتقارير. يمكنك تفعيله في أي وقت.', [noun, r.name]),
     archive: (r) =>
-      `سيتم إخفاء ${noun} "${r.name}" من القوائم.${r.usageCount ? ` العمليات السابقة المرتبطة به (${r.usageCount}) ستبقى كما هي.` : ''} يمكنك استعادته لاحقاً.`,
-    delete: (r) => `سيتم حذف ${noun} "${r.name}" نهائياً. هذا الإجراء لا يمكن التراجع عنه.`,
+      t('سيتم إخفاء {0} "{1}" من القوائم.{2} يمكنك استعادته لاحقاً.', [noun, r.name, r.usageCount ? t(' العمليات السابقة المرتبطة به ({0}) ستبقى كما هي.', [r.usageCount]) : '']),
+    delete: (r) => t('سيتم حذف {0} "{1}" نهائياً. هذا الإجراء لا يمكن التراجع عنه.', [noun, r.name]),
   };
-  const titles = { deactivate: 'إيقاف', archive: 'أرشفة', delete: 'حذف نهائي' };
+  const titles = { deactivate: t('إيقاف'), archive: t('أرشفة'), delete: t('حذف نهائي') };
 
   const dialogAction = pending?.action as 'deactivate' | 'archive' | 'delete' | undefined;
   const warning = pending && dialogAction && extraWarning ? extraWarning(pending.row, dialogAction) : null;
@@ -202,7 +203,7 @@ export function useRowActions(
       open={!!pending}
       title={dialogAction ? `${titles[dialogAction]} ${noun}` : ''}
       message={pending && dialogAction ? `${messages[dialogAction](pending.row)}${warning ? `\n\n${warning}` : ''}` : ''}
-      confirmLabel={dialogAction ? titles[dialogAction] : 'تأكيد'}
+      confirmLabel={dialogAction ? titles[dialogAction] : t('تأكيد')}
       tone={dialogAction === 'deactivate' ? 'primary' : 'danger'}
       busy={update.isPending || remove.isPending}
       onConfirm={() => pending && void run(pending.row, pending.action)}
@@ -217,6 +218,6 @@ export function UsageText({ count }: { count: number }) {
   return count ? (
     <span className="num text-slate-600 dark:text-slate-300">{count}</span>
   ) : (
-    <span className="text-xs text-slate-400">غير مستخدم</span>
+    <span className="text-xs text-slate-400">{t('غير مستخدم')}</span>
   );
 }

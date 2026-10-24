@@ -1,6 +1,7 @@
 import { AlertTriangle } from 'lucide-react';
 import { Button } from './Button';
 import { Modal } from './Modal';
+import { t } from '@pfm/shared';
 
 export interface ConfirmDialogProps {
   open: boolean;
@@ -17,7 +18,7 @@ export function ConfirmDialog({
   open,
   title,
   message,
-  confirmLabel = 'تأكيد',
+  confirmLabel = t('تأكيد'),
   tone = 'danger',
   busy,
   onConfirm,
@@ -33,7 +34,7 @@ export function ConfirmDialog({
       footer={
         <>
           <Button variant="secondary" onClick={onCancel} disabled={busy}>
-            إلغاء
+            {t('إلغاء')}
           </Button>
           <Button variant={tone} onClick={onConfirm} loading={busy} data-autofocus>
             {confirmLabel}

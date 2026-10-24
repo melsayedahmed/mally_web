@@ -32,6 +32,7 @@ import { ActionsMenu, FundingExplainer, MarketStatusLine, MarketStatusNote, Port
 import { ApiError } from '../lib/api';
 import { cn } from '../lib/cn';
 import { formatShortDate } from '../lib/format';
+import { t as tl } from '@pfm/shared';
 
 type Dialog =
   | { type: 'tx'; txType: InvestmentTxType; assetId?: number }
@@ -56,7 +57,7 @@ type Tab = PortfolioTab;
 
 function PageSkeleton() {
   return (
-    <div className="flex flex-col gap-5" aria-busy="true" aria-label="جارٍ تحميل المحفظة">
+    <div className="flex flex-col gap-5" aria-busy="true" aria-label={tl('جارٍ تحميل المحفظة')}>
       <Skeleton className="h-11" />
       <Skeleton className="h-44 rounded-2xl" />
       <div className="rounded-2xl bg-white p-4 ring-1 ring-slate-200/80 dark:bg-slate-900 dark:ring-slate-800">
@@ -110,7 +111,7 @@ export function InvestmentDetailPage() {
   if (q.isError)
     return (
       <div className="rounded-2xl bg-white ring-1 ring-slate-200/80 dark:bg-slate-900 dark:ring-slate-800">
-        <ErrorState message={q.error instanceof ApiError ? q.error.message : 'تعذر تحميل المحفظة'} onRetry={() => q.refetch()} />
+        <ErrorState message={q.error instanceof ApiError ? q.error.message : tl('تعذر تحميل المحفظة')} onRetry={() => q.refetch()} />
       </div>
     );
   const d = q.data;
@@ -118,7 +119,7 @@ export function InvestmentDetailPage() {
   const active = d.portfolio.status === 'active';
   const byHoldings = d.portfolio.valuationMode === 'holdings';
   const openCount = d.holdings.filter((h) => h.open).length;
-  const failMsg = (err: unknown) => toast.error(err instanceof ApiError ? err.message : 'تعذر التنفيذ');
+  const failMsg = (err: unknown) => toast.error(err instanceof ApiError ? err.message : tl('تعذر التنفيذ'));
   const alertCounts = new Map<number, number>();
   for (const a of alerts.data ?? []) if (a.status === 'active') alertCounts.set(a.assetId, (alertCounts.get(a.assetId) ?? 0) + 1);
   const triggeredAlerts = (alerts.data ?? []).filter((a) => a.status === 'triggered').length;
@@ -134,30 +135,30 @@ export function InvestmentDetailPage() {
   };
 
   const more = [
-    { key: 'deposit', label: 'إضافة رأس مال', icon: <ArrowDownToLine />, onSelect: () => setDialog({ type: 'tx', txType: 'deposit' }) },
-    { key: 'withdrawal', label: 'سحب من المحفظة', icon: <ArrowUpFromLine />, onSelect: () => setDialog({ type: 'tx', txType: 'withdrawal' }) },
-    { key: 'dividend', label: 'تسجيل توزيعات', icon: <Coins />, onSelect: () => setDialog({ type: 'tx', txType: 'dividend' }), disabled: !d.assets.length },
-    { key: 'price', label: 'تحديث سعر', icon: <Tag />, onSelect: () => setDialog({ type: 'price' }), disabled: !d.assets.length },
-    ...(byHoldings ? [] : [{ key: 'valuation', label: 'تسجيل قيمة المحفظة', icon: <LineChart />, onSelect: () => setDialog({ type: 'valuation' }) }]),
-    { key: 'fee', label: 'رسوم أو ضريبة', icon: <Receipt />, onSelect: () => setDialog({ type: 'tx', txType: 'fee' }) },
-    { key: 'alert', label: 'تنبيه سعر', icon: <BellPlus />, onSelect: () => setDialog({ type: 'alert' }), disabled: !d.assets.length },
-    { key: 'realized', label: 'تقرير الأرباح المحققة', icon: <FileBarChart />, onSelect: () => navigate(`/investments/realized?portfolio=${d.portfolio.id}`) },
-    { key: 'settings', label: 'إعدادات المحفظة', icon: <Settings2 />, onSelect: () => setTab('settings') },
+    { key: 'deposit', label: tl('إضافة رأس مال'), icon: <ArrowDownToLine />, onSelect: () => setDialog({ type: 'tx', txType: 'deposit' }) },
+    { key: 'withdrawal', label: tl('سحب من المحفظة'), icon: <ArrowUpFromLine />, onSelect: () => setDialog({ type: 'tx', txType: 'withdrawal' }) },
+    { key: 'dividend', label: tl('تسجيل توزيعات'), icon: <Coins />, onSelect: () => setDialog({ type: 'tx', txType: 'dividend' }), disabled: !d.assets.length },
+    { key: 'price', label: tl('تحديث سعر'), icon: <Tag />, onSelect: () => setDialog({ type: 'price' }), disabled: !d.assets.length },
+    ...(byHoldings ? [] : [{ key: 'valuation', label: tl('تسجيل قيمة المحفظة'), icon: <LineChart />, onSelect: () => setDialog({ type: 'valuation' }) }]),
+    { key: 'fee', label: tl('رسوم أو ضريبة'), icon: <Receipt />, onSelect: () => setDialog({ type: 'tx', txType: 'fee' }) },
+    { key: 'alert', label: tl('تنبيه سعر'), icon: <BellPlus />, onSelect: () => setDialog({ type: 'alert' }), disabled: !d.assets.length },
+    { key: 'realized', label: tl('تقرير الأرباح المحققة'), icon: <FileBarChart />, onSelect: () => navigate(`/investments/realized?portfolio=${d.portfolio.id}`) },
+    { key: 'settings', label: tl('إعدادات المحفظة'), icon: <Settings2 />, onSelect: () => setTab('settings') },
   ];
 
   const tabList: { key: Tab; label: string }[] = [
-    { key: 'history', label: `العمليات (${d.transactions.filter((t) => !t.reversedAt).length})` },
-    { key: 'clouds', label: 'السحابات' },
-    { key: 'dividends', label: 'التوزيعات' },
-    { key: 'actions', label: 'الإجراءات المؤسسية' },
-    { key: 'journal', label: 'سجل القرارات' },
-    { key: 'alerts', label: triggeredAlerts ? `التنبيهات (${triggeredAlerts} تحقق)` : 'التنبيهات' },
-    { key: 'performance', label: 'الأداء والمخاطر' },
-    { key: 'whatif', label: 'ماذا لو؟' },
-    { key: 'rebalance', label: 'إعادة التوازن' },
-    { key: 'news', label: 'الأخبار' },
-    { key: 'prices', label: byHoldings ? 'الأسعار' : 'الأسعار والتقييمات' },
-    { key: 'settings', label: 'الإعدادات' },
+    { key: 'history', label: tl('العمليات ({0})', [d.transactions.filter((t) => !t.reversedAt).length]) },
+    { key: 'clouds', label: tl('السحابات') },
+    { key: 'dividends', label: tl('التوزيعات') },
+    { key: 'actions', label: tl('الإجراءات المؤسسية') },
+    { key: 'journal', label: tl('سجل القرارات') },
+    { key: 'alerts', label: triggeredAlerts ? tl('التنبيهات ({0} تحقق)', [triggeredAlerts]) : tl('التنبيهات') },
+    { key: 'performance', label: tl('الأداء والمخاطر') },
+    { key: 'whatif', label: tl('ماذا لو؟') },
+    { key: 'rebalance', label: tl('إعادة التوازن') },
+    { key: 'news', label: tl('الأخبار') },
+    { key: 'prices', label: byHoldings ? tl('الأسعار') : tl('الأسعار والتقييمات') },
+    { key: 'settings', label: tl('الإعدادات') },
   ];
   const group = groupOfTab(tab);
   const tabs = group.tabs.map((k) => tabList.find((t) => t.key === k)!);
@@ -173,16 +174,16 @@ export function InvestmentDetailPage() {
       <InvestmentSectionNav />
       {all.data ? <PortfolioSwitcher portfolios={all.data.portfolios} currentId={d.portfolio.id} onAdd={() => setDialog({ type: 'new' })} /> : <Skeleton className="h-11" />}
 
-      <section aria-label={`ملخص أداء ${d.portfolio.name}`} className="rounded-2xl bg-white p-4 shadow-xs ring-1 ring-slate-200/80 sm:p-6 dark:bg-slate-900 dark:ring-slate-800">
+      <section aria-label={tl('ملخص أداء {0}', [d.portfolio.name])} className="rounded-2xl bg-white p-4 shadow-xs ring-1 ring-slate-200/80 sm:p-6 dark:bg-slate-900 dark:ring-slate-800">
         <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 className="truncate text-lg font-bold text-slate-900 dark:text-white">{d.portfolio.name}</h2>
             <div className="mt-1 flex flex-wrap gap-1.5">
               <ValuationBadge mode={d.portfolio.valuationMode} />
-              {!active && <Badge tone="neutral">مؤرشفة</Badge>}
+              {!active && <Badge tone="neutral">{tl('مؤرشفة')}</Badge>}
               {d.linkedWallets.map((w) => (
                 <Badge key={w.id} tone="brand" dot={false}>
-                  مرتبطة بـ {w.name}
+                  {tl('مرتبطة بـ {0}', [w.name])}
                 </Badge>
               ))}
             </div>
@@ -191,24 +192,24 @@ export function InvestmentDetailPage() {
             {active ? (
               <>
                 <Button size="sm" icon={<ShoppingCart className="size-4" />} onClick={() => setDialog(d.assets.length ? { type: 'tx', txType: 'buy' } : { type: 'asset' })}>
-                  شراء
+                  {tl('شراء')}
                 </Button>
                 <Button size="sm" variant="secondary" icon={<TrendingDown className="size-4" />} disabled={!openCount} onClick={() => setDialog({ type: 'tx', txType: 'sell' })}>
-                  بيع
+                  {tl('بيع')}
                 </Button>
                 <ActionsMenu
-                  label="إجراءات أخرى للمحفظة"
+                  label={tl('إجراءات أخرى للمحفظة')}
                   actions={more}
                   trigger={
                     <>
-                      <MoreHorizontal className="size-4" aria-hidden /> المزيد
+                      <MoreHorizontal className="size-4" aria-hidden />{' '}{tl('المزيد')}
                     </>
                   }
                 />
               </>
             ) : (
               <Button size="sm" variant="secondary" onClick={() => setStatus.mutateAsync({ id: d.portfolio.id, status: 'active' }).catch(failMsg)}>
-                إعادة تفعيل
+                {tl('إعادة تفعيل')}
               </Button>
             )}
           </div>
@@ -216,14 +217,14 @@ export function InvestmentDetailPage() {
         <PerformanceSummary detail={d} />
       </section>
 
-      <AccountBreakdown account={d.account} title="هذه المحفظة — أين كل جنيه" />
+      <AccountBreakdown account={d.account} title={tl('هذه المحفظة — أين كل جنيه')} />
       <HoldingsTable detail={d} onAction={onHolding} alertCounts={alertCounts} />
       <MarketStatusLine market={d.market} />
       <AllocationSection detail={d} />
 
-      <section aria-label="سجل المحفظة وإعداداتها" className="rounded-2xl bg-white shadow-xs ring-1 ring-slate-200/80 dark:bg-slate-900 dark:ring-slate-800">
+      <section aria-label={tl('سجل المحفظة وإعداداتها')} className="rounded-2xl bg-white shadow-xs ring-1 ring-slate-200/80 dark:bg-slate-900 dark:ring-slate-800">
         <div className="flex flex-col gap-2 border-b border-slate-100 px-4 py-3 sm:px-5 dark:border-slate-800">
-          <div role="group" aria-label="مجموعات أقسام المحفظة" className="flex flex-wrap gap-1">
+          <div role="group" aria-label={tl('مجموعات أقسام المحفظة')} className="flex flex-wrap gap-1">
             {PORTFOLIO_TAB_GROUPS.map((g) => (
               <button
                 key={g.key}
@@ -292,15 +293,15 @@ export function InvestmentDetailPage() {
               {!byHoldings && (
                 <div>
                   <div className="mb-1 flex items-center justify-between gap-2">
-                    <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">التقييمات اليدوية</h3>
+                    <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">{tl('التقييمات اليدوية')}</h3>
                     {active && (
                       <Button size="sm" variant="secondary" icon={<LineChart className="size-4" />} onClick={() => setDialog({ type: 'valuation' })}>
-                        تسجيل قيمة
+                        {tl('تسجيل قيمة')}
                       </Button>
                     )}
                   </div>
                   {d.valuations.length === 0 ? (
-                    <EmptyState compact icon={<LineChart />} title="لا توجد تقييمات بعد" />
+                    <EmptyState compact icon={<LineChart />} title={tl('لا توجد تقييمات بعد')} />
                   ) : (
                     <ul className="divide-y divide-slate-100 dark:divide-slate-800">
                       {d.valuations.map((v) => (
@@ -310,13 +311,13 @@ export function InvestmentDetailPage() {
                             {v.note && <p className="truncate text-xs text-slate-500">{v.note}</p>}
                           </div>
                           <MoneyText value={v.value} className="font-semibold" />
-                          <Button size="icon-sm" variant="ghost" aria-label={`سجل تعديلات تقييم ${formatShortDate(v.valuationDate)}`} title="سجل التعديلات" onClick={() => setDialog({ type: 'history', target: { kind: 'valuations', id: v.id, title: `تقييم ${formatShortDate(v.valuationDate)}` } })}>
+                          <Button size="icon-sm" variant="ghost" aria-label={tl('سجل تعديلات تقييم {0}', [formatShortDate(v.valuationDate)])} title={tl('سجل التعديلات')} onClick={() => setDialog({ type: 'history', target: { kind: 'valuations', id: v.id, title: tl('تقييم {0}', [formatShortDate(v.valuationDate)]) } })}>
                             <History className="size-4" />
                           </Button>
-                          <Button size="icon-sm" variant="ghost" aria-label={`تعديل تقييم ${formatShortDate(v.valuationDate)}`} title="تعديل" onClick={() => setDialog({ type: 'valuation', record: v })}>
+                          <Button size="icon-sm" variant="ghost" aria-label={tl('تعديل تقييم {0}', [formatShortDate(v.valuationDate)])} title={tl('تعديل')} onClick={() => setDialog({ type: 'valuation', record: v })}>
                             <Pencil className="size-4" />
                           </Button>
-                          <Button size="icon-sm" variant="ghost" aria-label={`حذف تقييم ${formatShortDate(v.valuationDate)}`} title="حذف" onClick={() => setDialog({ type: 'deleteValuation', id: v.id, date: v.valuationDate })}>
+                          <Button size="icon-sm" variant="ghost" aria-label={tl('حذف تقييم {0}', [formatShortDate(v.valuationDate)])} title={tl('حذف')} onClick={() => setDialog({ type: 'deleteValuation', id: v.id, date: v.valuationDate })}>
                             <Trash2 className="size-4" />
                           </Button>
                         </li>
@@ -326,9 +327,9 @@ export function InvestmentDetailPage() {
                 </div>
               )}
               <div>
-                <h3 className="mb-1 text-sm font-bold text-slate-800 dark:text-slate-100">الأسعار اليدوية المسجلة</h3>
+                <h3 className="mb-1 text-sm font-bold text-slate-800 dark:text-slate-100">{tl('الأسعار اليدوية المسجلة')}</h3>
                 {d.prices.length === 0 ? (
-                  <EmptyState compact icon={<Tag />} title="لا توجد أسعار يدوية" />
+                  <EmptyState compact icon={<Tag />} title={tl('لا توجد أسعار يدوية')} />
                 ) : (
                   <ul className="divide-y divide-slate-100 dark:divide-slate-800">
                     {d.prices.map((p) => (
@@ -341,13 +342,13 @@ export function InvestmentDetailPage() {
                           </p>
                         </div>
                         <PriceText value={p.price} className="font-semibold" />
-                        <Button size="icon-sm" variant="ghost" aria-label={`سجل تعديلات سعر ${assetName(p.assetId)} بتاريخ ${formatShortDate(p.priceDate)}`} title="سجل التعديلات" onClick={() => setDialog({ type: 'history', target: { kind: 'prices', id: p.id, title: `سعر ${assetName(p.assetId)} · ${formatShortDate(p.priceDate)}` } })}>
+                        <Button size="icon-sm" variant="ghost" aria-label={tl('سجل تعديلات سعر {0} بتاريخ {1}', [assetName(p.assetId), formatShortDate(p.priceDate)])} title={tl('سجل التعديلات')} onClick={() => setDialog({ type: 'history', target: { kind: 'prices', id: p.id, title: tl('سعر {0} · {1}', [assetName(p.assetId), formatShortDate(p.priceDate)]) } })}>
                           <History className="size-4" />
                         </Button>
-                        <Button size="icon-sm" variant="ghost" aria-label={`تعديل سعر ${assetName(p.assetId)} بتاريخ ${formatShortDate(p.priceDate)}`} title="تعديل" onClick={() => setDialog({ type: 'price', record: p })}>
+                        <Button size="icon-sm" variant="ghost" aria-label={tl('تعديل سعر {0} بتاريخ {1}', [assetName(p.assetId), formatShortDate(p.priceDate)])} title={tl('تعديل')} onClick={() => setDialog({ type: 'price', record: p })}>
                           <Pencil className="size-4" />
                         </Button>
-                        <Button size="icon-sm" variant="ghost" aria-label={`حذف سعر ${assetName(p.assetId)} بتاريخ ${formatShortDate(p.priceDate)}`} title="حذف" onClick={() => setDialog({ type: 'deletePrice', record: p })}>
+                        <Button size="icon-sm" variant="ghost" aria-label={tl('حذف سعر {0} بتاريخ {1}', [assetName(p.assetId), formatShortDate(p.priceDate)])} title={tl('حذف')} onClick={() => setDialog({ type: 'deletePrice', record: p })}>
                           <Trash2 className="size-4" />
                         </Button>
                       </li>
@@ -360,19 +361,19 @@ export function InvestmentDetailPage() {
           {tab === 'settings' && (
             <div className="flex flex-col gap-5 p-4 sm:p-5">
               <div className="flex flex-col gap-2">
-                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">بيانات المحفظة</h3>
+                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">{tl('بيانات المحفظة')}</h3>
                 <dl className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
                   <div className="flex gap-2">
-                    <dt className="text-slate-500">الاسم:</dt>
+                    <dt className="text-slate-500">{tl('الاسم:')}</dt>
                     <dd className="min-w-0 truncate font-semibold">{d.portfolio.name}</dd>
                   </div>
                   <div className="flex gap-2">
-                    <dt className="text-slate-500">العملة:</dt>
-                    <dd>جنيه مصري (ثابتة لأسهم البورصة المصرية)</dd>
+                    <dt className="text-slate-500">{tl('العملة:')}</dt>
+                    <dd>{tl('جنيه مصري (ثابتة لأسهم البورصة المصرية)')}</dd>
                   </div>
                   {d.portfolio.description && (
                     <div className="flex gap-2 sm:col-span-2">
-                      <dt className="shrink-0 text-slate-500">الوصف:</dt>
+                      <dt className="shrink-0 text-slate-500">{tl('الوصف:')}</dt>
                       <dd className="text-slate-600 dark:text-slate-300">{d.portfolio.description}</dd>
                     </div>
                   )}
@@ -382,46 +383,46 @@ export function InvestmentDetailPage() {
 
               <div className="flex flex-col gap-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">رأس المال</h3>
+                  <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">{tl('رأس المال')}</h3>
                   {active && (
                     <div className="flex flex-wrap gap-2">
                       <Button size="sm" variant="secondary" icon={<ArrowDownToLine className="size-4" />} onClick={() => setDialog({ type: 'tx', txType: 'deposit' })}>
-                        إضافة رأس مال
+                        {tl('إضافة رأس مال')}
                       </Button>
                       <Button size="sm" variant="ghost" icon={<ArrowUpFromLine className="size-4" />} onClick={() => setDialog({ type: 'tx', txType: 'withdrawal' })}>
-                        سحب
+                        {tl('سحب')}
                       </Button>
                     </div>
                   )}
                 </div>
                 <p className="text-xs text-slate-500">
-                  أُضيف <span className="num">{formatMoney(f.contributions)}</span> · سُحب <span className="num">{formatMoney(f.withdrawals)}</span> · الصافي <span className="num">{formatMoney(f.netInvested)}</span>
+                  {tl('أُضيف')}{' '}<span className="num">{formatMoney(f.contributions)}</span>{' '}{tl('· سُحب')}{' '}<span className="num">{formatMoney(f.withdrawals)}</span>{' '}{tl('· الصافي')}{' '}<span className="num">{formatMoney(f.netInvested)}</span>
                 </p>
                 {capital.length === 0 ? (
-                  <EmptyState compact icon={<ArrowDownToLine />} title="لا توجد حركات رأس مال" description="سجّل رأس المال المبدئي كإيداع ليُحتسب في النقدية والعائد." />
+                  <EmptyState compact icon={<ArrowDownToLine />} title={tl('لا توجد حركات رأس مال')} description={tl('سجّل رأس المال المبدئي كإيداع ليُحتسب في النقدية والعائد.')} />
                 ) : (
                   <ul className="divide-y divide-slate-100 dark:divide-slate-800">
                     {capital.map((t) => (
                       <li key={t.id} className="flex items-center gap-3 py-2.5 text-sm">
                         <div className="min-w-0 flex-1">
                           <p className="flex flex-wrap items-center gap-1.5 font-semibold">
-                            {t.type === 'deposit' ? 'إيداع' : 'سحب'}
-                            {t.id === opening?.id && <Badge tone="brand" dot={false}>رأس المال المبدئي</Badge>}
-                            {t.correctsId && <Badge tone="info" dot={false}>مصحَّح</Badge>}
+                            {t.type === 'deposit' ? tl('إيداع') : tl('سحب')}
+                            {t.id === opening?.id && <Badge tone="brand" dot={false}>{tl('رأس المال المبدئي')}</Badge>}
+                            {t.correctsId && <Badge tone="info" dot={false}>{tl('مصحَّح')}</Badge>}
                           </p>
                           <p className="truncate text-xs text-slate-500">
                             {formatShortDate(t.tradeDate)}
-                            {t.walletName ? ` · ${t.type === 'deposit' ? 'من' : 'إلى'} ${t.walletName}` : ''}
+                            {t.walletName ? ` · ${t.type === 'deposit' ? tl('من') : tl('إلى')} ${t.walletName}` : ''}
                             {t.notes && t.id !== opening?.id ? ` · ${t.notes}` : ''}
                           </p>
                         </div>
                         <MoneyText value={t.type === 'deposit' ? t.netAmount : `-${t.netAmount}`} className="font-semibold" />
                         {active && (
                           <>
-                            <Button size="icon-sm" variant="ghost" aria-label={`تعديل ${t.id === opening?.id ? 'رأس المال المبدئي' : t.type === 'deposit' ? 'الإيداع' : 'السحب'} بتاريخ ${formatShortDate(t.tradeDate)}`} title="تعديل" onClick={() => setDialog({ type: 'correct', tx: t })}>
+                            <Button size="icon-sm" variant="ghost" aria-label={tl('تعديل {0} بتاريخ {1}', [t.id === opening?.id ? tl('رأس المال المبدئي') : t.type === 'deposit' ? tl('الإيداع') : tl('السحب'), formatShortDate(t.tradeDate)])} title={tl('تعديل')} onClick={() => setDialog({ type: 'correct', tx: t })}>
                               <Pencil className="size-4" />
                             </Button>
-                            <Button size="icon-sm" variant="ghost" aria-label={`عكس ${t.type === 'deposit' ? 'الإيداع' : 'السحب'} بتاريخ ${formatShortDate(t.tradeDate)}`} title="عكس" onClick={() => setDialog({ type: 'reverse', tx: t })}>
+                            <Button size="icon-sm" variant="ghost" aria-label={tl('عكس {0} بتاريخ {1}', [t.type === 'deposit' ? tl('الإيداع') : tl('السحب'), formatShortDate(t.tradeDate)])} title={tl('عكس')} onClick={() => setDialog({ type: 'reverse', tx: t })}>
                               <Undo2 className="size-4" />
                             </Button>
                           </>
@@ -431,23 +432,22 @@ export function InvestmentDetailPage() {
                   </ul>
                 )}
                 <p className="text-xs leading-5 text-slate-500">
-                  تعديل مبلغ أو تاريخ رأس المال يصحح عملية الإيداع نفسها: تتغير نقدية المحفظة بالفرق فقط، وتبقى العملية الأصلية في السجل مع السبب. إن كان المبلغ مخصوماً من محفظة فيُعاد الخصم القديم ويُخصم الجديد بعد تأكيدك.
-                  يُرفض أي تعديل يجعل النقدية سالبة في أي تاريخ (مثلاً لأن مشتريات لاحقة اعتمدت عليه).
+                  {tl('تعديل مبلغ أو تاريخ رأس المال يصحح عملية الإيداع نفسها: تتغير نقدية المحفظة بالفرق فقط، وتبقى العملية الأصلية في السجل مع السبب. إن كان المبلغ مخصوماً من محفظة فيُعاد الخصم القديم ويُخصم الجديد بعد تأكيدك. يُرفض أي تعديل يجعل النقدية سالبة في أي تاريخ (مثلاً لأن مشتريات لاحقة اعتمدت عليه).')}
                 </p>
               </div>
 
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="secondary" onClick={() => setDialog({ type: 'edit' })}>
-                  تعديل الاسم والوصف
+                  {tl('تعديل الاسم والوصف')}
                 </Button>
                 <Button size="sm" variant="secondary" onClick={() => setDialog({ type: 'valuationMode' })}>
-                  {byHoldings ? 'التحويل للتقييم اليدوي' : 'التحويل للقيمة من الأسهم'}
+                  {byHoldings ? tl('التحويل للتقييم اليدوي') : tl('التحويل للقيمة من الأسهم')}
                 </Button>
                 <Button size="sm" variant="ghost" onClick={() => setStatus.mutateAsync({ id: d.portfolio.id, status: active ? 'archived' : 'active' }).catch(failMsg)}>
-                  {active ? 'أرشفة' : 'إعادة تفعيل'}
+                  {active ? tl('أرشفة') : tl('إعادة تفعيل')}
                 </Button>
                 <Button size="sm" variant="ghost" className="text-rose-600" onClick={() => setDialog({ type: 'delete' })}>
-                  حذف
+                  {tl('حذف')}
                 </Button>
               </div>
             </div>
@@ -470,46 +470,46 @@ export function InvestmentDetailPage() {
       {dialog?.type === 'valuationMode' && <ValuationModeModal detail={d} onClose={close} />}
       <ConfirmDialog
         open={dialog?.type === 'deletePrice'}
-        title="حذف السعر؟"
-        message={dialog?.type === 'deletePrice' ? `يُحذف سعر ${assetName(dialog.record.assetId)} بتاريخ ${formatShortDate(dialog.record.priceDate)} (ويبقى في سجل التعديلات). يُقيَّم السهم بآخر سعر قبله إن وُجد؛ لا تتغير أي عملية أو تكلفة.` : ''}
-        confirmLabel="حذف"
+        title={tl('حذف السعر؟')}
+        message={dialog?.type === 'deletePrice' ? tl('يُحذف سعر {0} بتاريخ {1} (ويبقى في سجل التعديلات). يُقيَّم السهم بآخر سعر قبله إن وُجد؛ لا تتغير أي عملية أو تكلفة.', [assetName(dialog.record.assetId), formatShortDate(dialog.record.priceDate)]) : ''}
+        confirmLabel={tl('حذف')}
         busy={removePrice.isPending}
         onCancel={close}
-        onConfirm={() => dialog?.type === 'deletePrice' && removePrice.mutateAsync(dialog.record.id).then(() => (close(), toast.success('تم حذف السعر')), (err: unknown) => (close(), failMsg(err)))}
+        onConfirm={() => dialog?.type === 'deletePrice' && removePrice.mutateAsync(dialog.record.id).then(() => (close(), toast.success(tl('تم حذف السعر'))), (err: unknown) => (close(), failMsg(err)))}
       />
       <ConfirmDialog
         open={dialog?.type === 'deleteAsset'}
-        title={dialog?.type === 'deleteAsset' ? `حذف ${assetName(dialog.assetId)}؟` : ''}
-        message="يُحذف السهم وأسعاره اليدوية وتنبيهاته. لا يمكن حذف سهم له عمليات أو توزيعات أو إجراءات مؤسسية أو ملاحظات مسجلة."
-        confirmLabel="حذف"
+        title={dialog?.type === 'deleteAsset' ? tl('حذف {0}؟', [assetName(dialog.assetId)]) : ''}
+        message={tl('يُحذف السهم وأسعاره اليدوية وتنبيهاته. لا يمكن حذف سهم له عمليات أو توزيعات أو إجراءات مؤسسية أو ملاحظات مسجلة.')}
+        confirmLabel={tl('حذف')}
         busy={removeAsset.isPending}
         onCancel={close}
-        onConfirm={() => dialog?.type === 'deleteAsset' && removeAsset.mutateAsync(dialog.assetId).then(() => (close(), toast.success('تم حذف السهم')), (err: unknown) => (close(), failMsg(err)))}
+        onConfirm={() => dialog?.type === 'deleteAsset' && removeAsset.mutateAsync(dialog.assetId).then(() => (close(), toast.success(tl('تم حذف السهم'))), (err: unknown) => (close(), failMsg(err)))}
       />
       <ConfirmDialog
         open={dialog?.type === 'deleteValuation'}
-        title="حذف التقييم؟"
-        message={dialog?.type === 'deleteValuation' ? `يُحذف تقييم ${formatShortDate(dialog.date)} (ويبقى محفوظاً في سجل التعديلات).` : ''}
-        confirmLabel="حذف"
+        title={tl('حذف التقييم؟')}
+        message={dialog?.type === 'deleteValuation' ? tl('يُحذف تقييم {0} (ويبقى محفوظاً في سجل التعديلات).', [formatShortDate(dialog.date)]) : ''}
+        confirmLabel={tl('حذف')}
         busy={removeValuation.isPending}
         onCancel={close}
         onConfirm={() => dialog?.type === 'deleteValuation' && removeValuation.mutateAsync(dialog.id).then(close, (err: unknown) => (close(), failMsg(err)))}
       />
       <ConfirmDialog
         open={dialog?.type === 'delete'}
-        title={`حذف ${d.portfolio.name}؟`}
+        title={tl('حذف {0}؟', [d.portfolio.name])}
         message={
           d.linkedWallets.length
-            ? 'لهذه المحفظة حركات مرتبطة بمحافظك، لذلك لا يمكن حذفها. اعكس تلك الحركات أولاً أو استخدم الأرشفة.'
-            : 'تُحذف المحفظة وكل عملياتها وأسعارها وتقييماتها نهائياً. لا يتأثر أي رصيد في محافظك.'
+            ? tl('لهذه المحفظة حركات مرتبطة بمحافظك، لذلك لا يمكن حذفها. اعكس تلك الحركات أولاً أو استخدم الأرشفة.')
+            : tl('تُحذف المحفظة وكل عملياتها وأسعارها وتقييماتها نهائياً. لا يتأثر أي رصيد في محافظك.')
         }
-        confirmLabel="حذف نهائياً"
+        confirmLabel={tl('حذف نهائياً')}
         busy={removePortfolio.isPending}
         onCancel={close}
         onConfirm={() =>
           removePortfolio.mutateAsync(d.portfolio.id).then(
             () => {
-              toast.success('تم حذف المحفظة');
+              toast.success(tl('تم حذف المحفظة'));
               navigate('/investments');
             },
             (err: unknown) => {

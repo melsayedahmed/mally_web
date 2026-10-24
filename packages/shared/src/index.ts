@@ -1,4 +1,6 @@
 export * from './money';
+export * from './currency';
+export * from './i18n';
 export * from './dates';
 export * from './time';
 export * from './period';

@@ -26,6 +26,8 @@ export interface NotificationPage {
 export interface NotificationSummary {
   unreadCount: number;
   latest: NotificationItem[];
+  /** The account's interface language (device notifications are written in it). */
+  language?: 'ar' | 'en';
 }
 
 export interface NotificationPreferences {
@@ -35,6 +37,8 @@ export interface NotificationPreferences {
   inAppGeneral: boolean;
   /** Levels, achievements, challenges, streak milestones and leagues. */
   inAppProgress: boolean;
+  /** Budget thresholds (25%, 50%, 75%, 100% of a month's budget). */
+  inAppBudget: boolean;
   /** Stored for when email delivery is connected. */
   emailSecurity: boolean;
   emailCertificates: boolean;

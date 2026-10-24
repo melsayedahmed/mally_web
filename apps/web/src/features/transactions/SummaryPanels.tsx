@@ -9,6 +9,7 @@ import { formatShortDate } from '../../lib/format';
 import { usePeriod } from '../../state/period';
 import { BreakdownBars, DailyChart, StatTile } from './charts';
 import { useExpenseSummary, useIncomeSummary } from './hooks';
+import { t as tl } from '@pfm/shared';
 
 function PanelSkeleton() {
   return (
@@ -39,7 +40,7 @@ function PanelShell({
   if (query.isError) {
     return (
       <Card>
-        <ErrorState message={query.error instanceof ApiError ? query.error.message : 'حدث خطأ غير متوقع'} onRetry={() => query.refetch()} />
+        <ErrorState message={query.error instanceof ApiError ? query.error.message : tl('حدث خطأ غير متوقع')} onRetry={() => query.refetch()} />
       </Card>
     );
   }
@@ -65,31 +66,31 @@ export function IncomeSummaryPanel() {
         return (
           <>
             <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4">
-              <StatTile label={`دخل ${s.label}`} hint={peakHint(s.peakDay, 'أعلى يوم')}>
+              <StatTile label={tl('دخل {0}', [s.label])} hint={peakHint(s.peakDay, tl('أعلى يوم'))}>
                 <MoneyText value={s.total} />
               </StatTile>
-              <StatTile label="عدد العمليات">
+              <StatTile label={tl('عدد العمليات')}>
                 <span className="num">{s.count}</span>
               </StatTile>
-              <StatTile label="المتوسط اليومي" hint="إجمالي الشهر ÷ عدد أيامه">
+              <StatTile label={tl('المتوسط اليومي')} hint={tl('إجمالي الشهر ÷ عدد أيامه')}>
                 <MoneyText value={s.dailyAverage} />
               </StatTile>
-              <StatTile label={`إجمالي دخل ${s.period.year}`}>
+              <StatTile label={tl('إجمالي دخل {0}', [s.period.year])}>
                 <MoneyText value={s.annualTotal} />
               </StatTile>
             </div>
 
-            <DailyChart title="الدخل اليومي" subtitle={s.label} days={s.daily} barClass="bg-chart-income" />
+            <DailyChart title={tl('الدخل اليومي')} subtitle={s.label} days={s.daily} barClass="bg-chart-income" />
 
             <div className="grid gap-4 lg:grid-cols-3">
               <Card className="lg:col-span-2">
                 <CardHeader
-                  title="الدخل حسب المصدر"
-                  subtitle="مع المقارنة بالدخل المخطط عند وجوده"
+                  title={tl('الدخل حسب المصدر')}
+                  subtitle={tl('مع المقارنة بالدخل المخطط عند وجوده')}
                   actions={
                     s.plan && (
                       <span className="text-xs text-slate-500">
-                        المحقق من المخطط: <span className="num font-semibold text-slate-800 dark:text-slate-100">{s.plan.achievedPercent ?? '—'}%</span>
+                        {tl('المحقق من المخطط:')}{' '}<span className="num font-semibold text-slate-800 dark:text-slate-100">{s.plan.achievedPercent ?? '—'}%</span>
                       </span>
                     )
                   }
@@ -97,21 +98,20 @@ export function IncomeSummaryPanel() {
                 <BreakdownBars
                   items={s.bySource}
                   barClass="bg-chart-income"
-                  empty="لا يوجد دخل في هذا الشهر"
+                  empty={tl('لا يوجد دخل في هذا الشهر')}
                   extra={(line) =>
                     line.plan && (
                       <p className="mt-1 text-[11px] text-slate-500">
-                        المخطط <MoneyText value={line.plan.planned} /> · المحقق <span className="num">{line.plan.achievedPercent ?? '—'}%</span>
-                        {' · '}
-                        الفرق <MoneyText value={line.plan.difference} signed />
+                        {tl('المخطط')}{' '}<MoneyText value={line.plan.planned} />{' '}{tl('· المحقق')}{' '}<span className="num">{line.plan.achievedPercent ?? '—'}%</span>
+                        {tl('{0}الفرق', [' · '])}{' '}<MoneyText value={line.plan.difference} signed />
                       </p>
                     )
                   }
                 />
               </Card>
               <Card>
-                <CardHeader title="الدخل حسب المحفظة" />
-                <BreakdownBars items={s.byWallet} barClass="bg-chart-income" empty="لا يوجد دخل في هذا الشهر" />
+                <CardHeader title={tl('الدخل حسب المحفظة')} />
+                <BreakdownBars items={s.byWallet} barClass="bg-chart-income" empty={tl('لا يوجد دخل في هذا الشهر')} />
               </Card>
             </div>
           </>
@@ -133,21 +133,21 @@ export function ExpenseSummaryPanel() {
         return (
           <>
             <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-3 xl:grid-cols-5">
-              <StatTile label={`مصروفات ${s.label}`} hint={peakHint(s.peakDay, 'أعلى يوم صرف')}>
+              <StatTile label={tl('مصروفات {0}', [s.label])} hint={peakHint(s.peakDay, tl('أعلى يوم صرف'))}>
                 <MoneyText value={s.total} />
               </StatTile>
-              <StatTile label="عدد العمليات">
+              <StatTile label={tl('عدد العمليات')}>
                 <span className="num">{s.count}</span>
               </StatTile>
-              <StatTile label="المتوسط اليومي" hint="إجمالي الشهر ÷ عدد أيامه">
+              <StatTile label={tl('المتوسط اليومي')} hint={tl('إجمالي الشهر ÷ عدد أيامه')}>
                 <MoneyText value={s.dailyAverage} />
               </StatTile>
-              <StatTile label={`إجمالي مصروفات ${s.period.year}`}>
+              <StatTile label={tl('إجمالي مصروفات {0}', [s.period.year])}>
                 <MoneyText value={s.annualTotal} />
               </StatTile>
               <StatTile
-                label="الميزانية"
-                hint={s.budget ? <>المتبقي <MoneyText value={s.budget.totalRemaining} /> · تجاوز: <span className="num">{s.budget.overBudgetCount}</span></> : 'لا توجد ميزانيات محددة'}
+                label={tl('الميزانية')}
+                hint={s.budget ? <>{tl('المتبقي')}{' '}<MoneyText value={s.budget.totalRemaining} />{' '}{tl('· تجاوز:')}{' '}<span className="num">{s.budget.overBudgetCount}</span></> : tl('لا توجد ميزانيات محددة')}
               >
                 {s.budget ? (
                   <span className="flex items-center gap-2">
@@ -162,10 +162,10 @@ export function ExpenseSummaryPanel() {
 
             <div className="grid gap-4 lg:grid-cols-3">
               <div className="lg:col-span-2">
-                <DailyChart title="المصروف اليومي" subtitle={s.label} days={s.daily} barClass="bg-chart-expense" />
+                <DailyChart title={tl('المصروف اليومي')} subtitle={s.label} days={s.daily} barClass="bg-chart-expense" />
               </div>
               <Card>
-                <CardHeader title="أكبر 5 مصروفات" subtitle={s.label} />
+                <CardHeader title={tl('أكبر 5 مصروفات')} subtitle={s.label} />
                 {s.top.length ? (
                   <ol className="divide-y divide-slate-100 dark:divide-slate-800">
                     {s.top.map((t) => (
@@ -185,32 +185,32 @@ export function ExpenseSummaryPanel() {
                     ))}
                   </ol>
                 ) : (
-                  <EmptyState title="لا توجد مصروفات في هذا الشهر" />
+                  <EmptyState title={tl('لا توجد مصروفات في هذا الشهر')} />
                 )}
               </Card>
             </div>
 
             <div className="grid gap-4 lg:grid-cols-3">
               <Card className="lg:col-span-2">
-                <CardHeader title="الصرف الفعلي حسب التصنيف" subtitle="مع استهلاك ميزانية كل تصنيف" />
+                <CardHeader title={tl('الصرف الفعلي حسب التصنيف')} subtitle={tl('مع استهلاك ميزانية كل تصنيف')} />
                 <BreakdownBars
                   items={s.byCategory}
                   barClass="bg-chart-expense"
-                  empty="لا توجد مصروفات أو ميزانيات لهذا الشهر"
+                  empty={tl('لا توجد مصروفات أو ميزانيات لهذا الشهر')}
                   extra={(line) =>
                     line.budget ? (
                       <p className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px] text-slate-500">
                         <BudgetStatusBadge status={line.budget.status} />
-                        الميزانية <MoneyText value={line.budget.budget ?? '0'} /> · الاستخدام{' '}
-                        <span className="num">{line.budget.usagePercent ?? '—'}%</span> · المتبقي <MoneyText value={line.budget.remaining ?? '0'} colored />
+                        {tl('الميزانية')}{' '}<MoneyText value={line.budget.budget ?? '0'} />{' '}{tl('· الاستخدام{0}', [' '])}
+                        <span className="num">{line.budget.usagePercent ?? '—'}%</span>{' '}{tl('· المتبقي')}{' '}<MoneyText value={line.budget.remaining ?? '0'} colored />
                       </p>
                     ) : null
                   }
                 />
               </Card>
               <Card>
-                <CardHeader title="المصروف حسب المحفظة" />
-                <BreakdownBars items={s.byWallet} barClass="bg-chart-expense" empty="لا توجد مصروفات في هذا الشهر" />
+                <CardHeader title={tl('المصروف حسب المحفظة')} />
+                <BreakdownBars items={s.byWallet} barClass="bg-chart-expense" empty={tl('لا توجد مصروفات في هذا الشهر')} />
               </Card>
             </div>
           </>

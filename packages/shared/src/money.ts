@@ -10,6 +10,7 @@
  * sends/accepts.
  */
 import Decimal from 'decimal.js';
+import { type AppLanguage, currencyInfo } from './currency/catalog';
 
 /** Decimal constructor configured for financial work (half-up rounding, high precision). */
 export const FinanceDecimal = Decimal.clone({
@@ -203,19 +204,67 @@ export function toPercentString(ratio: Decimal | null, decimals = 2): string | n
 
 export type NumberingSystem = 'latn' | 'arab';
 
+/** The currency and language amounts are shown in. */
+export interface MoneyDisplay {
+  /** The account's ledger currency (ISO 4217). */
+  currency: string;
+  lang: AppLanguage;
+}
+
+const DEFAULT_DISPLAY: MoneyDisplay = { currency: 'EGP', lang: 'ar' };
+let resolveDisplay: () => MoneyDisplay = () => DEFAULT_DISPLAY;
+
 /**
- * Format money for display (Arabic, EGP). Intl receives the exact decimal
- * string (ES2023 behaviour), so no float conversion happens.
+ * Where formatMoney() takes its default currency and language from: the web
+ * app sets the signed-in account's; the API sets a per-request lookup (each
+ * request its own account, never shared between concurrent requests).
+ * Arabic and EGP when nothing is set — exactly the app's original output.
+ */
+export function setMoneyDisplayResolver(resolver: () => MoneyDisplay): void {
+  resolveDisplay = resolver;
+}
+export function moneyDisplay(): MoneyDisplay {
+  return resolveDisplay();
+}
+
+const formatters = new Map<string, Intl.NumberFormat>();
+const cachedFormat = (locale: string, opts: Intl.NumberFormatOptions) => {
+  const key = `${locale}|${JSON.stringify(opts)}`;
+  let f = formatters.get(key);
+  if (!f) formatters.set(key, (f = new Intl.NumberFormat(locale, opts)));
+  return f;
+};
+
+/**
+ * Format money for display. Intl receives the exact decimal string (ES2023
+ * behaviour), so no float conversion happens; the ledger keeps two decimals,
+ * so two are shown. Arabic: "1,234.50 ج.م" (the symbol after the number, as
+ * the app has always shown it); English: Intl's currency format ("EGP 1,234.50",
+ * "$1,234.50"). Currency and language default to moneyDisplay().
  */
 export function formatMoney(
   amount: MoneyInput,
-  options: { numbering?: NumberingSystem; withCurrency?: boolean } = {},
+  options: { numbering?: NumberingSystem; withCurrency?: boolean; currency?: string; lang?: AppLanguage } = {},
 ): string {
-  const { numbering = 'latn', withCurrency = true } = options;
-  const formatter = new Intl.NumberFormat(`ar-EG-u-nu-${numbering}`, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-  const formatted = formatter.format(Money.of(amount).toString() as Intl.StringNumericLiteral);
-  return withCurrency ? `${formatted} ج.م` : formatted;
+  const display = resolveDisplay();
+  const { numbering = 'latn', withCurrency = true, currency = display.currency, lang = display.lang } = options;
+  const value = Money.of(amount).toString() as Intl.StringNumericLiteral;
+  if (lang === 'en') {
+    const opts: Intl.NumberFormatOptions = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
+    return withCurrency ? cachedFormat('en-US', { ...opts, style: 'currency', currency }).format(value) : cachedFormat('en-US', opts).format(value);
+  }
+  const formatted = cachedFormat(`ar-EG-u-nu-${numbering}`, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
+  return withCurrency ? `${formatted} ${currencyInfo(currency)?.symbols.ar ?? currency}` : formatted;
+}
+
+/** The symbol shown next to amounts for the display currency (e.g. "ج.م", "EGP", "$"). */
+export function currencySymbol(options: { currency?: string; lang?: AppLanguage } = {}): string {
+  const display = resolveDisplay();
+  const currency = options.currency ?? display.currency;
+  const lang = options.lang ?? display.lang;
+  if (lang === 'en') {
+    const part = cachedFormat('en-US', { style: 'currency', currency }).formatToParts(0).find((p) => p.type === 'currency');
+    return part?.value ?? currency;
+  }
+  return currencyInfo(currency)?.symbols.ar ?? currency;
 }

@@ -1,5 +1,6 @@
 /** Typed HTTP client for the PFM API. All money stays as decimal strings end-to-end. */
 import type { ApiErrorBody } from '@pfm/shared';
+import { currentLanguage, t, translateText } from '@pfm/shared';
 
 export class ApiError extends Error {
   constructor(
@@ -18,6 +19,48 @@ export const UNAUTHORIZED_EVENT = 'pfm:unauthorized';
 
 type Query = Record<string, string | number | boolean | undefined | null>;
 
+/**
+ * Fields holding the user's own words (and other values that are not
+ * interface text): shown — and saved back — exactly as written, never
+ * translated.
+ */
+const USER_FIELDS = new Set([
+  'name', 'names', 'description', 'notes', 'note', 'title', 'displayName', 'fullName', 'email', 'phone', 'label', 'reason',
+  'walletName', 'categoryName', 'sourceName', 'clientName', 'projectName', 'personName', 'counterparty', 'bankName',
+  'certificateNumber', 'symbol', 'company', 'thesis', 'risks', 'assumptions', 'outcome', 'lessons', 'message', 'content',
+  'question', 'answer', 'serviceType', 'tags', 'issuer', 'lastFour', 'device', 'location', 'source', 'detail',
+]);
+
+/**
+ * Responses made of the app's own catalog (achievements, challenges, XP
+ * rules, zakat references, investment tasks): their titles and descriptions
+ * are interface text, translated like any other.
+ */
+const CATALOG_PATHS = ['/gamification', '/investments/rewards', '/zakat'];
+
+/**
+ * Records the system keeps under a fixed name (looked up by that name, never
+ * renamed): shown in the interface language wherever they appear.
+ */
+const SYSTEM_NAMES = new Set(['جمعيات', 'عائد شهادات']);
+
+/**
+ * In English: labels the server prepared in Arabic (month and status labels,
+ * calculation notes…) are shown in English. Only whole texts the dictionary
+ * knows (or its patterns) change; the user's own fields are left alone.
+ */
+function localize(value: unknown, catalog: boolean, key?: string): unknown {
+  const own = !catalog && key !== undefined && USER_FIELDS.has(key);
+  if (typeof value === 'string') return own && !SYSTEM_NAMES.has(value) ? value : translateText(value);
+  if (Array.isArray(value)) return own ? value : value.map((v) => localize(v, catalog));
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) out[k] = localize(v, catalog, k);
+    return out;
+  }
+  return value;
+}
+
 function buildUrl(path: string, query?: Query): string {
   const params = new URLSearchParams();
   for (const [k, v] of Object.entries(query ?? {})) if (v !== undefined && v !== null && v !== '') params.set(k, String(v));
@@ -35,16 +78,19 @@ async function request<T>(method: string, path: string, body?: unknown, query?: 
     });
   } catch {
     const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
-    throw new ApiError(offline ? 'أنت غير متصل بالإنترنت. لم يُحفظ شيء — حاول مرة أخرى عند عودة الاتصال.' : 'تعذر الاتصال بالخادم. حاول مرة أخرى بعد قليل.', 0, 'NETWORK');
+    throw new ApiError(offline ? t('أنت غير متصل بالإنترنت. لم يُحفظ شيء — حاول مرة أخرى عند عودة الاتصال.') : t('تعذر الاتصال بالخادم. حاول مرة أخرى بعد قليل.'), 0, 'NETWORK');
   }
   if (res.status === 204) return undefined as T;
   const json = (await res.json().catch(() => null)) as ({ data: T } & Partial<ApiErrorBody>) | null;
   if (!res.ok || !json) {
     const err = json?.error;
     if (res.status === 401 && err?.code === 'UNAUTHORIZED') window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
-    throw new ApiError(err?.message ?? 'حدث خطأ غير متوقع', res.status, err?.code ?? 'UNKNOWN', err?.fields, err?.rule);
+    // The server writes its messages in Arabic; they are shown in the interface language (translateText: exact or pattern).
+    const fields = err?.fields ? Object.fromEntries(Object.entries(err.fields).map(([k, v]) => [k, translateText(v)])) : undefined;
+    throw new ApiError(err?.message ? translateText(err.message) : t('حدث خطأ غير متوقع'), res.status, err?.code ?? 'UNKNOWN', fields, err?.rule);
   }
-  return json.data;
+  if (currentLanguage() !== 'en') return json.data;
+  return localize(json.data, CATALOG_PATHS.some((p) => path === p || path.startsWith(p + '/') || path.startsWith(p + '?'))) as T;
 }
 
 export const api = {

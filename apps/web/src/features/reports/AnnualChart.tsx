@@ -13,11 +13,13 @@ import { PrivacyBlur } from '../../components/ui/PrivateChart';
 import { cn } from '../../lib/cn';
 import { formatMoney } from '../../lib/money';
 import { MASK, amountsHidden, usePrivacy } from '../../lib/privacy';
+import { t as tl } from '@pfm/shared';
+import { appLocale } from '@pfm/shared';
 
 const HEIGHT = 280;
 const M = { top: 16, bottom: 28, left: 8, right: 64 };
 
-const compact = new Intl.NumberFormat('ar-EG-u-nu-latn', { notation: 'compact', maximumFractionDigits: 1 });
+const compact = new Intl.NumberFormat(appLocale(), { notation: 'compact', maximumFractionDigits: 1 });
 
 /** Geometry only — exact money values are always displayed from the strings. */
 const n = (v: string) => Number(v);
@@ -45,17 +47,17 @@ export function AnnualChartLegend() {
   return (
     <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-300">
       <li className="flex items-center gap-1.5">
-        <span className="size-2.5 rounded-[3px] bg-[var(--color-chart-income)]" aria-hidden /> الدخل
+        <span className="size-2.5 rounded-[3px] bg-[var(--color-chart-income)]" aria-hidden />{' '}{tl('الدخل')}
       </li>
       <li className="flex items-center gap-1.5">
-        <span className="size-2.5 rounded-[3px] bg-[var(--color-chart-expense)]" aria-hidden /> المصروفات
+        <span className="size-2.5 rounded-[3px] bg-[var(--color-chart-expense)]" aria-hidden />{' '}{tl('المصروفات')}
       </li>
       <li className="flex items-center gap-1.5">
         <svg width="18" height="10" aria-hidden>
           <line x1="0" y1="5" x2="18" y2="5" stroke="var(--color-chart-net)" strokeWidth="2" />
           <circle cx="9" cy="5" r="3.5" fill="var(--color-chart-net)" />
         </svg>
-        الصافي
+        {tl('الصافي')}
       </li>
     </ul>
   );
@@ -103,7 +105,7 @@ function AnnualChartPlot({ months }: { months: AnnualReportMonth[] }) {
 
   return (
     <div ref={ref} className="relative" onMouseLeave={() => setActive(null)}>
-      <svg width={width} height={HEIGHT} role="img" aria-label="رسم الدخل والمصروفات والصافي لكل شهر" className="block overflow-visible">
+      <svg width={width} height={HEIGHT} role="img" aria-label={tl('رسم الدخل والمصروفات والصافي لكل شهر')} className="block overflow-visible">
         {/* Recessive grid + y labels (right side, RTL) */}
         {ticks.map((t) => (
           <g key={t}>
@@ -147,7 +149,7 @@ function AnnualChartPlot({ months }: { months: AnnualReportMonth[] }) {
         {/* Direct label on the last point of the line. */}
         {/* Placed above the last marker so it never sits on the zero axis line. */}
         <text x={cx(11)} y={y(n(months[11]!.net)) - 10} textAnchor="middle" className="fill-slate-500 text-[11px] dark:fill-slate-400">
-          الصافي
+          {tl('الصافي')}
         </text>
 
         {/* Hit targets: whole column, bigger than any mark; keyboard focusable. */}
@@ -164,7 +166,7 @@ function AnnualChartPlot({ months }: { months: AnnualReportMonth[] }) {
             onMouseEnter={() => setActive(i)}
             onFocus={() => setActive(i)}
             onBlur={() => setActive(null)}
-            aria-label={`${m.label}: دخل ${formatMoney(m.totalIncome)}، مصروفات ${formatMoney(m.totalExpenses)}، صافي ${formatMoney(m.net)}`}
+            aria-label={tl('{0}: دخل {1}، مصروفات {2}، صافي {3}', [m.label, formatMoney(m.totalIncome), formatMoney(m.totalExpenses), formatMoney(m.net)])}
           />
         ))}
       </svg>
@@ -181,19 +183,19 @@ function AnnualChartPlot({ months }: { months: AnnualReportMonth[] }) {
           <p className="font-semibold">{activeMonth.label}</p>
           <dl className="mt-1 grid grid-cols-[auto_auto] gap-x-4 gap-y-0.5">
             <dt className="flex items-center gap-1.5 text-slate-300">
-              <span className="size-2 rounded-[2px] bg-[var(--color-chart-income)]" aria-hidden /> الدخل
+              <span className="size-2 rounded-[2px] bg-[var(--color-chart-income)]" aria-hidden />{' '}{tl('الدخل')}
             </dt>
             <dd className="text-end">
               <MoneyText value={activeMonth.totalIncome} />
             </dd>
             <dt className="flex items-center gap-1.5 text-slate-300">
-              <span className="size-2 rounded-[2px] bg-[var(--color-chart-expense)]" aria-hidden /> المصروفات
+              <span className="size-2 rounded-[2px] bg-[var(--color-chart-expense)]" aria-hidden />{' '}{tl('المصروفات')}
             </dt>
             <dd className="text-end">
               <MoneyText value={activeMonth.totalExpenses} />
             </dd>
             <dt className="flex items-center gap-1.5 text-slate-300">
-              <span className="size-2 rounded-full bg-[var(--color-chart-net)]" aria-hidden /> الصافي
+              <span className="size-2 rounded-full bg-[var(--color-chart-net)]" aria-hidden />{' '}{tl('الصافي')}
             </dt>
             <dd className="text-end font-semibold">
               <MoneyText value={activeMonth.net} />

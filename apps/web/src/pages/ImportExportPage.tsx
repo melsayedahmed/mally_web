@@ -4,11 +4,12 @@ import { segment, segmented } from '../components/ui/Filters';
 import { ExportPanel } from '../features/import-export/ExportPanel';
 import { ImportHistory } from '../features/import-export/ImportHistory';
 import { ImportWizard } from '../features/import-export/ImportWizard';
+import { t as tl } from '@pfm/shared';
 
 const TABS = [
-  { key: 'import', label: 'استيراد البيانات', icon: Upload },
-  { key: 'export', label: 'تصدير البيانات', icon: Download },
-  { key: 'history', label: 'سجل الاستيراد', icon: History },
+  { key: 'import', label: tl('استيراد البيانات'), icon: Upload },
+  { key: 'export', label: tl('تصدير البيانات'), icon: Download },
+  { key: 'history', label: tl('سجل الاستيراد'), icon: History },
 ] as const;
 type Tab = (typeof TABS)[number]['key'];
 
@@ -18,7 +19,7 @@ export function ImportExportPage() {
   const tab: Tab = TABS.some((t) => t.key === params.get('tab')) ? (params.get('tab') as Tab) : 'import';
   return (
     <div className="flex flex-col gap-4">
-      <div className={`${segmented} self-start`} role="tablist" aria-label="الاستيراد والتصدير">
+      <div className={`${segmented} self-start`} role="tablist" aria-label={tl('الاستيراد والتصدير')}>
         {TABS.map((t) => (
           <button
             key={t.key}

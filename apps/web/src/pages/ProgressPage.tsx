@@ -7,13 +7,14 @@ import { useGamification } from '../features/gamification/hooks';
 import { ChallengeCard, ChallengesCenter } from '../features/gamification/challenges';
 import { AchievementCard, Achievements, HowToEarn, Journey, Leaderboard, ProfileHeader, XpHistory } from '../features/gamification/sections';
 import { n } from '../features/gamification/ui';
+import { t as tl } from '@pfm/shared';
 
 const TABS = [
-  { key: 'overview', label: 'نظرة عامة', icon: LayoutDashboard },
-  { key: 'challenges', label: 'التحديات', icon: Target },
-  { key: 'achievements', label: 'الإنجازات', icon: Award },
-  { key: 'leaderboard', label: 'المتصدرون', icon: Trophy },
-  { key: 'history', label: 'سجل النقاط', icon: History },
+  { key: 'overview', label: tl('نظرة عامة'), icon: LayoutDashboard },
+  { key: 'challenges', label: tl('التحديات'), icon: Target },
+  { key: 'achievements', label: tl('الإنجازات'), icon: Award },
+  { key: 'leaderboard', label: tl('المتصدرون'), icon: Trophy },
+  { key: 'history', label: tl('سجل النقاط'), icon: History },
 ] as const;
 type Tab = (typeof TABS)[number]['key'];
 
@@ -31,7 +32,7 @@ export function ProgressPage() {
       </div>
     );
   }
-  if (q.isError) return <Card><ErrorState message="تعذر تحميل رحلتك المالية" onRetry={() => q.refetch()} /></Card>;
+  if (q.isError) return <Card><ErrorState message={tl('تعذر تحميل رحلتك المالية')} onRetry={() => q.refetch()} /></Card>;
   const s = q.data;
   const active = s.challenges.filter((c) => !c.completed && c.kind !== 'once').slice(0, 3);
   const locked = s.lockedChallenges.length;
@@ -40,7 +41,7 @@ export function ProgressPage() {
   return (
     <div className="flex flex-col gap-5">
       <ProfileHeader s={s} />
-      <div className={`${segmented} max-w-full self-start overflow-x-auto`} role="tablist" aria-label="أقسام رحلتي المالية">
+      <div className={`${segmented} max-w-full self-start overflow-x-auto`} role="tablist" aria-label={tl('أقسام رحلتي المالية')}>
         {TABS.map((t) => (
           <button
             key={t.key}
@@ -60,11 +61,11 @@ export function ProgressPage() {
         <>
           <Journey level={s.level.level} />
           {active.length > 0 && (
-            <section className="flex flex-col gap-2" aria-label="تحديات جارية">
+            <section className="flex flex-col gap-2" aria-label={tl('تحديات جارية')}>
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">تحديات جارية</h3>
+                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">{tl('تحديات جارية')}</h3>
                 <button type="button" className="text-xs font-semibold text-brand-700 hover:underline dark:text-brand-300" onClick={() => setParams({ tab: 'challenges' }, { replace: true })}>
-                  كل التحديات{locked > 0 ? ` · ${locked} مقفل` : ''}
+                  {tl('كل التحديات')}{locked > 0 ? tl(' · {0} مقفل', [locked]) : ''}
                 </button>
               </div>
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -75,8 +76,8 @@ export function ProgressPage() {
             </section>
           )}
           {nextAchievements.length > 0 && (
-            <section className="flex flex-col gap-2" aria-label="الإنجازات القريبة">
-              <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">الأقرب للفتح</h3>
+            <section className="flex flex-col gap-2" aria-label={tl('الإنجازات القريبة')}>
+              <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">{tl('الأقرب للفتح')}</h3>
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {nextAchievements.map((a) => (
                   <AchievementCard key={a.key} a={a} />
@@ -88,10 +89,10 @@ export function ProgressPage() {
             <HowToEarn rules={s.rules} />
             <Card>
               <div className="border-b border-slate-100 px-5 py-3.5 dark:border-slate-800/80">
-                <h2 className="text-[15px] font-bold text-slate-900 dark:text-white">آخر النقاط</h2>
+                <h2 className="text-[15px] font-bold text-slate-900 dark:text-white">{tl('آخر النقاط')}</h2>
               </div>
               <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-                {s.recentXp.length === 0 && <li className="px-5 py-6 text-center text-sm text-slate-500">لا توجد نقاط بعد.</li>}
+                {s.recentXp.length === 0 && <li className="px-5 py-6 text-center text-sm text-slate-500">{tl('لا توجد نقاط بعد.')}</li>}
                 {s.recentXp.map((e) => (
                   <li key={e.id} className="flex items-center gap-3 px-5 py-2.5 text-[13px]">
                     <b className="w-12 tabular-nums text-brand-700 dark:text-brand-400">+{n(e.xp)}</b>

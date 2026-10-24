@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">مالي</string>
+    <string name="title_activity_main">مالي</string>
+    <string name="package_name">app.mali.finance</string>
+    <string name="custom_url_scheme">app.mali.finance</string>
+    <!-- The widget picker and the quick-entry window (system UI: the phone's language). -->
+    <string name="widget_label">إضافة سريعة</string>
+    <string name="widget_description">زر + لتسجيل مصروف أو دخل بدون فتح التطبيق</string>
+    <string name="quick_entry_title">إضافة سريعة</string>
+</resources>

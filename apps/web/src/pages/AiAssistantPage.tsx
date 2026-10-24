@@ -21,22 +21,23 @@ import { ApiError, api } from '../lib/api';
 import { cn } from '../lib/cn';
 import { formatShortDate } from '../lib/format';
 import { newRequestId } from '../lib/request-id';
+import { t } from '@pfm/shared';
 
 const KEY = 'ai';
-const errorText = (err: unknown) => (err instanceof ApiError ? err.message : 'حدث خطأ غير متوقع، حاول مرة أخرى');
+const errorText = (err: unknown) => (err instanceof ApiError ? err.message : t('حدث خطأ غير متوقع، حاول مرة أخرى'));
 
 /** Examples of commands, shown when the provider can prepare operations. */
-const ACTION_PROMPTS = ['سجل مصروف 150 جنيه أكل من الكاش', 'حول 500 جنيه من الكاش إلى إنستاباي', 'أنا صرفت كام على الأكل الشهر ده؟'] as const;
+const ACTION_PROMPTS = [t('سجل مصروف 150 جنيه أكل من الكاش'), t('حول 500 جنيه من الكاش إلى إنستاباي'), t('أنا صرفت كام على الأكل الشهر ده؟')] as const;
 
 /** An operation the assistant ran may have changed any balance or list: refresh everything but the chat itself. */
 const refreshAppData = (qc: QueryClient) => qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== KEY });
 
 const ACTION_STATUS: Record<AiAction['status'], { label: string; className: string }> = {
-  pending: { label: 'بانتظار تأكيدك', className: 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300' },
-  executed: { label: 'تم التنفيذ', className: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300' },
-  cancelled: { label: 'أُلغيت', className: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' },
-  failed: { label: 'لم تُنفَّذ', className: 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300' },
-  expired: { label: 'انتهت صلاحيتها', className: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' },
+  pending: { label: t('بانتظار تأكيدك'), className: 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300' },
+  executed: { label: t('تم التنفيذ'), className: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300' },
+  cancelled: { label: t('أُلغيت'), className: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' },
+  failed: { label: t('لم تُنفَّذ'), className: 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300' },
+  expired: { label: t('انتهت صلاحيتها'), className: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' },
 };
 
 /**
@@ -50,8 +51,8 @@ function ActionCard({ action, conversationId }: { action: AiAction; conversation
   const decide = useMutation({
     mutationFn: (verb: 'confirm' | 'cancel') => api.post<{ action: AiAction }>(`/ai/actions/${action.id}/${verb}`, {}),
     onSuccess: async (res, verb) => {
-      if (verb === 'confirm' && res.action.status === 'executed') toast.success('تم تنفيذ العملية');
-      if (verb === 'confirm' && res.action.status === 'failed') toast.error(res.action.error ?? 'لم تُنفَّذ العملية');
+      if (verb === 'confirm' && res.action.status === 'executed') toast.success(t('تم تنفيذ العملية'));
+      if (verb === 'confirm' && res.action.status === 'failed') toast.error(res.action.error ?? t('لم تُنفَّذ العملية'));
       await Promise.all([qc.invalidateQueries({ queryKey: [KEY, 'conversation', conversationId] }), refreshAppData(qc)]);
     },
     onError: async (err) => {
@@ -65,15 +66,15 @@ function ActionCard({ action, conversationId }: { action: AiAction; conversation
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <span className="font-bold text-slate-900 dark:text-white">{p.title}</span>
         <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-semibold', status.className)}>
-          {action.auto && action.status === 'executed' ? 'نُفذت مباشرة' : status.label}
+          {action.auto && action.status === 'executed' ? t('نُفذت مباشرة') : status.label}
         </span>
       </div>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
-        <dt className="text-slate-500">المبلغ</dt>
+        <dt className="text-slate-500">{t('المبلغ')}</dt>
         <dd className="text-end font-semibold">
           <MoneyText value={p.amount} />
         </dd>
-        <dt className="text-slate-500">التاريخ</dt>
+        <dt className="text-slate-500">{t('التاريخ')}</dt>
         <dd className="num text-end">{formatShortDate(p.date)}</dd>
         {p.rows.map((r) => (
           <div key={r.label} className="contents">
@@ -83,7 +84,7 @@ function ActionCard({ action, conversationId }: { action: AiAction; conversation
         ))}
         {p.fee && (
           <>
-            <dt className="text-slate-500">الرسوم</dt>
+            <dt className="text-slate-500">{t('الرسوم')}</dt>
             <dd className="text-end">
               <MoneyText value={p.fee} />
             </dd>
@@ -91,7 +92,7 @@ function ActionCard({ action, conversationId }: { action: AiAction; conversation
         )}
         {p.total && (
           <>
-            <dt className="text-slate-500">إجمالي الخصم</dt>
+            <dt className="text-slate-500">{t('إجمالي الخصم')}</dt>
             <dd className="text-end font-semibold">
               <MoneyText value={p.total} />
             </dd>
@@ -105,7 +106,7 @@ function ActionCard({ action, conversationId }: { action: AiAction; conversation
               <span className="text-slate-500">{i.label}</span>
               <span className="flex items-center gap-1.5">
                 <MoneyText value={i.before} className="text-slate-400" />
-                <ArrowLeft className="size-3 text-slate-400" aria-label="يصبح" />
+                <ArrowLeft className="size-3 text-slate-400" aria-label={t('يصبح')} />
                 <MoneyText value={i.after} colored={i.after.startsWith('-')} className="font-semibold" />
               </span>
             </li>
@@ -126,10 +127,10 @@ function ActionCard({ action, conversationId }: { action: AiAction; conversation
       {action.status === 'pending' && (
         <div className="mt-3 flex flex-wrap gap-2">
           <Button size="sm" icon={<Check className="size-4" />} loading={decide.isPending && decide.variables === 'confirm'} disabled={decide.isPending} onClick={() => decide.mutate('confirm')}>
-            تأكيد التنفيذ
+            {t('تأكيد التنفيذ')}
           </Button>
           <Button size="sm" variant="secondary" icon={<X className="size-4" />} loading={decide.isPending && decide.variables === 'cancel'} disabled={decide.isPending} onClick={() => decide.mutate('cancel')}>
-            إلغاء
+            {t('إلغاء')}
           </Button>
         </div>
       )}
@@ -148,7 +149,7 @@ function DirectExecutionToggle({ status }: { status: AiStatus }) {
     onSuccess: (s) => {
       qc.setQueryData([KEY, 'status'], s);
       setOn(s.directExecution);
-      toast.success(s.directExecution ? 'سيُنفَّذ المصروف والدخل والشراء بالبطاقة مباشرة عند اكتمال الأمر' : 'كل عملية ستنتظر تأكيدك');
+      toast.success(s.directExecution ? t('سيُنفَّذ المصروف والدخل والشراء بالبطاقة مباشرة عند اكتمال الأمر') : t('كل عملية ستنتظر تأكيدك'));
     },
     onError: (err) => {
       setOn(status.directExecution);
@@ -168,9 +169,9 @@ function DirectExecutionToggle({ status }: { status: AiStatus }) {
         }}
       />
       <span>
-        <span className="block font-semibold text-slate-800 dark:text-slate-100">تنفيذ مباشر للعمليات البسيطة</span>
+        <span className="block font-semibold text-slate-800 dark:text-slate-100">{t('تنفيذ مباشر للعمليات البسيطة')}</span>
         <span className="block text-xs leading-5 text-slate-500">
-          المصروف والدخل والشراء بالبطاقة تُنفَّذ فوراً عندما يكون الأمر كاملاً وواضحاً. التحويلات والديون والسلف وسداد البطاقات تنتظر تأكيدك دائماً.
+          {t('المصروف والدخل والشراء بالبطاقة تُنفَّذ فوراً عندما يكون الأمر كاملاً وواضحاً. التحويلات والديون والسلف وسداد البطاقات تنتظر تأكيدك دائماً.')}
         </span>
       </span>
     </label>
@@ -186,8 +187,8 @@ function SnapshotPanel() {
     <Card>
       <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex w-full items-center justify-between gap-3 px-5 py-4 text-start">
         <span>
-          <span className="block text-sm font-bold text-slate-900 dark:text-white">الأرقام التي يعتمد عليها المساعد</span>
-          <span className="text-xs text-slate-500">محسوبة بدقة من بياناتك على الخادم — بدون ذكاء اصطناعي</span>
+          <span className="block text-sm font-bold text-slate-900 dark:text-white">{t('الأرقام التي يعتمد عليها المساعد')}</span>
+          <span className="text-xs text-slate-500">{t('محسوبة بدقة من بياناتك على الخادم — بدون ذكاء اصطناعي')}</span>
         </span>
         <ChevronDown className={cn('size-4 shrink-0 text-slate-400 transition-transform', open && 'rotate-180')} aria-hidden />
       </button>
@@ -201,15 +202,15 @@ function SnapshotPanel() {
             s && (
               <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-3">
                 {[
-                  ['دخل هذا الشهر', <MoneyText key="i" value={s.currentMonth.income} />],
-                  ['مصروفات هذا الشهر', <MoneyText key="e" value={s.currentMonth.expenses} />],
-                  ['الصافي', <MoneyText key="n" value={s.currentMonth.net} colored />],
-                  ['نسبة الادخار', s.currentMonth.savingsRatePercent === null ? '—' : `${s.currentMonth.savingsRatePercent}%`],
-                  ['إجمالي الأرصدة', <MoneyText key="b" value={s.totalBalance} />],
-                  ['متوقع صرفه هذا الشهر', <MoneyText key="p" value={s.currentMonth.projectedMonthExpenses} />],
-                  ['متكررة خلال 30 يوماً', `${s.recurring.next30Days.count} موعد`],
-                  ['استخدام الميزانية', s.budget?.usagePercent ? `${s.budget.usagePercent}%` : 'لا توجد ميزانية'],
-                  ['سلف مستحقة لك', <MoneyText key="l" value={s.loans.outstanding} />],
+                  [t('دخل هذا الشهر'), <MoneyText key="i" value={s.currentMonth.income} />],
+                  [t('مصروفات هذا الشهر'), <MoneyText key="e" value={s.currentMonth.expenses} />],
+                  [t('الصافي'), <MoneyText key="n" value={s.currentMonth.net} colored />],
+                  [t('نسبة الادخار'), s.currentMonth.savingsRatePercent === null ? '—' : `${s.currentMonth.savingsRatePercent}%`],
+                  [t('إجمالي الأرصدة'), <MoneyText key="b" value={s.totalBalance} />],
+                  [t('متوقع صرفه هذا الشهر'), <MoneyText key="p" value={s.currentMonth.projectedMonthExpenses} />],
+                  [t('متكررة خلال 30 يوماً'), t('{0} موعد', [s.recurring.next30Days.count])],
+                  [t('استخدام الميزانية'), s.budget?.usagePercent ? `${s.budget.usagePercent}%` : t('لا توجد ميزانية')],
+                  [t('سلف مستحقة لك'), <MoneyText key="l" value={s.loans.outstanding} />],
                 ].map(([label, value]) => (
                   <div key={String(label)}>
                     <dt className="text-xs text-slate-500">{label}</dt>
@@ -234,33 +235,33 @@ function ConsentCard({ status, onAccepted }: { status: AiStatus; onAccepted: (s:
   });
   return (
     <Card>
-      <CardHeader title="قبل أن تبدأ" subtitle="المساعد يحتاج موافقتك لاستخدام أرقامك" icon={<ShieldCheck className="size-4" />} />
+      <CardHeader title={t('قبل أن تبدأ')} subtitle={t('المساعد يحتاج موافقتك لاستخدام أرقامك')} icon={<ShieldCheck className="size-4" />} />
       <div className="flex flex-col gap-4 p-5 text-sm leading-7 text-slate-600 dark:text-slate-300">
-        <p>للإجابة على أسئلتك، يُرسَل ملخص لأرقامك إلى مزود الذكاء الاصطناعي ({status.model}) مع كل سؤال:</p>
+        <p>{t('للإجابة على أسئلتك، يُرسَل ملخص لأرقامك إلى مزود الذكاء الاصطناعي ({0}) مع كل سؤال:', [status.model])}</p>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
-            <p className="mb-1 font-semibold text-slate-800 dark:text-slate-100">ما يُرسَل</p>
+            <p className="mb-1 font-semibold text-slate-800 dark:text-slate-100">{t('ما يُرسَل')}</p>
             <ul className="list-disc ps-5 text-[13px]">
-              <li>إجماليات الدخل والمصروفات لآخر 12 شهراً</li>
-              <li>أسماء تصنيفاتك ومصادر دخلك ومحافظك وبطاقاتك وأرصدتها</li>
-              <li>الميزانية والمعاملات المتكررة وإجمالي السلف والديون</li>
-              <li>سؤالك وآخر رسائل المحادثة (ومنها أوامر العمليات التي تكتبها)</li>
+              <li>{t('إجماليات الدخل والمصروفات لآخر 12 شهراً')}</li>
+              <li>{t('أسماء تصنيفاتك ومصادر دخلك ومحافظك وبطاقاتك وأرصدتها')}</li>
+              <li>{t('الميزانية والمعاملات المتكررة وإجمالي السلف والديون')}</li>
+              <li>{t('سؤالك وآخر رسائل المحادثة (ومنها أوامر العمليات التي تكتبها)')}</li>
             </ul>
           </div>
           <div className="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
-            <p className="mb-1 font-semibold text-slate-800 dark:text-slate-100">ما لا يُرسَل أبداً</p>
+            <p className="mb-1 font-semibold text-slate-800 dark:text-slate-100">{t('ما لا يُرسَل أبداً')}</p>
             <ul className="list-disc ps-5 text-[13px]">
-              <li>بريدك الإلكتروني ورقم موبايلك وكلمة المرور</li>
-              <li>الملاحظات والأوصاف والعمليات الفردية المسجلة</li>
-              <li>أسماء الأشخاص في ديونك وسلفك</li>
-              <li>أي بيانات لمستخدمين آخرين</li>
+              <li>{t('بريدك الإلكتروني ورقم موبايلك وكلمة المرور')}</li>
+              <li>{t('الملاحظات والأوصاف والعمليات الفردية المسجلة')}</li>
+              <li>{t('أسماء الأشخاص في ديونك وسلفك')}</li>
+              <li>{t('أي بيانات لمستخدمين آخرين')}</li>
             </ul>
           </div>
         </div>
-        <p className="text-xs text-slate-500">الإجابات للمساعدة والتوعية فقط وليست استشارة مالية مرخّصة. يمكنك إيقاف المشاركة في أي وقت.</p>
+        <p className="text-xs text-slate-500">{t('الإجابات للمساعدة والتوعية فقط وليست استشارة مالية مرخّصة. يمكنك إيقاف المشاركة في أي وقت.')}</p>
         <div>
           <Button icon={<Sparkles className="size-4" />} loading={accept.isPending} onClick={() => accept.mutate()}>
-            أوافق وأبدأ
+            {t('أوافق وأبدأ')}
           </Button>
         </div>
       </div>
@@ -288,7 +289,7 @@ function Bubble({ message, conversationId, onChoose, choosing }: { message: Pick
           mine ? 'bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-slate-100' : 'border border-slate-200 bg-white text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100',
         )}
       >
-        <span className="sr-only">{mine ? 'أنت: ' : 'المساعد: '}</span>
+        <span className="sr-only">{mine ? t('أنت: ') : t('المساعد: ')}</span>
         {message.content}
         {message.meta?.type === 'action' && <ActionCard action={message.meta.action} conversationId={conversationId ?? null} />}
         {message.meta?.type === 'clarify' && onChoose && (
@@ -350,7 +351,7 @@ function Chat({ status }: { status: AiStatus }) {
     onSuccess: (_d, id) => {
       if (id === conversationId) setConversationId(null);
       void qc.invalidateQueries({ queryKey: [KEY, 'conversations'] });
-      toast.success('تم حذف المحادثة');
+      toast.success(t('تم حذف المحادثة'));
     },
     onError: (err) => toast.error(errorText(err)),
     onSettled: () => setConfirmDelete(null),
@@ -378,11 +379,11 @@ function Chat({ status }: { status: AiStatus }) {
     <div className="grid gap-4 lg:grid-cols-[16rem_1fr]">
       <Card className="h-fit">
         <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
-          <span className="text-sm font-bold text-slate-800 dark:text-slate-100">المحادثات</span>
-          <Button size="sm" variant="ghost" icon={<MessageSquarePlus className="size-4" />} onClick={() => setConversationId(null)} aria-label="محادثة جديدة" title="محادثة جديدة" />
+          <span className="text-sm font-bold text-slate-800 dark:text-slate-100">{t('المحادثات')}</span>
+          <Button size="sm" variant="ghost" icon={<MessageSquarePlus className="size-4" />} onClick={() => setConversationId(null)} aria-label={t('محادثة جديدة')} title={t('محادثة جديدة')} />
         </div>
         <ul className="max-h-72 overflow-y-auto p-2 lg:max-h-[28rem]">
-          {(conversations.data ?? []).length === 0 && <li className="px-2 py-3 text-xs text-slate-500">لا توجد محادثات بعد.</li>}
+          {(conversations.data ?? []).length === 0 && <li className="px-2 py-3 text-xs text-slate-500">{t('لا توجد محادثات بعد.')}</li>}
           {(conversations.data ?? []).map((c) => (
             <li key={c.id} className="group flex items-center gap-1">
               <button
@@ -395,7 +396,7 @@ function Chat({ status }: { status: AiStatus }) {
               >
                 {c.title}
               </button>
-              <Button size="sm" variant="ghost" icon={<Trash2 className="size-3.5" />} aria-label={`حذف ${c.title}`} title="حذف" onClick={() => setConfirmDelete(c)} />
+              <Button size="sm" variant="ghost" icon={<Trash2 className="size-3.5" />} aria-label={t('حذف {0}', [c.title])} title={t('حذف')} onClick={() => setConfirmDelete(c)} />
             </li>
           ))}
         </ul>
@@ -409,9 +410,9 @@ function Chat({ status }: { status: AiStatus }) {
                 <Bot className="size-6" aria-hidden />
               </span>
               <div>
-                <p className="font-bold text-slate-900 dark:text-white">اسأل عن أموالك</p>
+                <p className="font-bold text-slate-900 dark:text-white">{t('اسأل عن أموالك')}</p>
                 <p className="mt-1 text-sm text-slate-500">
-                  {status.actionsAvailable ? 'يجيب من أرقامك المسجلة، ويجهّز العمليات التي تطلبها لتراجعها وتؤكدها.' : 'يجيب من أرقامك المسجلة في التطبيق فقط.'}
+                  {status.actionsAvailable ? t('يجيب من أرقامك المسجلة، ويجهّز العمليات التي تطلبها لتراجعها وتؤكدها.') : t('يجيب من أرقامك المسجلة في التطبيق فقط.')}
                 </p>
               </div>
               <div className="flex max-w-xl flex-wrap justify-center gap-2">
@@ -439,7 +440,7 @@ function Chat({ status }: { status: AiStatus }) {
                   <Bubble message={{ role: 'user', content: optimistic }} />
                   <div className="flex items-center gap-2 ps-10 text-sm text-slate-500" role="status">
                     <Loader2 className="size-4 animate-spin" aria-hidden />
-                    المساعد يراجع أرقامك…
+                    {t('المساعد يراجع أرقامك…')}
                   </div>
                 </>
               )}
@@ -450,7 +451,7 @@ function Chat({ status }: { status: AiStatus }) {
         <form onSubmit={onSubmit} className="border-t border-slate-100 p-3 dark:border-slate-800">
           <div className="flex items-end gap-2">
             <textarea
-              aria-label="سؤالك"
+              aria-label={t('سؤالك')}
               rows={2}
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
@@ -460,16 +461,16 @@ function Chat({ status }: { status: AiStatus }) {
                   send(question);
                 }
               }}
-              placeholder={status.actionsAvailable ? 'اكتب سؤالك أو أمراً… مثال: سجل مصروف 150 جنيه أكل من الكاش' : 'اكتب سؤالك… مثال: إزاي أقلل مصاريف الأكل؟'}
+              placeholder={status.actionsAvailable ? t('اكتب سؤالك أو أمراً… مثال: سجل مصروف 150 جنيه أكل من الكاش') : t('اكتب سؤالك… مثال: إزاي أقلل مصاريف الأكل؟')}
               className="min-h-11 flex-1 resize-none rounded-xl border border-slate-200 bg-white px-3 py-2 text-base text-slate-900 sm:text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
             />
-            <Button type="submit" icon={<Send className="size-4 rtl:-scale-x-100" />} loading={askMutation.isPending} disabled={question.trim().length < 2 || over} aria-label="إرسال">
-              إرسال
+            <Button type="submit" icon={<Send className="size-4 rtl:-scale-x-100" />} loading={askMutation.isPending} disabled={question.trim().length < 2 || over} aria-label={t('إرسال')}>
+              {t('إرسال')}
             </Button>
           </div>
           <p className={cn('mt-1.5 flex justify-between text-[11px]', over ? 'text-rose-600' : 'text-slate-400')}>
             <span>
-              اليوم: {status.usageToday.questions} من {status.limits.perDay} سؤال
+              {t('اليوم: {0} من {1} سؤال', [status.usageToday.questions, status.limits.perDay])}
             </span>
             <span className="num">
               {question.length}/{AI_LIMITS.maxQuestionChars}
@@ -479,9 +480,9 @@ function Chat({ status }: { status: AiStatus }) {
       </Card>
       <ConfirmDialog
         open={!!confirmDelete}
-        title="حذف المحادثة"
-        message={confirmDelete ? `سيتم حذف «${confirmDelete.title}» وكل رسائلها.` : ''}
-        confirmLabel="حذف"
+        title={t('حذف المحادثة')}
+        message={confirmDelete ? t('سيتم حذف «{0}» وكل رسائلها.', [confirmDelete.title]) : ''}
+        confirmLabel={t('حذف')}
         busy={remove.isPending}
         onConfirm={() => confirmDelete && remove.mutate(confirmDelete.id)}
         onCancel={() => setConfirmDelete(null)}
@@ -499,7 +500,7 @@ export function AiAssistantPage() {
     mutationFn: () => api.delete<AiStatus>('/ai/consent'),
     onSuccess: (s) => {
       qc.setQueryData([KEY, 'status'], s);
-      toast.success('تم إيقاف مشاركة بياناتك مع المساعد');
+      toast.success(t('تم إيقاف مشاركة بياناتك مع المساعد'));
     },
     onError: (err) => toast.error(errorText(err)),
   });
@@ -517,9 +518,9 @@ export function AiAssistantPage() {
     <div className="flex flex-col gap-4">
       {!s.available ? (
         <Card>
-          <CardHeader title="المساعد الذكي غير مفعّل بعد" subtitle="لم يُضبط مزود ذكاء اصطناعي على الخادم" icon={<Bot className="size-4" />} />
+          <CardHeader title={t('المساعد الذكي غير مفعّل بعد')} subtitle={t('لم يُضبط مزود ذكاء اصطناعي على الخادم')} icon={<Bot className="size-4" />} />
           <p className="p-5 text-sm leading-7 text-slate-600 dark:text-slate-300">
-            عند تفعيله من إدارة المنصة ستتمكن من سؤال المساعد عن أموالك. حتى ذلك الحين يمكنك الاطلاع على أرقامك المحسوبة أدناه، وعلى التقارير ولوحة التحكم.
+            {t('عند تفعيله من إدارة المنصة ستتمكن من سؤال المساعد عن أموالك. حتى ذلك الحين يمكنك الاطلاع على أرقامك المحسوبة أدناه، وعلى التقارير ولوحة التحكم.')}
           </p>
         </Card>
       ) : !s.consented ? (
@@ -529,9 +530,9 @@ export function AiAssistantPage() {
           {s.actionsAvailable && <DirectExecutionToggle status={s} />}
           <Chat status={s} />
           <p className="text-center text-xs text-slate-500">
-            الإجابات للمساعدة فقط وليست استشارة مالية مرخّصة · يُرسَل ملخص أرقامك إلى مزود الذكاء الاصطناعي مع كل سؤال ·{' '}
+            {t('الإجابات للمساعدة فقط وليست استشارة مالية مرخّصة · يُرسَل ملخص أرقامك إلى مزود الذكاء الاصطناعي مع كل سؤال ·{0}', [' '])}
             <button type="button" className="font-semibold text-brand-700 hover:underline dark:text-brand-400" onClick={() => revoke.mutate()} disabled={revoke.isPending}>
-              إيقاف المشاركة
+              {t('إيقاف المشاركة')}
             </button>
           </p>
         </>

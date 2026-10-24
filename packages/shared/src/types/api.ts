@@ -1,4 +1,5 @@
 /** Envelope shapes shared by the API and the web client. */
+import type { AppLanguage } from '../currency/catalog';
 
 export interface ApiErrorBody {
   error: {
@@ -58,6 +59,10 @@ export interface AccountProfile {
   onboarding: { completed: boolean; step: number };
   /** The email was confirmed through a verification link (not required to sign in). */
   emailVerified: boolean;
+  /** The account's ledger currency (ISO 4217): every amount is in it. EGP for every existing account. */
+  currencyCode: string;
+  /** Interface language, kept with the account. */
+  language: AppLanguage;
 }
 
 export interface SessionState {
@@ -76,4 +81,57 @@ export interface AccountSession {
   lastSeenAt: string;
   /** The session making this request. */
   current: boolean;
+}
+
+/** A phone linked for the home-screen widget (Settings → الحساب). Never includes its token. */
+export interface LinkedDevice {
+  id: number;
+  name: string;
+  platform: 'android' | 'ios';
+  createdAt: string;
+  lastUsedAt: string;
+  expiresAt: string;
+}
+
+/** Linking answer: the device's token, shown this once only (the server keeps its hash). */
+export interface DeviceLinkResult {
+  device: LinkedDevice;
+  token: string;
+}
+
+/** What the widget shows and offers. Amounts are in the account's currency; `*Text` fields are formatted in its language. */
+export interface QuickEntrySummary {
+  today: string;
+  todayExpenses: string;
+  todayExpensesText: string;
+  monthExpenses: string;
+  monthExpensesText: string;
+  /** The month's budget across budgeted categories, when there is one. */
+  monthBudget: string | null;
+  monthBudgetRemaining: string | null;
+  monthBudgetRemainingText: string | null;
+}
+
+export interface QuickEntryContext {
+  language: 'ar' | 'en';
+  currencyCode: string;
+  currencySymbol: string;
+  wallets: { id: number; name: string; type: string; balance: string; balanceText: string; openingDate: string; feeEnabled: boolean }[];
+  categories: { id: number; name: string }[];
+  incomeSources: { id: number; name: string }[];
+  summary: QuickEntrySummary;
+}
+
+export interface QuickEntryResult {
+  /** false: this requestId was already saved — the first record is returned, nothing new was added. */
+  created: boolean;
+  kind: 'expense' | 'income';
+  id: number;
+  date: string;
+  amount: string;
+  fee: string;
+  /** e.g. "تم تسجيل المصروف: 150.00 ج.م — طعام" (account language). */
+  message: string;
+  walletBalanceText: string;
+  summary: QuickEntrySummary;
 }

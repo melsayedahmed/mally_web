@@ -5,6 +5,7 @@
 import { FinancialRuleError } from '../errors';
 import { Money, type MoneyInput, type MoneyString, toPercentString } from '../money';
 import type { SettlementStatus } from '../enums';
+import { t } from '../i18n';
 
 export interface SettlementSummary {
   principal: MoneyString;
@@ -24,7 +25,7 @@ export function summarizeSettlement(principal: MoneyInput, payments: Iterable<Mo
   if (!p.isPositive()) throw new RangeError('Principal must be positive');
   const settled = Money.sum(payments);
   if (settled.gt(p)) {
-    throw new FinancialRuleError('OVERPAYMENT', 'إجمالي المدفوعات يتجاوز أصل المبلغ', {
+    throw new FinancialRuleError('OVERPAYMENT', t('إجمالي المدفوعات يتجاوز أصل المبلغ'), {
       principal: p.toString(),
       settled: settled.toString(),
     });
@@ -51,7 +52,7 @@ export function applySettlementPayment(
   const p = Money.of(principal);
   const done = Money.of(alreadySettled);
   const pay = Money.of(payment);
-  if (!pay.isPositive()) throw new FinancialRuleError('INVALID_INPUT', 'المبلغ يجب أن يكون أكبر من صفر');
+  if (!pay.isPositive()) throw new FinancialRuleError('INVALID_INPUT', t('المبلغ يجب أن يكون أكبر من صفر'));
   const remaining = p.minus(done);
   if (!remaining.isPositive()) throw new FinancialRuleError('INVALID_STATE', messages.alreadySettled);
   if (pay.gt(remaining)) {
@@ -86,7 +87,7 @@ export function assertPrincipalCoversRepayments(principal: MoneyInput, settled: 
   if (Money.of(settled).gt(principal)) {
     throw new FinancialRuleError(
       'OVERPAYMENT',
-      `لا يمكن أن يكون المبلغ أقل مما تم سداده بالفعل (${Money.of(settled).toString()} ج.م)`,
+      t('لا يمكن أن يكون المبلغ أقل مما تم سداده بالفعل ({0} ج.م)', [Money.of(settled).toString()]),
       { field: 'principal', settled: Money.of(settled).toString() },
     );
   }

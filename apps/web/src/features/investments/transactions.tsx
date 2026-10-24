@@ -19,6 +19,7 @@ import { EmptyState } from '../../components/ui/States';
 import { cn } from '../../lib/cn';
 import { formatShortDate } from '../../lib/format';
 import { ActionsMenu, ChangeText, formatPrice, formatQty } from './ui';
+import { t as tl } from '@pfm/shared';
 
 type Kind = 'all' | 'trades' | 'dividends' | 'capital' | 'costs' | 'subscriptions' | 'clouds';
 const KIND_TYPES: Record<Exclude<Kind, 'all'>, InvestmentTxType[]> = {
@@ -29,7 +30,7 @@ const KIND_TYPES: Record<Exclude<Kind, 'all'>, InvestmentTxType[]> = {
   subscriptions: ['subscription_payment', 'subscription_refund', 'rights_sale'],
   clouds: ['cloud_deposit', 'cloud_withdrawal'],
 };
-const KIND_LABELS: Record<Kind, string> = { all: 'الكل', trades: 'شراء وبيع', dividends: 'توزيعات', capital: 'رأس المال', costs: 'رسوم وضرائب', subscriptions: 'اكتتابات', clouds: 'السحابات' };
+const KIND_LABELS: Record<Kind, string> = { all: tl('الكل'), trades: tl('شراء وبيع'), dividends: tl('توزيعات'), capital: tl('رأس المال'), costs: tl('رسوم وضرائب'), subscriptions: tl('اكتتابات'), clouds: tl('السحابات') };
 /** Money coming into the portfolio's cash is positive (a subscription payment leaves cash for the held money; a refund returns it). */
 const INFLOW: Record<InvestmentTxType, boolean> = {
   deposit: true,
@@ -88,16 +89,16 @@ export function TransactionsTable({
       ? []
       : CLOUD_TRANSFER_TX_TYPES.includes(t.type)
         ? [
-            { key: 'cloud', label: 'تُعدَّل أو تُعكس من صفحة السحابات', icon: <Cloud />, onSelect: () => navigate('/investments/clouds') },
-            ...(onNotes ? [{ key: 'notes', label: 'تعديل الملاحظة فقط', icon: <NotebookPen />, onSelect: () => onNotes(t) }] : []),
+            { key: 'cloud', label: tl('تُعدَّل أو تُعكس من صفحة السحابات'), icon: <Cloud />, onSelect: () => navigate('/investments/clouds') },
+            ...(onNotes ? [{ key: 'notes', label: tl('تعديل الملاحظة فقط'), icon: <NotebookPen />, onSelect: () => onNotes(t) }] : []),
           ]
         : [
-          { key: 'edit', label: 'تعديل المبلغ أو التاريخ أو الكمية', icon: <Pencil />, onSelect: () => onCorrect(t), disabled: !active },
-          ...(onNotes ? [{ key: 'notes', label: 'تعديل الملاحظة فقط', icon: <NotebookPen />, onSelect: () => onNotes(t) }] : []),
-          ...(onJournal ? [{ key: 'journal', label: 'ملاحظة عن القرار', icon: <BookOpenText />, onSelect: () => onJournal(t) }] : []),
+          { key: 'edit', label: tl('تعديل المبلغ أو التاريخ أو الكمية'), icon: <Pencil />, onSelect: () => onCorrect(t), disabled: !active },
+          ...(onNotes ? [{ key: 'notes', label: tl('تعديل الملاحظة فقط'), icon: <NotebookPen />, onSelect: () => onNotes(t) }] : []),
+          ...(onJournal ? [{ key: 'journal', label: tl('ملاحظة عن القرار'), icon: <BookOpenText />, onSelect: () => onJournal(t) }] : []),
         ]),
-    ...(onHistory ? [{ key: 'history', label: 'سجل التعديلات', icon: <History />, onSelect: () => onHistory(t) }] : []),
-    ...(t.reversedAt || CLOUD_TRANSFER_TX_TYPES.includes(t.type) ? [] : [{ key: 'delete', label: 'حذف (يبقى في السجل)', icon: <Trash2 />, onSelect: () => onReverse(t), danger: true, disabled: !active }]),
+    ...(onHistory ? [{ key: 'history', label: tl('سجل التعديلات'), icon: <History />, onSelect: () => onHistory(t) }] : []),
+    ...(t.reversedAt || CLOUD_TRANSFER_TX_TYPES.includes(t.type) ? [] : [{ key: 'delete', label: tl('حذف (يبقى في السجل)'), icon: <Trash2 />, onSelect: () => onReverse(t), danger: true, disabled: !active }]),
   ];
 
   return (
@@ -105,7 +106,7 @@ export function TransactionsTable({
       <div className="flex flex-col gap-2 px-4 pt-3 sm:px-5">
         <div className="flex flex-wrap items-center gap-2">
           <div className="min-w-0 overflow-x-auto">
-            <div className={cn(segmented, 'w-max')} role="radiogroup" aria-label="نوع العملية">
+            <div className={cn(segmented, 'w-max')} role="radiogroup" aria-label={tl('نوع العملية')}>
               {(Object.keys(KIND_LABELS) as Kind[]).map((k) => (
                 <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)} className={cn(segment(kind === k), 'whitespace-nowrap')}>
                   {KIND_LABELS[k]}
@@ -115,15 +116,15 @@ export function TransactionsTable({
           </div>
           {active && (
             <Button size="sm" icon={<Plus className="size-4" />} onClick={onRecord} className="ms-auto">
-              تسجيل عملية
+              {tl('تسجيل عملية')}
             </Button>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <label>
-            <span className="sr-only">السهم</span>
+            <span className="sr-only">{tl('السهم')}</span>
             <select className={cn(filterControl, 'pe-7 text-xs')} value={assetId} onChange={(e) => setAssetId(e.target.value)}>
-              <option value="">كل الأسهم</option>
+              <option value="">{tl('كل الأسهم')}</option>
               {detail.assets.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}
@@ -134,32 +135,32 @@ export function TransactionsTable({
           {reversedCount > 0 && (
             <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
               <input type="checkbox" className="size-4 accent-brand-600" checked={showReversed} onChange={(e) => setShowReversed(e.target.checked)} />
-              إظهار المحذوفة والمعدّلة ({reversedCount})
+              {tl('إظهار المحذوفة والمعدّلة ({0})', [reversedCount])}
             </label>
           )}
         </div>
-        <p className="text-xs text-slate-500">عمليات سجّلتها بنفسك وليست أوامر منفذة لدى شركة سمسرة. صافي الحركة النقدية من منظور نقدية المحفظة: + دخل إليها، − خرج منها.</p>
+        <p className="text-xs text-slate-500">{tl('عمليات سجّلتها بنفسك وليست أوامر منفذة لدى شركة سمسرة. صافي الحركة النقدية من منظور نقدية المحفظة: + دخل إليها، − خرج منها.')}</p>
       </div>
 
       {rows.length === 0 ? (
-        <EmptyState compact icon={<Receipt />} title="لا توجد عمليات" description={detail.transactions.length ? 'لا توجد عمليات بهذا التصنيف.' : 'سجّل أول عملية شراء أو إضافة رأس مال.'} />
+        <EmptyState compact icon={<Receipt />} title={tl('لا توجد عمليات')} description={detail.transactions.length ? tl('لا توجد عمليات بهذا التصنيف.') : tl('سجّل أول عملية شراء أو إضافة رأس مال.')} />
       ) : (
         <>
           <div className="mt-3 hidden overflow-x-auto lg:block">
             <table className="w-full min-w-[960px] border-t border-slate-100 text-sm dark:border-slate-800">
-              <caption className="sr-only">سجل عمليات المحفظة — المبالغ بالجنيه المصري</caption>
+              <caption className="sr-only">{tl('سجل عمليات المحفظة — المبالغ بالجنيه المصري')}</caption>
               <thead className="bg-slate-50/80 text-xs text-slate-500 dark:bg-slate-800/40 dark:text-slate-400">
                 <tr>
-                  <th className="whitespace-nowrap px-3 py-2.5 ps-5 text-start font-medium">التاريخ</th>
-                  <th className="px-3 py-2.5 text-start font-medium">العملية</th>
-                  <th className="px-3 py-2.5 text-start font-medium">السهم</th>
-                  <th className="whitespace-nowrap px-3 py-2.5 text-end font-medium">الكمية × السعر</th>
-                  <th className="whitespace-nowrap px-3 py-2.5 text-end font-medium">القيمة الإجمالية</th>
-                  <th className="whitespace-nowrap px-3 py-2.5 text-end font-medium">رسوم وضرائب</th>
-                  <th className="whitespace-nowrap px-3 py-2.5 text-end font-medium">صافي الحركة النقدية</th>
-                  <th className="whitespace-nowrap px-3 py-2.5 text-end font-medium">ربح محقق</th>
+                  <th className="whitespace-nowrap px-3 py-2.5 ps-5 text-start font-medium">{tl('التاريخ')}</th>
+                  <th className="px-3 py-2.5 text-start font-medium">{tl('العملية')}</th>
+                  <th className="px-3 py-2.5 text-start font-medium">{tl('السهم')}</th>
+                  <th className="whitespace-nowrap px-3 py-2.5 text-end font-medium">{tl('الكمية × السعر')}</th>
+                  <th className="whitespace-nowrap px-3 py-2.5 text-end font-medium">{tl('القيمة الإجمالية')}</th>
+                  <th className="whitespace-nowrap px-3 py-2.5 text-end font-medium">{tl('رسوم وضرائب')}</th>
+                  <th className="whitespace-nowrap px-3 py-2.5 text-end font-medium">{tl('صافي الحركة النقدية')}</th>
+                  <th className="whitespace-nowrap px-3 py-2.5 text-end font-medium">{tl('ربح محقق')}</th>
                   <th className="w-10 px-3 py-2.5">
-                    <span className="sr-only">إجراءات</span>
+                    <span className="sr-only">{tl('إجراءات')}</span>
                   </th>
                 </tr>
               </thead>
@@ -176,18 +177,18 @@ export function TransactionsTable({
                       <td className="px-3 py-2.5">
                         <span className={cn('font-semibold', t.reversedAt ? 'line-through' : 'text-slate-800 dark:text-slate-100')}>{INVESTMENT_TX_LABELS[t.type]}</span>
                         <span className="mt-0.5 flex flex-wrap gap-1">
-                          {t.correctsId && <Badge tone="info">معدّلة</Badge>}
-                          {t.reversedAt && <Badge tone="neutral">محذوفة</Badge>}
-                          {t.walletName && <Badge tone="brand" dot={false}>{t.type === 'deposit' ? `من ${t.walletName}` : `إلى ${t.walletName}`}</Badge>}
+                          {t.correctsId && <Badge tone="info">{tl('معدّلة')}</Badge>}
+                          {t.reversedAt && <Badge tone="neutral">{tl('محذوفة')}</Badge>}
+                          {t.walletName && <Badge tone="brand" dot={false}>{t.type === 'deposit' ? tl('من {0}', [t.walletName]) : tl('إلى {0}', [t.walletName])}</Badge>}
                           {t.subscriptionId && (
                             <Link to={`/investments/subscriptions/applications/${t.subscriptionId}`} className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50">
                               <Badge tone="info" dot={false}>
-                                طلب اكتتاب
+                                {tl('طلب اكتتاب')}
                               </Badge>
                             </Link>
                           )}
                         </span>
-                        {(t.notes || t.reversalReason) && <span className="block max-w-56 truncate text-[11px] text-slate-500">{t.reversedAt ? `السبب: ${t.reversalReason}` : t.notes}</span>}
+                        {(t.notes || t.reversalReason) && <span className="block max-w-56 truncate text-[11px] text-slate-500">{t.reversedAt ? tl('السبب: {0}', [t.reversalReason]) : t.notes}</span>}
                       </td>
                       <td className="px-3 py-2.5">
                         {t.assetName ? (
@@ -213,7 +214,7 @@ export function TransactionsTable({
                         </span>
                       </td>
                       <td className="px-3 py-2.5 text-end font-semibold">{sale && !t.reversedAt ? <ChangeText value={sale.realized} bare className="justify-end" /> : <span className="text-slate-400">—</span>}</td>
-                      <td className="px-3 py-2.5 pe-4 text-end">{(!t.reversedAt || onHistory) && <ActionsMenu label={`إجراءات ${INVESTMENT_TX_LABELS[t.type]} ${formatShortDate(t.tradeDate)}`} actions={menu(t)} />}</td>
+                      <td className="px-3 py-2.5 pe-4 text-end">{(!t.reversedAt || onHistory) && <ActionsMenu label={tl('إجراءات {0} {1}', [INVESTMENT_TX_LABELS[t.type], formatShortDate(t.tradeDate)])} actions={menu(t)} />}</td>
                     </tr>
                   );
                 })}
@@ -221,7 +222,7 @@ export function TransactionsTable({
             </table>
           </div>
 
-          <ul className="mt-3 divide-y divide-slate-100 border-t border-slate-100 lg:hidden dark:divide-slate-800 dark:border-slate-800" aria-label="سجل العمليات">
+          <ul className="mt-3 divide-y divide-slate-100 border-t border-slate-100 lg:hidden dark:divide-slate-800 dark:border-slate-800" aria-label={tl('سجل العمليات')}>
             {rows.map((t) => {
               const sale = sales.get(t.id);
               const costs = Money.of(t.fees).plus(t.taxes);
@@ -238,7 +239,7 @@ export function TransactionsTable({
                           {INFLOW[t.type] ? '+' : '−'}
                           {formatMoney(t.netAmount, { withCurrency: false })}
                         </span>{' '}
-                        <span className="text-[0.72em] font-medium opacity-60">ج.م</span>
+                        <span className="text-[0.72em] font-medium opacity-60">{tl('ج.م')}</span>
                       </span>
                     </p>
                     <p className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-slate-500">
@@ -252,26 +253,26 @@ export function TransactionsTable({
                         </span>
                       )}
                       <span>
-                        إجمالي <span className="num">{formatMoney(t.grossAmount, { withCurrency: false })}</span>
+                        {tl('إجمالي')}{' '}<span className="num">{formatMoney(t.grossAmount, { withCurrency: false })}</span>
                       </span>
                       {!costs.isZero() && (
                         <span>
-                          رسوم وضرائب <span className="num">{formatMoney(costs, { withCurrency: false })}</span>
+                          {tl('رسوم وضرائب')}{' '}<span className="num">{formatMoney(costs, { withCurrency: false })}</span>
                         </span>
                       )}
                     </p>
                     {sale && !t.reversedAt && (
                       <p className="mt-0.5 flex items-center gap-1 text-xs text-slate-500">
-                        ربح محقق <ChangeText value={sale.realized} bare className="font-semibold" />
+                        {tl('ربح محقق')}{' '}<ChangeText value={sale.realized} bare className="font-semibold" />
                       </p>
                     )}
                     <p className="mt-0.5 flex flex-wrap gap-1">
-                      {t.correctsId && <Badge tone="info">معدّلة</Badge>}
-                      {t.reversedAt && <Badge tone="neutral">محذوفة: {t.reversalReason}</Badge>}
+                      {t.correctsId && <Badge tone="info">{tl('معدّلة')}</Badge>}
+                      {t.reversedAt && <Badge tone="neutral">{tl('محذوفة: {0}', [t.reversalReason])}</Badge>}
                     </p>
                     {t.notes && <p className="truncate text-xs text-slate-400">{t.notes}</p>}
                   </div>
-                  {(!t.reversedAt || onHistory) && <ActionsMenu label={`إجراءات ${INVESTMENT_TX_LABELS[t.type]} ${formatShortDate(t.tradeDate)}`} actions={menu(t)} />}
+                  {(!t.reversedAt || onHistory) && <ActionsMenu label={tl('إجراءات {0} {1}', [INVESTMENT_TX_LABELS[t.type], formatShortDate(t.tradeDate)])} actions={menu(t)} />}
                 </li>
               );
             })}

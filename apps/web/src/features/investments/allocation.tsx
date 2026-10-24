@@ -29,9 +29,11 @@ import { cn } from '../../lib/cn';
 import { formatShortDate } from '../../lib/format';
 import { useEntityForm } from '../settings/useEntityForm';
 import { useConcentration, useInvestmentMutations } from './hooks';
+import { t } from '@pfm/shared';
+import { appLocale } from '@pfm/shared';
 
 const pct = (v: string) => `${Number(v).toFixed(2)}%`;
-const short = (v: string) => `${Number(v).toLocaleString('ar-EG-u-nu-latn', { maximumFractionDigits: 2 })}%`;
+const short = (v: string) => `${Number(v).toLocaleString(appLocale(), { maximumFractionDigits: 2 })}%`;
 
 const LEVEL_TEXT: Record<ConcentrationLevel, string> = { warning: 'text-amber-700 dark:text-amber-300', high: 'text-rose-700 dark:text-rose-300' };
 const LEVEL_BAR: Record<ConcentrationLevel, string> = { warning: 'bg-amber-500', high: 'bg-rose-500' };
@@ -51,7 +53,7 @@ function Bar({ weight, limit, level, cash = false }: { weight: string; limit?: s
 function LevelNote({ level, threshold }: { level: ConcentrationLevel; threshold: string }) {
   return (
     <span className={cn('flex items-center gap-1 font-semibold', LEVEL_TEXT[level])}>
-      <AlertTriangle className="size-3" aria-hidden /> {CONCENTRATION_LEVEL_LABELS[level]} — فوق {short(threshold)}
+      <AlertTriangle className="size-3" aria-hidden />{' '}{t('{0} — فوق {1}', [CONCENTRATION_LEVEL_LABELS[level], short(threshold)])}
     </span>
   );
 }
@@ -61,7 +63,7 @@ function ThresholdsModal({ detail, onClose }: { detail: InvestmentPortfolioDetai
   const { setConcentrationSettings } = useInvestmentMutations();
   const { form, set, errors, submit } = useEntityForm({ stockWarning: Number(s.stockWarning).toString(), stockHigh: Number(s.stockHigh).toString(), sectorWarning: Number(s.sectorWarning).toString() });
   const busy = setConcentrationSettings.isPending;
-  const onSubmit = submit(investmentConcentrationSettingsSchema, (body) => setConcentrationSettings.mutateAsync({ id: detail.portfolio.id, body }), 'تم حفظ حدود التركّز', onClose);
+  const onSubmit = submit(investmentConcentrationSettingsSchema, (body) => setConcentrationSettings.mutateAsync({ id: detail.portfolio.id, body }), t('تم حفظ حدود التركّز'), onClose);
   const field = (k: keyof typeof form, label: string, hint: string) => (
     <TextField label={label} inputMode="decimal" dir="ltr" value={form[k]} onChange={(e) => set(k, e.target.value)} error={errors[k]} hint={hint} />
   );
@@ -70,24 +72,24 @@ function ThresholdsModal({ detail, onClose }: { detail: InvestmentPortfolioDetai
       open
       onClose={onClose}
       busy={busy}
-      title="حدود التركّز"
-      description="نسب تختارها أنت للتنبيه، وليست قواعد استثمار عامة. التنبيه يعني أن المركز كبير نسبياً، لا أن السهم سيئ."
+      title={t('حدود التركّز')}
+      description={t('نسب تختارها أنت للتنبيه، وليست قواعد استثمار عامة. التنبيه يعني أن المركز كبير نسبياً، لا أن السهم سيئ.')}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>
-            إلغاء
+            {t('إلغاء')}
           </Button>
           <Button type="submit" form="thresholds-form" loading={busy}>
-            حفظ
+            {t('حفظ')}
           </Button>
         </>
       }
     >
       <form id="thresholds-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
-        {field('stockWarning', 'تنبيه لسهم واحد (%)', 'مثال: 25 — تنبيه عندما يتجاوز سهم هذه النسبة من المحفظة.')}
-        {field('stockHigh', 'تركّز مرتفع لسهم واحد (%)', 'مثال: 40 — أكبر من حد التنبيه.')}
-        {field('sectorWarning', 'تنبيه لقطاع واحد (%)', 'مثال: 50 — حسب القطاع الذي تحدده لكل سهم.')}
-        <p className="text-xs text-slate-500">كل حد بين 5% و100%.</p>
+        {field('stockWarning', t('تنبيه لسهم واحد (%)'), t('مثال: 25 — تنبيه عندما يتجاوز سهم هذه النسبة من المحفظة.'))}
+        {field('stockHigh', t('تركّز مرتفع لسهم واحد (%)'), t('مثال: 40 — أكبر من حد التنبيه.'))}
+        {field('sectorWarning', t('تنبيه لقطاع واحد (%)'), t('مثال: 50 — حسب القطاع الذي تحدده لكل سهم.'))}
+        <p className="text-xs text-slate-500">{t('كل حد بين 5% و100%.')}</p>
       </form>
     </Modal>
   );
@@ -104,19 +106,19 @@ function AlertRow({ a, onAck, busy }: { a: InvestmentConcentrationAlert; onAck: 
         <p className="flex flex-wrap items-center gap-1.5">
           <Badge tone={a.level === 'high' ? 'danger' : 'warning'}>{CONCENTRATION_LEVEL_LABELS[a.level]}</Badge>
           {!open && <Badge tone="neutral">{CONCENTRATION_ALERT_STATE_LABELS[a.state]}</Badge>}
-          <span className="text-xs text-slate-500">{a.scope === 'stock' ? 'سهم' : 'قطاع'}</span>
+          <span className="text-xs text-slate-500">{a.scope === 'stock' ? t('سهم') : t('قطاع')}</span>
         </p>
         <p className="mt-1 text-sm leading-6 text-slate-800 dark:text-slate-100">{a.message}</p>
         <p className="mt-0.5 flex flex-wrap gap-x-3 text-[11px] text-slate-500">
-          {a.priceDate && <span>أسعار حتى {formatShortDate(a.priceDate)}</span>}
-          {a.stale && <span className="font-semibold text-amber-700 dark:text-amber-300">يشمل سعراً قديماً</span>}
-          {!a.complete && <span className="font-semibold text-amber-700 dark:text-amber-300">بيانات ناقصة: أسهم بلا سعر</span>}
-          <span>منذ {formatShortDate(a.detectedAt.slice(0, 10))}</span>
+          {a.priceDate && <span>{t('أسعار حتى {0}', [formatShortDate(a.priceDate)])}</span>}
+          {a.stale && <span className="font-semibold text-amber-700 dark:text-amber-300">{t('يشمل سعراً قديماً')}</span>}
+          {!a.complete && <span className="font-semibold text-amber-700 dark:text-amber-300">{t('بيانات ناقصة: أسهم بلا سعر')}</span>}
+          <span>{t('منذ {0}', [formatShortDate(a.detectedAt.slice(0, 10))])}</span>
         </p>
       </div>
       {open && (
         <Button size="sm" variant="secondary" icon={<CheckCheck className="size-4" />} loading={busy} onClick={onAck} className="self-start">
-          تم الاطلاع
+          {t('تم الاطلاع')}
         </Button>
       )}
     </li>
@@ -140,8 +142,8 @@ export function AllocationSection({ detail }: { detail: InvestmentPortfolioDetai
   const ack = (id: number) => {
     setAcking(id);
     acknowledgeConcentration.mutateAsync(id).then(
-      () => (setAcking(null), toast.success('تم تسجيل الاطلاع؛ لن يتكرر التنبيه إلا إذا زاد التركّز بوضوح')),
-      (err: unknown) => (setAcking(null), toast.error(err instanceof ApiError ? err.message : 'تعذر التنفيذ')),
+      () => (setAcking(null), toast.success(t('تم تسجيل الاطلاع؛ لن يتكرر التنبيه إلا إذا زاد التركّز بوضوح'))),
+      (err: unknown) => (setAcking(null), toast.error(err instanceof ApiError ? err.message : t('تعذر التنفيذ'))),
     );
   };
 
@@ -150,18 +152,18 @@ export function AllocationSection({ detail }: { detail: InvestmentPortfolioDetai
       <div className="flex flex-wrap items-start justify-between gap-2 px-4 pt-4 sm:px-5">
         <div>
           <h2 id="allocation-title" className="text-base font-bold text-slate-900 dark:text-white">
-            التوزيع والتركّز
+            {t('التوزيع والتركّز')}
           </h2>
-          <p className="text-xs text-slate-500">نسبة كل سهم وقطاع من القيمة السوقية للمحفظة (الأسهم المسعّرة + النقدية).</p>
+          <p className="text-xs text-slate-500">{t('نسبة كل سهم وقطاع من القيمة السوقية للمحفظة (الأسهم المسعّرة + النقدية).')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
           <span>
-            حدود التنبيه: سهم <b className="num text-slate-800 dark:text-slate-100">{short(s.stockWarning)}</b> · مرتفع <b className="num text-slate-800 dark:text-slate-100">{short(s.stockHigh)}</b> · قطاع{' '}
+            {t('حدود التنبيه: سهم')}{' '}<b className="num text-slate-800 dark:text-slate-100">{short(s.stockWarning)}</b>{' '}{t('· مرتفع')}{' '}<b className="num text-slate-800 dark:text-slate-100">{short(s.stockHigh)}</b>{' '}{t('· قطاع{0}', [' '])}
             <b className="num text-slate-800 dark:text-slate-100">{short(s.sectorWarning)}</b>
           </span>
           {active && (
             <Button size="sm" variant="ghost" icon={<Settings2 className="size-4" />} onClick={() => setEditing(true)}>
-              تعديل
+              {t('تعديل')}
             </Button>
           )}
         </div>
@@ -172,7 +174,7 @@ export function AllocationSection({ detail }: { detail: InvestmentPortfolioDetai
         <div className="mx-4 mt-3 overflow-hidden rounded-xl ring-1 ring-amber-200/80 sm:mx-5 dark:ring-amber-500/20">
           <p className="flex items-center gap-1.5 bg-amber-50/70 px-4 py-2 text-xs font-semibold text-amber-800 sm:px-5 dark:bg-amber-500/10 dark:text-amber-200">
             <AlertTriangle className="size-3.5" aria-hidden />
-            {openCount ? `${openCount} تنبيه تركّز نشط` : 'تنبيهات تم الاطلاع عليها'}
+            {openCount ? t('{0} تنبيه تركّز نشط', [openCount]) : t('تنبيهات تم الاطلاع عليها')}
           </p>
           <ul className="divide-y divide-slate-100 dark:divide-slate-800">
             {live.map((a) => (
@@ -181,35 +183,35 @@ export function AllocationSection({ detail }: { detail: InvestmentPortfolioDetai
           </ul>
         </div>
       )}
-      {alerts.isError && <p className="mx-4 mt-3 text-xs text-rose-600 sm:mx-5 dark:text-rose-400">تعذر تحميل تنبيهات التركّز.</p>}
+      {alerts.isError && <p className="mx-4 mt-3 text-xs text-rose-600 sm:mx-5 dark:text-rose-400">{t('تعذر تحميل تنبيهات التركّز.')}</p>}
 
       {!r.items.length ? (
         <EmptyState
           compact
           icon={<PieChart />}
-          title="لا توجد أسهم مسعّرة لحساب التوزيع"
-          description={r.unpriced.holdings ? `${r.unpriced.holdings} سهم بدون سعر (تكلفتها ${formatMoney(r.unpriced.cost)}) — سجّل أسعارها ليظهر التوزيع.` : 'سجّل شراء أسهم وأسعارها ليظهر توزيع المحفظة.'}
+          title={t('لا توجد أسهم مسعّرة لحساب التوزيع')}
+          description={r.unpriced.holdings ? t('{0} سهم بدون سعر (تكلفتها {1}) — سجّل أسعارها ليظهر التوزيع.', [r.unpriced.holdings, formatMoney(r.unpriced.cost)]) : t('سجّل شراء أسهم وأسعارها ليظهر توزيع المحفظة.')}
         />
       ) : (
         <div className="grid gap-5 p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_16rem]">
           <div className="flex min-w-0 flex-col gap-4">
             {/* Stocks vs cash in one bar. */}
             <div>
-              <div className="flex h-3 w-full overflow-hidden rounded-full" role="img" aria-label={`أسهم ${pct(al.stocksWeight ?? '0')}، نقدية ${pct(al.cashWeight ?? '0')}`}>
+              <div className="flex h-3 w-full overflow-hidden rounded-full" role="img" aria-label={t('أسهم {0}، نقدية {1}', [pct(al.stocksWeight ?? '0'), pct(al.cashWeight ?? '0')])}>
                 <div className="bg-[var(--color-chart-income)]" style={{ width: `${Number(al.stocksWeight ?? 0)}%` }} />
                 <div className="border-s-2 border-white bg-slate-300 dark:border-slate-900 dark:bg-slate-600" style={{ width: `${Number(al.cashWeight ?? 0)}%` }} />
               </div>
               <div className="mt-1.5 flex flex-wrap justify-between gap-2 text-xs text-slate-600 dark:text-slate-300">
                 <span className="flex items-center gap-1.5">
-                  <span className="size-2.5 rounded-sm bg-[var(--color-chart-income)]" aria-hidden /> أسهم <b className="num">{pct(al.stocksWeight ?? '0')}</b> · <MoneyText value={al.stocksValue} />
+                  <span className="size-2.5 rounded-sm bg-[var(--color-chart-income)]" aria-hidden />{' '}{t('أسهم')}{' '}<b className="num">{pct(al.stocksWeight ?? '0')}</b> · <MoneyText value={al.stocksValue} />
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <span className="size-2.5 rounded-sm bg-slate-300 dark:bg-slate-600" aria-hidden /> نقدية <b className="num">{pct(al.cashWeight ?? '0')}</b> · <MoneyText value={al.cash} />
+                  <span className="size-2.5 rounded-sm bg-slate-300 dark:bg-slate-600" aria-hidden />{' '}{t('نقدية')}{' '}<b className="num">{pct(al.cashWeight ?? '0')}</b> · <MoneyText value={al.cash} />
                 </span>
               </div>
             </div>
 
-            <ul className="flex flex-col gap-3" aria-label="نسبة كل سهم">
+            <ul className="flex flex-col gap-3" aria-label={t('نسبة كل سهم')}>
               {r.items.map((i) => (
                 <li key={i.assetId} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1">
                   <span className="flex min-w-0 items-baseline gap-1.5 text-sm">
@@ -235,11 +237,11 @@ export function AllocationSection({ detail }: { detail: InvestmentPortfolioDetai
                     </span>
                     {ofStocks.get(i.assetId) && (
                       <span>
-                        من الأسهم <span className="num">{pct(ofStocks.get(i.assetId)!)}</span>
+                        {t('من الأسهم')}{' '}<span className="num">{pct(ofStocks.get(i.assetId)!)}</span>
                       </span>
                     )}
                     {i.sector && <span>{i.sector}</span>}
-                    {i.stale && <span className="text-amber-700 dark:text-amber-300">سعر قديم{i.priceDate ? ` (${formatShortDate(i.priceDate)})` : ''}</span>}
+                    {i.stale && <span className="text-amber-700 dark:text-amber-300">{t('سعر قديم{0}', [i.priceDate ? ` (${formatShortDate(i.priceDate)})` : ''])}</span>}
                     {i.level && <LevelNote level={i.level} threshold={i.level === 'high' ? s.stockHigh : s.stockWarning} />}
                   </p>
                 </li>
@@ -249,13 +251,13 @@ export function AllocationSection({ detail }: { detail: InvestmentPortfolioDetai
             {r.sectors.length > 0 && (
               <div className="border-t border-slate-100 pt-4 dark:border-slate-800">
                 <h3 className="mb-2 text-sm font-bold text-slate-800 dark:text-slate-100">
-                  القطاعات <span className="text-xs font-normal text-slate-500">(حسب تصنيفك)</span>
+                  {t('القطاعات')}{' '}<span className="text-xs font-normal text-slate-500">{t('(حسب تصنيفك)')}</span>
                 </h3>
-                <ul className="flex flex-col gap-3" aria-label="نسبة كل قطاع">
+                <ul className="flex flex-col gap-3" aria-label={t('نسبة كل قطاع')}>
                   {r.sectors.map((sec) => (
                     <li key={sec.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1">
                       <span className="truncate text-sm font-semibold text-slate-800 dark:text-slate-100">
-                        {sec.label} <span className="text-xs font-normal text-slate-500">({sec.holdings} سهم)</span>
+                        {sec.label} <span className="text-xs font-normal text-slate-500">{t('({0} سهم)', [sec.holdings])}</span>
                       </span>
                       <span className="num text-sm font-bold text-slate-900 dark:text-white">{pct(sec.weight)}</span>
                       <div className="col-span-2">
@@ -271,59 +273,59 @@ export function AllocationSection({ detail }: { detail: InvestmentPortfolioDetai
                 </ul>
                 {!r.sectorsComplete && r.unclassified.weight && (
                   <p className="mt-2 text-[11px] text-slate-500">
-                    {r.unclassified.holdings} سهم بدون قطاع (<span className="num">{pct(r.unclassified.weight)}</span> من المحفظة) — نسب القطاعات قد تكون أقل من الحقيقة. أضف القطاع من «تعديل» السهم.
+                    {t('{0} سهم بدون قطاع (', [r.unclassified.holdings])}<span className="num">{pct(r.unclassified.weight)}</span>{' '}{t('من المحفظة) — نسب القطاعات قد تكون أقل من الحقيقة. أضف القطاع من «تعديل» السهم.')}
                   </p>
                 )}
               </div>
             )}
             <p className="flex items-center gap-2 text-[11px] text-slate-500">
-              <span className="inline-block h-3 w-0 border-s-2 border-dashed border-slate-500 dark:border-slate-300" aria-hidden /> الخط المتقطع = حد التنبيه.
+              <span className="inline-block h-3 w-0 border-s-2 border-dashed border-slate-500 dark:border-slate-300" aria-hidden />{' '}{t('الخط المتقطع = حد التنبيه.')}
             </p>
           </div>
 
           <dl className="grid h-fit grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3 text-sm lg:grid-cols-1 dark:bg-slate-800/50">
             {r.largest && (
               <div className="min-w-0">
-                <dt className="text-xs text-slate-500">أكبر مركز</dt>
+                <dt className="text-xs text-slate-500">{t('أكبر مركز')}</dt>
                 <dd className="truncate font-bold text-slate-900 dark:text-white">
                   <span className="num">{pct(r.largest.weight)}</span> <span className="text-xs font-medium text-slate-500">{r.largest.name}</span>
                 </dd>
               </div>
             )}
             <div className="min-w-0">
-              <dt className="text-xs text-slate-500">أكبر قطاع</dt>
+              <dt className="text-xs text-slate-500">{t('أكبر قطاع')}</dt>
               <dd className="truncate font-bold text-slate-900 dark:text-white">
                 {r.largestSector ? (
                   <>
                     <span className="num">{pct(r.largestSector.weight)}</span> <span className="text-xs font-medium text-slate-500">{r.largestSector.label}</span>
                   </>
                 ) : (
-                  <span className="text-xs font-medium text-slate-500">لم تحدد قطاعات</span>
+                  <span className="text-xs font-medium text-slate-500">{t('لم تحدد قطاعات')}</span>
                 )}
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-slate-500">أكبر 5 مراكز معاً</dt>
+              <dt className="text-xs text-slate-500">{t('أكبر 5 مراكز معاً')}</dt>
               <dd className="font-bold text-slate-900 dark:text-white">
                 <span className="num">{r.top5Weight ? pct(r.top5Weight) : '—'}</span>
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-slate-500">تنبيهات نشطة</dt>
+              <dt className="text-xs text-slate-500">{t('تنبيهات نشطة')}</dt>
               <dd className={cn('font-bold', openCount ? 'text-amber-700 dark:text-amber-300' : 'text-slate-900 dark:text-white')}>
                 {openCount ? (
                   <span className="flex items-center gap-1">
                     <AlertTriangle className="size-3.5" aria-hidden /> <span className="num">{openCount}</span>
                   </span>
                 ) : (
-                  'لا يوجد'
+                  t('لا يوجد')
                 )}
               </dd>
             </div>
             <div className="col-span-2 lg:col-span-1">
-              <dt className="text-xs text-slate-500">بلا سعر حالي موثوق</dt>
+              <dt className="text-xs text-slate-500">{t('بلا سعر حالي موثوق')}</dt>
               <dd className={cn('font-bold', r.complete ? 'text-slate-900 dark:text-white' : 'text-amber-700 dark:text-amber-300')}>
-                {r.complete ? 'لا شيء — البيانات مكتملة' : <span className="num">{pct(r.unreliableWeight ?? '0')}</span>}
+                {r.complete ? t('لا شيء — البيانات مكتملة') : <span className="num">{pct(r.unreliableWeight ?? '0')}</span>}
               </dd>
             </div>
           </dl>
@@ -333,31 +335,31 @@ export function AllocationSection({ detail }: { detail: InvestmentPortfolioDetai
       <div className="flex flex-col gap-1 border-t border-slate-100 px-4 py-3 text-xs leading-5 text-slate-500 sm:px-5 dark:border-slate-800">
         {r.unpriced.holdings > 0 && r.items.length > 0 && (
           <p className="text-amber-700 dark:text-amber-300">
-            مستبعد من النسب: {r.unpriced.names.join('، ')} — بدون سعر مسجل (تكلفتها <MoneyText value={r.unpriced.cost} />). النسب أعلاه غير مكتملة.
+            {t('مستبعد من النسب:')}{' '}{r.unpriced.names.join(t('، '))}{' '}{t('— بدون سعر مسجل (تكلفتها')}{' '}<MoneyText value={r.unpriced.cost} />{t('). النسب أعلاه غير مكتملة.')}
           </p>
         )}
         {r.stale.holdings > 0 && (
           <p className="text-amber-700 dark:text-amber-300">
-            {r.stale.holdings} سهم بسعر قديم (<MoneyText value={r.stale.value} />) — حدّث أسعارها لنسب أدق.
+            {t('{0} سهم بسعر قديم (', [r.stale.holdings])}<MoneyText value={r.stale.value} />{t(') — حدّث أسعارها لنسب أدق.')}
           </p>
         )}
         {ended.length > 0 && (
           <details>
-            <summary className="w-fit cursor-pointer select-none">تنبيهات انتهت خلال 30 يوماً ({ended.length})</summary>
+            <summary className="w-fit cursor-pointer select-none">{t('تنبيهات انتهت خلال 30 يوماً ({0})', [ended.length])}</summary>
             <ul className="mt-1 flex flex-col gap-0.5">
               {ended.map((a) => (
                 <li key={a.id}>
-                  {a.label}: آخر نسبة <span className="num">{pct(a.weight)}</span> · انتهى {a.resolvedAt ? formatShortDate(a.resolvedAt.slice(0, 10)) : ''}
+                  {t('{0}: آخر نسبة', [a.label])}{' '}<span className="num">{pct(a.weight)}</span>{' '}{t('· انتهى {0}', [a.resolvedAt ? formatShortDate(a.resolvedAt.slice(0, 10)) : ''])}
                 </li>
               ))}
             </ul>
           </details>
         )}
-        {detail.portfolio.valuationMode === 'manual' && <p>المحفظة مُقيَّمة يدوياً؛ التوزيع هنا من أسعار الأسهم المسجلة لا من التقييم اليدوي.</p>}
-        {!active && <p>المحفظة مؤرشفة؛ لا تُفحص تنبيهات التركّز لها.</p>}
+        {detail.portfolio.valuationMode === 'manual' && <p>{t('المحفظة مُقيَّمة يدوياً؛ التوزيع هنا من أسعار الأسهم المسجلة لا من التقييم اليدوي.')}</p>}
+        {!active && <p>{t('المحفظة مؤرشفة؛ لا تُفحص تنبيهات التركّز لها.')}</p>}
         <p className="flex items-start gap-1.5">
           <Info className="mt-0.5 size-3 shrink-0" aria-hidden />
-          مؤشرات التركّز تصف توزيع المحفظة الحالي فقط وتنبّه لما يتجاوز حدودك؛ لا تعني أن السهم سيئ ولا تتنبأ بأرباح أو خسائر، وليست توصية بالبيع أو الشراء.
+          {t('مؤشرات التركّز تصف توزيع المحفظة الحالي فقط وتنبّه لما يتجاوز حدودك؛ لا تعني أن السهم سيئ ولا تتنبأ بأرباح أو خسائر، وليست توصية بالبيع أو الشراء.')}
         </p>
       </div>
 

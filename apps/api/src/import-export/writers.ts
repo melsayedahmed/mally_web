@@ -8,7 +8,7 @@
  * real dates — so values can be summed and filtered, and the sheets can be
  * imported back unchanged.
  */
-import { DATASETS, type ImportDatasetKey, toCsv } from '@pfm/shared';
+import { DATASETS, type ImportDatasetKey, currencySymbol, toCsv } from '@pfm/shared';
 import type * as ExcelJSTypes from 'exceljs';
 import type { DataValidation, Workbook, Worksheet } from 'exceljs';
 import type { CellValue, ExportBundle, ExportColumn, ExportTable } from './export-data';
@@ -18,7 +18,11 @@ const BRAND_LIGHT = 'FFECFDF7';
 const ZEBRA = 'FFF8FAFC';
 const BORDER = 'FFE2E8F0';
 /** Two decimals; up to eight when the value has them (a certificate's exact return, e.g. 159.375), as on screen. */
-const MONEY_FMT = '#,##0.00###### "ج.م";-#,##0.00###### "ج.م"';
+/** Money cells: the account's currency symbol (exports run in the account's request). */
+const moneyFmt = () => {
+  const sym = currencySymbol().replace(/"/g, '');
+  return `#,##0.00###### "${sym}";-#,##0.00###### "${sym}"`;
+};
 
 type ExcelJSModule = typeof ExcelJSTypes;
 
@@ -51,7 +55,6 @@ function excelValue(v: CellValue, type: ExportColumn['type']): string | number |
 
 const FORMATS: Partial<Record<ExportColumn['type'], string>> = {
   date: 'yyyy-mm-dd',
-  money: MONEY_FMT,
   grams: '0.000',
   percent: '0.00##',
   int: '0',
@@ -72,7 +75,7 @@ function styleHeader(ws: Worksheet, rowNumber: number, columns: number) {
 /** One data sheet: header + rows, typed cells, frozen header, filter. */
 function addTableSheet(wb: Workbook, table: ExportTable, name = table.title) {
   const ws = wb.addWorksheet(sheetName(name), { views: [{ rightToLeft: true, state: 'frozen', ySplit: 1 }] });
-  ws.columns = table.columns.map((c) => ({ header: c.label, key: c.key, width: c.width, style: FORMATS[c.type] ? { numFmt: FORMATS[c.type] } : {} }));
+  ws.columns = table.columns.map((c) => ({ header: c.label, key: c.key, width: c.width, style: c.type === 'money' ? { numFmt: moneyFmt() } : FORMATS[c.type] ? { numFmt: FORMATS[c.type] } : {} }));
   for (const r of table.rows) {
     ws.addRow(Object.fromEntries(table.columns.map((c) => [c.key, excelValue(r[c.key] ?? null, c.type)])));
   }
@@ -130,7 +133,7 @@ export async function exportWorkbook(bundle: ExportBundle): Promise<Buffer> {
         const value = ws.getCell(r, 2);
         label.value = line.label;
         value.value = line.type === 'money' ? Number(line.value) : line.value;
-        if (line.type === 'money') value.numFmt = MONEY_FMT;
+        if (line.type === 'money') value.numFmt = moneyFmt();
         if (line.emphasis) {
           for (const c of [label, value]) {
             c.font = { bold: true };

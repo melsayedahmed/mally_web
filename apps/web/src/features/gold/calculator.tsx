@@ -30,6 +30,7 @@ import { cn } from '../../lib/cn';
 import { formatShortDate } from '../../lib/format';
 import { useEntityForm } from '../settings/useEntityForm';
 import { useGoldCalculator, useGoldCalculatorMutations } from './hooks';
+import { t } from '@pfm/shared';
 
 /** A decimal string with thousands separators and every stored decimal (no rounding): "853469.725" → "853,469.725". */
 export function formatExact(value: string): string {
@@ -49,11 +50,11 @@ const Exact = ({ value, className }: { value: string | null; className?: string 
   );
 
 const COLUMNS = [
-  { key: 'weightGrams', label: 'الوزن بالجرام' },
-  { key: 'commissionPerGram', label: 'العمولة' },
-  { key: 'cashbackPerGram', label: 'الكاش باك' },
-  { key: 'buyPrice', label: 'سعر الشراء' },
-  { key: 'sellPrice', label: 'سعر البيع' },
+  { key: 'weightGrams', label: t('الوزن بالجرام') },
+  { key: 'commissionPerGram', label: t('العمولة') },
+  { key: 'cashbackPerGram', label: t('الكاش باك') },
+  { key: 'buyPrice', label: t('سعر الشراء') },
+  { key: 'sellPrice', label: t('سعر البيع') },
 ] as const;
 
 type Prices = NonNullable<GoldCalculatorView['prices']>;
@@ -69,8 +70,8 @@ function CalculatorRowModal({ row, onClose }: { row?: GoldCalculatorRowItem; onC
   });
   const busy = create.isPending || update.isPending;
   const onSubmit = row
-    ? submit(goldCalculatorRowSchema, (data) => update.mutateAsync({ id: row.id, patch: data }), 'تم حفظ الصف', onClose)
-    : submit(goldCalculatorRowSchema, (data) => create.mutateAsync(data), 'تمت إضافة الصف', onClose);
+    ? submit(goldCalculatorRowSchema, (data) => update.mutateAsync({ id: row.id, patch: data }), t('تم حفظ الصف'), onClose)
+    : submit(goldCalculatorRowSchema, (data) => create.mutateAsync(data), t('تمت إضافة الصف'), onClose);
   const field = (key: 'weightGrams' | 'commissionPerGram' | 'cashbackPerGram', hint?: string) => (
     <TextField
       label={COLUMNS.find((c) => c.key === key)!.label}
@@ -90,24 +91,24 @@ function CalculatorRowModal({ row, onClose }: { row?: GoldCalculatorRowItem; onC
       onClose={onClose}
       busy={busy}
       size="sm"
-      title={row ? 'تعديل صف الحاسبة' : 'إضافة صف للحاسبة'}
-      description="سعرا الشراء والبيع يُحسبان من سعر الذهب اليوم. تعديل الصف يغيّر القيمة الحالية لمشترياتك بهذا الوزن، ولا يغيّر تكلفتها."
+      title={row ? t('تعديل صف الحاسبة') : t('إضافة صف للحاسبة')}
+      description={t('سعرا الشراء والبيع يُحسبان من سعر الذهب اليوم. تعديل الصف يغيّر القيمة الحالية لمشترياتك بهذا الوزن، ولا يغيّر تكلفتها.')}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>
-            إلغاء
+            {t('إلغاء')}
           </Button>
           <Button type="submit" form="calculator-row-form" loading={busy}>
-            حفظ
+            {t('حفظ')}
           </Button>
         </>
       }
     >
       <form id="calculator-row-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
-        {field('weightGrams', 'أكبر من صفر، حتى 3 منازل عشرية، ولا يتكرر في الجدول')}
+        {field('weightGrams', t('أكبر من صفر، حتى 3 منازل عشرية، ولا يتكرر في الجدول'))}
         <div className="grid gap-4 sm:grid-cols-2">
-          {field('commissionPerGram', 'للجرام، تُضاف لسعر الشراء')}
-          {field('cashbackPerGram', 'للجرام، يُضاف لسعر البيع')}
+          {field('commissionPerGram', t('للجرام، تُضاف لسعر الشراء'))}
+          {field('cashbackPerGram', t('للجرام، يُضاف لسعر البيع'))}
         </div>
       </form>
     </Modal>
@@ -136,10 +137,10 @@ export function GoldCalculatorTable({ selectedId, actions }: { selectedId: numbe
     if (!toDelete) return;
     try {
       await remove.mutateAsync(toDelete.id);
-      toast.success('تم حذف الصف');
+      toast.success(t('تم حذف الصف'));
       setToDelete(null);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'تعذر الحذف');
+      toast.error(err instanceof ApiError ? err.message : t('تعذر الحذف'));
     }
   };
 
@@ -149,21 +150,21 @@ export function GoldCalculatorTable({ selectedId, actions }: { selectedId: numbe
   };
   const rowActions = (r: GoldCalculatorRowItem) => (
     <div className="flex flex-wrap justify-end gap-0.5">
-      <Button size="sm" variant={selectedId === r.id ? 'primary' : 'ghost'} aria-label={`استخدام ${r.weightGrams} جم في الحاسبة`} title="استخدام في الحاسبة" disabled={!prices} onClick={() => actions.onUse(r)} icon={<Calculator className="size-4" />} />
-      <Button size="sm" variant="ghost" aria-label={`شراء ${r.weightGrams} جم`} title="تسجيل شراء بهذا السعر" disabled={!prices} onClick={() => prices && buy(r, prices)} icon={<ShoppingCart className="size-4" />} />
-      <Button size="sm" variant="ghost" aria-label={`تعديل ${r.weightGrams} جم`} title="تعديل" onClick={() => setForm({ row: r })} icon={<Pencil className="size-4" />} />
-      <Button size="sm" variant="ghost" aria-label={`حذف ${r.weightGrams} جم`} title="حذف" onClick={() => setToDelete(r)} icon={<Trash2 className="size-4" />} />
+      <Button size="sm" variant={selectedId === r.id ? 'primary' : 'ghost'} aria-label={t('استخدام {0} جم في الحاسبة', [r.weightGrams])} title={t('استخدام في الحاسبة')} disabled={!prices} onClick={() => actions.onUse(r)} icon={<Calculator className="size-4" />} />
+      <Button size="sm" variant="ghost" aria-label={t('شراء {0} جم', [r.weightGrams])} title={t('تسجيل شراء بهذا السعر')} disabled={!prices} onClick={() => prices && buy(r, prices)} icon={<ShoppingCart className="size-4" />} />
+      <Button size="sm" variant="ghost" aria-label={t('تعديل {0} جم', [r.weightGrams])} title={t('تعديل')} onClick={() => setForm({ row: r })} icon={<Pencil className="size-4" />} />
+      <Button size="sm" variant="ghost" aria-label={t('حذف {0} جم', [r.weightGrams])} title={t('حذف')} onClick={() => setToDelete(r)} icon={<Trash2 className="size-4" />} />
     </div>
   );
 
   return (
     <Card>
       <CardHeader
-        title="حاسبة الذهب"
-        subtitle="سعر الشراء = (سعر شراء الجرام + العمولة) × الوزن · سعر البيع = (سعر بيع الجرام + الكاش باك) × الوزن. سعر البيع يقيّم مشترياتك عيار 24 بنفس الوزن تماماً."
+        title={t('حاسبة الذهب')}
+        subtitle={t('سعر الشراء = (سعر شراء الجرام + العمولة) × الوزن · سعر البيع = (سعر بيع الجرام + الكاش باك) × الوزن. سعر البيع يقيّم مشترياتك عيار 24 بنفس الوزن تماماً.')}
         actions={
           <Button size="sm" variant="secondary" icon={<Plus className="size-4" />} onClick={() => setForm({})}>
-            إضافة صف
+            {t('إضافة صف')}
           </Button>
         }
       />
@@ -171,20 +172,20 @@ export function GoldCalculatorTable({ selectedId, actions }: { selectedId: numbe
         {prices ? (
           <>
             <span>
-              <span className="text-slate-500">سعر شراء الجرام </span>
+              <span className="text-slate-500">{t('سعر شراء الجرام')}{' '}</span>
               <MoneyText value={prices.buyPricePerGram} className="font-semibold" />
             </span>
             <span>
-              <span className="text-slate-500">سعر بيع الجرام </span>
+              <span className="text-slate-500">{t('سعر بيع الجرام')}{' '}</span>
               <MoneyText value={prices.sellPricePerGram} className="font-semibold" />
             </span>
-            <span className="text-xs text-slate-400">عيار 24 · سعر {formatShortDate(prices.date)}</span>
+            <span className="text-xs text-slate-400">{t('عيار 24 · سعر {0}', [formatShortDate(prices.date)])}</span>
           </>
         ) : (
-          <span className="text-amber-700 dark:text-amber-300">لا يوجد سعر ذهب مسجل لعيار 24 — سجّل سعر اليوم ليُحسب سعرا الشراء والبيع.</span>
+          <span className="text-amber-700 dark:text-amber-300">{t('لا يوجد سعر ذهب مسجل لعيار 24 — سجّل سعر اليوم ليُحسب سعرا الشراء والبيع.')}</span>
         )}
         <Button size="sm" variant="ghost" className="ms-auto" onClick={actions.onSetPrice}>
-          {prices ? 'تحديث سعر اليوم' : 'تسجيل سعر اليوم'}
+          {prices ? t('تحديث سعر اليوم') : t('تسجيل سعر اليوم')}
         </Button>
       </div>
       {q.isPending ? (
@@ -192,27 +193,27 @@ export function GoldCalculatorTable({ selectedId, actions }: { selectedId: numbe
           <Skeleton className="h-40" />
         </div>
       ) : q.isError ? (
-        <ErrorState message={q.error instanceof ApiError ? q.error.message : 'تعذر تحميل الحاسبة'} onRetry={() => q.refetch()} />
+        <ErrorState message={q.error instanceof ApiError ? q.error.message : t('تعذر تحميل الحاسبة')} onRetry={() => q.refetch()} />
       ) : q.data.rows.length === 0 ? (
         <EmptyState
           icon={<Calculator className="size-7" />}
-          title="الجدول فارغ"
-          description="أضف وزناً بعمولته والكاش باك للجرام."
+          title={t('الجدول فارغ')}
+          description={t('أضف وزناً بعمولته والكاش باك للجرام.')}
           action={
             <Button icon={<Plus className="size-4" />} onClick={() => setForm({})}>
-              إضافة صف
+              {t('إضافة صف')}
             </Button>
           }
         />
       ) : (
         <>
           {/* Phones: one card per row. */}
-          <ul className="divide-y divide-slate-100 sm:hidden dark:divide-slate-800" aria-label="صفوف حاسبة الذهب">
+          <ul className="divide-y divide-slate-100 sm:hidden dark:divide-slate-800" aria-label={t('صفوف حاسبة الذهب')}>
             {q.data.rows.map((r) => (
               <li key={r.id} className={cn('px-4 py-3', selectedId === r.id && 'bg-brand-50 dark:bg-brand-500/10')}>
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-semibold text-slate-800 dark:text-slate-100">
-                    <Exact value={r.weightGrams} /> جم
+                    <Exact value={r.weightGrams} />{' '}{t('جم')}
                   </span>
                   {rowActions(r)}
                 </div>
@@ -240,7 +241,7 @@ export function GoldCalculatorTable({ selectedId, actions }: { selectedId: numbe
                     </th>
                   ))}
                   <th scope="col" className="px-4 py-2">
-                    <span className="sr-only">إجراءات</span>
+                    <span className="sr-only">{t('إجراءات')}</span>
                   </th>
                 </tr>
               </thead>
@@ -259,20 +260,20 @@ export function GoldCalculatorTable({ selectedId, actions }: { selectedId: numbe
             </table>
           </div>
           <p className="border-t border-slate-100 px-5 py-2 text-[11px] leading-5 text-slate-400 dark:border-slate-800">
-            المبالغ بالجنيه المصري بدون تقريب. عند تسجيل شراء أو تقييم قطعة يُقرّب المبلغ لأقرب قرش. تكلفة مشترياتك المسجلة لا تتغير بتغيير الجدول أو السعر.
+            {t('المبالغ بالجنيه المصري بدون تقريب. عند تسجيل شراء أو تقييم قطعة يُقرّب المبلغ لأقرب قرش. تكلفة مشترياتك المسجلة لا تتغير بتغيير الجدول أو السعر.')}
           </p>
         </>
       )}
       {form && <CalculatorRowModal key={form.row?.id ?? 'new'} row={form.row} onClose={() => setForm(null)} />}
       <ConfirmDialog
         open={!!toDelete}
-        title="حذف صف من الحاسبة"
+        title={t('حذف صف من الحاسبة')}
         message={
           toDelete
-            ? `سيتم حذف صف ${formatExact(toDelete.weightGrams)} جم من الحاسبة. مشترياتك بهذا الوزن تُقيّم بعدها من قائمة أسعار الأوزان إن وُجد سعر، وإلا تُحسب بسعر شرائها.`
+            ? t('سيتم حذف صف {0} جم من الحاسبة. مشترياتك بهذا الوزن تُقيّم بعدها من قائمة أسعار الأوزان إن وُجد سعر، وإلا تُحسب بسعر شرائها.', [formatExact(toDelete.weightGrams)])
             : ''
         }
-        confirmLabel="حذف"
+        confirmLabel={t('حذف')}
         busy={remove.isPending}
         onConfirm={confirmDelete}
         onCancel={() => setToDelete(null)}
@@ -334,7 +335,7 @@ export function GoldCalculatorPanel({
           cashbackPerGram: clean(v.cashback),
         });
     } catch {
-      error = 'تأكد من الوزن والأسعار (أرقام موجبة، الوزن حتى 3 منازل والأسعار حتى منزلتين)';
+      error = t('تأكد من الوزن والأسعار (أرقام موجبة، الوزن حتى 3 منازل والأسعار حتى منزلتين)');
     }
   }
   const shown = linked
@@ -352,40 +353,40 @@ export function GoldCalculatorPanel({
 
   const results = quote
     ? [
-        { l: 'سعر الشراء', node: <Exact value={quote.purchasePrice} /> },
-        { l: 'سعر البيع', node: <Exact value={quote.salePrice} /> },
-        { l: 'الفرق', node: <Exact value={quote.difference} className={quote.difference.startsWith('-') ? 'text-rose-600' : 'text-emerald-600'} /> },
+        { l: t('سعر الشراء'), node: <Exact value={quote.purchasePrice} /> },
+        { l: t('سعر البيع'), node: <Exact value={quote.salePrice} /> },
+        { l: t('الفرق'), node: <Exact value={quote.difference} className={quote.difference.startsWith('-') ? 'text-rose-600' : 'text-emerald-600'} /> },
       ]
     : [
-        { l: 'سعر الشراء', node: manual?.purchasePrice ? <MoneyText value={manual.purchasePrice} /> : none },
-        { l: 'سعر البيع', node: manual?.salePrice ? <MoneyText value={manual.salePrice} /> : none },
-        { l: 'الفرق', node: manual?.difference ? <MoneyText value={manual.difference} signed colored /> : none },
+        { l: t('سعر الشراء'), node: manual?.purchasePrice ? <MoneyText value={manual.purchasePrice} /> : none },
+        { l: t('سعر البيع'), node: manual?.salePrice ? <MoneyText value={manual.salePrice} /> : none },
+        { l: t('الفرق'), node: manual?.difference ? <MoneyText value={manual.difference} signed colored /> : none },
       ];
   const salePrice = quote?.saleAmount ?? manual?.salePrice ?? null;
 
   return (
     <Card>
       <CardHeader
-        title="الحساب"
+        title={t('الحساب')}
         subtitle={
           linked
-            ? `من صف ${formatExact(linked.weightGrams)} جم: (سعر الجرام + العمولة أو الكاش باك للصف) × الوزن`
-            : 'الشراء = (سعر الجرام + العمولة) × الوزن · البيع = (سعر الجرام + الكاش باك) × الوزن'
+            ? t('من صف {0} جم: (سعر الجرام + العمولة أو الكاش باك للصف) × الوزن', [formatExact(linked.weightGrams)])
+            : t('الشراء = (سعر الجرام + العمولة) × الوزن · البيع = (سعر الجرام + الكاش باك) × الوزن')
         }
         actions={
           linked && (
             <Button size="sm" variant="ghost" onClick={onUnlink}>
-              حساب يدوي
+              {t('حساب يدوي')}
             </Button>
           )
         }
       />
       <div className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-5">
-        <TextField label="الوزن (جرام)" dir="ltr" inputMode="decimal" placeholder="0.000" value={weight} onChange={(e) => setWeight(e.target.value)} />
-        <MoneyField compact label="سعر جرام الشراء" value={shown.purchaseGoldPrice} onChange={setPrice('purchaseGoldPrice')} />
-        <MoneyField compact label="العمولة/جرام" value={shown.commission} onChange={setPrice('commission')} />
-        <MoneyField compact label="سعر جرام البيع" value={shown.saleGoldPrice} onChange={setPrice('saleGoldPrice')} />
-        <MoneyField compact label="الكاش باك/جرام" value={shown.cashback} onChange={setPrice('cashback')} />
+        <TextField label={t('الوزن (جرام)')} dir="ltr" inputMode="decimal" placeholder="0.000" value={weight} onChange={(e) => setWeight(e.target.value)} />
+        <MoneyField compact label={t('سعر جرام الشراء')} value={shown.purchaseGoldPrice} onChange={setPrice('purchaseGoldPrice')} />
+        <MoneyField compact label={t('العمولة/جرام')} value={shown.commission} onChange={setPrice('commission')} />
+        <MoneyField compact label={t('سعر جرام البيع')} value={shown.saleGoldPrice} onChange={setPrice('saleGoldPrice')} />
+        <MoneyField compact label={t('الكاش باك/جرام')} value={shown.cashback} onChange={setPrice('cashback')} />
       </div>
       {error && <p className="px-5 pb-3 text-sm text-rose-600">{error}</p>}
       <div className="grid gap-px border-t border-slate-100 bg-slate-100 sm:grid-cols-3 dark:border-slate-800 dark:bg-slate-800">
@@ -405,13 +406,13 @@ export function GoldCalculatorPanel({
               icon={<ShoppingCart className="size-4" />}
               onClick={() => onBuy({ weightGrams: exactDecimal(quote!.weightGrams), purchasePrice: quote!.purchaseAmount, goldPricePerGram: quote!.buyGoldPricePerGram })}
             >
-              تسجيل شراء بهذا السعر
+              {t('تسجيل شراء بهذا السعر')}
             </Button>
           )}
           {/* A weight the calculator doesn't price (or another karat) can still get a sale price in the weight list. */}
           {!linked && salePrice && (
             <Button size="sm" variant="secondary" icon={<Save className="size-4" />} onClick={() => onSaveWeightPrice(weight.trim(), salePrice)}>
-              حفظ سعر البيع لهذا الوزن
+              {t('حفظ سعر البيع لهذا الوزن')}
             </Button>
           )}
         </div>
@@ -428,9 +429,9 @@ export function CalculatorRowPicker({ onPick }: { onPick: (initial: PurchaseInit
   if (!q.data?.rows.length || !prices) return null;
   return (
     <SelectField
-      label="من حاسبة الذهب (اختياري)"
+      label={t('من حاسبة الذهب (اختياري)')}
       value={value}
-      hint="يملأ الوزن وسعر الشراء وسعر الجرام اليوم؛ يمكنك تعديلها قبل الحفظ"
+      hint={t('يملأ الوزن وسعر الشراء وسعر الجرام اليوم؛ يمكنك تعديلها قبل الحفظ')}
       onChange={(e) => {
         setValue(e.target.value);
         const row = q.data.rows.find((r) => String(r.id) === e.target.value);
@@ -439,10 +440,10 @@ export function CalculatorRowPicker({ onPick }: { onPick: (initial: PurchaseInit
         onPick({ weightGrams: row.weightGrams, purchasePrice: quote.purchaseAmount, goldPricePerGram: quote.buyGoldPricePerGram });
       }}
     >
-      <option value="">بدون</option>
+      <option value="">{t('بدون')}</option>
       {q.data.rows.map((r) => (
         <option key={r.id} value={r.id}>
-          {formatExact(r.weightGrams)} جم — شراء {r.buyPrice === null ? '—' : formatExact(r.buyPrice)}
+          {t('{0} جم — شراء {1}', [formatExact(r.weightGrams), r.buyPrice === null ? '—' : formatExact(r.buyPrice)])}
         </option>
       ))}
     </SelectField>

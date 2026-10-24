@@ -40,11 +40,12 @@ import { useMasterList } from '../settings/hooks';
 import { optionLabel, selectableOptions } from '../settings/options';
 import { useEntityForm } from '../settings/useEntityForm';
 import { useAssociationMutations } from './hooks';
+import { t as tl } from '@pfm/shared';
 
 const footer = (formId: string, busy: boolean, onClose: () => void, label: string) => (
   <>
     <Button variant="secondary" onClick={onClose} disabled={busy}>
-      إلغاء
+      {tl('إلغاء')}
     </Button>
     <Button type="submit" form={formId} loading={busy}>
       {label}
@@ -69,7 +70,7 @@ function FrequencyField({
   hint?: string;
 }) {
   return (
-    <FieldShell label="نظام الجمعية" required error={error} hint={hint}>
+    <FieldShell label={tl('نظام الجمعية')} required error={error} hint={hint}>
       {(id, describedBy) => (
         <div id={id} role="radiogroup" aria-describedby={describedBy} className={cn(segmented, 'grid grid-cols-3')}>
           {ASSOCIATION_FREQUENCIES.map((f) => (
@@ -113,25 +114,25 @@ function TurnsField({
   const many = weights.length > 1;
   return (
     <fieldset className="flex flex-col gap-2 rounded-xl border border-slate-200/80 p-3 dark:border-slate-700/80">
-      <legend className="px-1 text-[13px] font-semibold text-slate-700 dark:text-slate-300">{many ? 'أدوار الاستلام' : 'دور الاستلام'}</legend>
+      <legend className="px-1 text-[13px] font-semibold text-slate-700 dark:text-slate-300">{many ? tl('أدوار الاستلام') : tl('دور الاستلام')}</legend>
       <p className="text-xs leading-5 text-slate-500">
         {disabled
-          ? 'لا تتغير بعد تسجيل استلام من الجمعية.'
+          ? tl('لا تتغير بعد تسجيل استلام من الجمعية.')
           : many
-            ? `لكل حصة دور استلام مستقل في فترة مختلفة (${weights.length} أدوار). اختياري حتى تعرفها.`
-            : 'الفترة التي تستلم فيها (اختياري حتى تعرفها).'}
+            ? tl('لكل حصة دور استلام مستقل في فترة مختلفة ({0} أدوار). اختياري حتى تعرفها.', [weights.length])
+            : tl('الفترة التي تستلم فيها (اختياري حتى تعرفها).')}
       </p>
       {schedule ? (
         <div className="grid gap-3 sm:grid-cols-2">
           {weights.map((w, i) => (
             <SelectField
               key={i}
-              label={`دور ${associationShareName(i + 1, w)}`}
+              label={tl('دور {0}', [associationShareName(i + 1, w)])}
               value={values[i] ?? ''}
               disabled={disabled}
               onChange={(e) => onChange(weights.map((_, j) => (j === i ? e.target.value : (values[j] ?? ''))))}
             >
-              <option value="">اختر الفترة…</option>
+              <option value="">{tl('اختر الفترة…')}</option>
               {Array.from({ length: schedule.installmentsCount }, (_, k) => k + 1).map((p) => (
                 <option key={p} value={p} disabled={values.some((v, j) => j !== i && v === String(p))}>
                   {associationPeriodName(schedule.frequency, p)} · {formatShortDate(periodStartDate(schedule, p))}
@@ -141,7 +142,7 @@ function TurnsField({
           ))}
         </div>
       ) : (
-        <p className="text-xs text-slate-400">أدخل تاريخ البداية وعدد الفترات أولاً.</p>
+        <p className="text-xs text-slate-400">{tl('أدخل تاريخ البداية وعدد الفترات أولاً.')}</p>
       )}
       {error && (
         <p role="alert" className="text-xs leading-5 text-rose-600 dark:text-rose-400">
@@ -199,8 +200,8 @@ export function AssociationFormModal({ association, onClose }: { association?: A
     notes: f.notes,
   });
   const onSubmit = association
-    ? submit(associationUpdateSchema, (data) => update.mutateAsync({ id: association.id, patch: data }), 'تم حفظ الجمعية', onClose, prepare)
-    : submit(associationCreateSchema, (data) => create.mutateAsync(data), 'تمت إضافة الجمعية', onClose, prepare);
+    ? submit(associationUpdateSchema, (data) => update.mutateAsync({ id: association.id, patch: data }), tl('تم حفظ الجمعية'), onClose, prepare)
+    : submit(associationCreateSchema, (data) => create.mutateAsync(data), tl('تمت إضافة الجمعية'), onClose, prepare);
 
   // Live preview: the same engine functions the server uses, recomputed on every change.
   const noun = ASSOCIATION_PERIOD_NOUNS[form.frequency];
@@ -227,23 +228,23 @@ export function AssociationFormModal({ association, onClose }: { association?: A
       onClose={onClose}
       busy={busy}
       variant="drawer"
-      title={association ? 'تعديل الجمعية' : 'جمعية جديدة'}
-      description="كل قسط تدفعه من التطبيق يُسجل مصروفاً تحت تصنيف «جمعيات» ويقلل رصيد المحفظة."
-      footer={footer('association-form', busy, onClose, association ? 'حفظ التعديلات' : 'إضافة')}
+      title={association ? tl('تعديل الجمعية') : tl('جمعية جديدة')}
+      description={tl('كل قسط تدفعه من التطبيق يُسجل مصروفاً تحت تصنيف «جمعيات» ويقلل رصيد المحفظة.')}
+      footer={footer('association-form', busy, onClose, association ? tl('حفظ التعديلات') : tl('إضافة'))}
     >
       <form id="association-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
-        <TextField label="اسم الجمعية" required maxLength={80} value={form.name} onChange={(e) => set('name', e.target.value)} error={errors.name} />
-        <TextField label="تاريخ البداية" required type="date" value={form.startDate} onChange={(e) => set('startDate', e.target.value)} error={errors.startDate} />
+        <TextField label={tl('اسم الجمعية')} required maxLength={80} value={form.name} onChange={(e) => set('name', e.target.value)} error={errors.name} />
+        <TextField label={tl('تاريخ البداية')} required type="date" value={form.startDate} onChange={(e) => set('startDate', e.target.value)} error={errors.startDate} />
         <FrequencyField
           value={form.frequency}
           onChange={(f) => set('frequency', f)}
           disabled={locked}
           error={errors.frequency}
-          hint={locked ? 'لا يتغير بعد تسجيل أقساط مدفوعة' : 'قسط واحد في كل فترة'}
+          hint={locked ? tl('لا يتغير بعد تسجيل أقساط مدفوعة') : tl('قسط واحد في كل فترة')}
         />
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField
-            label="عدد الفترات"
+            label={tl('عدد الفترات')}
             required
             type="number"
             min={2}
@@ -252,10 +253,10 @@ export function AssociationFormModal({ association, onClose }: { association?: A
             value={form.installmentsCount}
             onChange={(e) => set('installmentsCount', e.target.value)}
             error={errors.installmentsCount}
-            hint={countOk ? `${count} ${form.frequency === 'monthly' ? 'شهر' : form.frequency === 'weekly' ? 'أسبوع' : 'فترة (أسبوعان لكل فترة)'}` : undefined}
+            hint={countOk ? `${count} ${form.frequency === 'monthly' ? tl('شهر') : form.frequency === 'weekly' ? tl('أسبوع') : tl('فترة (أسبوعان لكل فترة)')}` : undefined}
           />
           <MoneyField
-            label={`قيمة الفرد لكل ${form.frequency === 'monthly' ? 'شهر' : form.frequency === 'weekly' ? 'أسبوع' : 'فترة'}`}
+            label={tl('قيمة الفرد لكل {0}', [form.frequency === 'monthly' ? tl('شهر') : form.frequency === 'weekly' ? tl('أسبوع') : tl('فترة')])}
             required
             value={form.shareAmount}
             onChange={(e) => set('shareAmount', e.target.value)}
@@ -265,7 +266,7 @@ export function AssociationFormModal({ association, onClose }: { association?: A
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField
-            label="عدد الحصص الخاصة بي"
+            label={tl('عدد الحصص الخاصة بي')}
             required
             inputMode="decimal"
             value={form.shares}
@@ -276,7 +277,7 @@ export function AssociationFormModal({ association, onClose }: { association?: A
             }}
             error={errors.shares}
             disabled={locked || turnsLocked}
-            hint={locked || turnsLocked ? 'لا يتغير بعد تسجيل أقساط أو استلام' : 'بالحصة أو نصف الحصة: 1، 2، 1.5 (حصة ونصف)'}
+            hint={locked || turnsLocked ? tl('لا يتغير بعد تسجيل أقساط أو استلام') : tl('بالحصة أو نصف الحصة: 1، 2، 1.5 (حصة ونصف)')}
           />
         </div>
         <TurnsField
@@ -290,43 +291,43 @@ export function AssociationFormModal({ association, onClose }: { association?: A
 
         {terms && amounts && (
           <dl aria-live="polite" className="grid grid-cols-2 gap-x-4 gap-y-1.5 rounded-xl bg-slate-50 p-3.5 text-[13px] dark:bg-slate-800/50">
-            <PreviewRow label="الدورية">{ASSOCIATION_FREQUENCY_LABELS[form.frequency]}</PreviewRow>
-            <PreviewRow label="عدد الفترات">
+            <PreviewRow label={tl('الدورية')}>{ASSOCIATION_FREQUENCY_LABELS[form.frequency]}</PreviewRow>
+            <PreviewRow label={tl('عدد الفترات')}>
               <span className="num">{terms.installmentsCount}</span>
             </PreviewRow>
-            <PreviewRow label="قيمة الفرد">
+            <PreviewRow label={tl('قيمة الفرد')}>
               <MoneyText value={amounts.shareAmount} />
             </PreviewRow>
-            <PreviewRow label="عدد الحصص">
+            <PreviewRow label={tl('عدد الحصص')}>
               <span className="num">{amounts.shares}</span>
             </PreviewRow>
-            <PreviewRow label="القسط لكل فترة" strong>
+            <PreviewRow label={tl('القسط لكل فترة')} strong>
               <MoneyText value={amounts.installmentAmount} />
             </PreviewRow>
-            <PreviewRow label="إجمالي الحصص في الجمعية">
-              <span className="num">{terms.installmentsCount}</span> (حصة لكل فترة)
+            <PreviewRow label={tl('إجمالي الحصص في الجمعية')}>
+              <span className="num">{terms.installmentsCount}</span>{' '}{tl('(حصة لكل فترة)')}
             </PreviewRow>
-            <PreviewRow label="مبلغ الاستلام لكل دور">
+            <PreviewRow label={tl('مبلغ الاستلام لكل دور')}>
               <MoneyText value={associationPoolPerPeriod(amounts.shareAmount, terms.installmentsCount)} />
             </PreviewRow>
-            <PreviewRow label="عدد أدوار الاستلام">
+            <PreviewRow label={tl('عدد أدوار الاستلام')}>
               <span className="num">{weights.length}</span>
             </PreviewRow>
             {chosen.map(({ w, period }, i) => (
-              <PreviewRow key={i} label={`دور ${associationShareName(i + 1, w)}`}>
-                {period ? `${associationPeriodName(form.frequency, period)} · ${formatShortDate(periodStartDate(terms, period))} · ` : 'لم يُحدد · '}
+              <PreviewRow key={i} label={tl('دور {0}', [associationShareName(i + 1, w)])}>
+                {period ? `${associationPeriodName(form.frequency, period)} · ${formatShortDate(periodStartDate(terms, period))} · ` : tl('لم يُحدد · ')}
                 <MoneyText value={collectionTurnAmount(amounts.shareAmount, terms.installmentsCount, w)} />
               </PreviewRow>
             ))}
-            <PreviewRow label="إجمالي المتوقع استلامه" strong>
+            <PreviewRow label={tl('إجمالي المتوقع استلامه')} strong>
               <MoneyText value={associationTotal(terms)} />
             </PreviewRow>
-            <PreviewRow label="تاريخ البداية">{formatDate(form.startDate)}</PreviewRow>
-            <PreviewRow label={`تاريخ النهاية (آخر ${noun === 'الشهر' ? 'شهر' : noun === 'الأسبوع' ? 'أسبوع' : 'فترة'})`}>
+            <PreviewRow label={tl('تاريخ البداية')}>{formatDate(form.startDate)}</PreviewRow>
+            <PreviewRow label={`تاريخ النهاية (آخر ${noun === 'الشهر' ? tl('شهر') : noun === 'الأسبوع' ? tl('أسبوع') : tl('فترة')})`}>
               {formatDate(associationEndDate(form.startDate, terms.installmentsCount, form.frequency))}
             </PreviewRow>
             {current > 0 && current <= terms.installmentsCount && (
-              <PreviewRow label="المدفوع حتى الآن">
+              <PreviewRow label={tl('المدفوع حتى الآن')}>
                 <MoneyText value={associationPaid(terms, current)} />
               </PreviewRow>
             )}
@@ -335,17 +336,17 @@ export function AssociationFormModal({ association, onClose }: { association?: A
 
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField
-            label="أقساط مدفوعة قبل التسجيل"
+            label={tl('أقساط مدفوعة قبل التسجيل')}
             type="number"
             min={0}
             inputMode="numeric"
             value={form.currentInstallment}
             onChange={(e) => set('currentInstallment', e.target.value)}
             error={errors.currentInstallment}
-            hint={association ? `لا يقل عن الأقساط المسجلة (${association.currentInstallment - association.priorPaidCount})` : 'عدد الفترات التي دفعت قسطها قبل التسجيل في التطبيق'}
+            hint={association ? tl('لا يقل عن الأقساط المسجلة ({0})', [association.currentInstallment - association.priorPaidCount]) : tl('عدد الفترات التي دفعت قسطها قبل التسجيل في التطبيق')}
           />
-          <SelectField label="المحفظة المعتادة للدفع" value={form.defaultWalletId} onChange={(e) => set('defaultWalletId', e.target.value)} error={errors.defaultWalletId}>
-            <option value="">بدون</option>
+          <SelectField label={tl('المحفظة المعتادة للدفع')} value={form.defaultWalletId} onChange={(e) => set('defaultWalletId', e.target.value)} error={errors.defaultWalletId}>
+            <option value="">{tl('بدون')}</option>
             {selectableOptions(wallets.data, association?.defaultWalletId ?? undefined).map((o) => (
               <option key={o.id} value={o.id}>
                 {optionLabel(o)}
@@ -353,7 +354,7 @@ export function AssociationFormModal({ association, onClose }: { association?: A
             ))}
           </SelectField>
         </div>
-        <TextAreaField label="ملاحظات" value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
+        <TextAreaField label={tl('ملاحظات')} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
       </form>
     </Modal>
   );
@@ -394,14 +395,14 @@ export function PaymentFormModal({
     ? submit(
         associationPaymentUpdateSchema,
         (data) => updatePayment.mutateAsync({ id: association.id, paymentId: payment.id, patch: data }),
-        'تم حفظ القسط',
+        tl('تم حفظ القسط'),
         onClose,
         prepare,
       )
     : submit(
         associationPaymentCreateSchema,
         (data) => pay.mutateAsync({ id: association.id, body: data }),
-        after !== null && after.isPositive() ? 'تم تسجيل الدفعة كمصروف — القسط مدفوع جزئياً' : 'تم تسجيل القسط كمصروف',
+        after !== null && after.isPositive() ? tl('تم تسجيل الدفعة كمصروف — القسط مدفوع جزئياً') : tl('تم تسجيل القسط كمصروف'),
         onClose,
         prepare,
       );
@@ -413,66 +414,66 @@ export function PaymentFormModal({
       onClose={onClose}
       busy={busy}
       size="sm"
-      title={payment ? `تعديل دفعة القسط ${number}` : `دفع القسط ${number} — ${association.name}`}
-      footer={footer('payment-form', busy, onClose, payment ? 'حفظ' : 'دفع')}
+      title={payment ? tl('تعديل دفعة القسط {0}', [number]) : tl('دفع القسط {0} — {1}', [number, association.name])}
+      footer={footer('payment-form', busy, onClose, payment ? tl('حفظ') : tl('دفع'))}
     >
       <form id="payment-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         {payment ? (
           <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2.5 text-sm dark:bg-slate-800/50">
-            <span className="text-slate-500">مبلغ الدفعة</span>
+            <span className="text-slate-500">{tl('مبلغ الدفعة')}</span>
             <MoneyText value={payment.amount} className="font-bold" />
           </div>
         ) : (
           <div className="rounded-xl bg-slate-50 px-3 py-2.5 text-sm dark:bg-slate-800/50">
             <div className="grid grid-cols-3 gap-2 text-center text-xs">
               <div>
-                <p className="text-slate-500">قيمة القسط</p>
+                <p className="text-slate-500">{tl('قيمة القسط')}</p>
                 <MoneyText value={association.installmentAmount} className="text-sm font-bold" />
               </div>
               <div>
-                <p className="text-slate-500">المدفوع منه</p>
+                <p className="text-slate-500">{tl('المدفوع منه')}</p>
                 <MoneyText value={next?.paidAmount ?? '0.00'} className="text-sm font-bold" />
               </div>
               <div>
-                <p className="text-slate-500">المتبقي منه</p>
+                <p className="text-slate-500">{tl('المتبقي منه')}</p>
                 <MoneyText value={left} className="text-sm font-bold text-slate-900 dark:text-white" />
               </div>
             </div>
             {next && (
               <p className="mt-2 text-xs text-slate-500">
-                {associationPeriodName(association.frequency, next.number)} · موعده {formatDate(next.dueDate)} · يُسجل مصروفاً تحت «جمعيات» بالمبلغ المدفوع فقط
+                {tl('{0} · موعده {1} · يُسجل مصروفاً تحت «جمعيات» بالمبلغ المدفوع فقط', [associationPeriodName(association.frequency, next.number), formatDate(next.dueDate)])}
               </p>
             )}
           </div>
         )}
         {!payment && (
           <MoneyField
-            label="مبلغ الدفعة"
+            label={tl('مبلغ الدفعة')}
             required
             value={form.amount}
             onChange={(e) => set('amount', e.target.value)}
             error={errors.amount}
             hint={
               after === null
-                ? 'ادفع القسط كاملاً أو جزءاً منه، وأكمل الباقي لاحقاً'
+                ? tl('ادفع القسط كاملاً أو جزءاً منه، وأكمل الباقي لاحقاً')
                 : after.isNegative()
-                  ? `أكبر من المتبقي من القسط (${formatMoney(left)})`
+                  ? tl('أكبر من المتبقي من القسط ({0})', [formatMoney(left)])
                   : after.isPositive()
-                    ? `دفعة جزئية — يتبقى ${formatMoney(after.toString())} من القسط بعدها`
-                    : 'يكتمل القسط بهذه الدفعة'
+                    ? tl('دفعة جزئية — يتبقى {0} من القسط بعدها', [formatMoney(after.toString())])
+                    : tl('يكتمل القسط بهذه الدفعة')
             }
           />
         )}
-        <TextField label="تاريخ الدفع" type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
-        <SelectField label="المحفظة المدفوع منها" required value={form.walletId} onChange={(e) => set('walletId', e.target.value)} error={errors.walletId}>
-          <option value="">اختر المحفظة…</option>
+        <TextField label={tl('تاريخ الدفع')} type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
+        <SelectField label={tl('المحفظة المدفوع منها')} required value={form.walletId} onChange={(e) => set('walletId', e.target.value)} error={errors.walletId}>
+          <option value="">{tl('اختر المحفظة…')}</option>
           {selectableOptions(wallets.data, payment?.walletId).map((o) => (
             <option key={o.id} value={o.id}>
               {optionLabel(o)}
             </option>
           ))}
         </SelectField>
-        <TextAreaField label="ملاحظات" value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
+        <TextAreaField label={tl('ملاحظات')} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
       </form>
     </Modal>
   );
@@ -498,7 +499,7 @@ export function PayoutFormModal({ association, onClose }: { association: Associa
   const onSubmit = submit(
     associationPayoutCreateSchema,
     (data) => receivePayout.mutateAsync({ id: association.id, body: data }),
-    'تم تسجيل استلام الجمعية',
+    tl('تم تسجيل استلام الجمعية'),
     onClose,
     prepare,
   );
@@ -508,32 +509,32 @@ export function PayoutFormModal({ association, onClose }: { association: Associa
       onClose={onClose}
       busy={busy}
       size="sm"
-      title={`استلام الجمعية — ${association.name}`}
-      description="يدخل المبلغ المحفظة كاسترداد لأقساطك، ولا يُحتسب دخلاً."
-      footer={footer('payout-form', busy, onClose, 'تسجيل الاستلام')}
+      title={tl('استلام الجمعية — {0}', [association.name])}
+      description={tl('يدخل المبلغ المحفظة كاسترداد لأقساطك، ولا يُحتسب دخلاً.')}
+      footer={footer('payout-form', busy, onClose, tl('تسجيل الاستلام'))}
     >
       <form id="payout-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-50 px-3 py-2.5 text-xs dark:bg-slate-800/50">
           <div>
-            <p className="text-slate-500">إجمالي الجمعية</p>
+            <p className="text-slate-500">{tl('إجمالي الجمعية')}</p>
             <MoneyText value={association.totalAmount} className="text-sm font-bold" />
           </div>
           <div>
-            <p className="text-slate-500">المتبقي للاستلام</p>
+            <p className="text-slate-500">{tl('المتبقي للاستلام')}</p>
             <MoneyText value={association.remainingToReceive} className="text-sm font-bold" />
           </div>
         </div>
-        <MoneyField label="المبلغ المستلم" required value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} />
-        <TextField label="تاريخ الاستلام" type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
-        <SelectField label="المحفظة المستلم فيها" required value={form.walletId} onChange={(e) => set('walletId', e.target.value)} error={errors.walletId}>
-          <option value="">اختر المحفظة…</option>
+        <MoneyField label={tl('المبلغ المستلم')} required value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} />
+        <TextField label={tl('تاريخ الاستلام')} type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
+        <SelectField label={tl('المحفظة المستلم فيها')} required value={form.walletId} onChange={(e) => set('walletId', e.target.value)} error={errors.walletId}>
+          <option value="">{tl('اختر المحفظة…')}</option>
           {selectableOptions(wallets.data).map((o) => (
             <option key={o.id} value={o.id}>
               {optionLabel(o)}
             </option>
           ))}
         </SelectField>
-        <TextAreaField label="ملاحظات" value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
+        <TextAreaField label={tl('ملاحظات')} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
       </form>
     </Modal>
   );
@@ -554,7 +555,7 @@ export function TurnCollectModal({ association, turn, onClose }: { association: 
   const onSubmit = submit(
     associationTurnCollectSchema,
     (data) => collectTurn.mutateAsync({ id: association.id, turnId: turn.id, body: data }),
-    `تم استلام ${turn.label}`,
+    tl('تم استلام {0}', [turn.label]),
     onClose,
     prepare,
   );
@@ -564,33 +565,33 @@ export function TurnCollectModal({ association, turn, onClose }: { association: 
       onClose={onClose}
       busy={busy}
       size="sm"
-      title={`استلام ${turn.label} — ${association.name}`}
-      description="يدخل المبلغ المحفظة كاسترداد لأقساطك، ولا يُحتسب دخلاً."
-      footer={footer('turn-collect-form', busy, onClose, 'تسجيل الاستلام')}
+      title={tl('استلام {0} — {1}', [turn.label, association.name])}
+      description={tl('يدخل المبلغ المحفظة كاسترداد لأقساطك، ولا يُحتسب دخلاً.')}
+      footer={footer('turn-collect-form', busy, onClose, tl('تسجيل الاستلام'))}
     >
       <form id="turn-collect-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-50 px-3 py-2.5 text-xs dark:bg-slate-800/50">
           <div>
-            <p className="text-slate-500">مبلغ هذا الدور</p>
+            <p className="text-slate-500">{tl('مبلغ هذا الدور')}</p>
             <MoneyText value={turn.remainingAmount} className="text-sm font-bold" />
           </div>
           <div>
-            <p className="text-slate-500">موعده</p>
+            <p className="text-slate-500">{tl('موعده')}</p>
             <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
               {turn.periodLabel} · {formatShortDate(turn.date)}
             </p>
           </div>
         </div>
-        <TextField label="تاريخ الاستلام" type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
-        <SelectField label="المحفظة المستلم فيها" required value={form.walletId} onChange={(e) => set('walletId', e.target.value)} error={errors.walletId}>
-          <option value="">اختر المحفظة…</option>
+        <TextField label={tl('تاريخ الاستلام')} type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
+        <SelectField label={tl('المحفظة المستلم فيها')} required value={form.walletId} onChange={(e) => set('walletId', e.target.value)} error={errors.walletId}>
+          <option value="">{tl('اختر المحفظة…')}</option>
           {selectableOptions(wallets.data).map((o) => (
             <option key={o.id} value={o.id}>
               {optionLabel(o)}
             </option>
           ))}
         </SelectField>
-        <TextAreaField label="ملاحظات" value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
+        <TextAreaField label={tl('ملاحظات')} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
       </form>
     </Modal>
   );
@@ -622,7 +623,7 @@ export function ReversePaymentModal({
   const onSubmit = submit(
     associationPaymentReverseSchema,
     (data) => reversePayment.mutateAsync({ id: association.id, paymentId: payment.id, body: data }),
-    `تم التراجع عن الدفعة وعاد ${formatMoney(payment.amount)} إلى «${payment.walletName}»`,
+    tl('تم التراجع عن الدفعة وعاد {0} إلى «{1}»', [formatMoney(payment.amount), payment.walletName]),
     onClose,
   );
   return (
@@ -631,55 +632,55 @@ export function ReversePaymentModal({
       onClose={onClose}
       busy={busy}
       size="sm"
-      title="التراجع عن الدفعة"
+      title={tl('التراجع عن الدفعة')}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>
-            إلغاء
+            {tl('إلغاء')}
           </Button>
           <Button type="submit" form="reverse-payment-form" variant="danger" loading={busy}>
-            التراجع عن الدفعة
+            {tl('التراجع عن الدفعة')}
           </Button>
         </>
       }
     >
       <form id="reverse-payment-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4 text-sm">
         <dl className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-xl bg-slate-50 px-3 py-2.5 dark:bg-slate-800/50">
-          <dt className="text-slate-500">الجمعية</dt>
+          <dt className="text-slate-500">{tl('الجمعية')}</dt>
           <dd className="text-end font-semibold">{association.name}</dd>
-          <dt className="text-slate-500">القسط</dt>
+          <dt className="text-slate-500">{tl('القسط')}</dt>
           <dd className="text-end">{associationPeriodName(association.frequency, payment.installmentNumber)}</dd>
-          <dt className="text-slate-500">نوع الدفعة</dt>
-          <dd className="text-end">{payment.kind === 'full' ? 'قسط كامل' : 'دفعة جزئية'}</dd>
-          <dt className="text-slate-500">تاريخ الدفع</dt>
+          <dt className="text-slate-500">{tl('نوع الدفعة')}</dt>
+          <dd className="text-end">{payment.kind === 'full' ? tl('قسط كامل') : tl('دفعة جزئية')}</dd>
+          <dt className="text-slate-500">{tl('تاريخ الدفع')}</dt>
           <dd className="num text-end">{formatDate(payment.date)}</dd>
-          <dt className="text-slate-500">المحفظة</dt>
+          <dt className="text-slate-500">{tl('المحفظة')}</dt>
           <dd className="text-end">{payment.walletName}</dd>
-          <dt className="text-slate-500">المبلغ</dt>
+          <dt className="text-slate-500">{tl('المبلغ')}</dt>
           <dd className="text-end">
             <MoneyText value={payment.amount} className="font-bold" />
           </dd>
         </dl>
         <ul className="flex list-disc flex-col gap-1 ps-5 text-slate-600 dark:text-slate-300">
           <li>
-            يعود <MoneyText value={payment.amount} className="font-semibold" /> إلى «{payment.walletName}».
+            {tl('يعود')}{' '}<MoneyText value={payment.amount} className="font-semibold" />{' '}{tl('إلى «{0}».', [payment.walletName])}
           </li>
-          <li>يُلغى المصروف المرتبط بها تحت «جمعيات» فلا يُحتسب في المصروفات والتقارير.</li>
+          <li>{tl('يُلغى المصروف المرتبط بها تحت «جمعيات» فلا يُحتسب في المصروفات والتقارير.')}</li>
           <li>
             {paidAfter.isPositive() ? (
               <>
-                يصبح القسط مدفوعاً جزئياً: المدفوع <MoneyText value={paidAfter.toString()} /> والمتبقي <MoneyText value={remainingAfter.toString()} />.
+                {tl('يصبح القسط مدفوعاً جزئياً: المدفوع')}{' '}<MoneyText value={paidAfter.toString()} />{' '}{tl('والمتبقي')}{' '}<MoneyText value={remainingAfter.toString()} />.
               </>
             ) : (
               <>
-                يعود القسط غير مدفوع والمتبقي <MoneyText value={remainingAfter.toString()} />.
+                {tl('يعود القسط غير مدفوع والمتبقي')}{' '}<MoneyText value={remainingAfter.toString()} />.
               </>
             )}
           </li>
-          <li>تبقى الدفعة في السجل موسومة «تم التراجع»، ولا تتأثر الدفعات الأخرى.</li>
+          <li>{tl('تبقى الدفعة في السجل موسومة «تم التراجع»، ولا تتأثر الدفعات الأخرى.')}</li>
         </ul>
         <TextAreaField
-          label="سبب التراجع (اختياري)"
+          label={tl('سبب التراجع (اختياري)')}
           value={form.reason}
           maxLength={300}
           onChange={(e) => set('reason', e.target.value)}

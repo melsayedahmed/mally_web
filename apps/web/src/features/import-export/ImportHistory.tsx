@@ -10,12 +10,13 @@ import { ApiError } from '../../lib/api';
 import { formatTimestamp } from '../../lib/format';
 import { downloadFile, useImportHistory, useUndoImport } from './api';
 import { formatBytes } from './ImportWizard';
+import { t, translateText } from '@pfm/shared';
 
 const STATUS: Record<ImportBatchStatus, { label: string; tone: BadgeTone }> = {
-  completed: { label: 'مكتمل', tone: 'success' },
-  partial: { label: 'مكتمل جزئياً', tone: 'warning' },
-  failed: { label: 'فشل', tone: 'danger' },
-  undone: { label: 'تم التراجع', tone: 'neutral' },
+  completed: { label: t('مكتمل'), tone: 'success' },
+  partial: { label: t('مكتمل جزئياً'), tone: 'warning' },
+  failed: { label: t('فشل'), tone: 'danger' },
+  undone: { label: t('تم التراجع'), tone: 'neutral' },
 };
 const n = (v: number) => v.toLocaleString('en');
 
@@ -27,7 +28,7 @@ export function ImportHistory() {
 
   return (
     <Card>
-      <CardHeader title="سجل الاستيراد" subtitle="عمليات الاستيراد في حسابك" icon={<History className="size-4" />} />
+      <CardHeader title={t('سجل الاستيراد')} subtitle={t('عمليات الاستيراد في حسابك')} icon={<History className="size-4" />} />
       {q.isPending ? (
         <div className="flex flex-col gap-2 p-4">
           {Array.from({ length: 3 }, (_, i) => (
@@ -35,9 +36,9 @@ export function ImportHistory() {
           ))}
         </div>
       ) : q.isError ? (
-        <ErrorState message="تعذر تحميل السجل" onRetry={() => q.refetch()} />
+        <ErrorState message={t('تعذر تحميل السجل')} onRetry={() => q.refetch()} />
       ) : q.data.length === 0 ? (
-        <EmptyState icon={<History />} title="لا توجد عمليات استيراد بعد" description="ستظهر هنا كل عملية استيراد مع نتيجتها، ويمكنك التراجع عنها." />
+        <EmptyState icon={<History />} title={t('لا توجد عمليات استيراد بعد')} description={t('ستظهر هنا كل عملية استيراد مع نتيجتها، ويمكنك التراجع عنها.')} />
       ) : (
         <ul className="divide-y divide-slate-100 dark:divide-slate-800">
           {q.data.map((b) => (
@@ -50,18 +51,18 @@ export function ImportHistory() {
                   <Badge tone={STATUS[b.status].tone}>{STATUS[b.status].label}</Badge>
                 </div>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  {formatTimestamp(b.createdAt)} · {DATASETS[b.dataset].label} · {b.fileType.toUpperCase()} · {formatBytes(b.fileSize)}
-                  {b.undoneAt && <> · تم التراجع {formatTimestamp(b.undoneAt)}</>}
+                  {formatTimestamp(b.createdAt)} · {translateText(DATASETS[b.dataset].label)} · {b.fileType.toUpperCase()} · {formatBytes(b.fileSize)}
+                  {b.undoneAt && <>{' '}{t('· تم التراجع {0}', [formatTimestamp(b.undoneAt)])}</>}
                 </p>
                 {b.errorMessage && <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{b.errorMessage}</p>}
               </div>
               <dl className="flex gap-4 text-center text-xs">
                 {(
                   [
-                    ['الصفوف', b.rowsTotal, 'text-slate-800 dark:text-slate-100'],
-                    ['استُورد', b.rowsImported, 'text-emerald-600 dark:text-emerald-400'],
-                    ['تُخطي', b.rowsSkipped, 'text-sky-600 dark:text-sky-400'],
-                    ['فشل', b.rowsFailed, 'text-rose-600 dark:text-rose-400'],
+                    [t('الصفوف'), b.rowsTotal, 'text-slate-800 dark:text-slate-100'],
+                    [t('استُورد'), b.rowsImported, 'text-emerald-600 dark:text-emerald-400'],
+                    [t('تُخطي'), b.rowsSkipped, 'text-sky-600 dark:text-sky-400'],
+                    [t('فشل'), b.rowsFailed, 'text-rose-600 dark:text-rose-400'],
                   ] as const
                 ).map(([label, value, color]) => (
                   <div key={label}>
@@ -76,14 +77,14 @@ export function ImportHistory() {
                     size="sm"
                     variant="ghost"
                     icon={<Download className="size-4" />}
-                    onClick={() => downloadFile(`/imports/${b.id}/error-report?format=xlsx`, { fallbackName: 'import-errors.xlsx' }).catch((e) => toast.error(e instanceof ApiError ? e.message : 'تعذر التنزيل'))}
+                    onClick={() => downloadFile(`/imports/${b.id}/error-report?format=xlsx`, { fallbackName: 'import-errors.xlsx' }).catch((e) => toast.error(e instanceof ApiError ? e.message : t('تعذر التنزيل')))}
                   >
-                    الأخطاء
+                    {t('الأخطاء')}
                   </Button>
                 )}
                 {b.canUndo && (
                   <Button size="sm" variant="secondary" icon={<Undo2 className="size-4" />} onClick={() => setTarget(b)}>
-                    تراجع
+                    {t('تراجع')}
                   </Button>
                 )}
               </div>
@@ -93,20 +94,20 @@ export function ImportHistory() {
       )}
       <ConfirmDialog
         open={target !== null}
-        title="التراجع عن الاستيراد؟"
-        message={target ? `سيتم حذف ${n(target.rowsImported)} سجل أنشأها استيراد «\u2068${target.fileName}\u2069» فقط (حتى لو عدّلتها لاحقاً). بياناتك السابقة لن تتأثر.` : ''}
-        confirmLabel="تراجع"
+        title={t('التراجع عن الاستيراد؟')}
+        message={target ? t('سيتم حذف {0} سجل أنشأها استيراد «⁨{1}⁩» فقط (حتى لو عدّلتها لاحقاً). بياناتك السابقة لن تتأثر.', [n(target.rowsImported), target.fileName]) : ''}
+        confirmLabel={t('تراجع')}
         busy={undo.isPending}
         onCancel={() => setTarget(null)}
         onConfirm={() =>
           target &&
           undo.mutate(target.id, {
             onSuccess: () => {
-              toast.success('تم التراجع عن الاستيراد');
+              toast.success(t('تم التراجع عن الاستيراد'));
               setTarget(null);
             },
             onError: (e) => {
-              toast.error(e instanceof ApiError ? e.message : 'تعذر التراجع');
+              toast.error(e instanceof ApiError ? e.message : t('تعذر التراجع'));
               setTarget(null);
             },
           })

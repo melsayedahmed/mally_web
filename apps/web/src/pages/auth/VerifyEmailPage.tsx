@@ -7,6 +7,7 @@ import { Spinner } from '../../components/ui/States';
 import { AuthLayout, FormAlert } from '../../features/auth/components';
 import { ApiError, api } from '../../lib/api';
 import { SESSION_KEY, useAuth } from '../../state/auth';
+import { t } from '@pfm/shared';
 
 /** The token arrives in the URL fragment (#token=…), which browsers never send to a server. */
 function readToken(): string {
@@ -31,20 +32,20 @@ export function VerifyEmailPage() {
     staleTime: Infinity,
   });
   const next = user ? '/settings/account' : '/login';
-  const nextLabel = user ? 'العودة إلى الحساب' : 'تسجيل الدخول';
+  const nextLabel = user ? t('العودة إلى الحساب') : t('تسجيل الدخول');
 
   if (token && verify.isPending) {
     return (
-      <AuthLayout icon={MailCheck} title="تأكيد البريد الإلكتروني" subtitle="لحظات…">
-        <Spinner label="جارٍ التحقق من الرابط…" />
+      <AuthLayout icon={MailCheck} title={t('تأكيد البريد الإلكتروني')} subtitle={t('لحظات…')}>
+        <Spinner label={t('جارٍ التحقق من الرابط…')} />
       </AuthLayout>
     );
   }
   if (!token || verify.isError) {
     const expired = verify.error instanceof ApiError && verify.error.code === 'RESET_LINK_EXPIRED';
-    const message = verify.error instanceof ApiError ? verify.error.message : 'رابط التأكيد غير صالح أو ناقص.';
+    const message = verify.error instanceof ApiError ? verify.error.message : t('رابط التأكيد غير صالح أو ناقص.');
     return (
-      <AuthLayout icon={MailX} title={expired ? 'انتهت صلاحية الرابط' : 'رابط غير صالح'} subtitle="اطلب رابطاً جديداً من صفحة الحساب في الإعدادات">
+      <AuthLayout icon={MailX} title={expired ? t('انتهت صلاحية الرابط') : t('رابط غير صالح')} subtitle={t('اطلب رابطاً جديداً من صفحة الحساب في الإعدادات')}>
         <div className="flex flex-col gap-4">
           <FormAlert>{message}</FormAlert>
           <Link to={next} className={buttonClass('primary', 'md', 'h-11')}>
@@ -55,9 +56,9 @@ export function VerifyEmailPage() {
     );
   }
   return (
-    <AuthLayout icon={MailCheck} title="تم تأكيد بريدك الإلكتروني" subtitle="شكراً، بريدك مؤكَّد الآن">
+    <AuthLayout icon={MailCheck} title={t('تم تأكيد بريدك الإلكتروني')} subtitle={t('شكراً، بريدك مؤكَّد الآن')}>
       <div className="flex flex-col gap-4">
-        <FormAlert tone="success">أصبح بريدك الإلكتروني مؤكَّداً، وستصلك عليه رسائل الأمان واستعادة كلمة المرور.</FormAlert>
+        <FormAlert tone="success">{t('أصبح بريدك الإلكتروني مؤكَّداً، وستصلك عليه رسائل الأمان واستعادة كلمة المرور.')}</FormAlert>
         <Link to={next} className={buttonClass('primary', 'md', 'h-11')}>
           {nextLabel}
         </Link>

@@ -14,6 +14,7 @@ import { ApiError } from '../lib/api';
 import { cn } from '../lib/cn';
 import { segment, segmented } from '../components/ui/Filters';
 import { usePeriod } from '../state/period';
+import { t } from '@pfm/shared';
 
 type Filter = 'all' | BudgetStatus;
 const FILTERS: Filter[] = ['all', 'over_budget', 'near_limit', 'normal', 'unbudgeted'];
@@ -44,7 +45,7 @@ export function BudgetPage() {
   if (q.isError) {
     return (
       <Card>
-        <ErrorState message={q.error instanceof ApiError ? q.error.message : 'حدث خطأ غير متوقع'} onRetry={() => q.refetch()} />
+        <ErrorState message={q.error instanceof ApiError ? q.error.message : t('حدث خطأ غير متوقع')} onRetry={() => q.refetch()} />
       </Card>
     );
   }
@@ -55,7 +56,7 @@ export function BudgetPage() {
   const columns: Column<MonthlyBudgetLine>[] = [
     {
       key: 'name',
-      header: 'التصنيف',
+      header: t('التصنيف'),
       sortValue: (l) => l.name,
       render: (l) => (
         <span className="flex items-center gap-2 font-medium text-slate-800 dark:text-slate-100">
@@ -67,7 +68,7 @@ export function BudgetPage() {
     },
     {
       key: 'budget',
-      header: 'الميزانية',
+      header: t('الميزانية'),
       align: 'end',
       compare: (a, b) => compareNullable(a.budget, b.budget),
       render: (l) =>
@@ -76,20 +77,20 @@ export function BudgetPage() {
         ) : (
           <span className="flex flex-col items-end">
             <MoneyText value={l.budget} className="font-medium" />
-            {l.budgetSource === 'month' && <span className="text-[10px] text-brand-700 dark:text-brand-300">لهذا الشهر</span>}
+            {l.budgetSource === 'month' && <span className="text-[10px] text-brand-700 dark:text-brand-300">{t('لهذا الشهر')}</span>}
           </span>
         ),
     },
     {
       key: 'actual',
-      header: 'الفعلي',
+      header: t('الفعلي'),
       align: 'end',
       compare: (a, b) => Money.of(a.actual).compare(b.actual),
       render: (l) => <MoneyText value={l.actual} className="font-semibold text-slate-900 dark:text-white" />,
     },
     {
       key: 'remaining',
-      header: 'المتبقي',
+      header: t('المتبقي'),
       align: 'end',
       hideOnMobile: true,
       compare: (a, b) => compareNullable(a.remaining, b.remaining),
@@ -97,26 +98,26 @@ export function BudgetPage() {
     },
     {
       key: 'usage',
-      header: 'الاستخدام',
+      header: t('الاستخدام'),
       compare: (a, b) => compareNullable(a.usagePercent, b.usagePercent),
       render: (l) =>
         l.budget === null ? (
           <span className="text-xs text-slate-400">—</span>
         ) : (
           <div className="flex min-w-28 flex-col gap-1">
-            <span className="num text-xs text-slate-600 dark:text-slate-300">{l.usagePercent === null ? 'غير محسوب' : `${l.usagePercent}%`}</span>
+            <span className="num text-xs text-slate-600 dark:text-slate-300">{l.usagePercent === null ? t('غير محسوب') : `${l.usagePercent}%`}</span>
             <UsageBar usagePercent={l.usagePercent} status={l.status} />
           </div>
         ),
     },
-    { key: 'status', header: 'الحالة', sortValue: (l) => l.status, render: (l) => <BudgetStatusBadge status={l.status} /> },
+    { key: 'status', header: t('الحالة'), sortValue: (l) => l.status, render: (l) => <BudgetStatusBadge status={l.status} /> },
     {
       key: 'actions',
       header: '',
       align: 'end',
       render: (l) =>
         l.categoryStatus === 'archived' ? null : (
-          <Button size="sm" variant="ghost" aria-label={`تعديل ميزانية ${l.name}`} title="تعديل الميزانية" onClick={() => setEditing(l)} icon={<Pencil className="size-4" />} />
+          <Button size="sm" variant="ghost" aria-label={t('تعديل ميزانية {0}', [l.name])} title={t('تعديل الميزانية')} onClick={() => setEditing(l)} icon={<Pencil className="size-4" />} />
         ),
     },
   ];
@@ -124,22 +125,22 @@ export function BudgetPage() {
   return (
     <div className={cn('flex flex-col gap-6 transition-opacity', q.isPlaceholderData && 'opacity-60')}>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        <StatTile label="إجمالي الميزانية" hint={<><span className="num">{totals.budgetedCount}</span> تصنيف بميزانية</>}>
+        <StatTile label={t('إجمالي الميزانية')} hint={<><span className="num">{totals.budgetedCount}</span>{' '}{t('تصنيف بميزانية')}</>}>
           <MoneyText value={totals.totalBudget} />
         </StatTile>
-        <StatTile label="إجمالي الفعلي" hint="للتصنيفات التي لها ميزانية">
+        <StatTile label={t('إجمالي الفعلي')} hint={t('للتصنيفات التي لها ميزانية')}>
           <MoneyText value={totals.totalActual} />
         </StatTile>
-        <StatTile label="إجمالي المتبقي">
+        <StatTile label={t('إجمالي المتبقي')}>
           <MoneyText value={totals.totalRemaining} colored />
         </StatTile>
-        <StatTile label="الاستخدام الكلي" hint={totals.overallUsagePercent === null ? 'لا توجد ميزانية محددة' : undefined}>
+        <StatTile label={t('الاستخدام الكلي')} hint={totals.overallUsagePercent === null ? t('لا توجد ميزانية محددة') : undefined}>
           <span className="flex items-center gap-2">
             <span className="num">{totals.overallUsagePercent ?? '—'}%</span>
             {totals.budgetedCount > 0 && <BudgetStatusBadge status={totals.overallStatus} />}
           </span>
         </StatTile>
-        <StatTile label="تجاوزت الميزانية" hint={<><span className="num">{totals.nearLimitCount}</span> قريبة من الحد</>}>
+        <StatTile label={t('تجاوزت الميزانية')} hint={<><span className="num">{totals.nearLimitCount}</span>{' '}{t('قريبة من الحد')}</>}>
           <span className={cn('num', totals.overBudgetCount > 0 && 'text-rose-600')}>{totals.overBudgetCount}</span>
         </StatTile>
       </div>
@@ -147,7 +148,7 @@ export function BudgetPage() {
       {!Money.of(totals.unbudgetedActual).isZero() && (
         <p className="flex items-center gap-2 text-sm text-slate-500">
           <Info className="size-4 shrink-0 text-amber-500" />
-          مصروفات في تصنيفات بدون ميزانية في {label}: <MoneyText value={totals.unbudgetedActual} className="font-semibold text-slate-700 dark:text-slate-200" /> (غير محسوبة في الإجماليات أعلاه)
+          {t('مصروفات في تصنيفات بدون ميزانية في {0}:', [label])}{' '}<MoneyText value={totals.unbudgetedActual} className="font-semibold text-slate-700 dark:text-slate-200" />{' '}{t('(غير محسوبة في الإجماليات أعلاه)')}
         </p>
       )}
 
@@ -158,10 +159,10 @@ export function BudgetPage() {
           rowKey={(l) => l.categoryId}
           pageSize={50}
           searchText={(l) => l.name}
-          searchPlaceholder="بحث باسم التصنيف…"
+          searchPlaceholder={t('بحث باسم التصنيف…')}
           onRowClick={(l) => l.categoryStatus !== 'archived' && setEditing(l)}
           toolbar={
-            <div role="radiogroup" aria-label="تصفية حسب الحالة" className={cn(segmented, 'flex-wrap gap-0.5')}>
+            <div role="radiogroup" aria-label={t('تصفية حسب الحالة')} className={cn(segmented, 'flex-wrap gap-0.5')}>
               {FILTERS.map((f) => (
                 <button
                   key={f}
@@ -171,7 +172,7 @@ export function BudgetPage() {
                   onClick={() => setFilter(f)}
                   className={segment(filter === f)}
                 >
-                  {f === 'all' ? 'الكل' : BUDGET_STATUS_LABELS[f]}
+                  {f === 'all' ? t('الكل') : BUDGET_STATUS_LABELS[f]}
                   <Badge>{counts[f]}</Badge>
                 </button>
               ))}
@@ -181,7 +182,7 @@ export function BudgetPage() {
       </Card>
 
       <p className="text-xs leading-5 text-slate-400">
-        الاستخدام = الفعلي ÷ الميزانية. من 80% حتى 100% «قريب من الحد»، وأكثر من 100% «تجاوز الميزانية». عند ميزانية = صفر لا تُحسب نسبة الاستخدام.
+        {t('الاستخدام = الفعلي ÷ الميزانية. من 80% حتى 100% «قريب من الحد»، وأكثر من 100% «تجاوز الميزانية». عند ميزانية = صفر لا تُحسب نسبة الاستخدام.')}
       </p>
 
       {editing && <BudgetFormModal key={editing.categoryId} line={editing} period={period} onClose={() => setEditing(null)} />}

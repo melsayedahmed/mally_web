@@ -14,7 +14,9 @@ import { api } from '../../lib/api';
 import { useAuth } from '../../state/auth';
 import { GamificationWidget } from '../gamification/GamificationWidget';
 import { DeleteAccountCard, EmailVerificationStatus, SessionsCard } from './AccountSecurity';
+import { WidgetCard } from './WidgetCard';
 import { FormAlert, PasswordRules, useAuthForm } from '../auth/components';
+import { t } from '@pfm/shared';
 
 function InfoRow({ icon: Icon, label, children }: { icon: typeof Mail; label: string; children: React.ReactNode }) {
   return (
@@ -41,29 +43,29 @@ function NameRow({ user }: { user: AccountProfile }) {
   const onSave = submit(nameUpdateSchema, async (data) => {
     updateUser(await api.patch<AccountProfile>('/account/name', data));
     setEditing(false);
-    toast.success('تم تحديث الاسم');
+    toast.success(t('تم تحديث الاسم'));
   });
 
   return (
-    <InfoRow icon={BadgeCheck} label="الاسم">
+    <InfoRow icon={BadgeCheck} label={t('الاسم')}>
       {editing ? (
         <form onSubmit={onSave} className="mt-1 flex flex-col gap-3" noValidate>
           <div className="grid gap-3 sm:grid-cols-2">
-            <TextField label="الاسم الكامل" autoComplete="name" autoFocus maxLength={100} value={form.fullName} onChange={set('fullName')} error={errors.fullName} />
+            <TextField label={t('الاسم الكامل')} autoComplete="name" autoFocus maxLength={100} value={form.fullName} onChange={set('fullName')} error={errors.fullName} />
             <TextField
-              label="اسم العرض"
+              label={t('اسم العرض')}
               autoComplete="nickname"
               maxLength={40}
               value={form.displayName}
               onChange={set('displayName')}
               error={errors.displayName}
-              hint="يظهر في التطبيق، وفي لوحة المتصدرين إن اخترت إظهار اسمك."
+              hint={t('يظهر في التطبيق، وفي لوحة المتصدرين إن اخترت إظهار اسمك.')}
             />
           </div>
           {formError && <p className="text-xs text-rose-600 dark:text-rose-400">{formError}</p>}
           <div className="flex gap-2">
             <Button type="submit" loading={pending}>
-              حفظ
+              {t('حفظ')}
             </Button>
             <Button
               variant="secondary"
@@ -72,18 +74,18 @@ function NameRow({ user }: { user: AccountProfile }) {
                 setForm(initial);
               }}
             >
-              إلغاء
+              {t('إلغاء')}
             </Button>
           </div>
         </form>
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
-            <p className="truncate">{user.fullName || user.displayName || <span className="font-normal text-slate-400">لم يُضف بعد</span>}</p>
-            {user.displayName && user.fullName && <p className="truncate text-xs font-normal text-slate-500">اسم العرض: {user.displayName}</p>}
+            <p className="truncate">{user.fullName || user.displayName || <span className="font-normal text-slate-400">{t('لم يُضف بعد')}</span>}</p>
+            {user.displayName && user.fullName && <p className="truncate text-xs font-normal text-slate-500">{t('اسم العرض: {0}', [user.displayName])}</p>}
           </div>
           <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
-            {user.fullName || user.displayName ? 'تعديل' : 'إضافة'}
+            {user.fullName || user.displayName ? t('تعديل') : t('إضافة')}
           </Button>
         </div>
       )}
@@ -100,15 +102,15 @@ function ProfileCard({ user }: { user: AccountProfile }) {
   const onSave = submit(profileUpdateSchema, async (data) => {
     updateUser(await api.patch<AccountProfile>('/account', data));
     setEditing(false);
-    toast.success('تم تحديث رقم الموبايل');
+    toast.success(t('تم تحديث رقم الموبايل'));
   });
 
   return (
     <Card>
-      <CardHeader title="بيانات الحساب" subtitle="بياناتك المالية خاصة بهذا الحساب وحده" icon={<UserRound className="size-4" />} />
+      <CardHeader title={t('بيانات الحساب')} subtitle={t('بياناتك المالية خاصة بهذا الحساب وحده')} icon={<UserRound className="size-4" />} />
       <div className="divide-y divide-slate-100 px-5 dark:divide-slate-800/80">
         <NameRow user={user} />
-        <InfoRow icon={Mail} label="البريد الإلكتروني">
+        <InfoRow icon={Mail} label={t('البريد الإلكتروني')}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span dir="ltr" className="min-w-0 truncate">
               {user.email}
@@ -116,12 +118,12 @@ function ProfileCard({ user }: { user: AccountProfile }) {
             <EmailVerificationStatus verified={user.emailVerified} />
           </div>
         </InfoRow>
-        <InfoRow icon={Smartphone} label="رقم الموبايل">
+        <InfoRow icon={Smartphone} label={t('رقم الموبايل')}>
           {editing ? (
             <form onSubmit={onSave} className="mt-1 flex flex-col gap-3 sm:flex-row sm:items-start" noValidate>
               <div className="flex-1">
                 <TextField
-                  label="رقم الموبايل الجديد"
+                  label={t('رقم الموبايل الجديد')}
                   type="tel"
                   inputMode="tel"
                   autoComplete="tel"
@@ -135,7 +137,7 @@ function ProfileCard({ user }: { user: AccountProfile }) {
               </div>
               <div className="flex gap-2 sm:mt-6">
                 <Button type="submit" loading={pending}>
-                  حفظ
+                  {t('حفظ')}
                 </Button>
                 <Button
                   variant="secondary"
@@ -144,7 +146,7 @@ function ProfileCard({ user }: { user: AccountProfile }) {
                     setForm({ phone: user.phone ?? '' });
                   }}
                 >
-                  إلغاء
+                  {t('إلغاء')}
                 </Button>
               </div>
             </form>
@@ -152,21 +154,21 @@ function ProfileCard({ user }: { user: AccountProfile }) {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span dir="ltr">{user.phone ?? '—'}</span>
               <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
-                {user.phone ? 'تعديل' : 'إضافة'}
+                {user.phone ? t('تعديل') : t('إضافة')}
               </Button>
             </div>
           )}
         </InfoRow>
-        <InfoRow icon={CalendarDays} label="تاريخ إنشاء الحساب">
+        <InfoRow icon={CalendarDays} label={t('تاريخ إنشاء الحساب')}>
           {formatTimestamp(user.createdAt)}
         </InfoRow>
-        <InfoRow icon={KeyRound} label="آخر تغيير لكلمة المرور">
+        <InfoRow icon={KeyRound} label={t('آخر تغيير لكلمة المرور')}>
           {user.passwordChangedAt ? formatTimestamp(user.passwordChangedAt) : '—'}
         </InfoRow>
       </div>
       <div className="border-t border-slate-100 px-5 py-4 dark:border-slate-800/80">
         <Button variant="secondary" icon={<LogOut className="size-4" />} loading={loggingOut} onClick={logout}>
-          تسجيل الخروج
+          {t('تسجيل الخروج')}
         </Button>
       </div>
     </Card>
@@ -183,17 +185,17 @@ function ChangePasswordCard() {
     updateUser(await api.post<AccountProfile>('/account/change-password', data));
     setForm({ currentPassword: '', password: '', confirmPassword: '' });
     setDone(true);
-    toast.success('تم تغيير كلمة المرور');
+    toast.success(t('تم تغيير كلمة المرور'));
   });
 
   return (
     <Card>
-      <CardHeader title="تغيير كلمة المرور" subtitle="سيتم تسجيل الخروج من كل الأجهزة الأخرى" icon={<KeyRound className="size-4" />} />
+      <CardHeader title={t('تغيير كلمة المرور')} subtitle={t('سيتم تسجيل الخروج من كل الأجهزة الأخرى')} icon={<KeyRound className="size-4" />} />
       <form onSubmit={onSubmit} className="flex flex-col gap-4 p-5" noValidate>
-        {done && <FormAlert tone="success">تم تغيير كلمة المرور بنجاح، وتم تسجيل الخروج من الأجهزة الأخرى. ستظل مسجلاً على هذا الجهاز.</FormAlert>}
+        {done && <FormAlert tone="success">{t('تم تغيير كلمة المرور بنجاح، وتم تسجيل الخروج من الأجهزة الأخرى. ستظل مسجلاً على هذا الجهاز.')}</FormAlert>}
         {formError && <FormAlert>{formError}</FormAlert>}
         <PasswordField
-          label="كلمة المرور الحالية"
+          label={t('كلمة المرور الحالية')}
           autoComplete="current-password"
           required
           value={form.currentPassword}
@@ -203,10 +205,10 @@ function ChangePasswordCard() {
           }}
           error={errors.currentPassword}
         />
-        <PasswordField label="كلمة المرور الجديدة" autoComplete="new-password" required value={form.password} onChange={set('password')} error={errors.password} />
+        <PasswordField label={t('كلمة المرور الجديدة')} autoComplete="new-password" required value={form.password} onChange={set('password')} error={errors.password} />
         <PasswordRules password={form.password} />
         <PasswordField
-          label="تأكيد كلمة المرور الجديدة"
+          label={t('تأكيد كلمة المرور الجديدة')}
           autoComplete="new-password"
           required
           value={form.confirmPassword}
@@ -215,7 +217,7 @@ function ChangePasswordCard() {
         />
         <div>
           <Button type="submit" loading={pending}>
-            تغيير كلمة المرور
+            {t('تغيير كلمة المرور')}
           </Button>
         </div>
       </form>
@@ -234,6 +236,7 @@ export function AccountSection() {
       <ProfileCard user={user} />
       <ChangePasswordCard />
       <SessionsCard />
+      <WidgetCard />
       <DeleteAccountCard />
     </div>
   );

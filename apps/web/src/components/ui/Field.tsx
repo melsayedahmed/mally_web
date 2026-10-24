@@ -2,6 +2,7 @@ import { AlertCircle, ChevronDown, Eye, EyeOff } from 'lucide-react';
 import { type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes, useId, useState } from 'react';
 import { cn } from '../../lib/cn';
 import { usePrivacy } from '../../lib/privacy';
+import { t } from '@pfm/shared';
 
 /** Shared control styling: quiet at rest, a clear brand ring on focus, rose on error. */
 const control =
@@ -90,7 +91,7 @@ export function PasswordField({ label, error, hint, className, required, ...rest
           <button
             type="button"
             onClick={() => setVisible((v) => !v)}
-            aria-label={visible ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+            aria-label={visible ? t('إخفاء كلمة المرور') : t('إظهار كلمة المرور')}
             aria-pressed={visible}
             className="absolute inset-y-0 left-1 my-auto grid size-9 place-items-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
           >
@@ -139,7 +140,7 @@ export function MoneyField({ label, error, hint, required, compact = false, ...r
               compact ? 'inset-y-1.5 px-1.5 text-[11px]' : 'inset-y-2 px-2',
             )}
           >
-            ج.م
+            {t('ج.م')}
           </span>
         </div>
       )}

@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Mali</string>
+    <string name="title_activity_main">Mali</string>
+    <string name="widget_label">Quick add</string>
+    <string name="widget_description">A + button to record an expense or income without opening the app</string>
+    <string name="quick_entry_title">Quick add</string>
+</resources>

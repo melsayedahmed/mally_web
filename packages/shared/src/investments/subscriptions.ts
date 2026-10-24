@@ -28,56 +28,57 @@ import { FinanceDecimal, Money, type MoneyString } from '../money';
 import { entityId, isoDate, nonNegativeMoney, optionalEntityId, optionalText, positiveMoney, requiredText } from '../validation/primitives';
 import type { CorporateActionRecord } from './corporate-actions';
 import { PRICE_PATTERN, QUANTITY_PATTERN, treatFraction } from './engine';
+import { t as tl } from '../i18n';
 
 // ---------------------------------------------------------------- vocabulary
 
 export const OFFERING_TYPES = ['ipo', 'follow_on', 'rights', 'other'] as const;
 export type OfferingType = (typeof OFFERING_TYPES)[number];
 export const OFFERING_TYPE_LABELS: Readonly<Record<OfferingType, string>> = {
-  ipo: 'طرح عام أولي (IPO)',
-  follow_on: 'طرح لاحق / ثانوي',
-  rights: 'زيادة رأس مال (حقوق اكتتاب)',
-  other: 'اكتتاب آخر',
+  ipo: tl('طرح عام أولي (IPO)'),
+  follow_on: tl('طرح لاحق / ثانوي'),
+  rights: tl('زيادة رأس مال (حقوق اكتتاب)'),
+  other: tl('اكتتاب آخر'),
 };
 
 /** Stored phase: what has officially happened after the subscription window. */
 export const OFFERING_PHASES = ['scheduled', 'allocation_announced', 'listed', 'cancelled'] as const;
 export type OfferingPhase = (typeof OFFERING_PHASES)[number];
 export const OFFERING_PHASE_LABELS: Readonly<Record<OfferingPhase, string>> = {
-  scheduled: 'مُعلن — قبل نتائج التخصيص',
-  allocation_announced: 'أُعلنت نتائج التخصيص',
-  listed: 'تم القيد / بدأ التداول',
-  cancelled: 'ملغى',
+  scheduled: tl('مُعلن — قبل نتائج التخصيص'),
+  allocation_announced: tl('أُعلنت نتائج التخصيص'),
+  listed: tl('تم القيد / بدأ التداول'),
+  cancelled: tl('ملغى'),
 };
 
 /** What the offering shows, from its phase and the dates. */
 export const OFFERING_STATES = ['unscheduled', 'upcoming', 'open', 'awaiting_allocation', 'allocation_announced', 'completed', 'cancelled'] as const;
 export type OfferingState = (typeof OFFERING_STATES)[number];
 export const OFFERING_STATE_LABELS: Readonly<Record<OfferingState, string>> = {
-  unscheduled: 'لم تُعلن مواعيده',
-  upcoming: 'قادم',
-  open: 'مفتوح للاكتتاب',
-  awaiting_allocation: 'مغلق — بانتظار التخصيص',
-  allocation_announced: 'أُعلن التخصيص',
-  completed: 'مكتمل (مقيد في البورصة)',
-  cancelled: 'ملغى',
+  unscheduled: tl('لم تُعلن مواعيده'),
+  upcoming: tl('قادم'),
+  open: tl('مفتوح للاكتتاب'),
+  awaiting_allocation: tl('مغلق — بانتظار التخصيص'),
+  allocation_announced: tl('أُعلن التخصيص'),
+  completed: tl('مكتمل (مقيد في البورصة)'),
+  cancelled: tl('ملغى'),
 };
 
 /** official: from the admin's offering calendar, unchanged; user_verified: you checked it against the announcement; unverified: entered, not checked (an estimate). */
 export const OFFERING_VERIFICATIONS = ['unverified', 'user_verified', 'official'] as const;
 export type OfferingVerification = (typeof OFFERING_VERIFICATIONS)[number];
 export const OFFERING_VERIFICATION_LABELS: Readonly<Record<OfferingVerification, string>> = {
-  unverified: 'غير متحقق منه — إدخالك',
-  user_verified: 'تحققت منه من الإعلان الرسمي',
-  official: 'رسمي — من تقويم الطروحات',
+  unverified: tl('غير متحقق منه — إدخالك'),
+  user_verified: tl('تحققت منه من الإعلان الرسمي'),
+  official: tl('رسمي — من تقويم الطروحات'),
 };
 
 /** How a fraction of an entitled share is treated (as the offering's terms say). */
 export const ENTITLEMENT_ROUNDINGS = ['round_down', 'keep'] as const;
 export type EntitlementRounding = (typeof ENTITLEMENT_ROUNDINGS)[number];
 export const ENTITLEMENT_ROUNDING_LABELS: Readonly<Record<EntitlementRounding, string>> = {
-  round_down: 'تُقرَّب الكسور لأسفل (أسهم كاملة فقط)',
-  keep: 'تُحسب كسور الأسهم (حتى 4 منازل)',
+  round_down: tl('تُقرَّب الكسور لأسفل (أسهم كاملة فقط)'),
+  keep: tl('تُحسب كسور الأسهم (حتى 4 منازل)'),
 };
 
 export const APPLICATION_STATUSES = ['draft', 'submitted', 'rejected', 'cancelled', 'completed'] as const;
@@ -100,21 +101,21 @@ export const APPLICATION_STATES = [
 ] as const;
 export type ApplicationState = (typeof APPLICATION_STATES)[number];
 export const APPLICATION_STATE_LABELS: Readonly<Record<ApplicationState, string>> = {
-  draft: 'مسودة — لم يُقدَّم',
-  awaiting_payment: 'مقدَّم — بانتظار الدفع',
-  partially_paid: 'مدفوع جزئياً',
-  paid: 'مدفوع',
-  awaiting_allocation: 'بانتظار التخصيص',
-  partially_allocated: 'تخصيص جزئي',
-  fully_allocated: 'تخصيص كامل',
-  zero_allocated: 'لم يُخصَّص له أسهم',
-  rejected: 'مرفوض',
-  cancelled: 'ملغى',
-  refunded: 'مُسترد',
-  completed: 'مكتمل',
+  draft: tl('مسودة — لم يُقدَّم'),
+  awaiting_payment: tl('مقدَّم — بانتظار الدفع'),
+  partially_paid: tl('مدفوع جزئياً'),
+  paid: tl('مدفوع'),
+  awaiting_allocation: tl('بانتظار التخصيص'),
+  partially_allocated: tl('تخصيص جزئي'),
+  fully_allocated: tl('تخصيص كامل'),
+  zero_allocated: tl('لم يُخصَّص له أسهم'),
+  rejected: tl('مرفوض'),
+  cancelled: tl('ملغى'),
+  refunded: tl('مُسترد'),
+  completed: tl('مكتمل'),
 };
 export type ApplicationGroup = 'pending' | 'completed' | 'closed';
-export const APPLICATION_GROUP_LABELS: Readonly<Record<ApplicationGroup, string>> = { pending: 'قيد التنفيذ', completed: 'مكتمل', closed: 'ملغى / مرفوض' };
+export const APPLICATION_GROUP_LABELS: Readonly<Record<ApplicationGroup, string>> = { pending: tl('قيد التنفيذ'), completed: tl('مكتمل'), closed: tl('ملغى / مرفوض') };
 export const APPLICATION_STATE_GROUPS: Readonly<Record<ApplicationState, ApplicationGroup>> = {
   draft: 'pending',
   awaiting_payment: 'pending',
@@ -132,62 +133,62 @@ export const APPLICATION_STATE_GROUPS: Readonly<Record<ApplicationState, Applica
 
 export type PaymentStatus = 'unpaid' | 'partially_paid' | 'paid' | 'covered';
 export const PAYMENT_STATUS_LABELS: Readonly<Record<PaymentStatus, string>> = {
-  unpaid: 'لم يُدفع',
-  partially_paid: 'مدفوع جزئياً',
-  paid: 'مدفوع بالكامل',
-  covered: 'مغطى بعملية شراء مسجلة سابقاً',
+  unpaid: tl('لم يُدفع'),
+  partially_paid: tl('مدفوع جزئياً'),
+  paid: tl('مدفوع بالكامل'),
+  covered: tl('مغطى بعملية شراء مسجلة سابقاً'),
 };
 export type AllocationStatus = 'not_announced' | 'in_progress' | 'none' | 'partial' | 'full';
 export const ALLOCATION_STATUS_LABELS: Readonly<Record<AllocationStatus, string>> = {
-  not_announced: 'لم تُعلن النتيجة',
-  in_progress: 'نتائج جزئية — النتيجة النهائية لم تُسجَّل',
-  none: 'لا تخصيص',
-  partial: 'تخصيص جزئي',
-  full: 'تخصيص كامل',
+  not_announced: tl('لم تُعلن النتيجة'),
+  in_progress: tl('نتائج جزئية — النتيجة النهائية لم تُسجَّل'),
+  none: tl('لا تخصيص'),
+  partial: tl('تخصيص جزئي'),
+  full: tl('تخصيص كامل'),
 };
 export type RefundStatus = 'not_applicable' | 'pending' | 'partially_received' | 'received';
 export const REFUND_STATUS_LABELS: Readonly<Record<RefundStatus, string>> = {
-  not_applicable: 'لا يوجد',
-  pending: 'مستحق — لم يُستلم',
-  partially_received: 'مستلم جزئياً',
-  received: 'مستلم',
+  not_applicable: tl('لا يوجد'),
+  pending: tl('مستحق — لم يُستلم'),
+  partially_received: tl('مستلم جزئياً'),
+  received: tl('مستلم'),
 };
 
 /** Where a payment's money comes from: the portfolio's cash, one of your wallets (linked portfolios: recorded as a deposit first), or new capital (a stand-alone deposit). */
 export const PAYMENT_SOURCES = ['portfolio_cash', 'wallet', 'new_capital'] as const;
 export type PaymentSource = (typeof PAYMENT_SOURCES)[number];
 export const PAYMENT_SOURCE_LABELS: Readonly<Record<PaymentSource, string>> = {
-  portfolio_cash: 'من نقدية المحفظة الاستثمارية',
-  wallet: 'من إحدى محافظك (تُسجَّل إضافة رأس مال منها)',
-  new_capital: 'رأس مال جديد (دون محفظة)',
+  portfolio_cash: tl('من نقدية المحفظة الاستثمارية'),
+  wallet: tl('من إحدى محافظك (تُسجَّل إضافة رأس مال منها)'),
+  new_capital: tl('رأس مال جديد (دون محفظة)'),
 };
 export const REFUND_DESTINATIONS = ['portfolio_cash', 'wallet'] as const;
 export type RefundDestination = (typeof REFUND_DESTINATIONS)[number];
 export const REFUND_DESTINATION_LABELS: Readonly<Record<RefundDestination, string>> = {
-  portfolio_cash: 'إلى نقدية المحفظة الاستثمارية',
-  wallet: 'إلى إحدى محافظك (يُسجَّل سحب رأس مال إليها)',
+  portfolio_cash: tl('إلى نقدية المحفظة الاستثمارية'),
+  wallet: tl('إلى إحدى محافظك (يُسجَّل سحب رأس مال إليها)'),
 };
 
 export const RIGHTS_MOVEMENT_KINDS = ['exercise', 'sale', 'expiry', 'adjustment'] as const;
 export type RightsMovementKind = (typeof RIGHTS_MOVEMENT_KINDS)[number];
 export const RIGHTS_MOVEMENT_LABELS: Readonly<Record<RightsMovementKind, string>> = {
-  exercise: 'اكتتاب بالحقوق',
-  sale: 'بيع حقوق',
-  expiry: 'انتهاء دون استخدام',
-  adjustment: 'تعديل رسمي',
+  exercise: tl('اكتتاب بالحقوق'),
+  sale: tl('بيع حقوق'),
+  expiry: tl('انتهاء دون استخدام'),
+  adjustment: tl('تعديل رسمي'),
 };
 
 export type EligibilityStatus = 'unverified' | 'theoretical' | 'confirmed';
 export const ELIGIBILITY_STATUS_LABELS: Readonly<Record<EligibilityStatus, string>> = {
-  unverified: 'غير متحقق — لا يمكن تحديده من سجلاتك',
-  theoretical: 'نظري — من رصيدك المسجل في تاريخ الاستحقاق',
-  confirmed: 'مؤكد — أكدته من كشف السمسار / الإفصاح',
+  unverified: tl('غير متحقق — لا يمكن تحديده من سجلاتك'),
+  theoretical: tl('نظري — من رصيدك المسجل في تاريخ الاستحقاق'),
+  confirmed: tl('مؤكد — أكدته من كشف السمسار / الإفصاح'),
 };
 
 // ---------------------------------------------------------------- validation
 
-const choice = <T extends readonly [string, ...string[]]>(values: T) => z.enum(values, { error: 'اختر قيمة من القائمة' });
-const requestId = z.uuid({ error: 'قيمة غير صالحة' }).optional();
+const choice = <T extends readonly [string, ...string[]]>(values: T) => z.enum(values, { error: tl('اختر قيمة من القائمة') });
+const requestId = z.uuid({ error: tl('قيمة غير صالحة') }).optional();
 const optionalDate = z
   .union([isoDate, z.literal(''), z.null()])
   .optional()
@@ -215,7 +216,7 @@ const optionalUrl = z
   .union([z.string(), z.null()])
   .optional()
   .transform((v) => (v ?? '').trim())
-  .refine((v) => v === '' || (/^https?:\/\/\S+$/i.test(v) && v.length <= 500), { error: 'رابط يبدأ بـ http:// أو https:// (حتى 500 حرف)' })
+  .refine((v) => v === '' || (/^https?:\/\/\S+$/i.test(v) && v.length <= 500), { error: tl('رابط يبدأ بـ http:// أو https:// (حتى 500 حرف)') })
   .transform((v) => (v === '' ? null : v));
 /** Shares: positive, up to 4 decimals. */
 const shares = (message: string) =>
@@ -255,13 +256,13 @@ const optionalRatio = (message: string) =>
 const termFields = {
   offeringType: choice(OFFERING_TYPES),
   exchange: z
-    .string({ error: 'اختر البورصة' })
+    .string({ error: tl('اختر البورصة') })
     .trim()
     .transform((v) => v.toUpperCase())
-    .refine((v) => /^[A-Z0-9]{2,10}$/.test(v), { error: 'اختر البورصة' })
+    .refine((v) => /^[A-Z0-9]{2,10}$/.test(v), { error: tl('اختر البورصة') })
     .default('EGX'),
   companyName: requiredText(160),
-  symbol: optionalUpper('الرمز من حروف إنجليزية وأرقام فقط (حتى 20)'),
+  symbol: optionalUpper(tl('الرمز من حروف إنجليزية وأرقام فقط (حتى 20)')),
   announcementDate: optionalDate,
   subscriptionStart: optionalDate,
   subscriptionEnd: optionalDate,
@@ -270,20 +271,20 @@ const termFields = {
   paymentDeadline: optionalDate,
   expectedAllocationDate: optionalDate,
   expectedListingDate: optionalDate,
-  offerPrice: optionalPrice('سعر الطرح رقم موجب بحد أقصى 4 منازل عشرية'),
-  minQuantity: optionalShares('الحد الأدنى رقم موجب بحد أقصى 4 منازل عشرية'),
-  maxQuantity: optionalShares('الحد الأقصى رقم موجب بحد أقصى 4 منازل عشرية'),
-  quantityStep: optionalShares('مضاعف الكمية رقم موجب بحد أقصى 4 منازل عشرية'),
+  offerPrice: optionalPrice(tl('سعر الطرح رقم موجب بحد أقصى 4 منازل عشرية')),
+  minQuantity: optionalShares(tl('الحد الأدنى رقم موجب بحد أقصى 4 منازل عشرية')),
+  maxQuantity: optionalShares(tl('الحد الأقصى رقم موجب بحد أقصى 4 منازل عشرية')),
+  quantityStep: optionalShares(tl('مضاعف الكمية رقم موجب بحد أقصى 4 منازل عشرية')),
   minAmount: optionalMoney,
-  ratioNew: optionalRatio('عدد أسهم الاكتتاب رقم موجب'),
-  ratioBase: optionalRatio('عدد الأسهم المستحقة رقم موجب'),
+  ratioNew: optionalRatio(tl('عدد أسهم الاكتتاب رقم موجب')),
+  ratioBase: optionalRatio(tl('عدد الأسهم المستحقة رقم موجب')),
   entitlementRounding: z
     .union([choice(ENTITLEMENT_ROUNDINGS), z.literal(''), z.null()])
     .optional()
     .transform((v) => (v ? v : null)),
   excessAllowed: optionalBool,
   rightsTradable: optionalBool,
-  rightsSymbol: optionalUpper('رمز الحق من حروف إنجليزية وأرقام فقط (حتى 20)'),
+  rightsSymbol: optionalUpper(tl('رمز الحق من حروف إنجليزية وأرقام فقط (حتى 20)')),
   rightsTradingStart: optionalDate,
   rightsTradingEnd: optionalDate,
   prospectusUrl: optionalUrl,
@@ -297,15 +298,15 @@ type TermDraft = z.output<z.ZodObject<typeof termFields>>;
 
 function checkTerms(v: TermDraft, ctx: z.RefinementCtx) {
   const issue = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message });
-  if (v.subscriptionStart && v.subscriptionEnd && v.subscriptionEnd < v.subscriptionStart) issue('subscriptionEnd', 'نهاية الاكتتاب بعد بدايته');
-  if (v.minQuantity && v.maxQuantity && new FinanceDecimal(v.maxQuantity).lt(v.minQuantity)) issue('maxQuantity', 'الحد الأقصى أكبر من أو يساوي الحد الأدنى');
-  if (v.exDate && v.recordDate && v.recordDate < v.exDate) issue('recordDate', 'تاريخ القيد في أو بعد تاريخ الاستحقاق');
-  if (v.paymentDeadline && v.subscriptionStart && v.paymentDeadline < v.subscriptionStart) issue('paymentDeadline', 'آخر موعد للدفع بعد بداية الاكتتاب');
-  if (v.expectedAllocationDate && v.subscriptionEnd && v.expectedAllocationDate < v.subscriptionEnd) issue('expectedAllocationDate', 'موعد التخصيص بعد نهاية الاكتتاب');
-  if (v.expectedListingDate && v.subscriptionEnd && v.expectedListingDate < v.subscriptionEnd) issue('expectedListingDate', 'موعد القيد بعد نهاية الاكتتاب');
+  if (v.subscriptionStart && v.subscriptionEnd && v.subscriptionEnd < v.subscriptionStart) issue('subscriptionEnd', tl('نهاية الاكتتاب بعد بدايته'));
+  if (v.minQuantity && v.maxQuantity && new FinanceDecimal(v.maxQuantity).lt(v.minQuantity)) issue('maxQuantity', tl('الحد الأقصى أكبر من أو يساوي الحد الأدنى'));
+  if (v.exDate && v.recordDate && v.recordDate < v.exDate) issue('recordDate', tl('تاريخ القيد في أو بعد تاريخ الاستحقاق'));
+  if (v.paymentDeadline && v.subscriptionStart && v.paymentDeadline < v.subscriptionStart) issue('paymentDeadline', tl('آخر موعد للدفع بعد بداية الاكتتاب'));
+  if (v.expectedAllocationDate && v.subscriptionEnd && v.expectedAllocationDate < v.subscriptionEnd) issue('expectedAllocationDate', tl('موعد التخصيص بعد نهاية الاكتتاب'));
+  if (v.expectedListingDate && v.subscriptionEnd && v.expectedListingDate < v.subscriptionEnd) issue('expectedListingDate', tl('موعد القيد بعد نهاية الاكتتاب'));
   if (v.offeringType === 'rights') {
-    if ((v.ratioNew === null) !== (v.ratioBase === null)) issue(v.ratioNew === null ? 'ratioNew' : 'ratioBase', 'أدخل طرفي النسبة معاً أو اتركهما فارغين');
-    if (v.rightsTradingStart && v.rightsTradingEnd && v.rightsTradingEnd < v.rightsTradingStart) issue('rightsTradingEnd', 'نهاية تداول الحقوق بعد بدايته');
+    if ((v.ratioNew === null) !== (v.ratioBase === null)) issue(v.ratioNew === null ? 'ratioNew' : 'ratioBase', tl('أدخل طرفي النسبة معاً أو اتركهما فارغين'));
+    if (v.rightsTradingStart && v.rightsTradingEnd && v.rightsTradingEnd < v.rightsTradingStart) issue('rightsTradingEnd', tl('نهاية تداول الحقوق بعد بدايته'));
   }
 }
 
@@ -327,8 +328,8 @@ export const catalogOfferingSchema = z
   .object({ ...termFields, securityId: optionalEntityId })
   .superRefine((v, ctx) => {
     checkTerms(v, ctx);
-    if (!v.verifiedOn) ctx.addIssue({ code: 'custom', path: ['verifiedOn'], message: 'أدخل تاريخ آخر تحقق من الإعلان الرسمي' });
-    if (!v.prospectusUrl && !v.sourceName) ctx.addIssue({ code: 'custom', path: ['prospectusUrl'], message: 'أدخل رابط الإعلان / نشرة الاكتتاب أو اسم المصدر الرسمي' });
+    if (!v.verifiedOn) ctx.addIssue({ code: 'custom', path: ['verifiedOn'], message: tl('أدخل تاريخ آخر تحقق من الإعلان الرسمي') });
+    if (!v.prospectusUrl && !v.sourceName) ctx.addIssue({ code: 'custom', path: ['prospectusUrl'], message: tl('أدخل رابط الإعلان / نشرة الاكتتاب أو اسم المصدر الرسمي') });
   })
   .transform(normalizeTerms);
 export type CatalogOfferingInput = z.output<typeof catalogOfferingSchema>;
@@ -336,7 +337,7 @@ export type CatalogOfferingInput = z.output<typeof catalogOfferingSchema>;
 export const offeringPhaseSchema = z
   .object({ phase: choice(OFFERING_PHASES), reason: optionalText(300) })
   .superRefine((v, ctx) => {
-    if (v.phase === 'cancelled' && !v.reason) ctx.addIssue({ code: 'custom', path: ['reason'], message: 'اكتب سبب الإلغاء كما في الإعلان' });
+    if (v.phase === 'cancelled' && !v.reason) ctx.addIssue({ code: 'custom', path: ['reason'], message: tl('اكتب سبب الإلغاء كما في الإعلان') });
   });
 export const catalogStatusSchema = z.object({ status: choice(['published', 'archived'] as const) });
 export const offeringsQuerySchema = z.object({
@@ -349,11 +350,11 @@ export type OfferingsQuery = z.output<typeof offeringsQuerySchema>;
 
 const applicationFields = {
   applicationDate: isoDate,
-  requestedQuantity: shares('الكمية المطلوبة رقم موجب بحد أقصى 4 منازل عشرية'),
+  requestedQuantity: shares(tl('الكمية المطلوبة رقم موجب بحد أقصى 4 منازل عشرية')),
   rightsActionId: optionalEntityId,
-  rightsQuantity: optionalShares('عدد الأسهم بالحقوق رقم موجب بحد أقصى 4 منازل عشرية'),
+  rightsQuantity: optionalShares(tl('عدد الأسهم بالحقوق رقم موجب بحد أقصى 4 منازل عشرية')),
   /** Empty: the offering's price. */
-  subscriptionPrice: optionalPrice('سعر الاكتتاب رقم موجب بحد أقصى 4 منازل عشرية'),
+  subscriptionPrice: optionalPrice(tl('سعر الاكتتاب رقم موجب بحد أقصى 4 منازل عشرية')),
   expectedFees: zeroMoney,
   referenceNumber: optionalText(100),
   documentUrl: optionalUrl,
@@ -361,8 +362,8 @@ const applicationFields = {
   verification: choice(['unverified', 'user_verified'] as const).default('unverified'),
 };
 const checkApplication = (v: { rightsActionId: number | null; rightsQuantity: string | null; requestedQuantity: string }, ctx: z.RefinementCtx) => {
-  if ((v.rightsActionId === null) !== (v.rightsQuantity === null)) ctx.addIssue({ code: 'custom', path: ['rightsQuantity'], message: 'اختر حق الاكتتاب وعدد الأسهم المكتتب فيها بالحقوق معاً' });
-  if (v.rightsQuantity && new FinanceDecimal(v.rightsQuantity).gt(v.requestedQuantity)) ctx.addIssue({ code: 'custom', path: ['rightsQuantity'], message: 'لا تزيد الأسهم بالحقوق عن الكمية المطلوبة' });
+  if ((v.rightsActionId === null) !== (v.rightsQuantity === null)) ctx.addIssue({ code: 'custom', path: ['rightsQuantity'], message: tl('اختر حق الاكتتاب وعدد الأسهم المكتتب فيها بالحقوق معاً') });
+  if (v.rightsQuantity && new FinanceDecimal(v.rightsQuantity).gt(v.requestedQuantity)) ctx.addIssue({ code: 'custom', path: ['rightsQuantity'], message: tl('لا تزيد الأسهم بالحقوق عن الكمية المطلوبة') });
 };
 
 export const applicationSchema = z
@@ -382,7 +383,7 @@ export type ApplicationUpdateInput = z.output<typeof applicationUpdateSchema>;
 export const applicationSubmitSchema = z.object({ referenceNumber: optionalText(100) });
 export const applicationReasonSchema = z.object({ reason: requiredText(300) });
 export const applicationReviewSchema = z.object({
-  review: requiredText(2000).refine((v) => v.length >= 20, { error: 'اكتب 20 حرفاً على الأقل: ماذا حدث، وماذا ستفعل في المرة القادمة' }),
+  review: requiredText(2000).refine((v) => v.length >= 20, { error: tl('اكتب 20 حرفاً على الأقل: ماذا حدث، وماذا ستفعل في المرة القادمة') }),
 });
 
 const reference = optionalText(100);
@@ -397,7 +398,7 @@ export const subscriptionPaymentSchema = z
     requestId,
   })
   .superRefine((v, ctx) => {
-    if (v.source === 'wallet' && !v.walletId) ctx.addIssue({ code: 'custom', path: ['walletId'], message: 'اختر المحفظة' });
+    if (v.source === 'wallet' && !v.walletId) ctx.addIssue({ code: 'custom', path: ['walletId'], message: tl('اختر المحفظة') });
   });
 export type SubscriptionPaymentInput = z.output<typeof subscriptionPaymentSchema>;
 
@@ -412,7 +413,7 @@ export const subscriptionRefundSchema = z
     requestId,
   })
   .superRefine((v, ctx) => {
-    if (v.destination === 'wallet' && !v.walletId) ctx.addIssue({ code: 'custom', path: ['walletId'], message: 'اختر المحفظة' });
+    if (v.destination === 'wallet' && !v.walletId) ctx.addIssue({ code: 'custom', path: ['walletId'], message: tl('اختر المحفظة') });
   });
 export type SubscriptionRefundInput = z.output<typeof subscriptionRefundSchema>;
 
@@ -422,9 +423,9 @@ export type SubscriptionChargeInput = z.output<typeof subscriptionChargeSchema>;
 
 export const allocationResultSchema = z.object({
   resultDate: isoDate,
-  quantity: shares('الكمية المخصصة رقم موجب بحد أقصى 4 منازل عشرية'),
+  quantity: shares(tl('الكمية المخصصة رقم موجب بحد أقصى 4 منازل عشرية')),
   /** Empty: the application's subscription price. */
-  unitPrice: optionalPrice('السعر رقم موجب بحد أقصى 4 منازل عشرية'),
+  unitPrice: optionalPrice(tl('السعر رقم موجب بحد أقصى 4 منازل عشرية')),
   fees: zeroMoney,
   taxes: zeroMoney,
   reference: optionalText(300),
@@ -442,13 +443,13 @@ export const allocationDeliverySchema = z
     /** The holding the shares go to; or a new one (name and symbol). */
     assetId: optionalEntityId,
     newAssetName: optionalText(120),
-    newAssetSymbol: optionalUpper('الرمز من حروف إنجليزية وأرقام فقط (حتى 20)'),
+    newAssetSymbol: optionalUpper(tl('الرمز من حروف إنجليزية وأرقام فقط (حتى 20)')),
     /** You checked the possible duplicate purchases shown and none of them is this delivery. */
     confirmNotDuplicate: z.boolean().default(false),
     requestId,
   })
   .superRefine((v, ctx) => {
-    if (!v.assetId && !v.newAssetName) ctx.addIssue({ code: 'custom', path: ['assetId'], message: 'اختر السهم في المحفظة أو أدخل اسم سهم جديد' });
+    if (!v.assetId && !v.newAssetName) ctx.addIssue({ code: 'custom', path: ['assetId'], message: tl('اختر السهم في المحفظة أو أدخل اسم سهم جديد') });
   });
 export type AllocationDeliveryInput = z.output<typeof allocationDeliverySchema>;
 /** Link a purchase already recorded (before this feature) as the delivery of this allocation — no new shares, no new cash. */
@@ -456,8 +457,8 @@ export const allocationLinkSchema = z.object({ transactionId: entityId });
 
 export const rightsSaleSchema = z.object({
   date: isoDate,
-  quantity: shares('عدد الحقوق المباعة رقم موجب بحد أقصى 4 منازل عشرية'),
-  unitPrice: price('سعر بيع الحق رقم موجب بحد أقصى 4 منازل عشرية'),
+  quantity: shares(tl('عدد الحقوق المباعة رقم موجب بحد أقصى 4 منازل عشرية')),
+  unitPrice: price(tl('سعر بيع الحق رقم موجب بحد أقصى 4 منازل عشرية')),
   fees: zeroMoney,
   taxes: zeroMoney,
   reference,
@@ -468,30 +469,30 @@ export const rightsExpirySchema = z.object({ date: isoDate, requestId });
 export const rightsAdjustmentSchema = z.object({
   date: isoDate,
   quantity: z
-    .union([z.string(), z.number()], { error: 'التعديل رقم موجب أو سالب بحد أقصى 4 منازل عشرية' })
+    .union([z.string(), z.number()], { error: tl('التعديل رقم موجب أو سالب بحد أقصى 4 منازل عشرية') })
     .transform((v) => String(v).trim())
-    .refine((v) => /^-?\d{1,14}(\.\d{1,4})?$/.test(v) && !new FinanceDecimal(v).isZero(), { error: 'التعديل رقم موجب أو سالب بحد أقصى 4 منازل عشرية' })
+    .refine((v) => /^-?\d{1,14}(\.\d{1,4})?$/.test(v) && !new FinanceDecimal(v).isZero(), { error: tl('التعديل رقم موجب أو سالب بحد أقصى 4 منازل عشرية') })
     .transform((v) => new FinanceDecimal(v).toFixed(4)),
   reason: requiredText(300),
   requestId,
 });
 export const rightsMovementVoidSchema = z.object({ reason: requiredText(300) });
 export const rightsTermsSchema = z
-  .object({ rightsTradable: optionalBool, rightsSymbol: optionalUpper('رمز الحق من حروف إنجليزية وأرقام فقط (حتى 20)'), rightsTradingStart: optionalDate, rightsTradingEnd: optionalDate })
+  .object({ rightsTradable: optionalBool, rightsSymbol: optionalUpper(tl('رمز الحق من حروف إنجليزية وأرقام فقط (حتى 20)')), rightsTradingStart: optionalDate, rightsTradingEnd: optionalDate })
   .superRefine((v, ctx) => {
-    if (v.rightsTradingStart && v.rightsTradingEnd && v.rightsTradingEnd < v.rightsTradingStart) ctx.addIssue({ code: 'custom', path: ['rightsTradingEnd'], message: 'نهاية تداول الحقوق بعد بدايته' });
+    if (v.rightsTradingStart && v.rightsTradingEnd && v.rightsTradingEnd < v.rightsTradingStart) ctx.addIssue({ code: 'custom', path: ['rightsTradingEnd'], message: tl('نهاية تداول الحقوق بعد بدايته') });
   });
 
 /** Record your rights entitlement from a rights offering's terms (a rights corporate action on the stock you hold). */
 export const offeringEntitlementSchema = z.object({
   assetId: entityId,
-  eligibleQuantity: shares('عدد الأسهم المستحقة رقم موجب بحد أقصى 4 منازل عشرية'),
+  eligibleQuantity: shares(tl('عدد الأسهم المستحقة رقم موجب بحد أقصى 4 منازل عشرية')),
   /** theoretical: the shares your records show at the entitlement date; confirmed: the number on your broker's statement. */
   eligibility: choice(['theoretical', 'confirmed'] as const),
   requestId,
 });
 export type OfferingEntitlementInput = z.output<typeof offeringEntitlementSchema>;
-export const eligibilityConfirmSchema = z.object({ eligibleQuantity: shares('عدد الأسهم المستحقة رقم موجب بحد أقصى 4 منازل عشرية') });
+export const eligibilityConfirmSchema = z.object({ eligibleQuantity: shares(tl('عدد الأسهم المستحقة رقم موجب بحد أقصى 4 منازل عشرية')) });
 
 export const applicationsQuerySchema = z.object({
   offeringId: z.coerce.number().int().positive().optional(),
@@ -562,16 +563,16 @@ export function subscriptionEntitlement(held: string, t: EntitlementTerms): Enti
   const exact = new FinanceDecimal(held).times(t.ratioNew).dividedBy(t.ratioBase);
   let { delivered } = treatFraction(exact, rounding);
   const assumptions = [
-    `النسبة: ${q4(t.ratioNew)} سهم لكل ${q4(t.ratioBase)} سهم مملوك في تاريخ الاستحقاق`,
-    t.entitlementRounding ? (rounding === 'keep' ? 'تُحسب كسور الأسهم حتى 4 منازل (حسب الشروط)' : 'تُقرَّب الكسور لأسفل (حسب الشروط)') : 'الشروط لم تحدد معالجة الكسور: افتراض التقريب لأسفل — تحقق من نشرة الاكتتاب',
+    tl('النسبة: {0} سهم لكل {1} سهم مملوك في تاريخ الاستحقاق', [q4(t.ratioNew), q4(t.ratioBase)]),
+    t.entitlementRounding ? (rounding === 'keep' ? tl('تُحسب كسور الأسهم حتى 4 منازل (حسب الشروط)') : tl('تُقرَّب الكسور لأسفل (حسب الشروط)')) : tl('الشروط لم تحدد معالجة الكسور: افتراض التقريب لأسفل — تحقق من نشرة الاكتتاب'),
   ];
   if (t.quantityStep) {
     const step = new FinanceDecimal(t.quantityStep);
     delivered = delivered.dividedBy(step).floor().times(step);
-    assumptions.push(`الكمية من مضاعفات ${q4(t.quantityStep)} سهم`);
+    assumptions.push(tl('الكمية من مضاعفات {0} سهم', [q4(t.quantityStep)]));
   }
   const belowMinimum = t.minQuantity !== null && delivered.lt(t.minQuantity);
-  if (t.minQuantity) assumptions.push(`الحد الأدنى للاكتتاب ${q4(t.minQuantity)} سهم`);
+  if (t.minQuantity) assumptions.push(tl('الحد الأدنى للاكتتاب {0} سهم', [q4(t.minQuantity)]));
   return {
     held: q4(new FinanceDecimal(held).toFixed(4)),
     exact: exact.toFixed(),
@@ -594,10 +595,10 @@ export interface QuantityLimits {
 export function quantityIssues(limits: QuantityLimits, quantity: string, unitPrice: string): { field: string; message: string }[] {
   const out: { field: string; message: string }[] = [];
   const qty = new FinanceDecimal(quantity);
-  if (limits.minQuantity && qty.lt(limits.minQuantity)) out.push({ field: 'requestedQuantity', message: `الحد الأدنى للاكتتاب ${q4(limits.minQuantity)} سهم` });
-  if (limits.maxQuantity && qty.gt(limits.maxQuantity)) out.push({ field: 'requestedQuantity', message: `الحد الأقصى للاكتتاب ${q4(limits.maxQuantity)} سهم` });
-  if (limits.quantityStep && !qty.mod(limits.quantityStep).isZero()) out.push({ field: 'requestedQuantity', message: `الكمية من مضاعفات ${q4(limits.quantityStep)} سهم` });
-  if (limits.minAmount && Money.fromDecimal(qty.times(unitPrice)).lt(limits.minAmount)) out.push({ field: 'requestedQuantity', message: `الحد الأدنى لقيمة الاكتتاب ${limits.minAmount} ج.م` });
+  if (limits.minQuantity && qty.lt(limits.minQuantity)) out.push({ field: 'requestedQuantity', message: tl('الحد الأدنى للاكتتاب {0} سهم', [q4(limits.minQuantity)]) });
+  if (limits.maxQuantity && qty.gt(limits.maxQuantity)) out.push({ field: 'requestedQuantity', message: tl('الحد الأقصى للاكتتاب {0} سهم', [q4(limits.maxQuantity)]) });
+  if (limits.quantityStep && !qty.mod(limits.quantityStep).isZero()) out.push({ field: 'requestedQuantity', message: tl('الكمية من مضاعفات {0} سهم', [q4(limits.quantityStep)]) });
+  if (limits.minAmount && Money.fromDecimal(qty.times(unitPrice)).lt(limits.minAmount)) out.push({ field: 'requestedQuantity', message: tl('الحد الأدنى لقيمة الاكتتاب {0} ج.م', [limits.minAmount]) });
   return out;
 }
 
@@ -799,21 +800,21 @@ export function applicationState(status: ApplicationStatus, f: ApplicationFinanc
 /** What to do next, in words (the first is the most important). */
 export function applicationNextSteps(status: ApplicationStatus, f: ApplicationFinancials, offering: OfferingState, paymentDeadline: IsoDate | null, today: IsoDate): string[] {
   const out: string[] = [];
-  if (status === 'draft') return ['قدّم الطلب لدى شركة السمسرة / البنك، ثم سجّل أنه قُدِّم (لا يرسل التطبيق أي طلب).'];
+  if (status === 'draft') return [tl('قدّم الطلب لدى شركة السمسرة / البنك، ثم سجّل أنه قُدِّم (لا يرسل التطبيق أي طلب).')];
   if (status === 'cancelled' || status === 'rejected') {
-    if (f.expectedRefund && Money.of(f.expectedRefund).isPositive()) out.push(`سجّل استرداد ${f.expectedRefund} ج.م عند استلامه، أو الرسوم المحتجزة إن لم تُرد.`);
+    if (f.expectedRefund && Money.of(f.expectedRefund).isPositive()) out.push(tl('سجّل استرداد {0} ج.م عند استلامه، أو الرسوم المحتجزة إن لم تُرد.', [f.expectedRefund]));
     return out;
   }
   if (status === 'completed') return out;
   if (f.paymentStatus === 'unpaid' || f.paymentStatus === 'partially_paid') {
-    if (f.allocationStatus === 'not_announced') out.push(`سجّل الدفع عند تأكيده (المتبقي ${f.outstanding} ج.م)${paymentDeadline ? ` — آخر موعد ${paymentDeadline}${paymentDeadline < today ? ' (انقضى)' : ''}` : ''}.`);
+    if (f.allocationStatus === 'not_announced') out.push(tl('سجّل الدفع عند تأكيده (المتبقي {0} ج.م){1}.', [f.outstanding, paymentDeadline ? tl(' — آخر موعد {0}{1}', [paymentDeadline, paymentDeadline < today ? tl(' (انقضى)') : '']) : '']));
   }
-  if (f.allocationStatus === 'not_announced' && offering !== 'open' && offering !== 'upcoming') out.push('سجّل نتيجة التخصيص الرسمية عند إعلانها.');
-  if (f.allocationStatus === 'in_progress') out.push('سجّل أن نتيجة التخصيص نهائية عند اكتمالها.');
-  if (Money.of(f.undeliveredCost).isPositive()) out.push(`سجّل استلام ${f.undeliveredQuantity} سهم في المحفظة عند إيداعها في حسابك.`);
-  if (f.shortfall) out.push(`المبلغ المدفوع أقل من تكلفة الأسهم المخصصة بـ ${f.shortfall} ج.م — سجّل الدفعة المتبقية.`);
-  if (f.expectedRefund && Money.of(f.expectedRefund).isPositive()) out.push(`سجّل استرداد ${f.expectedRefund} ج.م عند استلامه (أو الرسوم التي احتُجزت منه).`);
-  if (f.allocationStatus !== 'not_announced' && f.allocationStatus !== 'in_progress' && Money.of(f.held).isZero() && Money.of(f.undeliveredCost).isZero()) out.push('كل الأرقام متطابقة: أكمل الطلب.');
+  if (f.allocationStatus === 'not_announced' && offering !== 'open' && offering !== 'upcoming') out.push(tl('سجّل نتيجة التخصيص الرسمية عند إعلانها.'));
+  if (f.allocationStatus === 'in_progress') out.push(tl('سجّل أن نتيجة التخصيص نهائية عند اكتمالها.'));
+  if (Money.of(f.undeliveredCost).isPositive()) out.push(tl('سجّل استلام {0} سهم في المحفظة عند إيداعها في حسابك.', [f.undeliveredQuantity]));
+  if (f.shortfall) out.push(tl('المبلغ المدفوع أقل من تكلفة الأسهم المخصصة بـ {0} ج.م — سجّل الدفعة المتبقية.', [f.shortfall]));
+  if (f.expectedRefund && Money.of(f.expectedRefund).isPositive()) out.push(tl('سجّل استرداد {0} ج.م عند استلامه (أو الرسوم التي احتُجزت منه).', [f.expectedRefund]));
+  if (f.allocationStatus !== 'not_announced' && f.allocationStatus !== 'in_progress' && Money.of(f.held).isZero() && Money.of(f.undeliveredCost).isZero()) out.push(tl('كل الأرقام متطابقة: أكمل الطلب.'));
   return out;
 }
 
@@ -1001,12 +1002,12 @@ export interface AllocationRecord {
 
 export type SubscriptionCashRole = 'payment' | 'refund' | 'charge' | 'delivery' | 'funding' | 'return';
 export const SUBSCRIPTION_CASH_ROLE_LABELS: Readonly<Record<SubscriptionCashRole, string>> = {
-  payment: 'دفع الاكتتاب',
-  refund: 'استرداد',
-  charge: 'رسوم محتجزة',
-  delivery: 'شراء الأسهم المخصصة',
-  funding: 'تمويل من محفظة / رأس مال',
-  return: 'إعادة إلى محفظة',
+  payment: tl('دفع الاكتتاب'),
+  refund: tl('استرداد'),
+  charge: tl('رسوم محتجزة'),
+  delivery: tl('شراء الأسهم المخصصة'),
+  funding: tl('تمويل من محفظة / رأس مال'),
+  return: tl('إعادة إلى محفظة'),
 };
 export interface SubscriptionCashRecord {
   transactionId: number;

@@ -10,6 +10,7 @@
  */
 import { z } from 'zod';
 import type { IsoDate } from '../dates';
+import { t } from '../i18n';
 
 /** Operations the assistant may prepare (each maps to one existing service). */
 export const AI_ACTION_TOOLS = [
@@ -30,15 +31,15 @@ export const AI_QUERY_TOOLS = ['get_wallet_balances', 'get_spending', 'get_budge
 export type AiQueryTool = (typeof AI_QUERY_TOOLS)[number];
 
 export const AI_ACTION_LABELS: Record<AiActionTool, string> = {
-  record_expense: 'تسجيل مصروف',
-  record_income: 'تسجيل دخل',
-  transfer_money: 'تحويل بين المحافظ',
-  record_debt: 'تسجيل دين عليك',
-  record_loan: 'تسجيل سلفة لشخص',
-  record_debt_repayment: 'سداد دين',
-  record_loan_repayment: 'استلام سداد سلفة',
-  record_card_purchase: 'شراء ببطاقة ائتمان',
-  record_card_repayment: 'سداد بطاقة ائتمان',
+  record_expense: t('تسجيل مصروف'),
+  record_income: t('تسجيل دخل'),
+  transfer_money: t('تحويل بين المحافظ'),
+  record_debt: t('تسجيل دين عليك'),
+  record_loan: t('تسجيل سلفة لشخص'),
+  record_debt_repayment: t('سداد دين'),
+  record_loan_repayment: t('استلام سداد سلفة'),
+  record_card_purchase: t('شراء ببطاقة ائتمان'),
+  record_card_repayment: t('سداد بطاقة ائتمان'),
 };
 
 /**
@@ -107,7 +108,7 @@ export type AiMessageMeta =
 export const aiSettingsSchema = z
   .object({
     /** Run complete, low-risk commands (expense, income, card purchase) without a confirmation. */
-    directExecution: z.boolean({ error: 'قيمة غير صالحة' }),
+    directExecution: z.boolean({ error: t('قيمة غير صالحة') }),
   })
   .strict();
 export type AiSettingsInput = z.infer<typeof aiSettingsSchema>;

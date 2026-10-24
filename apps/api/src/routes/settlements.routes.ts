@@ -1,8 +1,14 @@
 import {
   debtCreateSchema,
+  debtRepaymentCreateSchema,
+  debtRepaymentUpdateSchema,
+  priorInstallmentsSchema,
   debtUpdateSchema,
   idParamSchema,
   loanCreateSchema,
+  loanInstallmentUpdateSchema,
+  loanPreviewSchema,
+  loanSettleSchema,
   loanUpdateSchema,
   periodQuerySchema,
   repaymentCreateSchema,
@@ -13,6 +19,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Database } from '../db/client';
 import { validate } from '../lib/validate';
+import { scheduleFor } from '../services/debt-loans.service';
 import * as svc from '../services/settlement.service';
 
 const repaymentParams = z.object({
@@ -60,11 +67,13 @@ function register(app: FastifyInstance, db: Database, kind: svc.SettlementKind) 
   // Repayments: loan returned to me / debt paid back by me.
   app.post(`${base}/:id/repayments`, async (req, reply) => {
     const { id } = validate(idParamSchema, req.params);
-    return reply.status(201).send({ data: await svc.addRepayment(db, kind, id, validate(repaymentCreateSchema, req.body)) });
+    const body = kind === 'debt' ? validate(debtRepaymentCreateSchema, req.body) : validate(repaymentCreateSchema, req.body);
+    return reply.status(201).send({ data: await svc.addRepayment(db, kind, id, body) });
   });
   app.patch(`${base}/:id/repayments/:repaymentId`, async (req) => {
     const { id, repaymentId } = validate(repaymentParams, req.params);
-    return { data: await svc.updateRepayment(db, kind, id, repaymentId, validate(repaymentUpdateSchema, req.body)) };
+    const patch = kind === 'debt' ? validate(debtRepaymentUpdateSchema, req.body) : validate(repaymentUpdateSchema, req.body);
+    return { data: await svc.updateRepayment(db, kind, id, repaymentId, patch) };
   });
   app.delete(`${base}/:id/repayments/:repaymentId`, async (req) => {
     const { id, repaymentId } = validate(repaymentParams, req.params);
@@ -72,7 +81,36 @@ function register(app: FastifyInstance, db: Database, kind: svc.SettlementKind) 
   });
 }
 
+const installmentParams = z.object({
+  id: z.coerce.number().int().positive(),
+  installmentId: z.coerce.number().int().positive(),
+});
+
+/** Installment loans (قرض بالتقسيط) — inside /api/debts. */
+function registerLoanRoutes(app: FastifyInstance, db: Database) {
+  /** The schedule the terms give (nothing is recorded); a missing or unreliable term is a 422 naming the field. */
+  app.post('/api/debts/schedule-preview', async (req) => {
+    const { principal, date, loan } = validate(loanPreviewSchema, req.body);
+    return { data: scheduleFor(principal, date, loan) };
+  });
+  app.post('/api/debts/:id/settle', async (req) => {
+    const { id } = validate(idParamSchema, req.params);
+    const body = validate(loanSettleSchema, req.body);
+    return { data: await svc.settleLoan(db, id, { ...body, notes: body.notes ?? null }) };
+  });
+  /** Installments paid before the loan was entered: recorded paid without wallet impact. */
+  app.post('/api/debts/:id/prior-installments', async (req) => {
+    const { id } = validate(idParamSchema, req.params);
+    return { data: await svc.recordPriorInstallments(db, id, validate(priorInstallmentsSchema, req.body)) };
+  });
+  app.patch('/api/debts/:id/installments/:installmentId', async (req) => {
+    const { id, installmentId } = validate(installmentParams, req.params);
+    return { data: await svc.editLoanInstallment(db, id, installmentId, validate(loanInstallmentUpdateSchema, req.body)) };
+  });
+}
+
 export function settlementRoutes(app: FastifyInstance, db: Database) {
+  registerLoanRoutes(app, db);
   register(app, db, 'loan');
   register(app, db, 'debt');
 }

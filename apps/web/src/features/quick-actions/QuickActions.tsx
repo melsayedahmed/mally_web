@@ -7,6 +7,7 @@ import { useMasterList } from '../settings/hooks';
 import { SettlementFormModal } from '../settlements/forms';
 import { TransactionFormModal } from '../transactions/TransactionFormModal';
 import { TransferFormModal } from '../transfers/TransferFormModal';
+import { t } from '@pfm/shared';
 
 type QuickAction = 'income' | 'expense' | 'transfer' | 'debt' | 'loan';
 
@@ -59,16 +60,16 @@ export function QuickActions({ suspended }: { suspended?: boolean }) {
   const open = (a: QuickAction) => () => setActive((current) => current ?? a);
   const close = () => setActive(null);
   const actions: FloatingAction[] = [
-    { key: 'income', label: 'إضافة دخل', hint: 'مرتب، عائد، أو أي دخل', icon: <ArrowDownLeft className="size-[18px]" />, tone: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300', onSelect: open('income') },
-    { key: 'expense', label: 'إضافة مصروف', hint: 'من أي محفظة وتصنيف', icon: <ArrowUpRight className="size-[18px]" />, tone: 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300', onSelect: open('expense') },
-    { key: 'transfer', label: 'تحويل بين المحافظ', hint: 'مع معاينة الرسوم إن وُجدت', icon: <ArrowLeftRight className="size-[18px]" />, tone: 'bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300', onSelect: open('transfer') },
-    { key: 'debt', label: 'إضافة دين', hint: 'مال اقترضته', icon: <Landmark className="size-[18px]" />, tone: 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300', onSelect: open('debt') },
-    { key: 'loan', label: 'إضافة سلفة', hint: 'مال أعطيته لشخص', icon: <HandCoins className="size-[18px]" />, tone: 'bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300', onSelect: open('loan') },
+    { key: 'income', label: t('إضافة دخل'), hint: t('مرتب، عائد، أو أي دخل'), icon: <ArrowDownLeft className="size-[18px]" />, tone: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300', onSelect: open('income') },
+    { key: 'expense', label: t('إضافة مصروف'), hint: t('من أي محفظة وتصنيف'), icon: <ArrowUpRight className="size-[18px]" />, tone: 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300', onSelect: open('expense') },
+    { key: 'transfer', label: t('تحويل بين المحافظ'), hint: t('مع معاينة الرسوم إن وُجدت'), icon: <ArrowLeftRight className="size-[18px]" />, tone: 'bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300', onSelect: open('transfer') },
+    { key: 'debt', label: t('إضافة دين'), hint: t('مال اقترضته'), icon: <Landmark className="size-[18px]" />, tone: 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300', onSelect: open('debt') },
+    { key: 'loan', label: t('إضافة سلفة'), hint: t('مال أعطيته لشخص'), icon: <HandCoins className="size-[18px]" />, tone: 'bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300', onSelect: open('loan') },
   ];
 
   return (
     <>
-      <FloatingActionMenu label="إضافة سريعة" actions={actions} hidden={hidden} />
+      <FloatingActionMenu label={t('إضافة سريعة')} actions={actions} hidden={hidden} />
       {(active === 'income' || active === 'expense') && <TransactionFormModal kind={active} period={period} defaultWalletId={walletId} onClose={close} />}
       {active === 'transfer' && <TransferFormModal defaultFromId={walletId} onClose={close} />}
       {(active === 'debt' || active === 'loan') && <SettlementFormModal kind={active} defaultWalletId={walletId} onClose={close} />}

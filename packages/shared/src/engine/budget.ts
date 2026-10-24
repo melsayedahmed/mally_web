@@ -18,6 +18,7 @@
 import type { MasterStatus } from '../enums';
 import { FinanceDecimal, Money, type MoneyInput, type MoneyString, toPercentString } from '../money';
 import { type Period, periodLabel } from '../period';
+import { t as tl } from '../i18n';
 
 /** Usage at or above this ratio (and not over 100%) is "near limit". */
 export const BUDGET_NEAR_LIMIT_RATIO = '0.8';
@@ -25,10 +26,10 @@ export const BUDGET_NEAR_LIMIT_RATIO = '0.8';
 export type BudgetStatus = 'normal' | 'near_limit' | 'over_budget' | 'unbudgeted';
 
 export const BUDGET_STATUS_LABELS: Record<BudgetStatus, string> = {
-  normal: 'طبيعي',
-  near_limit: 'قريب من الحد',
-  over_budget: 'تجاوز الميزانية',
-  unbudgeted: 'بدون ميزانية',
+  normal: tl('طبيعي'),
+  near_limit: tl('قريب من الحد'),
+  over_budget: tl('تجاوز الميزانية'),
+  unbudgeted: tl('بدون ميزانية'),
 };
 
 export interface BudgetEvaluation {
@@ -60,6 +61,25 @@ export function evaluateBudget(budget: MoneyInput | null, actual: MoneyInput): B
     usagePercent: toPercentString(ratio),
     status,
   };
+}
+
+// ---------------------------------------------------------------- thresholds (notifications)
+
+/** Spending thresholds that notify, in percent of the budget. */
+export const BUDGET_THRESHOLDS = [25, 50, 75, 100] as const;
+export type BudgetThreshold = (typeof BUDGET_THRESHOLDS)[number];
+
+/**
+ * The thresholds a month's spending has reached: actual × 100 ≥ budget × t,
+ * compared exactly on cents (never a rounded percentage), so 24.99% is not
+ * 25% and exactly the budget is 100%. A zero budget has no percentage: any
+ * spending against it is past the limit (every threshold), none is nothing.
+ */
+export function budgetThresholdsReached(budget: MoneyInput, actual: MoneyInput): BudgetThreshold[] {
+  const b = Money.of(budget);
+  const a = Money.of(actual);
+  if (b.isZero()) return a.isPositive() ? [...BUDGET_THRESHOLDS] : [];
+  return BUDGET_THRESHOLDS.filter((t) => a.times(100).gte(b.times(t)));
 }
 
 // ---------------------------------------------------------------- resolution

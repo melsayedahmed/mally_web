@@ -6,6 +6,7 @@ import { Button, buttonClass } from '../../components/ui/Button';
 import { TextField } from '../../components/ui/Field';
 import { AuthLayout, FormAlert, useAuthForm } from '../../features/auth/components';
 import { api } from '../../lib/api';
+import { t } from '@pfm/shared';
 
 export function ForgotPasswordPage() {
   const [sentTo, setSentTo] = useState<string | null>(null);
@@ -19,22 +20,21 @@ export function ForgotPasswordPage() {
   const backToLogin = (
     <Link to="/login" className="inline-flex items-center gap-1 font-semibold text-brand-700 hover:underline dark:text-brand-400">
       <ArrowRight className="size-4" aria-hidden />
-      العودة لتسجيل الدخول
+      {t('العودة لتسجيل الدخول')}
     </Link>
   );
 
   if (sentTo) {
     return (
-      <AuthLayout icon={MailCheck} title="تفقد بريدك الإلكتروني" subtitle="أرسلنا التعليمات إن كان البريد مسجلاً لدينا" footer={backToLogin}>
+      <AuthLayout icon={MailCheck} title={t('تفقد بريدك الإلكتروني')} subtitle={t('أرسلنا التعليمات إن كان البريد مسجلاً لدينا')} footer={backToLogin}>
         <div className="flex flex-col gap-4">
           {/* Same message whether or not the account exists: nobody can probe which emails are registered. */}
           <FormAlert tone="success">
-            إذا كان <span dir="ltr" className="font-semibold">{sentTo}</span> مسجلاً لدينا فستصلك رسالة خلال دقائق فيها رابط لتعيين كلمة مرور جديدة.
-            الرابط صالح لمدة ساعة ويُستخدم مرة واحدة.
+            {t('إذا كان')}{' '}<span dir="ltr" className="font-semibold">{sentTo}</span>{' '}{t('مسجلاً لدينا فستصلك رسالة خلال دقائق فيها رابط لتعيين كلمة مرور جديدة. الرابط صالح لمدة ساعة ويُستخدم مرة واحدة.')}
           </FormAlert>
-          <p className="text-[13px] leading-6 text-slate-500">لم تصلك الرسالة؟ تفقد مجلد الرسائل غير المرغوب فيها، أو أعد المحاولة بعد قليل.</p>
+          <p className="text-[13px] leading-6 text-slate-500">{t('لم تصلك الرسالة؟ تفقد مجلد الرسائل غير المرغوب فيها، أو أعد المحاولة بعد قليل.')}</p>
           <button type="button" className={buttonClass('secondary', 'md', 'h-11')} onClick={() => setSentTo(null)}>
-            إرسال الرابط مرة أخرى
+            {t('إرسال الرابط مرة أخرى')}
           </button>
         </div>
       </AuthLayout>
@@ -42,11 +42,11 @@ export function ForgotPasswordPage() {
   }
 
   return (
-    <AuthLayout icon={KeyRound} title="نسيت كلمة المرور؟" subtitle="أدخل بريدك وسنرسل لك رابطاً لتعيين كلمة مرور جديدة" footer={backToLogin}>
+    <AuthLayout icon={KeyRound} title={t('نسيت كلمة المرور؟')} subtitle={t('أدخل بريدك وسنرسل لك رابطاً لتعيين كلمة مرور جديدة')} footer={backToLogin}>
       <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
         {formError && <FormAlert>{formError}</FormAlert>}
         <TextField
-          label="البريد الإلكتروني"
+          label={t('البريد الإلكتروني')}
           type="email"
           inputMode="email"
           autoComplete="email"
@@ -59,7 +59,7 @@ export function ForgotPasswordPage() {
           className="text-left"
         />
         <Button type="submit" loading={pending} className="h-11">
-          إرسال رابط إعادة التعيين
+          {t('إرسال رابط إعادة التعيين')}
         </Button>
       </form>
     </AuthLayout>

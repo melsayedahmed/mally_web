@@ -13,6 +13,7 @@ import { cn } from '../lib/cn';
 import { formatDate } from '../lib/format';
 import { useToast } from '../components/ui/Toast';
 import { usePeriod } from '../state/period';
+import { t } from '@pfm/shared';
 
 /** One labelled figure in a report section. */
 function Row({ label, hint, children, strong }: { label: string; hint?: string; children: ReactNode; strong?: boolean }) {
@@ -43,92 +44,92 @@ function ReportBody({ r }: { r: MonthlyReport }) {
   const top = r.statistics.highestSpendingCategory;
   return (
     <div className="flex flex-col gap-6">
-      <section aria-label="ملخص الشهر" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile label="إجمالي الدخل">
+      <section aria-label={t('ملخص الشهر')} className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatTile label={t('إجمالي الدخل')}>
           <MoneyText value={r.summary.totalIncome} />
         </StatTile>
-        <StatTile label="إجمالي المصروفات">
+        <StatTile label={t('إجمالي المصروفات')}>
           <MoneyText value={r.summary.totalExpenses} />
         </StatTile>
-        <StatTile label="الصافي" hint="الدخل − المصروفات">
+        <StatTile label={t('الصافي')} hint={t('الدخل − المصروفات')}>
           <MoneyText value={r.summary.net} colored />
         </StatTile>
-        <StatTile label="نسبة الادخار" hint={r.summary.savingsRatePercent === null ? 'لا يوجد دخل هذا الشهر' : 'الصافي ÷ الدخل'}>
+        <StatTile label={t('نسبة الادخار')} hint={r.summary.savingsRatePercent === null ? t('لا يوجد دخل هذا الشهر') : t('الصافي ÷ الدخل')}>
           <span className="num">{percent(r.summary.savingsRatePercent)}</span>
         </StatTile>
       </section>
 
       <div className="grid gap-6 lg:grid-cols-2 print:grid-cols-2">
-        <Section title="الأموال" subtitle="الأرصدة الحالية للمحافظ النشطة والاستثمارات">
-          <Row label="إجمالي أرصدة المحافظ">
+        <Section title={t('الأموال')} subtitle={t('الأرصدة الحالية للمحافظ النشطة والاستثمارات')}>
+          <Row label={t('إجمالي أرصدة المحافظ')}>
             <MoneyText value={r.money.totalWalletBalance} />
           </Row>
-          <Row label="السيولة المتاحة" hint="أرصدة المحافظ − الديون المستحقة">
+          <Row label={t('السيولة المتاحة')} hint={t('أرصدة المحافظ − الديون المستحقة')}>
             <MoneyText value={r.money.availableLiquidity} colored={r.money.availableLiquidity.startsWith('-')} />
           </Row>
-          <Row label="قيمة الاستثمارات" hint="الذهب + الشهادات القائمة">
+          <Row label={t('قيمة الاستثمارات')} hint={t('الذهب + الشهادات القائمة')}>
             <MoneyText value={r.money.investmentValue} />
           </Row>
-          <Row label="— الذهب" hint="بالقيمة الحالية حيث يوجد سعر، وإلا بسعر الشراء">
+          <Row label={t('— الذهب')} hint={t('بالقيمة الحالية حيث يوجد سعر، وإلا بسعر الشراء')}>
             <MoneyText value={r.money.goldValue} />
           </Row>
-          <Row label="— الشهادات البنكية">
+          <Row label={t('— الشهادات البنكية')}>
             <MoneyText value={r.money.certificatesValue} />
           </Row>
-          <Row label="صافي المركز المالي" hint="المحافظ + السلف + الاستثمارات − الديون" strong>
+          <Row label={t('صافي المركز المالي')} hint={t('المحافظ + السلف + الاستثمارات − الديون')} strong>
             <MoneyText value={r.money.netFinancialPosition} colored={r.money.netFinancialPosition.startsWith('-')} />
           </Row>
         </Section>
 
-        <Section title="الالتزامات" subtitle="المبالغ القائمة حالياً">
-          <Row label="سلف لم تُرد" hint="مبالغ لك عند الآخرين">
+        <Section title={t('الالتزامات')} subtitle={t('المبالغ القائمة حالياً')}>
+          <Row label={t('سلف لم تُرد')} hint={t('مبالغ لك عند الآخرين')}>
             <MoneyText value={r.loans.outstanding} />
           </Row>
-          <Row label="ديون لسه عليا" hint="مبالغ عليك للآخرين">
+          <Row label={t('ديون لسه عليا')} hint={t('مبالغ عليك للآخرين')}>
             <MoneyText value={r.debts.outstanding} />
           </Row>
-          <Row label="المتبقي في الجمعيات" hint="أقساط متبقية في الجمعيات النشطة">
+          <Row label={t('المتبقي في الجمعيات')} hint={t('أقساط متبقية في الجمعيات النشطة')}>
             <MoneyText value={r.associations.remaining} />
           </Row>
         </Section>
 
         <Card className="break-inside-avoid">
-          <CardHeader title="الميزانية" subtitle="التصنيفات التي لها ميزانية شهرية" actions={<BudgetStatusBadge status={r.budget.overallStatus} />} />
+          <CardHeader title={t('الميزانية')} subtitle={t('التصنيفات التي لها ميزانية شهرية')} actions={<BudgetStatusBadge status={r.budget.overallStatus} />} />
           {r.budget.budgetedCount === 0 ? (
-            <EmptyState title="لا توجد ميزانية لهذا الشهر" description="حدّد ميزانية للتصنيفات من صفحة الميزانية الشهرية." />
+            <EmptyState title={t('لا توجد ميزانية لهذا الشهر')} description={t('حدّد ميزانية للتصنيفات من صفحة الميزانية الشهرية.')} />
           ) : (
             <>
               <div className="flex flex-col gap-2 px-5 pt-4">
                 <div className="flex justify-between text-xs text-slate-500">
-                  <span>الاستخدام</span>
+                  <span>{t('الاستخدام')}</span>
                   <span className="num">{percent(r.budget.overallUsagePercent)}</span>
                 </div>
                 <UsageBar usagePercent={r.budget.overallUsagePercent} status={r.budget.overallStatus} />
               </div>
               <dl className="mt-2 divide-y divide-slate-100 dark:divide-slate-800">
-                <Row label="إجمالي الميزانية">
+                <Row label={t('إجمالي الميزانية')}>
                   <MoneyText value={r.budget.totalBudget} />
                 </Row>
-                <Row label="الصرف الفعلي">
+                <Row label={t('الصرف الفعلي')}>
                   <MoneyText value={r.budget.totalActual} />
                 </Row>
-                <Row label="المتبقي">
+                <Row label={t('المتبقي')}>
                   <MoneyText value={r.budget.totalRemaining} colored={r.budget.totalRemaining.startsWith('-')} />
                 </Row>
               </dl>
               <div className="border-t border-slate-100 px-5 py-4 dark:border-slate-800">
                 <h3 className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                  تصنيفات تجاوزت الميزانية (<span className="num">{r.budget.overBudgetCount}</span>)
+                  {t('تصنيفات تجاوزت الميزانية (')}<span className="num">{r.budget.overBudgetCount}</span>)
                 </h3>
                 {r.budget.overBudgetCategories.length === 0 ? (
-                  <p className="mt-2 text-xs text-slate-500">لم يتجاوز أي تصنيف ميزانيته هذا الشهر.</p>
+                  <p className="mt-2 text-xs text-slate-500">{t('لم يتجاوز أي تصنيف ميزانيته هذا الشهر.')}</p>
                 ) : (
                   <ul className="mt-2 flex flex-col gap-1.5">
                     {r.budget.overBudgetCategories.map((c) => (
                       <li key={c.categoryId} className="flex items-center justify-between gap-3 text-sm">
                         <span className="font-medium text-slate-800 dark:text-slate-100">{c.name}</span>
                         <span className="text-xs text-slate-500">
-                          <MoneyText value={c.actual} className="font-semibold text-rose-600" /> من <MoneyText value={c.budget ?? '0'} /> ·{' '}
+                          <MoneyText value={c.actual} className="font-semibold text-rose-600" />{' '}{t('من')}{' '}<MoneyText value={c.budget ?? '0'} /> ·{' '}
                           <span className="num">{percent(c.usagePercent)}</span>
                         </span>
                       </li>
@@ -140,8 +141,8 @@ function ReportBody({ r }: { r: MonthlyReport }) {
           )}
         </Card>
 
-        <Section title="إحصائيات رئيسية">
-          <Row label="أعلى تصنيف صرفاً" hint={top?.sharePercent ? `${top.sharePercent}% من المصروفات` : undefined}>
+        <Section title={t('إحصائيات رئيسية')}>
+          <Row label={t('أعلى تصنيف صرفاً')} hint={top?.sharePercent ? t('{0}% من المصروفات', [top.sharePercent]) : undefined}>
             {top ? (
               <span>
                 {top.name} · <MoneyText value={top.amount} />
@@ -150,10 +151,10 @@ function ReportBody({ r }: { r: MonthlyReport }) {
               '—'
             )}
           </Row>
-          <Row label="متوسط الصرف اليومي" hint={`إجمالي المصروفات ÷ ${r.statistics.daysInMonth} يوم`}>
+          <Row label={t('متوسط الصرف اليومي')} hint={t('إجمالي المصروفات ÷ {0} يوم', [r.statistics.daysInMonth])}>
             <MoneyText value={r.statistics.averageDailySpending} />
           </Row>
-          <Row label="إجمالي العمليات" hint={`${r.statistics.incomeTransactions} دخل · ${r.statistics.expenseTransactions} مصروف`}>
+          <Row label={t('إجمالي العمليات')} hint={t('{0} دخل · {1} مصروف', [r.statistics.incomeTransactions, r.statistics.expenseTransactions])}>
             <span className="num">{r.statistics.totalTransactions}</span>
           </Row>
         </Section>
@@ -178,7 +179,7 @@ function ReviewButton({ period }: { period: Period }) {
   if (g.data?.reviewedMonths.includes(key)) {
     return (
       <span className="inline-flex h-10 items-center gap-1.5 px-2 text-sm font-semibold text-brand-700 dark:text-brand-400">
-        <CalendarCheck2 className="size-4" aria-hidden /> تمت مراجعة الشهر
+        <CalendarCheck2 className="size-4" aria-hidden />{' '}{t('تمت مراجعة الشهر')}
       </span>
     );
   }
@@ -189,12 +190,12 @@ function ReviewButton({ period }: { period: Period }) {
       disabled={!g.data}
       onClick={() =>
         review.mutate(period, {
-          onSuccess: () => toast.success('أحسنت! تم تسجيل مراجعة الشهر'),
-          onError: (e) => toast.error(e instanceof ApiError ? e.message : 'تعذر الحفظ'),
+          onSuccess: () => toast.success(t('أحسنت! تم تسجيل مراجعة الشهر')),
+          onError: (e) => toast.error(e instanceof ApiError ? e.message : t('تعذر الحفظ')),
         })
       }
     >
-      أنهيت مراجعة الشهر
+      {t('أنهيت مراجعة الشهر')}
     </Button>
   );
 }
@@ -208,10 +209,10 @@ export function MonthlyReportPage() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-slate-900 dark:text-white">التقرير المالي — {r?.label ?? '…'}</h2>
+          <h2 className="text-xl font-bold text-slate-900 dark:text-white">{t('التقرير المالي — {0}', [r?.label ?? '…'])}</h2>
           {r && (
             <p className="mt-1 text-xs text-slate-500">
-              من {formatDate(r.range.start)} إلى {formatDate(r.range.end)}
+              {t('من {0} إلى {1}', [formatDate(r.range.start), formatDate(r.range.end)])}
             </p>
           )}
         </div>
@@ -222,17 +223,17 @@ export function MonthlyReportPage() {
             download
             className="inline-flex h-10 items-center gap-2 rounded-xl bg-white px-4 text-sm font-medium text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-200 dark:ring-slate-700 dark:hover:bg-slate-800"
           >
-            <Download className="size-4" /> تصدير CSV / Excel
+            <Download className="size-4" />{' '}{t('تصدير CSV / Excel')}
           </a>
           <Button variant="secondary" icon={<Printer className="size-4" />} onClick={() => window.print()} disabled={!r}>
-            طباعة / PDF
+            {t('طباعة / PDF')}
           </Button>
         </div>
       </div>
 
       {report.isError ? (
         <Card>
-          <ErrorState message={report.error instanceof ApiError ? report.error.message : 'تعذر تحميل التقرير'} onRetry={() => report.refetch()} />
+          <ErrorState message={report.error instanceof ApiError ? report.error.message : t('تعذر تحميل التقرير')} onRetry={() => report.refetch()} />
         </Card>
       ) : !r ? (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

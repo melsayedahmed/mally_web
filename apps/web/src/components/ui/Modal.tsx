@@ -2,6 +2,7 @@ import { X } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from '../../lib/cn';
+import { t } from '@pfm/shared';
 
 export interface ModalProps {
   open: boolean;
@@ -101,7 +102,7 @@ export function Modal({ open, onClose, title, description, children, footer, var
             onClick={onClose}
             disabled={busy}
             className="-m-1 grid size-9 shrink-0 place-items-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-            aria-label="إغلاق"
+            aria-label={t('إغلاق')}
           >
             <X className="size-5" />
           </button>

@@ -21,6 +21,7 @@ import {
   Trophy,
 } from 'lucide-react';
 import { cn } from '../../lib/cn';
+import { t } from '@pfm/shared';
 
 export const ICONS: Record<string, LucideIcon> = {
   sprout: Sprout,
@@ -89,7 +90,7 @@ export function LevelRing({ info, size = 64 }: { info: LevelInfo; size?: number 
       </svg>
       <div className="absolute inset-0 grid place-items-center">
         <div className="text-center leading-none">
-          <span className="block text-[10px] font-semibold text-slate-500">مستوى</span>
+          <span className="block text-[10px] font-semibold text-slate-500">{t('مستوى')}</span>
           <span className="block text-xl font-extrabold tabular-nums text-slate-900 dark:text-white">{info.level}</span>
         </div>
       </div>
@@ -136,10 +137,10 @@ export function StreakPill({ days, active }: { days: number; active: boolean }) 
         'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold tabular-nums ring-1 ring-inset',
         days > 0 ? 'bg-orange-50 text-orange-700 ring-orange-200 dark:bg-orange-500/10 dark:text-orange-300 dark:ring-orange-500/20' : 'bg-slate-100 text-slate-500 ring-slate-200 dark:bg-slate-800 dark:ring-slate-700',
       )}
-      title={active ? 'سجّلت نشاطاً اليوم' : 'سجّل نشاطاً مالياً اليوم لتستمر السلسلة'}
+      title={active ? t('سجّلت نشاطاً اليوم') : t('سجّل نشاطاً مالياً اليوم لتستمر السلسلة')}
     >
       <Flame className={cn('size-3.5', days > 0 && 'fill-orange-400/40')} aria-hidden />
-      {days > 0 ? `${n(days)} ${days === 1 ? 'يوم' : days <= 10 ? 'أيام' : 'يوماً'}` : 'لا سلسلة بعد'}
+      {days > 0 ? `${n(days)} ${days === 1 ? t('يوم') : days <= 10 ? t('أيام') : t('يوماً')}` : t('لا سلسلة بعد')}
     </span>
   );
 }

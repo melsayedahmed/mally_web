@@ -6,16 +6,17 @@ import { cn } from '../../lib/cn';
 import { formatTimestamp } from '../../lib/format';
 import { maskAmountsInText, usePrivacy } from '../../lib/privacy';
 import { useNotificationActions } from './hooks';
+import { appLocale, t, translateText } from '@pfm/shared';
 
 export const CATEGORY: Record<NotificationCategory, { label: string; icon: LucideIcon; tone: string }> = {
-  security: { label: 'الأمان', icon: ShieldCheck, tone: 'bg-rose-500/10 text-rose-600 dark:text-rose-400' },
-  certificates: { label: 'الشهادات', icon: ScrollText, tone: 'bg-violet-500/10 text-violet-600 dark:text-violet-400' },
-  financial: { label: 'مالية', icon: Wallet, tone: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' },
-  system: { label: 'النظام', icon: Megaphone, tone: 'bg-sky-500/10 text-sky-600 dark:text-sky-400' },
-  progress: { label: 'رحلتي المالية', icon: Trophy, tone: 'bg-amber-500/10 text-amber-600 dark:text-amber-400' },
+  security: { label: t('الأمان'), icon: ShieldCheck, tone: 'bg-rose-500/10 text-rose-600 dark:text-rose-400' },
+  certificates: { label: t('الشهادات'), icon: ScrollText, tone: 'bg-violet-500/10 text-violet-600 dark:text-violet-400' },
+  financial: { label: t('مالية'), icon: Wallet, tone: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' },
+  system: { label: t('النظام'), icon: Megaphone, tone: 'bg-sky-500/10 text-sky-600 dark:text-sky-400' },
+  progress: { label: t('رحلتي المالية'), icon: Trophy, tone: 'bg-amber-500/10 text-amber-600 dark:text-amber-400' },
 };
 
-const relative = new Intl.RelativeTimeFormat('ar', { numeric: 'auto' });
+const relative = new Intl.RelativeTimeFormat(appLocale('ar'), { numeric: 'auto' });
 function ago(iso: string): string {
   const minutes = Math.round((Date.parse(iso) - Date.now()) / 60_000);
   if (Math.abs(minutes) < 60) return relative.format(minutes, 'minute');
@@ -53,13 +54,13 @@ export function NotificationItemView({ n, compact = false, onNavigate }: { n: No
         unread ? 'bg-brand-50/60 dark:bg-brand-500/[0.06]' : 'hover:bg-slate-50 dark:hover:bg-slate-800/40',
       )}
     >
-      {unread && <span className="absolute start-1 top-1/2 size-1.5 -translate-y-1/2 rounded-full bg-brand-500" aria-label="غير مقروء" />}
+      {unread && <span className="absolute start-1 top-1/2 size-1.5 -translate-y-1/2 rounded-full bg-brand-500" aria-label={t('غير مقروء')} />}
       <span className={cn('mt-0.5 grid size-9 shrink-0 place-items-center rounded-lg', meta.tone)}>
         <Icon className="size-4" aria-hidden />
       </span>
       <button type="button" onClick={open} className="min-w-0 flex-1 text-start focus-visible:outline-none">
-        <p className={cn('text-sm leading-6', unread ? 'font-bold text-slate-900 dark:text-white' : 'font-semibold text-slate-700 dark:text-slate-200')}>{maskAmountsInText(n.title)}</p>
-        <p className={cn('text-[13px] leading-6 text-slate-500 dark:text-slate-400', compact && 'line-clamp-2')}>{maskAmountsInText(n.message)}</p>
+        <p className={cn('text-sm leading-6', unread ? 'font-bold text-slate-900 dark:text-white' : 'font-semibold text-slate-700 dark:text-slate-200')}>{maskAmountsInText(translateText(n.title))}</p>
+        <p className={cn('text-[13px] leading-6 text-slate-500 dark:text-slate-400', compact && 'line-clamp-2')}>{maskAmountsInText(translateText(n.message))}</p>
         <p className="mt-0.5 text-[11px] text-slate-400">
           {meta.label} · {ago(n.createdAt)}
         </p>
@@ -70,8 +71,8 @@ export function NotificationItemView({ n, compact = false, onNavigate }: { n: No
             type="button"
             onClick={() => markRead.mutate(n.id)}
             className="grid size-7 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-            aria-label="تعليم كمقروء"
-            title="تعليم كمقروء"
+            aria-label={t('تعليم كمقروء')}
+            title={t('تعليم كمقروء')}
           >
             <Check className="size-4" />
           </button>
@@ -81,8 +82,8 @@ export function NotificationItemView({ n, compact = false, onNavigate }: { n: No
             type="button"
             onClick={() => remove.mutate(n.id)}
             className="grid size-7 place-items-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10"
-            aria-label="حذف الإشعار"
-            title="حذف"
+            aria-label={t('حذف الإشعار')}
+            title={t('حذف')}
           >
             <Trash2 className="size-4" />
           </button>

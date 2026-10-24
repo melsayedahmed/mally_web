@@ -9,6 +9,7 @@ import { AdminStat, count } from '../../features/admin/ui';
 import { LEAGUE_STYLE, RarityChip } from '../../features/gamification/ui';
 import { api } from '../../lib/api';
 import { cn } from '../../lib/cn';
+import { t } from '@pfm/shared';
 
 /** Horizontal share bars (one hue; value labels in ink, not series colour). */
 function Bars({ rows, empty }: { rows: { key: string; label: ReactNode; value: number }[]; empty: string }) {
@@ -22,7 +23,7 @@ function Bars({ rows, empty }: { rows: { key: string; label: ReactNode; value: n
           <span className="h-2.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" title={`${r.value}`}>
             <span className="block h-full rounded-full bg-brand-500" style={{ width: `${(r.value / max) * 100}%` }} />
           </span>
-          <span className="text-left font-bold tabular-nums text-slate-800 dark:text-slate-100">{count(r.value)}</span>
+          <span className="text-end font-bold tabular-nums text-slate-800 dark:text-slate-100">{count(r.value)}</span>
         </li>
       ))}
     </ul>
@@ -34,14 +35,14 @@ function FlagList({ title, rows, render }: { title: string; rows: { userId: numb
     <div>
       <p className="mb-1.5 text-[13px] font-bold text-slate-700 dark:text-slate-200">{title}</p>
       {rows.length === 0 ? (
-        <p className="text-xs text-slate-500">لا شيء ملحوظ.</p>
+        <p className="text-xs text-slate-500">{t('لا شيء ملحوظ.')}</p>
       ) : (
         <ul className="flex flex-col gap-1">
           {rows.map((r, i) => (
             <li key={`${r.userId}-${i}`} className="flex items-center justify-between gap-2 rounded-lg bg-amber-50/60 px-2.5 py-1.5 text-xs dark:bg-amber-500/[0.06]">
               {render(r as never)}
               <Link to={`/admin/users/${r.userId}`} className="shrink-0 font-semibold text-brand-700 hover:underline dark:text-brand-400">
-                عرض
+                {t('عرض')}
               </Link>
             </li>
           ))}
@@ -55,46 +56,46 @@ function FlagList({ title, rows, render }: { title: string; rows: { userId: numb
 export function AdminGamificationPage() {
   const q = useQuery({ queryKey: ['admin', 'gamification'], queryFn: () => api.get<GamificationAdminStats>('/admin/analytics/gamification'), staleTime: 30_000 });
   if (q.isPending) return <Skeleton className="h-64 w-full rounded-2xl" />;
-  if (q.isError) return <Card><ErrorState message="تعذر تحميل تحليلات التحفيز" onRetry={() => q.refetch()} /></Card>;
+  if (q.isError) return <Card><ErrorState message={t('تعذر تحميل تحليلات التحفيز')} onRetry={() => q.refetch()} /></Card>;
   const s = q.data;
   return (
     <div className="flex flex-col gap-5">
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <AdminStat label="إجمالي النقاط الممنوحة" icon={Sparkles} hint={`${count(s.totals.profiles)} ملف تحفيز`}>
+        <AdminStat label={t('إجمالي النقاط الممنوحة')} icon={Sparkles} hint={t('{0} ملف تحفيز', [count(s.totals.profiles)])}>
           {count(s.totals.xpAwarded)}
         </AdminStat>
-        <AdminStat label="نقاط اليوم" icon={Sparkles} accent="sky">
+        <AdminStat label={t('نقاط اليوم')} icon={Sparkles} accent="sky">
           {count(s.totals.xpToday)}
         </AdminStat>
-        <AdminStat label="متوسط نقاط 30 يوماً لكل حساب كسب نقاطاً" icon={Users} accent="violet" hint={`${count(s.totals.activeUsers30d)} حساب كسب نقاطاً خلال 30 يوماً`}>
+        <AdminStat label={t('متوسط نقاط 30 يوماً لكل حساب كسب نقاطاً')} icon={Users} accent="violet" hint={t('{0} حساب كسب نقاطاً خلال 30 يوماً', [count(s.totals.activeUsers30d)])}>
           {count(s.totals.avgXpPerActiveUser)}
         </AdminStat>
-        <AdminStat label="سلاسل نشطة" icon={Flame} accent="amber" hint={`المتوسط ${s.streaks.averageActive} يوم · الأطول ${count(s.streaks.longestCurrent)}`}>
+        <AdminStat label={t('سلاسل نشطة')} icon={Flame} accent="amber" hint={t('المتوسط {0} يوم · الأطول {1}', [s.streaks.averageActive, count(s.streaks.longestCurrent)])}>
           {count(s.streaks.active)}
         </AdminStat>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
-          <CardHeader title="التحديات" subtitle={`${count(s.challenges.activeNow)} قيد التقدم · ${count(s.challenges.completedThisMonth)} مكتمل هذا الشهر`} icon={<Target className="size-4" />} />
+          <CardHeader title={t('التحديات')} subtitle={t('{0} قيد التقدم · {1} مكتمل هذا الشهر', [count(s.challenges.activeNow), count(s.challenges.completedThisMonth)])} icon={<Target className="size-4" />} />
           <div className="p-5">
-            <Bars rows={s.challenges.byChallenge.map((c) => ({ key: c.key, label: c.title, value: c.completions }))} empty="لم يُكمل أحد تحدياً هذا الشهر بعد." />
+            <Bars rows={s.challenges.byChallenge.map((c) => ({ key: c.key, label: c.title, value: c.completions }))} empty={t('لم يُكمل أحد تحدياً هذا الشهر بعد.')} />
           </div>
         </Card>
         <Card>
-          <CardHeader title="أكثر الإنجازات فتحاً" icon={<Trophy className="size-4" />} />
+          <CardHeader title={t('أكثر الإنجازات فتحاً')} icon={<Trophy className="size-4" />} />
           <div className="p-5">
-            <Bars rows={s.topAchievements.map((a) => ({ key: a.key, label: <span className="flex items-center gap-1.5">{a.name} <RarityChip rarity={a.rarity} /></span>, value: a.unlocked }))} empty="لا توجد إنجازات بعد." />
+            <Bars rows={s.topAchievements.map((a) => ({ key: a.key, label: <span className="flex items-center gap-1.5">{a.name} <RarityChip rarity={a.rarity} /></span>, value: a.unlocked }))} empty={t('لا توجد إنجازات بعد.')} />
           </div>
         </Card>
         <Card>
-          <CardHeader title="توزيع المستويات" subtitle="عدد المستخدمين في كل مستوى" />
+          <CardHeader title={t('توزيع المستويات')} subtitle={t('عدد المستخدمين في كل مستوى')} />
           <div className="p-5">
-            <Bars rows={s.levels.map((l) => ({ key: String(l.level), label: `${l.level} · ${l.title}`, value: l.users }))} empty="لا توجد ملفات بعد." />
+            <Bars rows={s.levels.map((l) => ({ key: String(l.level), label: `${l.level} · ${l.title}`, value: l.users }))} empty={t('لا توجد ملفات بعد.')} />
           </div>
         </Card>
         <Card>
-          <CardHeader title="الدوريات والمشاركة" subtitle="الدوري الحالي وخيار الظهور في لوحة المتصدرين" />
+          <CardHeader title={t('الدوريات والمشاركة')} subtitle={t('الدوري الحالي وخيار الظهور في لوحة المتصدرين')} />
           <div className="grid gap-5 p-5 sm:grid-cols-2">
             <ul className="flex flex-col gap-2">
               {s.leagues.map((l) => (
@@ -117,10 +118,10 @@ export function AdminGamificationPage() {
       </div>
 
       <Card>
-        <CardHeader title="مؤشرات للمراجعة" subtitle="إشارات فقط — لا يُتخذ أي إجراء تلقائي على الحسابات" icon={<AlertTriangle className="size-4" />} />
+        <CardHeader title={t('مؤشرات للمراجعة')} subtitle={t('إشارات فقط — لا يُتخذ أي إجراء تلقائي على الحسابات')} icon={<AlertTriangle className="size-4" />} />
         <div className="grid gap-5 p-5 md:grid-cols-2 xl:grid-cols-4">
           <FlagList
-            title="قفزات غير معتادة في النقاط (اليوم)"
+            title={t('قفزات غير معتادة في النقاط (اليوم)')}
             rows={s.flags.xpSpikes}
             render={(r: GamificationAdminStats['flags']['xpSpikes'][number]) => (
               <span className="truncate" dir="ltr">
@@ -129,7 +130,7 @@ export function AdminGamificationPage() {
             )}
           />
           <FlagList
-            title="تجاوز حدود المكافآت (7 أيام)"
+            title={t('تجاوز حدود المكافآت (7 أيام)')}
             rows={s.flags.capHits}
             render={(r: GamificationAdminStats['flags']['capHits'][number]) => (
               <span className="truncate" dir="ltr">
@@ -138,7 +139,7 @@ export function AdminGamificationPage() {
             )}
           />
           <FlagList
-            title="محاولات مكافأة مكررة (7 أيام)"
+            title={t('محاولات مكافأة مكررة (7 أيام)')}
             rows={s.flags.duplicateAttempts}
             render={(r: GamificationAdminStats['flags']['duplicateAttempts'][number]) => (
               <span className="truncate" dir="ltr">
@@ -147,7 +148,7 @@ export function AdminGamificationPage() {
             )}
           />
           <FlagList
-            title="إنشاء سجلات مفرط (24 ساعة)"
+            title={t('إنشاء سجلات مفرط (24 ساعة)')}
             rows={s.flags.heavyRecordCreation}
             render={(r: GamificationAdminStats['flags']['heavyRecordCreation'][number]) => (
               <span className="truncate" dir="ltr">

@@ -42,7 +42,7 @@ async function one<T>(q: Queryable, sql: string, params: unknown[]): Promise<T |
 
 export async function getSettings(q: Queryable): Promise<Settings> {
   const { rows } = await q.query<Row>(
-    'SELECT currency_code, locale, numbering_system, payday_day, updated_at FROM settings WHERE id = 1',
+    'SELECT currency_code, language, locale, numbering_system, payday_day, updated_at FROM settings WHERE id = 1',
   );
   // The timezone is system configuration (APP_TIMEZONE), not a stored setting.
   return { ...mapRow<Settings>(rows[0]!), timezone: appTimeZone() };

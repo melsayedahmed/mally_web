@@ -3,19 +3,20 @@
  * Shared by the API (authoritative) and the web forms (instant feedback).
  */
 import { z } from 'zod';
+import { t } from '../i18n';
 
 export const PASSWORD_MIN_LENGTH = 8;
 export const PASSWORD_MAX_LENGTH = 128;
 
 export const AUTH_MSG = {
-  email: 'أدخل بريداً إلكترونياً صحيحاً',
-  phone: 'أدخل رقم موبايل صحيحاً، مثل 01012345678 أو ‎+201012345678',
-  passwordShort: `كلمة المرور يجب ألا تقل عن ${PASSWORD_MIN_LENGTH} أحرف`,
-  passwordLong: `كلمة المرور يجب ألا تزيد عن ${PASSWORD_MAX_LENGTH} حرفاً`,
-  passwordWeak: 'كلمة المرور يجب أن تحتوي على حرف واحد ورقم واحد على الأقل',
-  passwordMismatch: 'كلمتا المرور غير متطابقتين',
-  required: 'هذا الحقل مطلوب',
-  samePassword: 'كلمة المرور الجديدة يجب أن تختلف عن الحالية',
+  email: t('أدخل بريداً إلكترونياً صحيحاً'),
+  phone: t('أدخل رقم موبايل صحيحاً، مثل 01012345678 أو ‎+201012345678'),
+  passwordShort: t('كلمة المرور يجب ألا تقل عن {0} أحرف', [PASSWORD_MIN_LENGTH]),
+  passwordLong: t('كلمة المرور يجب ألا تزيد عن {0} حرفاً', [PASSWORD_MAX_LENGTH]),
+  passwordWeak: t('كلمة المرور يجب أن تحتوي على حرف واحد ورقم واحد على الأقل'),
+  passwordMismatch: t('كلمتا المرور غير متطابقتين'),
+  required: t('هذا الحقل مطلوب'),
+  samePassword: t('كلمة المرور الجديدة يجب أن تختلف عن الحالية'),
 } as const;
 
 /** Lower-cased, trimmed email. */
@@ -72,7 +73,14 @@ const confirmed = <T extends { password: string; confirmPassword: string }>(v: T
 };
 
 export const registerSchema = z
-  .object({ email: emailField, phone: phoneField, password: newPasswordField, confirmPassword: z.string({ error: AUTH_MSG.required }) })
+  .object({
+    email: emailField,
+    phone: phoneField,
+    password: newPasswordField,
+    confirmPassword: z.string({ error: AUTH_MSG.required }),
+    /** The interface language chosen on the sign-up screen (kept with the new account). */
+    language: z.enum(['ar', 'en']).optional(),
+  })
   .superRefine(confirmed);
 export type RegisterInput = z.input<typeof registerSchema>;
 
@@ -81,19 +89,19 @@ export type LoginInput = z.input<typeof loginSchema>;
 
 export const forgotPasswordSchema = z.object({ email: emailField });
 
-export const resetTokenField = z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'رابط إعادة التعيين غير صالح');
+export const resetTokenField = z.string().regex(/^[A-Za-z0-9_-]{43}$/, t('رابط إعادة التعيين غير صالح'));
 
 export const resetPasswordSchema = z
   .object({ token: resetTokenField, password: newPasswordField, confirmPassword: z.string({ error: AUTH_MSG.required }) })
   .superRefine(confirmed);
 
-export const verifyEmailSchema = z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'رابط التحقق غير صالح') });
+export const verifyEmailSchema = z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/, t('رابط التحقق غير صالح')) });
 
 /** Typed confirmation for deleting the account. */
-export const ACCOUNT_DELETE_CONFIRMATION = 'حذف حسابي';
+export const ACCOUNT_DELETE_CONFIRMATION = t('حذف حسابي');
 export const deleteAccountSchema = z.object({
   password: z.string({ error: AUTH_MSG.required }).min(1, AUTH_MSG.required).max(200),
-  confirmation: z.literal(ACCOUNT_DELETE_CONFIRMATION, { error: `اكتب «${ACCOUNT_DELETE_CONFIRMATION}» للتأكيد` }),
+  confirmation: z.literal(ACCOUNT_DELETE_CONFIRMATION, { error: t('اكتب «{0}» للتأكيد', [ACCOUNT_DELETE_CONFIRMATION]) }),
 });
 
 export const changePasswordSchema = z
@@ -105,21 +113,39 @@ export const changePasswordSchema = z
 
 export const profileUpdateSchema = z.object({ phone: phoneField });
 
+// ---------------------------------------------------------------- linked devices (home-screen widget)
+
+export const DEVICE_PLATFORMS = ['android', 'ios'] as const;
+export type DevicePlatform = (typeof DEVICE_PLATFORMS)[number];
+
+/** Link this phone's widget: a name the user recognises in the devices list, and its platform. */
+export const deviceLinkSchema = z.object({
+  name: z
+    .string({ error: AUTH_MSG.required })
+    .trim()
+    .min(1, AUTH_MSG.required)
+    .max(80, t('الحد الأقصى {0} حرفاً', [80]))
+    // eslint-disable-next-line no-control-regex
+    .refine((v) => !/[\u0000-\u001f]/.test(v), t('قيمة غير صالحة')),
+  platform: z.enum(DEVICE_PLATFORMS, { error: t('قيمة غير صالحة') }),
+});
+export type DeviceLink = z.infer<typeof deviceLinkSchema>;
+
 // ---------------------------------------------------------------- onboarding
 
 const optionalName = (max: number) =>
   z
     .string()
     .trim()
-    .max(max, `الحد الأقصى ${max} حرفاً`)
+    .max(max, t('الحد الأقصى {0} حرفاً', [max]))
     .transform((v) => (v === '' ? null : v))
     .nullable()
     .optional();
 
 /** Account → name (also used on the leaderboard when the user chooses to show their name). Empty = none. */
 export const nameUpdateSchema = z.object({
-  fullName: optionalName(100).refine((v) => !v || !v.includes('\u0000'), 'قيمة غير صالحة'),
-  displayName: optionalName(40).refine((v) => !v || !v.includes('\u0000'), 'قيمة غير صالحة'),
+  fullName: optionalName(100).refine((v) => !v || !v.includes('\u0000'), t('قيمة غير صالحة')),
+  displayName: optionalName(40).refine((v) => !v || !v.includes('\u0000'), t('قيمة غير صالحة')),
 });
 
 export const onboardingProgressSchema = z.object({
@@ -128,7 +154,7 @@ export const onboardingProgressSchema = z.object({
     .object({
       fullName: optionalName(100),
       displayName: optionalName(40),
-      country: z.string().regex(/^[A-Z]{2}$/, 'اختر دولة صحيحة').default('EG'),
+      country: z.string().regex(/^[A-Z]{2}$/, t('اختر دولة صحيحة')).default('EG'),
     })
     .optional(),
   tracking: z.array(z.enum(['cash', 'income_expenses', 'gold', 'certificates', 'investments', 'associations'])).max(6).optional(),
@@ -141,7 +167,7 @@ const optionalAmount = z
   .transform((v) => (v === '' ? null : v))
   .nullable()
   .optional()
-  .refine((v) => v === null || v === undefined || /^\d{1,12}(\.\d{1,2})?$/.test(v), 'أدخل مبلغاً صحيحاً (رقم موجب بحد أقصى منزلتين عشريتين)');
+  .refine((v) => v === null || v === undefined || /^\d{1,12}(\.\d{1,2})?$/.test(v), t('أدخل مبلغاً صحيحاً (رقم موجب بحد أقصى منزلتين عشريتين)'));
 
 /** Starting position (all optional). Gold needs both weight and current value. */
 export const initialPositionSchema = z
@@ -154,12 +180,12 @@ export const initialPositionSchema = z
       .transform((v) => (v === '' ? null : v))
       .nullable()
       .optional()
-      .refine((v) => v === null || v === undefined || (/^\d{1,6}(\.\d{1,3})?$/.test(v) && Number(v) > 0), 'أدخل وزناً صحيحاً بالجرام'),
+      .refine((v) => v === null || v === undefined || (/^\d{1,6}(\.\d{1,3})?$/.test(v) && Number(v) > 0), t('أدخل وزناً صحيحاً بالجرام')),
     goldValue: optionalAmount,
   })
   .superRefine((v, ctx) => {
     if (Boolean(v.goldGrams) !== Boolean(v.goldValue)) {
-      ctx.addIssue({ code: 'custom', path: [v.goldGrams ? 'goldValue' : 'goldGrams'], message: 'أدخل وزن الذهب وقيمته معاً' });
+      ctx.addIssue({ code: 'custom', path: [v.goldGrams ? 'goldValue' : 'goldGrams'], message: t('أدخل وزن الذهب وقيمته معاً') });
     }
   });
 
@@ -170,6 +196,7 @@ export const notificationPreferencesSchema = z.object({
   inAppFinancial: z.boolean(),
   inAppGeneral: z.boolean(),
   inAppProgress: z.boolean().default(true),
+  inAppBudget: z.boolean().default(true),
   emailSecurity: z.boolean(),
   emailCertificates: z.boolean(),
   emailSummaries: z.boolean(),
@@ -194,11 +221,11 @@ export const announcementSchema = z.object({
   kind: z.enum(['announcement', 'maintenance', 'product_update']),
   /** Also email it (from the platform's sender) to every account that receives it. */
   email: z.boolean().default(false),
-  title: z.string().trim().min(1, 'العنوان مطلوب').max(120),
-  message: z.string().trim().min(1, 'الرسالة مطلوبة').max(1000),
+  title: z.string().trim().min(1, t('العنوان مطلوب')).max(120),
+  message: z.string().trim().min(1, t('الرسالة مطلوبة')).max(1000),
   actionUrl: z
     .string()
-    .regex(/^\/[^/]/, 'رابط داخلي فقط يبدأ بـ /')
+    .regex(/^\/[^/]/, t('رابط داخلي فقط يبدأ بـ /'))
     .max(200)
     .nullable()
     .optional(),

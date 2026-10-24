@@ -12,7 +12,8 @@
  * are always temporary. Security-relevant events go to security_events
  * (lib/security-log.ts) without passwords, tokens or raw addresses.
  */
-import type { AccountProfile, AccountSession, UserRole } from '@pfm/shared';
+import type { AccountProfile, AccountSession, MoneyDisplay, UserRole } from '@pfm/shared';
+import { displayOf } from '../lib/display';
 import type { Database, Queryable } from '../db/client';
 import { TENANT_ROLE } from '../db/tenant';
 import {
@@ -25,7 +26,7 @@ import {
   verifyPassword,
 } from '../lib/auth';
 import { createHash } from 'node:crypto';
-import { today } from '@pfm/shared';
+import { type AppLanguage, tIn, today } from '@pfm/shared';
 import type { ClientContext } from '../lib/device';
 import { HttpError } from '../lib/errors';
 import { DEFAULT_RATE_LIMITS, type RateLimits, checkLimit, clearHits, consume, pruneHits, recordHit } from '../lib/rate-limit';
@@ -69,6 +70,9 @@ interface UserRow {
   onboarding_step: number;
   onboarding_completed_at: Date | null;
   email_verified_at: Date | null;
+  /** From the account's settings (null before they exist: EGP, Arabic). */
+  currency_code: string | null;
+  language: string | null;
 }
 
 export type ActivityKind = 'account_created' | 'login' | 'password_changed' | 'password_reset' | 'profile_updated';
@@ -81,6 +85,22 @@ const whenAndWhere = (ctx?: ClientContext) => {
 /** Account events for platform analytics: the action only, never credentials or financial values. */
 async function logEvent(q: Queryable, userId: number, kind: ActivityKind) {
   await q.query('INSERT INTO activity_events (user_id, kind) VALUES ($1, $2)', [userId, kind]);
+}
+
+/**
+ * A new account in another language: its starter wallets, categories and
+ * income sources (just seeded, Arabic) are named in that language. The
+ * system records (is_system, looked up by their Arabic name) keep it.
+ */
+async function nameStarterData(q: Queryable, language: AppLanguage) {
+  for (const table of ['wallets', 'expense_categories', 'income_sources']) {
+    const system = table === 'wallets' ? '' : ' AND NOT is_system';
+    const { rows } = await q.query<{ id: number; name: string }>(`SELECT id, name FROM ${table} WHERE true${system}`);
+    for (const row of rows) {
+      const name = tIn(language, row.name);
+      if (name !== row.name) await q.query(`UPDATE ${table} SET name = $1 WHERE id = $2`, [name, row.id]);
+    }
+  }
 }
 
 const MSG = {
@@ -111,10 +131,17 @@ export const toProfile = (u: UserRow): AccountProfile => ({
   displayName: u.display_name,
   onboarding: { completed: u.onboarding_completed_at !== null, step: u.onboarding_step },
   emailVerified: u.email_verified_at !== null,
+  ...(() => {
+    const d = displayOf(u);
+    return { currencyCode: d.currency, language: d.lang };
+  })(),
 });
 
 const USER_COLUMNS =
-  'id, email, phone, password_hash, role, status, created_at, password_changed_at, full_name, display_name, onboarding_step, onboarding_completed_at, email_verified_at';
+  'id, email, phone, password_hash, role, status, created_at, password_changed_at, full_name, display_name, onboarding_step, onboarding_completed_at, email_verified_at, ' +
+  // The account's currency and language (to_jsonb: a database before migration 0068 has no language column).
+  '(SELECT st.currency_code FROM settings st WHERE st.user_id = users.id) AS currency_code, ' +
+  "(SELECT to_jsonb(st) ->> 'language' FROM settings st WHERE st.user_id = users.id) AS language";
 
 // ---------------------------------------------------------------- sessions
 
@@ -137,6 +164,8 @@ export interface ResolvedSession {
   /** Account email and name (for documents the user generates, e.g. export reports). */
   email: string;
   name: string | null;
+  /** The account's ledger currency and interface language (settings), for the request's formatting and messages. */
+  display: MoneyDisplay;
 }
 
 /**
@@ -146,9 +175,21 @@ export interface ResolvedSession {
 export async function resolveSession(db: Database, token: string | undefined, idleDays = DEFAULT_SESSION_IDLE_DAYS): Promise<ResolvedSession | null> {
   if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
   const tokenHash = hashToken(token);
-  const { rows } = await db.query<{ session_id: number | string; user_id: number; role: UserRole; status: string; stale: boolean; email: string; name: string | null }>(
-    `SELECT s.id AS session_id, s.user_id, u.role, u.status, u.email, coalesce(u.full_name, u.display_name) AS name, s.last_seen_at < now() - interval '1 hour' AS stale
+  const { rows } = await db.query<{
+    session_id: number | string;
+    user_id: number;
+    role: UserRole;
+    status: string;
+    stale: boolean;
+    email: string;
+    name: string | null;
+    currency_code: string | null;
+    language: string | null;
+  }>(
+    `SELECT s.id AS session_id, s.user_id, u.role, u.status, u.email, coalesce(u.full_name, u.display_name) AS name, s.last_seen_at < now() - interval '1 hour' AS stale,
+            st.currency_code, to_jsonb(st) ->> 'language' AS language -- (a database before migration 0068 has no language: Arabic)
        FROM sessions s JOIN users u ON u.id = s.user_id
+       LEFT JOIN settings st ON st.user_id = s.user_id
       WHERE s.token_hash = $1 AND s.expires_at > now() AND s.last_seen_at > now() - make_interval(days => $2)`,
     [tokenHash, idleDays],
   );
@@ -158,7 +199,7 @@ export async function resolveSession(db: Database, token: string | undefined, id
     await db.query('UPDATE sessions SET last_seen_at = now() WHERE token_hash = $1', [tokenHash]);
     await db.query('UPDATE users SET last_active_at = now() WHERE id = $1', [row.user_id]);
   }
-  return { userId: row.user_id, sessionId: Number(row.session_id), tokenHash, role: row.role, email: row.email, name: row.name };
+  return { userId: row.user_id, sessionId: Number(row.session_id), tokenHash, role: row.role, email: row.email, name: row.name, display: displayOf(row) };
 }
 
 export async function endSession(db: Database, token: string | undefined) {
@@ -169,7 +210,7 @@ export async function endSession(db: Database, token: string | undefined) {
 
 export async function register(
   deps: AuthDeps,
-  input: { email: string; phone: string; password: string },
+  input: { email: string; phone: string; password: string; language?: 'ar' | 'en' },
   client: string,
   ctx?: ClientContext,
 ): Promise<{ user: AccountProfile; token: string }> {
@@ -211,7 +252,13 @@ export async function register(
       await tx.query(`SELECT set_config('app.user_id', $1, true)`, [String(user.id)]);
       await tx.exec(`SET LOCAL ROLE ${TENANT_ROLE}`);
       await tx.query('SELECT seed_workspace()');
-      return { user: toProfile(user), token };
+      // The language chosen on the sign-up screen (Arabic otherwise).
+      const language = input.language ?? 'ar';
+      if (language !== 'ar') {
+        await tx.query('UPDATE settings SET language = $1', [language]);
+        await nameStarterData(tx, language);
+      }
+      return { user: { ...toProfile(user), language }, token };
     });
   } catch (err) {
     // Two registrations racing for the same email/phone.
@@ -334,6 +381,7 @@ export async function resetPassword({ db }: AuthDeps, token: string, password: s
     await tx.query('UPDATE users SET password_hash = $1, password_changed_at = now() WHERE id = $2', [passwordHash, userId]);
     await tx.query('UPDATE password_resets SET used_at = now() WHERE token_hash = $1', [hashToken(token)]);
     await tx.query('DELETE FROM sessions WHERE user_id = $1', [userId]);
+    await tx.query('DELETE FROM device_tokens WHERE user_id = $1', [userId]);
     await logEvent(tx, userId, 'password_reset');
     await logSecurityEvent(tx, { kind: 'password_reset_completed', userId, detail: { sessionsRevoked: 'all' } });
     await notify(tx, userId, {
@@ -378,6 +426,7 @@ export async function changePassword(
       [passwordHash, userId],
     );
     await tx.query('DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2', [userId, currentSessionHash]);
+    await tx.query('DELETE FROM device_tokens WHERE user_id = $1', [userId]);
     await tx.query('DELETE FROM password_resets WHERE user_id = $1', [userId]);
     await logEvent(tx, userId, 'password_changed');
     await logSecurityEvent(tx, { kind: 'password_changed', userId, detail: { otherSessionsRevoked: true } });
@@ -459,6 +508,7 @@ export async function revokeSession(db: Queryable, userId: number, sessionId: nu
 /** Sign out everywhere except this session. */
 export async function revokeOtherSessions(db: Queryable, userId: number, currentHash: string, client: string): Promise<{ revoked: number }> {
   const { rows } = await db.query('DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2 RETURNING 1', [userId, currentHash]);
+  await db.query('DELETE FROM device_tokens WHERE user_id = $1', [userId]);
   await logSecurityEvent(db, { kind: 'other_sessions_revoked', userId, client, detail: { revoked: rows.length } });
   return { revoked: rows.length };
 }

@@ -3,6 +3,7 @@ import { type Period, periodLabel } from '@pfm/shared';
 import { Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { cn } from '../../lib/cn';
+import { t as tl } from '@pfm/shared';
 
 export const filterControl =
   'h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 shadow-xs transition-[border-color,box-shadow] placeholder:text-slate-400 hover:border-slate-300 focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/15 sm:h-9 dark:border-slate-700/80 dark:bg-slate-950/60 dark:text-slate-200 dark:placeholder:text-slate-500 dark:hover:border-slate-600 dark:focus:border-brand-400';
@@ -57,14 +58,14 @@ export function DateModeFilter({
 }) {
   const modes: [DateMode, string][] = [
     ['month', periodLabel(period)],
-    ['year', `سنة ${period.year}`],
-    ['range', 'نطاق تاريخ'],
-    ...(allowAll ? ([['all', 'الكل']] as [DateMode, string][]) : []),
+    ['year', tl('سنة {0}', [period.year])],
+    ['range', tl('نطاق تاريخ')],
+    ...(allowAll ? ([['all', tl('الكل')]] as [DateMode, string][]) : []),
   ];
   const invalid = value.mode === 'range' && !!value.from && !!value.to && value.from > value.to;
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <div role="radiogroup" aria-label="الفترة" className={segmented}>
+      <div role="radiogroup" aria-label={tl('الفترة')} className={segmented}>
         {modes.map(([mode, label]) => (
           <button
             key={mode}
@@ -81,12 +82,12 @@ export function DateModeFilter({
       {value.mode === 'range' && (
         <div className="flex items-center gap-1.5 text-xs text-slate-500">
           <label className="sr-only" htmlFor={`${idPrefix}-from`}>
-            من تاريخ
+            {tl('من تاريخ')}
           </label>
           <input id={`${idPrefix}-from`} type="date" value={value.from} onChange={(e) => onChange({ ...value, from: e.target.value })} className={filterControl} />
-          <span>إلى</span>
+          <span>{tl('إلى')}</span>
           <label className="sr-only" htmlFor={`${idPrefix}-to`}>
-            إلى تاريخ
+            {tl('إلى تاريخ')}
           </label>
           <input
             id={`${idPrefix}-to`}
@@ -96,7 +97,7 @@ export function DateModeFilter({
             className={cn(filterControl, invalid && 'border-rose-400')}
             aria-invalid={invalid}
           />
-          {invalid && <span className="text-rose-600">تاريخ النهاية قبل البداية</span>}
+          {invalid && <span className="text-rose-600">{tl('تاريخ النهاية قبل البداية')}</span>}
         </div>
       )}
     </div>
@@ -106,7 +107,7 @@ export function DateModeFilter({
 export function SearchBox({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
   return (
     <label className="relative block">
-      <span className="sr-only">بحث</span>
+      <span className="sr-only">{tl('بحث')}</span>
       <Search className="pointer-events-none absolute inset-y-0 start-3 my-auto size-4 text-slate-400" />
       <input type="search" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className={cn(filterControl, 'w-full ps-9')} />
     </label>
