@@ -138,7 +138,7 @@ export function createTransfer(db: Database, input: TransferCreate, { history = 
       if (existing) return getTransfer(tx, existing);
     }
     const from = await requireWallet(tx, input.fromWalletId, input.date, 'المحفظة المحوَّل منها');
-    const to = await requireWallet(tx, input.toWalletId, input.date, 'المحفظة المحوَّل إليها');
+    const to = await requireWallet(tx, input.toWalletId, input.date, 'المحفظة المحوَّل إليها', { incoming: true });
     const applyFee = input.applyFee ?? true;
     const fee = feeFor(from, input.amount, applyFee);
     if (!history && fee.payer === 'source') await assertCovers(tx, from, sourceDebit(input.amount, fee));

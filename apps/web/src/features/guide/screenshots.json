@@ -351,22 +351,22 @@
       }
     },
     "credit-card-detail": {
-      "sourceHash": "f526b2429df7dc68",
-      "capturedAt": "2026-10-24T16:13:34.244Z",
-      "appVersion": "0.1.0+3c43a0f+changes",
+      "sourceHash": "9a11c28ee26a6326",
+      "capturedAt": "2026-10-24T19:37:02.532Z",
+      "appVersion": "0.1.0+8093bdf+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/credit-card-detail.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 78902
+            "bytes": 79637
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/credit-card-detail.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 69266
+            "bytes": 70980
           }
         },
         "en": {
@@ -374,34 +374,34 @@
             "src": "/guide/shots/en/desktop/credit-card-detail.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 82770
+            "bytes": 83595
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/credit-card-detail.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 69910
+            "bytes": 71999
           }
         }
       }
     },
     "credit-cards": {
-      "sourceHash": "2c6acc967cc43445",
-      "capturedAt": "2026-10-24T16:13:24.026Z",
-      "appVersion": "0.1.0+3c43a0f+changes",
+      "sourceHash": "3d32d9ce3999847f",
+      "capturedAt": "2026-10-24T19:32:12.447Z",
+      "appVersion": "0.1.0+8093bdf+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/credit-cards.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 75606
+            "bytes": 75741
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/credit-cards.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 77168
+            "bytes": 77130
           }
         },
         "en": {
@@ -409,13 +409,13 @@
             "src": "/guide/shots/en/desktop/credit-cards.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 79117
+            "bytes": 79105
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/credit-cards.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 83124
+            "bytes": 83118
           }
         }
       }
@@ -1611,9 +1611,9 @@
       }
     },
     "wallets": {
-      "sourceHash": "a363fb6525439155",
-      "capturedAt": "2026-10-24T16:11:32.454Z",
-      "appVersion": "0.1.0+3c43a0f+changes",
+      "sourceHash": "9bafd531f7a299b0",
+      "capturedAt": "2026-10-24T19:32:02.241Z",
+      "appVersion": "0.1.0+8093bdf+changes",
       "files": {
         "ar": {
           "desktop": {

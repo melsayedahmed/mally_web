@@ -416,7 +416,7 @@ describe('migration 0069_installment_loans', () => {
       movements: (await db.query('SELECT kind, source_id, wallet_id, amount FROM wallet_movements ORDER BY kind, source_id')).rows,
     });
     const before = await snapshot();
-    expect((await runMigrations(db)).applied).toEqual(['0069_installment_loans', '0070_debt_payment_wallet_impact', '0071_device_tokens', '0072_card_statement_credits', '0073_credit_card_appearance']);
+    expect((await runMigrations(db)).applied).toEqual(['0069_installment_loans', '0070_debt_payment_wallet_impact', '0071_device_tokens', '0072_card_statement_credits', '0073_credit_card_appearance', '0074_credit_card_deletion']);
     expect(await snapshot()).toEqual(before);
     const list = await app.inject({ method: 'GET', url: '/api/debts', headers: { cookie } });
     expect(list.json().data.items.map((i: { debtType: string; loan: unknown; remaining: string }) => [i.debtType, i.loan, i.remaining])).toEqual([

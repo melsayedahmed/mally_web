@@ -1,17 +1,19 @@
 import { type CreditCardDue, type CreditCardSummary, Money } from '@pfm/shared';
 import { formatMoney } from '../lib/money';
-import { CalendarClock, CalendarRange, CreditCard, Eye, Plus, ShoppingBag, Wallet } from 'lucide-react';
+import { ArchiveRestore, CalendarClock, CalendarRange, CreditCard, Eye, Plus, ShoppingBag, Trash2, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Button, buttonClass } from '../components/ui/Button';
 import { Badge, Card, CardHeader, MoneyText } from '../components/ui/Card';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
+import { useToast } from '../components/ui/Toast';
+import { DeleteCardDialog } from '../features/credit-cards/delete-card';
 import { CardFormModal, RepaymentModal } from '../features/credit-cards/forms';
-import { useCreditCards, useInstallmentPlans } from '../features/credit-cards/hooks';
+import { useCardMutations, useCreditCards, useInstallmentPlans } from '../features/credit-cards/hooks';
 import { CardPurchaseDialog } from '../features/credit-cards/installments';
 import { CARD_STATUS, CardFace, CardsSectionNav, DUE_STATUS, UtilizationBar, daysText } from '../features/credit-cards/ui';
 import { ApiError } from '../lib/api';
-import { formatShortDate, formatWeekday } from '../lib/format';
+import { formatDate, formatShortDate, formatWeekday } from '../lib/format';
 import { t as tl } from '@pfm/shared';
 
 function Total({ label, value, tone }: { label: string; value: string; tone?: 'danger' | 'muted' }) {
@@ -23,7 +25,7 @@ function Total({ label, value, tone }: { label: string; value: string; tone?: 'd
   );
 }
 
-function CardTile({ c, onPurchase, onRepay }: { c: CreditCardSummary; onPurchase: () => void; onRepay: () => void }) {
+function CardTile({ c, onPurchase, onRepay, onDelete }: { c: CreditCardSummary; onPurchase: () => void; onRepay: () => void; onDelete: () => void }) {
   const f = c.figures;
   const s = CARD_STATUS[f.status];
   return (
@@ -92,7 +94,59 @@ function CardTile({ c, onPurchase, onRepay }: { c: CreditCardSummary; onPurchase
         <Link to={`/credit-cards/${c.id}`} className={buttonClass('ghost', 'sm', 'ms-auto')}>
           <Eye className="size-4" aria-hidden />{' '}{tl('التفاصيل')}
         </Link>
+        <Button size="sm" variant="ghost" className="text-rose-600! hover:bg-rose-50! dark:text-rose-400! dark:hover:bg-rose-500/10!" icon={<Trash2 className="size-4" />} onClick={onDelete} aria-label={tl('حذف البطاقة {0}', [c.name])}>
+          {tl('حذف')}
+        </Button>
       </div>
+    </Card>
+  );
+}
+
+/** Deleted cards: history kept; a card that still owes stays payable from its page. */
+function DeletedCards({ cards }: { cards: CreditCardSummary[] }) {
+  const { restore } = useCardMutations();
+  const toast = useToast();
+  return (
+    <Card>
+      <CardHeader title={tl('البطاقات المحذوفة')} subtitle={tl('سجلها محفوظ، وما عليها من مستحق باقٍ حتى تسدّده')} icon={<Trash2 className="size-4" />} />
+      <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+        {cards.map((c) => {
+          const owes = Money.of(c.figures.outstanding).isPositive();
+          return (
+            <li key={c.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 text-sm">
+              <div className="min-w-0 flex-1">
+                <Link to={`/credit-cards/${c.id}`} className="font-semibold text-slate-800 hover:underline dark:text-slate-100">
+                  {c.name}
+                </Link>
+                <p className="text-xs text-slate-500">{tl('حُذفت في {0}', [formatDate(c.deletedAt!.slice(0, 10))])}</p>
+              </div>
+              {owes ? (
+                <span className="flex items-center gap-2">
+                  <Badge tone={Money.of(c.figures.overdue).isPositive() ? 'danger' : 'warning'}>{Money.of(c.figures.overdue).isPositive() ? tl('عليها متأخرات') : tl('عليها مستحق')}</Badge>
+                  <MoneyText value={c.figures.outstanding} className="font-bold" />
+                </span>
+              ) : (
+                <span className="text-xs text-slate-500">{tl('لا مستحق عليها')}</span>
+              )}
+              <span className="flex gap-1.5">
+                <Link to={`/credit-cards/${c.id}`} className={buttonClass(owes ? 'success' : 'ghost', 'sm')}>
+                  {owes ? <Wallet className="me-1 size-4" aria-hidden /> : <Eye className="me-1 size-4" aria-hidden />}
+                  {owes ? tl('سداد') : tl('السجل')}
+                </Link>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon={<ArchiveRestore className="size-4" />}
+                  loading={restore.isPending && restore.variables === c.id}
+                  onClick={() => restore.mutate(c.id, { onSuccess: () => toast.success(tl('تمت استعادة البطاقة «{0}»', [c.name])), onError: (e) => toast.error(e instanceof ApiError ? e.message : tl('تعذرت استعادة البطاقة')) })}
+                >
+                  {tl('استعادة')}
+                </Button>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
     </Card>
   );
 }
@@ -134,7 +188,7 @@ function Calendar({ items }: { items: CreditCardDue[] }) {
   );
 }
 
-type Dialog = { type: 'add' } | { type: 'purchase'; cardId?: number; installments?: boolean } | { type: 'repay'; card: CreditCardSummary };
+type Dialog = { type: 'add' } | { type: 'purchase'; cardId?: number; installments?: boolean } | { type: 'repay'; card: CreditCardSummary } | { type: 'delete'; card: CreditCardSummary };
 
 /** Installment plans at a glance (only when there are any). */
 function InstallmentsSummary() {
@@ -179,7 +233,7 @@ export function CreditCardsPage() {
     );
   }
   if (q.isError) return <Card><ErrorState message={q.error instanceof ApiError ? q.error.message : tl('تعذر تحميل البطاقات')} onRetry={() => q.refetch()} /></Card>;
-  const { cards, totals, calendar } = q.data;
+  const { cards, deletedCards, totals, calendar } = q.data;
   const live = cards.filter((c) => c.status !== 'archived');
   const archived = cards.filter((c) => c.status === 'archived');
 
@@ -202,7 +256,7 @@ export function CreditCardsPage() {
         </div>
       </div>
 
-      {cards.length === 0 ? (
+      {cards.length === 0 && deletedCards.length === 0 ? (
         <Card>
           <EmptyState
             icon={<CreditCard />}
@@ -233,7 +287,7 @@ export function CreditCardsPage() {
           <div className="grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
             <div className="grid content-start gap-4 md:grid-cols-2">
               {live.map((c) => (
-                <CardTile key={c.id} c={c} onPurchase={() => setDialog({ type: 'purchase', cardId: c.id })} onRepay={() => setDialog({ type: 'repay', card: c })} />
+                <CardTile key={c.id} c={c} onPurchase={() => setDialog({ type: 'purchase', cardId: c.id })} onRepay={() => setDialog({ type: 'repay', card: c })} onDelete={() => setDialog({ type: 'delete', card: c })} />
               ))}
             </div>
             <Card className="self-start">
@@ -256,6 +310,8 @@ export function CreditCardsPage() {
               </ul>
             </section>
           )}
+
+          {deletedCards.length > 0 && <DeletedCards cards={deletedCards} />}
         </>
       )}
 
@@ -264,6 +320,7 @@ export function CreditCardsPage() {
         <CardPurchaseDialog cards={cards} defaultCardId={dialog.cardId} onClose={() => setDialog(null)} onCreated={(id) => navigate(`/credit-cards/installments/${id}`)} />
       )}
       {dialog?.type === 'repay' && <RepaymentModal card={dialog.card} onClose={() => setDialog(null)} />}
+      {dialog?.type === 'delete' && <DeleteCardDialog card={dialog.card} onClose={() => setDialog(null)} />}
     </div>
   );
 }

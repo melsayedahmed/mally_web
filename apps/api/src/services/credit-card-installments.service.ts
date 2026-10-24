@@ -1205,7 +1205,7 @@ async function recordLinePayment(
   }
   const card = await cardRow(q, plan.card_id, true);
   if (card.status === 'archived') throw new FinancialRuleError('INVALID_STATE', 'البطاقة مؤرشفة');
-  await requireWallet(q, card.wallet_id, input.date, `البطاقة "${card.name}"`);
+  await requireWallet(q, card.wallet_id, input.date, `البطاقة "${card.name}"`, { incoming: true });
   const { summary } = await load(q, card, today);
   if (Money.of(input.amount).gt(summary.figures.outstanding)) {
     throw new FinancialRuleError('INVALID_INPUT', `المبلغ أكبر من المستحق على البطاقة (${formatMoney(summary.figures.outstanding)})`, { field: 'amount' });

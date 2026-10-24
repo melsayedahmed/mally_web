@@ -107,7 +107,7 @@ export async function loadDirectory(q: Queryable): Promise<Directory> {
     movementTotals(q),
     q.query<DirNamed>(`SELECT id, name FROM expense_categories WHERE status = 'active' ORDER BY sort_order, id`),
     q.query<DirNamed>(`SELECT id, name FROM income_sources WHERE status = 'active' ORDER BY id`),
-    q.query<DirCard & { wallet_id: number }>(`SELECT id, name, wallet_id, status FROM credit_cards WHERE status <> 'archived' ORDER BY id`),
+    q.query<DirCard & { wallet_id: number }>(`SELECT id, name, wallet_id, status FROM credit_cards WHERE status <> 'archived' AND deleted_at IS NULL ORDER BY id`),
     settlements(q, 'debts', 'lender_name', 'debt_repayments', 'debt_id'),
     settlements(q, 'loans', 'borrower_name', 'loan_repayments', 'loan_id'),
   ]);

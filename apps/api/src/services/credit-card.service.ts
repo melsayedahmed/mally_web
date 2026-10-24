@@ -45,6 +45,8 @@ import {
   type CreditCardCharge,
   type CreditCardCreate,
   type CreditCardCredit,
+  type CreditCardDeletePreview,
+  type CreditCardDeleteResult,
   type CreditCardDetail,
   type CreditCardDue,
   type CreditCardPurchase,
@@ -118,6 +120,7 @@ export interface CardRow {
   initial_due_date: string | null;
   status: CreditCardStatus;
   notes: string | null;
+  deleted_at: Date | null;
   created_at: Date;
   updated_at: Date;
   opening_balance: string;
@@ -128,7 +131,7 @@ const CARD_SELECT = `
   SELECT c.id, c.wallet_id, c.name, c.issuer, c.last_four, c.nickname, c.network, c.color, c.accent_color, c.number_display, c.credit_limit, c.repayment_mode, c.repayment_days, c.purchase_day_counts,
          c.statement_closing_day, c.due_rule, c.payment_due_days, c.payment_due_day, c.min_payment_type, c.min_payment_value,
          c.reminder_days, c.utilization_thresholds, c.over_limit_policy, c.initial_due_date::text AS initial_due_date, c.status, c.notes,
-         c.created_at, c.updated_at, w.opening_balance, w.opening_date::text AS opening_date
+         c.deleted_at, c.created_at, c.updated_at, w.opening_balance, w.opening_date::text AS opening_date
     FROM credit_cards c JOIN wallets w ON w.id = c.wallet_id AND w.user_id = c.user_id`;
 
 interface MovementRow {
@@ -540,6 +543,7 @@ function compute(state: CardState, today: IsoDate): Computed {
     currentStatement: statementSummaries.at(-1) ?? null,
     paidTotal: inflow.toString(),
     utilizationAlert: utilizationThresholdReached(figures.utilizationPercent, card.utilization_thresholds),
+    deletedAt: card.deleted_at ? new Date(card.deleted_at).toISOString() : null,
     createdAt: new Date(card.created_at).toISOString(),
     updatedAt: new Date(card.updated_at).toISOString(),
   };
@@ -560,19 +564,25 @@ async function listCardRows(q: Queryable): Promise<CardRow[]> {
 export async function getOverview(q: Queryable, today: IsoDate): Promise<CreditCardsOverview> {
   const computed: Computed[] = [];
   for (const card of await listCardRows(q)) computed.push(await load(q, card, today));
-  const live = computed.filter((c) => c.summary.status !== 'archived');
-  const sum = (pick: (c: Computed) => MoneyString) => Money.sum(live.map(pick)).toString();
+  // Owing: every card not archived — a deleted card that still owes stays disabled, never archived.
+  const owing = computed.filter((c) => c.summary.status !== 'archived');
+  const live = owing.filter((c) => c.summary.deletedAt === null);
+  const sum = (list: Computed[], pick: (c: Computed) => MoneyString) => Money.sum(list.map(pick)).toString();
   const horizon = addDays(today, 60);
   const calendar = dues(computed).filter((d) => Money.of(d.remaining).isPositive() && d.dueDate <= horizon);
   return {
     today,
-    cards: computed.map((c) => c.summary),
+    cards: computed.filter((c) => c.summary.deletedAt === null).map((c) => c.summary),
+    deletedCards: computed
+      .filter((c) => c.summary.deletedAt !== null)
+      .map((c) => c.summary)
+      .sort((a, b) => (a.deletedAt! < b.deletedAt! ? 1 : -1)),
     totals: {
-      limit: sum((c) => c.summary.creditLimit),
-      outstanding: sum((c) => c.summary.figures.outstanding),
-      available: sum((c) => c.summary.figures.available),
-      dueNow: sum((c) => Money.of(c.summary.figures.dueToday).plus(c.summary.figures.overdue).toString()),
-      overdue: sum((c) => c.summary.figures.overdue),
+      limit: sum(live, (c) => c.summary.creditLimit),
+      outstanding: sum(owing, (c) => c.summary.figures.outstanding),
+      available: sum(live, (c) => c.summary.figures.available),
+      dueNow: sum(owing, (c) => Money.of(c.summary.figures.dueToday).plus(c.summary.figures.overdue).toString()),
+      overdue: sum(owing, (c) => c.summary.figures.overdue),
       cards: live.length,
     },
     calendar,
@@ -823,6 +833,7 @@ export function createCard(db: Database, input: CreditCardCreate, today: IsoDate
 export function updateCard(db: Database, id: number, input: CreditCardUpdate, today: IsoDate): Promise<CreditCardDetail> {
   return db.transaction(async (tx) => {
     const card = await cardRow(tx, id, true);
+    assertNotDeleted(card);
     if (input.repaymentMode !== card.repayment_mode) {
       const { summary } = await load(tx, card, today);
       if (Money.of(summary.figures.outstanding).isPositive()) {
@@ -854,6 +865,7 @@ export function updateCard(db: Database, id: number, input: CreditCardUpdate, to
 export function setCardStatus(db: Database, id: number, status: CreditCardStatus, today: IsoDate): Promise<CreditCardDetail> {
   return db.transaction(async (tx) => {
     const card = await cardRow(tx, id, true);
+    assertNotDeleted(card);
     if (status === 'archived' && card.status !== 'archived') {
       const { summary } = await load(tx, card, today);
       if (Money.of(summary.figures.outstanding).isPositive() || Money.of(summary.figures.creditBalance).isPositive()) {
@@ -866,16 +878,90 @@ export function setCardStatus(db: Database, id: number, status: CreditCardStatus
   });
 }
 
-/** Delete a card that has no records at all (otherwise archive it). */
-export function deleteCard(db: Database, id: number): Promise<void> {
+// ---------------------------------------------------------------- deletion
+
+const DELETED = 'البطاقة محذوفة — استعدها أولاً لتعديلها';
+function assertNotDeleted(card: CardRow): void {
+  if (card.deleted_at) throw new FinancialRuleError('INVALID_STATE', DELETED);
+}
+
+/** What the card has on record and owes — decides how it is deleted. */
+async function deletionFacts(q: Queryable, card: CardRow, today: IsoDate): Promise<CreditCardDeletePreview> {
+  const [{ summary }, counts] = await Promise.all([
+    load(q, card, today),
+    q.query<{ purchases: number; payments: number; statements: number; plans: number; active_plans: number; movements: number }>(
+      `SELECT (SELECT count(*)::int FROM wallet_movements WHERE wallet_id = $2 AND kind = 'expense') AS purchases,
+              (SELECT count(*)::int FROM wallet_movements WHERE wallet_id = $2 AND kind IN ('transfer_in', 'card_external_payment')) AS payments,
+              (SELECT count(*)::int FROM credit_card_statements WHERE card_id = $1) AS statements,
+              (SELECT count(*)::int FROM credit_card_installment_plans WHERE card_id = $1) AS plans,
+              (SELECT count(*)::int FROM credit_card_installment_plans WHERE card_id = $1 AND status = 'active') AS active_plans,
+              (SELECT count(*)::int FROM wallet_movements WHERE wallet_id = $2) AS movements`,
+      [card.id, card.wallet_id],
+    ),
+  ]);
+  const n = counts.rows[0]!;
+  const f = summary.figures;
+  const hasRecords = n.movements > 0 || n.statements > 0 || n.plans > 0 || !Money.of(card.opening_balance).isZero();
+  return {
+    cardId: card.id,
+    name: card.name,
+    mode: hasRecords ? 'keep_history' : 'remove',
+    hasBalance: Money.of(f.outstanding).isPositive() || Money.of(f.creditBalance).isPositive(),
+    outstanding: f.outstanding,
+    creditBalance: f.creditBalance,
+    overdue: f.overdue,
+    dueNow: Money.of(f.dueToday).plus(f.overdue).toString(),
+    scheduledInstallments: f.scheduledInstallments,
+    activePlans: n.active_plans,
+    purchases: n.purchases,
+    payments: n.payments,
+    statements: n.statements,
+  };
+}
+
+export async function previewDeleteCard(q: Queryable, id: number, today: IsoDate): Promise<CreditCardDeletePreview> {
+  const card = await cardRow(q, id);
+  assertNotDeleted(card);
+  return deletionFacts(q, card, today);
+}
+
+/**
+ * Delete a card, in one transaction (the card row is locked, so a second
+ * request waits and then finds it already deleted):
+ * - no records at all → the card and its wallet are removed for good;
+ * - otherwise the card is marked deleted and leaves the card list, but none of
+ *   its expenses, transfers, statements or installment schedules change, so
+ *   balances, budgets and reports stay exactly as they were. While a balance
+ *   is owed (or held) it stays disabled — no new purchases, payments still
+ *   accepted, its dues still counted and reminded — with its wallet active so
+ *   the debt keeps counting; with nothing owed, the card and wallet are archived.
+ */
+export function deleteCard(db: Database, id: number, today: IsoDate): Promise<CreditCardDeleteResult> {
   return db.transaction(async (tx) => {
     const card = await cardRow(tx, id, true);
-    const movements = await movementsOf(tx, card.wallet_id);
-    if (movements.length || Money.of(card.opening_balance).isNegative()) {
-      throw new FinancialRuleError('IN_USE', 'البطاقة عليها عمليات مسجلة — أرشفها بدلاً من حذفها حتى يبقى سجلها');
+    if (card.deleted_at) throw new FinancialRuleError('INVALID_STATE', 'البطاقة محذوفة بالفعل');
+    const facts = await deletionFacts(tx, card, today);
+    if (facts.mode === 'remove') {
+      await tx.query('DELETE FROM credit_cards WHERE id = $1', [id]);
+      await tx.query('DELETE FROM wallets WHERE id = $1', [card.wallet_id]);
+      return { mode: 'remove', status: null };
     }
-    await tx.query('DELETE FROM credit_cards WHERE id = $1', [id]);
-    await tx.query('DELETE FROM wallets WHERE id = $1', [card.wallet_id]);
+    const status: CreditCardStatus = facts.hasBalance ? 'disabled' : 'archived';
+    await tx.query('UPDATE credit_cards SET deleted_at = now(), status = $2 WHERE id = $1', [id, status]);
+    await tx.query('UPDATE wallets SET status = $2 WHERE id = $1', [card.wallet_id, status === 'archived' ? 'archived' : 'active']);
+    return { mode: 'keep_history', status };
+  });
+}
+
+/** Bring a deleted card back to the card list, active (its records never changed). */
+export function restoreCard(db: Database, id: number, today: IsoDate): Promise<CreditCardDetail> {
+  return db.transaction(async (tx) => {
+    const card = await cardRow(tx, id, true);
+    if (!card.deleted_at) throw new FinancialRuleError('INVALID_STATE', 'البطاقة ليست محذوفة');
+    await assertNameAvailable(tx, 'wallets', card.name, { excludeId: card.wallet_id, effectiveStatus: 'active' });
+    await tx.query("UPDATE credit_cards SET deleted_at = NULL, status = 'active' WHERE id = $1", [id]);
+    await tx.query("UPDATE wallets SET status = 'active' WHERE id = $1", [card.wallet_id]);
+    return getCard(tx, id, today);
   });
 }
 
@@ -1153,7 +1239,7 @@ export async function cardNotifications(q: Queryable, today: IsoDate): Promise<N
       });
     }
     const reached = c.summary.utilizationAlert;
-    if (reached !== null) {
+    if (reached !== null && !card.deleted_at) {
       out.push({
         category: 'financial',
         type: 'credit_card_utilization',

@@ -1,4 +1,6 @@
 import type {
+  CreditCardDeletePreview,
+  CreditCardDeleteResult,
   CreditCardDetail,
   CreditCardStatementDetail,
   CreditCardsOverview,
@@ -41,7 +43,8 @@ export function useCardMutations() {
       mutationFn: ({ id, status }: { id: number; status: string }) => api.post<CreditCardDetail>(`/credit-cards/${id}/status`, { status }),
       onSuccess: invalidate,
     }),
-    remove: useMutation({ mutationFn: (id: number) => api.delete(`/credit-cards/${id}`), onSuccess: invalidate }),
+    remove: useMutation({ mutationFn: (id: number) => api.delete<CreditCardDeleteResult>(`/credit-cards/${id}`), onSuccess: invalidate }),
+    restore: useMutation({ mutationFn: (id: number) => api.post<CreditCardDetail>(`/credit-cards/${id}/restore`, {}), onSuccess: invalidate }),
     purchase: useMutation({
       mutationFn: ({ id, body }: { id: number; body: unknown }) => api.post<{ card: CreditCardDetail; expenseId: number; overLimit: boolean }>(`/credit-cards/${id}/purchases`, body),
       onSuccess: invalidate,
@@ -118,6 +121,16 @@ export const useSettlementPreview = (planId: number, body: unknown, enabled: boo
   });
 
 /** What deleting a purchase would reverse, or why it can't (always fresh: payments may have changed). */
+/** What deleting a card will do (read fresh each time the dialog opens). */
+export const useCardDeletePreview = (cardId: number) =>
+  useQuery({
+    queryKey: [CARDS_KEY, 'card-delete-preview', cardId],
+    queryFn: () => api.get<CreditCardDeletePreview>(`/credit-cards/${cardId}/delete-preview`),
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  });
+
 export const useDeletePreview = (planId: number) =>
   useQuery({
     queryKey: [CARDS_KEY, 'delete-preview', planId],

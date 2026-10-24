@@ -63,10 +63,10 @@ export function creditCardRoutes(app: FastifyInstance, db: Database, ownerDb?: D
   app.post('/api/credit-cards/:id/status', async (req) => ({
     data: await cards.setCardStatus(db, validate(idParamSchema, req.params).id, validate(creditCardStatusSchema, req.body).status, todayOf(req)),
   }));
-  app.delete('/api/credit-cards/:id', async (req, reply) => {
-    await cards.deleteCard(db, validate(idParamSchema, req.params).id);
-    return reply.status(204).send();
-  });
+  // Deleting: a card with no records is removed; one with history leaves the list with every record kept.
+  app.get('/api/credit-cards/:id/delete-preview', async (req) => ({ data: await cards.previewDeleteCard(db, validate(idParamSchema, req.params).id, todayOf(req)) }));
+  app.delete('/api/credit-cards/:id', async (req) => ({ data: await cards.deleteCard(db, validate(idParamSchema, req.params).id, todayOf(req)) }));
+  app.post('/api/credit-cards/:id/restore', async (req) => ({ data: await cards.restoreCard(db, validate(idParamSchema, req.params).id, todayOf(req)) }));
 
   app.post('/api/credit-cards/:id/purchases', async (req, reply) =>
     reply.status(201).send({ data: await cards.addPurchase(db, validate(idParamSchema, req.params).id, validate(creditCardPurchaseSchema, req.body), todayOf(req)) }),

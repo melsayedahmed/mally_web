@@ -243,11 +243,11 @@ describe('status', () => {
     expect((await repay(a.id, '500', '2026-10-03')).status).toBe(201);
     expect((await ctx.post(`/api/credit-cards/${a.id}/status`, { status: 'archived' })).status).toBe(200);
     expect((await ctx.get('/api/wallets')).body.data.find((w: { id: number }) => w.id === a.walletId).status).toBe('archived');
-    expect((await ctx.del(`/api/credit-cards/${a.id}`)).status).toBe(422); // has history
+    expect((await ctx.del(`/api/credit-cards/${a.id}`)).body.data).toEqual({ mode: 'keep_history', status: 'archived' }); // history kept
     // The card's wallet is managed from the card.
     const b = await create(purchaseMode({ name: 'بطاقة جديدة' }));
     expect((await ctx.patch(`/api/wallets/${b.walletId}`, { status: 'inactive' })).status).toBe(422);
-    expect((await ctx.del(`/api/credit-cards/${b.id}`)).status).toBe(204);
+    expect((await ctx.del(`/api/credit-cards/${b.id}`)).body.data).toEqual({ mode: 'remove', status: null });
     expect((await ctx.get('/api/wallets')).body.data.some((w: { id: number }) => w.id === b.walletId)).toBe(false);
   });
 });

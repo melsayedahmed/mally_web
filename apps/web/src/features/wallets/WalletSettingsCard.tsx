@@ -22,7 +22,7 @@ export function WalletSettingsCard({ wallet }: { wallet: WalletListItem }) {
   const [editing, setEditing] = useState(false);
   const cards = useCreditCards();
   const recurring = useRecurringList();
-  const card = cards.data?.cards.find((c) => c.walletId === wallet.id);
+  const card = [...(cards.data?.cards ?? []), ...(cards.data?.deletedCards ?? [])].find((c) => c.walletId === wallet.id);
   const fee = transferFeeSummary(wallet);
   const schedules = (recurring.data ?? []).filter((r) => r.status !== 'ended' && (r.walletId === wallet.id || r.toWalletId === wallet.id));
 

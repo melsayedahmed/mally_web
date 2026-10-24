@@ -13,6 +13,7 @@ import {
 } from '@pfm/shared';
 import type { Queryable } from '../db/client';
 import { getCategory, getIncomeSource, getWallet } from '../repositories/reference.repo';
+import { assertCardWalletOpen } from './credit-card-guards';
 
 /** Only active master data may be used in new financial records. */
 export function assertUsable(status: MasterStatus, what: string, details: Record<string, unknown>): void {
@@ -29,10 +30,13 @@ export async function requireWallet(
   walletId: number,
   operationDate?: IsoDate,
   label = 'المحفظة',
+  /** Money coming in (a payment to a card): a deleted card that still owes accepts it. */
+  { incoming = false }: { incoming?: boolean } = {},
 ): Promise<Wallet> {
   const wallet = await getWallet(q, walletId);
   if (!wallet) throw new FinancialRuleError('INVALID_REFERENCE', `${label} المحددة غير موجودة`, { walletId });
   assertWalletUsable(wallet, operationDate);
+  if (wallet.type === 'card' && !incoming) await assertCardWalletOpen(q, walletId);
   return wallet;
 }
 

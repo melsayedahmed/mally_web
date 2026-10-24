@@ -22,6 +22,18 @@ export async function assertNotOnClosedStatement(q: Queryable, kind: WalletMovem
   if (rows[0]!.n > 0) throw new FinancialRuleError('LINKED_RECORD', 'هذه العملية ضمن كشف حساب بطاقة ائتمان مغلق ولا يمكن تعديلها أو حذفها');
 }
 
+/**
+ * A deleted card's wallet takes no new records from any screen (a purchase, a
+ * cash withdrawal, a payment out of it); it still takes money in — a payment
+ * of what the card owes, an installment paid — until its debt is settled.
+ */
+export async function assertCardWalletOpen(q: Queryable, walletId: number): Promise<void> {
+  const { rows } = await q.query<{ name: string }>('SELECT name FROM credit_cards WHERE wallet_id = $1 AND deleted_at IS NOT NULL', [walletId]);
+  if (rows[0]) {
+    throw new FinancialRuleError('INVALID_STATE', `البطاقة «${rows[0].name}» محذوفة — لا يمكن تسجيل عمليات جديدة عليها، ويمكن سداد المتبقي عليها من صفحتها`, { walletId });
+  }
+}
+
 /** The card a wallet belongs to (a card's wallet is managed from the card). */
 export async function cardOfWallet(q: Queryable, walletId: number): Promise<{ id: number; name: string } | null> {
   const { rows } = await q.query<{ id: number; name: string }>('SELECT id, name FROM credit_cards WHERE wallet_id = $1', [walletId]);

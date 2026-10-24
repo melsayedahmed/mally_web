@@ -244,6 +244,8 @@ export interface CreditCardSummary extends CreditCardSettings {
   paidTotal: MoneyString;
   /** Highest utilization threshold reached (or null). */
   utilizationAlert: number | null;
+  /** Set when the card was deleted with history kept (it leaves the card list; its debt and records stay). */
+  deletedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -318,8 +320,15 @@ export interface CreditCardDue {
 
 export interface CreditCardsOverview {
   today: IsoDate;
+  /** Cards in use (active, disabled, archived) — not the deleted ones. */
   cards: CreditCardSummary[];
-  /** Across active and disabled cards (archived cards are history). */
+  /** Deleted cards whose history was kept, newest deletion first. */
+  deletedCards: CreditCardSummary[];
+  /**
+   * Limit, available and the card count: cards in use that aren't archived.
+   * Outstanding, due now and overdue also include deleted cards that still
+   * owe — a deleted card's debt is still owed.
+   */
   totals: { limit: MoneyString; outstanding: MoneyString; available: MoneyString; dueNow: MoneyString; overdue: MoneyString; cards: number };
   /** Upcoming and overdue payments, per card and due date (next 60 days). */
   calendar: CreditCardDue[];
@@ -351,3 +360,32 @@ export interface CreditCardStatementDetail extends CreditCardStatementSummary {
 
 /** Display: "**** 1234". */
 export const maskedCard = (lastFour: string | null) => (lastFour ? `•••• ${lastFour}` : null);
+
+/** What deleting a card will do, shown before the user confirms. */
+export interface CreditCardDeletePreview {
+  cardId: number;
+  name: string;
+  /**
+   * remove: no records at all — the card and its wallet are deleted for good.
+   * keep_history: the card leaves the list; its records and reports stay.
+   */
+  mode: 'remove' | 'keep_history';
+  /** keep_history only: whether a balance is still owed or held (the card stays payable until settled). */
+  hasBalance: boolean;
+  outstanding: MoneyString;
+  creditBalance: MoneyString;
+  overdue: MoneyString;
+  dueNow: MoneyString;
+  /** Installment-plan amounts not billed yet (part of the outstanding). */
+  scheduledInstallments: MoneyString;
+  activePlans: number;
+  purchases: number;
+  payments: number;
+  statements: number;
+}
+
+export interface CreditCardDeleteResult {
+  mode: CreditCardDeletePreview['mode'];
+  /** keep_history: the card's status after deletion (disabled while a balance remains, else archived). */
+  status: CreditCardStatus | null;
+}

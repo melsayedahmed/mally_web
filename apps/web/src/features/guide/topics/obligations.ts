@@ -84,6 +84,7 @@ export const OBLIGATION_TOPICS: GuideTopic[] = [
       L('وجه البطاقة بلونها واسمها وآخر 4 أرقام (اختيارية) وشبكتها.', 'The card face with its colour, name, last 4 digits (optional) and network.'),
       L('المستحق، المتاح، نسبة الاستخدام، وحالة السداد لكل بطاقة.', 'Owed, available, utilisation and payment status for each card.'),
       L('إجماليات كل البطاقات وتقويم مواعيد السداد للستين يوماً القادمة.', 'Totals across cards and a calendar of payments due in the next 60 days.'),
+      L('قسم «البطاقات المحذوفة»: سجل كل بطاقة حذفتها وما بقي عليها، مع السداد والاستعادة.', 'The “Deleted cards” section: each card you deleted with what it still owes, to pay or restore it.'),
     ],
     workflows: [
       {
@@ -99,6 +100,7 @@ export const OBLIGATION_TOPICS: GuideTopic[] = [
       L('المتاح = الحد − المستحق، ولا يُحسب أبداً كفلوس تملكها.', 'Available = limit − owed, and it is never counted as money you own.'),
       L('الشراء فوق الحد يُرفض أو يُسمح به مع تحذير، حسب إعداد البطاقة.', 'A purchase above the limit is refused or allowed with a warning, per the card’s setting.'),
       L('لا يُطلب ولا يُخزَّن رقم البطاقة كاملاً أو CVV أو الرقم السري.', 'A full card number, CVV or PIN is never asked for or stored.'),
+      L('مستحق البطاقة المحذوفة يبقى في إجمالي المستحق ومواعيد السداد حتى يُسدَّد؛ حدّها لا يُحسب في الحد المتاح.', 'A deleted card’s debt stays in the total owed and the payment calendar until it is paid; its limit no longer counts as available credit.'),
     ],
     cautions: [L('موعد السداد قاعدة تحددها أنت للبطاقة — راجع اتفاقية بنكك.', 'The due-date rule is one you set for the card — check your bank’s agreement.')],
     related: ['credit-card-detail', 'installments', 'payday'],
@@ -137,13 +139,25 @@ export const OBLIGATION_TOPICS: GuideTopic[] = [
           L('يبقى الكشف كما صدر، ويُسجَّل عليه رصيد دائن بقيمة الشراء فيقل المستحق بنفس المبلغ.', 'The statement stays as issued and receives a credit for the purchase, so the amount owed drops by the same amount.'),
         ],
       },
+      {
+        title: L('حذف البطاقة', 'Delete the card'),
+        steps: [
+          L('اضغط «حذف البطاقة» واقرأ ما سيحدث وما يبقى كما هو.', 'Press “Delete card” and read what will happen and what stays as it is.'),
+          L('بطاقة بلا أي عملية تُحذف نهائياً؛ وبطاقة لها سجل تختفي من القائمة ويبقى كل شراء وسداد وكشف وقسط كما هو.', 'A card with no entries is deleted permanently; a card with history leaves the list and every purchase, payment, statement and installment stays as it is.'),
+          L('إن كان عليها مستحق فأكّد أنك فهمت أنه لا يُلغى: تبقى موقوفة وتسدّده من صفحتها، ويمكنك استعادتها في أي وقت.', 'If it still owes, confirm you understand that this isn’t cancelled: it stays disabled, you pay it from its page, and you can restore it at any time.'),
+        ],
+      },
     ],
     rules: [
       L('السداد تحويل من محفظتك إلى البطاقة — ليس مصروفاً ثانياً.', 'A repayment is a transfer from your wallet to the card — not a second expense.'),
       L('الدفع الزائد عن المستحق مرفوض.', 'Paying more than is owed is refused.'),
       L('تغيير الإعدادات يسري على المشتريات والدورات الجديدة فقط.', 'Changing settings applies to new purchases and cycles only.'),
+      L('حذف البطاقة لا يحذف أي مصروف أو سداد، فلا تتغير الأرصدة ولا الميزانية ولا التقارير.', 'Deleting a card deletes no expense or payment, so balances, budgets and reports don’t change.'),
     ],
-    cautions: [L('طريقة السداد (أيام أو كشف) لا تتغير والبطاقة عليها مستحق.', 'The repayment mode (days or statement) can’t change while the card owes anything.')],
+    cautions: [
+      L('طريقة السداد (أيام أو كشف) لا تتغير والبطاقة عليها مستحق.', 'The repayment mode (days or statement) can’t change while the card owes anything.'),
+      L('البطاقة المحذوفة لا تقبل مشتريات أو مصروفات جديدة من أي شاشة، لكنها تقبل السداد ودفع الأقساط حتى تُسوّى.', 'A deleted card takes no new purchases or expenses from any screen, but still takes payments and installment payments until it is settled.'),
+    ],
     related: ['credit-cards', 'installments', 'installment-plan'],
     sources: ['apps/web/src/pages/CreditCardDetailPage.tsx', 'apps/web/src/features/credit-cards'],
     shot: { path: '/credit-cards/{card}' },
