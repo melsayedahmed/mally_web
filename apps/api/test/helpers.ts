@@ -164,3 +164,17 @@ export async function count(ctx: TestContext, table: string): Promise<number> {
   const { rows } = await ctx.db.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${table}`);
   return rows[0]!.n;
 }
+
+/**
+ * The scenario's records were entered on their own dates, not on the real day the test runs.
+ * A card charge posts on the later of its date and the day it was entered (created_at), so a
+ * scenario dated in the past would otherwise move to a later statement once the real calendar
+ * passes its closing day. Sets created_at to each record's date and posts not-yet-billed card
+ * charges on their own date. Test-only: never touches a billed charge.
+ */
+export async function enteredOnTheirDates(ctx: TestContext): Promise<void> {
+  for (const table of ['expense_transactions', 'income_transactions', 'wallet_transfers']) {
+    await ctx.rawDb.query(`UPDATE ${table} SET created_at = date::timestamptz WHERE created_at::date > date`);
+  }
+  await ctx.rawDb.query('UPDATE credit_card_charges SET posting_date = charge_date WHERE statement_id IS NULL AND posting_date > charge_date');
+}

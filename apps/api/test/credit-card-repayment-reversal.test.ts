@@ -18,7 +18,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app';
 import { runMigrations } from '../src/db/migrate';
 import { migrations } from '../src/db/migrations';
-import { TEST_PASSWORD, type TestContext, balanceOf, count, createTestContext, createWallet, openTestDatabase, testPhone } from './helpers';
+import { TEST_PASSWORD, type TestContext, balanceOf, count, createTestContext, createWallet, enteredOnTheirDates, openTestDatabase, testPhone } from './helpers';
 
 let ctx: TestContext;
 let bank: number;
@@ -175,6 +175,7 @@ describe('reversing one card payment', () => {
     const repaid = await ctx.post(`/api/credit-cards/${b.id}/repayments?date=2026-09-25`, { fromWalletId: bank, date: '2026-09-25', amount: '1500' });
     expect(repaid.status, JSON.stringify(repaid.body)).toBe(201);
     const t = repaid.body.data.transferId;
+    await enteredOnTheirDates(ctx);
     const before = await card(b.id, '2026-10-25');
     expect(before.statements[0]).toMatchObject({ balance: '1500.00', paid: '1500.00', status: 'paid' });
     const after = (await reverse(b.id, t, {}, '2026-10-25')).body.data;
@@ -292,6 +293,7 @@ describe('safety', () => {
     ).body.data;
     const paid = await ctx.post(`/api/credit-cards/${a.id}/repayments?date=2026-10-12`, { fromWalletId: payer.walletId, date: '2026-10-12', amount: '1000' });
     expect(paid.status, JSON.stringify(paid.body)).toBe(201);
+    await enteredOnTheirDates(ctx);
     await card(payer.id, '2026-10-25'); // closes the paying card's statement of 20 October
     const c = await card(a.id, '2026-10-25');
     expect(c.credits[0]).toMatchObject({ canReverse: false, reverseBlockedReason: expect.stringContaining('كشف حساب مغلق') });

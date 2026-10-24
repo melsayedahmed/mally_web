@@ -9,7 +9,7 @@ import type { InstallmentLine } from '@pfm/shared';
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cardNotifications, creditCardReminders } from '../src/services/credit-card.service';
-import { type TestContext, balanceOf, count, createTestContext, createWallet, testPhone } from './helpers';
+import { type TestContext, balanceOf, count, createTestContext, createWallet, enteredOnTheirDates, testPhone } from './helpers';
 
 let ctx: TestContext;
 let bank: number;
@@ -170,6 +170,7 @@ describe('statements', () => {
   it('installments are billed on their own statements, reconciled with regular purchases; closed statements never change', async () => {
     const b = await statementCard();
     await ctx.post(`/api/credit-cards/${b.id}/purchases?date=2026-10-15`, { date: '2026-10-12', amount: '1000', categoryId: food });
+    await enteredOnTheirDates(ctx);
     const p = await createPlan(b.id, { amount: '9000', firstDueDate: '2026-11-04' });
     expect(live(p).map((l: { billingDate: string; dueDate: string }) => [l.billingDate, l.dueDate])).toEqual([
       ['2026-10-20', '2026-11-04'],

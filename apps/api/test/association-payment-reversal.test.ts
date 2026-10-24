@@ -16,7 +16,7 @@ import { buildApp } from '../src/app';
 import { runMigrations } from '../src/db/migrate';
 import { migrations } from '../src/db/migrations';
 import { generateReminders } from '../src/services/reminders.service';
-import { TEST_PASSWORD, type TestContext, balanceOf, count, createTestContext, createWallet, openTestDatabase, testPhone } from './helpers';
+import { TEST_PASSWORD, type TestContext, balanceOf, count, createTestContext, createWallet, enteredOnTheirDates, openTestDatabase, testPhone } from './helpers';
 
 let ctx: TestContext;
 let open: TestContext | null = null;
@@ -267,6 +267,7 @@ describe('safety', () => {
     ).body.data;
     const id = await create({ startDate: '2026-08-01' });
     const p = (await pay(id, card.walletId, '1000', '2026-08-05')).payments[0];
+    await enteredOnTheirDates(ctx);
     await ctx.get(`/api/credit-cards/${card.id}?date=2026-10-25`); // closes the statements up to 20 October
     const res = await reverse(id, p.id);
     expect(res.status).toBe(422);
