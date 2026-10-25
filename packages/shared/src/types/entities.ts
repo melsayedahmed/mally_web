@@ -15,6 +15,8 @@ import type {
   CertificateReturnStatus,
   CertificateStatus,
   GoldKarat,
+  Metal,
+  MetalPurity,
   GoldTransactionType,
   IncomeSourceType,
   MasterStatus,
@@ -548,7 +550,10 @@ export interface PaydayPlanItem extends Auditable {
 export interface GoldTransaction extends Auditable {
   date: IsoDate;
   type: GoldTransactionType;
-  karat: GoldKarat;
+  /** Gold or silver ('gold' for everything recorded before silver existed). */
+  metal: Metal;
+  /** Gold karat (18–24) or silver fineness (999, 925, …), per the metal. */
+  karat: MetalPurity;
   weightGrams: GramsString;
   /** The cash that moved: total paid (buy) or net proceeds after sale fees (sell). */
   purchasePrice: MoneyString;
@@ -573,14 +578,15 @@ export interface GoldTransaction extends Auditable {
  */
 export interface GoldTransactionItem extends GoldTransaction, GoldPurchaseAnalysis, GoldPiecePosition {
   walletName: string | null;
-  /** Where the sale value comes from: the calculator's sell price (24K, exact weight), the weight-price list, or none. */
+  /** Where the sale value comes from: gold's calculator (24K, exact weight) or weight-price list, silver's latest price of its fineness, or none. */
   valueSource: GoldValueSource | null;
 }
 
 /** A gold sale with its proceeds, cost (from its piece) and realized profit. */
 export interface GoldSaleItem extends GoldSaleOutcome, Auditable {
   date: IsoDate;
-  karat: GoldKarat;
+  metal: Metal;
+  karat: MetalPurity;
   weightGrams: GramsString;
   sourcePurchaseId: number | null;
   /** The piece sold from, as recorded (null when unknown). */
@@ -601,6 +607,8 @@ export interface GoldWeightPriceItem extends Auditable {
 }
 
 export interface GoldOverview {
+  /** The metal this overview covers (gold and silver are never mixed in one). */
+  metal: Metal;
   /** Every purchase (piece), held or sold. */
   transactions: GoldTransactionItem[];
   /** The gold held now: what remains of each piece (fully sold pieces are left out). */
@@ -643,7 +651,9 @@ export interface GoldCalculatorView {
 
 export interface GoldPrice extends Auditable {
   date: IsoDate;
-  karat: GoldKarat;
+  metal: Metal;
+  /** Gold karat or silver fineness, per the metal. */
+  karat: MetalPurity;
   buyPricePerGram: MoneyString;
   sellPricePerGram: MoneyString;
   /** Cashback per gram added when selling (calculator). */
@@ -671,14 +681,15 @@ export interface GoldPriceHistoryPoint {
   updates: GoldPriceUpdate[];
 }
 
-/** One karat's recorded market prices, oldest first, per gram in the account's currency. */
+/** One karat's (or silver fineness's) recorded market prices, oldest first, per gram in the account's currency. */
 export interface GoldPriceHistory {
-  karat: GoldKarat;
+  metal: Metal;
+  karat: MetalPurity;
   currency: string;
   unit: 'gram';
   points: GoldPriceHistoryPoint[];
-  /** Days with a recorded price, per karat (to show which karats have history). */
-  daysByKarat: Record<GoldKarat, number>;
+  /** Days with a recorded price, per karat of this metal (to show which have history). */
+  daysByKarat: Partial<Record<MetalPurity, number>>;
 }
 
 export interface BankCertificate extends Auditable {

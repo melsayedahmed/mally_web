@@ -244,7 +244,9 @@ export async function buildExport(q: Queryable, o: BuildOptions): Promise<Export
     });
   }
 
-  const goldOverview = want.has('gold') || o.summary ? await gold.getOverview(q) : null;
+  const goldOverview = want.has('gold') || o.summary ? await gold.getOverview(q, 'gold') : null;
+  // Silver: its own overview (own prices), exported with gold but in its own table, never in gold's figures.
+  const silverOverview = want.has('gold') || o.summary ? await gold.getOverview(q, 'silver') : null;
   if (want.has('gold') && goldOverview) {
     tables.push({
       key: 'gold',
@@ -310,6 +312,30 @@ export async function buildExport(q: Queryable, o: BuildOptions): Promise<Export
         note: 'تكلفة الذهب المباع = تكلفة القطعة × الوزن المباع ÷ وزنها · الربح المحقق = صافي المتحصل − تكلفة الذهب المباع. البيع المسجل بدون قطعة معروفة يظهر بدون تكلفة أو ربح.',
       });
     }
+  }
+  if (want.has('gold') && silverOverview && (silverOverview.transactions.length || silverOverview.sales.length)) {
+    const rows = [
+      ...silverOverview.transactions.filter((g) => inRange(g.date, r)).map((g) => ({ kind: 'شراء', ...g, amount: g.purchasePrice, wallet: g.walletName })),
+      ...silverOverview.sales.filter((g) => inRange(g.date, r)).map((g) => ({ kind: 'بيع', ...g, amount: g.netProceeds, wallet: g.walletName, saleValue: null, profit: g.realizedProfit })),
+    ].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.id - b.id));
+    tables.push({
+      key: 'gold',
+      title: 'الفضة',
+      file: 'silver',
+      columns: [
+        col('date', 'التاريخ', 'text', 1.1, 12),
+        col('kind', 'النوع', 'text', 0.7, 8),
+        col('karat', 'العيار (من 1000)', 'int', 0.8),
+        col('weightGrams', 'الوزن (جم)', 'text', 0.9, 12),
+        col('amount', 'المبلغ', 'money', 1.2),
+        col('saleValue', 'القيمة الحالية', 'money', 1.2),
+        col('profit', 'الربح', 'money', 1.1),
+        col('wallet', 'المحفظة', 'text', 1.2, 16),
+        col('description', 'الوصف', 'text', 1.4, 30),
+      ],
+      rows: rows.map((g) => ({ date: g.date, kind: g.kind, karat: g.karat, weightGrams: g.weightGrams, amount: g.amount, saleValue: g.saleValue, profit: g.profit, wallet: g.wallet, description: g.description })),
+      note: 'الفضة منفصلة عن الذهب: القيمة الحالية = الوزن المتبقي × آخر سعر بيع مسجل لنفس العيار (يدوي)؛ القطعة بلا سعر لعيارها تظهر بدون قيمة وتُحسب بسعر شرائها في المركز المالي. المبلغ: المدفوع للشراء، وصافي المتحصل للبيع. للعرض فقط — لا يُستورد هذا الجدول.',
+    });
   }
 
   const certOverview = want.has('certificates') || o.summary ? await certificates.getOverview(q, todayDate) : null;
@@ -445,13 +471,14 @@ export async function buildExport(q: Queryable, o: BuildOptions): Promise<Export
     const walletTotal = Money.sum(walletList.filter((w) => w.status !== 'archived').map((w) => w.balance.balance));
     // Gold's one current value (priced pieces at their sale value, unpriced ones at cost), as on every screen.
     const goldValue = Money.of(goldOverview?.summary.estimatedCurrentValue ?? '0');
+    const silverValue = Money.of(silverOverview?.summary.estimatedCurrentValue ?? '0');
     const certPrincipal = Money.of(certOverview?.summary.heldPrincipal ?? '0');
     const receivables = Money.of(loans.outstanding);
     // The stock market as the dashboard counts it: portfolios once (their cash came out of the wallets) + clouds' actual balance.
     const stocks = await stockInvestments(q, o.market ?? NO_MARKET_DATA, todayDate);
     const stocksValue = Money.of(stocks.value);
     const cloudsValue = Money.of(stocks.clouds.value);
-    const assets = walletTotal.plus(goldValue).plus(certPrincipal).plus(stocksValue).plus(cloudsValue).plus(receivables);
+    const assets = walletTotal.plus(goldValue).plus(silverValue).plus(certPrincipal).plus(stocksValue).plus(cloudsValue).plus(receivables);
     const liabilities = Money.of(debts.outstanding);
     const unvalued = goldOverview?.summary.unvaluedCount ?? 0;
     summary.push({
@@ -474,6 +501,16 @@ export async function buildExport(q: Queryable, o: BuildOptions): Promise<Export
           type: 'money',
           note: unvalued > 0 ? `${unvalued} قطعة بدون سعر لوزنها محسوبة بسعر شرائها` : undefined,
         },
+        ...(silverOverview?.transactions.length
+          ? [
+              {
+                label: 'الفضة (القيمة الحالية)',
+                value: silverValue.toString(),
+                type: 'money' as const,
+                note: silverOverview.summary.unvaluedCount > 0 ? `${silverOverview.summary.unvaluedCount} قطعة بدون سعر لعيارها محسوبة بسعر شرائها` : undefined,
+              },
+            ]
+          : []),
         { label: 'الشهادات البنكية (الأصل القائم)', value: certPrincipal.toString(), type: 'money' },
         {
           label: 'محافظ البورصة (القيمة الحالية)',

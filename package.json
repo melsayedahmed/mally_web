@@ -21,6 +21,7 @@
     "docs:capture": "tsx scripts/docs/capture.ts",
     "docs:review": "tsx scripts/docs/review.ts",
     "test:site": "tsx scripts/docs/site-check.ts",
+    "test:wallet-order": "tsx scripts/docs/wallet-order-check.ts",
     "build:vercel": "node scripts/build-vercel.mjs",
     "db:copy": "npm run db:copy -w @pfm/api --",
     "account:claim-owner": "npm run account:claim-owner -w @pfm/api --"

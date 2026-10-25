@@ -159,7 +159,7 @@ describe('migration 0073', () => {
     const before = await mine.query('SELECT * FROM credit_cards ORDER BY id');
     expect(before.rows).toHaveLength(1);
 
-    expect((await runMigrations(db)).applied).toEqual(['0073_credit_card_appearance', '0074_credit_card_deletion']);
+    expect((await runMigrations(db)).applied).toEqual(['0073_credit_card_appearance', '0074_credit_card_deletion', '0075_wallet_order', '0076_silver', '0077_app_updates']);
     const after = await mine.query('SELECT * FROM credit_cards ORDER BY id');
     const added = ['nickname', 'network', 'color', 'accent_color', 'number_display', 'deleted_at'];
     expect(after.rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !added.includes(k))))).toEqual(before.rows);

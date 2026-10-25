@@ -12,7 +12,8 @@ export const DAILY_TOPICS: GuideTopic[] = [
       'A wallet is the base of every entry: income goes into it, expenses come out of it, transfers move between wallets. Here you see each wallet’s balance, how it got there, and its monthly statement.',
     ),
     elements: [
-      L('بطاقة لكل محفظة بنوعها ورصيدها الحالي، وإجمالي كل المحافظ.', 'A card per wallet with its type and current balance, plus the total of all wallets.'),
+      L('بطاقة لكل محفظة بنوعها ورصيدها الحالي (والافتتاحي إن لم يكن صفراً)، وإجمالي كل المحافظ.', 'A card per wallet with its type and current balance (and its opening balance when it isn’t zero), plus the total of all wallets.'),
+      L('«عرض حسب»: ترتيبك المخصص، أو الاسم، أو الرصيد من الأعلى أو الأقل.', '“Sort by”: your custom order, by name, or by balance highest or lowest first.'),
       L('تفصيل الرصيد: الرصيد الافتتاحي + الدخل − المصروفات ± التحويلات ± السلف والديون والذهب والشهادات.', 'The balance breakdown: opening balance + income − expenses ± transfers ± loans, debts, gold and certificates.'),
       L('كشف الحساب الشهري: الرصيد المرحّل، كل حركة برصيدها الجاري، والرصيد الختامي، مع بحث وتصفية (داخل / خارج).', 'The monthly statement: the balance carried in, every movement with its running balance, and the closing balance, with search and an in / out filter.'),
       L('لوحة الإعدادات: النوع وتاريخ الافتتاح وعلامة «محفظة ادخار» وقاعدة رسوم التحويل.', 'The settings panel: type, opening date, the “savings wallet” flag and the transfer-fee rule.'),
@@ -27,6 +28,14 @@ export const DAILY_TOPICS: GuideTopic[] = [
         ],
       },
       {
+        title: L('ترتيب المحافظ', 'Arrange your wallets'),
+        steps: [
+          L('اضغط «ترتيب المحافظ».', 'Press “Arrange wallets”.'),
+          L('اسحب البطاقة من مقبضها (بالماوس أو بإصبعك) وأفلتها قبل أي محفظة أو بعدها؛ يظهر خط ملوّن حيث ستستقر. أو استخدم السهمين أسفلها، أو ركّز على المقبض واستخدم أسهم لوحة المفاتيح.', 'Drag a card by its handle (with the mouse or your finger) and drop it before or after any wallet; a coloured bar shows where it will land. Or use the two arrows under it, or focus the handle and use the arrow keys.'),
+          L('اضغط «حفظ الترتيب»: يُحفظ في حسابك ويظهر بنفس الترتيب على كل أجهزتك وفي قوائم اختيار المحفظة.', 'Press “Save order”: it is saved to your account and used on all your devices and in the wallet pickers.'),
+        ],
+      },
+      {
         title: L('مطابقة الرصيد مع البنك', 'Match a balance with your bank'),
         steps: [
           L('افتح المحفظة واختر الشهر، ثم قارن الرصيد الختامي بكشف البنك.', 'Open the wallet and pick the month, then compare the closing balance with your bank statement.'),
@@ -38,6 +47,7 @@ export const DAILY_TOPICS: GuideTopic[] = [
       L('الرصيد لا يُخزَّن أبداً بل يُحسب من الحركات، فيتغيّر فور تعديل أو حذف أي عملية.', 'A balance is never stored; it is calculated from the movements, so it changes as soon as any entry is edited or deleted.'),
       L('رسوم التحويل: ثابتة أو نسبة أو لكل وحدة، مع حد أدنى وأقصى، وتُسجّل مصروفاً تحت «رسوم التحويل».', 'Transfer fees: fixed, a percentage or per unit, with a minimum and maximum, recorded as an expense under «رسوم التحويل».'),
       L('المحفظة الموقوفة تحتفظ برصيدها ولا تقبل عمليات جديدة، والأرشفة تتطلب رصيداً صفراً.', 'An inactive wallet keeps its balance but accepts no new entries; archiving needs a zero balance.'),
+      L('الترتيب للعرض فقط: لا يغيّر أي رصيد أو عملية. الترتيب بالاسم أو الرصيد لا يمحو ترتيبك المخصص، والمحفظة الجديدة تُضاف في آخره.', 'Order is for display only: it changes no balance or entry. Sorting by name or balance doesn’t erase your custom order, and a new wallet is added at its end.'),
     ],
     cautions: [
       L('محفظة البطاقة الائتمانية تُدار من صفحة البطاقة؛ اسمها ونوعها مقفلان هنا.', 'A credit card’s wallet is managed on the card’s page; its name and type are locked here.'),

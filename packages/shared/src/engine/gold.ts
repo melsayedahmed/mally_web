@@ -449,7 +449,8 @@ export function quoteFromCalculatorRow(row: GoldCalculatorRow, prices: GoldCalcu
   };
 }
 
-export type GoldValueSource = 'calculator' | 'weight_list';
+/** Where a piece's current value comes from: gold's calculator or weight list, or silver's latest price per gram. */
+export type GoldValueSource = 'calculator' | 'weight_list' | 'market_price';
 
 /**
  * A purchase's current sale value (the workbook's column D): S of the
@@ -486,3 +487,24 @@ export const GOLD_CALCULATOR_SEED: readonly GoldCalculatorRow[] = [
   { weightGrams: '100', commissionPerGram: '75', cashbackPerGram: '28.5' },
   { weightGrams: '116.65', commissionPerGram: '65', cashbackPerGram: '17' },
 ];
+
+// =====================================================================
+// Silver — valued by weight at the latest price of its own fineness
+// =====================================================================
+
+/**
+ * A silver piece's current value: its weight × the latest sell price per gram
+ * recorded for exactly its fineness (999, 925, …). Silver is never valued
+ * from a gold price, another fineness's price or a karat ratio; without a
+ * price for its fineness there is no value (the piece counts at cost) —
+ * never an estimate.
+ */
+export function silverPieceSaleValue(
+  piece: { karat: number; weightGrams: GramsString },
+  latestSilverPrices: Iterable<{ karat: number; sellPricePerGram: MoneyInput }>,
+): { saleValue: MoneyString | null; valueSource: GoldValueSource | null } {
+  for (const p of latestSilverPrices) {
+    if (p.karat === piece.karat) return { saleValue: goldDealValue(piece.weightGrams, p.sellPricePerGram), valueSource: 'market_price' };
+  }
+  return { saleValue: null, valueSource: null };
+}

@@ -1,18 +1,18 @@
-import { WALLET_TYPE_LABELS, type WalletListItem, totalWalletsBalance } from '@pfm/shared';
-import { ArrowLeftRight, Settings2, Wallet as WalletIcon } from 'lucide-react';
+import { type WalletListItem, type WalletSortMode, sortWallets, totalWalletsBalance } from '@pfm/shared';
+import { ArrowLeftRight, ArrowUpDown, Check, Settings2, Wallet as WalletIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Button } from '../components/ui/Button';
-import { Badge, Card, MoneyText } from '../components/ui/Card';
+import { Card, MoneyText } from '../components/ui/Card';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
-import { StatusBadge } from '../features/settings/components';
+import { useToast } from '../components/ui/Toast';
 import { useMasterList } from '../features/settings/hooks';
 import { TransferFormModal } from '../features/transfers/TransferFormModal';
+import { ReorderGrid, SORT_LABELS, WALLET_GRID, WALLET_SORT_MODES, WalletCard, inSavedOrder, useSaveWalletOrder, useWalletOrder } from '../features/wallets/order';
 import { WalletBreakdown } from '../features/wallets/WalletBreakdown';
 import { WalletSettingsCard } from '../features/wallets/WalletSettingsCard';
 import { WalletStatement } from '../features/wallets/WalletStatement';
 import { ApiError } from '../lib/api';
-import { cn } from '../lib/cn';
 import { usePeriod } from '../state/period';
 import { t } from '@pfm/shared';
 
@@ -25,10 +25,17 @@ export function WalletsPage() {
   const setSelectedId = (id: number) => setParams({ wallet: String(id) }, { replace: true });
   const [showArchived, setShowArchived] = useState(false);
   const [transferFrom, setTransferFrom] = useState<number | 'new' | null>(null);
+  const order = useWalletOrder();
+  const saveOrder = useSaveWalletOrder();
+  const toast = useToast();
+  /** Reorder mode: the draft custom order (wallet ids) until it is saved or cancelled. */
+  const [draft, setDraft] = useState<number[] | null>(null);
+  const mode: WalletSortMode = order.data?.mode ?? 'custom';
+  const fail = (e: unknown) => toast.error(e instanceof ApiError ? e.message : t('تعذر حفظ ترتيب المحافظ، حاول مرة أخرى'));
 
   if (isPending) {
     return (
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className={WALLET_GRID}>
         {[0, 1, 2, 3].map((i) => (
           <Card key={i} className="p-5">
             <Skeleton className="h-4 w-24" />
@@ -46,9 +53,28 @@ export function WalletsPage() {
     );
   }
 
-  const wallets = data.filter((w) => showArchived || w.status !== 'archived');
+  // The API lists wallets in the custom order; a just-saved order applies at once, before the list is fetched again.
+  // The chosen sort reorders a copy for display.
+  const listed = inSavedOrder(
+    data.filter((w) => showArchived || w.status !== 'archived'),
+    order.data?.ids,
+  );
+  const wallets = sortWallets(listed, mode);
   const total = totalWalletsBalance(data);
   const selected: WalletListItem | undefined = data.find((w) => w.id === selectedId) ?? wallets[0];
+  const drafted = draft ? draft.map((id) => wallets.find((w) => w.id === id)).filter((w): w is WalletListItem => !!w) : [];
+  const startReorder = () => setDraft(sortWallets(listed, 'custom').map((w) => w.id));
+  const saveDraft = () =>
+    saveOrder.mutate(
+      { mode: 'custom', ids: draft! },
+      {
+        onSuccess: () => {
+          setDraft(null);
+          toast.success(t('تم حفظ ترتيب المحافظ'));
+        },
+        onError: fail,
+      },
+    );
   const archivedCount = data.filter((w) => w.status === 'archived').length;
 
   if (!data.length) {
@@ -90,34 +116,56 @@ export function WalletsPage() {
       </div>
 
       <section aria-label={t('المحافظ')} className="flex flex-col gap-3">
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {wallets.map((w) => {
-            const active = w.id === selected?.id;
-            return (
-              <button
-                key={w.id}
-                type="button"
-                onClick={() => setSelectedId(w.id)}
-                aria-pressed={active}
-                className={cn(
-                  'group relative overflow-hidden rounded-2xl border bg-white p-4 text-start shadow-card transition dark:bg-slate-900',
-                  active ? 'border-brand-500 ring-2 ring-brand-500/20' : 'border-slate-200/70 hover:border-slate-300 dark:border-slate-800',
-                  w.status === 'archived' && 'opacity-60',
-                )}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {draft ? (
+            <p className="text-sm text-slate-600 dark:text-slate-300">{t('اسحب البطاقة من المقبض أو استخدم الأسهم، ثم احفظ الترتيب.')}</p>
+          ) : (
+            <label className="flex items-center gap-2 text-sm text-slate-500">
+              <span className="shrink-0">{t('عرض حسب')}</span>
+              <select
+                value={mode}
+                onChange={(e) => saveOrder.mutate({ mode: e.target.value as WalletSortMode }, { onError: fail })}
+                className="h-9 rounded-lg border border-slate-200 bg-white pe-8 ps-3 text-sm font-medium text-slate-800 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
               >
-                <span className="absolute inset-y-0 start-0 w-1" style={{ backgroundColor: w.color }} aria-hidden />
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-slate-800 dark:text-slate-100">{w.name}</span>
-                  {w.status !== 'active' ? <StatusBadge domain="master" value={w.status} /> : <Badge>{WALLET_TYPE_LABELS[w.type]}</Badge>}
-                </div>
-                <MoneyText value={w.balance.balance} colored className="mt-3 block text-xl font-bold text-slate-900 dark:text-white" />
-                <p className="mt-1 text-xs text-slate-400">
-                  {t('افتتاحي')}{' '}<MoneyText value={w.openingBalance} />
-                </p>
-              </button>
-            );
-          })}
+                {WALLET_SORT_MODES.map((m) => (
+                  <option key={m} value={m}>
+                    {SORT_LABELS[m]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <div className="flex gap-2">
+            {draft ? (
+              <>
+                <Button size="sm" variant="secondary" onClick={() => setDraft(null)} disabled={saveOrder.isPending}>
+                  {t('إلغاء')}
+                </Button>
+                <Button size="sm" icon={<Check className="size-4" />} loading={saveOrder.isPending} onClick={saveDraft}>
+                  {t('حفظ الترتيب')}
+                </Button>
+              </>
+            ) : (
+              wallets.length > 1 && (
+                <Button size="sm" variant="secondary" icon={<ArrowUpDown className="size-4" />} onClick={startReorder}>
+                  {t('ترتيب المحافظ')}
+                </Button>
+              )
+            )}
+          </div>
         </div>
+        {draft && mode !== 'custom' && (
+          <p className="text-xs text-slate-500">{t('سيُحفظ هذا كترتيبك المخصص ويُعرض بدلاً من «{0}».', [SORT_LABELS[mode]])}</p>
+        )}
+        {draft ? (
+          <ReorderGrid wallets={drafted} onChange={setDraft} />
+        ) : (
+          <div className={WALLET_GRID}>
+            {wallets.map((w) => (
+              <WalletCard key={w.id} w={w} active={w.id === selected?.id} onSelect={() => setSelectedId(w.id)} />
+            ))}
+          </div>
+        )}
         {archivedCount > 0 && (
           <label className="flex items-center gap-2 self-start text-sm text-slate-500">
             <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} className="size-4 accent-brand-700" />

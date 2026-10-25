@@ -18,11 +18,23 @@
  * the calculator row with exactly that weight (24K), else the weight-price
  * list, else none) at its remaining cost. Valuation never changes a recorded
  * purchase or sale.
+ *
+ * Silver (الفضة) is the same ledger with metal = 'silver': purchases, sales
+ * per piece and wallet effects work alike, but its purity is a fineness (999,
+ * 925, …), its prices are its own, and a piece is valued at its weight × the
+ * latest sell price of exactly its fineness (silverPieceSaleValue) — never
+ * from a gold price, the calculator or the weight list. Every read is of one
+ * metal, so gold and silver figures are never mixed or counted twice.
  */
 import {
   FinancialRuleError,
-  GOLD_KARATS,
+  DEFAULT_PURITY,
   type GoldKarat,
+  METAL_PURITIES,
+  type Metal,
+  type MetalPurity,
+  isPurityOf,
+  silverPieceSaleValue,
   type GoldPriceHistory,
   type GoldPriceUpdate,
   type GoldCalculatorRowInput,
@@ -73,9 +85,10 @@ const calculatorPrices = (latest: GoldPrice[]): GoldCalculatorView['prices'] => 
   return p ? { date: p.date, buyPricePerGram: p.buyPricePerGram, sellPricePerGram: p.sellPricePerGram } : null;
 };
 
-/** Everything a piece's sale value depends on, read once. */
-async function valuationSources(q: Queryable) {
-  const [calculator, weightPrices, latestPrices] = await Promise.all([repo.listCalculatorRows(q), repo.listWeightPrices(q), repo.latestPrices(q)]);
+/** Everything a piece's sale value depends on, read once: gold's calculator and weight list, or only silver's own prices. */
+async function valuationSources(q: Queryable, metal: Metal) {
+  if (metal === 'silver') return { calculator: [], weightPrices: [], latestPrices: await repo.latestPrices(q, 'silver'), prices: null };
+  const [calculator, weightPrices, latestPrices] = await Promise.all([repo.listCalculatorRows(q), repo.listWeightPrices(q), repo.latestPrices(q, 'gold')]);
   return { calculator, weightPrices, latestPrices, prices: calculatorPrices(latestPrices) };
 }
 type Sources = Awaited<ReturnType<typeof valuationSources>>;
@@ -96,7 +109,10 @@ function toItem(row: repo.GoldRow, position: GoldPiecePosition, sources: Sources
   if (new FinanceDecimal(position.remainingGrams).isZero()) {
     return { ...row, ...made, ...position, saleValue: null, profit: null, profitPercent: null, valueSource: null };
   }
-  const { saleValue, valueSource } = goldPurchaseSaleValue({ karat: row.karat, weightGrams: position.remainingGrams }, sources);
+  const { saleValue, valueSource } =
+    row.metal === 'silver'
+      ? silverPieceSaleValue({ karat: row.karat, weightGrams: position.remainingGrams }, sources.latestPrices)
+      : goldPurchaseSaleValue({ karat: row.karat as GoldKarat, weightGrams: position.remainingGrams }, sources);
   const held = analyzeGoldPurchase({ weightGrams: position.remainingGrams, purchasePrice: position.remainingCost, goldPricePerGram: null }, saleValue);
   return { ...row, ...made, ...position, saleValue: held.saleValue, profit: held.profit, profitPercent: held.profitPercent, valueSource };
 }
@@ -107,6 +123,7 @@ function toSaleItem(row: repo.GoldSaleRow, outcome: GoldSaleOutcome): GoldSaleIt
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     date: row.date,
+    metal: row.metal,
     karat: row.karat,
     weightGrams: row.weightGrams,
     sourcePurchaseId: row.sourcePurchaseId,
@@ -122,30 +139,32 @@ function toSaleItem(row: repo.GoldSaleRow, outcome: GoldSaleOutcome): GoldSaleIt
   };
 }
 
-/** The latest 24K price if recorded, otherwise the latest of any karat. */
-function currentPrice(latest: GoldPrice[]): string | null {
-  const p = latest.find((x) => x.karat === 24) ?? latest[0];
+/** The latest price of the reference purity (24K gold, 999 silver) if recorded, otherwise of any karat of the metal. */
+function currentPrice(latest: GoldPrice[], metal: Metal): string | null {
+  const p = latest.find((x) => x.karat === DEFAULT_PURITY[metal]) ?? latest[0];
   return p ? p.buyPricePerGram : null;
 }
 
-/** Pieces, sales and their allocation, read and computed once (one account's gold is small). */
-async function ledger(q: Queryable) {
-  const [purchases, sales, sources] = await Promise.all([repo.listPurchases(q), repo.listSales(q), valuationSources(q)]);
+/** One metal's pieces, sales and their allocation, read and computed once (one account's gold or silver is small). */
+async function ledger(q: Queryable, metal: Metal) {
+  const [purchases, sales, sources] = await Promise.all([repo.listPurchases(q, metal), repo.listSales(q, metal), valuationSources(q, metal)]);
   const allocation = allocateGoldSales(purchases, sales.map(toSaleRecord));
   const transactions = purchases.map((r) => toItem(r, allocation.positions.get(r.id)!, sources));
   const saleItems = sales.map((r) => toSaleItem(r, allocation.outcomes.get(r.id)!));
   return { transactions, sales: saleItems, sources };
 }
 
-export async function getOverview(q: Queryable): Promise<GoldOverview> {
-  const { transactions, sales, sources } = await ledger(q);
+/** One metal's overview (gold unless asked): every screen reads gold and silver apart, so nothing is counted twice. */
+export async function getOverview(q: Queryable, metal: Metal = 'gold'): Promise<GoldOverview> {
+  const { transactions, sales, sources } = await ledger(q, metal);
   // The gold held now: what remains of each piece, at its remaining cost.
   const held = transactions
     .filter((t) => !new FinanceDecimal(t.remainingGrams).isZero())
     .map((t) => ({ weightGrams: t.remainingGrams, purchasePrice: t.remainingCost, goldPricePerGram: null, saleValue: t.saleValue }));
   return {
+    metal,
     transactions,
-    summary: summarizeGoldPortfolio(held, currentPrice(sources.latestPrices)),
+    summary: summarizeGoldPortfolio(held, currentPrice(sources.latestPrices, metal)),
     sales,
     realized: summarizeGoldSales(sales),
     latestPrices: sources.latestPrices,
@@ -153,13 +172,15 @@ export async function getOverview(q: Queryable): Promise<GoldOverview> {
 }
 
 async function getItem(q: Queryable, id: number): Promise<GoldTransactionItem> {
-  const item = (await ledger(q)).transactions.find((t) => t.id === id);
+  const row = await repo.getPurchase(q, id);
+  const item = row && (await ledger(q, row.metal)).transactions.find((t) => t.id === id);
   if (!item) throw new NotFoundError(PURCHASE_NOT_FOUND);
   return item;
 }
 
 async function getSaleItem(q: Queryable, id: number): Promise<GoldSaleItem> {
-  const item = (await ledger(q)).sales.find((s) => s.id === id);
+  const row = await repo.getSale(q, id);
+  const item = row && (await ledger(q, row.metal)).sales.find((s) => s.id === id);
   if (!item) throw new NotFoundError(SALE_NOT_FOUND);
   return item;
 }
@@ -184,7 +205,7 @@ export function createPurchase(db: Database, input: GoldTransactionCreate, { his
     }
     if (input.walletId) {
       const wallet = await requireWallet(tx, input.walletId, input.date);
-      if (!history) await assertWalletCovers(tx, wallet, input.purchasePrice, 'شراء ذهب');
+      if (!history) await assertWalletCovers(tx, wallet, input.purchasePrice, input.metal === 'silver' ? 'شراء فضة' : 'شراء ذهب');
     }
     const { id, type } = await repo.insertOnce(tx, 'buy', { ...input });
     if (type !== 'buy') throw differentRequest();
@@ -199,6 +220,10 @@ export function updatePurchase(db: Database, id: number, patch: GoldTransactionU
     const walletId = patch.walletId === undefined ? existing.walletId : patch.walletId;
     const date = patch.date ?? existing.date;
     const price = patch.purchasePrice ?? existing.purchasePrice;
+    // A piece stays the metal it was bought as: gold takes a karat, silver a fineness.
+    if (patch.karat !== undefined && !isPurityOf(existing.metal, patch.karat)) {
+      throw new FinancialRuleError('INVALID_INPUT', existing.metal === 'silver' ? 'اختر عيار فضة (999، 925، 900، 800)' : 'اختر عيار ذهب (18، 21، 22، 24)', { field: 'karat' });
+    }
 
     // A piece that was (partly) sold keeps its karat, its weight covers its sales, and it predates them.
     const sales = await repo.salesOf(tx, id);
@@ -225,7 +250,7 @@ export function updatePurchase(db: Database, id: number, patch: GoldTransactionU
       const wallet = await requireWalletForEdit(tx, walletId, date, changed);
       // A new wallet must hold the price; the same wallet only what the price grew by.
       if (changed || Money.of(price).gt(existing.purchasePrice)) {
-        await assertWalletCovers(tx, wallet, price, 'شراء ذهب', changed ? '0' : existing.purchasePrice);
+        await assertWalletCovers(tx, wallet, price, existing.metal === 'silver' ? 'شراء فضة' : 'شراء ذهب', changed ? '0' : existing.purchasePrice);
       }
     }
     await repo.updateRow(tx, id, { ...patch });
@@ -290,6 +315,8 @@ export function createSale(db: Database, input: GoldSaleCreate): Promise<GoldSal
     if (input.walletId) await requireWallet(tx, input.walletId, input.date);
     const { id, type } = await repo.insertOnce(tx, 'sell', {
       date: input.date,
+      // A sale is of its piece's metal and purity.
+      metal: piece.metal,
       karat: piece.karat,
       weightGrams: input.weightGrams,
       purchasePrice: Money.of(input.grossProceeds).minus(input.saleFees).toString(),
@@ -350,7 +377,7 @@ export function deleteSale(db: Database, id: number): Promise<void> {
  * alongside (those two are not filtered, and stay apart).
  */
 export async function getReport(q: Queryable, query: GoldReportQuery): Promise<GoldReport> {
-  const o = await getOverview(q);
+  const o = await getOverview(q, query.metal);
   const rows: GoldReportRow[] = [
     ...o.transactions.map(
       (t): GoldReportRow => ({
@@ -430,21 +457,22 @@ export async function removeWeightPrice(db: Database, id: number): Promise<GoldW
 export function setMarketPrice(db: Database, input: GoldPriceUpsert) {
   return db.transaction(async (tx) => {
     if (await repo.upsertPrice(tx, input)) await repo.insertPriceUpdate(tx, input);
-    return repo.latestPrices(tx);
+    return repo.latestPrices(tx, input.metal);
   });
 }
 
-/** One karat's recorded prices, oldest first (EGP per gram), each day with the updates recorded for it. */
-export async function getPriceHistory(q: Queryable, karat: GoldKarat): Promise<GoldPriceHistory> {
-  const [days, updates, counts] = await Promise.all([repo.priceDays(q, karat), repo.priceUpdates(q, karat), repo.priceDaysByKarat(q)]);
+/** One karat's (or silver fineness's) recorded prices, oldest first (per gram), each day with the updates recorded for it. */
+export async function getPriceHistory(q: Queryable, metal: Metal, karat: MetalPurity): Promise<GoldPriceHistory> {
+  const [days, updates, counts] = await Promise.all([repo.priceDays(q, metal, karat), repo.priceUpdates(q, metal, karat), repo.priceDaysByKarat(q, metal)]);
   const byDay = new Map<string, GoldPriceUpdate[]>();
   for (const { date, ...u } of updates) byDay.set(date, [...(byDay.get(date) ?? []), u]);
   return {
+    metal,
     karat,
     currency: requestDisplay().currency,
     unit: 'gram',
     points: days.map((d) => ({ ...d, updates: byDay.get(d.date) ?? [] })),
-    daysByKarat: Object.fromEntries(GOLD_KARATS.map((k) => [k, counts.find((c) => c.karat === k)?.days ?? 0])) as Record<GoldKarat, number>,
+    daysByKarat: Object.fromEntries(METAL_PURITIES[metal].map((k) => [k, counts.find((c) => c.karat === k)?.days ?? 0])),
   };
 }
 

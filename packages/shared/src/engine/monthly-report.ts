@@ -30,6 +30,9 @@ export interface MonthlyReport {
     availableLiquidity: MoneyString;
     investmentValue: MoneyString;
     goldValue: MoneyString;
+    silverValue: MoneyString;
+    /** goldValue + silverValue: the precious metals together (each counted once; already inside investmentValue). */
+    preciousMetalsValue: MoneyString;
     certificatesValue: MoneyString;
     stocksValue: MoneyString;
     cloudsValue: MoneyString;
@@ -56,10 +59,12 @@ export function buildMonthlyReport(o: DashboardOverview): MonthlyReport {
   const debts = Money.of(o.kpis.outstandingDebts);
   // Gold's one current value (priced at sale value, unpriced at cost) — the same figure every screen shows.
   const goldValue = Money.of(o.investments.gold.estimatedCurrentValue);
+  // Silver's own current value (its own prices, unpriced pieces at cost), separate from gold's.
+  const silverValue = Money.of(o.investments.silver.estimatedCurrentValue);
   const certificatesValue = Money.of(o.investments.certificates.heldPrincipal);
   const stocksValue = Money.of(o.investments.stocks.value);
   const cloudsValue = Money.of(o.investments.stocks.clouds.value);
-  const investments = goldValue.plus(certificatesValue).plus(stocksValue).plus(cloudsValue);
+  const investments = goldValue.plus(silverValue).plus(certificatesValue).plus(stocksValue).plus(cloudsValue);
   const top = o.expensesByCategory.reduce<DashboardOverview['expensesByCategory'][number] | null>(
     (best, c) => (best === null || Money.of(c.amount).gt(best.amount) ? c : best),
     null,
@@ -80,6 +85,8 @@ export function buildMonthlyReport(o: DashboardOverview): MonthlyReport {
       availableLiquidity: wallets.minus(debts).toString(),
       investmentValue: investments.toString(),
       goldValue: goldValue.toString(),
+      silverValue: silverValue.toString(),
+      preciousMetalsValue: goldValue.plus(silverValue).toString(),
       certificatesValue: certificatesValue.toString(),
       stocksValue: stocksValue.toString(),
       cloudsValue: cloudsValue.toString(),
@@ -124,6 +131,7 @@ export function monthlyReportRows(r: MonthlyReport): [string, string, string][] 
     [t('الأموال'), t('السيولة المتاحة'), r.money.availableLiquidity],
     [t('الأموال'), t('قيمة الاستثمارات'), r.money.investmentValue],
     [t('الأموال'), t('الذهب'), r.money.goldValue],
+    [t('الأموال'), t('الفضة'), r.money.silverValue],
     [t('الأموال'), t('الشهادات'), r.money.certificatesValue],
     [t('الأموال'), t('البورصة'), r.money.stocksValue],
     [t('الأموال'), t('سحابات الادخار'), r.money.cloudsValue],

@@ -34,7 +34,7 @@ describe('catalog', () => {
     }
     expect(xpActionLabel('challenge_track_week')).toBe('تحدٍّ: تابع أسبوعك');
     expect(xpActionLabel('achievement_gold_collector')).toBe('إنجاز: جامع الذهب');
-    expect(xpActionLabel('gold_created')).toBe('إضافة ذهب');
+    expect(xpActionLabel('gold_created')).toBe('إضافة ذهب أو فضة');
   });
 
   it('no achievement or challenge is based on an amount of money', () => {

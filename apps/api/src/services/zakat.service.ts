@@ -14,6 +14,7 @@ import {
   DEFAULT_ZAKAT_SETTINGS,
   FinanceDecimal,
   FinancialRuleError,
+  type GoldKarat,
   type GoldSaleRecord,
   type IsoDate,
   Money,
@@ -133,8 +134,9 @@ function checkDate(date: IsoDate) {
 async function engineInput(q: Queryable, date: IsoDate, req: CalculationRequest): Promise<ZakatInput> {
   const [settings, purchases, sales, prices, certs, returns] = await Promise.all([
     getSettings(q),
-    gold.listPurchases(q),
-    gold.listSales(q),
+    // Gold only: silver has its own nisab and is not part of this calculation.
+    gold.listPurchases(q, 'gold'),
+    gold.listSales(q, 'gold'),
     repo.pricesOnOrBefore(q, date),
     certificates.listCertificates(q),
     certificates.listReturns(q),
@@ -154,7 +156,7 @@ async function engineInput(q: Queryable, date: IsoDate, req: CalculationRequest)
   return {
     date,
     settings,
-    gold: piecesByDate.map((p) => ({ purchaseId: p.id, date: p.date, karat: p.karat, remainingGrams: allocation.positions.get(p.id)!.remainingGrams, description: p.description })),
+    gold: piecesByDate.map((p) => ({ purchaseId: p.id, date: p.date, karat: p.karat as GoldKarat, remainingGrams: allocation.positions.get(p.id)!.remainingGrams, description: p.description })),
     prices,
     certificates: certs.map((c) => ({
       id: c.id,

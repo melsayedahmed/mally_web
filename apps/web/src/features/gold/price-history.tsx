@@ -1,11 +1,11 @@
 /**
- * Gold price history: the prices recorded in «سعر الذهب اليوم», one karat at
- * a time (never mixed), drawn with the stock price chart (PriceLineChart and
+ * Gold or silver price history: the prices recorded in «سعر الذهب اليوم» /
+ * «سعر الفضة اليوم», one metal and one karat (or fineness) at a time (never mixed), drawn with the stock price chart (PriceLineChart and
  * its period logic). One point per day — the day's latest price, the one the
  * gold module uses; the day's recorded updates are listed with it. Nothing
  * is drawn between recorded days but a straight line, and nothing is invented.
  */
-import { GOLD_KARATS, GOLD_PRICE_CHART_RANGES, type GoldKarat, type GoldPriceHistoryPoint, PRICE_CHART_RANGE_LABELS, type PriceChartPoint, priceChartWindow, today } from '@pfm/shared';
+import { DEFAULT_PURITY, GOLD_PRICE_CHART_RANGES, METAL_PURITIES, type GoldPriceHistoryPoint, type Metal, type MetalPurity, purityLabel, PRICE_CHART_RANGE_LABELS, type PriceChartPoint, priceChartWindow, today } from '@pfm/shared';
 import { LineChart } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Card, CardHeader } from '../../components/ui/Card';
@@ -31,11 +31,15 @@ export function goldChartPoints(points: readonly GoldPriceHistoryPoint[], side: 
 
 const signed = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${formatPrice(String(Math.abs(v)))}`;
 
-export function GoldPriceHistoryPanel() {
-  const [karat, setKarat] = useState<GoldKarat>(24);
+export function GoldPriceHistoryPanel({ metal = 'gold' }: { metal?: Metal }) {
+  const [karat, setKarat] = useState<MetalPurity>(DEFAULT_PURITY[metal]);
   const [side, setSide] = useState<Side>('buy');
   const [picked, setPicked] = useState<GoldRange | null>(null);
-  const q = useGoldPriceHistory(karat);
+  const q = useGoldPriceHistory(metal, karat);
+  const silver = metal === 'silver';
+  // Gold from 24K down; silver from 999 down.
+  const purities = silver ? METAL_PURITIES.silver : METAL_PURITIES.gold.slice().reverse();
+  const label = (k: number) => purityLabel(metal, k);
   const now = today();
   const series = useMemo(() => goldChartPoints(q.data?.points ?? [], side), [q.data, side]);
   const windows = useMemo(() => Object.fromEntries(GOLD_PRICE_CHART_RANGES.map((r) => [r, priceChartWindow(series, r, now)])) as Record<GoldRange, ReturnType<typeof priceChartWindow>>, [series, now]);
@@ -62,18 +66,20 @@ export function GoldPriceHistoryPanel() {
 
   return (
     <Card>
-      <CardHeader title={t('تاريخ سعر الذهب')} subtitle={t('بالجنيه المصري للجرام ({0}) · الأسعار التي سجلتها في «سعر الذهب اليوم» لكل عيار على حدة', [UNIT])} icon={<LineChart className="size-4" />} />
-      <section aria-label={t('رسم سعر الذهب')} className="flex flex-col gap-3 p-4 sm:p-5">
+      <CardHeader
+        title={silver ? t('تاريخ سعر الفضة') : t('تاريخ سعر الذهب')}
+        subtitle={silver ? t('بالجنيه المصري للجرام ({0}) · الأسعار التي سجلتها في «سعر الفضة اليوم» لكل عيار على حدة', [UNIT]) : t('بالجنيه المصري للجرام ({0}) · الأسعار التي سجلتها في «سعر الذهب اليوم» لكل عيار على حدة', [UNIT])}
+        icon={<LineChart className="size-4" />}
+      />
+      <section aria-label={silver ? t('رسم سعر الفضة') : t('رسم سعر الذهب')} className="flex flex-col gap-3 p-4 sm:p-5">
         <div className="flex flex-wrap items-center gap-2">
-          <div className={cn(segmented, 'w-fit')} role="radiogroup" aria-label={t('العيار')}>
-            {GOLD_KARATS.slice()
-              .reverse()
-              .map((k) => (
-                <button key={k} type="button" role="radio" aria-checked={karat === k} onClick={() => setKarat(k)} className={cn(segment(karat === k), 'whitespace-nowrap')}>
-                  {t('عيار {0}', [k])}
-                  {q.data && q.data.daysByKarat[k] === 0 && <span className="ms-1 text-[10px] opacity-60">{t('(لا يوجد)')}</span>}
-                </button>
-              ))}
+          <div className={cn(segmented, 'w-fit max-w-full flex-wrap')} role="radiogroup" aria-label={t('العيار')}>
+            {purities.map((k) => (
+              <button key={k} type="button" role="radio" aria-checked={karat === k} onClick={() => setKarat(k)} className={cn(segment(karat === k), 'whitespace-nowrap')}>
+                {label(k)}
+                {q.data && !q.data.daysByKarat[k] && <span className="ms-1 text-[10px] opacity-60">{t('(لا يوجد)')}</span>}
+              </button>
+            ))}
           </div>
           <div className={cn(segmented, 'w-fit')} role="radiogroup" aria-label={t('السعر')}>
             {(['buy', 'sell'] as const).map((s) => (
@@ -104,13 +110,17 @@ export function GoldPriceHistoryPanel() {
         {q.isPending ? (
           <Skeleton className="h-64 rounded-xl" />
         ) : q.isError ? (
-          <ErrorState message={q.error instanceof ApiError ? q.error.message : t('تعذر تحميل أسعار الذهب')} onRetry={() => q.refetch()} />
+          <ErrorState message={q.error instanceof ApiError ? q.error.message : silver ? t('تعذر تحميل أسعار الفضة') : t('تعذر تحميل أسعار الذهب')} onRetry={() => q.refetch()} />
         ) : series.length === 0 ? (
           <EmptyState
             compact
             icon={<LineChart />}
-            title={t('لا توجد أسعار مسجلة لعيار {0}', [karat])}
-            description={t('سجّل سعر هذا العيار من «سعر الذهب اليوم» في تاريخين مختلفين على الأقل ليظهر الرسم. لا يعرض التطبيق أسعاراً لم تُسجَّل.')}
+            title={t('لا توجد أسعار مسجلة لـ {0}', [label(karat)])}
+            description={
+              silver
+                ? t('سجّل سعر هذا العيار من «سعر الفضة اليوم» في تاريخين مختلفين على الأقل ليظهر الرسم. لا يعرض التطبيق أسعاراً لم تُسجَّل.')
+                : t('سجّل سعر هذا العيار من «سعر الذهب اليوم» في تاريخين مختلفين على الأقل ليظهر الرسم. لا يعرض التطبيق أسعاراً لم تُسجَّل.')
+            }
           />
         ) : !w.available ? (
           <EmptyState
@@ -119,16 +129,16 @@ export function GoldPriceHistoryPanel() {
             title={t('لا يوجد سعران مسجلان في هذه الفترة')}
             description={
               series.length === 1
-                ? t('سعر واحد فقط مسجل لعيار {0} ({1} {2} بتاريخ {3}). يظهر الرسم بعد تسجيل سعر في تاريخ آخر.', [karat, formatPrice(series[0]!.price), UNIT, formatShortDate(series[0]!.date)])
+                ? t('سعر واحد فقط مسجل لـ {0} ({1} {2} بتاريخ {3}). يظهر الرسم بعد تسجيل سعر في تاريخ آخر.', [label(karat), formatPrice(series[0]!.price), UNIT, formatShortDate(series[0]!.date)])
                 : t('اختر فترة أطول، أو سجّل أسعاراً أحدث.')
             }
           />
         ) : (
-          <PriceLineChart key={`${karat}-${side}-${range}`} window={w} unit={UNIT} legend={t('{0} — عيار {1}', [SIDE_LABELS[side], karat])} describe={describe} subject={t('{0} لعيار {1}', [SIDE_LABELS[side], karat])} />
+          <PriceLineChart key={`${metal}-${karat}-${side}-${range}`} window={w} unit={UNIT} legend={t('{0} — {1}', [SIDE_LABELS[side], label(karat)])} describe={describe} subject={t('{0} لـ {1}', [SIDE_LABELS[side], label(karat)])} />
         )}
 
         <p className="text-xs leading-5 text-slate-500">
-          {t('أسعار يدوية أدخلتها بنفسك — ليست بيانات سوق آلية. نقطة واحدة لكل يوم (آخر سعر حفظته فيه، وهو المستخدم في صفحة الذهب).')}
+          {t('أسعار يدوية أدخلتها بنفسك — ليست بيانات سوق آلية. نقطة واحدة لكل يوم (آخر سعر حفظته فيه، وهو المستخدم في صفحة الذهب والفضة).')}
           {w.available && t(' التغير من {0} إلى {1}.', [formatShortDate(w.baseline.date), formatShortDate(w.last.date)])}
         </p>
       </section>

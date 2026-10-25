@@ -11,6 +11,7 @@ import {
   periodQuerySchema,
   settingsUpdateSchema,
   walletCreateSchema,
+  walletOrderSchema,
   walletUpdateSchema,
 } from '@pfm/shared';
 import type { FastifyInstance } from 'fastify';
@@ -62,6 +63,9 @@ export function referenceRoutes(app: FastifyInstance, db: Database, features: { 
     const { asOf, status } = validate(walletListQuery, req.query);
     return { data: await walletService.listWalletsWithBalances(db, { asOf, status }) };
   });
+  // The account's wallet order (custom order + how the wallets page sorts).
+  app.get('/api/wallets/order', async () => ({ data: await walletService.getWalletOrder(db) }));
+  app.put('/api/wallets/order', async (req) => ({ data: await walletService.saveWalletOrder(db, validate(walletOrderSchema, req.body)) }));
   app.get('/api/wallets/:id', async (req) => {
     const { id } = validate(idParamSchema, req.params);
     const { asOf } = validate(walletListQuery, req.query);

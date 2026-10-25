@@ -1,5 +1,7 @@
 import {
   FinanceDecimal,
+  type GoldKarat,
+  type GoldPrice,
   type GoldSaleItem,
   type GoldTransactionItem,
   Money,
@@ -9,6 +11,8 @@ import {
   goldSaleCreateSchema,
   goldSaleUpdateSchema,
   isValidGrams,
+  purityLabel,
+  silverPieceSaleValue,
   today,
 } from '@pfm/shared';
 import { useState } from 'react';
@@ -25,9 +29,9 @@ import { useGoldCalculator, useGoldMutations, useWeightPrices } from './hooks';
 import { WalletImpactField, WalletImpactSummary } from './wallet-impact';
 import { t } from '@pfm/shared';
 
-/** "5 جم عيار 24 · 2026-05-07 · سبيكة" */
-export const pieceLabel = (p: Pick<GoldTransactionItem, 'weightGrams' | 'karat' | 'date' | 'description'>) =>
-  t('{0} جم عيار {1} · {2}{3}', [trimDecimal(p.weightGrams), p.karat, formatShortDate(p.date), p.description ? ` · ${p.description}` : '']);
+/** "5 جم عيار 24 · 2026-05-07 · سبيكة" (silver: "100 جم فضة 999 · …") */
+export const pieceLabel = (p: Pick<GoldTransactionItem, 'metal' | 'weightGrams' | 'karat' | 'date' | 'description'>) =>
+  t('{0} جم {1} · {2}{3}', [trimDecimal(p.weightGrams), purityLabel(p.metal, p.karat), formatShortDate(p.date), p.description ? ` · ${p.description}` : '']);
 
 const money = (v: string) => {
   try {
@@ -38,23 +42,31 @@ const money = (v: string) => {
 };
 
 /**
- * Sell all or part of one piece. The cost of what is sold, the realized profit
- * and what remains are previewed with the server's own engine (allocateGoldSales).
+ * Sell all or part of one gold or silver piece. The cost of what is sold, the
+ * realized profit and what remains are previewed with the server's own engine
+ * (allocateGoldSales).
  */
 export function GoldSaleModal({
   sale,
   pieceId,
   pieces,
   sales,
+  latestPrices,
+  metal = 'gold',
   onClose,
 }: {
   sale?: GoldSaleItem;
   /** The piece to sell from, when opened from it. */
   pieceId?: number;
+  /** The pieces and sales of this metal. */
   pieces: GoldTransactionItem[];
   sales: GoldSaleItem[];
+  /** The latest prices of this metal (silver's quote; gold's comes from the calculator and the weight list). */
+  latestPrices: GoldPrice[];
+  metal?: 'gold' | 'silver';
   onClose: () => void;
 }) {
+  const silver = metal === 'silver';
   const wallets = useMasterList('wallets');
   const calculator = useGoldCalculator();
   const weightPrices = useWeightPrices();
@@ -85,7 +97,7 @@ export function GoldSaleModal({
   });
   const onSubmit = sale
     ? submit(requireChosenWallet(goldSaleUpdateSchema, form.useWallet), (data) => updateSale.mutateAsync({ id: sale.id, patch: data }), t('تم حفظ عملية البيع'), onClose, prepare)
-    : submit(requireChosenWallet(goldSaleCreateSchema, form.useWallet), (data) => createSale.mutateAsync(data), t('تم تسجيل بيع الذهب'), onClose, prepare);
+    : submit(requireChosenWallet(goldSaleCreateSchema, form.useWallet), (data) => createSale.mutateAsync(data), silver ? t('تم تسجيل بيع الفضة') : t('تم تسجيل بيع الذهب'), onClose, prepare);
 
   // Live figures, exactly as the server will compute them.
   const gross = form.grossProceeds.trim() ? money(form.grossProceeds) : null;
@@ -104,11 +116,15 @@ export function GoldSaleModal({
       preview = null;
     }
   }
-  // Today's sale value of exactly this weight (calculator, then weight list), offered — never filled in silently.
-  const quote =
-    piece && isValidGrams(form.weightGrams) && !new FinanceDecimal(form.weightGrams).isZero() && calculator.data && weightPrices.data
-      ? goldPurchaseSaleValue({ karat: piece.karat, weightGrams: form.weightGrams }, { calculator: calculator.data.rows, prices: calculator.data.prices, weightPrices: weightPrices.data }).saleValue
-      : null;
+  // Today's sale value of exactly this weight (gold: calculator, then weight list; silver: its fineness's latest price), offered — never filled in silently.
+  const weighed = piece && isValidGrams(form.weightGrams) && !new FinanceDecimal(form.weightGrams).isZero() ? piece : null;
+  const quote = !weighed
+    ? null
+    : silver
+      ? silverPieceSaleValue({ karat: weighed.karat, weightGrams: form.weightGrams }, latestPrices).saleValue
+      : calculator.data && weightPrices.data
+        ? goldPurchaseSaleValue({ karat: weighed.karat as GoldKarat, weightGrams: form.weightGrams }, { calculator: calculator.data.rows, prices: calculator.data.prices, weightPrices: weightPrices.data }).saleValue
+        : null;
   const walletName = form.useWallet && form.walletId ? (wallets.data?.find((w) => w.id === Number(form.walletId))?.name ?? null) : null;
 
   return (
@@ -117,7 +133,7 @@ export function GoldSaleModal({
       onClose={onClose}
       busy={busy}
       variant="drawer"
-      title={sale ? t('تعديل بيع ذهب') : t('بيع ذهب')}
+      title={silver ? (sale ? t('تعديل بيع فضة') : t('بيع فضة')) : sale ? t('تعديل بيع ذهب') : t('بيع ذهب')}
       description={t('البيع من قطعة اشتريتها. تكلفة المباع = تكلفة القطعة × الوزن المباع ÷ وزنها، والربح المحقق = صافي المتحصل − هذه التكلفة.')}
       footer={
         <>

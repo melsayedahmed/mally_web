@@ -9,6 +9,7 @@ import { floatingRate } from '../engine/certificate';
 import { DEBT_TYPES, LOAN_FEES_TIMINGS, LOAN_FREQUENCIES, LOAN_INTEREST_METHODS, LOAN_RATE_BASES, MAX_LOAN_INSTALLMENTS } from '../engine/installment-loan';
 import { exactDecimal, isValidCalculatorAmount } from '../engine/gold';
 import { type WalletTransferFeeFields, transferFeeRuleProblem, walletTransferFeeRule } from '../engine/transfer-fee';
+import { WALLET_SORT_MODES } from '../engine/wallet';
 import { FinanceDecimal, Money } from '../money';
 import {
   ASSOCIATION_FREQUENCIES,
@@ -16,7 +17,13 @@ import {
   CERTIFICATE_RATE_TYPES,
   CERTIFICATE_RECEIPT_METHODS,
   MASTER_STATUSES,
+  DEFAULT_PURITY,
   GOLD_KARATS,
+  METALS,
+  type Metal,
+  type MetalPurity,
+  SILVER_FINENESS,
+  isPurityOf,
   INCOME_SOURCE_TYPES,
   PAYOUT_FREQUENCIES,
   TRANSFER_FEE_METHODS,
@@ -68,6 +75,21 @@ export const settingsUpdateSchema = z.object({
   language: z.enum(['ar', 'en']).optional(),
 });
 export type SettingsUpdateInput = z.infer<typeof settingsUpdateSchema>;
+
+/**
+ * Save how the wallets page sorts; with `ids`, also save the custom order
+ * (only with the custom mode). Wallets left out keep following in their
+ * current order.
+ */
+export const walletOrderSchema = z
+  .object({
+    mode: z.enum(WALLET_SORT_MODES),
+    ids: z.array(z.number().int().positive()).max(1000).optional(),
+  })
+  .strict()
+  .refine((v) => !v.ids || new Set(v.ids).size === v.ids.length, { error: tl('كل محفظة تظهر مرة واحدة في الترتيب'), path: ['ids'] })
+  .refine((v) => !v.ids || v.mode === 'custom', { error: tl('الترتيب المخصص يُحفظ مع وضع «الترتيب المخصص»'), path: ['mode'] });
+export type WalletOrderInput = z.infer<typeof walletOrderSchema>;
 
 
 // ---------------------------------------------------------------- master data
@@ -921,10 +943,26 @@ export const goldKarat = z
     error: tl('العيار يجب أن يكون أحد: {0}', [GOLD_KARATS.join(tl('، '))]),
   });
 
-/** A gold purchase: only the inputs are stored; commission, sale value and profit are derived. */
+/** Gold or silver (default gold: every request made before silver existed means gold). */
+const metalField = z.enum(METALS, { error: tl('المعدن يجب أن يكون ذهباً أو فضة') }).default('gold');
+/** A gold karat or a silver fineness; which one is allowed depends on the metal (checked with it). */
+export const metalPurity = z
+  .number({ error: MSG.required })
+  .refine((k): k is MetalPurity => isPurityOf('gold', k) || isPurityOf('silver', k), { error: tl('العيار غير صالح') });
+const purityMatchesMetal = (v: { metal?: Metal; karat?: number }) => v.karat === undefined || isPurityOf(v.metal ?? 'gold', v.karat);
+const PURITY_MISMATCH = {
+  error: tl('العيار لا يناسب المعدن: الذهب {0}، والفضة {1}', [GOLD_KARATS.join(tl('، ')), SILVER_FINENESS.join(tl('، '))]),
+  path: ['karat'],
+};
+
+/**
+ * A gold or silver purchase: only the inputs are stored; commission, sale
+ * value and profit are derived. Without a karat: 24K gold, 999 silver.
+ */
 export const goldTransactionCreateSchema = z.object({
   date: isoDate,
-  karat: goldKarat.default(24),
+  metal: metalField,
+  karat: metalPurity.optional(),
   weightGrams: grams,
   purchasePrice: nonNegativeMoney,
   /** Optional: when unknown the commission is shown as unknown, never guessed. */
@@ -934,13 +972,16 @@ export const goldTransactionCreateSchema = z.object({
   notes: optionalText(),
   /** A retried submission with the same id returns the first purchase (never a second wallet deduction). */
   requestId: z.uuid({ error: MSG.invalid }).optional(),
-});
+})
+  .refine(purityMatchesMetal, PURITY_MISMATCH)
+  .transform((v) => ({ ...v, karat: v.karat ?? DEFAULT_PURITY[v.metal] }));
 export type GoldTransactionCreateInput = z.input<typeof goldTransactionCreateSchema>;
 export type GoldTransactionCreate = z.infer<typeof goldTransactionCreateSchema>;
 
+/** Edit a purchase; its metal stays (a karat change is checked against it on the server). */
 export const goldTransactionUpdateSchema = z.object({
   date: isoDate.optional(),
-  karat: goldKarat.optional(),
+  karat: metalPurity.optional(),
   weightGrams: grams.optional(),
   purchasePrice: nonNegativeMoney.optional(),
   goldPricePerGram: positiveMoney.nullable().optional(),
@@ -994,13 +1035,15 @@ export const goldReportQuerySchema = z
   .object({
     from: isoDate.optional(),
     to: isoDate.optional(),
+    metal: metalField,
     type: z.enum(['all', 'buy', 'sell']).default('all'),
-    karat: z.coerce.number().pipe(goldKarat).optional(),
+    karat: z.coerce.number().pipe(metalPurity).optional(),
     /** 'all', 'none' (no wallet involved) or a wallet id. */
     wallet: z.union([z.enum(['all', 'none']), z.coerce.number().int().positive()]).default('all'),
     granularity: z.enum(['day', 'month', 'year']).default('month'),
   })
-  .refine((v) => !v.from || !v.to || v.from <= v.to, { error: tl('تاريخ البداية بعد تاريخ النهاية'), path: ['to'] });
+  .refine((v) => !v.from || !v.to || v.from <= v.to, { error: tl('تاريخ البداية بعد تاريخ النهاية'), path: ['to'] })
+  .refine(purityMatchesMetal, PURITY_MISMATCH);
 export type GoldReportQuery = z.infer<typeof goldReportQuerySchema>;
 
 /** Current sale price of a predefined piece (karat + exact weight). */
@@ -1012,17 +1055,25 @@ export const goldWeightPriceUpsertSchema = z.object({
 });
 export type GoldWeightPriceUpsert = z.infer<typeof goldWeightPriceUpsertSchema>;
 
-export const goldPriceUpsertSchema = z.object({
-  date: isoDate,
-  karat: goldKarat,
-  buyPricePerGram: positiveMoney,
-  sellPricePerGram: positiveMoney,
-  cashbackPerGram: nonNegativeMoney.default('0.00'),
-});
+/** A day's market price per gram of one gold karat or silver fineness, entered by hand. */
+export const goldPriceUpsertSchema = z
+  .object({
+    date: isoDate,
+    metal: metalField,
+    karat: metalPurity,
+    buyPricePerGram: positiveMoney,
+    sellPricePerGram: positiveMoney,
+    cashbackPerGram: nonNegativeMoney.default('0.00'),
+  })
+  .refine(purityMatchesMetal, PURITY_MISMATCH);
 export type GoldPriceUpsert = z.infer<typeof goldPriceUpsertSchema>;
 
-/** GET /api/gold/prices/history?karat=21 */
-export const goldPriceHistoryQuerySchema = z.object({ karat: z.coerce.number({ error: MSG.required }).pipe(goldKarat) });
+/** GET /api/gold/prices/history?karat=21 (silver: &metal=silver&karat=925) */
+export const goldPriceHistoryQuerySchema = z
+  .object({ metal: metalField, karat: z.coerce.number({ error: MSG.required }).pipe(metalPurity) })
+  .refine(purityMatchesMetal, PURITY_MISMATCH);
+/** GET /api/gold?metal=silver */
+export const goldOverviewQuerySchema = z.object({ metal: metalField });
 
 /** A calculator amount (commission / cash back per gram): a number ≥ 0 with at most 4 decimals, kept exactly as written. */
 const calculatorAmount = z

@@ -13,7 +13,7 @@ export const INSIGHT_TOPICS: GuideTopic[] = [
     ),
     elements: [
       L('ملخص الدخل والمصروفات والادخار، والتوزيع حسب التصنيف والمصدر.', 'Income, expenses and savings, split by category and source.'),
-      L('السيولة (المحافظ − الديون)، وقيمة الاستثمارات (ذهب + شهادات + أسهم + سحابات)، وصافي المركز.', 'Liquidity (wallets − debts), investment value (gold + certificates + stocks + clouds) and net position.'),
+      L('السيولة (المحافظ − الديون)، وقيمة الاستثمارات (ذهب + فضة + شهادات + أسهم + سحابات)، وصافي المركز.', 'Liquidity (wallets − debts), investment value (gold + silver + certificates + stocks + clouds) and net position.'),
       L('تصدير CSV/Excel وطباعة PDF من المتصفح، وزر «أنهيت مراجعة الشهر».', 'CSV / Excel export, PDF via the browser’s print, and the “I finished reviewing the month” button.'),
     ],
     workflows: [{ title: L('تصدير تقرير شهر', 'Export a month’s report'), steps: [L('اختر الشهر ثم اضغط التصدير أو الطباعة.', 'Choose the month, then export or print.')] }],
@@ -117,5 +117,26 @@ export const INSIGHT_TOPICS: GuideTopic[] = [
     related: ['notification-settings', 'budget', 'certificates'],
     sources: ['apps/web/src/pages/NotificationsPage.tsx', 'apps/web/src/features/notifications'],
     shot: { path: '/notifications' },
+  },
+  {
+    id: 'updates',
+    category: 'insights',
+    routes: ['/updates'],
+    title: L('آخر التحديثات', 'Latest updates'),
+    summary: L('ما الجديد في التطبيق: الميزات والتحسينات والإصلاحات، الأحدث أولاً.', 'What’s new in the app: features, improvements and fixes, newest first.'),
+    purpose: L('لتعرف ما تغيّر في التطبيق ومتى، دون أن تبحث عنه.', 'To know what changed in the app and when, without looking for it.'),
+    elements: [
+      L('بطاقة لكل تحديث: العنوان والوصف والتصنيف (ميزة جديدة، تحسين، إصلاح، أمان، مالي) وتاريخ ووقت النشر بتوقيتك، ورقم الإصدار إن وُجد.', 'A card per update: title, description, category (new feature, improvement, fix, security, financial), the publication date and time in your time zone, and the version when there is one.'),
+      L('تصفية حسب التصنيف، وعلامة «جديد» على ما نُشر منذ آخر زيارة، ونقطة بجانب «آخر التحديثات» في القائمة.', 'Filters by category, a “new” mark on what was published since your last visit, and a dot beside “Latest updates” in the menu.'),
+    ],
+    workflows: [],
+    rules: [
+      L('تظهر التحديثات المنشورة فقط؛ تاريخ النشر هو وقت نشرها الفعلي ولا يُكتب يدوياً.', 'Only published updates appear; the publication date is when it was actually published, never typed in.'),
+      L('فتح الصفحة يجعل كل ما نُشر حتى الآن مقروءاً، وتختفي النقطة.', 'Opening the page marks everything published so far as read, and the dot goes away.'),
+    ],
+    cautions: [],
+    related: ['notifications'],
+    sources: ['apps/web/src/pages/UpdatesPage.tsx', 'apps/web/src/features/updates'],
+    shot: { path: '/updates' },
   },
 ];

@@ -178,6 +178,22 @@ export function statusDefinition(domain: StatusDomain, value: string): StatusDef
 export const GOLD_KARATS = [18, 21, 22, 24] as const;
 export type GoldKarat = (typeof GOLD_KARATS)[number];
 
+/** The precious metals of the gold & silver page. Gold and silver are held, priced and valued apart. */
+export const METALS = ['gold', 'silver'] as const;
+export type Metal = (typeof METALS)[number];
+export const METAL_LABELS: Record<Metal, string> = { gold: t('الذهب'), silver: t('الفضة') };
+/** Silver fineness, parts per thousand (999 pure, 925 sterling, …): silver's «karat». Never one of the gold karats. */
+export const SILVER_FINENESS = [999, 925, 900, 800] as const;
+export type SilverFineness = (typeof SILVER_FINENESS)[number];
+/** A piece's purity: a gold karat or a silver fineness (stored in the same column; the metal says which). */
+export type MetalPurity = GoldKarat | SilverFineness;
+export const METAL_PURITIES: Record<Metal, readonly MetalPurity[]> = { gold: GOLD_KARATS, silver: SILVER_FINENESS };
+/** The purity a new entry starts from: 24K gold, 999 silver. */
+export const DEFAULT_PURITY: Record<Metal, MetalPurity> = { gold: 24, silver: 999 };
+export const isPurityOf = (metal: Metal, purity: number): purity is MetalPurity => (METAL_PURITIES[metal] as readonly number[]).includes(purity);
+/** «عيار 21» for gold, «عيار 925» for silver (fineness in parts per thousand). */
+export const purityLabel = (metal: Metal, purity: number): string => (metal === 'gold' ? t('عيار {0}', [purity]) : t('فضة {0}', [purity]));
+
 export const GOLD_TRANSACTION_TYPES = ['buy', 'sell'] as const;
 export type GoldTransactionType = (typeof GOLD_TRANSACTION_TYPES)[number];
 export const GOLD_TRANSACTION_TYPE_LABELS: Record<GoldTransactionType, string> = {

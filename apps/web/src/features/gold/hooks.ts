@@ -1,9 +1,10 @@
-import type { GoldCalculatorView, GoldKarat, GoldOverview, GoldPrice, GoldPriceHistory, GoldReport, GoldSaleItem, GoldTransactionItem, GoldWeightPriceItem } from '@pfm/shared';
+import type { GoldCalculatorView, GoldOverview, Metal, MetalPurity, GoldPrice, GoldPriceHistory, GoldReport, GoldSaleItem, GoldTransactionItem, GoldWeightPriceItem } from '@pfm/shared';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 
-export function useGold() {
-  return useQuery({ queryKey: ['gold', 'overview'], queryFn: () => api.get<GoldOverview>('/gold') });
+/** One metal's overview (gold and silver are fetched and shown apart). */
+export function useGold(metal: Metal = 'gold') {
+  return useQuery({ queryKey: ['gold', 'overview', metal], queryFn: () => api.get<GoldOverview>('/gold', { metal }) });
 }
 
 export function useWeightPrices() {
@@ -15,9 +16,9 @@ export function useGoldReport(filters: Record<string, string | number | undefine
   return useQuery({ queryKey: ['gold', 'report', filters], queryFn: () => api.get<GoldReport>('/gold/report', filters), placeholderData: keepPreviousData });
 }
 
-/** One karat's recorded prices (refreshed with every gold change, as it sits under the ['gold'] key). */
-export function useGoldPriceHistory(karat: GoldKarat) {
-  return useQuery({ queryKey: ['gold', 'price-history', karat], queryFn: () => api.get<GoldPriceHistory>('/gold/prices/history', { karat }), placeholderData: keepPreviousData });
+/** One karat's (or silver fineness's) recorded prices (refreshed with every gold or silver change, as it sits under the ['gold'] key). */
+export function useGoldPriceHistory(metal: Metal, karat: MetalPurity) {
+  return useQuery({ queryKey: ['gold', 'price-history', metal, karat], queryFn: () => api.get<GoldPriceHistory>('/gold/prices/history', { metal, karat }), placeholderData: keepPreviousData });
 }
 
 /** Purchases and sales with a wallet change its balance, so wallets and the dashboard refresh too. */

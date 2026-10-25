@@ -1,22 +1,22 @@
 {
   "shots": {
     "about-help": {
-      "sourceHash": "337ba53560d08578",
-      "capturedAt": "2026-10-24T16:19:09.894Z",
-      "appVersion": "0.1.0+3c43a0f+changes",
+      "sourceHash": "acea2b191d1ed00a",
+      "capturedAt": "2026-10-24T23:02:07.882Z",
+      "appVersion": "0.1.0+02aefc5+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/about-help.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 96494
+            "bytes": 96453
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/about-help.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 74910
+            "bytes": 74917
           }
         },
         "en": {
@@ -24,13 +24,13 @@
             "src": "/guide/shots/en/desktop/about-help.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 104848
+            "bytes": 104849
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/about-help.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 83135
+            "bytes": 83109
           }
         }
       }
@@ -456,22 +456,22 @@
       }
     },
     "dashboard": {
-      "sourceHash": "f6a37dddc89d09a9",
-      "capturedAt": "2026-10-24T17:07:45.905Z",
-      "appVersion": "0.1.0+3c43a0f+changes",
+      "sourceHash": "71dd91b259f1de13",
+      "capturedAt": "2026-10-24T23:01:27.191Z",
+      "appVersion": "0.1.0+02aefc5+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/dashboard.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 84691
+            "bytes": 84095
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/dashboard.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 78941
+            "bytes": 77931
           }
         },
         "en": {
@@ -479,13 +479,13 @@
             "src": "/guide/shots/en/desktop/dashboard.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 85471
+            "bytes": 85991
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/dashboard.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 83165
+            "bytes": 83892
           }
         }
       }
@@ -736,22 +736,22 @@
       }
     },
     "gold": {
-      "sourceHash": "b629b5499723d445",
-      "capturedAt": "2026-10-24T16:14:16.465Z",
-      "appVersion": "0.1.0+3c43a0f+changes",
+      "sourceHash": "6506d86668bf3460",
+      "capturedAt": "2026-10-24T23:19:38.095Z",
+      "appVersion": "0.1.0+02aefc5+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/gold.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 77376
+            "bytes": 77014
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/gold.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 88132
+            "bytes": 90321
           }
         },
         "en": {
@@ -759,34 +759,34 @@
             "src": "/guide/shots/en/desktop/gold.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 81877
+            "bytes": 81019
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/gold.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 98123
+            "bytes": 95546
           }
         }
       }
     },
     "gold-report": {
-      "sourceHash": "dfac15f48926b3b8",
-      "capturedAt": "2026-10-24T16:14:26.751Z",
-      "appVersion": "0.1.0+3c43a0f+changes",
+      "sourceHash": "8e698d4ce616453b",
+      "capturedAt": "2026-10-24T23:01:47.513Z",
+      "appVersion": "0.1.0+02aefc5+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/gold-report.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 71599
+            "bytes": 72342
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/gold-report.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 71572
+            "bytes": 72967
           }
         },
         "en": {
@@ -794,13 +794,13 @@
             "src": "/guide/shots/en/desktop/gold-report.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 72776
+            "bytes": 73417
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/gold-report.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 72836
+            "bytes": 74225
           }
         }
       }
@@ -1191,22 +1191,22 @@
       }
     },
     "monthly-report": {
-      "sourceHash": "f56a79768898da56",
-      "capturedAt": "2026-10-24T16:17:12.428Z",
-      "appVersion": "0.1.0+3c43a0f+changes",
+      "sourceHash": "4441fccd5b7507c2",
+      "capturedAt": "2026-10-24T23:01:57.693Z",
+      "appVersion": "0.1.0+02aefc5+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/monthly-report.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 85577
+            "bytes": 85519
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/monthly-report.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 84025
+            "bytes": 83989
           }
         },
         "en": {
@@ -1214,13 +1214,13 @@
             "src": "/guide/shots/en/desktop/monthly-report.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 87451
+            "bytes": 87443
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/monthly-report.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 88524
+            "bytes": 88586
           }
         }
       }
@@ -1610,23 +1610,58 @@
         }
       }
     },
+    "updates": {
+      "sourceHash": "52b63ae27ae72d88",
+      "capturedAt": "2026-10-24T23:28:04.024Z",
+      "appVersion": "0.1.0+02aefc5+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/updates.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 34928
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/updates.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 31237
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/updates.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 37174
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/updates.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 34902
+          }
+        }
+      }
+    },
     "wallets": {
-      "sourceHash": "9bafd531f7a299b0",
-      "capturedAt": "2026-10-24T19:32:02.241Z",
-      "appVersion": "0.1.0+8093bdf+changes",
+      "sourceHash": "ed309d3f5cdfeba4",
+      "capturedAt": "2026-10-24T22:31:02.106Z",
+      "appVersion": "0.1.0+02aefc5+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/wallets.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 93660
+            "bytes": 91069
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/wallets.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 73553
+            "bytes": 68599
           }
         },
         "en": {
@@ -1634,13 +1669,13 @@
             "src": "/guide/shots/en/desktop/wallets.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 95131
+            "bytes": 92628
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/wallets.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 69261
+            "bytes": 66243
           }
         }
       }

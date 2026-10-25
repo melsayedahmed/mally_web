@@ -18,6 +18,7 @@ import {
   Landmark,
   LayoutDashboard,
   Megaphone,
+  Rocket,
   type LucideIcon,
   PiggyBank,
   Receipt,
@@ -104,7 +105,7 @@ export const NAVIGATION: NavGroup[] = [
   {
     title: t('الاستثمار'),
     items: [
-      { path: '/gold', label: t('الذهب'), icon: Coins, description: t('شراء وبيع الذهب وقيمته الحالية والربح المحقق وغير المحقق.'), ready: true },
+      { path: '/gold', label: t('الذهب والفضة'), icon: Coins, description: t('شراء وبيع الذهب والفضة، كل معدن بأسعاره وقيمته الحالية والربح المحقق وغير المحقق.'), ready: true },
       { path: '/investments', label: t('البورصة المصرية'), icon: CandlestickChart, description: t('محافظ الأسهم ورأس المال والأرباح المحققة وغير المحققة والتوزيعات — مستقلة عن محافظك افتراضياً.'), ready: true },
       { path: '/certificates', label: t('الشهادات البنكية'), icon: ScrollText, description: t('الشهادات وعوائدها (شهرية أو ربع سنوية أو نصف سنوية أو سنوية أو في نهاية المدة) ومواعيد استحقاقها.'), ready: true },
       { path: '/zakat', label: t('الزكاة'), icon: HandHeart, description: t('تقدير زكاة الذهب الاستثماري والشهادات البنكية بشروط وإعدادات واضحة، ومتابعة ما دفعته.'), ready: true },
@@ -124,6 +125,7 @@ export const SECONDARY_NAVIGATION: NavGroup = {
   title: t('النظام'),
   items: [
     { path: '/notifications', label: t('الإشعارات'), icon: Bell, description: t('التذكيرات والتنبيهات الأمنية وإعلانات المنصة.'), ready: true },
+    { path: '/updates', label: t('آخر التحديثات'), icon: Rocket, description: t('ما الجديد في التطبيق: الميزات والتحسينات والإصلاحات، الأحدث أولاً.'), ready: true },
     { path: '/import-export', label: t('استيراد وتصدير'), icon: FileSpreadsheet, description: t('استيراد البيانات من Excel وCSV وتصديرها إلى Excel وCSV وPDF.'), ready: true },
     { path: '/settings', label: t('الإعدادات والبيانات'), icon: Settings, description: t('التصنيفات والمحافظ ومصادر الدخل والحالات المالية.'), ready: true },
     { path: '/help', label: t('دليل الاستخدام'), icon: CircleHelp, description: t('شرح كل شاشة وطريقة حساب الأرقام.'), ready: true },
@@ -142,6 +144,7 @@ export const ADMIN_NAVIGATION: NavGroup = {
     { path: '/admin/gamification', label: t('تحليلات التحفيز'), icon: Sparkles, description: t('النقاط والتحديات والإنجازات والدوريات ومؤشرات إساءة الاستخدام.'), ready: true },
     { path: '/admin/market', label: t('البورصة'), icon: CandlestickChart, description: t('البورصات وقائمة الأوراق المالية ومزود الأسعار والمزامنة.'), ready: true },
     { path: '/admin/system', label: t('حالة النظام'), icon: ServerCog, description: t('المهام المجدولة وقوائم البريد والإشعارات والإعدادات وإصدار قاعدة البيانات.'), ready: true },
+    { path: '/admin/updates', label: t('التحديثات'), icon: Rocket, description: t('كتابة تحديثات التطبيق كمسودات ونشرها لكل الحسابات.'), ready: true },
     { path: '/admin/announcements', label: t('الإعلانات'), icon: Megaphone, description: t('إرسال إعلان أو تنبيه صيانة لكل الحسابات النشطة وسجل ما أُرسل.'), ready: true },
     { path: '/admin/security', label: t('سجل الأمان'), icon: ShieldAlert, description: t('عمليات الدخول والجلسات والطلبات المرفوضة (بدون بيانات حساسة).'), ready: true },
     { path: '/admin/analytics', label: t('تحليلات المنصة'), icon: Activity, description: t('النشاط الشهري وأموال المستخدمين المسجلة عبر الوقت واستخدام الميزات وسجل النشاط.'), ready: true },

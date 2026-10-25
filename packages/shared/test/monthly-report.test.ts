@@ -45,6 +45,8 @@ function overview(overrides: Partial<Parameters<typeof buildDashboardOverview>[0
       ],
       '3750',
     ),
+    // No silver unless a test adds it.
+    silver: summarizeGoldPortfolio([], null),
     certificates: {
       count: 2,
       totalPrincipal: '150000.00',
@@ -81,12 +83,34 @@ describe('monthly report', () => {
       totalWalletBalance: '42000.50',
       availableLiquidity: '38000.50', // 42000.50 − 4000 debts
       goldValue: '48900.00',
+      silverValue: '0.00',
+      preciousMetalsValue: '48900.00',
       certificatesValue: '100000.00', // only certificates still held
       stocksValue: '0.00',
       cloudsValue: '0.00',
       investmentValue: '148900.00',
       netFinancialPosition: '189400.50', // 42000.50 + 2500 + 148900 − 4000
     });
+  });
+
+  it('silver is its own investment line: added once to investments and the net position, never into gold', () => {
+    // 1 kg of 999 at 40,000 paid, valued 45,000; 200 g of 925 without a price for its fineness → at cost (9,000).
+    const silver = summarizeGoldPortfolio(
+      [
+        { weightGrams: '1000', purchasePrice: '40000', goldPricePerGram: null, saleValue: '45000' },
+        { weightGrams: '200', purchasePrice: '9000', goldPricePerGram: null, saleValue: null },
+      ],
+      '45',
+    );
+    const withSilver = buildMonthlyReport(overview({ silver }));
+    expect(withSilver.money).toMatchObject({
+      goldValue: '48900.00', // unchanged
+      silverValue: '54000.00', // 45000 + 9000 at cost
+      preciousMetalsValue: '102900.00', // 48900 + 54000, once
+      investmentValue: '202900.00', // 148900 + 54000
+      netFinancialPosition: '243400.50', // 189400.50 + 54000
+    });
+    expect(overview({ silver }).investments.silver.unvaluedCount).toBe(1);
   });
 
   it('stock portfolios and savings clouds are investments — counted once, unrealized profit only as value', () => {

@@ -1,8 +1,8 @@
-import { GOLD_KARATS, type GoldReportGranularity, type GoldReportPeriod, type GoldReportRow, Money, today } from '@pfm/shared';
+import { type GoldReportGranularity, type GoldReportPeriod, type GoldReportRow, METAL_PURITIES, type Metal, Money, purityLabel, today } from '@pfm/shared';
 import { formatMoney } from '../lib/money';
 import { ArrowRight, ChartColumn } from 'lucide-react';
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { Badge, Card, CardHeader, MoneyText, SectionTitle } from '../components/ui/Card';
 import { type Column, DataTable } from '../components/ui/DataTable';
 import { TextField } from '../components/ui/Field';
@@ -36,12 +36,16 @@ const monthName = new Intl.DateTimeFormat(appLocale('ar-EG'), { month: 'long', y
 const periodLabel = (key: string) => (key.length === 4 ? key : key.length === 7 ? monthName.format(new Date(`${key}-01T00:00:00Z`)) : formatShortDate(key));
 
 /**
- * /gold/report — gold profit and loss: purchases and sales filtered by period,
- * type, karat and wallet, with totals per day / month / year; the gold held now
- * and realized profit are shown apart (realized = net proceeds − cost of the
- * gold sold; unrealized = today's value − cost of what is held).
+ * /gold/report — gold (or silver: ?metal=silver) profit and loss: purchases and
+ * sales filtered by period, type, karat and wallet, with totals per day / month
+ * / year; what is held now and realized profit are shown apart (realized = net
+ * proceeds − cost of what was sold; unrealized = today's value − cost of what
+ * is held). One metal at a time — gold and silver are never added together here.
  */
 export function GoldReportPage() {
+  const [params] = useSearchParams();
+  const metal: Metal = params.get('metal') === 'silver' ? 'silver' : 'gold';
+  const silver = metal === 'silver';
   const wallets = useMasterList('wallets');
   const [preset, setPreset] = useState<Preset>('all');
   const [custom, setCustom] = useState({ from: '', to: '' });
@@ -53,12 +57,12 @@ export function GoldReportPage() {
   const d = today();
   const range =
     preset === 'month' ? { from: `${d.slice(0, 7)}-01`, to: d } : preset === 'year' ? { from: `${d.slice(0, 4)}-01-01`, to: d } : preset === 'custom' ? custom : { from: '', to: '' };
-  const q = useGoldReport({ from: range.from || undefined, to: range.to || undefined, type, karat: karat || undefined, wallet, granularity });
+  const q = useGoldReport({ metal, from: range.from || undefined, to: range.to || undefined, type, karat: karat || undefined, wallet, granularity });
 
   const back = (
-    <Link to="/gold" className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700 hover:underline dark:text-brand-400">
+    <Link to={silver ? '/gold?metal=silver' : '/gold'} className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700 hover:underline dark:text-brand-400">
       <ArrowRight className="size-4" aria-hidden />
-      {tl('الذهب')}
+      {silver ? tl('الفضة') : tl('الذهب')}
     </Link>
   );
 
@@ -94,9 +98,9 @@ export function GoldReportPage() {
         </select>
         <select aria-label={tl('العيار')} className={filterControl} value={karat} onChange={(e) => setKarat(e.target.value)}>
           <option value="">{tl('كل الأعيرة')}</option>
-          {GOLD_KARATS.map((k) => (
+          {METAL_PURITIES[metal].map((k) => (
             <option key={k} value={k}>
-              {tl('عيار {0}', [k])}
+              {purityLabel(metal, k)}
             </option>
           ))}
         </select>
@@ -156,7 +160,8 @@ export function GoldReportPage() {
         <span className="flex flex-col">
           <span className="font-medium text-slate-800 dark:text-slate-100">{grams(x.weightGrams)}</span>
           <span className="text-[11px] text-slate-400">
-            {tl('عيار {0}{1}', [x.karat, x.description ? ` · ${x.description}` : ''])}
+            {purityLabel(metal, x.karat)}
+            {x.description ? ` · ${x.description}` : ''}
           </span>
         </span>
       ),
@@ -235,7 +240,7 @@ export function GoldReportPage() {
           <StatTile label={tl('صافي المبيعات')} hint={tl('{0} عملية · إجمالي {1} − خصومات {2}', [t.saleCount, formatMoney(t.grossProceeds), formatMoney(t.saleFees)])}>
             <MoneyText value={t.netProceeds} />
           </StatTile>
-          <StatTile label={tl('تكلفة الذهب المباع')} hint={tl('{0} جم مباع', [trimDecimal(t.saleGrams)])}>
+          <StatTile label={silver ? tl('تكلفة الفضة المباعة') : tl('تكلفة الذهب المباع')} hint={tl('{0} جم مباع', [trimDecimal(t.saleGrams)])}>
             <MoneyText value={t.costOfSold} />
           </StatTile>
           <StatTile label={tl('الربح المحقق')} hint={t.unavailableCount ? tl('{0} بيع بلا قطعة معروفة غير محسوب', [t.unavailableCount]) : tl('صافي المتحصل − تكلفة المباع')}>
@@ -245,9 +250,12 @@ export function GoldReportPage() {
       </section>
 
       <section className="flex flex-col gap-3">
-        <SectionTitle title={tl('الآن')} subtitle={tl('الذهب المملوك بأسعار اليوم، وكل الربح المحقق حتى الآن — لا يتأثران بعوامل التصفية')} />
+        <SectionTitle
+          title={tl('الآن')}
+          subtitle={silver ? tl('الفضة المملوكة بأسعار اليوم، وكل الربح المحقق حتى الآن — لا يتأثران بعوامل التصفية') : tl('الذهب المملوك بأسعار اليوم، وكل الربح المحقق حتى الآن — لا يتأثران بعوامل التصفية')}
+        />
         <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-5">
-          <StatTile label={tl('الذهب المملوك')} hint={<>{tl('التكلفة')}{' '}<MoneyText value={h.totalInvested} /></>}>
+          <StatTile label={silver ? tl('الفضة المملوكة') : tl('الذهب المملوك')} hint={<>{tl('التكلفة')}{' '}<MoneyText value={h.totalInvested} /></>}>
             {grams(h.totalGrams)}
           </StatTile>
           <StatTile label={tl('القيمة الحالية التقديرية')} hint={h.unvaluedCount ? tl('منها {0} بسعر الشراء لقطع بلا سعر', [formatMoney(h.unpricedCost)]) : undefined}>

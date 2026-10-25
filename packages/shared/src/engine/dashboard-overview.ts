@@ -247,6 +247,8 @@ export interface DashboardOverviewInput {
   incomeCount: number;
   expenseCount: number;
   gold: GoldPortfolioSummary;
+  /** Silver held, valued apart from gold (its own prices); never part of `gold`. */
+  silver: GoldPortfolioSummary;
   certificates: CertificatesSummary & { nextReturn: { certificateNumber: string; dueDate: IsoDate; expectedAmount: MoneyString } | null; overdueReturns: number };
   stocks: StockInvestmentsSummary;
 }
@@ -274,7 +276,7 @@ export interface DashboardOverview {
   statistics: { averageDailySpending: MoneyString; incomeCount: number; expenseCount: number };
   calendar: MonthCalendar;
   expensesByCategory: DashboardOverviewInput['expensesByCategory'];
-  investments: { gold: GoldPortfolioSummary; certificates: DashboardOverviewInput['certificates']; stocks: StockInvestmentsSummary };
+  investments: { gold: GoldPortfolioSummary; silver: GoldPortfolioSummary; certificates: DashboardOverviewInput['certificates']; stocks: StockInvestmentsSummary };
 }
 
 export function buildDashboardOverview(input: DashboardOverviewInput): DashboardOverview {
@@ -310,6 +312,6 @@ export function buildDashboardOverview(input: DashboardOverviewInput): Dashboard
     },
     calendar: buildMonthCalendar(input.period, input.daily),
     expensesByCategory: input.expensesByCategory,
-    investments: { gold: input.gold, certificates: input.certificates, stocks: input.stocks },
+    investments: { gold: input.gold, silver: input.silver, certificates: input.certificates, stocks: input.stocks },
   };
 }

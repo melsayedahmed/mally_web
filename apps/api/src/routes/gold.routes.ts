@@ -1,6 +1,7 @@
 import {
   goldCalculatorRowSchema,
   goldCalculatorRowUpdateSchema,
+  goldOverviewQuerySchema,
   goldPriceHistoryQuerySchema,
   goldPriceUpsertSchema,
   goldReportQuerySchema,
@@ -17,8 +18,8 @@ import { validate } from '../lib/validate';
 import * as gold from '../services/gold.service';
 
 export function goldRoutes(app: FastifyInstance, db: Database) {
-  /** Purchases (pieces) and sales with derived figures, the gold held, realized profit and latest market prices. */
-  app.get('/api/gold', async () => ({ data: await gold.getOverview(db) }));
+  /** One metal's purchases (pieces) and sales with derived figures, what is held, realized profit and latest market prices (?metal=silver; gold by default). */
+  app.get('/api/gold', async (req) => ({ data: await gold.getOverview(db, validate(goldOverviewQuerySchema, req.query).metal) }));
   app.post('/api/gold', async (req, reply) =>
     reply.status(201).send({ data: await gold.createPurchase(db, validate(goldTransactionCreateSchema, req.body)) }),
   );
@@ -70,6 +71,9 @@ export function goldRoutes(app: FastifyInstance, db: Database) {
   /** Market price per gram (per karat, per day); the latest feeds the calculator and summary. */
   app.put('/api/gold/prices', async (req) => ({ data: await gold.setMarketPrice(db, validate(goldPriceUpsertSchema, req.body)) }));
 
-  /** One karat's price history (EGP per gram), oldest first: the chart on the gold page. */
-  app.get('/api/gold/prices/history', async (req) => ({ data: await gold.getPriceHistory(db, validate(goldPriceHistoryQuerySchema, req.query).karat) }));
+  /** One karat's (or silver fineness's) price history per gram, oldest first: the chart on the gold & silver page. */
+  app.get('/api/gold/prices/history', async (req) => {
+    const { metal, karat } = validate(goldPriceHistoryQuerySchema, req.query);
+    return { data: await gold.getPriceHistory(db, metal, karat) };
+  });
 }

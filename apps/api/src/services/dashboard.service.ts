@@ -65,7 +65,7 @@ export async function stockInvestments(q: Queryable, market: MarketData, todayDa
 export async function getDashboardOverview(q: Queryable, period: Period, todayDate: IsoDate = today(), market: MarketData = NO_MARKET_DATA): Promise<DashboardOverview> {
   const range = periodRange(period);
   const prevRange = periodRange(previousPeriod(period));
-  const [income, incomeCount, prevIncome, prevExpenses, expenses, budget, wallets, loans, debts, associations, goldOverview, certs] = await Promise.all([
+  const [income, incomeCount, prevIncome, prevExpenses, expenses, budget, wallets, loans, debts, associations, goldOverview, silverOverview, certs] = await Promise.all([
     sumInRange(q, 'income_transactions', range),
     countInRange(q, 'income_transactions', range),
     sumInRange(q, 'income_transactions', prevRange),
@@ -76,7 +76,8 @@ export async function getDashboardOverview(q: Queryable, period: Period, todayDa
     settlementOverview(q, 'loan', period),
     settlementOverview(q, 'debt', period),
     listAssociations(q, 'active'),
-    gold.getOverview(q),
+    gold.getOverview(q, 'gold'),
+    gold.getOverview(q, 'silver'),
     certificates.getOverview(q, todayDate),
   ]);
   const stocks = await stockInvestments(q, market, todayDate);
@@ -101,6 +102,7 @@ export async function getDashboardOverview(q: Queryable, period: Period, todayDa
     incomeCount,
     expenseCount: expenses.count,
     gold: goldOverview.summary,
+    silver: silverOverview.summary,
     certificates: {
       ...certs.summary,
       nextReturn: next ? { certificateNumber: next.certificateNumber, dueDate: next.dueDate, expectedAmount: next.expectedAmount } : null,

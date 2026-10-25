@@ -21,6 +21,7 @@ export const KINDS: Record<string, { label: string; tone: BadgeTone }> = {
   request_rejected: { label: t('طلب مرفوض'), tone: 'danger' },
   admin_user_viewed: { label: t('مدير عرض حساباً'), tone: 'brand' },
   admin_announcement: { label: t('إعلان من الإدارة'), tone: 'brand' },
+  admin_update: { label: t('آخر التحديثات'), tone: 'brand' },
   admin_market_change: { label: t('تعديل بيانات البورصة'), tone: 'brand' },
   admin_user_suspended: { label: t('إيقاف حساب'), tone: 'danger' },
   admin_user_reactivated: { label: t('إعادة تفعيل حساب'), tone: 'success' },
@@ -65,6 +66,10 @@ export function adminActionText(e: SecurityEventItem): { text: string; targetUse
       return { text: t('أعاد تفعيل حساب'), targetUserId: target };
     case 'admin_announcement':
       return { text: d.email ? t('أرسل إعلاناً (وبالبريد)') : t('أرسل إعلاناً'), targetUserId: null };
+    case 'admin_update': {
+      const action = { created_draft: t('أنشأ مسودة تحديث'), created_published: t('نشر تحديثاً جديداً'), edited: t('عدّل تحديثاً'), published: t('نشر تحديثاً'), unpublished: t('أعاد تحديثاً إلى مسودة'), deleted: t('حذف مسودة تحديث') }[String(d.action)];
+      return { text: action ?? t('آخر التحديثات'), targetUserId: null };
+    }
     case 'admin_market_change': {
       const action = MARKET_ACTION[String(d.action)] ?? t('عدّل');
       const entity = MARKET_ENTITY[String(d.entity)] ?? t('بيانات البورصة');

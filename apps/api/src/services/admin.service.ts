@@ -90,7 +90,7 @@ export async function wealth(q: Queryable, userId: number | null = null): Promis
          FROM gold_transactions b
          LEFT JOIN (SELECT source_purchase_id, sum(weight_grams) AS sold FROM gold_transactions
                      WHERE type = 'sell' AND source_purchase_id IS NOT NULL GROUP BY source_purchase_id) s ON s.source_purchase_id = b.id
-        WHERE b.type = 'buy' AND ($1::int IS NULL OR b.user_id = $1)
+        WHERE b.type = 'buy' AND b.metal = 'gold' AND ($1::int IS NULL OR b.user_id = $1)
      ),
      gold_values AS (
        SELECT g.weight_grams, g.purchase_price,
@@ -98,7 +98,7 @@ export async function wealth(q: Queryable, userId: number | null = null): Promis
                 (SELECT round((l.sell_price_per_gram + c.cashback_per_gram) * c.weight_grams, 2)
                    FROM gold_calculator_rows c
                    JOIN LATERAL (SELECT gp.sell_price_per_gram FROM gold_pricing gp
-                                  WHERE gp.user_id = g.user_id AND gp.karat = 24 ORDER BY gp.date DESC LIMIT 1) l ON true
+                                  WHERE gp.user_id = g.user_id AND gp.metal = 'gold' AND gp.karat = 24 ORDER BY gp.date DESC LIMIT 1) l ON true
                   WHERE g.karat = 24 AND c.user_id = g.user_id AND c.weight_grams = g.weight_grams),
                 (SELECT p.sale_price FROM gold_weight_prices p
                   WHERE p.user_id = g.user_id AND p.karat = g.karat AND p.weight_grams = g.weight_grams)

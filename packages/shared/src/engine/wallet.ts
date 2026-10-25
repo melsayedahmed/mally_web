@@ -231,3 +231,47 @@ export function balancesAfterTransfer(
 ): { from: MoneyString; to: MoneyString } {
   return { from: Money.of(fromBalance).minus(amount).toString(), to: Money.of(toBalance).plus(amount).toString() };
 }
+
+// ---------------------------------------------------------------- display order
+
+export const WALLET_SORT_MODES = ['custom', 'name', 'balance_desc', 'balance_asc'] as const;
+export type WalletSortMode = (typeof WALLET_SORT_MODES)[number];
+
+/** The account's wallet order: how the wallets page sorts, and the custom order (wallet ids). */
+export interface WalletOrder {
+  mode: WalletSortMode;
+  ids: number[];
+}
+
+/**
+ * Wallets for display. `wallets` arrive in the custom order (the API lists
+ * them that way); a predefined sort reorders a copy and never changes it.
+ * Archived wallets always come last; ties keep the custom order.
+ */
+export function sortWallets<W extends { name: string; status: string; balance: { balance: MoneyInput } }>(wallets: readonly W[], mode: WalletSortMode): W[] {
+  const position = new Map(wallets.map((w, i) => [w, i]));
+  const byMode = (a: W, b: W): number => {
+    if (mode === 'name') return a.name.localeCompare(b.name, 'ar', { sensitivity: 'base', numeric: true });
+    if (mode === 'balance_desc') return Money.of(b.balance.balance).compare(a.balance.balance);
+    if (mode === 'balance_asc') return Money.of(a.balance.balance).compare(b.balance.balance);
+    return 0;
+  };
+  return [...wallets].sort(
+    (a, b) => Number(a.status === 'archived') - Number(b.status === 'archived') || byMode(a, b) || position.get(a)! - position.get(b)!,
+  );
+}
+
+/** A new custom order after moving one wallet to `to` (0-based), every other wallet keeping its place. */
+export function moveWallet(ids: readonly number[], id: number, to: number): number[] {
+  const rest = ids.filter((x) => x !== id);
+  const at = Math.max(0, Math.min(to, rest.length));
+  return [...rest.slice(0, at), id, ...rest.slice(at)];
+}
+
+/** Drops wallet `id` just before or just after wallet `target`; the others shift to make room. Unknown ids leave the order as it is. */
+export function dropWallet(ids: readonly number[], id: number, target: number, side: 'before' | 'after'): number[] {
+  if (id === target || !ids.includes(id) || !ids.includes(target)) return [...ids];
+  const rest = ids.filter((x) => x !== id);
+  const at = rest.indexOf(target) + (side === 'after' ? 1 : 0);
+  return [...rest.slice(0, at), id, ...rest.slice(at)];
+}

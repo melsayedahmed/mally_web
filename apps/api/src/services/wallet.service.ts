@@ -11,6 +11,9 @@ import {
   type WalletCreate,
   type WalletListItem,
   type WalletMovementTotals,
+  type WalletOrder,
+  type WalletOrderInput,
+  type WalletSortMode,
   type WalletUpdate,
   type WalletWithBalance,
   computeWalletBalance,
@@ -101,6 +104,39 @@ export async function getWalletStatement(q: Queryable, id: number, period: Perio
     range: { start: range.start, end: range.end },
     statement: buildWalletStatement(wallet.openingBalance, movements, range),
   };
+}
+
+// ---------------------------------------------------------------- display order
+
+export async function getWalletOrder(q: Queryable): Promise<WalletOrder> {
+  const { rows } = await q.query<{ mode: WalletSortMode }>('SELECT wallet_sort AS mode FROM settings');
+  const { rows: ids } = await q.query<{ id: number }>(`SELECT w.id FROM wallets w ORDER BY ${ref.WALLET_ORDER}`);
+  return { mode: rows[0]?.mode ?? 'custom', ids: ids.map((r) => r.id) };
+}
+
+/**
+ * Save the sort mode and, with `ids`, the custom order: the given wallets
+ * first, then every other wallet in its current order. Only the account's
+ * settings row changes — no wallet row, balance or transaction is touched.
+ */
+export function saveWalletOrder(db: Database, input: WalletOrderInput): Promise<WalletOrder> {
+  return db.transaction(async (tx) => {
+    // One save at a time per account (the settings row is the lock).
+    const { rows: own } = await tx.query<{ wallet_order: number[] }>('SELECT wallet_order FROM settings FOR UPDATE');
+    if (!own[0]) throw new NotFoundError('الإعدادات غير موجودة');
+    if (input.ids) {
+      // Row Level Security: another account's wallet is simply not found.
+      const { rows: found } = await tx.query<{ id: number }>('SELECT id FROM wallets WHERE id = ANY($1::int[])', [input.ids]);
+      if (found.length !== input.ids.length) throw new NotFoundError('المحفظة غير موجودة');
+      const given = new Set(input.ids);
+      const { rows: rest } = await tx.query<{ id: number }>(`SELECT w.id FROM wallets w ORDER BY ${ref.WALLET_ORDER}`);
+      const order = [...input.ids, ...rest.map((r) => r.id).filter((id) => !given.has(id))];
+      await tx.query('UPDATE settings SET wallet_order = $1::int[], wallet_sort = $2', [order, input.mode]);
+    } else {
+      await tx.query('UPDATE settings SET wallet_sort = $1', [input.mode]);
+    }
+    return getWalletOrder(tx);
+  });
 }
 
 export function createWallet(db: Database, input: WalletCreate): Promise<WalletWithBalance> {

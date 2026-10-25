@@ -143,10 +143,17 @@ export async function listWallets(
     `SELECT w.*, ${WALLET_USAGE} AS usage_count
        FROM wallets w
       WHERE ${statusWhere(status, 'w.')}
-      ORDER BY w.status = 'archived', w.id`,
+      ORDER BY w.status = 'archived', ${WALLET_ORDER}`,
   );
   return mapRows<Wallet & { usageCount: number }>(rows);
 }
+
+/**
+ * The account's custom wallet order (settings.wallet_order); wallets not in it
+ * — new ones, or all of them before the user arranges them — follow in
+ * creation order. Correlated on the row's owner, so it holds in any scope.
+ */
+export const WALLET_ORDER = `array_position((SELECT s.wallet_order FROM settings s WHERE s.user_id = w.user_id), w.id) NULLS LAST, w.id`;
 
 export const getWallet = (q: Queryable, id: number) => one<Wallet>(q, 'SELECT * FROM wallets WHERE id = $1', [id]);
 

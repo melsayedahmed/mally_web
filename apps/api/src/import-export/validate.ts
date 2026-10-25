@@ -578,7 +578,7 @@ async function existingKeys(q: Queryable, records: Prepared[]): Promise<Map<stri
   range = span(['gold']);
   if (range) {
     const { rows } = await q.query<{ date: string; karat: number; weight_grams: string; purchase_price: string }>(
-      "SELECT date, karat, weight_grams, purchase_price FROM gold_transactions WHERE type = 'buy' AND date BETWEEN $1 AND $2",
+      "SELECT date, karat, weight_grams, purchase_price FROM gold_transactions WHERE type = 'buy' AND metal = 'gold' AND date BETWEEN $1 AND $2",
       range,
     );
     for (const r of rows) add(`gold|${r.date}|${r.karat}|${grams3(r.weight_grams)}|${Money.of(r.purchase_price).toString()}`);

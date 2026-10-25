@@ -29,6 +29,7 @@ import type { VapidConfig } from './lib/web-push';
 import { DEFAULT_AI_LIMITS } from './services/ai.service';
 import type { AiProvider } from './ai/provider';
 import { goldRoutes } from './routes/gold.routes';
+import { updatesRoutes } from './routes/updates.routes';
 import { investmentActionRoutes } from './routes/investment-actions.routes';
 import { investmentCloudRoutes } from './routes/investment-clouds.routes';
 import { investmentRewardsRoutes } from './routes/investment-rewards.routes';
@@ -345,6 +346,7 @@ export async function buildApp({
   referenceRoutes(app, tenantDb, { emailAvailable: mailer.enabled, aiAvailable: aiProvider !== null, pushAvailable: vapid !== null });
   incomeExpenseRoutes(app, tenantDb);
   deviceRoutes(app, db, tenantDb);
+  updatesRoutes(app, db, tenantDb);
   goldRoutes(app, tenantDb);
   certificateRoutes(app, tenantDb);
   zakatRoutes(app, tenantDb);

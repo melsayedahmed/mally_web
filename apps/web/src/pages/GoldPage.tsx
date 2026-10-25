@@ -1,8 +1,8 @@
-import { FinanceDecimal, type GoldSaleItem, type GoldTransactionItem, type GoldWeightPriceItem, Money } from '@pfm/shared';
+import { DEFAULT_PURITY, FinanceDecimal, type GoldSaleItem, type GoldTransactionItem, type GoldWeightPriceItem, METAL_LABELS, METALS, type Metal, Money, purityLabel } from '@pfm/shared';
 import { formatMoney } from '../lib/money';
 import { Calculator, ChartColumn, Coins, HandCoins, Info, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { Button } from '../components/ui/Button';
 import { Badge, Card, CardHeader, MoneyText } from '../components/ui/Card';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
@@ -10,21 +10,71 @@ import { type Column, DataTable } from '../components/ui/DataTable';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
 import { useToast } from '../components/ui/Toast';
 import { GoldCalculatorPanel, GoldCalculatorTable, type PurchaseInitial } from '../features/gold/calculator';
-import { GoldPurchaseModal, MarketPriceModal, WeightPriceModal } from '../features/gold/forms';
+import { GoldPurchaseModal, MarketPriceModal, WeightPriceModal, priceSourceNote } from '../features/gold/forms';
 import { GoldPriceHistoryPanel } from '../features/gold/price-history';
 import { useGold, useGoldCalculator, useGoldMutations, useWeightPrices } from '../features/gold/hooks';
 import { GoldSaleModal, pieceLabel } from '../features/gold/sale-form';
 import { StatTile } from '../features/transactions/charts';
 import { ApiError } from '../lib/api';
+import { cn } from '../lib/cn';
 import { formatDate, formatShortDate, trimDecimal } from '../lib/format';
 import { t as tl } from '@pfm/shared';
 
 const grams = (g: string) => <span className="num">{tl('{0} جم', [trimDecimal(g)])}</span>;
 const none = <span className="text-xs text-slate-400">—</span>;
 
+/**
+ * Gold & silver (الذهب والفضة): one page, a tab per metal (?metal=silver).
+ * Each metal has its own pieces, sales, prices and totals — never mixed.
+ * Gold keeps its calculator and weight list; silver is valued by weight at
+ * the latest price recorded for its fineness.
+ */
 export function GoldPage() {
+  const [params, setParams] = useSearchParams();
+  const metal: Metal = params.get('metal') === 'silver' ? 'silver' : 'gold';
+  const choose = (m: Metal) =>
+    setParams(
+      (p) => {
+        const next = new URLSearchParams(p);
+        if (m === 'gold') next.delete('metal');
+        else next.set('metal', m);
+        return next;
+      },
+      { replace: true },
+    );
+  return (
+    <div className="flex flex-col gap-5">
+      <div role="tablist" aria-label={tl('المعدن')} className="inline-flex w-fit gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800/70">
+        {METALS.map((m) => (
+          <button
+            key={m}
+            type="button"
+            role="tab"
+            id={`metal-tab-${m}`}
+            aria-selected={metal === m}
+            aria-controls="metal-panel"
+            onClick={() => choose(m)}
+            className={cn(
+              'inline-flex h-9 items-center gap-2 rounded-lg px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50',
+              metal === m ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-white' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200',
+            )}
+          >
+            <span aria-hidden className={cn('size-2.5 rounded-full', m === 'gold' ? 'bg-amber-400' : 'bg-slate-400')} />
+            {METAL_LABELS[m]}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" id="metal-panel" aria-labelledby={`metal-tab-${metal}`}>
+        <MetalPage key={metal} metal={metal} />
+      </div>
+    </div>
+  );
+}
+
+function MetalPage({ metal }: { metal: Metal }) {
+  const silver = metal === 'silver';
   const toast = useToast();
-  const q = useGold();
+  const q = useGold(metal);
   const weights = useWeightPrices();
   const { remove, removeSale, removeWeightPrice } = useGoldMutations();
   const calculator = useGoldCalculator();
@@ -60,8 +110,8 @@ export function GoldPage() {
   }
 
   const { transactions, summary: s, latestPrices, sales, realized } = q.data;
-  // The price in "current price" (the server's choice: the latest 24K, else the first karat recorded).
-  const currentShown = latestPrices.find((p) => p.karat === 24) ?? latestPrices[0] ?? null;
+  // The price in "current price" (the server's choice: the latest 24K gold / 999 silver, else the first karat recorded).
+  const currentShown = latestPrices.find((p) => p.karat === DEFAULT_PURITY[metal]) ?? latestPrices[0] ?? null;
   const isHeld = (t: GoldTransactionItem) => !new FinanceDecimal(t.remainingGrams).isZero();
   const anyHeld = transactions.some(isHeld);
   const run = async (fn: () => Promise<unknown>, ok: string) => {
@@ -93,7 +143,8 @@ export function GoldPage() {
         <span className="flex flex-col">
           <span className="font-medium text-slate-800 dark:text-slate-100">{grams(t.weightGrams)}</span>
           <span className="text-[11px] text-slate-400">
-            {tl('عيار {0}{1}', [t.karat, t.description ? ` · ${t.description}` : ''])}
+            {purityLabel(t.metal, t.karat)}
+            {t.description ? ` · ${t.description}` : ''}
           </span>
           {t.saleCount > 0 &&
             (isHeld(t) ? (
@@ -112,7 +163,7 @@ export function GoldPage() {
     },
     { key: 'price', header: tl('سعر الشراء'), align: 'end', compare: (a, b) => Money.of(a.purchasePrice).compare(b.purchasePrice), render: (t) => <MoneyText value={t.purchasePrice} className="font-semibold" /> },
     { key: 'ppg', header: tl('سعر الجرام'), align: 'end', hideOnMobile: true, render: (t) => <MoneyText value={t.pricePerGram} /> },
-    { key: 'gold', header: tl('سعر الذهب وقت الشراء'), align: 'end', hideOnMobile: true, render: (t) => (t.goldPricePerGram === null ? none : <MoneyText value={t.goldPricePerGram} className="text-slate-500" />) },
+    { key: 'gold', header: silver ? tl('سعر الفضة وقت الشراء') : tl('سعر الذهب وقت الشراء'), align: 'end', hideOnMobile: true, render: (t) => (t.goldPricePerGram === null ? none : <MoneyText value={t.goldPricePerGram} className="text-slate-500" />) },
     {
       key: 'commission',
       header: tl('العمولة'),
@@ -138,11 +189,13 @@ export function GoldPage() {
         !isHeld(t) ? (
           none
         ) : t.saleValue === null ? (
-          <span className="text-xs text-amber-600">{tl('لا يوجد سعر لهذا الوزن — محسوبة بسعر الشراء')}</span>
+          <span className="text-xs text-amber-600">{silver ? tl('لا يوجد سعر لهذا العيار — محسوبة بسعر الشراء') : tl('لا يوجد سعر لهذا الوزن — محسوبة بسعر الشراء')}</span>
         ) : (
           <span className="flex flex-col items-end">
             <MoneyText value={t.saleValue} className="font-semibold" />
-            <span className="text-[11px] text-slate-400">{t.valueSource === 'calculator' ? tl('من حاسبة الذهب') : tl('من قائمة الأوزان')}</span>
+            <span className="text-[11px] text-slate-400">
+              {t.valueSource === 'calculator' ? tl('من حاسبة الذهب') : t.valueSource === 'market_price' ? tl('بآخر سعر يدوي لعيارها') : tl('من قائمة الأوزان')}
+            </span>
           </span>
         ),
     },
@@ -202,7 +255,7 @@ export function GoldPage() {
       render: (t) => (
         <span className="flex flex-col">
           <span className="font-medium text-slate-800 dark:text-slate-100">{grams(t.weightGrams)}</span>
-          <span className="text-[11px] text-slate-400">{t.source ? tl('من {0}', [pieceLabel({ ...t.source, karat: t.karat })]) : tl('قطعة غير محددة')}</span>
+          <span className="text-[11px] text-slate-400">{t.source ? tl('من {0}', [pieceLabel({ ...t.source, metal: t.metal, karat: t.karat })]) : tl('قطعة غير محددة')}</span>
         </span>
       ),
     },
@@ -243,31 +296,33 @@ export function GoldPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="flex max-w-3xl items-start gap-2 text-sm leading-6 text-slate-500">
           <Info className="mt-1 size-4 shrink-0 text-brand-600" />
-          {tl('الذهب استثمار وليس مصروفاً استهلاكياً. قيمة البيع الحالية لكل قطعة عيار 24 هي سعر البيع في حاسبة الذهب لنفس الوزن تماماً، وإلا من قائمة أسعار الأوزان؛ القطعة التي لا يوجد سعر لوزنها تُحسب بسعر شرائها ولا يُخترع لها سعر، ولا تدخل في الربح. عند البيع من قطعة يُقيَّم المتبقي منها بوزنه المتبقي.')}
+          {silver
+            ? tl('الفضة استثمار وليست مصروفاً استهلاكياً، وتُتابع منفصلة عن الذهب بأسعارها الخاصة. قيمة كل قطعة = وزنها × آخر سعر بيع سجلته لنفس عيارها (999، 925، …)؛ القطعة التي لا يوجد سعر لعيارها تُحسب بسعر شرائها ولا يُخترع لها سعر، ولا تدخل في الربح. لا يُستخدم سعر الذهب للفضة أبداً.')
+            : tl('الذهب استثمار وليس مصروفاً استهلاكياً. قيمة البيع الحالية لكل قطعة عيار 24 هي سعر البيع في حاسبة الذهب لنفس الوزن تماماً، وإلا من قائمة أسعار الأوزان؛ القطعة التي لا يوجد سعر لوزنها تُحسب بسعر شرائها ولا يُخترع لها سعر، ولا تدخل في الربح. عند البيع من قطعة يُقيَّم المتبقي منها بوزنه المتبقي.')}
         </p>
         <div className="flex flex-wrap gap-2">
           <Link
-            to="/gold/report"
+            to={silver ? '/gold/report?metal=silver' : '/gold/report'}
             className="inline-flex h-10 items-center gap-2 rounded-xl px-3.5 text-sm font-semibold text-brand-700 ring-1 ring-inset ring-slate-200 hover:bg-slate-50 dark:text-brand-400 dark:ring-slate-700 dark:hover:bg-slate-800"
           >
             <ChartColumn className="size-4" aria-hidden />
             {tl('تقرير الأرباح')}
           </Link>
           <Button variant="secondary" onClick={() => setMarketForm(true)}>
-            {tl('سعر الذهب اليوم')}
+            {silver ? tl('سعر الفضة اليوم') : tl('سعر الذهب اليوم')}
           </Button>
           <Button variant="secondary" icon={<HandCoins className="size-4" />} disabled={!anyHeld} title={anyHeld ? undefined : tl('لا توجد قطع متاحة للبيع')} onClick={() => setSaleForm({})}>
-            {tl('بيع ذهب')}
+            {silver ? tl('بيع فضة') : tl('بيع ذهب')}
           </Button>
           <Button icon={<Plus className="size-4" />} onClick={() => setPurchaseForm({})}>
-            {tl('شراء ذهب')}
+            {silver ? tl('شراء فضة') : tl('شراء ذهب')}
           </Button>
         </div>
       </div>
 
       <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4">
         <StatTile label={tl('الجرامات المملوكة')}>{grams(s.totalGrams)}</StatTile>
-        <StatTile label={tl('تكلفة الذهب المملوك')} hint={realized.saleCount ? tl('بعد خصم تكلفة ما بِيع') : undefined}>
+        <StatTile label={silver ? tl('تكلفة الفضة المملوكة') : tl('تكلفة الذهب المملوك')} hint={realized.saleCount ? tl('بعد خصم تكلفة ما بِيع') : undefined}>
           <MoneyText value={s.totalInvested} />
         </StatTile>
         <StatTile
@@ -290,7 +345,10 @@ export function GoldPage() {
           <MoneyText value={realized.realizedProfit} signed colored />
         </StatTile>
         <StatTile label={tl('متوسط سعر الشراء/جرام')}>{s.averagePricePerGram === null ? none : <MoneyText value={s.averagePricePerGram} />}</StatTile>
-        <StatTile label={tl('سعر الذهب الحالي/جرام')} hint={currentShown ? tl('عيار {0} · آخر تحديث {1}', [currentShown.karat, formatShortDate(currentShown.date)]) : tl('لم يُسجل سعر بعد')}>
+        <StatTile
+          label={silver ? tl('سعر الفضة الحالي/جرام') : tl('سعر الذهب الحالي/جرام')}
+          hint={currentShown ? `${purityLabel(metal, currentShown.karat)} · ${priceSourceNote(currentShown)}` : priceSourceNote(null)}
+        >
           {s.currentGoldPrice === null ? none : <MoneyText value={s.currentGoldPrice} />}
         </StatTile>
         <StatTile label={tl('القطع المملوكة')} hint={transactions.length > s.transactionCount ? tl('من {0} قطعة مشتراة', [transactions.length]) : undefined}>
@@ -298,11 +356,11 @@ export function GoldPage() {
         </StatTile>
       </div>
 
-      <GoldPriceHistoryPanel />
+      <GoldPriceHistoryPanel metal={metal} />
 
       <Card>
         <CardHeader
-          title={tl('مشتريات الذهب')}
+          title={silver ? tl('مشتريات الفضة') : tl('مشتريات الذهب')}
           subtitle={tl('سعر الجرام = سعر الشراء ÷ الوزن · العمولة/جرام = سعر الجرام − سعر الذهب وقت الشراء · القيمة والربح غير المحقق للجزء الذي لم يُبع من كل قطعة')}
         />
         <DataTable
@@ -317,11 +375,11 @@ export function GoldPage() {
           empty={
             <EmptyState
               icon={<Coins className="size-7" />}
-              title={tl('لا توجد مشتريات ذهب')}
+              title={silver ? tl('لا توجد مشتريات فضة') : tl('لا توجد مشتريات ذهب')}
               description={tl('سجّل مشترياتك لتتابع قيمتها الحالية وربحك.')}
               action={
                 <Button icon={<Plus className="size-4" />} onClick={() => setPurchaseForm({})}>
-                  {tl('شراء ذهب')}
+                  {silver ? tl('شراء فضة') : tl('شراء ذهب')}
                 </Button>
               }
             />
@@ -332,7 +390,7 @@ export function GoldPage() {
       {sales.length > 0 && (
         <Card>
           <CardHeader
-            title={tl('مبيعات الذهب')}
+            title={silver ? tl('مبيعات الفضة') : tl('مبيعات الذهب')}
             subtitle={tl('صافي المتحصل = إجمالي البيع − الخصومات · تكلفة المباع = تكلفة القطعة × الوزن المباع ÷ وزنها · الربح المحقق = صافي المتحصل − تكلفة المباع')}
           />
           <DataTable
@@ -347,65 +405,69 @@ export function GoldPage() {
         </Card>
       )}
 
-      <GoldCalculatorTable
-        selectedId={activeRow?.id ?? null}
-        actions={{ onUse: (r) => setRowId(r.id), onBuy: (initial) => setPurchaseForm({ initial }), onSetPrice: () => setMarketForm(true) }}
-      />
-
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <GoldCalculatorPanel
-          latest={latestPrices}
-          prices={calculator.data?.prices ?? null}
-          row={activeRow}
-          onUnlink={() => setRowId(null)}
-          onSaveWeightPrice={(weightGrams, salePrice) => setWeightForm({ initial: { weightGrams, salePrice } })}
-          onBuy={(initial) => setPurchaseForm({ initial })}
-        />
-
-        <Card>
-          <CardHeader
-            title={tl('أسعار البيع حسب الوزن')}
-            subtitle={tl('للأوزان أو الأعيرة غير الموجودة في حاسبة الذهب (مطابقة الوزن والعيار تماماً)')}
-            actions={
-              <Button size="sm" variant="secondary" icon={<Plus className="size-4" />} onClick={() => setWeightForm({})}>
-                {tl('إضافة')}
-              </Button>
-            }
+      {!silver && (
+        <>
+          <GoldCalculatorTable
+            selectedId={activeRow?.id ?? null}
+            actions={{ onUse: (r) => setRowId(r.id), onBuy: (initial) => setPurchaseForm({ initial }), onSetPrice: () => setMarketForm(true) }}
           />
-          {weights.isPending ? (
-            <div className="p-5">
-              <Skeleton className="h-24" />
-            </div>
-          ) : !weights.data?.length ? (
-            <EmptyState icon={<Calculator className="size-7" />} title={tl('لا توجد أسعار أوزان')} description={tl('أضف سعر البيع الحالي لكل وزن تملكه (مثل جنيه 8 جم).')} />
-          ) : (
-            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-              {weights.data.map((w) => (
-                <li key={w.id} className="flex items-center gap-3 px-5 py-3 text-sm">
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-medium text-slate-800 dark:text-slate-100">
-                      {w.label ?? grams(w.weightGrams)} {w.label && <span className="text-xs font-normal text-slate-500">({grams(w.weightGrams)})</span>}
-                    </span>
-                    <span className="text-xs text-slate-500">
-                      {tl('عيار {0} · يطابق', [w.karat])}{' '}<span className="num">{w.matchedTransactions}</span>{' '}{tl('عملية')}
-                    </span>
-                  </span>
-                  <MoneyText value={w.salePrice} className="font-semibold" />
-                  <Button size="sm" variant="ghost" aria-label={tl('تعديل')} title={tl('تعديل')} onClick={() => setWeightForm({ initial: w })} icon={<Pencil className="size-4" />} />
-                  <Button size="sm" variant="ghost" aria-label={tl('حذف')} title={tl('حذف')} onClick={() => setWeightToDelete(w)} icon={<Trash2 className="size-4" />} />
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-      </div>
+
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            <GoldCalculatorPanel
+              latest={latestPrices}
+              prices={calculator.data?.prices ?? null}
+              row={activeRow}
+              onUnlink={() => setRowId(null)}
+              onSaveWeightPrice={(weightGrams, salePrice) => setWeightForm({ initial: { weightGrams, salePrice } })}
+              onBuy={(initial) => setPurchaseForm({ initial })}
+            />
+
+            <Card>
+              <CardHeader
+                title={tl('أسعار البيع حسب الوزن')}
+                subtitle={tl('للأوزان أو الأعيرة غير الموجودة في حاسبة الذهب (مطابقة الوزن والعيار تماماً)')}
+                actions={
+                  <Button size="sm" variant="secondary" icon={<Plus className="size-4" />} onClick={() => setWeightForm({})}>
+                    {tl('إضافة')}
+                  </Button>
+                }
+              />
+              {weights.isPending ? (
+                <div className="p-5">
+                  <Skeleton className="h-24" />
+                </div>
+              ) : !weights.data?.length ? (
+                <EmptyState icon={<Calculator className="size-7" />} title={tl('لا توجد أسعار أوزان')} description={tl('أضف سعر البيع الحالي لكل وزن تملكه (مثل جنيه 8 جم).')} />
+              ) : (
+                <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {weights.data.map((w) => (
+                    <li key={w.id} className="flex items-center gap-3 px-5 py-3 text-sm">
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-medium text-slate-800 dark:text-slate-100">
+                          {w.label ?? grams(w.weightGrams)} {w.label && <span className="text-xs font-normal text-slate-500">({grams(w.weightGrams)})</span>}
+                        </span>
+                        <span className="text-xs text-slate-500">
+                          {tl('عيار {0} · يطابق', [w.karat])}{' '}<span className="num">{w.matchedTransactions}</span>{' '}{tl('عملية')}
+                        </span>
+                      </span>
+                      <MoneyText value={w.salePrice} className="font-semibold" />
+                      <Button size="sm" variant="ghost" aria-label={tl('تعديل')} title={tl('تعديل')} onClick={() => setWeightForm({ initial: w })} icon={<Pencil className="size-4" />} />
+                      <Button size="sm" variant="ghost" aria-label={tl('حذف')} title={tl('حذف')} onClick={() => setWeightToDelete(w)} icon={<Trash2 className="size-4" />} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          </div>
+        </>
+      )}
 
       {purchaseForm && (
-        <GoldPurchaseModal key={purchaseForm.purchase?.id ?? 'new'} purchase={purchaseForm.purchase} initial={purchaseForm.initial} latestPrices={latestPrices} onClose={() => setPurchaseForm(null)} />
+        <GoldPurchaseModal key={purchaseForm.purchase?.id ?? 'new'} metal={metal} purchase={purchaseForm.purchase} initial={purchaseForm.initial} latestPrices={latestPrices} onClose={() => setPurchaseForm(null)} />
       )}
       {weightForm && <WeightPriceModal key={weightForm.initial?.id ?? `w-${weightForm.initial?.weightGrams ?? 'new'}`} initial={weightForm.initial} onClose={() => setWeightForm(null)} />}
-      {marketForm && <MarketPriceModal latest={latestPrices} onClose={() => setMarketForm(false)} />}
-      {saleForm && <GoldSaleModal key={saleForm.sale?.id ?? `new-${saleForm.pieceId ?? ''}`} sale={saleForm.sale} pieceId={saleForm.pieceId} pieces={transactions} sales={sales} onClose={() => setSaleForm(null)} />}
+      {marketForm && <MarketPriceModal metal={metal} latest={latestPrices} onClose={() => setMarketForm(false)} />}
+      {saleForm && <GoldSaleModal key={saleForm.sale?.id ?? `new-${saleForm.pieceId ?? ''}`} sale={saleForm.sale} pieceId={saleForm.pieceId} pieces={transactions} sales={sales} latestPrices={latestPrices} metal={metal} onClose={() => setSaleForm(null)} />}
       <ConfirmDialog
         open={!!saleToDelete}
         title={tl('حذف عملية البيع')}
@@ -421,7 +483,7 @@ export function GoldPage() {
       />
       <ConfirmDialog
         open={!!toDelete}
-        title={tl('حذف عملية الذهب')}
+        title={silver ? tl('حذف عملية الفضة') : tl('حذف عملية الذهب')}
         message={
           toDelete
             ? tl('سيتم حذف شراء {0} جم بمبلغ {1}.{2}', [trimDecimal(toDelete.weightGrams), formatMoney(toDelete.purchasePrice), toDelete.walletName ? tl('\nسيعود المبلغ إلى "{0}".', [toDelete.walletName]) : ''])

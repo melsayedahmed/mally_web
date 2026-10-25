@@ -23,7 +23,7 @@
  */
 import type Decimal from 'decimal.js';
 import type { IsoDate } from '../dates';
-import type { GoldKarat } from '../enums';
+import type { MetalPurity } from '../enums';
 import { FinancialRuleError } from '../errors';
 import { FinanceDecimal, Money, type MoneyInput, type MoneyString, toPercentString } from '../money';
 import { GOLD_WEIGHT_SCALE, type GramsString } from './gold';
@@ -36,7 +36,7 @@ const byDateThenId = (a: { date: IsoDate; id: number }, b: { date: IsoDate; id: 
 export interface GoldPiece {
   id: number;
   date: IsoDate;
-  karat: GoldKarat;
+  karat: MetalPurity;
   weightGrams: GramsString;
   /** Total paid for the piece (its cost). */
   purchasePrice: MoneyInput;
@@ -45,7 +45,7 @@ export interface GoldPiece {
 export interface GoldSaleRecord {
   id: number;
   date: IsoDate;
-  karat: GoldKarat;
+  karat: MetalPurity;
   weightGrams: GramsString;
   /** The piece sold from; null for a sale recorded before sales named their piece. */
   sourcePurchaseId: number | null;
@@ -219,7 +219,7 @@ export interface GoldReportFilters {
   from: IsoDate | null;
   to: IsoDate | null;
   type: 'all' | 'buy' | 'sell';
-  karat: GoldKarat | null;
+  karat: MetalPurity | null;
   /** 'all', 'none' (no wallet involved) or one wallet id. */
   wallet: 'all' | 'none' | number;
   granularity: GoldReportGranularity;
@@ -230,7 +230,7 @@ export interface GoldReportRow {
   kind: 'buy' | 'sell';
   id: number;
   date: IsoDate;
-  karat: GoldKarat;
+  karat: MetalPurity;
   weightGrams: GramsString;
   /** Buy: price paid per gram. Sell: gross proceeds per gram. */
   unitPrice: MoneyString;

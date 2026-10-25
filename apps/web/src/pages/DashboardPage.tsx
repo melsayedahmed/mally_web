@@ -736,18 +736,26 @@ export function DashboardPage() {
           <Link to="/gold" className="block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
             <Card interactive className="h-full p-4 sm:p-5">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-[13px] font-semibold text-slate-500 dark:text-slate-400">{tl('الذهب')}</p>
+                <p className="text-[13px] font-semibold text-slate-500 dark:text-slate-400">{tl('الذهب والفضة')}</p>
                 <span className="grid size-8 place-items-center rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400">
                   <Coins className="size-4" />
                 </span>
               </div>
               <p className="mt-2.5 text-[22px] font-extrabold tracking-tight text-slate-900 sm:text-2xl dark:text-white">
-                {money ? <MoneyText value={money.goldValue} /> : <Skeleton className="h-7 w-32" />}
+                {money ? <MoneyText value={money.preciousMetalsValue} /> : <Skeleton className="h-7 w-32" />}
               </p>
               <p className="mt-2 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
+                <span>{tl('ذهب')}</span>
                 <span className="num">{tl('{0} جم', [trimDecimal(investments.gold.totalGrams)])}</span>·<span>{tl('ربح')}</span>
                 <MoneyText value={investments.gold.totalProfit} signed colored className="font-bold" />
               </p>
+              {investments.silver.transactionCount > 0 && (
+                <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
+                  <span>{tl('فضة')}</span>
+                  <span className="num">{tl('{0} جم', [trimDecimal(investments.silver.totalGrams)])}</span>·<span>{tl('ربح')}</span>
+                  <MoneyText value={investments.silver.totalProfit} signed colored className="font-bold" />
+                </p>
+              )}
             </Card>
           </Link>
           <Link to="/certificates" className="block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
@@ -771,6 +779,11 @@ export function DashboardPage() {
         {investments.gold.unvaluedCount > 0 && (
           <p className="inline-flex items-center gap-1.5 self-start rounded-lg bg-amber-500/10 px-2.5 py-1.5 text-xs font-medium text-amber-700 dark:text-amber-400">
             <AlertTriangle className="size-3.5" />{' '}{tl('{0} عملية ذهب بدون سعر لوزنها (محسوبة بسعر الشراء)', [investments.gold.unvaluedCount])}
+          </p>
+        )}
+        {investments.silver.unvaluedCount > 0 && (
+          <p className="inline-flex items-center gap-1.5 self-start rounded-lg bg-amber-500/10 px-2.5 py-1.5 text-xs font-medium text-amber-700 dark:text-amber-400">
+            <AlertTriangle className="size-3.5" />{' '}{tl('{0} قطعة فضة بدون سعر لعيارها (محسوبة بسعر الشراء)', [investments.silver.unvaluedCount])}
           </p>
         )}
         <StockMarketWidget />

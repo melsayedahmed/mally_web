@@ -73,6 +73,11 @@ function ReportBody({ r }: { r: MonthlyReport }) {
           <Row label={t('— الذهب')} hint={t('بالقيمة الحالية حيث يوجد سعر، وإلا بسعر الشراء')}>
             <MoneyText value={r.money.goldValue} />
           </Row>
+          {r.money.silverValue !== '0.00' && (
+            <Row label={t('— الفضة')} hint={t('بآخر سعر لعيارها حيث يوجد، وإلا بسعر الشراء')}>
+              <MoneyText value={r.money.silverValue} />
+            </Row>
+          )}
           <Row label={t('— الشهادات البنكية')}>
             <MoneyText value={r.money.certificatesValue} />
           </Row>

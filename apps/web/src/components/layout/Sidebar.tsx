@@ -3,6 +3,7 @@ import { type FocusEvent, type MouseEvent, type ReactNode, createContext, useCal
 import { createPortal } from 'react-dom';
 import { NavLink } from 'react-router';
 import { cn } from '../../lib/cn';
+import { useUpdatesUnread } from '../../features/updates/hooks';
 import { useAuth } from '../../state/auth';
 import { ADMIN_NAVIGATION, APP_HOME, NAVIGATION, type NavItem, SECONDARY_NAVIGATION } from './navigation';
 import { t } from '@pfm/shared';
@@ -73,7 +74,7 @@ const ROW_SIZE = (collapsed: boolean) => (collapsed ? 'mx-auto size-9 justify-ce
 const ROW_IDLE = 'font-medium text-slate-600 hover:bg-slate-100/60 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/35 dark:hover:text-slate-100';
 const ICON_IDLE = 'text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300';
 
-function NavEntry({ item, collapsed, onNavigate }: { item: NavItem; collapsed: boolean; onNavigate?: () => void }) {
+function NavEntry({ item, collapsed, onNavigate, dot = false }: { item: NavItem; collapsed: boolean; onNavigate?: () => void; dot?: boolean }) {
   const { path, label, icon: Icon, ready } = item;
   const tipProps = useCollapsedTip(collapsed, label);
   return (
@@ -105,6 +106,12 @@ function NavEntry({ item, collapsed, onNavigate }: { item: NavItem; collapsed: b
             aria-hidden
           />
           {!collapsed && <span className="flex-1 truncate">{label}</span>}
+          {dot && (
+            // Something new on this page (e.g. updates published since the last visit).
+            <span className={cn('size-2 shrink-0 rounded-full bg-brand-500', collapsed && 'absolute end-2 top-2')}>
+              <span className="sr-only">{t('جديد')}</span>
+            </span>
+          )}
           {!collapsed && !ready && (
             <span className="shrink-0 rounded-full bg-slate-100 px-1.5 py-px text-[10px] font-medium text-slate-400 dark:bg-slate-800">{t('قريباً')}</span>
           )}
@@ -114,7 +121,7 @@ function NavEntry({ item, collapsed, onNavigate }: { item: NavItem; collapsed: b
   );
 }
 
-const ADMIN_DISPLAY_ORDER = ['/admin', '/admin/users', '/admin/analytics', '/admin/gamification', '/admin/market', '/admin/system', '/admin/announcements', '/admin/security'];
+const ADMIN_DISPLAY_ORDER = ['/admin', '/admin/users', '/admin/analytics', '/admin/gamification', '/admin/market', '/admin/system', '/admin/announcements', '/admin/updates', '/admin/security'];
 
 export function SidebarNav({ onNavigate, collapsed = false }: { onNavigate?: () => void; collapsed?: boolean }) {
   const { user } = useAuth();
@@ -145,12 +152,13 @@ export function SidebarNav({ onNavigate, collapsed = false }: { onNavigate?: () 
 /** Settings + help + sign out, pinned to the bottom of the sidebar. */
 export function SidebarFooter({ onNavigate, collapsed = false }: { onNavigate?: () => void; collapsed?: boolean }) {
   const { user, logout } = useAuth();
+  const unreadUpdates = useUpdatesUnread(!!user);
   return (
     <div className="border-t border-slate-200/70 pt-3 dark:border-slate-800">
       <ul className="flex flex-col gap-0.5" aria-label={SECONDARY_NAVIGATION.title}>
         {SECONDARY_NAVIGATION.items.map((item) => (
           <li key={item.path}>
-            <NavEntry item={item} collapsed={collapsed} onNavigate={onNavigate} />
+            <NavEntry item={item} collapsed={collapsed} onNavigate={onNavigate} dot={item.path === '/updates' && (unreadUpdates.data ?? 0) > 0} />
           </li>
         ))}
         {user && (
