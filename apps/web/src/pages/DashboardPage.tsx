@@ -7,6 +7,8 @@
  * widths and ring arcs are presentation geometry, never financial maths.
  */
 import {
+  ASSET_CATEGORIES,
+  type AssetsSummary,
   type CalendarDay,
   type ComparisonItem,
   type DashboardOverview,
@@ -23,6 +25,7 @@ import {
   ArrowLeftRight,
   ArrowUpLeft,
   ArrowUpRight,
+  Building2,
   CalendarClock,
   CheckCircle2,
   ChevronLeft,
@@ -401,6 +404,37 @@ function RecentActivity({ entries, loading }: { entries: LedgerEntry[] | undefin
   );
 }
 
+/** Assets & properties counted in net worth: the user's share, in total and by category (same figures as the assets page). */
+function AssetsStrip({ assets }: { assets: AssetsSummary }) {
+  return (
+    <Link to="/assets" className="block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500" data-dashboard-assets>
+      <Card interactive className="p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="flex items-center gap-2 text-[13px] font-semibold text-slate-500 dark:text-slate-400">
+            <Building2 className="size-4" aria-hidden />
+            {tl('الأصول والممتلكات')}
+            <span className="font-normal">{tl('— حصتك، ضمن صافي الثروة')}</span>
+          </p>
+          <p className="text-xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+            <MoneyText value={assets.attributableValue} />
+          </p>
+        </div>
+        <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-xs sm:grid-cols-4">
+          {assets.byCategory.map((c) => (
+            <div key={c.category} className="flex flex-col">
+              <dt className="text-slate-500">{tl(ASSET_CATEGORIES[c.category].label)}</dt>
+              <dd className="font-semibold text-slate-800 dark:text-slate-100">
+                <MoneyText value={c.attributableValue} />
+              </dd>
+            </div>
+          ))}
+        </dl>
+        {assets.excludedCount > 0 && <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">{tl('أصول مستبعدة من صافي الثروة: {0}', [assets.excludedCount])}</p>}
+      </Card>
+    </Link>
+  );
+}
+
 function ObligationRow({ icon: Icon, title, meta, amount, badge }: { icon: LucideIcon; title: string; meta: ReactNode; amount: ReactNode; badge?: ReactNode }) {
   return (
     <li className="flex items-center gap-3 px-5 py-3">
@@ -606,7 +640,7 @@ export function DashboardPage() {
           <Kpi label={tl('الاستثمارات')} to="/gold" icon={Coins} accent="invest" footer={tl('الذهب + الشهادات + البورصة وسحابات الادخار')}>
             {money ? <MoneyText value={money.investmentValue} /> : <Skeleton className="h-7 w-32" />}
           </Kpi>
-          <Kpi label={tl('صافي الثروة')} to="/reports/monthly" icon={Gem} accent="worth" footer={tl('المحافظ + السلف + الاستثمارات − الديون')}>
+          <Kpi label={tl('صافي الثروة')} to="/reports/monthly" icon={Gem} accent="worth" footer={tl('المحافظ + السلف + الاستثمارات + الأصول − الديون')}>
             {money ? <MoneyText value={money.netFinancialPosition} colored={money.netFinancialPosition.startsWith('-')} /> : <Skeleton className="h-7 w-32" />}
           </Kpi>
         </div>
@@ -776,6 +810,7 @@ export function DashboardPage() {
           </Link>
           <StockInvestmentsCard stocks={investments.stocks} />
         </div>
+        {(data.assets.count > 0 || data.assets.excludedCount > 0) && <AssetsStrip assets={data.assets} />}
         {investments.gold.unvaluedCount > 0 && (
           <p className="inline-flex items-center gap-1.5 self-start rounded-lg bg-amber-500/10 px-2.5 py-1.5 text-xs font-medium text-amber-700 dark:text-amber-400">
             <AlertTriangle className="size-3.5" />{' '}{tl('{0} عملية ذهب بدون سعر لوزنها (محسوبة بسعر الشراء)', [investments.gold.unvaluedCount])}

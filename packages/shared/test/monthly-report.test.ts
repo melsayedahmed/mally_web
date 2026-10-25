@@ -89,6 +89,7 @@ describe('monthly report', () => {
       stocksValue: '0.00',
       cloudsValue: '0.00',
       investmentValue: '148900.00',
+      assetsValue: '0.00',
       netFinancialPosition: '189400.50', // 42000.50 + 2500 + 148900 − 4000
     });
   });

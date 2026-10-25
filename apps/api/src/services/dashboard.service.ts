@@ -27,6 +27,7 @@ import { getClouds } from './investment-clouds.service';
 import { overviewWith } from './investments.service';
 import { getOverview as settlementOverview } from './settlement.service';
 import { listWalletsWithBalances } from './wallet.service';
+import * as assets from './assets.service';
 
 /** The stock market's part of the investments — exactly the stock page's figures (active portfolios) and the clouds' actual balances. */
 export async function stockInvestments(q: Queryable, market: MarketData, todayDate: IsoDate): Promise<StockInvestmentsSummary> {
@@ -81,6 +82,7 @@ export async function getDashboardOverview(q: Queryable, period: Period, todayDa
     certificates.getOverview(q, todayDate),
   ]);
   const stocks = await stockInvestments(q, market, todayDate);
+  const assetsSummary = await assets.summary(q, todayDate);
   const next = certs.upcomingReturns.find((r) => !r.overdue) ?? null;
 
   return buildDashboardOverview({
@@ -109,5 +111,6 @@ export async function getDashboardOverview(q: Queryable, period: Period, todayDa
       overdueReturns: certs.upcomingReturns.filter((r) => r.overdue).length,
     },
     stocks,
+    assets: assetsSummary,
   });
 }

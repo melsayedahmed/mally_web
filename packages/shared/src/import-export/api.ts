@@ -206,6 +206,7 @@ export const EXPORT_DATASETS = [
   'accounts',
   'categories',
   'income_sources',
+  'assets',
 ] as const;
 export type ExportDatasetKey = (typeof EXPORT_DATASETS)[number];
 
@@ -222,6 +223,7 @@ export const EXPORT_SCOPES = {
   liabilities: { label: t('السلف والديون'), datasets: ['loans', 'debts'] },
   accounts: { label: t('المحافظ والحسابات'), datasets: ['accounts'] },
   categories: { label: t('التصنيفات ومصادر الدخل'), datasets: ['categories', 'income_sources'] },
+  assets: { label: t('الأصول والممتلكات'), datasets: ['assets'] },
 } as const satisfies Record<string, { label: string; datasets: readonly ExportDatasetKey[] }>;
 export type ExportScope = keyof typeof EXPORT_SCOPES;
 

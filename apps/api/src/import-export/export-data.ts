@@ -15,7 +15,10 @@
 import { type MarketData, NO_MARKET_DATA } from '../market-data/provider';
 import { stockInvestments } from '../services/dashboard.service';
 import {
+  ASSET_STATUS_LABELS,
   CATEGORY_KIND_LABELS,
+  assetCategoryLabel,
+  assetSubtypeLabel,
   CERTIFICATE_RATE_TYPE_LABELS,
   CERTIFICATE_STATUS_LABELS,
   PAYOUT_FREQUENCY_LABELS,
@@ -42,6 +45,7 @@ import * as certificates from '../services/certificates.service';
 import * as gold from '../services/gold.service';
 import { getOverview as settlementOverview } from '../services/settlement.service';
 import { listWalletsWithBalances } from '../services/wallet.service';
+import * as assetsService from '../services/assets.service';
 
 export type ColumnType = 'text' | 'date' | 'money' | 'grams' | 'percent' | 'int';
 export type CellValue = string | number | null;
@@ -460,6 +464,44 @@ export async function buildExport(q: Queryable, o: BuildOptions): Promise<Export
       rows: rows.map((s) => ({ name: s.name, type: INCOME_SOURCE_TYPE_LABELS[s.type], expectedMonthlyAmount: s.expectedMonthlyAmount, notes: s.notes, status: MASTER_STATUS_LABELS[s.status] })),
     });
   }
+  if (want.has('assets')) {
+    const { assets: list } = await assetsService.overview(q, todayDate);
+    tables.push({
+      key: 'assets',
+      title: 'الأصول والممتلكات',
+      file: 'assets',
+      columns: [
+        col('name', 'الاسم', 'text', 1.6, 24),
+        col('category', 'الفئة', 'text', 1.1, 16),
+        col('subtype', 'النوع', 'text', 1, 16),
+        col('purchaseDate', 'تاريخ الشراء', 'date', 0.9),
+        col('purchasePrice', 'سعر الشراء', 'money', 1),
+        col('currentValue', 'القيمة التقديرية الحالية', 'money', 1.1),
+        col('ownershipPercent', 'نسبة الملكية %', 'percent', 0.7),
+        col('attributableValue', 'حصتك من القيمة', 'money', 1.1),
+        col('status', 'الحالة', 'text', 0.8, 10),
+        col('soldOn', 'تاريخ البيع', 'date', 0.9),
+        col('salePrice', 'سعر البيع', 'money', 1),
+        col('inNetWorth', 'ضمن صافي الثروة', 'text', 0.8, 10),
+        col('notes', 'ملاحظات', 'text', 1.4, 30),
+      ],
+      rows: list.map((a) => ({
+        name: a.name,
+        category: assetCategoryLabel(a.category),
+        subtype: assetSubtypeLabel(a.category, a.subtype),
+        purchaseDate: a.purchaseDate,
+        purchasePrice: a.purchasePrice,
+        currentValue: a.currentValue,
+        ownershipPercent: a.ownershipPercent,
+        attributableValue: a.attributableValue,
+        status: ASSET_STATUS_LABELS[a.status],
+        soldOn: a.soldOn,
+        salePrice: a.salePrice,
+        inNetWorth: a.status === 'owned' && a.includeInNetWorth ? 'نعم' : 'لا',
+        notes: a.notes,
+      })),
+    });
+  }
 
   // ---------------------------------------------------------- summary
   const summary: ExportBundle['summary'] = [];
@@ -478,7 +520,10 @@ export async function buildExport(q: Queryable, o: BuildOptions): Promise<Export
     const stocks = await stockInvestments(q, o.market ?? NO_MARKET_DATA, todayDate);
     const stocksValue = Money.of(stocks.value);
     const cloudsValue = Money.of(stocks.clouds.value);
-    const assets = walletTotal.plus(goldValue).plus(silverValue).plus(certPrincipal).plus(stocksValue).plus(cloudsValue).plus(receivables);
+    // Assets & properties as the dashboard counts them: owned, not left out, the user's share of the latest estimate.
+    const ownedAssets = await assetsService.summary(q, todayDate);
+    const assetsValue = Money.of(ownedAssets.attributableValue);
+    const assets = walletTotal.plus(goldValue).plus(silverValue).plus(certPrincipal).plus(stocksValue).plus(cloudsValue).plus(assetsValue).plus(receivables);
     const liabilities = Money.of(debts.outstanding);
     const unvalued = goldOverview?.summary.unvaluedCount ?? 0;
     summary.push({
@@ -524,6 +569,16 @@ export async function buildExport(q: Queryable, o: BuildOptions): Promise<Export
                 : undefined,
         },
         { label: 'سحابات الادخار (الرصيد الفعلي)', value: cloudsValue.toString(), type: 'money' },
+        ...(ownedAssets.count || ownedAssets.excludedCount
+          ? [
+              {
+                label: 'الأصول والممتلكات (حصتك من القيمة التقديرية)',
+                value: assetsValue.toString(),
+                type: 'money' as const,
+                note: ownedAssets.excludedCount ? `${ownedAssets.excludedCount} أصل مستبعد من صافي الثروة غير محسوب` : undefined,
+              },
+            ]
+          : []),
         { label: 'سلف مستحقة لك', value: receivables.toString(), type: 'money' },
         { label: 'إجمالي الأصول', value: assets.toString(), type: 'money', emphasis: true },
         { label: 'الديون المستحقة عليك (الالتزامات)', value: liabilities.toString(), type: 'money' },

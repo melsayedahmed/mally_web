@@ -13,6 +13,7 @@ import type { CertificatesSummary } from './certificate';
 import type { DailyTotal } from './daily';
 import type { TopExpense } from './expense';
 import type { GoldPortfolioSummary } from './gold';
+import { type AssetsSummary, EMPTY_ASSETS_SUMMARY } from '../assets';
 import { t } from '../i18n';
 
 // ---------------------------------------------------------------- savings
@@ -251,6 +252,8 @@ export interface DashboardOverviewInput {
   silver: GoldPortfolioSummary;
   certificates: CertificatesSummary & { nextReturn: { certificateNumber: string; dueDate: IsoDate; expectedAmount: MoneyString } | null; overdueReturns: number };
   stocks: StockInvestmentsSummary;
+  /** Assets & properties that count in net worth (none when left out). */
+  assets?: AssetsSummary;
 }
 
 export interface DashboardOverview {
@@ -277,6 +280,8 @@ export interface DashboardOverview {
   calendar: MonthCalendar;
   expensesByCategory: DashboardOverviewInput['expensesByCategory'];
   investments: { gold: GoldPortfolioSummary; silver: GoldPortfolioSummary; certificates: DashboardOverviewInput['certificates']; stocks: StockInvestmentsSummary };
+  /** Assets & properties (their own line in net worth, beside the investments). */
+  assets: AssetsSummary;
 }
 
 export function buildDashboardOverview(input: DashboardOverviewInput): DashboardOverview {
@@ -313,5 +318,6 @@ export function buildDashboardOverview(input: DashboardOverviewInput): Dashboard
     calendar: buildMonthCalendar(input.period, input.daily),
     expensesByCategory: input.expensesByCategory,
     investments: { gold: input.gold, silver: input.silver, certificates: input.certificates, stocks: input.stocks },
+    assets: input.assets ?? EMPTY_ASSETS_SUMMARY,
   };
 }

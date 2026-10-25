@@ -175,6 +175,41 @@
         }
       }
     },
+    "assets": {
+      "sourceHash": "2f0136f121f6f059",
+      "capturedAt": "2026-10-25T16:41:16.075Z",
+      "appVersion": "0.1.0+7b8c259+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/assets.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 85148
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/assets.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 80950
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/assets.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 83464
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/assets.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 85026
+          }
+        }
+      }
+    },
     "associations": {
       "sourceHash": "1adcc0c63d06bd92",
       "capturedAt": "2026-10-24T16:14:06.224Z",
@@ -456,22 +491,22 @@
       }
     },
     "dashboard": {
-      "sourceHash": "71dd91b259f1de13",
-      "capturedAt": "2026-10-24T23:01:27.191Z",
-      "appVersion": "0.1.0+02aefc5+changes",
+      "sourceHash": "559b9df6e2e776a9",
+      "capturedAt": "2026-10-25T16:37:37.684Z",
+      "appVersion": "0.1.0+7b8c259+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/dashboard.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 84095
+            "bytes": 84167
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/dashboard.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 77931
+            "bytes": 78075
           }
         },
         "en": {
@@ -479,13 +514,13 @@
             "src": "/guide/shots/en/desktop/dashboard.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 85991
+            "bytes": 87091
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/dashboard.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 83892
+            "bytes": 83991
           }
         }
       }
@@ -1191,22 +1226,22 @@
       }
     },
     "monthly-report": {
-      "sourceHash": "4441fccd5b7507c2",
-      "capturedAt": "2026-10-24T23:01:57.693Z",
-      "appVersion": "0.1.0+02aefc5+changes",
+      "sourceHash": "209d908aa7073e14",
+      "capturedAt": "2026-10-25T16:37:58.214Z",
+      "appVersion": "0.1.0+7b8c259+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/monthly-report.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 85519
+            "bytes": 83442
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/monthly-report.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 83989
+            "bytes": 84035
           }
         },
         "en": {
@@ -1214,7 +1249,7 @@
             "src": "/guide/shots/en/desktop/monthly-report.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 87443
+            "bytes": 86679
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/monthly-report.jpg",
@@ -1681,16 +1716,16 @@
       }
     },
     "updates": {
-      "sourceHash": "93ff1804bcf8c38d",
-      "capturedAt": "2026-10-25T01:21:37.744Z",
-      "appVersion": "0.1.0+f942995+changes",
+      "sourceHash": "1f97ae8d515cb503",
+      "capturedAt": "2026-10-25T17:23:19.417Z",
+      "appVersion": "0.1.0+7b8c259+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/updates.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 34928
+            "bytes": 34271
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/updates.jpg",
@@ -1704,7 +1739,7 @@
             "src": "/guide/shots/en/desktop/updates.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 37174
+            "bytes": 36623
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/updates.jpg",

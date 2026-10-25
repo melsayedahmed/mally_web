@@ -3,6 +3,7 @@ import {
   ArrowLeftRight,
   Bell,
   Bot,
+  Building2,
   Briefcase,
   CalendarClock,
   CandlestickChart,
@@ -109,6 +110,7 @@ export const NAVIGATION: NavGroup[] = [
     items: [
       { path: '/gold', label: t('الذهب والفضة'), icon: Coins, description: t('شراء وبيع الذهب والفضة، كل معدن بأسعاره وقيمته الحالية والربح المحقق وغير المحقق.'), ready: true },
       { path: '/investments', label: t('البورصة المصرية'), icon: CandlestickChart, description: t('محافظ الأسهم ورأس المال والأرباح المحققة وغير المحققة والتوزيعات — مستقلة عن محافظك افتراضياً.'), ready: true },
+      { path: '/assets', label: t('الأصول والممتلكات'), icon: Building2, description: t('العقارات والسيارات والمشروعات والممتلكات الثمينة بقيمها التقديرية ونسبة ملكيتك.'), ready: true },
       { path: '/certificates', label: t('الشهادات البنكية'), icon: ScrollText, description: t('الشهادات وعوائدها (شهرية أو ربع سنوية أو نصف سنوية أو سنوية أو في نهاية المدة) ومواعيد استحقاقها.'), ready: true },
       { path: '/zakat', label: t('الزكاة'), icon: HandHeart, description: t('تقدير زكاة الذهب الاستثماري والشهادات البنكية بشروط وإعدادات واضحة، ومتابعة ما دفعته.'), ready: true },
     ],

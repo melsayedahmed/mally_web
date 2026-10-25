@@ -54,6 +54,9 @@ const N = {
     water: 'مياه وعصائر',
     rent: 'إيجار الشقة',
     certificate: 'شهادة البنك الأهلي',
+    flat: 'شقة التجمع',
+    car: 'سيارة العائلة',
+    shop: 'حصة في محل بقالة',
     portfolio: 'محفظة البورصة',
     stockA: 'البنك التجاري الدولي',
     stockB: 'طلعت مصطفى',
@@ -82,6 +85,9 @@ const N = {
     water: 'Water and juice',
     rent: 'Apartment rent',
     certificate: 'National Bank certificate',
+    flat: 'New Cairo apartment',
+    car: 'Family car',
+    shop: 'Share in a grocery shop',
     portfolio: 'EGX portfolio',
     stockA: 'Commercial International Bank',
     stockB: 'Talaat Moustafa',
@@ -197,6 +203,12 @@ export async function seedDemo(page: Page, lang: Lang, password: string): Promis
   await api('POST', '/api/gold', { date: daysFromToday(-150), weightGrams: '10', purchasePrice: '42500', karat: 21, walletId: bank });
   await api('POST', '/api/gold', { date: daysFromToday(-30), weightGrams: '5', purchasePrice: '24800', karat: 24, walletId: savings ?? bank });
   await api('POST', '/api/certificates', { certificateNumber: 'CD-2041', principal: '100000', annualRatePercent: '23.5', maturityDate: daysFromToday(700), durationYears: 3, payoutFrequency: 'monthly', walletId: savings ?? bank });
+
+  // Assets & properties: a half-owned apartment (valued twice), a car and a share in a shop.
+  const flat = await api<{ asset: { id: number } }>('POST', '/api/assets', { category: 'real_estate', subtype: 'apartment', name: n.flat, purchaseDate: daysFromToday(-900), purchasePrice: '1800000', currentValue: '2600000', valuedOn: daysFromToday(-200), ownershipPercent: '50', details: { area: '140', areaUnit: 'sqm' } });
+  if (flat) await api('POST', `/api/assets/${flat.asset.id}/valuations`, { value: '2900000', valuedOn: daysFromToday(-40) });
+  await api('POST', '/api/assets', { category: 'vehicle', subtype: 'car', name: n.car, purchaseDate: daysFromToday(-700), purchasePrice: '650000', currentValue: '540000', valuedOn: daysFromToday(-100), details: { year: 2022 } });
+  await api('POST', '/api/assets', { category: 'business', subtype: 'business_share', name: n.shop, purchasePrice: '120000', currentValue: '150000', valuedOn: daysFromToday(-150), ownershipPercent: '30' });
 
   // Stock portfolio with two holdings, prices and a savings cloud.
   const portfolio = await api<{ portfolio: { id: number } } & { id?: number }>('POST', '/api/investments/portfolios', { name: n.portfolio, initialDate: daysFromToday(-120), initialCapital: '150000' });

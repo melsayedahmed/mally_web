@@ -404,7 +404,7 @@ describe('export', () => {
     expect(res.headers['content-disposition']).toMatch(/attachment; filename="finance-everything-all-\d{4}-\d{2}-\d{2}\.xlsx"/);
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(res.rawPayload as unknown as ArrayBuffer);
-    expect(wb.worksheets.map((w) => w.name)).toEqual(['الملخص', 'المعاملات', 'الدخل', 'المصروفات', 'التحويلات', 'الذهب', 'الشهادات البنكية', 'السلف (أموال لك)', 'الديون (أموال عليك)', 'المحافظ والحسابات', 'تصنيفات المصروفات', 'مصادر الدخل']);
+    expect(wb.worksheets.map((w) => w.name)).toEqual(['الملخص', 'المعاملات', 'الدخل', 'المصروفات', 'التحويلات', 'الذهب', 'الشهادات البنكية', 'السلف (أموال لك)', 'الديون (أموال عليك)', 'المحافظ والحسابات', 'تصنيفات المصروفات', 'مصادر الدخل', 'الأصول والممتلكات']);
     const expenses = wb.getWorksheet('المصروفات')!;
     expect(expenses.views[0]).toMatchObject({ rightToLeft: true, state: 'frozen', ySplit: 1 });
     expect(expenses.getRow(1).values).toEqual([undefined, 'التاريخ', 'المبلغ', 'التصنيف', 'المحفظة', 'الوصف', 'ملاحظات']);
@@ -445,7 +445,7 @@ describe('export', () => {
     const zip = await download('/api/exports?format=csv&scope=everything&range=all');
     expect(zip.headers['content-type']).toBe('application/zip');
     const files = await JSZip.loadAsync(zip.rawPayload);
-    expect(Object.keys(files.files)).toEqual(['transactions.csv', 'income.csv', 'expenses.csv', 'transfers.csv', 'gold.csv', 'certificates.csv', 'loans.csv', 'debts.csv', 'accounts.csv', 'categories.csv', 'income-sources.csv']);
+    expect(Object.keys(files.files)).toEqual(['transactions.csv', 'income.csv', 'expenses.csv', 'transfers.csv', 'gold.csv', 'certificates.csv', 'loans.csv', 'debts.csv', 'accounts.csv', 'categories.csv', 'income-sources.csv', 'assets.csv']);
     const expenses = await files.file('expenses.csv')!.async('string');
     expect(expenses.startsWith(BOM)).toBe(true);
     expect(expenses).toContain('بقالة وخضار');
@@ -566,6 +566,7 @@ const SHEETS: Record<string, string[]> = {
   accounts: ['المحافظ والحسابات'],
   categories: ['تصنيفات المصروفات'],
   income_sources: ['مصادر الدخل'],
+  assets: ['الأصول والممتلكات'],
 };
 const FILES: Record<string, string[]> = {
   transactions: ['transactions.csv'],
@@ -579,6 +580,7 @@ const FILES: Record<string, string[]> = {
   accounts: ['accounts.csv'],
   categories: ['categories.csv'],
   income_sources: ['income-sources.csv'],
+  assets: ['assets.csv'],
 };
 
 describe('export: all data (regression — a certificate return with more than 2 decimals broke it)', () => {

@@ -8,7 +8,11 @@
  *   Investment value         = Gold (sale value where a price exists,
  *                              purchase cost otherwise) + Certificates principal still held
  *                              + Stock portfolios (as the stock page values them) + Savings clouds (actual balance)
- *   Net financial position   = Wallets + Outstanding loans + Investments − Outstanding debts
+ *   Assets value             = Assets & properties counted in net worth: owned,
+ *                              not left out, the user's ownership share of the
+ *                              latest estimate (never gold, silver or shares —
+ *                              those are investments)
+ *   Net financial position   = Wallets + Outstanding loans + Investments + Assets − Outstanding debts
  *   Average daily spending   = Monthly expenses ÷ days in month         (expense summary)
  *
  * Remaining association installments are listed but not subtracted from the
@@ -36,6 +40,8 @@ export interface MonthlyReport {
     certificatesValue: MoneyString;
     stocksValue: MoneyString;
     cloudsValue: MoneyString;
+    /** Assets & properties (their own line, not inside investmentValue). */
+    assetsValue: MoneyString;
     netFinancialPosition: MoneyString;
   };
   budget: BudgetTotals & { overBudgetCategories: Pick<MonthlyBudgetLine, 'categoryId' | 'name' | 'budget' | 'actual' | 'usagePercent'>[] };
@@ -65,6 +71,7 @@ export function buildMonthlyReport(o: DashboardOverview): MonthlyReport {
   const stocksValue = Money.of(o.investments.stocks.value);
   const cloudsValue = Money.of(o.investments.stocks.clouds.value);
   const investments = goldValue.plus(silverValue).plus(certificatesValue).plus(stocksValue).plus(cloudsValue);
+  const assetsValue = Money.of(o.assets.attributableValue);
   const top = o.expensesByCategory.reduce<DashboardOverview['expensesByCategory'][number] | null>(
     (best, c) => (best === null || Money.of(c.amount).gt(best.amount) ? c : best),
     null,
@@ -90,7 +97,8 @@ export function buildMonthlyReport(o: DashboardOverview): MonthlyReport {
       certificatesValue: certificatesValue.toString(),
       stocksValue: stocksValue.toString(),
       cloudsValue: cloudsValue.toString(),
-      netFinancialPosition: wallets.plus(loans).plus(investments).minus(debts).toString(),
+      assetsValue: assetsValue.toString(),
+      netFinancialPosition: wallets.plus(loans).plus(investments).plus(assetsValue).minus(debts).toString(),
     },
     budget: {
       ...o.budgetTotals,
@@ -135,6 +143,7 @@ export function monthlyReportRows(r: MonthlyReport): [string, string, string][] 
     [t('الأموال'), t('الشهادات'), r.money.certificatesValue],
     [t('الأموال'), t('البورصة'), r.money.stocksValue],
     [t('الأموال'), t('سحابات الادخار'), r.money.cloudsValue],
+    [t('الأموال'), t('الأصول والممتلكات'), r.money.assetsValue],
     [t('الأموال'), t('صافي المركز المالي'), r.money.netFinancialPosition],
     [t('الميزانية'), t('إجمالي الميزانية'), r.budget.totalBudget],
     [t('الميزانية'), t('الصرف الفعلي'), r.budget.totalActual],

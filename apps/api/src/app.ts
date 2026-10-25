@@ -15,6 +15,7 @@ import { bearerToken, resolveDevice } from './services/devices.service';
 import { notificationRoutes } from './routes/notifications.routes';
 import { onboardingRoutes } from './routes/onboarding.routes';
 import { certificateRoutes } from './routes/certificates.routes';
+import { assetRoutes } from './routes/assets.routes';
 import { zakatRoutes } from './routes/zakat.routes';
 import { gamificationEventFor } from './gamification/actions';
 import { onEvent } from './gamification/engine';
@@ -355,6 +356,7 @@ export async function buildApp({
   adminSupportRoutes(app, db);
   goldRoutes(app, tenantDb);
   certificateRoutes(app, tenantDb);
+  assetRoutes(app, tenantDb);
   zakatRoutes(app, tenantDb);
   transferRoutes(app, tenantDb);
   settlementRoutes(app, tenantDb);

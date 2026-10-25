@@ -114,6 +114,52 @@ export const INVEST_TOPICS: GuideTopic[] = [
     keywords: L('شهادة بنك عائد فائدة ادخار', 'certificate deposit bank interest return'),
   },
   {
+    id: 'assets',
+    category: 'invest',
+    routes: ['/assets'],
+    title: L('الأصول والممتلكات', 'Assets & properties'),
+    summary: L('عقاراتك وسياراتك ومشروعاتك وممتلكاتك الثمينة بقيمها التقديرية ونسبة ملكيتك، ضمن صافي الثروة.', 'Your property, vehicles, businesses and valuables at their estimated values and your ownership share, in your net worth.'),
+    purpose: L(
+      'سجّل ما تملكه خارج المحافظ والاستثمارات — شقة أو أرض أو سيارة أو حصة في مشروع أو لوحة أو ساعة — بقيمته التقديرية. تُضاف حصتك منه إلى صافي الثروة، وتحدّث القيمة متى شئت فيحفظ التطبيق سجل التقييمات.',
+      'Record what you own beyond wallets and investments — an apartment, land, a car, a business share, an artwork or a watch — at its estimated value. Your share of it is added to your net worth; update the value whenever you like and the app keeps the valuation history.',
+    ),
+    elements: [
+      L('حصتك من قيمة الأصول (المحسوبة في صافي الثروة) والقيمة السوقية الكاملة قبل نسبة الملكية، ثم الإجمالي لكل فئة: العقارات، والسيارات والمركبات، والمشروعات التجارية، والأصول الأخرى.', 'Your share of asset value (what counts in net worth) and the full market value before your ownership share, then the total per category: real estate, vehicles, business projects and other assets.'),
+      L('توزيع الأصول حسب الفئة، وتطور القيمة في نهاية كل شهر من التقديرات المسجلة فقط.', 'The split by category, and the value at each month’s end from recorded valuations only.'),
+      L('بطاقة لكل أصل: النوع والحالة وحصتك والربح أو الخسارة غير المحققة، مع شارة «خارج صافي الثروة» أو «قد يكون مكرراً» عند الحاجة. تفتح البطاقة تفاصيله وسجل تقييماته والإيجار المسجل إن ربطته بمصدر دخل.', 'A card per asset: kind, status, your share and the unrealized gain or loss, with a “Not in net worth” or “Possible duplicate” badge when relevant. The card opens its details, its valuation history and the recorded rent if you linked an income source.'),
+    ],
+    workflows: [
+      {
+        title: L('إضافة أصل', 'Add an asset'),
+        steps: [
+          L('اختر الفئة والنوع، ثم الاسم وسعر الشراء (اختياري) والقيمة التقديرية الحالية وتاريخ التقدير.', 'Choose the category and kind, then the name, the purchase price (optional), the current estimated value and the valuation date.'),
+          L('حدد نسبة ملكيتك وهل القيم المسجلة للأصل كاملاً أم لحصتك فقط، وأكمل ما يناسب النوع من بيانات اختيارية (الموقع والمساحة، الماركة والموديل والسنة، نوع النشاط، الرقم التسلسلي…).', 'Set your ownership share and whether the amounts are for the whole asset or your share only, and fill in the optional fields that fit the kind (location and area; make, model and year; business type; serial number…).'),
+          L('للعقار المؤجَّر يمكنك ربط مصدر دخل الإيجار ليظهر ما سجلته منه.', 'For a rented property you can link its rental income source to see the rent you recorded.'),
+        ],
+      },
+      {
+        title: L('تحديث القيمة أو تسجيل البيع', 'Update the value or record a sale'),
+        steps: [
+          L('من تفاصيل الأصل اختر «تحديث القيمة» وأدخل التقدير الجديد وتاريخه؛ يُضاف إلى سجل التقييمات.', 'In the asset’s details choose “Update value” and enter the new estimate and its date; it is added to the valuation history.'),
+          L('عند البيع اختر «تسجيل البيع» بتاريخه وسعره؛ يخرج الأصل من ممتلكاتك الحالية ويبقى سجله، ويمكن إلغاء التسجيل إن كان خطأً.', 'When you sell, choose “Record sale” with its date and price; the asset leaves your current holdings and its history stays, and you can undo it if it was a mistake.'),
+        ],
+      },
+    ],
+    rules: [
+      L('حصتك = آخر قيمة تقديرية × نسبة ملكيتك (أو القيمة كما هي إن أدخلتها لحصتك)، والقيمة السوقية الكاملة = قيمة الأصل كاملاً.', 'Your share = the latest estimated value × your ownership (or the value as entered if it is for your share); full market value = the whole asset’s value.'),
+      L('الربح أو الخسارة غير المحققة = حصتك من القيمة − حصتك من سعر الشراء، ولا يُحسب بدون سعر شراء.', 'Unrealized gain or loss = your share of the value − your share of the purchase price; it isn’t calculated without a purchase price.'),
+      L('صافي الثروة = المحافظ + السلف + الاستثمارات + الأصول − الديون. تُحسب الأصول المملوكة فقط، ولا تُحسب المُباعة ولا المؤرشفة ولا ما ألغيت تحديد «احسبه ضمن صافي الثروة» له.', 'Net worth = wallets + loans + investments + assets − debts. Only owned assets count — never sold or archived ones, nor any you unticked “Count it in net worth” for.'),
+    ],
+    cautions: [
+      L('التقدير ليس دخلاً ولا عملية: إضافة أصل أو تحديث قيمته أو تسجيل بيعه لا يغيّر أي محفظة ولا يُنشئ أي عملية. سجّل ما تدفعه أو تستلمه بنفسك من صفحاته.', 'An estimate is neither income nor a transaction: adding an asset, updating its value or recording its sale changes no wallet and creates no transaction. Record what you pay or receive yourself on its own page.'),
+      L('الذهب والفضة والأسهم المقيدة في البورصة والمحافظ لها صفحاتها وقيمها في صافي الثروة؛ لا تسجلها هنا حتى لا تُحتسب مرتين.', 'Gold, silver, listed shares and wallets have their own pages and values in net worth; don’t enter them here, so they aren’t counted twice.'),
+    ],
+    related: ['gold', 'investments', 'monthly-report', 'dashboard'],
+    sources: ['apps/web/src/pages/AssetsPage.tsx', 'apps/web/src/features/assets'],
+    shot: { path: '/assets' },
+    keywords: L('أصول ممتلكات عقار شقة أرض سيارة مشروع حصة لوحة ساعة صافي الثروة', 'assets property real estate apartment land car vehicle business share artwork watch net worth'),
+  },
+  {
     id: 'zakat',
     category: 'invest',
     routes: ['/zakat'],

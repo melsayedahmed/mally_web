@@ -99,6 +99,7 @@ export const START_TOPICS: GuideTopic[] = [
       L('بطاقات الشهر: الدخل، المصروفات، الصافي، الادخار ونسبته، والمقارنة بالشهر السابق.', 'Month cards: income, expenses, net, savings and savings rate, and the comparison with the previous month.'),
       L('أكبر 5 مصروفات، وتنبيهات الميزانية، وتقويم يومي يبدأ بالسبت.', 'The top 5 expenses, budget alerts and a Saturday-first daily calendar.'),
       L('مؤشرات الوضع الحالي: أرصدة المحافظ النشطة، المتبقي من السلف والديون والجمعيات، وقيمة الاستثمارات (ومنها بطاقة «الذهب والفضة»: قيمتهما معاً ووزن وربح كل معدن).', 'Current-position indicators: active wallet balances, what remains on loans, debts and associations, and the value of your investments (including the “Gold & silver” card: their value together and each metal’s weight and profit).'),
+      L('صافي الثروة = المحافظ + السلف + الاستثمارات + الأصول − الديون، وإن سجّلت أصولاً تظهر بطاقة «الأصول والممتلكات» بحصتك منها لكل فئة.', 'Net worth = wallets + loans + investments + assets − debts, and if you recorded assets an “Assets & properties” card shows your share of them per category.'),
       L('مُحدِّد الشهر والسنة في الشريط العلوي، وزر الإضافة السريعة (+).', 'The month and year selector in the top bar, and the quick-add button (+).'),
     ],
     workflows: [

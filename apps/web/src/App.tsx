@@ -12,6 +12,7 @@ import { AnnualReportPage } from './pages/AnnualReportPage';
 import { AssociationsPage } from './pages/AssociationsPage';
 import { BudgetPage } from './pages/BudgetPage';
 import { CertificatesPage } from './pages/CertificatesPage';
+import { AssetsPage } from './pages/AssetsPage';
 import { CurrentMonthPage } from './pages/CurrentMonthPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { ExpensesPage } from './pages/ExpensesPage';
@@ -172,6 +173,7 @@ export function App() {
                 <Route path="gold" element={<GoldPage />} />
                 <Route path="gold/report" element={<GoldReportPage />} />
                 <Route path="certificates" element={<CertificatesPage />} />
+                <Route path="assets" element={<AssetsPage />} />
                 <Route path="zakat" element={<ZakatPage />} />
                 <Route path="investments" element={<InvestmentsPage />} />
                 <Route path="investments/goals" element={<InvestmentGoalsPage />} />

@@ -81,7 +81,12 @@ function ReportBody({ r }: { r: MonthlyReport }) {
           <Row label={t('— الشهادات البنكية')}>
             <MoneyText value={r.money.certificatesValue} />
           </Row>
-          <Row label={t('صافي المركز المالي')} hint={t('المحافظ + السلف + الاستثمارات − الديون')} strong>
+          {r.money.assetsValue !== '0.00' && (
+            <Row label={t('الأصول والممتلكات')} hint={t('حصتك من آخر قيمة تقديرية للأصول المملوكة')}>
+              <MoneyText value={r.money.assetsValue} />
+            </Row>
+          )}
+          <Row label={t('صافي المركز المالي')} hint={t('المحافظ + السلف + الاستثمارات + الأصول − الديون')} strong>
             <MoneyText value={r.money.netFinancialPosition} colored={r.money.netFinancialPosition.startsWith('-')} />
           </Row>
         </Section>

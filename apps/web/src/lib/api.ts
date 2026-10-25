@@ -43,9 +43,10 @@ const CATALOG_PATHS = ['/gamification', '/investments/rewards', '/zakat'];
  * English and Arabic texts chosen by the page), or administrators' own text
  * (plans: payment instructions, Pro features, rejection reasons): never
  * translated, so it stays as written — and is saved back unchanged. Support
- * tools (a user's records as they are): the page translates its fixed labels.
+ * tools and assets (a user's records as they are): the page translates its
+ * fixed labels.
  */
-const CONTENT_PATHS = ['/updates', '/admin/updates', '/billing', '/admin/billing', '/referrals', '/admin/referrals', '/admin/support'];
+const CONTENT_PATHS = ['/updates', '/admin/updates', '/billing', '/admin/billing', '/referrals', '/admin/referrals', '/admin/support', '/assets'];
 
 /**
  * Records the system keeps under a fixed name (looked up by that name, never
