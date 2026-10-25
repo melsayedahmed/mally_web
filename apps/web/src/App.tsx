@@ -20,6 +20,7 @@ import { GoldReportPage } from './pages/GoldReportPage';
 import { HelpPage } from './pages/HelpPage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import { UpdatesPage } from './pages/UpdatesPage';
+import { SubscriptionPage } from './pages/SubscriptionPage';
 import { ImportExportPage } from './pages/ImportExportPage';
 import { OnboardingPage } from './pages/OnboardingPage';
 import { IncomePage } from './pages/IncomePage';
@@ -70,6 +71,7 @@ import { AdminMarketPage } from './pages/admin/AdminMarketPage';
 import { AdminSystemPage } from './pages/admin/AdminSystemPage';
 import { AdminAnnouncementsPage } from './pages/admin/AdminAnnouncementsPage';
 import { AdminUpdatesPage } from './pages/admin/AdminUpdatesPage';
+import { AdminBillingPage } from './pages/admin/AdminBillingPage';
 import { ProgressPage } from './pages/ProgressPage';
 import { AiAssistantPage } from './pages/AiAssistantPage';
 import { AdminOverviewPage } from './pages/admin/AdminOverviewPage';
@@ -157,6 +159,7 @@ export function App() {
                 <Route path="help" element={<HelpPage />} />
                 <Route path="notifications" element={<NotificationsPage />} />
                 <Route path="updates" element={<UpdatesPage />} />
+                <Route path="subscription" element={<SubscriptionPage />} />
                 <Route path="import-export" element={<ImportExportPage />} />
                 <Route path="progress" element={<ProgressPage />} />
                 <Route path="ai-assistant" element={<AiAssistantPage />} />
@@ -206,6 +209,7 @@ export function App() {
                   <Route path="system" element={<AdminSystemPage />} />
                   <Route path="announcements" element={<AdminAnnouncementsPage />} />
                   <Route path="updates" element={<AdminUpdatesPage />} />
+                  <Route path="billing" element={<AdminBillingPage />} />
                   <Route path="users" element={<AdminUsersPage />} />
                   <Route path="users/:id" element={<AdminUserDetailPage />} />
                 </Route>

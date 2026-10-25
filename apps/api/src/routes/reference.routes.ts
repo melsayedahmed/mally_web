@@ -21,6 +21,7 @@ import * as ref from '../repositories/reference.repo';
 import * as masterData from '../services/master-data.service';
 import * as walletService from '../services/wallet.service';
 import * as accountSettings from '../services/account-settings.service';
+import { enforceLimit } from '../services/billing.service';
 
 const walletListQuery = masterListQuerySchema.extend({ asOf: isoDate.optional() });
 
@@ -77,12 +78,16 @@ export function referenceRoutes(app: FastifyInstance, db: Database, features: { 
     return { data: await walletService.getWalletStatement(db, id, validate(periodQuerySchema, req.query)) };
   });
   app.post('/api/wallets', async (req, reply) => {
+    await enforceLimit(db, req.auth!.userId, 'wallets');
     const wallet = await walletService.createWallet(db, validate(walletCreateSchema, req.body));
     return reply.status(201).send({ data: wallet });
   });
   app.patch('/api/wallets/:id', async (req) => {
     const { id } = validate(idParamSchema, req.params);
-    return { data: await walletService.updateWallet(db, id, validate(walletUpdateSchema, req.body)) };
+    const patch = validate(walletUpdateSchema, req.body);
+    // Bringing an archived wallet back counts like a new one.
+    if (patch.status === 'active' && (await db.query(`SELECT 1 FROM wallets WHERE id = $1 AND status = 'archived'`, [id])).rows.length) await enforceLimit(db, req.auth!.userId, 'wallets');
+    return { data: await walletService.updateWallet(db, id, patch) };
   });
   app.delete('/api/wallets/:id', async (req, reply) => {
     const { id } = validate(idParamSchema, req.params);

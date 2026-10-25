@@ -40,10 +40,11 @@ const CATALOG_PATHS = ['/gamification', '/investments/rewards', '/zakat'];
 
 /**
  * Responses that are content in both languages already (Latest updates:
- * English and Arabic texts chosen by the page): never translated, so an
- * Arabic text stays Arabic — and is saved back unchanged.
+ * English and Arabic texts chosen by the page), or administrators' own text
+ * (plans: payment instructions, Pro features, rejection reasons): never
+ * translated, so it stays as written — and is saved back unchanged.
  */
-const CONTENT_PATHS = ['/updates', '/admin/updates'];
+const CONTENT_PATHS = ['/updates', '/admin/updates', '/billing', '/admin/billing'];
 
 /**
  * Records the system keeps under a fixed name (looked up by that name, never

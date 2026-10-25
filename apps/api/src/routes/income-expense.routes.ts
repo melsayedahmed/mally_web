@@ -18,6 +18,7 @@ import { validate } from '../lib/validate';
 import * as expenses from '../services/expense.service';
 import * as incomePlans from '../services/income-plan.service';
 import * as income from '../services/income.service';
+import { enforceLimit } from '../services/billing.service';
 
 export function incomeExpenseRoutes(app: FastifyInstance, db: Database) {
   // ---------------------------------------------------------- income planning
@@ -44,9 +45,11 @@ export function incomeExpenseRoutes(app: FastifyInstance, db: Database) {
   /** Filters: year/month | from/to, walletId, incomeSourceId, search, sortBy, sortDir, page, pageSize. */
   app.get('/api/income', async (req) => ({ data: await income.listIncome(db, validate(incomeListQuerySchema, req.query)) }));
   app.get('/api/income/:id', async (req) => ({ data: await income.getIncome(db, validate(idParamSchema, req.params).id) }));
-  app.post('/api/income', async (req, reply) =>
-    reply.status(201).send({ data: await income.createIncome(db, validate(incomeCreateSchema, req.body)) }),
-  );
+  app.post('/api/income', async (req, reply) => {
+    const input = validate(incomeCreateSchema, req.body);
+    await enforceLimit(db, req.auth!.userId, 'transactionsPerMonth');
+    return reply.status(201).send({ data: await income.createIncome(db, input) });
+  });
   app.patch('/api/income/:id', async (req) => {
     const { id } = validate(idParamSchema, req.params);
     return { data: await income.updateIncome(db, id, validate(incomeUpdateSchema, req.body)) };
@@ -68,9 +71,11 @@ export function incomeExpenseRoutes(app: FastifyInstance, db: Database) {
   app.get('/api/expenses/:id', async (req) => ({
     data: await expenses.getExpense(db, validate(idParamSchema, req.params).id),
   }));
-  app.post('/api/expenses', async (req, reply) =>
-    reply.status(201).send({ data: await expenses.createExpense(db, validate(expenseCreateSchema, req.body)) }),
-  );
+  app.post('/api/expenses', async (req, reply) => {
+    const input = validate(expenseCreateSchema, req.body);
+    await enforceLimit(db, req.auth!.userId, 'transactionsPerMonth');
+    return reply.status(201).send({ data: await expenses.createExpense(db, input) });
+  });
   app.patch('/api/expenses/:id', async (req) => {
     const { id } = validate(idParamSchema, req.params);
     return { data: await expenses.updateExpense(db, id, validate(expenseUpdateSchema, req.body)) };

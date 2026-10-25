@@ -10,7 +10,12 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type Browser, chromium } from 'playwright-core';
+import { openDatabase } from '../../apps/api/src/db/client';
+import { runMigrations } from '../../apps/api/src/db/migrate';
 import { ROOT } from './lib';
+
+/** Free limits on the throwaway database: roomy, so a demo account with a full year of records fits on Free. */
+const DEMO_FREE_LIMITS = { wallets: 50, transactionsPerMonth: 2000, activeBudgets: 50, associations: 20, creditCards: 10, metalRecords: 100, aiPerDay: 50, exportsPerMonth: 100 };
 
 export interface Stack {
   base: string;
@@ -74,6 +79,11 @@ export async function startStack({ apiPort, webPort, dataDir: parent, label }: {
   };
 
   try {
+    // The schema first, with demo-sized Free limits (only this temporary database; the app's defaults are unchanged).
+    const prep = await openDatabase({ dataDir });
+    await runMigrations(prep);
+    await prep.query('UPDATE billing_settings SET free_limits = $1::jsonb', [JSON.stringify(DEMO_FREE_LIMITS)]);
+    await prep.close();
     start(`npx tsx src/server.ts`, join(ROOT, 'apps', 'api'), { ...baseEnv, PFM_DATA_DIR: dataDir, PORT: String(apiPort), NODE_ENV: 'development' }, 'API');
     await waitFor(`http://127.0.0.1:${apiPort}/api/health`, 'The API');
     start(`npx vite --port ${webPort} --strictPort`, join(ROOT, 'apps', 'web'), { ...baseEnv, API_PROXY_TARGET: `http://127.0.0.1:${apiPort}` }, 'Web');

@@ -29,6 +29,7 @@ import { errorReportCsv, errorReportWorkbook, exportWorkbook, tableCsv, template
 import { HttpError } from '../lib/errors';
 import { validate } from '../lib/validate';
 import * as ref from '../repositories/reference.repo';
+import { recordExport, withinLimits } from '../services/billing.service';
 
 const CONTENT_TYPES = {
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -78,7 +79,9 @@ export function importExportRoutes(app: FastifyInstance, db: Database, market: M
   /** Step 3: import the accepted rows (re-validated here) and record the batch. */
   app.post('/api/imports', { bodyLimit: ROWS_BODY_LIMIT, config: { rateLimit: 'imports' } }, async (req, reply) => {
     const input = validate(importCommitSchema, req.body);
-    return reply.status(201).send({ data: await commitImport(db, input) });
+    // An import may not take the account past a Free limit it was within (the whole import is undone).
+    const result = await withinLimits(db, req.auth!.userId, ['transactionsPerMonth', 'wallets', 'metalRecords'], () => commitImport(db, input));
+    return reply.status(201).send({ data: result });
   });
 
   app.get('/api/imports', async () => ({ data: await listBatches(db) }));
@@ -125,6 +128,7 @@ export function importExportRoutes(app: FastifyInstance, db: Database, market: M
    */
   app.get('/api/exports', { config: { rateLimit: 'exports' } }, async (req, reply) => {
     const q = validate(exportQuerySchema, req.query);
+    await recordExport(db, req.auth!.userId);
     const todayDate = today();
     const range = resolveExportRange(q.range, todayDate, q.from, q.to);
     const datasets = EXPORT_SCOPES[q.scope].datasets;

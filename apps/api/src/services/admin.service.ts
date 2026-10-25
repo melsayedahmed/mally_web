@@ -21,6 +21,10 @@
  *   cash back) × weight, rounded half-up to the piaster; otherwise the
  *   owner's weight-price list (karat + exact weight); a purchase with no
  *   price counts at what was paid (and is reported as unpriced);
+ * - silver = each owner's silver current value (engine silverPieceSaleValue,
+ *   mirrored in SQL): what remains of each piece × the owner's latest silver
+ *   sell price for its purity, rounded half-up to the piaster; a piece with
+ *   no price for its purity counts at its remaining cost (unpriced);
  * - certificates = Σ principal not yet redeemed.
  */
 import {
@@ -72,6 +76,9 @@ export async function wealth(q: Queryable, userId: number | null = null): Promis
     gold: string;
     gold_grams: string;
     gold_unvalued: number;
+    silver: string;
+    silver_grams: string;
+    silver_unvalued: number;
     certificates: string;
     certificates_count: number;
   }>(
@@ -85,12 +92,12 @@ export async function wealth(q: Queryable, userId: number | null = null): Promis
      -- What remains of each piece after its sales, at its remaining cost (engine allocateGoldSales:
      -- the cost of all grams sold so far is round(cost × sold ÷ weight, 2)); fully sold pieces drop out.
      held AS (
-       SELECT b.user_id, b.karat, b.weight_grams - coalesce(s.sold, 0) AS weight_grams,
+       SELECT b.user_id, b.metal, b.karat, b.weight_grams - coalesce(s.sold, 0) AS weight_grams,
               b.purchase_price - coalesce(round(b.purchase_price * s.sold / b.weight_grams, 2), 0) AS purchase_price
          FROM gold_transactions b
          LEFT JOIN (SELECT source_purchase_id, sum(weight_grams) AS sold FROM gold_transactions
                      WHERE type = 'sell' AND source_purchase_id IS NOT NULL GROUP BY source_purchase_id) s ON s.source_purchase_id = b.id
-        WHERE b.type = 'buy' AND b.metal = 'gold' AND ($1::int IS NULL OR b.user_id = $1)
+        WHERE b.type = 'buy' AND ($1::int IS NULL OR b.user_id = $1)
      ),
      gold_values AS (
        SELECT g.weight_grams, g.purchase_price,
@@ -104,13 +111,26 @@ export async function wealth(q: Queryable, userId: number | null = null): Promis
                   WHERE p.user_id = g.user_id AND p.karat = g.karat AND p.weight_grams = g.weight_grams)
               ) AS sale_value
          FROM held g
-        WHERE g.weight_grams > 0
+        WHERE g.metal = 'gold' AND g.weight_grams > 0
      ),
      gold AS (
        SELECT coalesce(sum(coalesce(sale_value, purchase_price)), 0) AS value,
               coalesce(sum(weight_grams), 0) AS grams,
               count(*) FILTER (WHERE sale_value IS NULL)::int AS unvalued
          FROM gold_values
+     ),
+     silver_values AS (
+       SELECT g.weight_grams, g.purchase_price,
+              (SELECT round(g.weight_grams * gp.sell_price_per_gram, 2) FROM gold_pricing gp
+                WHERE gp.user_id = g.user_id AND gp.metal = 'silver' AND gp.karat = g.karat ORDER BY gp.date DESC LIMIT 1) AS sale_value
+         FROM held g
+        WHERE g.metal = 'silver' AND g.weight_grams > 0
+     ),
+     silver AS (
+       SELECT coalesce(sum(coalesce(sale_value, purchase_price)), 0) AS value,
+              coalesce(sum(weight_grams), 0) AS grams,
+              count(*) FILTER (WHERE sale_value IS NULL)::int AS unvalued
+         FROM silver_values
      ),
      certs AS (
        SELECT coalesce(sum(principal), 0) AS principal, count(*)::int AS n
@@ -121,28 +141,32 @@ export async function wealth(q: Queryable, userId: number | null = null): Promis
             coalesce((SELECT sum(balance) FROM balances WHERE type = 'bank'), 0)::numeric(20,2) AS bank,
             coalesce((SELECT sum(balance) FROM balances WHERE type NOT IN ('cash', 'bank')), 0)::numeric(20,2) AS wallets,
             gold.value::numeric(20,2) AS gold, gold.grams::numeric(20,3)::text AS gold_grams, gold.unvalued AS gold_unvalued,
+            silver.value::numeric(20,2) AS silver, silver.grams::numeric(20,3)::text AS silver_grams, silver.unvalued AS silver_unvalued,
             certs.principal::numeric(20,2) AS certificates, certs.n AS certificates_count
-       FROM gold, certs`,
+       FROM gold, silver, certs`,
     [userId],
   );
   const r = rows[0]!;
   const { rows: sums } = await q.query<{ liquid: string; investments: string; total: string }>(
     `SELECT ($3::numeric + $4::numeric + $5::numeric)::numeric(20,2) AS liquid,
-            ($1::numeric + $2::numeric)::numeric(20,2) AS investments,
-            ($1::numeric + $2::numeric + $3::numeric + $4::numeric + $5::numeric)::numeric(20,2) AS total`,
-    [r.gold, r.certificates, r.cash, r.bank, r.wallets],
+            ($1::numeric + $2::numeric + $6::numeric)::numeric(20,2) AS investments,
+            ($1::numeric + $2::numeric + $3::numeric + $4::numeric + $5::numeric + $6::numeric)::numeric(20,2) AS total`,
+    [r.gold, r.certificates, r.cash, r.bank, r.wallets, r.silver],
   );
   return {
     cash: r.cash,
     bank: r.bank,
     wallets: r.wallets,
     gold: r.gold,
+    silver: r.silver,
     certificates: r.certificates,
     liquid: sums[0]!.liquid,
     investments: sums[0]!.investments,
     total: sums[0]!.total,
     goldGrams: r.gold_grams,
     goldUnvaluedCount: r.gold_unvalued,
+    silverGrams: r.silver_grams,
+    silverUnvaluedCount: r.silver_unvalued,
     certificatesCount: r.certificates_count,
   };
 }
@@ -168,11 +192,11 @@ export function financialPrivacy(contributors: number, min = ADMIN_MIN_CONTRIBUT
 export async function snapshotWealth(q: Queryable, computed?: PlatformWealth): Promise<void> {
   const w = computed ?? (await wealth(q));
   await q.query(
-    `INSERT INTO platform_wealth_snapshots (day, cash, bank, wallets, gold, certificates, total, users, contributors)
-     VALUES (current_date, $1, $2, $3, $4, $5, $6, (SELECT count(*) FROM users), $7)
-     ON CONFLICT (day) DO UPDATE SET cash = EXCLUDED.cash, bank = EXCLUDED.bank, wallets = EXCLUDED.wallets, gold = EXCLUDED.gold,
+    `INSERT INTO platform_wealth_snapshots (day, cash, bank, wallets, gold, silver, certificates, total, users, contributors)
+     VALUES (current_date, $1, $2, $3, $4, $8, $5, $6, (SELECT count(*) FROM users), $7)
+     ON CONFLICT (day) DO UPDATE SET cash = EXCLUDED.cash, bank = EXCLUDED.bank, wallets = EXCLUDED.wallets, gold = EXCLUDED.gold, silver = EXCLUDED.silver,
        certificates = EXCLUDED.certificates, total = EXCLUDED.total, users = EXCLUDED.users, contributors = EXCLUDED.contributors`,
-    [w.cash, w.bank, w.wallets, w.gold, w.certificates, w.total, await financialContributors(q)],
+    [w.cash, w.bank, w.wallets, w.gold, w.certificates, w.total, await financialContributors(q), w.silver],
   );
 }
 
@@ -275,8 +299,8 @@ export async function monthlyActivity(q: Queryable): Promise<MonthlyActivityPoin
 }
 
 export async function wealthHistory(q: Queryable, range: AdminRange, minContributors = ADMIN_MIN_CONTRIBUTORS): Promise<WealthHistory> {
-  const { rows } = await q.query<{ day: string; cash: string; bank: string; wallets: string; gold: string; certificates: string; total: string; users: number }>(
-    `SELECT day::text AS day, cash, bank, wallets, gold, certificates, total, users
+  const { rows } = await q.query<{ day: string; cash: string; bank: string; wallets: string; gold: string; silver: string | null; certificates: string; total: string; users: number }>(
+    `SELECT day::text AS day, cash, bank, wallets, gold, silver, certificates, total, users
        FROM platform_wealth_snapshots
       WHERE day > current_date - $1::int AND coalesce(contributors, 0) >= $2
       ORDER BY day`,

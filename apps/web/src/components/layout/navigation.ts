@@ -35,6 +35,7 @@ import {
   UserCog,
   Users,
   Wallet,
+  Crown,
 } from 'lucide-react';
 import { t } from '@pfm/shared';
 
@@ -125,6 +126,7 @@ export const SECONDARY_NAVIGATION: NavGroup = {
   title: t('النظام'),
   items: [
     { path: '/notifications', label: t('الإشعارات'), icon: Bell, description: t('التذكيرات والتنبيهات الأمنية وإعلانات المنصة.'), ready: true },
+    { path: '/subscription', label: t('الاشتراك'), icon: Crown, description: t('خطتك المجانية أو Pro، وحدودها، والاشتراك بالدفع اليدوي.'), ready: true },
     { path: '/updates', label: t('آخر التحديثات'), icon: Rocket, description: t('ما الجديد في التطبيق: الميزات والتحسينات والإصلاحات، الأحدث أولاً.'), ready: true },
     { path: '/import-export', label: t('استيراد وتصدير'), icon: FileSpreadsheet, description: t('استيراد البيانات من Excel وCSV وتصديرها إلى Excel وCSV وPDF.'), ready: true },
     { path: '/settings', label: t('الإعدادات والبيانات'), icon: Settings, description: t('التصنيفات والمحافظ ومصادر الدخل والحالات المالية.'), ready: true },
@@ -144,6 +146,7 @@ export const ADMIN_NAVIGATION: NavGroup = {
     { path: '/admin/gamification', label: t('تحليلات التحفيز'), icon: Sparkles, description: t('النقاط والتحديات والإنجازات والدوريات ومؤشرات إساءة الاستخدام.'), ready: true },
     { path: '/admin/market', label: t('البورصة'), icon: CandlestickChart, description: t('البورصات وقائمة الأوراق المالية ومزود الأسعار والمزامنة.'), ready: true },
     { path: '/admin/system', label: t('حالة النظام'), icon: ServerCog, description: t('المهام المجدولة وقوائم البريد والإشعارات والإعدادات وإصدار قاعدة البيانات.'), ready: true },
+    { path: '/admin/billing', label: t('الاشتراكات'), icon: Crown, description: t('طلبات الدفع والكوبونات والمشتركون وأسعار الخطط وحدودها.'), ready: true },
     { path: '/admin/updates', label: t('التحديثات'), icon: Rocket, description: t('تُنشر تلقائياً مع كل نشر للتطبيق؛ تعديلها أو إخفاؤها أو كتابة تحديث يدوياً.'), ready: true },
     { path: '/admin/announcements', label: t('الإعلانات'), icon: Megaphone, description: t('إرسال إعلان أو تنبيه صيانة لكل الحسابات النشطة وسجل ما أُرسل.'), ready: true },
     { path: '/admin/security', label: t('سجل الأمان'), icon: ShieldAlert, description: t('عمليات الدخول والجلسات والطلبات المرفوضة (بدون بيانات حساسة).'), ready: true },

@@ -14,8 +14,8 @@ export const HERO = {
   title: L('كل فلوسك في مكان واحد،', 'All your money in one place,'),
   highlight: L('وكل رقم تقدر تثق فيه.', 'and numbers you can trust.'),
   body: L(
-    'مالي يجمع محافظك ودخلك ومصروفاتك وبطاقاتك وأقساطك وذهبك واستثماراتك، ويحسب كل رصيد من عملياتك أنت. اعرف أين تقف اليوم، وما ينتظر راتبك قبل أن يصل.',
-    'Mali brings your wallets, income, expenses, cards, installments, gold and investments together, and calculates every balance from your own entries. Know where you stand today — and what your salary has to cover before it arrives.',
+    'مالي يجمع محافظك ودخلك ومصروفاتك وبطاقاتك وأقساطك وذهبك وفضتك واستثماراتك، ويحسب كل رصيد من عملياتك أنت. اعرف أين تقف اليوم، وما ينتظر راتبك قبل أن يصل.',
+    'Mali brings your wallets, income, expenses, cards, installments, gold, silver and investments together, and calculates every balance from your own entries. Know where you stand today — and what your salary has to cover before it arrives.',
   ),
   primary: L('ابدأ الآن', 'Get started'),
   secondary: L('اكتشف المميزات', 'Explore the features'),
@@ -36,7 +36,7 @@ export const MODULES: Localized[] = [
   L('السلف والديون', 'Loans & debts'),
   L('بطاقات الائتمان والتقسيط', 'Cards & installments'),
   L('الجمعيات', 'Associations'),
-  L('الذهب', 'Gold'),
+  L('الذهب والفضة', 'Gold & silver'),
   L('الشهادات البنكية', 'Bank certificates'),
   L('البورصة المصرية', 'EGX stocks'),
   L('سحابات الادخار', 'Savings clouds'),
@@ -137,7 +137,7 @@ export const FEATURE_CATALOG: { category: GuideCategoryId; label?: Localized; fe
   },
   {
     category: 'account',
-    features: [{ topic: 'import-export' }, { topic: 'language-currency' }, { topic: 'account-security' }, { topic: 'master-data', title: L('تصنيفاتك ومصادر دخلك', 'Your categories and income sources') }],
+    features: [{ topic: 'import-export' }, { topic: 'language-currency' }, { topic: 'account-security' }, { topic: 'subscription' }, { topic: 'master-data', title: L('تصنيفاتك ومصادر دخلك', 'Your categories and income sources') }],
   },
 ];
 
@@ -156,8 +156,8 @@ export const USE_CASES: { title: Localized; body: Localized; topic: string; poin
     points: [L('المستحق ومتى يُسدَّد', 'What is due and when'), L('سداد مبكر وإعادة جدولة', 'Early settlement and rescheduling'), L('لون ومظهر لكل بطاقة', 'A colour and look per card')],
   },
   {
-    title: L('ادخار في الذهب والشهادات', 'Saving in gold and certificates'),
-    body: L('الذهب بوزنه وعياره ومصنعيته وقيمته اليوم، والشهادات بعوائدها ومواعيد صرفها — والزكاة محسوبة منها.', 'Gold by weight, karat, making charge and today’s value; certificates with their returns and payout dates — and zakat worked out from both.'),
+    title: L('ادخار في الذهب والفضة والشهادات', 'Saving in gold, silver and certificates'),
+    body: L('الذهب بوزنه وعياره ومصنعيته وقيمته اليوم، والفضة بوزنها وعيارها وسعرها، والشهادات بعوائدها ومواعيد صرفها — والزكاة محسوبة من الذهب والشهادات.', 'Gold by weight, karat, making charge and today’s value; silver by weight, fineness and price; certificates with their returns and payout dates — and zakat worked out from the gold and certificates.'),
     topic: 'gold',
     points: [L('ربح محقق وغير محقق', 'Realised and unrealised profit'), L('تذكير بعوائد الشهادات', 'Certificate return reminders'), L('تقدير الزكاة', 'A zakat estimate')],
   },
@@ -241,9 +241,10 @@ export const FAQ_GROUPS: { id: string; title: Localized; items: FaqItem[] }[] = 
         id: 'price',
         q: L('هل أدفع مقابل استخدام مالي؟', 'Do I pay to use Mali?'),
         a: L(
-          'لا يحتوي التطبيق اليوم على أي خطة مدفوعة أو خطوة دفع، ولا يطلب بيانات بطاقة لإنشاء الحساب أو استخدامه.',
-          'The app has no paid plan or payment step today, and it doesn’t ask for card details to create or use your account.',
+          'الخطة المجانية تكفي لتبدأ، مع حدود على بعض الأعداد (مثل المحافظ والعمليات في الشهر). خطة Pro اختيارية بلا هذه الحدود، ولها تجربة مجانية مرة واحدة لكل حساب. الاشتراك بدفع يدوي تراجعه الإدارة، بلا تجديد تلقائي ولا بيانات بطاقة، وإيصال الدفع لا يراه غيرك وغير المشرفين. وإن انتهى Pro لا يُحذف شيء: تبقى بياناتك قابلة للعرض والتصدير.',
+          'The Free plan is enough to start, with limits on some counts (such as wallets and entries per month). Pro is optional, without those limits, and has a free trial once per account. You subscribe with a manual payment that the team reviews — no automatic renewal and no card details — and your payment proof is seen only by you and the administrators. If Pro ends, nothing is deleted: your data stays viewable and exportable.',
         ),
+        topic: 'subscription',
       },
       {
         id: 'mobile',
@@ -330,10 +331,10 @@ export const FAQ_GROUPS: { id: string; title: Localized; items: FaqItem[] }[] = 
     items: [
       {
         id: 'gold',
-        q: L('كيف أتابع الذهب والشهادات البنكية؟', 'How do I track gold and bank certificates?'),
+        q: L('كيف أتابع الذهب والفضة والشهادات البنكية؟', 'How do I track gold, silver and bank certificates?'),
         a: L(
-          'سجّل كل قطعة ذهب بوزنها وعيارها وتكلفتها، وحدّث سعر اليوم بنفسك، فيحسب التطبيق قيمتها وربحك المحقق وغير المحقق. والشهادة تسجلها بمبلغها وعائدها ومدتها، فيعرض مواعيد صرف العائد ويذكّرك بها، وتسجّل كل عائد تستلمه كدخل.',
-          'Record each gold piece with its weight, karat and cost, and update today’s price yourself; the app calculates its value and your realised and unrealised profit. A certificate is recorded with its amount, return rate and term; the app shows its payout dates and reminds you, and each return you receive is recorded as income.',
+          'سجّل كل قطعة ذهب بوزنها وعيارها وتكلفتها، وحدّث سعر اليوم بنفسك، فيحسب التطبيق قيمتها وربحك المحقق وغير المحقق؛ والفضة مثلها بعيارها وسعرها في تبويب خاص بها. والشهادة تسجلها بمبلغها وعائدها ومدتها، فيعرض مواعيد صرف العائد ويذكّرك بها، وتسجّل كل عائد تستلمه كدخل.',
+          'Record each gold piece with its weight, karat and cost, and update today’s price yourself; the app calculates its value and your realised and unrealised profit; silver works the same way, by fineness and its own price, in its own tab. A certificate is recorded with its amount, return rate and term; the app shows its payout dates and reminds you, and each return you receive is recorded as income.',
         ),
         topic: 'gold',
       },

@@ -425,12 +425,15 @@ describe('database: the app role is confined to the signed-in user in every user
     // The only exceptions point at platform reference data, never at another user's rows: a notification
     // may point at a platform announcement, a stock holding at the shared (read-only) EGX symbol list, a
     // stock-points award at its rule in the shared (read-only) points configuration, and an offering you
-    // follow at its exchange and its entry in the shared (read-only) offering calendar.
+    // follow at its exchange and its entry in the shared (read-only) offering calendar, and a payment
+    // request or coupon redemption at the platform coupon it used.
     expect(fks.rows.map((r) => `${r.child}: ${r.def}`).sort()).toEqual([
+      'coupon_redemptions: FOREIGN KEY (coupon_id) REFERENCES coupons(id) ON DELETE CASCADE',
       'investment_assets: FOREIGN KEY (security_id) REFERENCES market_securities(id) ON DELETE SET NULL',
       'investment_offerings: FOREIGN KEY (catalog_id) REFERENCES market_offerings(id)',
       'investment_offerings: FOREIGN KEY (exchange) REFERENCES market_exchanges(code)',
       expect.stringMatching(/^notifications: FOREIGN KEY \(announcement_id\) REFERENCES announcements/),
+      'payment_requests: FOREIGN KEY (coupon_id) REFERENCES coupons(id) ON DELETE SET NULL',
       'stock_points_ledger: FOREIGN KEY (rule) REFERENCES stock_point_rules(rule)',
     ]);
   });

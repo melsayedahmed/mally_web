@@ -30,6 +30,7 @@ import { DEFAULT_AI_LIMITS } from './services/ai.service';
 import type { AiProvider } from './ai/provider';
 import { goldRoutes } from './routes/gold.routes';
 import { updatesRoutes } from './routes/updates.routes';
+import { billingRoutes } from './routes/billing.routes';
 import { investmentActionRoutes } from './routes/investment-actions.routes';
 import { investmentCloudRoutes } from './routes/investment-clouds.routes';
 import { investmentRewardsRoutes } from './routes/investment-rewards.routes';
@@ -347,6 +348,7 @@ export async function buildApp({
   incomeExpenseRoutes(app, tenantDb);
   deviceRoutes(app, db, tenantDb);
   updatesRoutes(app, db, tenantDb);
+  billingRoutes(app, db);
   goldRoutes(app, tenantDb);
   certificateRoutes(app, tenantDb);
   zakatRoutes(app, tenantDb);

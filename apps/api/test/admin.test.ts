@@ -61,6 +61,10 @@ beforeAll(async () => {
   await ok(as(a).post('/api/gold', { date: '2026-05-07', weightGrams: '5', purchasePrice: '34180', walletId: A.bank }));
   await ok(as(a).post('/api/gold', { date: '2026-05-08', weightGrams: '2', purchasePrice: '13000', walletId: A.bank }));
   await ok(as(a).put('/api/gold/weight-prices', { karat: 24, weightGrams: '5', salePrice: '36685' }));
+  // And silver: 100 g of 925 at its 925 price (55 × 100 = 5,500) and 1 g of 999 with no price (at its cost, 60).
+  await ok(as(a).post('/api/gold', { date: '2026-05-09', metal: 'silver', karat: 925, weightGrams: '100', purchasePrice: '5000', walletId: A.bank }));
+  await ok(as(a).post('/api/gold', { date: '2026-05-09', metal: 'silver', karat: 999, weightGrams: '1', purchasePrice: '60', walletId: A.bank }));
+  await ok(as(a).put('/api/gold/prices', { date: '2026-05-10', metal: 'silver', karat: 925, buyPricePerGram: '60', sellPricePerGram: '55' }));
   await ok(as(a).post('/api/certificates', { certificateNumber: '1', principal: '5000', annualRatePercent: '17.25', maturityDate: '2028-11-12', durationYears: 3, walletId: A.bank }));
   // Some page views (tracked once per user / feature / day).
   await as(a).get('/api/dashboard/overview?year=2026&month=10');
@@ -145,15 +149,17 @@ describe('platform aggregates match the users\' own figures', () => {
     });
   });
 
-  it('wealth = Σ each user\'s wallet balances + gold value + held certificates', async () => {
+  it('wealth = Σ each user\'s wallet balances + gold value + silver value + held certificates', async () => {
     const w = (await ok<any>(as(adminUser).get('/api/admin/overview'))).wealth;
     let walletCents = 0;
     let goldCents = 0;
+    let silverCents = 0;
     let certCents = 0;
     for (const u of [adminUser, a, b]) {
       const list = await ok<any>(as(u).get('/api/wallets'));
       for (const wallet of list.items ?? list) walletCents += cents(wallet.balance.balance);
       goldCents += cents((await ok<any>(as(u).get('/api/gold'))).summary.estimatedCurrentValue);
+      silverCents += cents((await ok<any>(as(u).get('/api/gold?metal=silver'))).summary.estimatedCurrentValue);
       certCents += cents((await ok<any>(as(u).get('/api/certificates'))).summary.heldPrincipal);
     }
     expect(sum(w.cash, w.bank, w.wallets)).toBe(walletCents);
@@ -161,10 +167,14 @@ describe('platform aggregates match the users\' own figures', () => {
     expect(w.gold).toBe('49685.00'); // 36,685 priced + the 2 g purchase (no price for its weight) at its cost, 13,000
     expect(w.goldUnvaluedCount).toBe(1);
     expect(w.goldGrams).toBe('7.000');
+    expect(cents(w.silver)).toBe(silverCents);
+    expect(w.silver).toBe('5560.00'); // 5,500 priced + the 999 gram with no price at its cost, 60 — never in gold's figures
+    expect(w.silverGrams).toBe('101.000');
+    expect(w.silverUnvaluedCount).toBe(1);
     expect(cents(w.certificates)).toBe(certCents);
     expect(w.certificates).toBe('5000.00');
-    expect(cents(w.investments)).toBe(goldCents + certCents);
-    expect(cents(w.total)).toBe(walletCents + goldCents + certCents);
+    expect(cents(w.investments)).toBe(goldCents + silverCents + certCents);
+    expect(cents(w.total)).toBe(walletCents + goldCents + silverCents + certCents);
     expect(w.cash).toBe('2000.00'); // each user moved 1000 into cash
   });
 
@@ -196,7 +206,7 @@ describe('platform aggregates match the users\' own figures', () => {
   it('feature usage comes from real records and tracked actions', async () => {
     const features = await ok<any[]>(as(adminUser).get('/api/admin/analytics/features'));
     const f = Object.fromEntries(features.map((x) => [x.feature, x]));
-    expect(f.gold).toMatchObject({ users: 1, records: 2, usersPercent: '33.33', source: 'records' });
+    expect(f.gold).toMatchObject({ users: 1, records: 4, usersPercent: '33.33', source: 'records' }); // gold and silver pieces
     expect(f.income).toMatchObject({ users: 2, records: 2, usersPercent: '66.67' });
     expect(f.certificates).toMatchObject({ users: 1, records: 1 });
     expect(f.dashboard.users).toBe(1); // A opened it twice today: one user, one daily view
@@ -250,7 +260,7 @@ describe('user management', () => {
     const d = await ok<any>(as(adminUser).get(`/api/admin/users/${a.id}`));
     expect(d.user).toMatchObject({ id: a.id, email: 'a@example.com', role: 'user', activeSessions: 1 });
     // Counts of that account's records only — never its amounts or balances.
-    expect(d.finances).toMatchObject({ transactions: 3, incomeCount: 1, goldPurchases: 2, certificates: 1 });
+    expect(d.finances).toMatchObject({ transactions: 3, incomeCount: 1, goldPurchases: 4, certificates: 1 }); // 2 gold + 2 silver pieces
     expect(JSON.stringify(d)).not.toMatch(/10000\.00|250\.50|36685|wealth|Total/);
     const bDetail = await ok<any>(as(adminUser).get(`/api/admin/users/${b.id}`));
     expect(bDetail.finances).toMatchObject({ goldPurchases: 0, incomeCount: 1 });

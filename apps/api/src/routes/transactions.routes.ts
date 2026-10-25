@@ -16,6 +16,7 @@ import type { Database } from '../db/client';
 import { validate } from '../lib/validate';
 import * as associations from '../services/associations.service';
 import * as budget from '../services/budget.service';
+import { enforceBudgetLimit, enforceLimit } from '../services/billing.service';
 
 const statusQuery = z.object({ status: z.enum(['active', 'completed']).optional() });
 const paymentParams = z.object({ id: z.coerce.number().int().positive(), paymentId: z.coerce.number().int().positive() });
@@ -35,9 +36,11 @@ export function transactionRoutes(app: FastifyInstance, db: Database) {
   app.get('/api/associations/:id', async (req) => ({
     data: await associations.getAssociation(db, validate(idParamSchema, req.params).id),
   }));
-  app.post('/api/associations', async (req, reply) =>
-    reply.status(201).send({ data: await associations.createAssociation(db, validate(associationCreateSchema, req.body)) }),
-  );
+  app.post('/api/associations', async (req, reply) => {
+    const input = validate(associationCreateSchema, req.body);
+    await enforceLimit(db, req.auth!.userId, 'associations');
+    return reply.status(201).send({ data: await associations.createAssociation(db, input) });
+  });
   app.patch('/api/associations/:id', async (req) => {
     const { id } = validate(idParamSchema, req.params);
     return { data: await associations.updateAssociation(db, id, validate(associationUpdateSchema, req.body)) };
@@ -84,6 +87,8 @@ export function transactionRoutes(app: FastifyInstance, db: Database) {
   /** Set a category's default monthly budget, or a budget for the selected month only. */
   app.put('/api/budgets/:id', async (req) => {
     const { id } = validate(idParamSchema, req.params);
-    return { data: await budget.setCategoryBudget(db, id, validate(budgetSetSchema, req.body)) };
+    const input = validate(budgetSetSchema, req.body);
+    if (input.amount !== null) await enforceBudgetLimit(db, req.auth!.userId, id, input.year, input.month);
+    return { data: await budget.setCategoryBudget(db, id, input) };
   });
 }

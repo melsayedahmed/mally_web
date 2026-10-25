@@ -17,7 +17,8 @@ export type FinancialRuleCode =
   | 'SAME_WALLET_TRANSFER'
   | 'DUPLICATE'
   | 'INVALID_STATE'
-  | 'INVALID_INPUT';
+  | 'INVALID_INPUT'
+  | 'PLAN_LIMIT';
 
 export class FinancialRuleError extends Error {
   override readonly name = 'FinancialRuleError';

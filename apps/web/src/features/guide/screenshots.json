@@ -71,22 +71,22 @@
       }
     },
     "account-security": {
-      "sourceHash": "46f6c0b0a3edcc96",
-      "capturedAt": "2026-10-24T16:18:59.585Z",
-      "appVersion": "0.1.0+3c43a0f+changes",
+      "sourceHash": "0a7c6bf313846107",
+      "capturedAt": "2026-10-25T02:49:43.546Z",
+      "appVersion": "0.1.0+89864b0+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/account-security.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 83093
+            "bytes": 83591
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/account-security.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 73391
+            "bytes": 74016
           }
         },
         "en": {
@@ -94,13 +94,13 @@
             "src": "/guide/shots/en/desktop/account-security.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 86303
+            "bytes": 86910
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/account-security.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 75335
+            "bytes": 75712
           }
         }
       }
@@ -1540,6 +1540,41 @@
         }
       }
     },
+    "subscription": {
+      "sourceHash": "a4c67c53a5dbc315",
+      "capturedAt": "2026-10-25T11:40:22.569Z",
+      "appVersion": "0.1.0+89864b0+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/subscription.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 71710
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/subscription.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 54006
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/subscription.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 74861
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/subscription.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 58593
+          }
+        }
+      }
+    },
     "subscriptions": {
       "sourceHash": "0b74c6d767d024d8",
       "capturedAt": "2026-10-24T16:15:49.233Z",
@@ -1646,16 +1681,16 @@
       }
     },
     "wallets": {
-      "sourceHash": "ed309d3f5cdfeba4",
-      "capturedAt": "2026-10-24T22:31:02.106Z",
-      "appVersion": "0.1.0+02aefc5+changes",
+      "sourceHash": "a2774e867a6db768",
+      "capturedAt": "2026-10-25T02:49:33.036Z",
+      "appVersion": "0.1.0+89864b0+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/wallets.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 91069
+            "bytes": 90979
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/wallets.jpg",
@@ -1669,7 +1704,7 @@
             "src": "/guide/shots/en/desktop/wallets.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 92628
+            "bytes": 92890
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/wallets.jpg",

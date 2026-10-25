@@ -30,6 +30,7 @@ export type SecurityEventKind =
   | 'admin_user_viewed'
   | 'admin_announcement'
   | 'admin_update'
+  | 'admin_billing'
   | 'admin_market_change'
   | 'admin_user_suspended'
   | 'admin_user_reactivated';

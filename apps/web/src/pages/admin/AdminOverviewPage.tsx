@@ -172,6 +172,14 @@ export function AdminOverviewPage() {
               >
                 <MoneyText value={wealth.gold} />
               </AdminStat>
+              <AdminStat
+                label={t('الفضة (القيمة الحالية)')}
+                icon={Coins}
+                accent="violet"
+                hint={t('{0} جم{1}', [wealth.silverGrams, wealth.silverUnvaluedCount ? t(' · {0} قطعة بلا سعر محسوبة بتكلفتها', [count(wealth.silverUnvaluedCount)]) : ''])}
+              >
+                <MoneyText value={wealth.silver} />
+              </AdminStat>
               <AdminStat label={t('الشهادات القائمة')} icon={ScrollText} accent="rose" hint={t('{0} شهادة · بأصل المبلغ', [count(wealth.certificatesCount)])}>
                 <MoneyText value={wealth.certificates} />
               </AdminStat>
@@ -187,6 +195,7 @@ export function AdminOverviewPage() {
                     { key: 'bank', label: t('البنوك'), value: wealth.bank, color: 'var(--color-asset-bank)' },
                     { key: 'wallets', label: t('المحافظ الأخرى'), value: wealth.wallets, color: 'var(--color-asset-wallets)' },
                     { key: 'gold', label: t('الذهب'), value: wealth.gold, color: 'var(--color-asset-gold)' },
+                    { key: 'silver', label: t('الفضة'), value: wealth.silver, color: 'var(--color-asset-silver)' },
                     { key: 'certificates', label: t('الشهادات'), value: wealth.certificates, color: 'var(--color-asset-certificates)' },
                   ]}
                 />

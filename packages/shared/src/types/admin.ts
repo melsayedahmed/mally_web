@@ -36,16 +36,21 @@ export interface PlatformWealth {
   wallets: MoneyString;
   /** Σ each owner's gold current value: priced purchases at sale value (calculator, then weight list), unpriced at cost. */
   gold: MoneyString;
+  /** Σ each owner's silver current value: what remains × the latest sell price for its purity, unpriced at cost. */
+  silver: MoneyString;
   /** Σ principal of certificates not yet redeemed. */
   certificates: MoneyString;
   /** cash + bank + wallets. */
   liquid: MoneyString;
-  /** gold + certificates. */
+  /** gold + silver + certificates. */
   investments: MoneyString;
   total: MoneyString;
   goldGrams: string;
   /** Gold purchases with no price for their weight (counted at cost, as in the user dashboard). */
   goldUnvaluedCount: number;
+  silverGrams: string;
+  /** Silver pieces with no price for their purity (counted at cost, as in the user dashboard). */
+  silverUnvaluedCount: number;
   certificatesCount: number;
 }
 
@@ -127,6 +132,8 @@ export interface WealthSnapshot {
   bank: MoneyString;
   wallets: MoneyString;
   gold: MoneyString;
+  /** Null on days recorded before silver was tracked (their total has no silver). */
+  silver: MoneyString | null;
   certificates: MoneyString;
   total: MoneyString;
   users: number;

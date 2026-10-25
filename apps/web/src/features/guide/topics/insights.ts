@@ -92,10 +92,11 @@ export const INSIGHT_TOPICS: GuideTopic[] = [
       L('لا تُنفَّذ أي عملية إلا بعد «تأكيد التنفيذ»، إلا البسيطة إن فعّلت التنفيذ المباشر.', 'No operation runs without “Confirm”, except simple ones if you turned on direct execution.'),
     ],
     cautions: [
+      L('على الخطة المجانية عدد أسئلة المساعد في اليوم محدود؛ تجد حدودك واستخدامك في «الاشتراك»، ولا يُحذف شيء مما سجّلته عند الوصول للحد.', 'On the Free plan the number of assistant questions per day is limited; your limits and usage are on the Subscription page, and nothing you recorded is deleted when you reach one.'),
       L('الإجابات للتوعية وليست استشارة مالية مرخّصة.', 'Answers are for guidance, not licensed financial advice.'),
       L('المساعد غير مفعّل حالياً في الخدمة العامة؛ تظهر الصفحة أنه غير متاح حتى يُفعَّل.', 'The assistant isn’t currently enabled on the public service; the page says it is unavailable until it is.'),
     ],
-    related: ['privacy', 'expenses'],
+    related: ['privacy', 'expenses', 'subscription'],
     sources: ['apps/web/src/pages/AiAssistantPage.tsx'],
     shot: { path: '/ai-assistant' },
     keywords: L('ذكاء اصطناعي مساعد سؤال شات', 'ai assistant chat question'),

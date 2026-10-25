@@ -44,6 +44,8 @@ export const DEFAULT_RATE_LIMITS = {
   exports: { max: 20, windowSec: 10 * 60 },
   /** Import analysis / preview / commit / reports, per user. */
   imports: { max: 60, windowSec: 10 * 60 },
+  /** Plan quotes, trials and payment requests, per user. */
+  billing: { max: 30, windowSec: 15 * 60 },
   /** AI assistant questions, per user. */
   aiMinute: { max: 6, windowSec: 60 },
   aiDay: { max: 50, windowSec: 24 * 60 * 60 },

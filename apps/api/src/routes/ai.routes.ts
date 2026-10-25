@@ -5,6 +5,7 @@ import type { Database } from '../db/client';
 import { HttpError } from '../lib/errors';
 import { validate } from '../lib/validate';
 import * as ai from '../services/ai.service';
+import { enforceLimit } from '../services/billing.service';
 
 /** Signed in, outside the request transaction (the provider call must not hold a database connection). */
 const ACCOUNT = { config: { tenant: false } } as const;
@@ -48,9 +49,12 @@ export function aiRoutes(app: FastifyInstance, deps: ai.AiDeps, tenantDb: Databa
   }));
 
   /** Ask a question. Rate limited per account (per minute and per day). */
-  app.post('/api/ai/ask', { config: { tenant: false, rateLimit: ['aiMinute', 'aiDay'] }, bodyLimit: 16 * 1024 }, async (req) => ({
-    data: await ai.ask(deps, userId(req), validate(aiAskSchema, req.body), today()),
-  }));
+  app.post('/api/ai/ask', { config: { tenant: false, rateLimit: ['aiMinute', 'aiDay'] }, bodyLimit: 16 * 1024 }, async (req) => {
+    const input = validate(aiAskSchema, req.body);
+    // The plan's daily questions (before the provider is called).
+    await enforceLimit(deps.db, userId(req), 'aiPerDay');
+    return { data: await ai.ask(deps, userId(req), input, today()) };
+  });
 
   // The account's own data (request transaction, Row Level Security).
   /** The figures the assistant works from — calculated by the server, no AI involved. */

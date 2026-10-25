@@ -116,7 +116,7 @@ export const FEATURE_LABELS: Record<string, string> = {
   expenses: tl('المصروفات'),
   transfers: tl('التحويلات'),
   wallets: tl('المحافظ'),
-  gold: tl('الذهب'),
+  gold: tl('الذهب والفضة'),
   certificates: tl('الشهادات البنكية'),
   associations: tl('الجمعيات'),
   loans: tl('السلف'),

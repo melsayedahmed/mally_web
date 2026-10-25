@@ -30,6 +30,7 @@ import type { Database } from '../db/client';
 import { validate } from '../lib/validate';
 import * as plans from '../services/credit-card-installments.service';
 import * as cards from '../services/credit-card.service';
+import { enforceLimit } from '../services/billing.service';
 
 const childParams = (name: string) => z.object({ id: idParamSchema.shape.id, [name]: idParamSchema.shape.id });
 
@@ -53,9 +54,11 @@ export function creditCardRoutes(app: FastifyInstance, db: Database, ownerDb?: D
   };
 
   app.get('/api/credit-cards', async (req) => ({ data: await cards.getOverview(db, todayOf(req)) }));
-  app.post('/api/credit-cards', async (req, reply) =>
-    reply.status(201).send({ data: await cards.createCard(db, validate(creditCardCreateSchema, req.body), todayOf(req)) }),
-  );
+  app.post('/api/credit-cards', async (req, reply) => {
+    const input = validate(creditCardCreateSchema, req.body);
+    await enforceLimit(db, req.auth!.userId, 'creditCards');
+    return reply.status(201).send({ data: await cards.createCard(db, input, todayOf(req)) });
+  });
   app.get('/api/credit-cards/:id', async (req) => ({ data: await cards.getCard(db, validate(idParamSchema, req.params).id, todayOf(req)) }));
   app.put('/api/credit-cards/:id', async (req) => ({
     data: await cards.updateCard(db, validate(idParamSchema, req.params).id, validate(creditCardUpdateSchema, req.body), todayOf(req)),
@@ -66,11 +69,19 @@ export function creditCardRoutes(app: FastifyInstance, db: Database, ownerDb?: D
   // Deleting: a card with no records is removed; one with history leaves the list with every record kept.
   app.get('/api/credit-cards/:id/delete-preview', async (req) => ({ data: await cards.previewDeleteCard(db, validate(idParamSchema, req.params).id, todayOf(req)) }));
   app.delete('/api/credit-cards/:id', async (req) => ({ data: await cards.deleteCard(db, validate(idParamSchema, req.params).id, todayOf(req)) }));
-  app.post('/api/credit-cards/:id/restore', async (req) => ({ data: await cards.restoreCard(db, validate(idParamSchema, req.params).id, todayOf(req)) }));
+  app.post('/api/credit-cards/:id/restore', async (req) => {
+    const { id } = validate(idParamSchema, req.params);
+    // Bringing a deleted card back counts like a new one.
+    await enforceLimit(db, req.auth!.userId, 'creditCards');
+    return { data: await cards.restoreCard(db, id, todayOf(req)) };
+  });
 
-  app.post('/api/credit-cards/:id/purchases', async (req, reply) =>
-    reply.status(201).send({ data: await cards.addPurchase(db, validate(idParamSchema, req.params).id, validate(creditCardPurchaseSchema, req.body), todayOf(req)) }),
-  );
+  app.post('/api/credit-cards/:id/purchases', async (req, reply) => {
+    const { id } = validate(idParamSchema, req.params);
+    const input = validate(creditCardPurchaseSchema, req.body);
+    await enforceLimit(db, req.auth!.userId, 'transactionsPerMonth');
+    return reply.status(201).send({ data: await cards.addPurchase(db, id, input, todayOf(req)) });
+  });
   app.delete('/api/credit-cards/:id/purchases/:expenseId', async (req) => {
     const p = validate(childParams('expenseId'), req.params) as { id: number; expenseId: number };
     return { data: await cards.deletePurchase(db, p.id, p.expenseId, todayOf(req)) };

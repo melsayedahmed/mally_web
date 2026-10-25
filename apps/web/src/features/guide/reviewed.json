@@ -1,7 +1,7 @@
 {
   "about-help": "acea2b191d1ed00a",
   "account-access": "b16bdce49cf9ddae",
-  "account-security": "46f6c0b0a3edcc96",
+  "account-security": "0a7c6bf313846107",
   "ai-assistant": "8726acdae4327d0b",
   "annual-report": "375edacbe93973ba",
   "associations": "1adcc0c63d06bd92",
@@ -43,9 +43,10 @@
   "progress": "849d4d07bb1f5fce",
   "realized": "37781efac438ab14",
   "recurring": "3d3df45cfcdd8378",
+  "subscription": "a4c67c53a5dbc315",
   "subscriptions": "0b74c6d767d024d8",
   "transfers": "d3efd340f408c626",
   "updates": "93ff1804bcf8c38d",
-  "wallets": "ed309d3f5cdfeba4",
+  "wallets": "a2774e867a6db768",
   "zakat": "13583529b4f2287d"
 }

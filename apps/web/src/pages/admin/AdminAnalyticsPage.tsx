@@ -56,7 +56,7 @@ function WealthHistoryCard() {
         title={t('أموال المستخدمين المسجلة عبر الوقت')}
         subtitle={
           q.data?.trackingSince
-            ? t('مجموع النقدية والبنوك والمحافظ والذهب والشهادات لكل الحسابات · لقطة يومية منذ {0} — لا تُعاد صياغة أيام سابقة', [formatDate(q.data.trackingSince)])
+            ? t('مجموع النقدية والبنوك والمحافظ والذهب والفضة والشهادات لكل الحسابات · لقطة يومية منذ {0} — لا تُعاد صياغة أيام سابقة', [formatDate(q.data.trackingSince)])
             : t('يبدأ التسجيل اليومي من اليوم')
         }
         icon={<ChartLine className="size-4" />}

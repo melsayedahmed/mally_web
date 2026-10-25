@@ -85,7 +85,9 @@ describe('landing page', () => {
     // The AI assistant is not a feature card; the FAQ says plainly that it isn't enabled.
     expect(FEATURE_CATALOG.some((g) => g.features.some((f) => f.topic === 'ai-assistant'))).toBe(false);
     expect(html).toContain('غير مفعّل حالياً في الخدمة العامة');
-    expect(html).not.toMatch(/مجان|\bfree\b|\$|سعر الاشتراك|آلاف المستخدمين|users trust/i);
+    // The Free plan and Pro exist, but prices are set by administrators: the page names no price or amount.
+    expect(html).not.toMatch(/\$|سعر الاشتراك|\d\s*(ج\.م|جنيه|EGP)|آلاف المستخدمين|users trust/i);
+    expect(html).toContain('بلا تجديد تلقائي ولا بيانات بطاقة');
   });
   it('signed in, leads into the app instead of sign-up', () => {
     const signed = render('/', 'landing', true);

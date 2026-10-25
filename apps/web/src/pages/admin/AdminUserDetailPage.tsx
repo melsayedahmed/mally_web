@@ -96,7 +96,7 @@ export function AdminUserDetailPage() {
         <AdminStat label={t('المحافظ')} icon={Wallet} accent="violet">
           {count(finances.wallets)}
         </AdminStat>
-        <AdminStat label={t('عمليات شراء الذهب')} icon={Coins} accent="amber">
+        <AdminStat label={t('عمليات شراء الذهب والفضة')} icon={Coins} accent="amber">
           {count(finances.goldPurchases)}
         </AdminStat>
         <AdminStat label={t('الشهادات')} icon={ScrollText} accent="sky">

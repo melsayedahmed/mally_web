@@ -16,13 +16,16 @@ import type { FastifyInstance } from 'fastify';
 import type { Database } from '../db/client';
 import { validate } from '../lib/validate';
 import * as gold from '../services/gold.service';
+import { enforceLimit } from '../services/billing.service';
 
 export function goldRoutes(app: FastifyInstance, db: Database) {
   /** One metal's purchases (pieces) and sales with derived figures, what is held, realized profit and latest market prices (?metal=silver; gold by default). */
   app.get('/api/gold', async (req) => ({ data: await gold.getOverview(db, validate(goldOverviewQuerySchema, req.query).metal) }));
-  app.post('/api/gold', async (req, reply) =>
-    reply.status(201).send({ data: await gold.createPurchase(db, validate(goldTransactionCreateSchema, req.body)) }),
-  );
+  app.post('/api/gold', async (req, reply) => {
+    const input = validate(goldTransactionCreateSchema, req.body);
+    await enforceLimit(db, req.auth!.userId, 'metalRecords');
+    return reply.status(201).send({ data: await gold.createPurchase(db, input) });
+  });
   app.patch('/api/gold/:id', async (req) => {
     const { id } = validate(idParamSchema, req.params);
     return { data: await gold.updatePurchase(db, id, validate(goldTransactionUpdateSchema, req.body)) };

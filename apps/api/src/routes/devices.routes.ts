@@ -17,6 +17,7 @@ import { HttpError } from '../lib/errors';
 import { validate } from '../lib/validate';
 import * as devices from '../services/devices.service';
 import * as quickEntry from '../services/quick-entry.service';
+import { enforceLimit } from '../services/billing.service';
 
 function requireUser(req: FastifyRequest) {
   if (!req.auth) throw new HttpError(401, 'UNAUTHORIZED', 'انتهت الجلسة، سجّل الدخول مرة أخرى');
@@ -40,9 +41,11 @@ export function deviceRoutes(app: FastifyInstance, db: Database, data: Database)
   });
 
   app.get('/api/quick-entry', { config: { device: true } }, async () => ({ data: await quickEntry.getContext(data) }));
-  app.post('/api/quick-entry', { config: { device: true, rateLimit: 'quickEntry' } }, async (req, reply) =>
-    reply.status(201).send({ data: await quickEntry.addEntry(data, validate(quickEntrySchema, req.body)) }),
-  );
+  app.post('/api/quick-entry', { config: { device: true, rateLimit: 'quickEntry' } }, async (req, reply) => {
+    const input = validate(quickEntrySchema, req.body);
+    await enforceLimit(data, req.auth!.userId, 'transactionsPerMonth');
+    return reply.status(201).send({ data: await quickEntry.addEntry(data, input) });
+  });
   app.delete('/api/quick-entry/device', { config: { device: true, tenant: false } }, async (req, reply) => {
     const auth = requireUser(req);
     await devices.revokeDevice(db, auth.userId, auth.deviceId!, client(req));

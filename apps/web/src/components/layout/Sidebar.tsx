@@ -121,7 +121,7 @@ function NavEntry({ item, collapsed, onNavigate, dot = false }: { item: NavItem;
   );
 }
 
-const ADMIN_DISPLAY_ORDER = ['/admin', '/admin/users', '/admin/analytics', '/admin/gamification', '/admin/market', '/admin/system', '/admin/announcements', '/admin/updates', '/admin/security'];
+const ADMIN_DISPLAY_ORDER = ['/admin', '/admin/users', '/admin/analytics', '/admin/gamification', '/admin/market', '/admin/system', '/admin/announcements', '/admin/updates', '/admin/billing', '/admin/security'];
 
 export function SidebarNav({ onNavigate, collapsed = false }: { onNavigate?: () => void; collapsed?: boolean }) {
   const { user } = useAuth();

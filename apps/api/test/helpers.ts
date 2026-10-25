@@ -69,11 +69,14 @@ export type TestContextOptions = Pick<BuildAppOptions, 'adminMinContributors' | 
   mailerEnabled?: boolean;
   /** Notification emails fail (an email provider that is down). */
   failNotificationMail?: boolean;
+  /** The Free plan's limits apply (billing tests). Off by default: other tests create more than a Free account may. */
+  planLimits?: boolean;
 };
 
-export async function createTestContext({ mailerEnabled = true, failNotificationMail = false, poolMax, ...options }: TestContextOptions = {}): Promise<TestContext> {
+export async function createTestContext({ mailerEnabled = true, failNotificationMail = false, poolMax, planLimits = false, ...options }: TestContextOptions = {}): Promise<TestContext> {
   const rawDb = await openTestDatabase(poolMax);
   await runMigrations(rawDb);
+  if (!planLimits) await rawDb.query(`UPDATE billing_settings SET free_limits = (SELECT jsonb_object_agg(key, null) FROM jsonb_each(free_limits))`);
   const mail: PasswordResetMail[] = [];
   const verificationMail: EmailVerificationMail[] = [];
   const notificationMail: NotificationMail[] = [];
