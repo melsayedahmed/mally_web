@@ -33,7 +33,9 @@ export type SecurityEventKind =
   | 'admin_billing'
   | 'admin_market_change'
   | 'admin_user_suspended'
-  | 'admin_user_reactivated';
+  | 'admin_user_reactivated'
+  | 'admin_support_viewed'
+  | 'admin_support_change';
 
 const SALT = process.env.SECURITY_LOG_SECRET ?? 'pfm-security-log';
 

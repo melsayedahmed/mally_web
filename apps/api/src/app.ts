@@ -32,6 +32,7 @@ import { goldRoutes } from './routes/gold.routes';
 import { updatesRoutes } from './routes/updates.routes';
 import { billingRoutes } from './routes/billing.routes';
 import { referralRoutes } from './routes/referrals.routes';
+import { adminSupportRoutes } from './routes/admin-support.routes';
 import { investmentActionRoutes } from './routes/investment-actions.routes';
 import { investmentCloudRoutes } from './routes/investment-clouds.routes';
 import { investmentRewardsRoutes } from './routes/investment-rewards.routes';
@@ -351,6 +352,7 @@ export async function buildApp({
   updatesRoutes(app, db, tenantDb);
   billingRoutes(app, db);
   referralRoutes(app, db, appUrl);
+  adminSupportRoutes(app, db);
   goldRoutes(app, tenantDb);
   certificateRoutes(app, tenantDb);
   zakatRoutes(app, tenantDb);

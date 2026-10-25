@@ -8,6 +8,7 @@ import { useAuth } from '../../state/auth';
 import { Card, CardHeader } from '../../components/ui/Card';
 import { EmptyState, ErrorState, SkeletonCards } from '../../components/ui/States';
 import { useAdminMutations, useAdminUser } from '../../features/admin/hooks';
+import { SupportPanel } from '../../features/admin/support';
 import { ActivityList, AdminStat, count } from '../../features/admin/ui';
 import { ApiError } from '../../lib/api';
 import { formatTimestamp } from '../../lib/format';
@@ -127,6 +128,16 @@ export function AdminUserDetailPage() {
           <ActivityList items={recentActivity} showUser={false} empty={t('لا يوجد نشاط مسجل لهذا المستخدم')} />
         </div>
       </Card>
+
+      {/* The server refuses support tools on one's own account and on other administrators'; hidden here for clarity. */}
+      {user.role !== 'admin' && user.id !== me?.id ? (
+        <SupportPanel userId={user.id} />
+      ) : (
+        <p className="flex items-center gap-2 text-xs text-slate-500">
+          <ShieldCheck className="size-3.5" aria-hidden />
+          {t('أدوات الدعم الفني لا تعمل على حسابك أنت ولا على حسابات المسؤولين.')}
+        </p>
+      )}
 
       <ConfirmDialog
         open={confirming}

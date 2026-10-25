@@ -431,7 +431,10 @@ const SORTS: Record<UserListQuery['sort'], string> = {
 
 /** One query for the page (per-row counts use the user_id indexes), one for the total. */
 export async function listUsers(q: Queryable, f: UserListQuery): Promise<AdminUserList> {
-  const where = `WHERE ($1::text IS NULL OR u.email ILIKE $1 ESCAPE '\\' OR u.phone LIKE $1 ESCAPE '\\')
+  // Email, phone, name, or the account number ("123" / "#123", exact).
+  const where = `WHERE ($1::text IS NULL OR u.email ILIKE $1 ESCAPE '\\' OR u.phone LIKE $1 ESCAPE '\\'
+           OR u.full_name ILIKE $1 ESCAPE '\\' OR u.display_name ILIKE $1 ESCAPE '\\'
+           OR ($1 ~ '^%#?[0-9]{1,9}%$' AND u.id = regexp_replace($1, '[^0-9]', '', 'g')::int))
       AND ($2::text IS NULL OR u.role = $2)
       AND ($3::text IS NULL OR u.status = $3)
       AND ($4::text IS NULL OR u.plan = $4)
@@ -517,9 +520,10 @@ export async function userDetail(q: Queryable, userId: number): Promise<AdminUse
 
 /**
  * Actions administrators take (security-log kinds admin_*). Opening an
- * account's page is logged too (admin_user_viewed) but is not an action.
+ * account's page or its support data is logged too (admin_user_viewed,
+ * admin_support_viewed) but is not an action.
  */
-const ADMIN_ACTIONS = `e.kind LIKE 'admin\\_%' AND e.kind <> 'admin_user_viewed'`;
+const ADMIN_ACTIONS = `e.kind LIKE 'admin\\_%' AND e.kind NOT IN ('admin_user_viewed', 'admin_support_viewed')`;
 
 /** Newest first, keyset-paged. Pseudonymous by design: no passwords, tokens or IP addresses exist in this table. */
 export async function securityEvents(q: Queryable, f: { kind?: string; adminActions?: boolean; before?: number; limit: number }): Promise<SecurityEventItem[]> {

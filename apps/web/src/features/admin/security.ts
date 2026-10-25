@@ -1,4 +1,4 @@
-import type { SecurityEventItem } from '@pfm/shared';
+import { SUPPORT_ACTIONS, type SecurityEventItem, type SupportAction } from '@pfm/shared';
 import type { BadgeTone } from '../../components/ui/Card';
 import { t } from '@pfm/shared';
 
@@ -25,6 +25,8 @@ export const KINDS: Record<string, { label: string; tone: BadgeTone }> = {
   admin_market_change: { label: t('تعديل بيانات البورصة'), tone: 'brand' },
   admin_user_suspended: { label: t('إيقاف حساب'), tone: 'danger' },
   admin_user_reactivated: { label: t('إعادة تفعيل حساب'), tone: 'success' },
+  admin_support_viewed: { label: t('مدير عرض بيانات حساب (الدعم الفني)'), tone: 'brand' },
+  admin_support_change: { label: t('إجراء دعم فني على حساب'), tone: 'warning' },
 };
 
 const DETAIL_LABELS: Record<string, string> = {
@@ -42,6 +44,11 @@ const DETAIL_LABELS: Record<string, string> = {
   otherSessionsRevoked: t('إنهاء الجلسات الأخرى'),
   sessionsRevoked: t('الجلسات المنتهية'),
   sessionsEnded: t('الجلسات المنتهية'),
+  section: t('القسم'),
+  action: t('الإجراء'),
+  entity: t('نوع السجل'),
+  entityId: t('رقم السجل'),
+  auditId: t('رقم سجل الإدارة'),
 };
 
 /** Short, non-secret context (device, bucket, reason…). */
@@ -64,6 +71,10 @@ export function adminActionText(e: SecurityEventItem): { text: string; targetUse
       return { text: t('أوقف حساباً'), targetUserId: target };
     case 'admin_user_reactivated':
       return { text: t('أعاد تفعيل حساب'), targetUserId: target };
+    case 'admin_support_change': {
+      const action = SUPPORT_ACTIONS[String(d.action) as SupportAction];
+      return { text: action ? t('دعم فني: {0}', [t(action.label)]) : t('إجراء دعم فني على حساب'), targetUserId: target };
+    }
     case 'admin_announcement':
       return { text: d.email ? t('أرسل إعلاناً (وبالبريد)') : t('أرسل إعلاناً'), targetUserId: null };
     case 'admin_update': {

@@ -70,7 +70,7 @@ export function AdminUsersPage() {
           toolbar={
             <div className="flex w-full flex-wrap items-center gap-2">
               <div className="min-w-[14rem] flex-1">
-                <SearchBox value={search} onChange={setSearch} placeholder={t('بحث بالبريد أو رقم الموبايل…')} />
+                <SearchBox value={search} onChange={setSearch} placeholder={t('بحث بالاسم أو البريد أو الموبايل أو رقم الحساب…')} />
               </div>
               <select aria-label={t('الدور')} className={filterControl} value={filters.role} onChange={(e) => set('role', e.target.value as UserFilters['role'])}>
                 <option value="">{t('كل الأدوار')}</option>

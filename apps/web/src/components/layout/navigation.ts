@@ -144,7 +144,7 @@ export const SECONDARY_NAVIGATION: NavGroup = {
 export const ADMIN_NAVIGATION: NavGroup = {
   title: t('إدارة المنصة'),
   items: [
-    { path: '/admin/users', label: t('المستخدمون'), icon: UserCog, description: t('حسابات المنصة وحالتها ونشاطها.'), ready: true },
+    { path: '/admin/users', label: t('إدارة المستخدمين والدعم الفني'), icon: UserCog, description: t('حسابات المنصة وحالتها ونشاطها، وأدوات الدعم الفني لبيانات كل مستخدم.'), ready: true },
     { path: '/admin/gamification', label: t('تحليلات التحفيز'), icon: Sparkles, description: t('النقاط والتحديات والإنجازات والدوريات ومؤشرات إساءة الاستخدام.'), ready: true },
     { path: '/admin/market', label: t('البورصة'), icon: CandlestickChart, description: t('البورصات وقائمة الأوراق المالية ومزود الأسعار والمزامنة.'), ready: true },
     { path: '/admin/system', label: t('حالة النظام'), icon: ServerCog, description: t('المهام المجدولة وقوائم البريد والإشعارات والإعدادات وإصدار قاعدة البيانات.'), ready: true },
