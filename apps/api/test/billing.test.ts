@@ -411,3 +411,27 @@ describe('trial and administration', () => {
     expect(await me(user)).toMatchObject({ plan: 'pro', inGrace: true });
   });
 });
+
+describe('the Telegram community link', () => {
+  it('saved and updated by administrators, validated, and given to accounts only when set (never invented)', async () => {
+    const { admin, user } = await setup();
+    const current = async () => ({ ...(await ok<any>(as(admin, 'GET', '/api/admin/billing/settings'))), freeLimits: LIMITS });
+    expect((await current()).telegramUrl).toBe('');
+    expect((await me(user)).telegramUrl).toBeNull();
+
+    await ok(as(admin, 'PUT', '/api/admin/billing/settings', { ...(await current()), telegramUrl: 'https://t.me/mali_community' }));
+    expect((await me(user)).telegramUrl).toBe('https://t.me/mali_community');
+    await ok(as(admin, 'PUT', '/api/admin/billing/settings', { ...(await current()), telegramUrl: 'https://telegram.me/+AbCdEf123' }));
+    expect((await me(user)).telegramUrl).toBe('https://telegram.me/+AbCdEf123');
+
+    for (const bad of ['http://t.me/x', 'https://evil.example/t.me', 'https://t.me/', 'javascript:alert(1)', 't.me/x', 'https://u:p@t.me/x']) {
+      expect((await as(admin, 'PUT', '/api/admin/billing/settings', { ...(await current()), telegramUrl: bad })).status, bad).toBe(400);
+    }
+    expect((await me(user)).telegramUrl).toBe('https://telegram.me/+AbCdEf123');
+    expect((await as(user, 'PUT', '/api/admin/billing/settings', { ...(await current()), telegramUrl: 'https://t.me/mine' })).status).toBe(403);
+
+    // Cleared: the card is gone; the coupon flow is unchanged.
+    await ok(as(admin, 'PUT', '/api/admin/billing/settings', { ...(await current()), telegramUrl: '' }));
+    expect((await me(user)).telegramUrl).toBeNull();
+  });
+});

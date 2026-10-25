@@ -224,7 +224,7 @@ describe('migration 0076_silver', () => {
     const before = await snapshot();
     expect(before.balance).toBe('53000.00'); // 100000 − 63000 + 16000 (a sale's purchase_price is its net proceeds)
 
-    expect((await runMigrations(db)).applied).toEqual(['0076_silver', '0077_app_updates', '0078_app_releases', '0079_app_update_languages', '0080_billing', '0081_platform_wealth_silver', '0082_billing_period_fees']);
+    expect((await runMigrations(db)).applied).toEqual(['0076_silver', '0077_app_updates', '0078_app_releases', '0079_app_update_languages', '0080_billing', '0081_platform_wealth_silver', '0082_billing_period_fees', '0083_billing_telegram_url']);
     expect(await snapshot()).toEqual(before);
     const metals = async (table: string) => (await db.query<{ metal: string }>(`SELECT DISTINCT metal FROM ${table}`)).rows.map((r) => r.metal);
     expect([await metals('gold_transactions'), await metals('gold_pricing'), await metals('gold_price_updates')]).toEqual([['gold'], ['gold'], ['gold']]);

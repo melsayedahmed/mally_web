@@ -577,6 +577,7 @@ function SettingsEditor({ initial }: { initial: SettingsForm }) {
       graceDays: Number(f.graceDays),
       freeLimits: Object.fromEntries(PLAN_LIMIT_KEYS.map((k) => [k, f.freeLimits[k] === '' ? null : Number(f.freeLimits[k])])),
       proFeatures: f.proFeatures.split('\n').map((x) => x.trim()).filter(Boolean),
+      telegramUrl: f.telegramUrl,
       paymentMethods: f.paymentMethods,
       // Each period on its own. A fee that is off and was never filled in is no fee at all; one that is off keeps its rule for later.
       periodFees: Object.fromEntries(BILLING_PERIODS.map((p) => [p, !f.periodFees[p].enabled && !f.periodFees[p].value.trim() ? null : f.periodFees[p]])),
@@ -607,6 +608,17 @@ function SettingsEditor({ initial }: { initial: SettingsForm }) {
             <TextField label={t('أيام السماح بعد الانتهاء')} inputMode="numeric" dir="ltr" value={String(f.graceDays)} onChange={(e) => setF({ ...f, graceDays: Number(e.target.value.replace(/\D/g, '')) })} error={errors.graceDays} hint={t('0 = بلا فترة سماح')} />
           </div>
           <TextAreaField label={t('مزايا Pro الإضافية (سطر لكل ميزة)')} rows={4} value={f.proFeatures} onChange={(e) => setF({ ...f, proFeatures: e.target.value })} error={errors.proFeatures} />
+          <TextField
+            label={t('رابط جروب التليجرام')}
+            dir="ltr"
+            inputMode="url"
+            maxLength={300}
+            placeholder="https://t.me/…"
+            value={f.telegramUrl}
+            onChange={(e) => setF({ ...f, telegramUrl: e.target.value })}
+            error={errors.telegramUrl}
+            hint={t('اختياري. يظهر في صفحة الاشتراك بطاقة «انضم لجروب التليجرام» تحت خانة الكوبون؛ بدونه لا تظهر.')}
+          />
         </div>
       </Card>
       <Card>

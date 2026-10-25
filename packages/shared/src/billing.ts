@@ -95,6 +95,8 @@ export interface BillingSettings {
   paymentMethods: Record<PaymentMethod, PaymentMethodSettings>;
   /** The monthly and the annual fee, independent of each other. */
   periodFees: PeriodFees;
+  /** The Telegram community link (https://t.me/…), '' when not set: the checkout's «join the group» card. */
+  telegramUrl: string;
   updatedAt: string;
 }
 
@@ -158,6 +160,8 @@ export interface MyBilling {
   methods: { method: PaymentMethod; account: string; instructions: string; link: string | null }[];
   /** The fee of each period when it is on (the checkout shows it before you pay; the server charges the same). */
   fees: PeriodFees;
+  /** The Telegram community link when one is set (the checkout shows the card only then). */
+  telegramUrl: string | null;
   proFeatures: string[];
   periods: PlanPeriod[];
   requests: PaymentRequest[];
@@ -249,6 +253,17 @@ export function periodFee(fees: Partial<PeriodFees> | null | undefined, period: 
   const base = Money.of(listPrice);
   const amount = fee.type === 'percentage' ? base.times(`${Money.of(fee.value).toString()}e-2`) : Money.of(fee.value);
   return { billingPeriod: period, type: fee.type, value: Money.of(fee.value).toString(), base: base.toString(), amount: amount.toString() };
+}
+
+const TELEGRAM_HOSTS = ['t.me', 'telegram.me'];
+/** A Telegram community link: an https address on t.me / telegram.me with a path (a group or channel). */
+export function isTelegramLink(v: string): boolean {
+  try {
+    const u = new URL(v);
+    return u.protocol === 'https:' && TELEGRAM_HOSTS.includes(u.hostname.toLowerCase()) && u.pathname.length > 1 && !u.username && !u.password && v.length <= 300;
+  } catch {
+    return false;
+  }
 }
 
 /** A payment link an administrator may set: an https address. */
@@ -361,6 +376,12 @@ export const billingSettingsSchema = z
     proFeatures: z.array(z.string().trim().min(1).max(120)).max(20),
     paymentMethods: z.object({ instapay: methodSettings, vodafone_cash: methodSettings, fawry: methodSettings }),
     periodFees: z.object({ monthly: periodFeeSchema, annual: periodFeeSchema }).default(NO_PERIOD_FEES),
+    telegramUrl: z
+      .string()
+      .trim()
+      .max(300)
+      .refine((v) => v === '' || isTelegramLink(v), { error: t('رابط تيليجرام غير صالح؛ مثل https://t.me/اسم_الجروب') })
+      .default(''),
   })
   .refine((v) => PAYMENT_METHODS.every((m) => !v.paymentMethods[m].enabled || v.paymentMethods[m].account), {
     error: t('أضف رقم الحساب لكل طريقة دفع مفعّلة'),

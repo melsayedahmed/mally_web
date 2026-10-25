@@ -1541,9 +1541,9 @@
       }
     },
     "subscription": {
-      "sourceHash": "a4c67c53a5dbc315",
-      "capturedAt": "2026-10-25T11:40:22.569Z",
-      "appVersion": "0.1.0+89864b0+changes",
+      "sourceHash": "c3f36894f0a79cd5",
+      "capturedAt": "2026-10-25T11:54:54.353Z",
+      "appVersion": "0.1.0+df4addf+changes",
       "files": {
         "ar": {
           "desktop": {

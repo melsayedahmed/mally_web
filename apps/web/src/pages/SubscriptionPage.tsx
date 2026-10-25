@@ -26,7 +26,7 @@ import { TextField } from '../components/ui/Field';
 import { segment, segmented } from '../components/ui/Filters';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
 import { useToast } from '../components/ui/Toast';
-import { CopyNumber, InstapayLink } from '../features/billing/checkout';
+import { CopyNumber, InstapayLink, TelegramPromo } from '../features/billing/checkout';
 import { fileToBase64, openProof, submitPaymentRequest, useBillingActions, useMyBilling } from '../features/billing/hooks';
 import { ApiError } from '../lib/api';
 import { cn } from '../lib/cn';
@@ -338,6 +338,8 @@ function PayCard({ b, pending }: { b: MyBilling; pending: PaymentRequest | null 
               </Button>
             )}
           </div>
+
+          <TelegramPromo url={b.telegramUrl} />
 
           <dl className="grid gap-1 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-800">
             <div className="flex justify-between gap-3">

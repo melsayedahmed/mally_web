@@ -44,6 +44,7 @@ import {
   type paymentRequestSchema,
   NO_PERIOD_FEES,
   isPaymentLink,
+  isTelegramLink,
   payableAmount,
   periodFee,
   t,
@@ -59,7 +60,7 @@ type Row = Record<string, unknown>;
 
 export async function getSettings(q: Queryable): Promise<BillingSettings> {
   const { rows } = await q.query<Row>(
-    `SELECT pro_monthly_price, pro_annual_price, trial_enabled, trial_days, grace_days, free_limits, pro_features, payment_methods, period_fees, updated_at FROM billing_settings`,
+    `SELECT pro_monthly_price, pro_annual_price, trial_enabled, trial_days, grace_days, free_limits, pro_features, payment_methods, period_fees, telegram_url, updated_at FROM billing_settings`,
   );
   const s = mapRow<BillingSettings>(rows[0]!);
   // A limit added later keeps its default until an administrator sets it.
@@ -69,8 +70,8 @@ export async function getSettings(q: Queryable): Promise<BillingSettings> {
 export async function updateSettings(db: Database, adminId: number, input: z.infer<typeof billingSettingsSchema>): Promise<BillingSettings> {
   await db.query(
     `UPDATE billing_settings SET pro_monthly_price = $1, pro_annual_price = $2, trial_enabled = $3, trial_days = $4, grace_days = $5,
-            free_limits = $6::jsonb, pro_features = $7::jsonb, payment_methods = $8::jsonb, period_fees = $10::jsonb, updated_by = $9, updated_at = now()`,
-    [input.proMonthlyPrice, input.proAnnualPrice, input.trialEnabled, input.trialDays, input.graceDays, JSON.stringify(input.freeLimits), JSON.stringify(input.proFeatures), JSON.stringify(input.paymentMethods), adminId, JSON.stringify(input.periodFees)],
+            free_limits = $6::jsonb, pro_features = $7::jsonb, payment_methods = $8::jsonb, period_fees = $10::jsonb, telegram_url = $11, updated_by = $9, updated_at = now()`,
+    [input.proMonthlyPrice, input.proAnnualPrice, input.trialEnabled, input.trialDays, input.graceDays, JSON.stringify(input.freeLimits), JSON.stringify(input.proFeatures), JSON.stringify(input.paymentMethods), adminId, JSON.stringify(input.periodFees), input.telegramUrl],
   );
   return getSettings(db);
 }
@@ -393,6 +394,7 @@ export async function myBilling(db: Database, userId: number): Promise<MyBilling
       return { method: m, account: s.paymentMethods[m].account, instructions: s.paymentMethods[m].instructions, link: m === 'instapay' && link && isPaymentLink(link) ? link : null };
     }),
     fees: { monthly: s.periodFees.monthly?.enabled ? s.periodFees.monthly : null, annual: s.periodFees.annual?.enabled ? s.periodFees.annual : null },
+    telegramUrl: s.telegramUrl && isTelegramLink(s.telegramUrl) ? s.telegramUrl : null,
     proFeatures: s.proFeatures,
     periods: mapRows<PlanPeriod>(periods.rows),
     requests: mapRows<PaymentRequest>(requests.rows),

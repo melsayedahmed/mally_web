@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_FREE_LIMITS, PLAN_LIMIT_KEYS, PRO_LIMITS, billingSettingsSchema, couponDiscount, couponSchema, isPaymentLink, payableAmount, paymentRequestSchema, periodFee } from '../src/billing';
+import { DEFAULT_FREE_LIMITS, PLAN_LIMIT_KEYS, PRO_LIMITS, billingSettingsSchema, couponDiscount, couponSchema, isPaymentLink, isTelegramLink, payableAmount, paymentRequestSchema, periodFee } from '../src/billing';
 
 describe('coupon discount', () => {
   it('a percentage rounds half-up to the piastre once; a fixed amount is taken as is; never more than the price', () => {
@@ -85,5 +85,12 @@ describe('subscription fees', () => {
     expect(parsed.paymentMethods.instapay.link).toBe('');
     expect(billingSettingsSchema.safeParse({ ...base, periodFees: { monthly: on('percentage', '101'), annual: null } }).success).toBe(false);
     expect(billingSettingsSchema.safeParse({ ...base, periodFees: { monthly: null, annual: on('fixed_amount', '10') } }).success).toBe(true);
+  });
+});
+
+describe('the Telegram community link', () => {
+  it('https on t.me / telegram.me with a group path; anything else is refused', () => {
+    for (const ok of ['https://t.me/mali_community', 'https://telegram.me/+AbCdEf123', 'https://T.ME/mali']) expect(isTelegramLink(ok), ok).toBe(true);
+    for (const bad of ['http://t.me/x', 'https://t.me/', 'https://t.me', 'https://evil.example/t.me/x', 'https://t.me.evil.example/x', 'javascript:alert(1)', 't.me/x', 'https://u:p@t.me/x', '']) expect(isTelegramLink(bad), bad).toBe(false);
   });
 });
