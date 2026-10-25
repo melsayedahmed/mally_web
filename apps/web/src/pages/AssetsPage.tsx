@@ -22,7 +22,8 @@ import { Badge, type BadgeTone, Card, CardHeader, MoneyText } from '../component
 import { Modal } from '../components/ui/Modal';
 import { EmptyState, ErrorState, Skeleton, SkeletonCards } from '../components/ui/States';
 import { useToast } from '../components/ui/Toast';
-import { AssetDonut, WealthLine } from '../features/admin/charts';
+import { AssetDonut } from '../features/admin/charts';
+import { AssetYearsChart } from '../features/assets/YearsChart';
 import { AssetForm, RevalueForm, SellForm } from '../features/assets/forms';
 import { useAsset, useAssetMutations, useAssets } from '../features/assets/hooks';
 import { Segmented } from '../features/payday/forms';
@@ -48,8 +49,8 @@ export function AssetsPage() {
   if (q.isPending) return <SkeletonCards count={6} />;
   const { assets, summary } = q.data;
   const shown = filter === 'all' ? assets : assets.filter((a) => a.status === filter);
-  const months = new Intl.DateTimeFormat(undefined, { month: 'short', year: '2-digit', timeZone: 'UTC' });
-  const hasHistory = summary.history.some((h) => h.value !== '0.00');
+  // Shown once any year has a value or something to say about missing estimates.
+  const hasHistory = summary.history.some((h) => h.value === null ? h.missing > 0 : h.value !== '0.00');
 
   return (
     <div className="flex flex-col gap-6" data-assets-page>
@@ -124,9 +125,9 @@ export function AssetsPage() {
               )}
               {hasHistory && (
                 <Card>
-                  <CardHeader title={t('تطور القيمة')} subtitle={t('نهاية كل شهر، من التقديرات المسجلة فقط')} />
+                  <CardHeader title={t('تطور القيمة')} subtitle={t('آخر 5 سنوات: نهاية كل سنة، وهذه السنة حتى اليوم — من التقييمات المسجلة فقط')} />
                   <div className="p-5">
-                    <WealthLine ariaLabel={t('تطور قيمة الأصول')} points={summary.history.map((h) => ({ key: h.month, label: months.format(new Date(`${h.month}-01T00:00:00Z`)), value: h.value }))} />
+                    <AssetYearsChart years={summary.history} />
                   </div>
                 </Card>
               )}

@@ -214,8 +214,28 @@ export interface AssetsSummary {
   attributableValue: MoneyString;
   totalMarketValue: MoneyString;
   byCategory: { category: AssetCategory; count: number; attributableValue: MoneyString }[];
-  /** Month-end values from the recorded estimates only (the last 12 months). */
-  history: { month: string; value: MoneyString }[];
+  /** The value at the end of each of the last five calendar years (the current one: today), oldest first. */
+  history: AssetYearValue[];
+}
+
+/** How many calendar years the value chart covers (this year and the four before it). */
+export const ASSET_HISTORY_YEARS = 5;
+
+/**
+ * Your share of the assets' value at one date, from the estimates recorded by
+ * then — never today's estimate carried back. An asset counts from its first
+ * estimate dated on or before that day until it is sold.
+ */
+export interface AssetYearValue {
+  year: number;
+  /** 31 December, or today for the current year. */
+  asOf: string;
+  /** The total of the assets with an estimate by then; null when no asset that may have been held then has one. */
+  value: MoneyString | null;
+  /** Assets held then with an estimate recorded by then (in the value). */
+  valued: number;
+  /** Assets that may have been held then without any estimate recorded by then (not in the value). */
+  missing: number;
 }
 
 export interface AssetsOverview {

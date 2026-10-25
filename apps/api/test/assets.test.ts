@@ -117,13 +117,71 @@ describe('valuation', () => {
     expect(await ledger([bank])).toEqual(before);
   });
 
-  it('the value history follows the recorded estimates month by month', async () => {
-    const land = (await create({ category: 'real_estate', subtype: 'land', name: 'أرض', currentValue: '100000', valuedOn: TODAY.slice(0, 8) + '01', ownershipPercent: '50' })).asset;
-    const { history } = (await overview()).summary;
-    expect(history).toHaveLength(12);
-    expect(history.at(-1)).toEqual({ month: TODAY.slice(0, 7), value: '50000.00' });
-    expect(history.slice(0, -1).every((h: { value: string }) => h.value === '0.00')).toBe(true);
-    expect(land.valuedOn).toBe(TODAY.slice(0, 8) + '01');
+});
+
+describe('the value over the last five years', () => {
+  const Y = Number(TODAY.slice(0, 4));
+  const yearsOf = async () => (await overview()).summary.history as { year: number; asOf: string; value: string | null; valued: number; missing: number }[];
+  const revalue = (id: number, value: string, valuedOn: string) => ctx.post(`/api/assets/${id}/valuations`, { value, valuedOn });
+
+  it('five calendar years, oldest first, the last one up to today (2022–2026 in 2026)', async () => {
+    await create({ category: 'other', subtype: 'watch', name: 'ساعة', currentValue: '1000' });
+    const years = await yearsOf();
+    expect(years.map((y) => y.year)).toEqual([Y - 4, Y - 3, Y - 2, Y - 1, Y]);
+    if (Y === 2026) expect(years.map((y) => y.year)).toEqual([2022, 2023, 2024, 2025, 2026]);
+    expect(years.map((y) => y.asOf)).toEqual([`${Y - 4}-12-31`, `${Y - 3}-12-31`, `${Y - 2}-12-31`, `${Y - 1}-12-31`, TODAY]);
+  });
+
+  it('only estimates recorded by then: today’s value is never carried back; a year with none is "no data", not zero', async () => {
+    // Bought long ago, first valued today: the earlier years are unknown.
+    await create({ category: 'other', subtype: 'artwork', name: 'لوحة', purchaseDate: `${Y - 10}-01-01`, currentValue: '80000' });
+    const years = await yearsOf();
+    expect(years.slice(0, 4).map((y) => [y.value, y.valued, y.missing])).toEqual(Array(4).fill([null, 0, 1]));
+    expect(years[4]).toMatchObject({ value: '80000.00', valued: 1, missing: 0 });
+  });
+
+  it('a back-dated estimate fills its year and the years after it, at the ownership share; a year before it stays unknown', async () => {
+    // Half a flat (whole value recorded): 3,000,000 now; 2,400,000 recorded for mid-(Y−3).
+    const flat = (await apartment({ purchaseDate: `${Y - 6}-03-01` })).asset;
+    expect((await revalue(flat.id, '2400000', `${Y - 3}-06-30`)).status).toBe(200);
+    const years = await yearsOf();
+    expect(years.map((y) => y.value)).toEqual([null, '1200000.00', '1200000.00', '1200000.00', '1500000.00']);
+    // A share recorded as the share (business): counted as entered, never multiplied again.
+    await create({ category: 'business', subtype: 'business_share', name: 'حصة', purchaseDate: `${Y - 1}-02-01`, currentValue: '250000', ownershipPercent: '25', valuedOn: `${Y - 1}-02-01` });
+    expect((await yearsOf()).slice(3).map((y) => y.value)).toEqual(['1450000.00', '1750000.00']);
+  });
+
+  it('not held is not missing: bought after a year ended, or sold by then, it simply isn’t in that year; partly valued years say so', async () => {
+    const car = (await create({ category: 'vehicle', subtype: 'car', name: 'سيارة', purchaseDate: `${Y - 2}-03-01`, currentValue: '400000', valuedOn: `${Y - 2}-03-01` })).asset;
+    // Held since long ago, without any estimate before today.
+    await create({ category: 'other', subtype: 'equipment', name: 'معدات', purchaseDate: `${Y - 9}-01-01`, currentValue: '20000' });
+    let years = await yearsOf();
+    expect(years[0]).toMatchObject({ value: null, valued: 0, missing: 1 }); // only the equipment could have been held: unknown
+    expect(years[2]).toMatchObject({ value: '400000.00', valued: 1, missing: 1 }); // the car, the equipment not valued yet: partial
+    expect(years[4]).toMatchObject({ value: '420000.00', valued: 2, missing: 0 });
+    // Sold last year: in the years before, not after.
+    expect((await ctx.post(`/api/assets/${car.id}/sell`, { soldOn: `${Y - 1}-06-01`, salePrice: '380000' })).status).toBe(200);
+    years = await yearsOf();
+    expect(years[2]).toMatchObject({ value: '400000.00', valued: 1 });
+    expect(years[3]).toMatchObject({ value: null, valued: 0, missing: 1 });
+    expect(years[4]).toMatchObject({ value: '20000.00', valued: 1, missing: 0 });
+  });
+
+  it('nothing counted twice or counted at all when it shouldn’t be: left-out and archived assets, gold and investments stay out', async () => {
+    const bank = await createWallet(ctx, 'البنك', '100000', '2020-01-01');
+    expect((await ctx.post('/api/gold', { date: `${Y - 1}-01-05`, weightGrams: '10', purchasePrice: '40000', walletId: bank })).status).toBe(201);
+    await create({ category: 'other', subtype: 'watch', name: 'ساعة', currentValue: '10000', valuedOn: `${Y - 2}-05-01` });
+    await create({ category: 'other', subtype: 'artwork', name: 'لوحة مستبعدة', currentValue: '99999', valuedOn: `${Y - 2}-05-01`, includeInNetWorth: false });
+    const archived = (await create({ category: 'other', subtype: 'equipment', name: 'مؤرشف', currentValue: '55555', valuedOn: `${Y - 2}-05-01` })).asset;
+    expect((await ctx.put(`/api/assets/${archived.id}/status`, { status: 'archived' })).status).toBe(200);
+    const years = await yearsOf();
+    expect(years.slice(2).map((y) => y.value)).toEqual(['10000.00', '10000.00', '10000.00']);
+    // The current year matches what net worth counts for assets.
+    expect(years[4]!.value).toBe((await report()).money.assetsValue);
+  });
+
+  it('no assets: every year is zero with nothing missing', async () => {
+    expect((await yearsOf()).map((y) => [y.value, y.missing])).toEqual(Array(5).fill(['0.00', 0]));
   });
 });
 

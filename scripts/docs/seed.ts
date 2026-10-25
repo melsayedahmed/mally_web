@@ -206,8 +206,13 @@ export async function seedDemo(page: Page, lang: Lang, password: string): Promis
 
   // Assets & properties: a half-owned apartment (valued twice), a car and a share in a shop.
   const flat = await api<{ asset: { id: number } }>('POST', '/api/assets', { category: 'real_estate', subtype: 'apartment', name: n.flat, purchaseDate: daysFromToday(-900), purchasePrice: '1800000', currentValue: '2600000', valuedOn: daysFromToday(-200), ownershipPercent: '50', details: { area: '140', areaUnit: 'sqm' } });
-  if (flat) await api('POST', `/api/assets/${flat.asset.id}/valuations`, { value: '2900000', valuedOn: daysFromToday(-40) });
-  await api('POST', '/api/assets', { category: 'vehicle', subtype: 'car', name: n.car, purchaseDate: daysFromToday(-700), purchasePrice: '650000', currentValue: '540000', valuedOn: daysFromToday(-100), details: { year: 2022 } });
+  if (flat) {
+    await api('POST', `/api/assets/${flat.asset.id}/valuations`, { value: '2900000', valuedOn: daysFromToday(-40) });
+    // Valued when bought too, so the five-year chart has earlier years (the shop share, never valued before, keeps them partial).
+    await api('POST', `/api/assets/${flat.asset.id}/valuations`, { value: '1800000', valuedOn: daysFromToday(-900) });
+  }
+  const car = await api<{ asset: { id: number } }>('POST', '/api/assets', { category: 'vehicle', subtype: 'car', name: n.car, purchaseDate: daysFromToday(-700), purchasePrice: '650000', currentValue: '540000', valuedOn: daysFromToday(-100), details: { year: 2022 } });
+  if (car) await api('POST', `/api/assets/${car.asset.id}/valuations`, { value: '650000', valuedOn: daysFromToday(-700) });
   await api('POST', '/api/assets', { category: 'business', subtype: 'business_share', name: n.shop, purchasePrice: '120000', currentValue: '150000', valuedOn: daysFromToday(-150), ownershipPercent: '30' });
 
   // Stock portfolio with two holdings, prices and a savings cloud.

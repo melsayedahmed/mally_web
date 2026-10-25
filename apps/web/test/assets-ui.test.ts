@@ -33,7 +33,15 @@ const ASSETS: AssetItem[] = [
   asset({ id: 3, category: 'business', subtype: 'business_share', name: 'حصة المصنع', currentValue: '250000.00', valueBasis: 'share', ownershipPercent: '25.00', includeInNetWorth: false }),
   asset({ id: 4, category: 'other', subtype: 'watch', name: 'ساعة جدي', currentValue: '50000.00', duplicateOf: 2 }),
 ];
-const DATA: AssetsOverview = { assets: ASSETS, summary: summarizeAssets(ASSETS, [{ month: '2026-09', value: '1900000.00' }, { month: '2026-10', value: '1950000.00' }]) };
+// 2022–2023: no estimate recorded yet (no data); 2024: partly valued; 2025–2026: complete.
+const YEARS = [
+  { year: 2022, asOf: '2022-12-31', value: null, valued: 0, missing: 2 },
+  { year: 2023, asOf: '2023-12-31', value: null, valued: 0, missing: 2 },
+  { year: 2024, asOf: '2024-12-31', value: '1500000.00', valued: 1, missing: 1 },
+  { year: 2025, asOf: '2025-12-31', value: '1900000.00', valued: 2, missing: 0 },
+  { year: 2026, asOf: '2026-10-25', value: '1950000.00', valued: 3, missing: 0 },
+];
+const DATA: AssetsOverview = { assets: ASSETS, summary: summarizeAssets(ASSETS, YEARS) };
 
 function render(data: AssetsOverview) {
   const qc = new QueryClient();
@@ -56,6 +64,21 @@ describe('the assets page', () => {
     expect(html).toContain('50,000');
   });
 
+  it('the value chart: five years oldest first; years without estimates say so (never zero); a partly valued year is marked', () => {
+    const html = render(DATA);
+    const chart = html.slice(html.indexOf('data-asset-years'), html.indexOf('data-asset-years-table'));
+    expect([...chart.matchAll(/data-year="(\d{4})"/g)].map((m) => m[1])).toEqual(['2022', '2023', '2024', '2025', '2026']);
+    expect(chart.match(/data-unavailable="true"/g)).toHaveLength(2);
+    expect(chart.match(/data-partial="true"/g)).toHaveLength(1);
+    expect(chart).toContain('لا توجد بيانات');
+    const table = html.slice(html.indexOf('data-asset-years-table'));
+    expect(table).toContain('لا توجد تقييمات مسجلة لهذه السنة');
+    expect(table).toContain('1,500,000');
+    expect(table).toContain('جزئي: 1 بلا تقييم حتى هذا التاريخ');
+    expect(table).toContain('1,950,000');
+    expect(html).toContain('آخر 5 سنوات');
+  });
+
   it('no assets: an invitation, no totals or charts', () => {
     const html = render({ assets: [], summary: summarizeAssets([]) });
     expect(html).toContain('لم تسجّل أي أصل بعد');
@@ -66,7 +89,7 @@ describe('the assets page', () => {
     registerTranslations('en', en);
     setMoneyDisplayResolver(() => ({ currency: 'EGP', lang: 'en' }));
     const html = render(DATA);
-    for (const x of ['Your share of asset value', 'Full market value', 'Real estate', 'Cars and vehicles', 'Business projects', 'Other assets', 'Not in net worth', 'Possible duplicate', 'Add asset', 'Apartment', 'Watch']) expect(html, x).toContain(x);
+    for (const x of ['No data', 'No estimates recorded for this year', 'Partial: 1 without an estimate by this date', 'Last 5 years', 'Your share of asset value', 'Full market value', 'Real estate', 'Cars and vehicles', 'Business projects', 'Other assets', 'Not in net worth', 'Possible duplicate', 'Add asset', 'Apartment', 'Watch']) expect(html, x).toContain(x);
     // Chart axes format numbers with the locale chosen when the page loads (the app reloads on a language change).
     const visible = html.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]+>/g, ' ').replace(/شقة المعادي|السيارة|حصة المصنع|ساعة جدي/g, '');
     expect(visible).not.toMatch(/[؀-ۿ]/);

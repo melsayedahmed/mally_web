@@ -125,7 +125,7 @@ export const INVEST_TOPICS: GuideTopic[] = [
     ),
     elements: [
       L('حصتك من قيمة الأصول (المحسوبة في صافي الثروة) والقيمة السوقية الكاملة قبل نسبة الملكية، ثم الإجمالي لكل فئة: العقارات، والسيارات والمركبات، والمشروعات التجارية، والأصول الأخرى.', 'Your share of asset value (what counts in net worth) and the full market value before your ownership share, then the total per category: real estate, vehicles, business projects and other assets.'),
-      L('توزيع الأصول حسب الفئة، وتطور القيمة في نهاية كل شهر من التقديرات المسجلة فقط.', 'The split by category, and the value at each month’s end from recorded valuations only.'),
+      L('توزيع الأصول حسب الفئة، وتطور القيمة في آخر 5 سنوات: نهاية كل سنة وهذه السنة حتى اليوم، من التقييمات المسجلة فقط. سنة بلا تقييم مسجل تظهر «لا توجد بيانات» ولا تُحسب صفراً، وسنة بعض أصولها بلا تقييم تُعلَّم «جزئي».', 'The split by category, and the value over the last 5 years: each year’s end and this year up to today, from recorded valuations only. A year without any recorded valuation shows “No data” rather than zero, and a year where some assets had no valuation yet is marked “Partial”.'),
       L('بطاقة لكل أصل: النوع والحالة وحصتك والربح أو الخسارة غير المحققة، مع شارة «خارج صافي الثروة» أو «قد يكون مكرراً» عند الحاجة. تفتح البطاقة تفاصيله وسجل تقييماته والإيجار المسجل إن ربطته بمصدر دخل.', 'A card per asset: kind, status, your share and the unrealized gain or loss, with a “Not in net worth” or “Possible duplicate” badge when relevant. The card opens its details, its valuation history and the recorded rent if you linked an income source.'),
     ],
     workflows: [

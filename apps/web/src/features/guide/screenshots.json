@@ -176,16 +176,16 @@
       }
     },
     "assets": {
-      "sourceHash": "2f0136f121f6f059",
-      "capturedAt": "2026-10-25T16:41:16.075Z",
-      "appVersion": "0.1.0+7b8c259+changes",
+      "sourceHash": "fc12e268bba0b59a",
+      "capturedAt": "2026-10-25T18:42:26.424Z",
+      "appVersion": "0.1.0+0121807+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/assets.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 85148
+            "bytes": 89980
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/assets.jpg",
@@ -199,7 +199,7 @@
             "src": "/guide/shots/en/desktop/assets.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 83464
+            "bytes": 89738
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/assets.jpg",

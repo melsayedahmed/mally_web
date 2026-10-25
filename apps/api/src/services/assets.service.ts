@@ -9,6 +9,7 @@
  * then entry order), so a back-dated estimate lands in its place.
  */
 import {
+  ASSET_HISTORY_YEARS,
   type AssetCreate,
   type AssetDetail,
   type AssetDetails,
@@ -127,31 +128,40 @@ async function assertIncomeSource(q: Queryable, id: number | null): Promise<void
 
 // ---------------------------------------------------------------- reading
 
-/** Month-end values of the assets that count, from the recorded estimates only (the last 12 months). */
+/**
+ * The value at the end of each of the last five calendar years (this year: today), oldest first —
+ * the same assets and the same share as net worth (owned or sold, not archived, counted in net
+ * worth), each at its latest estimate recorded on or before that day. No estimate by then is
+ * never today's value carried back: such an asset is counted as missing for that year (bought
+ * after that day, or sold by then, it simply wasn't held). A year with nothing valued but
+ * something missing has no value (null): its history is unknown, not zero.
+ */
 async function history(q: Queryable, rows: AssetRow[], todayDate: IsoDate): Promise<AssetsSummary['history']> {
   const eligible = rows.filter((r) => r.status !== 'archived' && r.include_in_net_worth);
-  if (!eligible.length) return [];
-  const { rows: vals } = await q.query<{ asset_id: number; valued_on: string; new_value: string }>(
-    'SELECT asset_id, valued_on::text AS valued_on, new_value FROM asset_valuations WHERE asset_id = ANY ($1) ORDER BY valued_on, id',
-    [eligible.map((r) => r.id)],
-  );
-  const [y, m] = todayDate.split('-').map(Number) as [number, number];
-  const months: { month: string; end: string }[] = [];
-  for (let i = 11; i >= 0; i--) {
-    const d = new Date(Date.UTC(y, m - 1 - i, 1));
-    const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0));
-    const end = i === 0 ? todayDate : last.toISOString().slice(0, 10);
-    months.push({ month: d.toISOString().slice(0, 7), end });
-  }
-  return months.map(({ month, end }) => {
+  const { rows: vals } = eligible.length
+    ? await q.query<{ asset_id: number; valued_on: string; new_value: string }>(
+        'SELECT asset_id, valued_on::text AS valued_on, new_value FROM asset_valuations WHERE asset_id = ANY ($1) ORDER BY valued_on, id',
+        [eligible.map((r) => r.id)],
+      )
+    : { rows: [] };
+  const thisYear = Number(todayDate.slice(0, 4));
+  return Array.from({ length: ASSET_HISTORY_YEARS }, (_, i) => {
+    const year = thisYear - (ASSET_HISTORY_YEARS - 1) + i;
+    const asOf = year === thisYear ? todayDate : `${year}-12-31`;
     let total = Money.of(0);
+    let valued = 0;
+    let missing = 0;
     for (const r of eligible) {
-      if (r.status === 'sold' && r.sold_on! <= end) continue;
-      const latest = vals.filter((v) => v.asset_id === r.id && v.valued_on <= end).at(-1);
-      if (!latest) continue;
+      if ((r.sold_on && r.sold_on <= asOf) || (r.purchase_date && r.purchase_date > asOf)) continue;
+      const latest = vals.filter((v) => v.asset_id === r.id && v.valued_on <= asOf).at(-1);
+      if (!latest) {
+        missing++;
+        continue;
+      }
+      valued++;
       total = total.plus(assetFigures({ currentValue: latest.new_value, purchasePrice: null, ownershipPercent: r.ownership_percent, valueBasis: r.value_basis, status: 'owned', salePrice: null }).attributableValue);
     }
-    return { month, value: total.toString() };
+    return { year, asOf, value: valued === 0 && missing > 0 ? null : total.toString(), valued, missing };
   });
 }
 
