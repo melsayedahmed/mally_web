@@ -131,11 +131,7 @@ export function SidebarNav({ onNavigate, collapsed = false }: { onNavigate?: () 
     <nav aria-label={t('القائمة الرئيسية')} className="flex flex-col gap-4">
       {groups.map((group) => (
         <div key={group.title}>
-          {collapsed ? (
-            <div className="mx-auto mb-1.5 h-px w-6 bg-slate-200 dark:bg-slate-800" aria-hidden />
-          ) : (
-            <p className="mb-1 px-2.5 text-[11px] font-semibold tracking-wide text-slate-400 dark:text-slate-500">{group.title}</p>
-          )}
+          <GroupTitle title={group.title} collapsed={collapsed} />
           <ul className="flex flex-col gap-0.5">
             {group.items.map((item) => (
               <li key={item.path}>
@@ -149,12 +145,22 @@ export function SidebarNav({ onNavigate, collapsed = false }: { onNavigate?: () 
   );
 }
 
-/** Settings + help + sign out, pinned to the bottom of the sidebar. */
+/** A group's heading: its title, or a short rule when the sidebar is collapsed. */
+function GroupTitle({ title, collapsed }: { title: string; collapsed: boolean }) {
+  return collapsed ? (
+    <div className="mx-auto mb-1.5 h-px w-6 bg-slate-200 dark:bg-slate-800" aria-hidden />
+  ) : (
+    <p className="mb-1 px-2.5 text-[11px] font-semibold tracking-wide text-slate-400 dark:text-slate-500">{title}</p>
+  );
+}
+
+/** Settings + help + sign out: the last group, flowing right after the main navigation. */
 export function SidebarFooter({ onNavigate, collapsed = false }: { onNavigate?: () => void; collapsed?: boolean }) {
   const { user, logout } = useAuth();
   const unreadUpdates = useUpdatesUnread(!!user);
   return (
-    <div className="border-t border-slate-200/70 pt-3 dark:border-slate-800">
+    <div>
+      <GroupTitle title={SECONDARY_NAVIGATION.title} collapsed={collapsed} />
       <ul className="flex flex-col gap-0.5" aria-label={SECONDARY_NAVIGATION.title}>
         {SECONDARY_NAVIGATION.items.map((item) => (
           <li key={item.path}>
@@ -188,7 +194,7 @@ function SignOutEntry({ collapsed, onSignOut }: { collapsed: boolean; onSignOut:
   );
 }
 
-/** Full sidebar body: identity, primary navigation (scrolls), pinned secondary area. */
+/** Full sidebar body: identity on top, then every group (main and secondary) in one scrolling region. */
 export function SidebarContent({
   collapsed = false,
   onNavigate,
@@ -205,10 +211,10 @@ export function SidebarContent({
           <Brand collapsed={collapsed} />
           {onToggleCollapsed && <CollapseToggle collapsed={collapsed} onToggle={onToggleCollapsed} />}
         </div>
-        <div className={cn('-mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-4 [mask-image:linear-gradient(to_bottom,black_calc(100%-28px),transparent)]', collapsed && 'overflow-x-hidden')}>
+        <div className={cn('-mx-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-1 pb-1', collapsed && 'overflow-x-hidden')}>
           <SidebarNav collapsed={collapsed} onNavigate={onNavigate} />
+          <SidebarFooter collapsed={collapsed} onNavigate={onNavigate} />
         </div>
-        <SidebarFooter collapsed={collapsed} onNavigate={onNavigate} />
       </div>
     </TipLayer>
   );
