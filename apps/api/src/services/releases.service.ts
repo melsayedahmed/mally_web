@@ -4,7 +4,7 @@
  * commit messages); a failed build has no function and so no release. When
  * a production deployment first runs, its release is recorded once and its
  * notes are published as Latest updates with the deployment's time and
- * version. Nothing here may stop the app from starting: any failure is
+ * version, in English and (when the commit has a "بالعربية:" section) Arabic. Nothing here may stop the app from starting: any failure is
  * logged and the next start-up tries again.
  */
 import { readFileSync } from 'node:fs';
@@ -64,9 +64,9 @@ export async function recordRelease(db: Database, info: ReleaseInfo, runtimeEnv:
     for (const n of notes) {
       // A title already published for this version is skipped, never an error.
       const r = await tx.query(
-        `INSERT INTO app_updates (title, body, category, version, status, published_at, release_id)
-         VALUES ($1, $2, $3, $4, 'published', $5, $6) ON CONFLICT DO NOTHING RETURNING id`,
-        [n.title, n.body, n.category, version, info.builtAt, rows[0]!.id],
+        `INSERT INTO app_updates (title, body, category, version, status, published_at, release_id, title_en, body_en, title_ar, body_ar)
+         VALUES ($1, $2, $3, $4, 'published', $5, $6, $1, $2, $7, $8) ON CONFLICT DO NOTHING RETURNING id`,
+        [n.title, n.body, n.category, version, info.builtAt, rows[0]!.id, n.titleAr, n.bodyAr],
       );
       published += r.rows.length;
     }

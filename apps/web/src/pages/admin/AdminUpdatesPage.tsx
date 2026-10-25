@@ -1,4 +1,4 @@
-import { APP_UPDATE_CATEGORIES, type AdminAppUpdate, type AppUpdateCategory, appUpdateCreateSchema, appUpdateEditSchema } from '@pfm/shared';
+import { APP_UPDATE_CATEGORIES, type AdminAppUpdate, type AppUpdateCategory, appUpdateCreateSchema, appUpdateEditSchema, currentLanguage, localizeUpdate } from '@pfm/shared';
 import { Megaphone, Pencil, Send, Trash2, Undo2 } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { Button } from '../../components/ui/Button';
@@ -15,7 +15,9 @@ import { formatTimestamp } from '../../lib/format';
 import { newRequestId } from '../../lib/request-id';
 import { t } from '@pfm/shared';
 
-const EMPTY = { title: '', body: '', category: 'feature' as AppUpdateCategory, version: '', publish: false };
+const EMPTY = { titleAr: '', bodyAr: '', titleEn: '', bodyEn: '', category: 'feature' as AppUpdateCategory, version: '', publish: false };
+const LANGS = ['Ar', 'En'] as const;
+const ARABIC = /[\u0600-\u06FF]/;
 type Confirm = { kind: 'publish' | 'unpublish' | 'delete'; update: AdminAppUpdate } | null;
 
 /**
@@ -25,6 +27,10 @@ type Confirm = { kind: 'publish' | 'unpublish' | 'delete'; update: AdminAppUpdat
  * then publish (the publication time is the server's, at that moment). A published update can
  * be edited (it keeps its time and shows as edited) or taken back to draft;
  * only a draft can be deleted. Accounts see published updates only.
+ *
+ * Text in Arabic and English: each reader sees their app language, else the
+ * other one. One language is enough; the Arabic one (else the English one)
+ * is also the update's original title/description.
  */
 export function AdminUpdatesPage() {
   const list = useAdminUpdates();
@@ -47,10 +53,28 @@ export function AdminUpdatesPage() {
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
-    const input = { title: form.title, body: form.body, category: form.category, version: form.version };
+    // A language's title and description come together.
+    const half = LANGS.flatMap((l) => (!form[`title${l}`].trim() !== !form[`body${l}`].trim() ? [form[`title${l}`].trim() ? `body${l}` : `title${l}`] : []));
+    if (half.length) {
+      setErrors(Object.fromEntries(half.map((k) => [k, t('اكتب العنوان والوصف معاً لكل لغة')])));
+      return;
+    }
+    const main = form.titleAr.trim() || !form.titleEn.trim() ? 'Ar' : 'En';
+    const input = {
+      title: form[`title${main}`],
+      body: form[`body${main}`],
+      titleAr: form.titleAr,
+      bodyAr: form.bodyAr,
+      titleEn: form.titleEn,
+      bodyEn: form.bodyEn,
+      category: form.category,
+      version: form.version,
+    };
     const parsed = editing ? appUpdateEditSchema.safeParse(input) : appUpdateCreateSchema.safeParse({ ...input, publish: form.publish, requestId });
     if (!parsed.success) {
-      setErrors(Object.fromEntries(parsed.error.issues.map((i) => [String(i.path[0]), i.message])));
+      // Errors on the original text belong to the language it was taken from.
+      const field = (k: string) => (k === 'title' || k === 'body' ? `${k}${main}` : k);
+      setErrors(Object.fromEntries(parsed.error.issues.map((i) => [field(String(i.path[0])), i.message])));
       return;
     }
     setErrors({});
@@ -64,7 +88,18 @@ export function AdminUpdatesPage() {
   const startEdit = (u: AdminAppUpdate) => {
     setEditing(u);
     setErrors({});
-    setForm({ title: u.title, body: u.body, category: u.category, version: u.version ?? '', publish: false });
+    // An update written before translations existed: its text goes in the language it is in.
+    const legacy = !u.titleAr && !u.titleEn;
+    const ar = legacy && ARABIC.test(u.title);
+    setForm({
+      titleAr: u.titleAr ?? (ar ? u.title : ''),
+      bodyAr: u.bodyAr ?? (ar ? u.body : ''),
+      titleEn: u.titleEn ?? (legacy && !ar ? u.title : ''),
+      bodyEn: u.bodyEn ?? (legacy && !ar ? u.body : ''),
+      category: u.category,
+      version: u.version ?? '',
+      publish: false,
+    });
   };
   const run = () => {
     if (!confirm) return;
@@ -101,8 +136,22 @@ export function AdminUpdatesPage() {
               </option>
             ))}
           </SelectField>
-          <TextField label={t('العنوان')} required maxLength={120} value={form.title} onChange={(e) => set('title', e.target.value)} error={errors.title} />
-          <TextAreaField label={t('الوصف')} required maxLength={1000} rows={4} value={form.body} onChange={(e) => set('body', e.target.value)} error={errors.body} hint={`${count(form.body.length)} / 1000`} />
+          {LANGS.map((l) => (
+            <fieldset key={l} className="flex flex-col gap-3" dir={l === 'Ar' ? 'rtl' : 'ltr'} lang={l === 'Ar' ? 'ar' : 'en'}>
+              <TextField label={l === 'Ar' ? t('العنوان بالعربية') : t('العنوان بالإنجليزية')} maxLength={120} value={form[`title${l}`]} onChange={(e) => set(`title${l}`, e.target.value)} error={errors[`title${l}`]} />
+              <TextAreaField
+                label={l === 'Ar' ? t('الوصف بالعربية') : t('الوصف بالإنجليزية')}
+                maxLength={1000}
+                rows={3}
+                value={form[`body${l}`]}
+                onChange={(e) => set(`body${l}`, e.target.value)}
+                error={errors[`body${l}`]}
+                // Isolated left to right: "0 / 1000" in the Arabic fieldset too.
+                hint={`⁦${count(form[`body${l}`].length)} / 1000⁩`}
+              />
+            </fieldset>
+          ))}
+          <p className="-mt-1 text-xs leading-5 text-slate-500">{t('يكفي لغة واحدة؛ يرى كل قارئ لغة التطبيق عنده، وإلا اللغة الأخرى.')}</p>
           <TextField label={t('رقم الإصدار (اختياري)')} dir="ltr" placeholder="2.4.0" maxLength={24} value={form.version} onChange={(e) => set('version', e.target.value)} error={errors.version} />
           {!editing && (
             <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700">
@@ -140,7 +189,9 @@ export function AdminUpdatesPage() {
           <EmptyState compact icon={<Megaphone />} title={t('لا توجد تحديثات بعد')} />
         ) : (
           <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-            {list.data.map((u) => (
+            {list.data.map((u) => {
+              const text = localizeUpdate(u, currentLanguage());
+              return (
               <li key={u.id} className="flex flex-col gap-1.5 px-5 py-3 text-sm">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge tone={u.status === 'published' ? 'success' : 'neutral'} dot={false}>
@@ -154,14 +205,18 @@ export function AdminUpdatesPage() {
                   <Badge tone={CATEGORY_LOOK[u.category].tone} dot={false}>
                     {categoryLabel(u.category)}
                   </Badge>
-                  <span className="min-w-0 flex-1 truncate font-semibold text-slate-900 dark:text-white">{u.title}</span>
+                  <span className="min-w-0 flex-1 truncate font-semibold text-slate-900 dark:text-white" dir="auto" lang={text.lang ?? undefined}>
+                    {text.title}
+                  </span>
                   {u.version && (
                     <span className="num text-xs text-slate-500" dir="ltr">
                       v{u.version}
                     </span>
                   )}
                 </div>
-                <p className="line-clamp-2 text-slate-600 dark:text-slate-300">{u.body}</p>
+                <p className="line-clamp-2 text-slate-600 dark:text-slate-300" dir="auto" lang={text.lang ?? undefined}>
+                  {text.body}
+                </p>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs text-slate-500">
                     {u.publishedAt ? t('نُشر {0}', [formatTimestamp(u.publishedAt)]) : t('أُنشئ {0}', [formatTimestamp(u.createdAt)])}
@@ -184,7 +239,8 @@ export function AdminUpdatesPage() {
                   </span>
                 </div>
               </li>
-            ))}
+              );
+            })}
           </ul>
         )}
       </Card>

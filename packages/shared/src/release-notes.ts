@@ -7,6 +7,11 @@
  * refactoring, dependency bumps, CI, docs, formatting, merges) is left out,
  * and so is anything that looks like a credential. Technical details (file
  * paths, code, commit and migration numbers, schema terms) are removed.
+ *
+ * Arabic: a commit may end its body with a "بالعربية:" line followed by
+ * "- العنوان: الوصف" bullets, one per English note in the same order. There
+ * is no machine translation (no paid API, no dependency): a note without an
+ * Arabic bullet has no Arabic text, and readers of Arabic see the English one.
  */
 import type { AppUpdateCategory } from './updates';
 
@@ -17,9 +22,13 @@ export interface ReleaseCommit {
 }
 
 export interface ReleaseNote {
+  /** English. */
   title: string;
   body: string;
   category: AppUpdateCategory;
+  /** From the commit's "بالعربية:" section; null when it has none for this note. */
+  titleAr: string | null;
+  bodyAr: string | null;
 }
 
 /** At most this many notes per release (the rest are small enough to leave out). */
@@ -141,7 +150,20 @@ function topicOf(text: string) {
   return m && m[1]!.trim().split(/\s+/).length <= 4 ? { label: m[1]!.trim(), text: m[2]! } : null;
 }
 
-function note(rawTitle: string, rawBody: string, prefix: AppUpdateCategory | null | undefined): ReleaseNote | null {
+/** Starts a commit's Arabic notes (a line of its own). */
+const ARABIC_SECTION = /^[ \t]*(?:بالعربية|بالعربي|العربية|Arabic)[ \t]*:[ \t]*$/m;
+const ARABIC_LETTERS = /[\u0600-\u06FF]/;
+
+/** "- العنوان: الوصف" → the Arabic title and description of one note, or null. */
+function arabicText(item: string | undefined): { titleAr: string; bodyAr: string } | null {
+  const m = item ? /^([^:\n]{1,60}):\s+(.+)$/s.exec(item) : null;
+  if (!m || !ARABIC_LETTERS.test(m[1]!) || m[1]!.trim().split(/\s+/).length > 6 || SECRET.test(item!)) return null;
+  const titleAr = clip(cleanText(m[1]!).replace(/[.;:،؛]+$/, ''), 80);
+  const bodyAr = clip(withPeriod(cleanText(m[2]!)), 400);
+  return titleAr && bodyAr.length >= 4 ? { titleAr, bodyAr } : null;
+}
+
+function note(rawTitle: string, rawBody: string, prefix: AppUpdateCategory | null | undefined): Omit<ReleaseNote, 'titleAr' | 'bodyAr'> | null {
   if (SECRET.test(rawTitle) || SECRET.test(rawBody)) return null;
   const title = clip(sentenceCase(cleanText(rawTitle).replace(/[.;:]+$/, '')), 80);
   const body = clip(withPeriod(sentenceCase(cleanText(rawBody))), 400);
@@ -154,11 +176,15 @@ function note(rawTitle: string, rawBody: string, prefix: AppUpdateCategory | nul
 export function notesFromCommit(message: string): ReleaseNote[] {
   const lines = message.replace(/\r\n/g, '\n').split('\n');
   let subject = (lines[0] ?? '').trim();
-  const body = lines
+  const full = lines
     .slice(1)
     .filter((l) => !TRAILER.test(l.trim()))
-    .join('\n')
-    .trim();
+    .join('\n');
+  const split = ARABIC_SECTION.exec(full);
+  const body = (split ? full.slice(0, split.index) : full).trim();
+  const arabic = split ? bullets(full.slice(split.index + split[0].length)) : [];
+  const withArabic = (n: Omit<ReleaseNote, 'titleAr' | 'bodyAr'> | null, i: number): ReleaseNote | null =>
+    n && { ...n, titleAr: null, bodyAr: null, ...arabicText(arabic[i]) };
   if (!subject || INTERNAL.test(subject)) return [];
   let prefix: AppUpdateCategory | null | undefined;
   const conv = CONVENTIONAL.exec(subject);
@@ -170,7 +196,7 @@ export function notesFromCommit(message: string): ReleaseNote[] {
   const items = bullets(body);
   const topics = items.map(topicOf);
   if (items.length > 1 && topics.every(Boolean)) {
-    return topics.map((t) => note(t!.label, t!.text, prefix)).filter((n): n is ReleaseNote => n !== null);
+    return topics.map((t, i) => withArabic(note(t!.label, t!.text, prefix), i)).filter((n): n is ReleaseNote => n !== null);
   }
   // The first point: the first bullet, else the first paragraph that isn't a "Section:" heading.
   const first =
@@ -179,7 +205,7 @@ export function notesFromCommit(message: string): ReleaseNote[] {
       .split(/\n\s*\n/)
       .map((p) => p.replace(/\s+/g, ' ').trim())
       .find((p) => p && !p.endsWith(':'));
-  const n = note(subject, first || subject, prefix);
+  const n = withArabic(note(subject, first || subject, prefix), 0);
   return n ? [n] : [];
 }
 

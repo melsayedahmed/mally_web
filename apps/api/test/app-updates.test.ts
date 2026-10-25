@@ -129,6 +129,25 @@ describe('no duplicates, valid input', () => {
   });
 });
 
+describe('languages', () => {
+  it('an update holds an English and an Arabic text; a language comes as a whole pair; old updates keep their text', async () => {
+    const { admin, reader } = await setup();
+    const u = await draft(admin, { title: 'المحافظ', body: 'اسحب البطاقات', titleAr: 'المحافظ', bodyAr: 'اسحب البطاقات', titleEn: 'Wallets', bodyEn: 'Drag the cards', publish: true });
+    expect(u).toMatchObject({ titleAr: 'المحافظ', bodyAr: 'اسحب البطاقات', titleEn: 'Wallets', bodyEn: 'Drag the cards' });
+    expect((await feed(reader)).updates[0]).toMatchObject({ titleEn: 'Wallets', titleAr: 'المحافظ' });
+
+    // Half a pair is refused; an empty one is none.
+    expect((await as(admin, 'POST', '/api/admin/updates', { title: 'x', body: 'y', category: 'fix', titleEn: 'Only a title' })).status).toBe(400);
+    expect((await as(admin, 'PATCH', `/api/admin/updates/${u.id}`, { bodyEn: 'Only a body' })).status).toBe(400);
+    const cleared = await ok<any>(as(admin, 'PATCH', `/api/admin/updates/${u.id}`, { titleEn: '', bodyEn: '' }));
+    expect(cleared).toMatchObject({ titleEn: null, bodyEn: null, titleAr: 'المحافظ' });
+
+    // An update written before translations: no translations, its text unchanged.
+    await ctx.rawDb.query(`INSERT INTO app_updates (title, body, category, status, published_at) VALUES ('قديم', 'نص قديم', 'fix', 'published', now())`);
+    expect((await feed(reader)).updates[0]).toMatchObject({ title: 'قديم', body: 'نص قديم', titleEn: null, titleAr: null });
+  });
+});
+
 describe('new since the last visit', () => {
   it('new until the list is opened; updates published before the account existed are not new', async () => {
     const { admin, reader } = await setup();

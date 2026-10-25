@@ -39,6 +39,13 @@ const USER_FIELDS = new Set([
 const CATALOG_PATHS = ['/gamification', '/investments/rewards', '/zakat'];
 
 /**
+ * Responses that are content in both languages already (Latest updates:
+ * English and Arabic texts chosen by the page): never translated, so an
+ * Arabic text stays Arabic — and is saved back unchanged.
+ */
+const CONTENT_PATHS = ['/updates', '/admin/updates'];
+
+/**
  * Records the system keeps under a fixed name (looked up by that name, never
  * renamed): shown in the interface language wherever they appear.
  */
@@ -89,8 +96,9 @@ async function request<T>(method: string, path: string, body?: unknown, query?: 
     const fields = err?.fields ? Object.fromEntries(Object.entries(err.fields).map(([k, v]) => [k, translateText(v)])) : undefined;
     throw new ApiError(err?.message ? translateText(err.message) : t('حدث خطأ غير متوقع'), res.status, err?.code ?? 'UNKNOWN', fields, err?.rule);
   }
-  if (currentLanguage() !== 'en') return json.data;
-  return localize(json.data, CATALOG_PATHS.some((p) => path === p || path.startsWith(p + '/') || path.startsWith(p + '?'))) as T;
+  const under = (paths: string[]) => paths.some((p) => path === p || path.startsWith(p + '/') || path.startsWith(p + '?'));
+  if (currentLanguage() !== 'en' || under(CONTENT_PATHS)) return json.data;
+  return localize(json.data, under(CATALOG_PATHS)) as T;
 }
 
 export const api = {

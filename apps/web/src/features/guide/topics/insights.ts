@@ -127,6 +127,7 @@ export const INSIGHT_TOPICS: GuideTopic[] = [
     purpose: L('لتعرف ما تغيّر في التطبيق ومتى، دون أن تبحث عنه.', 'To know what changed in the app and when, without looking for it.'),
     elements: [
       L('بطاقة لكل تحديث: العنوان والوصف والتصنيف (ميزة جديدة، تحسين، إصلاح، أمان، مالي) وتاريخ ووقت النشر بتوقيتك، ورقم الإصدار إن وُجد.', 'A card per update: title, description, category (new feature, improvement, fix, security, financial), the publication date and time in your time zone, and the version when there is one.'),
+      L('العنوان والوصف بلغة التطبيق عندك؛ إن لم تتوفر ترجمة لتحديث يظهر باللغة الأخرى.', 'The title and description are in your app language; an update with no translation shows in the other language.'),
       L('تصفية حسب التصنيف، وعلامة «جديد» على ما نُشر منذ آخر زيارة، ونقطة بجانب «آخر التحديثات» في القائمة.', 'Filters by category, a “new” mark on what was published since your last visit, and a dot beside “Latest updates” in the menu.'),
     ],
     workflows: [],

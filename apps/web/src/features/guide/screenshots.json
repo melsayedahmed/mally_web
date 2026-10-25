@@ -1611,9 +1611,9 @@
       }
     },
     "updates": {
-      "sourceHash": "52b63ae27ae72d88",
-      "capturedAt": "2026-10-24T23:28:04.024Z",
-      "appVersion": "0.1.0+02aefc5+changes",
+      "sourceHash": "93ff1804bcf8c38d",
+      "capturedAt": "2026-10-25T01:21:37.744Z",
+      "appVersion": "0.1.0+f942995+changes",
       "files": {
         "ar": {
           "desktop": {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_RELEASE_NOTES, categorize, cleanText, commitsSince, notesFromCommit, releaseNotes } from '../src/release-notes';
+import { localizeUpdate } from '../src/updates';
 
 const TRAILER = '\n\nCo-Authored-By: Someone <someone@example.com>';
 
@@ -9,17 +10,17 @@ describe('notes from a commit', () => {
       `Wallet order, Gold & Silver\n\n- Wallets: drag a card before or after any other card; the order is saved\n  per account (0075).\n- Gold & Silver: silver pieces with their own fineness. 0076 adds a metal column defaulting to gold.${TRAILER}`,
     );
     expect(notes).toEqual([
-      { title: 'Wallets', body: 'Drag a card before or after any other card; the order is saved per account.', category: 'feature' },
-      { title: 'Gold & Silver', body: 'Silver pieces with their own fineness.', category: 'feature' },
+      { title: 'Wallets', body: 'Drag a card before or after any other card; the order is saved per account.', category: 'feature', titleAr: null, bodyAr: null },
+      { title: 'Gold & Silver', body: 'Silver pieces with their own fineness.', category: 'feature', titleAr: null, bodyAr: null },
     ]);
   });
 
   it('otherwise one note: the subject and the first point', () => {
     const [n, ...rest] = notesFromCommit(`Delete credit cards without losing their history or their debt\n\n- Every card can be deleted; its expenses stay.\n- Debts keep counting.${TRAILER}`);
     expect(rest).toEqual([]);
-    expect(n).toEqual({ title: 'Delete credit cards without losing their history or their debt', body: 'Every card can be deleted; its expenses stay.', category: 'financial' });
+    expect(n).toEqual({ title: 'Delete credit cards without losing their history or their debt', body: 'Every card can be deleted; its expenses stay.', category: 'financial', titleAr: null, bodyAr: null });
     // No body: the subject is the description too.
-    expect(notesFromCommit('Add a monthly savings chart')).toEqual([{ title: 'Add a monthly savings chart', body: 'Add a monthly savings chart.', category: 'feature' }]);
+    expect(notesFromCommit('Add a monthly savings chart')).toEqual([{ title: 'Add a monthly savings chart', body: 'Add a monthly savings chart.', category: 'feature', titleAr: null, bodyAr: null }]);
     // A "Section:" heading is skipped.
     expect(notesFromCommit('Card corrections\n\nCorrections (migration 0072):\n\nCancel any active plan.')[0]!.body).toBe('Cancel any active plan.');
   });
@@ -70,6 +71,51 @@ describe('notes from a commit', () => {
   it('cleanText removes code, paths, commit ids and build sentences', () => {
     expect(cleanText('Shown on the page (see `apps/web/src/x.tsx`) in apps/api/src/y.ts. Migration 0078 adds a table. Faster, fixed in 471930d.')).toBe('Shown on the page. Faster, fixed.');
     expect(cleanText('Balances stay (row lock; a repeat is refused), all good')).toBe('Balances stay, all good');
+  });
+});
+
+describe('Arabic', () => {
+  it('a "بالعربية:" section gives each note, in order, its Arabic title and description', () => {
+    const notes = notesFromCommit(
+      `Wallet order, Gold & Silver\n\n- Wallets: drag cards into any order.\n- Gold & Silver: silver beside gold.\n\nبالعربية:\n- المحافظ: اسحب البطاقات لترتيبها (0075).\n- الذهب والفضة: الفضة بجانب الذهب.\n\nCo-Authored-By: X <x@example.com>`,
+    );
+    expect(notes.map((n) => [n.title, n.titleAr, n.bodyAr])).toEqual([
+      ['Wallets', 'المحافظ', 'اسحب البطاقات لترتيبها.'],
+      ['Gold & Silver', 'الذهب والفضة', 'الفضة بجانب الذهب.'],
+    ]);
+    // The Arabic section is never part of the English description.
+    expect(notes[1]!.body).toBe('Silver beside gold.');
+  });
+
+  it('one note per commit takes the first Arabic bullet; a missing or malformed one leaves Arabic empty', () => {
+    expect(notesFromCommit('Add reports\n\nMonthly reports.\n\nبالعربية:\n- التقارير: تقارير شهرية.')[0]).toMatchObject({ titleAr: 'التقارير', bodyAr: 'تقارير شهرية.' });
+    expect(notesFromCommit('Add reports\n\nMonthly reports.')[0]).toMatchObject({ titleAr: null, bodyAr: null });
+    expect(notesFromCommit('Add reports\n\nMonthly reports.\n\nبالعربية:\n- تقارير شهرية بلا عنوان')[0]).toMatchObject({ titleAr: null, bodyAr: null });
+    // Two topics, one Arabic bullet: the second note has no Arabic.
+    const two = notesFromCommit('X\n\n- Wallets: cards in any order.\n- Reports: monthly reports.\n\nبالعربية:\n- المحافظ: الترتيب.');
+    expect(two.map((n) => n.titleAr)).toEqual(['المحافظ', null]);
+  });
+
+  it('a credential in the Arabic text drops only the Arabic text', () => {
+    const [n] = notesFromCommit('Add reports\n\nMonthly reports.\n\nبالعربية:\n- التقارير: المفتاح sk-ant-abcdefghijklmnop1234');
+    expect(n).toMatchObject({ title: 'Add reports', titleAr: null, bodyAr: null });
+  });
+});
+
+describe('the text shown in each language', () => {
+  const base = { title: 'Original', body: 'Original body', titleEn: null, bodyEn: null, titleAr: null, bodyAr: null };
+  it("the app language's text, else the other language's, else the original", () => {
+    const both = { ...base, titleEn: 'Wallets', bodyEn: 'Order.', titleAr: 'المحافظ', bodyAr: 'الترتيب.' };
+    expect(localizeUpdate(both, 'en')).toEqual({ title: 'Wallets', body: 'Order.', lang: 'en' });
+    expect(localizeUpdate(both, 'ar')).toEqual({ title: 'المحافظ', body: 'الترتيب.', lang: 'ar' });
+    const english = { ...base, titleEn: 'Wallets', bodyEn: 'Order.' };
+    expect(localizeUpdate(english, 'ar')).toEqual({ title: 'Wallets', body: 'Order.', lang: 'en' });
+    expect(localizeUpdate({ ...base, titleAr: 'المحافظ', bodyAr: 'الترتيب.' }, 'en')).toEqual({ title: 'المحافظ', body: 'الترتيب.', lang: 'ar' });
+    // An update from before translations: its original text in both languages.
+    expect(localizeUpdate(base, 'en')).toEqual({ title: 'Original', body: 'Original body', lang: null });
+    expect(localizeUpdate(base, 'ar')).toEqual({ title: 'Original', body: 'Original body', lang: null });
+    // Half a translation is not used.
+    expect(localizeUpdate({ ...base, titleAr: 'المحافظ' }, 'ar').title).toBe('Original');
   });
 });
 

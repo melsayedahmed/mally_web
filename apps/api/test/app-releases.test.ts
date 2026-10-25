@@ -111,7 +111,27 @@ describe('recording a release', () => {
     ctx = await createTestContext();
     await recordRelease(ctx.rawDb, release('aa', '2026-10-25T09:30:00.000Z', [['aa', 'Add reports\n\nMonthly reports per wallet.']]), 'production');
     const res = await ctx.request('GET', '/api/updates', undefined, ctx.user.cookie);
-    expect(res.body.data.updates).toMatchObject([{ title: 'Add reports', body: 'Monthly reports per wallet.', category: 'feature', version: '2026.10.25-aa00000', publishedAt: '2026-10-25T09:30:00.000Z' }]);
+    expect(res.body.data.updates).toMatchObject([{ title: 'Add reports', body: 'Monthly reports per wallet.', category: 'feature', version: '2026.10.25-aa00000', publishedAt: '2026-10-25T09:30:00.000Z', editedAt: null }]);
+  });
+
+  it('one update per note holds both languages; without an Arabic section, Arabic is empty (readers fall back to English)', async () => {
+    ctx = await createTestContext();
+    await recordRelease(ctx.rawDb, release('a1', '2026-10-20T00:00:00.000Z', [['a1', 'Add budgets\n\nA monthly budget per category.']]), 'production');
+    const info = release('bb', '2026-10-25T09:30:00.000Z', [
+      ['bb', 'Wallets and reports\n\n- Wallets: drag cards into any order.\n- Reports: monthly reports per wallet.\n\nبالعربية:\n- المحافظ: اسحب البطاقات لترتيبها.\n- التقارير: تقارير شهرية لكل محفظة.'],
+      ['a1', 'Add budgets'],
+    ]);
+    await recordRelease(ctx.rawDb, info, 'production');
+    const { updates } = (await ctx.request('GET', '/api/updates', undefined, ctx.user.cookie)).body.data;
+    // Newest first (one release's notes share its time; the later row comes first).
+    expect(updates.map((u: any) => [u.titleEn, u.bodyEn, u.titleAr, u.bodyAr])).toEqual([
+      ['Reports', 'Monthly reports per wallet.', 'التقارير', 'تقارير شهرية لكل محفظة.'],
+      ['Wallets', 'Drag cards into any order.', 'المحافظ', 'اسحب البطاقات لترتيبها.'],
+      ['Add budgets', 'A monthly budget per category.', null, null],
+    ]);
+    // One row per note (not one per language), one release per commit.
+    expect((await ctx.rawDb.query('SELECT count(*)::int AS n FROM app_updates')).rows[0]).toEqual({ n: 3 });
+    expect(await recordRelease(ctx.rawDb, info, 'production')).toEqual({ recorded: false, reason: 'already-recorded' });
   });
 });
 

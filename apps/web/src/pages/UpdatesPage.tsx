@@ -1,4 +1,4 @@
-import { APP_UPDATE_CATEGORIES, type AppUpdate, type AppUpdateCategory } from '@pfm/shared';
+import { APP_UPDATE_CATEGORIES, type AppUpdate, type AppUpdateCategory, currentLanguage, localizeUpdate } from '@pfm/shared';
 import { Megaphone } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Badge, Card } from '../components/ui/Card';
@@ -92,6 +92,9 @@ export function UpdatesPage() {
 
 function UpdateCard({ update: u }: { update: AppUpdate }) {
   const look = CATEGORY_LOOK[u.category];
+  // The app language's text, else the other language's (marked so it keeps its own direction).
+  const text = localizeUpdate(u, currentLanguage());
+  const lang = text.lang ?? undefined;
   const Icon = look.icon;
   return (
     <Card className={cn('flex gap-3 p-4 sm:gap-4 sm:p-5', u.unread && 'ring-1 ring-brand-500/40')}>
@@ -100,14 +103,18 @@ function UpdateCard({ update: u }: { update: AppUpdate }) {
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <h2 className="min-w-0 break-words font-semibold leading-6 text-slate-900 dark:text-white">{u.title}</h2>
+          <h2 className="min-w-0 break-words font-semibold leading-6 text-slate-900 dark:text-white" lang={lang} dir="auto">
+            {text.title}
+          </h2>
           {u.unread && (
             <Badge tone="brand" dot>
               {t('جديد')}
             </Badge>
           )}
         </div>
-        <p className="mt-1 whitespace-pre-line break-words text-sm leading-6 text-slate-600 dark:text-slate-300">{u.body}</p>
+        <p className="mt-1 whitespace-pre-line break-words text-sm leading-6 text-slate-600 dark:text-slate-300" lang={lang} dir="auto">
+          {text.body}
+        </p>
         <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
           <Badge tone={look.tone} dot={false}>
             {categoryLabel(u.category)}

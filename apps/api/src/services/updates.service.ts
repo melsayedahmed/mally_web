@@ -16,12 +16,14 @@ type Row = Record<string, unknown>;
 /**
  * Published updates, newest first, each marked new when published after the
  * account last opened the list (before the first visit: after the account
- * was created, so a new account doesn't start with a backlog of "new").
+ * was created, so a new account doesn't start with a backlog of "new"). Edited
+ * means changed after it was both written and published (a release note is
+ * written after its deployment time, which is not an edit).
  */
 export async function listPublished(q: Queryable, limit = 200): Promise<AppUpdatesList> {
   const { rows } = await q.query<Row>(
-    `SELECT u.id, u.title, u.body, u.category, u.version, u.published_at,
-            CASE WHEN u.updated_at > u.published_at THEN u.updated_at END AS edited_at,
+    `SELECT u.id, u.title, u.body, u.title_en, u.body_en, u.title_ar, u.body_ar, u.category, u.version, u.published_at,
+            CASE WHEN u.updated_at > greatest(u.published_at, u.created_at) THEN u.updated_at END AS edited_at,
             u.published_at > coalesce(s.updates_seen_at, s.created_at) AS unread
        FROM app_updates u CROSS JOIN settings s
       WHERE u.status = 'published'
@@ -48,7 +50,7 @@ export async function markSeen(q: Queryable): Promise<void> {
 
 // ---------------------------------------------------------------- administration
 
-const ADMIN_SELECT = `SELECT a.id, a.title, a.body, a.category, a.version, a.status, a.published_at, a.created_at, a.updated_at, u.email AS created_by,
+const ADMIN_SELECT = `SELECT a.id, a.title, a.body, a.title_en, a.body_en, a.title_ar, a.body_ar, a.category, a.version, a.status, a.published_at, a.created_at, a.updated_at, u.email AS created_by,
            a.release_id IS NOT NULL AS automatic
     FROM app_updates a LEFT JOIN users u ON u.id = a.created_by`;
 
@@ -84,9 +86,9 @@ export function create(db: Database, userId: number, input: AppUpdateCreate): Pr
     }
     const { rows } = await guardDuplicate(() =>
       tx.query<{ id: number }>(
-        `INSERT INTO app_updates (title, body, category, version, status, published_at, request_id, created_by)
-         VALUES ($1, $2, $3, $4, $5, CASE WHEN $5 = 'published' THEN now() END, $6, $7) RETURNING id`,
-        [input.title, input.body, input.category, input.version, input.publish ? 'published' : 'draft', input.requestId ?? null, userId],
+        `INSERT INTO app_updates (title, body, category, version, status, published_at, request_id, created_by, title_en, body_en, title_ar, body_ar)
+         VALUES ($1, $2, $3, $4, $5, CASE WHEN $5 = 'published' THEN now() END, $6, $7, $8, $9, $10, $11) RETURNING id`,
+        [input.title, input.body, input.category, input.version, input.publish ? 'published' : 'draft', input.requestId ?? null, userId, input.titleEn, input.bodyEn, input.titleAr, input.bodyAr],
       ),
     );
     return getOne(tx, rows[0]!.id);
