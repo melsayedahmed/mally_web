@@ -114,6 +114,7 @@ export function useBillingAdmin() {
     createCoupon: useAdminMutation((c: CouponInput) => api.post('/admin/billing/coupons', c)),
     editCoupon: useAdminMutation(({ id, patch }: { id: number; patch: Partial<CouponInput> }) => api.patch(`/admin/billing/coupons/${id}`, patch)),
     grant: useAdminMutation(({ userId, days, note }: { userId: number; days: number; note?: string }) => api.post(`/admin/billing/subscribers/${userId}/grant`, { days, note })),
+    resetRevenue: useAdminMutation(() => api.post<BillingStats>('/admin/billing/revenue/reset', {})),
     end: useAdminMutation(({ userId, action, note }: { userId: number; action: 'cancel' | 'revoke'; note?: string }) => api.post(`/admin/billing/subscribers/${userId}/${action}`, { note })),
   };
 }

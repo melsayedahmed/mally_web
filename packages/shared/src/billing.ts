@@ -218,8 +218,11 @@ export interface BillingStats {
   trialAccounts: number;
   pendingRequests: number;
   approvedThisMonth: number;
+  /** Revenue: approved payments reviewed this month / in all, after the revenue baseline when one is set. */
   revenueThisMonth: string;
   revenueTotal: string;
+  /** When revenue was last reset («تصفير الإيرادات»); null = counted from the beginning. */
+  revenueSince: string | null;
   couponRedemptions: number;
 }
 

@@ -570,16 +570,39 @@ export function endPro(db: Database, userId: number, status: 'cancelled' | 'revo
 
 // ---------------------------------------------------------------- administration: numbers
 
+/** Revenue counts approved payments reviewed after the baseline (none set = all of them). */
+const AFTER_BASELINE = `(b.revenue_since IS NULL OR r.reviewed_at > b.revenue_since)`;
+
 export async function stats(db: Queryable): Promise<BillingStats> {
   const { rows } = await db.query<Row>(
-    `SELECT (SELECT count(DISTINCT p.user_id)::int FROM user_plans p WHERE ${COVERS_NOW} AND p.source <> 'trial') AS pro_accounts,
+    `WITH b AS (SELECT revenue_since FROM billing_settings)
+     SELECT (SELECT count(DISTINCT p.user_id)::int FROM user_plans p WHERE ${COVERS_NOW} AND p.source <> 'trial') AS pro_accounts,
             (SELECT count(DISTINCT p.user_id)::int FROM user_plans p WHERE ${COVERS_NOW} AND p.source = 'trial') AS trial_accounts,
             (SELECT count(*)::int FROM payment_requests WHERE status = 'pending') AS pending_requests,
             (SELECT count(*)::int FROM payment_requests WHERE status = 'approved' AND reviewed_at >= date_trunc('month', now())) AS approved_this_month,
-            (SELECT coalesce(sum(amount), 0) FROM payment_requests WHERE status = 'approved' AND reviewed_at >= date_trunc('month', now())) AS revenue_this_month,
-            (SELECT coalesce(sum(amount), 0) FROM payment_requests WHERE status = 'approved') AS revenue_total,
+            (SELECT coalesce(sum(r.amount), 0) FROM payment_requests r, b WHERE r.status = 'approved' AND r.reviewed_at >= date_trunc('month', now()) AND ${AFTER_BASELINE}) AS revenue_this_month,
+            (SELECT coalesce(sum(r.amount), 0) FROM payment_requests r, b WHERE r.status = 'approved' AND ${AFTER_BASELINE}) AS revenue_total,
+            (SELECT revenue_since FROM b) AS revenue_since,
             (SELECT count(*)::int FROM coupon_redemptions WHERE released_at IS NULL) AS coupon_redemptions`,
   );
   const s = mapRow<BillingStats>(rows[0]!);
-  return { ...s, revenueThisMonth: Money.of(s.revenueThisMonth).toString(), revenueTotal: Money.of(s.revenueTotal).toString() };
+  return {
+    ...s,
+    revenueThisMonth: Money.of(s.revenueThisMonth).toString(),
+    revenueTotal: Money.of(s.revenueTotal).toString(),
+    revenueSince: s.revenueSince ? new Date(s.revenueSince).toISOString() : null,
+  };
+}
+
+/**
+ * «تصفير الإيرادات»: revenue counts from now. Moves the reporting baseline
+ * only — no payment request, plan, coupon or account is changed or deleted.
+ * Returns the figures as they were (for the audit log) and after.
+ */
+export async function resetRevenue(db: Database): Promise<{ before: BillingStats; after: BillingStats }> {
+  return db.transaction(async (tx) => {
+    const before = await stats(tx);
+    await tx.query('UPDATE billing_settings SET revenue_since = now()');
+    return { before, after: await stats(tx) };
+  });
 }

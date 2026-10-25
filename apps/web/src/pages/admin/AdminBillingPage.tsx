@@ -100,6 +100,10 @@ export function AdminBillingPage() {
 
 function Stats() {
   const s = useBillingStats().data;
+  const m = useBillingAdmin();
+  const fail = useFail();
+  const toast = useToast();
+  const [confirm, setConfirm] = useState(false);
   const items = [
     [t('حسابات Pro'), s?.proAccounts],
     [t('في التجربة'), s?.trialAccounts],
@@ -109,13 +113,31 @@ function Stats() {
     [t('إجمالي الإيراد'), s && egp(s.revenueTotal)],
   ] as const;
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-      {items.map(([label, value]) => (
-        <Card key={label} className="p-4">
-          <p className="text-xs text-slate-500">{label}</p>
-          <p className="num mt-1 text-lg font-bold text-slate-900 dark:text-white">{value ?? '—'}</p>
-        </Card>
-      ))}
+    <div className="flex flex-col gap-2">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        {items.map(([label, value]) => (
+          <Card key={label} className="p-4">
+            <p className="text-xs text-slate-500">{label}</p>
+            <p className="num mt-1 text-lg font-bold text-slate-900 dark:text-white">{value ?? '—'}</p>
+          </Card>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center justify-end gap-2 text-xs text-slate-500">
+        {s?.revenueSince && <span data-revenue-since>{t('الإيرادات محسوبة منذ {0}', [formatTimestamp(s.revenueSince)])}</span>}
+        <Button type="button" variant="ghost" size="sm" onClick={() => setConfirm(true)} disabled={!s}>
+          {t('تصفير الإيرادات')}
+        </Button>
+      </div>
+      <ConfirmDialog
+        open={confirm}
+        title={t('تصفير الإيرادات؟')}
+        message={t('يبدأ «إيراد هذا الشهر» و«إجمالي الإيراد» من الصفر من الآن، وتُحتسب المدفوعات المقبولة بعد ذلك كالمعتاد. تصفير الإحصاءات فقط: لا يتغير أي حساب أو اشتراك Pro فعّال أو طلب دفع أو سجل مدفوعات سابق، ولا تتغير بقية الأرقام.')}
+        confirmLabel={t('تصفير الإيرادات')}
+        tone="danger"
+        busy={m.resetRevenue.isPending}
+        onConfirm={() => m.resetRevenue.mutateAsync(undefined).then(() => (setConfirm(false), toast.success(t('صُفّرت الإيرادات'))), fail)}
+        onCancel={() => setConfirm(false)}
+      />
     </div>
   );
 }

@@ -55,6 +55,11 @@ export function billingRoutes(app: FastifyInstance, db: Database) {
     logSecurityEvent(db, { kind: 'admin_billing', userId: req.auth!.userId, client: req.ip, detail: { action, ...detail } });
 
   app.get('/api/admin/billing/stats', ADMIN, async () => ({ data: await billing.stats(db) }));
+  app.post('/api/admin/billing/revenue/reset', ADMIN, async (req) => {
+    const { before, after } = await billing.resetRevenue(db);
+    await audit(req, 'revenue_reset', { revenueTotal: before.revenueTotal, revenueThisMonth: before.revenueThisMonth, previousBaseline: before.revenueSince, since: after.revenueSince });
+    return { data: after };
+  });
   app.get('/api/admin/billing/settings', ADMIN, async () => ({ data: await billing.getSettings(db) }));
   app.put('/api/admin/billing/settings', ADMIN, async (req) => {
     const s = await billing.updateSettings(db, me(req), validate(billingSettingsSchema, req.body));

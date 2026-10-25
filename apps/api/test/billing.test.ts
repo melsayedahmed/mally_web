@@ -435,3 +435,57 @@ describe('the Telegram community link', () => {
     expect((await me(user)).telegramUrl).toBeNull();
   });
 });
+
+describe('reset revenue («تصفير الإيرادات»)', () => {
+  it('revenue starts again from 0; Pro accounts, trials, payment records and every other figure stay as they are; new revenue counts', async () => {
+    const { admin } = await setup();
+    // Monthly 240: two paying accounts (Pro) with 480 between them, one on a trial, one request pending.
+    const settings = await ok<any>(as(admin, 'GET', '/api/admin/billing/settings'));
+    await ok(as(admin, 'PUT', '/api/admin/billing/settings', { ...settings, proMonthlyPrice: '240', freeLimits: LIMITS }));
+    const pro1 = await ctx.registerUser(`pro1.${randomUUID().slice(0, 8)}@example.com`, testPhone());
+    const pro2 = await ctx.registerUser(`pro2.${randomUUID().slice(0, 8)}@example.com`, testPhone());
+    const trial = await ctx.registerUser(`trial.${randomUUID().slice(0, 8)}@example.com`, testPhone());
+    const waiting = await ctx.registerUser(`wait.${randomUUID().slice(0, 8)}@example.com`, testPhone());
+    const a = await ok<any>(submit(pro1), 201);
+    const b = await ok<any>(submit(pro2), 201);
+    expect([a.amount, b.amount]).toEqual(['240.00', '240.00']);
+    await ok(as(admin, 'POST', `/api/admin/billing/requests/${a.id}/approve`));
+    await ok(as(admin, 'POST', `/api/admin/billing/requests/${b.id}/approve`));
+    await ok(as(trial, 'POST', '/api/billing/trial'));
+    await ok(submit(waiting), 201);
+
+    const stats = () => ok<any>(as(admin, 'GET', '/api/admin/billing/stats'));
+    const records = async () => ({
+      requests: (await ctx.rawDb.query('SELECT id, user_id, status, amount, list_price, discount, fee_amount, reviewed_at, updated_at FROM payment_requests ORDER BY id')).rows,
+      plans: (await ctx.rawDb.query('SELECT id, user_id, source, starts_at, ends_at, status, payment_request_id FROM user_plans ORDER BY id')).rows,
+      users: (await ctx.rawDb.query('SELECT id, email, role, updated_at FROM users ORDER BY id')).rows,
+      settings: (await ctx.rawDb.query('SELECT pro_monthly_price, pro_annual_price, period_fees, payment_methods, free_limits FROM billing_settings')).rows,
+      coupons: (await ctx.rawDb.query('SELECT * FROM coupons ORDER BY id')).rows,
+    });
+    const before = await stats();
+    expect(before).toMatchObject({ proAccounts: 2, trialAccounts: 1, pendingRequests: 1, approvedThisMonth: 2, revenueThisMonth: '480.00', revenueTotal: '480.00', revenueSince: null });
+    const kept = await records();
+
+    // Only administrators.
+    expect((await as(pro1, 'POST', '/api/admin/billing/revenue/reset')).status).toBe(403);
+
+    const reset = await ok<any>(as(admin, 'POST', '/api/admin/billing/revenue/reset'));
+    expect(reset).toMatchObject({ revenueThisMonth: '0.00', revenueTotal: '0.00', proAccounts: 2, trialAccounts: 1, pendingRequests: 1, approvedThisMonth: 2 });
+    expect(Date.parse(reset.revenueSince)).toBeGreaterThan(Date.now() - 60_000);
+    // Persisted: a new request (a refresh) reads the same.
+    expect(await stats()).toEqual(reset);
+    // Nothing else changed: payment records, plans, accounts, prices, coupons.
+    expect(await records()).toEqual(kept);
+    for (const u of [pro1, pro2]) expect((await me(u)).plan).toBe('pro');
+    expect((await me(trial)).onTrial).toBe(true);
+    // Audited, with the figures as they were.
+    const log = (await ctx.rawDb.query(`SELECT detail FROM security_events WHERE kind = 'admin_billing' AND detail->>'action' = 'revenue_reset'`)).rows;
+    expect(log).toHaveLength(1);
+    expect(log[0]?.detail).toMatchObject({ revenueTotal: '480.00', revenueThisMonth: '480.00', previousBaseline: null });
+
+    // A payment approved after the reset counts as usual (here the pending one, 240).
+    const pending = (await ok<any[]>(as(admin, 'GET', '/api/admin/billing/requests?status=pending')))[0];
+    await ok(as(admin, 'POST', `/api/admin/billing/requests/${pending.id}/approve`));
+    expect(await stats()).toMatchObject({ revenueThisMonth: '240.00', revenueTotal: '240.00', proAccounts: 3, pendingRequests: 0, approvedThisMonth: 3 });
+  });
+});
