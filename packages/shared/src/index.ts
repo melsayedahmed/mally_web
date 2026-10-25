@@ -33,3 +33,4 @@ export * from './legal/privacy-policy';
 export * from './updates';
 export * from './release-notes';
 export * from './billing';
+export * from './referrals';

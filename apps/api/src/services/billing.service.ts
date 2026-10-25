@@ -53,6 +53,7 @@ import type { z } from 'zod';
 import type { Database, Queryable } from '../db/client';
 import { NotFoundError, ValidationError } from '../lib/errors';
 import { buildUpdate, mapRow, mapRows } from '../lib/rows';
+import * as referrals from './referrals.service';
 
 type Row = Record<string, unknown>;
 
@@ -95,7 +96,16 @@ export async function planState(q: Queryable, userId: number): Promise<PlanState
     [userId],
   );
   const p = rows[0];
-  return p ? { pro: true, proUntil: new Date(p.ends_at).toISOString(), inGrace: p.in_grace, onTrial: p.source === 'trial' } : { pro: false, proUntil: null, inGrace: false, onTrial: false };
+  if (!p) return { pro: false, proUntil: null, inGrace: false, onTrial: false };
+  // Pro until the end of the unbroken run of active time from now: a period paid or earned in
+  // advance starts where the current one ends (NEXT_START), so it extends the date shown.
+  const later = await q.query<{ starts_at: Date; ends_at: Date }>(
+    'SELECT starts_at, ends_at FROM user_plans WHERE user_id = $1 AND status = $2 AND ends_at > $3 ORDER BY starts_at, id',
+    [userId, 'active', p.ends_at],
+  );
+  let until = new Date(p.ends_at);
+  for (const x of later.rows) if (new Date(x.starts_at) <= until && new Date(x.ends_at) > until) until = new Date(x.ends_at);
+  return { pro: true, proUntil: until.toISOString(), inGrace: p.in_grace && until.getTime() <= Date.now(), onTrial: p.source === 'trial' };
 }
 
 /** False only on a database the billing migration (0080) has not reached yet: nothing is limited there. */
@@ -135,7 +145,8 @@ export async function usage(q: Queryable, userId: number, key: PlanLimitKey): Pr
 }
 
 /** Any constant: one limit check at a time per account (with the request's transaction), so two requests can't both pass at the edge. */
-const LIMIT_LOCK = 7_340_300;
+/** Serializes an account's limit checks and Pro-time writes (shared with referral rewards). */
+export const LIMIT_LOCK = 7_340_300;
 
 export function limitMessage(key: PlanLimitKey, limit: number): string {
   return t('وصلت إلى حد الخطة المجانية: {0} ({1}). اشترك في Pro للمزيد — ما سجّلته يبقى كما هو.', [PLAN_LIMIT_LABELS[key], limit]);
@@ -415,7 +426,7 @@ export async function listRequests(db: Queryable, status: string | null): Promis
 }
 
 /** Pro time is added after the account's latest active time (so paying early extends rather than overlaps). */
-const NEXT_START = `greatest(now(), coalesce((SELECT max(ends_at) FROM user_plans WHERE user_id = $1 AND status = 'active'), now()))`;
+export const NEXT_START = `greatest(now(), coalesce((SELECT max(ends_at) FROM user_plans WHERE user_id = $1 AND status = 'active'), now()))`;
 
 /**
  * Approve a pending request: the account gets one period of Pro, starting
@@ -436,6 +447,8 @@ export function approveRequest(db: Database, adminId: number, id: number): Promi
       [r.user_id, r.billing_period, id, adminId],
     );
     await tx.query(`UPDATE payment_requests SET status = 'approved', reviewed_by = $2, reviewed_at = now() WHERE id = $1`, [id, adminId]);
+    // A referred account's first paid approval counts for its referrer (and may grant a reward).
+    await referrals.onPaymentApproved(tx, r.user_id, id);
     return { request: await adminRequest(tx, id), changed: true };
   });
 }

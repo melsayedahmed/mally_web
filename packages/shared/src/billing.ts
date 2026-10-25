@@ -100,7 +100,7 @@ export interface BillingSettings {
   updatedAt: string;
 }
 
-export type PlanSource = 'payment' | 'trial' | 'admin';
+export type PlanSource = 'payment' | 'trial' | 'admin' | 'referral';
 export interface PlanPeriod {
   id: number;
   source: PlanSource;

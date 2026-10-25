@@ -32,6 +32,7 @@ import { segment, segmented } from '../../components/ui/Filters';
 import { Modal } from '../../components/ui/Modal';
 import { EmptyState, ErrorState, Skeleton } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
+import { AdminReferrals } from '../../features/referrals/admin';
 import {
   openProof,
   useBillingAdmin,
@@ -49,9 +50,9 @@ import { formatTimestamp } from '../../lib/format';
 
 const egp = (v: string) => formatMoney(v, { currency: 'EGP' });
 const STATUS_TONE: Record<PaymentRequestStatus, BadgeTone> = { pending: 'warning', approved: 'success', rejected: 'danger', cancelled: 'neutral' };
-const TABS = ['requests', 'coupons', 'subscribers', 'settings'] as const;
+const TABS = ['requests', 'coupons', 'subscribers', 'referrals', 'settings'] as const;
 type Tab = (typeof TABS)[number];
-const TAB_LABELS: Record<Tab, string> = { requests: t('طلبات الدفع'), coupons: t('الكوبونات'), subscribers: t('المشتركون'), settings: t('الخطط والإعدادات') };
+const TAB_LABELS: Record<Tab, string> = { requests: t('طلبات الدفع'), coupons: t('الكوبونات'), subscribers: t('المشتركون'), referrals: t('الإحالات'), settings: t('الخطط والإعدادات') };
 
 function useFail() {
   const toast = useToast();
@@ -93,6 +94,7 @@ export function AdminBillingPage() {
       {tab === 'requests' && <Requests />}
       {tab === 'coupons' && <Coupons />}
       {tab === 'subscribers' && <Subscribers />}
+      {tab === 'referrals' && <AdminReferrals />}
       {tab === 'settings' && <Settings />}
     </div>
   );
@@ -495,7 +497,7 @@ function Subscribers() {
                   <Badge tone={p.status === 'active' ? 'success' : 'neutral'} dot={false}>
                     {p.status === 'active' ? t('نشط') : p.status === 'cancelled' ? t('ملغى') : t('مسحوب')}
                   </Badge>
-                  <span>{p.source === 'payment' ? t('دفع') : p.source === 'trial' ? t('تجربة') : t('من الإدارة')}</span>
+                  <span>{p.source === 'payment' ? t('دفع') : p.source === 'trial' ? t('تجربة') : p.source === 'referral' ? t('مكافأة إحالة') : t('من الإدارة')}</span>
                   {p.reference && (
                     <span className="num text-slate-500" dir="ltr">
                       {p.reference}

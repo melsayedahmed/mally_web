@@ -1,6 +1,7 @@
 import { type SessionState, registerSchema } from '@pfm/shared';
 import { pageLanguage } from '../../lib/locale';
-import { UserPlus } from 'lucide-react';
+import { Gift, UserPlus } from 'lucide-react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { APP_HOME } from '../../components/layout/navigation';
 import { Button } from '../../components/ui/Button';
@@ -8,15 +9,19 @@ import { PasswordField, TextField } from '../../components/ui/Field';
 import { AuthLayout, FormAlert, PasswordRules, useAuthForm } from '../../features/auth/components';
 import { api } from '../../lib/api';
 import { useAuth } from '../../state/auth';
+import { captureReferral, clearReferral, pendingReferral } from '../../features/referrals/capture';
 import { t } from '@pfm/shared';
 
 export function RegisterPage() {
   const { signedIn } = useAuth();
   const navigate = useNavigate();
   const { form, set, errors, formError, pending, submit } = useAuthForm({ email: '', phone: '', password: '', confirmPassword: '' });
+  // A friend's invitation (?ref= here, or kept from an earlier page): sent with the sign-up; the server decides.
+  const [referralCode] = useState(() => captureReferral(globalThis.location?.search ?? '') ?? pendingReferral());
 
   const onSubmit = submit(registerSchema, async (data) => {
-    signedIn(await api.post<SessionState>('/auth/register', { ...data, language: pageLanguage() }));
+    signedIn(await api.post<SessionState>('/auth/register', { ...data, language: pageLanguage(), ...(referralCode ? { referralCode } : {}) }));
+    clearReferral();
     navigate(APP_HOME, { replace: true });
   });
 
@@ -36,6 +41,12 @@ export function RegisterPage() {
     >
       <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
         {formError && <FormAlert>{formError}</FormAlert>}
+        {referralCode && (
+          <p className="flex items-center gap-2 rounded-xl bg-brand-50 px-3 py-2 text-sm text-brand-800 dark:bg-brand-500/10 dark:text-brand-300" data-referral-invite>
+            <Gift className="size-4 shrink-0" aria-hidden />
+            {t('سجّلت بدعوة من صديق — أكّد بريدك بعد التسجيل لتُحتسب الدعوة.')}
+          </p>
+        )}
         <TextField
           label={t('البريد الإلكتروني')}
           type="email"

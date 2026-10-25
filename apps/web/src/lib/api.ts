@@ -44,7 +44,7 @@ const CATALOG_PATHS = ['/gamification', '/investments/rewards', '/zakat'];
  * (plans: payment instructions, Pro features, rejection reasons): never
  * translated, so it stays as written — and is saved back unchanged.
  */
-const CONTENT_PATHS = ['/updates', '/admin/updates', '/billing', '/admin/billing'];
+const CONTENT_PATHS = ['/updates', '/admin/updates', '/billing', '/admin/billing', '/referrals', '/admin/referrals'];
 
 /**
  * Records the system keeps under a fixed name (looked up by that name, never

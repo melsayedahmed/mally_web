@@ -36,9 +36,9 @@
       }
     },
     "account-access": {
-      "sourceHash": "b16bdce49cf9ddae",
-      "capturedAt": "2026-10-24T17:07:19.004Z",
-      "appVersion": "0.1.0+3c43a0f+changes",
+      "sourceHash": "5433c1cf65bbd27d",
+      "capturedAt": "2026-10-25T14:01:25.021Z",
+      "appVersion": "0.1.0+6f9d9ed+changes",
       "files": {
         "ar": {
           "desktop": {
@@ -59,13 +59,13 @@
             "src": "/guide/shots/en/desktop/account-access.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 32453
+            "bytes": 32751
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/account-access.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 60390
+            "bytes": 60946
           }
         }
       }
@@ -1536,6 +1536,41 @@
             "width": 780,
             "height": 1688,
             "bytes": 75415
+          }
+        }
+      }
+    },
+    "referrals": {
+      "sourceHash": "0b33632252b13cc5",
+      "capturedAt": "2026-10-25T14:10:47.412Z",
+      "appVersion": "0.1.0+6f9d9ed+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/referrals.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 70521
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/referrals.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 70198
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/referrals.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 73838
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/referrals.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 74342
           }
         }
       }

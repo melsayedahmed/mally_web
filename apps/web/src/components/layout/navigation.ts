@@ -36,6 +36,7 @@ import {
   Users,
   Wallet,
   Crown,
+  Gift,
 } from 'lucide-react';
 import { t } from '@pfm/shared';
 
@@ -127,6 +128,7 @@ export const SECONDARY_NAVIGATION: NavGroup = {
   items: [
     { path: '/notifications', label: t('الإشعارات'), icon: Bell, description: t('التذكيرات والتنبيهات الأمنية وإعلانات المنصة.'), ready: true },
     { path: '/subscription', label: t('الاشتراك'), icon: Crown, description: t('خطتك المجانية أو Pro، وحدودها، والاشتراك بالدفع اليدوي.'), ready: true },
+    { path: '/referrals', label: t('ادعُ أصدقاءك'), icon: Gift, description: t('رابط إحالتك، ومكافآت شهور Pro، ولوحة المتصدرين.'), ready: true },
     { path: '/updates', label: t('آخر التحديثات'), icon: Rocket, description: t('ما الجديد في التطبيق: الميزات والتحسينات والإصلاحات، الأحدث أولاً.'), ready: true },
     { path: '/import-export', label: t('استيراد وتصدير'), icon: FileSpreadsheet, description: t('استيراد البيانات من Excel وCSV وتصديرها إلى Excel وCSV وPDF.'), ready: true },
     { path: '/settings', label: t('الإعدادات والبيانات'), icon: Settings, description: t('التصنيفات والمحافظ ومصادر الدخل والحالات المالية.'), ready: true },

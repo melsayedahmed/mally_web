@@ -218,7 +218,7 @@ describe('the database itself enforces isolation (defense in depth)', () => {
     // Platform tables: no user data. They are never granted to the app role, except read-only reference data:
     // the XP rules (configuration) and the market data (exchanges, symbol list, quotes, refresh log, sync settings, index closes, headlines).
     const marketTables = ['market_exchanges', 'market_securities', 'market_quotes', 'market_data_runs', 'market_settings', 'market_benchmark_closes', 'market_news', 'market_offerings'];
-    const authTables = ['users', 'sessions', 'device_tokens', 'password_resets', 'login_attempts', 'schema_migrations', 'platform_wealth_snapshots', 'announcements', 'league_periods', 'xp_rules', 'email_verifications', 'security_events', 'job_runs', 'stock_point_rules', 'stock_rewards_settings', 'app_updates', 'app_releases', 'billing_settings', 'coupons', ...marketTables];
+    const authTables = ['users', 'sessions', 'device_tokens', 'password_resets', 'login_attempts', 'schema_migrations', 'platform_wealth_snapshots', 'announcements', 'league_periods', 'xp_rules', 'email_verifications', 'security_events', 'job_runs', 'stock_point_rules', 'stock_rewards_settings', 'app_updates', 'app_releases', 'billing_settings', 'coupons', 'referrals', ...marketTables];
     // …and the app role can only read them.
     const grants = await ctx.rawDb.query<{ t: string; p: string }>(
       `SELECT table_name AS t, privilege_type AS p FROM information_schema.role_table_grants WHERE grantee = 'pfm_app' AND table_name = ANY ($1) ORDER BY 1, 2`,
@@ -228,6 +228,8 @@ describe('the database itself enforces isolation (defense in depth)', () => {
     // Latest updates: platform content every account reads — read only, and row level security shows the app role published rows only.
     const updateGrants = await ctx.rawDb.query<{ p: string }>(`SELECT privilege_type AS p FROM information_schema.role_table_grants WHERE grantee = 'pfm_app' AND table_name = 'app_updates'`);
     expect(updateGrants.rows).toEqual([{ p: 'SELECT' }]);
+    // Referral links join two accounts: only the API (filtered to the signed-in account) reads them, never the app role.
+    expect((await ctx.rawDb.query(`SELECT 1 FROM information_schema.role_table_grants WHERE grantee = 'pfm_app' AND table_name = 'referrals'`)).rows).toEqual([]);
     // Release records (automatic release notes) are not readable by the app role at all.
     const releaseGrants = await ctx.rawDb.query(`SELECT 1 FROM information_schema.role_table_grants WHERE grantee = 'pfm_app' AND table_name = 'app_releases'`);
     expect(releaseGrants.rows).toEqual([]);

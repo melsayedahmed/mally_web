@@ -193,4 +193,39 @@ export const ACCOUNT_TOPICS: GuideTopic[] = [
     sources: ['apps/web/src/pages/SubscriptionPage.tsx', 'apps/web/src/features/billing'],
     shot: { path: '/subscription' },
   },
+  {
+    id: 'referrals',
+    category: 'account',
+    routes: ['/referrals'],
+    title: L('ادعُ أصدقاءك', 'Invite friends'),
+    summary: L('رابط إحالتك وكوده، ومكافآت شهور Pro، ولوحة المتصدرين.', 'Your referral link and code, Pro-month rewards and the leaderboard.'),
+    purpose: L('لتكسب شهور Pro مجاناً بدعوة أصدقائك — متاح لكل الحسابات، حتى المجانية.', 'To earn free Pro months by inviting your friends — open to every account, Free ones too.'),
+    elements: [
+      L('كود الإحالة ورابطه، مع أزرار النسخ والمشاركة.', 'Your referral code and link, with copy and share buttons.'),
+      L('التسجيلات الناجحة، والاشتراكات المدفوعة، وشهور Pro التي كسبتها، وتاريخ انتهاء Pro.', 'Successful sign-ups, paid subscriptions, the Pro months you earned, and when your Pro ends.'),
+      L('التقدم نحو كل مكافأة (مثل 3 / 5 و 1 / 2).', 'Progress toward each reward (such as 3 / 5 and 1 / 2).'),
+      L('لوحة المتصدرين: المراكز الثلاثة الأولى وترتيبك، بالأسماء فقط.', 'The leaderboard: the top three and your own rank, by name only.'),
+      L('دعواتك بحالتها فقط (بانتظار تأكيد البريد، تسجيل ناجح، اشترك في Pro)، وسجل المكافآت.', 'Your invites by status only (awaiting email confirmation, successful sign-up, subscribed to Pro), and your reward history.'),
+    ],
+    workflows: [
+      {
+        title: L('دعوة صديق', 'Invite a friend'),
+        steps: [
+          L('انسخ رابطك أو شاركه.', 'Copy or share your link.'),
+          L('يسجّل صديقك من الرابط ثم يؤكد بريده من الإعدادات.', 'Your friend signs up from the link, then confirms their email from settings.'),
+          L('عند كل 5 تسجيلات ناجحة يُضاف لك شهر Pro تلقائياً.', 'Every 5 successful sign-ups add a month of Pro for you automatically.'),
+        ],
+      },
+    ],
+    rules: [
+      L('التسجيل يُحتسب بعد تأكيد الصديق لبريده، ومرة واحدة لكل حساب؛ الزيارات لا تُحتسب.', 'A sign-up counts once your friend confirms their email, and once per account; visits don’t count.'),
+      L('شهر Pro لكل 5 تسجيلات ناجحة، وشهر إضافي لكل 2 يشتركون في Pro اشتراكاً مدفوعاً مقبولاً.', 'A month of Pro for every 5 successful sign-ups, and one more for every 2 who make an approved paid Pro subscription.'),
+      L('المكافأة تُضاف بعد نهاية Pro الحالي، أو من اليوم إن لم تكن مشتركاً.', 'A reward is added after your current Pro ends, or from today if you’re not subscribed.'),
+      L('لوحة المتصدرين للعرض فقط ولا تمنح مكافآت.', 'The leaderboard is for display only and grants no rewards.'),
+    ],
+    cautions: [L('يمكنك الظهور كعضو مجهول في لوحة المتصدرين دون أن يتغير ترتيبك أو مكافآتك.', 'You can appear as an anonymous member on the leaderboard without changing your rank or rewards.')],
+    related: ['subscription', 'account-security'],
+    sources: ['apps/web/src/pages/ReferralsPage.tsx', 'apps/web/src/features/referrals'],
+    shot: { path: '/referrals' },
+  },
 ];

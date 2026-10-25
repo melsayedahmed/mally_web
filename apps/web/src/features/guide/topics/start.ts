@@ -15,6 +15,7 @@ export const START_TOPICS: GuideTopic[] = [
       L('نموذج التسجيل: البريد الإلكتروني ورقم الموبايل وكلمة المرور وتأكيدها، مع قواعد كلمة المرور ظاهرة أثناء الكتابة.', 'The sign-up form: email, mobile number, password and its confirmation, with the password rules shown as you type.'),
       L('رابط «سياسة الخصوصية» أسفل كل شاشة دخول، وتنبيه بها تحت زر إنشاء الحساب.', 'A “Privacy policy” link under every sign-in screen, and a notice about it under the create-account button.'),
       L('مبدّل اللغة (العربية / English) قبل الدخول.', 'A language switch (العربية / English) before you sign in.'),
+      L('عند التسجيل من رابط دعوة صديق تظهر رسالة تذكّرك بتأكيد بريدك لتُحتسب الدعوة.', 'When you sign up from a friend’s invite link, a note reminds you to confirm your email so the invite counts.'),
     ],
     workflows: [
       {

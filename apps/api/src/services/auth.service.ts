@@ -32,6 +32,7 @@ import { HttpError } from '../lib/errors';
 import { DEFAULT_RATE_LIMITS, type RateLimits, checkLimit, clearHits, consume, pruneHits, recordHit } from '../lib/rate-limit';
 import { logSecurityEvent } from '../lib/security-log';
 import { notify } from './notifications.service';
+import * as referrals from './referrals.service';
 import { processDueForUser } from './recurring.service';
 import { creditCardReminders } from './credit-card.service';
 import { generateReminders } from './reminders.service';
@@ -210,7 +211,7 @@ export async function endSession(db: Database, token: string | undefined) {
 
 export async function register(
   deps: AuthDeps,
-  input: { email: string; phone: string; password: string; language?: 'ar' | 'en' },
+  input: { email: string; phone: string; password: string; language?: 'ar' | 'en'; referralCode?: string },
   client: string,
   ctx?: ClientContext,
 ): Promise<{ user: AccountProfile; token: string }> {
@@ -239,6 +240,8 @@ export async function register(
       const user = rows[0]!;
       const token = await createSession(tx, user.id, ctx);
       await logEvent(tx, user.id, 'account_created');
+      // Its own referral code, and its referrer when it came with another account's valid code (set once, here).
+      await referrals.onRegistered(tx, user.id, input.referralCode);
       await logSecurityEvent(tx, { kind: 'registered', userId: user.id, client, detail: { device: ctx?.device ?? null } });
       await notify(tx, user.id, {
         category: 'system',
@@ -555,6 +558,8 @@ export async function verifyEmail({ db }: AuthDeps, token: string, client: strin
     await tx.query('UPDATE email_verifications SET used_at = now() WHERE token_hash = $1', [hashToken(token)]);
     await tx.query('UPDATE users SET email_verified_at = coalesce(email_verified_at, now()) WHERE id = $1', [row.user_id]);
     await logSecurityEvent(tx, { kind: 'email_verified', userId: row.user_id, client });
+    // A referred account counts as a successful registration once its email is confirmed.
+    await referrals.onEmailVerified(tx, row.user_id);
     return { verified: true as const };
   });
 }

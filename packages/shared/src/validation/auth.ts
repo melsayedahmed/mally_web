@@ -80,6 +80,8 @@ export const registerSchema = z
     confirmPassword: z.string({ error: AUTH_MSG.required }),
     /** The interface language chosen on the sign-up screen (kept with the new account). */
     language: z.enum(['ar', 'en']).optional(),
+    /** A referral code from a link (checked by the server; an unknown one is ignored, never an error). */
+    referralCode: z.string().trim().max(32).optional().catch(undefined),
   })
   .superRefine(confirmed);
 export type RegisterInput = z.input<typeof registerSchema>;

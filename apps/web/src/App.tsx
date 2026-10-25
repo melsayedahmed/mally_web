@@ -21,6 +21,7 @@ import { HelpPage } from './pages/HelpPage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import { UpdatesPage } from './pages/UpdatesPage';
 import { SubscriptionPage } from './pages/SubscriptionPage';
+import { ReferralsPage } from './pages/ReferralsPage';
 import { ImportExportPage } from './pages/ImportExportPage';
 import { OnboardingPage } from './pages/OnboardingPage';
 import { IncomePage } from './pages/IncomePage';
@@ -160,6 +161,7 @@ export function App() {
                 <Route path="notifications" element={<NotificationsPage />} />
                 <Route path="updates" element={<UpdatesPage />} />
                 <Route path="subscription" element={<SubscriptionPage />} />
+                <Route path="referrals" element={<ReferralsPage />} />
                 <Route path="import-export" element={<ImportExportPage />} />
                 <Route path="progress" element={<ProgressPage />} />
                 <Route path="ai-assistant" element={<AiAssistantPage />} />
