@@ -48,7 +48,8 @@ export async function markSeen(q: Queryable): Promise<void> {
 
 // ---------------------------------------------------------------- administration
 
-const ADMIN_SELECT = `SELECT a.id, a.title, a.body, a.category, a.version, a.status, a.published_at, a.created_at, a.updated_at, u.email AS created_by
+const ADMIN_SELECT = `SELECT a.id, a.title, a.body, a.category, a.version, a.status, a.published_at, a.created_at, a.updated_at, u.email AS created_by,
+           a.release_id IS NOT NULL AS automatic
     FROM app_updates a LEFT JOIN users u ON u.id = a.created_by`;
 
 export async function listAll(db: Queryable): Promise<AdminAppUpdate[]> {

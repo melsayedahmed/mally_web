@@ -1,7 +1,8 @@
 /**
- * Latest updates (آخر التحديثات): what changed in the app. Administrators
- * write them (drafts until published); every account reads the published
- * ones, newest first. A publication time is set by the server when an update
+ * Latest updates (آخر التحديثات): what changed in the app. Each production
+ * deployment publishes its release notes automatically (release-notes.ts);
+ * administrators can still edit them, take them back to draft or write one
+ * by hand. Every account reads the published ones, newest first. A publication time is set by the server when an update
  * is published — never entered — so the dates shown are real.
  */
 import { z } from 'zod';
@@ -49,6 +50,8 @@ export interface AdminAppUpdate {
   createdAt: string;
   updatedAt: string;
   createdBy: string | null;
+  /** Generated from a production release (automatic release notes); false when written by hand. */
+  automatic: boolean;
 }
 
 const VERSION = /^[0-9A-Za-z][0-9A-Za-z.+-]{0,23}$/;

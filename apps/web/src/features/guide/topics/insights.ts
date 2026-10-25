@@ -131,7 +131,7 @@ export const INSIGHT_TOPICS: GuideTopic[] = [
     ],
     workflows: [],
     rules: [
-      L('تظهر التحديثات المنشورة فقط؛ تاريخ النشر هو وقت نشرها الفعلي ولا يُكتب يدوياً.', 'Only published updates appear; the publication date is when it was actually published, never typed in.'),
+      L('تُضاف التحديثات تلقائياً بعد كل نشر ناجح للتطبيق، بوقت النشر الفعلي ورقم الإصدار؛ ولا يُكتب التاريخ يدوياً.', 'Updates are added automatically after every successful release of the app, with the actual release time and version; the date is never typed in.'),
       L('فتح الصفحة يجعل كل ما نُشر حتى الآن مقروءاً، وتختفي النقطة.', 'Opening the page marks everything published so far as read, and the dot goes away.'),
     ],
     cautions: [],

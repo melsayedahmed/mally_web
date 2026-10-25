@@ -4,6 +4,9 @@
  *   static/              the React app (Vite build)
  *   functions/api.func/  the Fastify API as one bundled Node.js function
  *   config.json          routing: /api/* → function, real files, else index.html
+ *   functions/api.func/release.json  this deployment's commit and recent commit
+ *                        messages; a production deployment publishes its release
+ *                        notes from it when it first runs (services/releases.service.ts)
  *
  * Bundling the API (with the TypeScript workspace package @pfm/shared) into a
  * single file means the function needs no node_modules and no TypeScript at
@@ -106,5 +109,36 @@ writeFileSync(
     2,
   ),
 );
+
+// 4. Release notes source, written last: only a build that got this far has a release.
+//    Vercel clones shallowly; one deepen is tried so the notes reach the previous release.
+const git = (args) => execSync(`git ${args}`, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 20_000 });
+function recentCommits() {
+  try {
+    if (git('rev-parse --is-shallow-repository').trim() === 'true') {
+      try {
+        git('fetch --quiet --deepen=50');
+      } catch {
+        // No access to the remote: the notes use the commits the clone has.
+      }
+    }
+    return git('log -n 60 --no-merges --format=%H%x1f%B%x1e')
+      .split('\u001e')
+      .map((r) => r.trim().split('\u001f'))
+      .filter(([sha, message]) => /^[0-9a-f]{40}$/.test(sha ?? '') && message?.trim())
+      .map(([sha, message]) => ({ sha, message: message.trim() }));
+  } catch {
+    return [];
+  }
+}
+const sha = process.env.VERCEL_GIT_COMMIT_SHA || (() => { try { return git('rev-parse HEAD').trim(); } catch { return ''; } })();
+let commits = recentCommits();
+if (!commits.length && sha && process.env.VERCEL_GIT_COMMIT_MESSAGE) commits = [{ sha, message: process.env.VERCEL_GIT_COMMIT_MESSAGE }];
+if (/^[0-9a-f]{40}$/.test(sha)) {
+  writeFileSync(
+    join(fn, 'release.json'),
+    JSON.stringify({ sha, env: process.env.VERCEL_ENV ?? null, deploymentId: process.env.VERCEL_DEPLOYMENT_ID ?? null, builtAt: new Date().toISOString(), commits }),
+  );
+}
 
 process.stdout.write(`Vercel output ready: ${out}\n`);

@@ -19,8 +19,10 @@ const EMPTY = { title: '', body: '', category: 'feature' as AppUpdateCategory, v
 type Confirm = { kind: 'publish' | 'unpublish' | 'delete'; update: AdminAppUpdate } | null;
 
 /**
- * /admin/updates — write the app's updates: drafts, then publish (the
- * publication time is the server's, at that moment). A published update can
+ * /admin/updates — the app's updates. Each production deployment publishes
+ * its release notes automatically (marked «تلقائي»); here they can be
+ * corrected or hidden, and an update can still be written by hand: drafts,
+ * then publish (the publication time is the server's, at that moment). A published update can
  * be edited (it keeps its time and shows as edited) or taken back to draft;
  * only a draft can be deleted. Accounts see published updates only.
  */
@@ -88,7 +90,7 @@ export function AdminUpdatesPage() {
       <Card className="self-start">
         <CardHeader
           title={editing ? t('تعديل تحديث') : t('تحديث جديد')}
-          subtitle={editing ? (editing.status === 'published' ? t('منشور — يبقى تاريخ نشره ويظهر «عُدّل»') : t('مسودة — لا يراها أحد')) : t('يُحفظ مسودة أو يُنشر لكل الحسابات')}
+          subtitle={editing ? (editing.status === 'published' ? t('منشور — يبقى تاريخ نشره ويظهر «عُدّل»') : t('مسودة — لا يراها أحد')) : t('اختياري: كل نشر جديد للتطبيق يُضيف تحديثاته تلقائياً')}
           icon={<Megaphone className="size-4" />}
         />
         <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4 p-5">
@@ -144,6 +146,11 @@ export function AdminUpdatesPage() {
                   <Badge tone={u.status === 'published' ? 'success' : 'neutral'} dot={false}>
                     {u.status === 'published' ? t('منشور') : t('مسودة')}
                   </Badge>
+                  {u.automatic && (
+                    <Badge tone="info" dot={false}>
+                      {t('تلقائي')}
+                    </Badge>
+                  )}
                   <Badge tone={CATEGORY_LOOK[u.category].tone} dot={false}>
                     {categoryLabel(u.category)}
                   </Badge>

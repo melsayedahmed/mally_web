@@ -31,3 +31,4 @@ export * from './zakat';
 export * from './freelance';
 export * from './legal/privacy-policy';
 export * from './updates';
+export * from './release-notes';

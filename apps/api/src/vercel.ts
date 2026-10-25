@@ -10,12 +10,15 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { FastifyInstance } from 'fastify';
 import { createApplication } from './bootstrap';
 import { ConfigError, loadConfig } from './config';
+import { recordDeployedRelease } from './services/releases.service';
 
 let starting: Promise<FastifyInstance> | undefined;
 
 async function start(): Promise<FastifyInstance> {
-  const { app } = await createApplication(loadConfig(), { trustProxy: true });
+  const { app, db } = await createApplication(loadConfig(), { trustProxy: true });
   await app.ready();
+  // A production deployment that runs is a successful one: publish its release notes (once; never blocks start-up).
+  await recordDeployedRelease(db);
   return app;
 }
 

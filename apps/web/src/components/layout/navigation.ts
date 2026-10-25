@@ -144,7 +144,7 @@ export const ADMIN_NAVIGATION: NavGroup = {
     { path: '/admin/gamification', label: t('تحليلات التحفيز'), icon: Sparkles, description: t('النقاط والتحديات والإنجازات والدوريات ومؤشرات إساءة الاستخدام.'), ready: true },
     { path: '/admin/market', label: t('البورصة'), icon: CandlestickChart, description: t('البورصات وقائمة الأوراق المالية ومزود الأسعار والمزامنة.'), ready: true },
     { path: '/admin/system', label: t('حالة النظام'), icon: ServerCog, description: t('المهام المجدولة وقوائم البريد والإشعارات والإعدادات وإصدار قاعدة البيانات.'), ready: true },
-    { path: '/admin/updates', label: t('التحديثات'), icon: Rocket, description: t('كتابة تحديثات التطبيق كمسودات ونشرها لكل الحسابات.'), ready: true },
+    { path: '/admin/updates', label: t('التحديثات'), icon: Rocket, description: t('تُنشر تلقائياً مع كل نشر للتطبيق؛ تعديلها أو إخفاؤها أو كتابة تحديث يدوياً.'), ready: true },
     { path: '/admin/announcements', label: t('الإعلانات'), icon: Megaphone, description: t('إرسال إعلان أو تنبيه صيانة لكل الحسابات النشطة وسجل ما أُرسل.'), ready: true },
     { path: '/admin/security', label: t('سجل الأمان'), icon: ShieldAlert, description: t('عمليات الدخول والجلسات والطلبات المرفوضة (بدون بيانات حساسة).'), ready: true },
     { path: '/admin/analytics', label: t('تحليلات المنصة'), icon: Activity, description: t('النشاط الشهري وأموال المستخدمين المسجلة عبر الوقت واستخدام الميزات وسجل النشاط.'), ready: true },
