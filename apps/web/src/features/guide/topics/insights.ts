@@ -13,11 +13,11 @@ export const INSIGHT_TOPICS: GuideTopic[] = [
     ),
     elements: [
       L('ملخص الدخل والمصروفات والادخار، والتوزيع حسب التصنيف والمصدر.', 'Income, expenses and savings, split by category and source.'),
-      L('السيولة (المحافظ − الديون)، وقيمة الاستثمارات (ذهب + فضة + شهادات + أسهم + سحابات)، وصافي المركز.', 'Liquidity (wallets − debts), investment value (gold + silver + certificates + stocks + clouds) and net position.'),
+      L('السيولة (المحافظ − الديون)، وقيمة الاستثمارات (ذهب + فضة + شهادات + أسهم + سحابات)، والأصول والممتلكات (حصتك من قيمتها التقديرية)، وصافي المركز.', 'Liquidity (wallets − debts), investment value (gold + silver + certificates + stocks + clouds), assets and properties (your share of their estimated value) and net position.'),
       L('تصدير CSV/Excel وطباعة PDF من المتصفح، وزر «أنهيت مراجعة الشهر».', 'CSV / Excel export, PDF via the browser’s print, and the “I finished reviewing the month” button.'),
     ],
     workflows: [{ title: L('تصدير تقرير شهر', 'Export a month’s report'), steps: [L('اختر الشهر ثم اضغط التصدير أو الطباعة.', 'Choose the month, then export or print.')] }],
-    rules: [L('صافي المركز = المحافظ + السلف + الاستثمارات − الديون.', 'Net position = wallets + loans given + investments − debts.')],
+    rules: [L('صافي المركز = المحافظ + السلف + الاستثمارات + الأصول − الديون.', 'Net position = wallets + loans given + investments + assets − debts.')],
     cautions: [L('الربح غير المحقق قيمة وليس دخلاً، والعائد المحاكى للسحابات لا يُضاف.', 'Unrealised gains are value, not income, and simulated cloud returns aren’t added.')],
     related: ['dashboard', 'annual-report', 'import-export'],
     sources: ['apps/web/src/pages/MonthlyReportPage.tsx', 'apps/web/src/features/reports'],
@@ -128,7 +128,7 @@ export const INSIGHT_TOPICS: GuideTopic[] = [
     purpose: L('لتعرف ما تغيّر في التطبيق ومتى، دون أن تبحث عنه.', 'To know what changed in the app and when, without looking for it.'),
     elements: [
       L('بطاقة لكل تحديث: العنوان والوصف والتصنيف (ميزة جديدة، تحسين، إصلاح، أمان، مالي) وتاريخ ووقت النشر بتوقيتك، ورقم الإصدار إن وُجد.', 'A card per update: title, description, category (new feature, improvement, fix, security, financial), the publication date and time in your time zone, and the version when there is one.'),
-      L('العنوان والوصف بلغة التطبيق عندك؛ إن لم تتوفر ترجمة لتحديث يظهر باللغة الأخرى.', 'The title and description are in your app language; an update with no translation shows in the other language.'),
+      L('العنوان والوصف بلغة التطبيق عندك؛ إن لم يتوفر نص تحديث بلغتك يظهر باللغة الأخرى مع «النص متاح بالإنجليزية فقط» أو «بالعربية فقط».', 'The title and description are in your app language; an update with no text in your language shows in the other one, marked “Text available in English only” or “in Arabic only”.'),
       L('تصفية حسب التصنيف، وعلامة «جديد» على ما نُشر منذ آخر زيارة، ونقطة بجانب «آخر التحديثات» في القائمة.', 'Filters by category, a “new” mark on what was published since your last visit, and a dot beside “Latest updates” in the menu.'),
     ],
     workflows: [],

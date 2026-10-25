@@ -11,14 +11,18 @@
  * Arabic: a commit may end its body with a "بالعربية:" line followed by
  * "- العنوان: الوصف" bullets, one per English note in the same order. There
  * is no machine translation (no paid API, no dependency): a note without an
- * Arabic bullet has no Arabic text, and readers of Arabic see the English one.
+ * Arabic bullet gets an Arabic summary of the areas of the app it changed
+ * (release-areas.ts), and only when none is found is it English only.
  */
+import { arabicSummary } from './release-areas';
 import type { AppUpdateCategory } from './updates';
 
 export interface ReleaseCommit {
   sha: string;
   /** The full message: subject, blank line, body. */
   message: string;
+  /** The files it changed (for the Arabic summary); absent in releases built before they were recorded. */
+  files?: string[];
 }
 
 export interface ReleaseNote {
@@ -26,7 +30,7 @@ export interface ReleaseNote {
   title: string;
   body: string;
   category: AppUpdateCategory;
-  /** From the commit's "بالعربية:" section; null when it has none for this note. */
+  /** From the commit's "بالعربية:" section, else a summary of the areas it changed; null when neither exists. */
   titleAr: string | null;
   bodyAr: string | null;
 }
@@ -163,6 +167,27 @@ function arabicText(item: string | undefined): { titleAr: string; bodyAr: string
   return titleAr && bodyAr.length >= 4 ? { titleAr, bodyAr } : null;
 }
 
+/** An Arabic bullet without a "العنوان:" — its text alone, or null. */
+function arabicSentence(item: string | undefined): string | null {
+  if (!item || !ARABIC_LETTERS.test(item) || SECRET.test(item)) return null;
+  const text = clip(withPeriod(cleanText(item)), 400);
+  return text.length >= 4 ? text : null;
+}
+
+/**
+ * A note's Arabic: its own "العنوان: الوصف" bullet; else its Arabic sentence
+ * under a title naming the areas it changed (or the sentence's start); else
+ * the summary of those areas alone; else none.
+ */
+function arabicFor(n: Omit<ReleaseNote, 'titleAr' | 'bodyAr'>, item: string | undefined, files: readonly string[]): { titleAr: string; bodyAr: string } | null {
+  const own = arabicText(item);
+  if (own) return own;
+  const sentence = arabicSentence(item);
+  const summary = arabicSummary(n, files);
+  if (sentence) return { titleAr: summary?.titleAr ?? clip(sentence.replace(/[.;:،؛]+$/, ''), 80), bodyAr: sentence };
+  return summary;
+}
+
 function note(rawTitle: string, rawBody: string, prefix: AppUpdateCategory | null | undefined): Omit<ReleaseNote, 'titleAr' | 'bodyAr'> | null {
   if (SECRET.test(rawTitle) || SECRET.test(rawBody)) return null;
   const title = clip(sentenceCase(cleanText(rawTitle).replace(/[.;:]+$/, '')), 80);
@@ -173,7 +198,7 @@ function note(rawTitle: string, rawBody: string, prefix: AppUpdateCategory | nul
 }
 
 /** The notes of one commit: one per topic bullet, else one for the whole commit. */
-export function notesFromCommit(message: string): ReleaseNote[] {
+export function notesFromCommit(message: string, files: readonly string[] = []): ReleaseNote[] {
   const lines = message.replace(/\r\n/g, '\n').split('\n');
   let subject = (lines[0] ?? '').trim();
   const full = lines
@@ -184,7 +209,7 @@ export function notesFromCommit(message: string): ReleaseNote[] {
   const body = (split ? full.slice(0, split.index) : full).trim();
   const arabic = split ? bullets(full.slice(split.index + split[0].length)) : [];
   const withArabic = (n: Omit<ReleaseNote, 'titleAr' | 'bodyAr'> | null, i: number): ReleaseNote | null =>
-    n && { ...n, titleAr: null, bodyAr: null, ...arabicText(arabic[i]) };
+    n && { ...n, titleAr: null, bodyAr: null, ...arabicFor(n, arabic[i], files) };
   if (!subject || INTERNAL.test(subject)) return [];
   let prefix: AppUpdateCategory | null | undefined;
   const conv = CONVENTIONAL.exec(subject);
@@ -214,7 +239,7 @@ export function releaseNotes(commits: readonly ReleaseCommit[]): ReleaseNote[] {
   const seen = new Set<string>();
   const out: ReleaseNote[] = [];
   for (const c of commits) {
-    for (const n of notesFromCommit(c.message)) {
+    for (const n of notesFromCommit(c.message, c.files)) {
       const key = n.title.toLowerCase();
       if (seen.has(key)) continue;
       seen.add(key);

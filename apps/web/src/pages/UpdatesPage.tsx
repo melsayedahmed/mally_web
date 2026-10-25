@@ -92,9 +92,11 @@ export function UpdatesPage() {
 
 function UpdateCard({ update: u }: { update: AppUpdate }) {
   const look = CATEGORY_LOOK[u.category];
-  // The app language's text, else the other language's (marked so it keeps its own direction).
-  const text = localizeUpdate(u, currentLanguage());
+  // The app language's text, else the other language's (marked so it keeps its own direction, and said so).
+  const appLang = currentLanguage();
+  const text = localizeUpdate(u, appLang);
   const lang = text.lang ?? undefined;
+  const otherLanguage = text.lang !== null && text.lang !== appLang;
   const Icon = look.icon;
   return (
     <Card className={cn('flex gap-3 p-4 sm:gap-4 sm:p-5', u.unread && 'ring-1 ring-brand-500/40')}>
@@ -126,6 +128,7 @@ function UpdateCard({ update: u }: { update: AppUpdate }) {
           )}
           <time dateTime={u.publishedAt}>{formatTimestamp(u.publishedAt)}</time>
           {u.editedAt && <span title={formatTimestamp(u.editedAt)}>{t('· عُدّل')}</span>}
+          {otherLanguage && <span data-update-other-language>{text.lang === 'en' ? t('· النص متاح بالإنجليزية فقط') : t('· النص متاح بالعربية فقط')}</span>}
         </div>
       </div>
     </Card>

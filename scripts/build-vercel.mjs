@@ -122,11 +122,15 @@ function recentCommits() {
         // No access to the remote: the notes use the commits the clone has.
       }
     }
-    return git('log -n 60 --no-merges --format=%H%x1f%B%x1e')
+    // Each commit's files too: notes without Arabic text get an Arabic summary of the areas they changed.
+    return git('log -n 60 --no-merges --name-only --format=%x1e%H%x1f%B%x1d')
       .split('\u001e')
-      .map((r) => r.trim().split('\u001f'))
-      .filter(([sha, message]) => /^[0-9a-f]{40}$/.test(sha ?? '') && message?.trim())
-      .map(([sha, message]) => ({ sha, message: message.trim() }));
+      .map((r) => {
+        const [head = '', names = ''] = r.split('\u001d');
+        const [sha, message] = head.trim().split('\u001f');
+        return { sha, message: message?.trim(), files: names.split('\n').map((f) => f.trim()).filter(Boolean) };
+      })
+      .filter(({ sha, message }) => /^[0-9a-f]{40}$/.test(sha ?? '') && message);
   } catch {
     return [];
   }

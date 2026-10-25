@@ -4,7 +4,8 @@
  * commit messages); a failed build has no function and so no release. When
  * a production deployment first runs, its release is recorded once and its
  * notes are published as Latest updates with the deployment's time and
- * version, in English and (when the commit has a "بالعربية:" section) Arabic. Nothing here may stop the app from starting: any failure is
+ * version, in English and Arabic (the commit's "بالعربية:" section, else a
+ * summary of the areas it changed — release-areas.ts). Nothing here may stop the app from starting: any failure is
  * logged and the next start-up tries again.
  */
 import { readFileSync } from 'node:fs';

@@ -114,7 +114,7 @@ describe('recording a release', () => {
     expect(res.body.data.updates).toMatchObject([{ title: 'Add reports', body: 'Monthly reports per wallet.', category: 'feature', version: '2026.10.25-aa00000', publishedAt: '2026-10-25T09:30:00.000Z', editedAt: null }]);
   });
 
-  it('one update per note holds both languages; without an Arabic section, Arabic is empty (readers fall back to English)', async () => {
+  it('one update per note holds both languages; without an Arabic section, Arabic summarises the areas changed', async () => {
     ctx = await createTestContext();
     await recordRelease(ctx.rawDb, release('a1', '2026-10-20T00:00:00.000Z', [['a1', 'Add budgets\n\nA monthly budget per category.']]), 'production');
     const info = release('bb', '2026-10-25T09:30:00.000Z', [
@@ -127,11 +127,28 @@ describe('recording a release', () => {
     expect(updates.map((u: any) => [u.titleEn, u.bodyEn, u.titleAr, u.bodyAr])).toEqual([
       ['Reports', 'Monthly reports per wallet.', 'التقارير', 'تقارير شهرية لكل محفظة.'],
       ['Wallets', 'Drag cards into any order.', 'المحافظ', 'اسحب البطاقات لترتيبها.'],
-      ['Add budgets', 'A monthly budget per category.', null, null],
+      ['Add budgets', 'A monthly budget per category.', 'جديد في «الميزانية الشهرية»', 'يضيف هذا الإصدار جديداً في «الميزانية الشهرية».'],
     ]);
     // One row per note (not one per language), one release per commit.
     expect((await ctx.rawDb.query('SELECT count(*)::int AS n FROM app_updates')).rows[0]).toEqual({ n: 3 });
     expect(await recordRelease(ctx.rawDb, info, 'production')).toEqual({ recorded: false, reason: 'already-recorded' });
+  });
+
+  it("a commit without Arabic text: its Arabic is a summary of the areas its files changed, read in Arabic from the list", async () => {
+    ctx = await createTestContext();
+    const info: ReleaseInfo = {
+      ...release('cc', '2026-10-25T09:30:00.000Z', []),
+      commits: [{ sha: sha('cc'), message: 'Faster pages\n\nEverything opens sooner.', files: ['apps/web/src/pages/GoldPage.tsx', 'apps/api/src/services/gold.service.ts', 'apps/web/src/pages/ZakatPage.tsx', 'apps/api/test/gold.test.ts'] }],
+    };
+    expect(await recordRelease(ctx.rawDb, info, 'production')).toMatchObject({ recorded: true, notes: 1 });
+    const [u] = (await ctx.request('GET', '/api/updates', undefined, ctx.user.cookie)).body.data.updates;
+    expect(u).toMatchObject({
+      titleEn: 'Faster pages',
+      bodyEn: 'Everything opens sooner.',
+      titleAr: 'تحسينات في «الذهب والفضة»',
+      bodyAr: 'يشمل هذا الإصدار تحسينات في «الذهب والفضة». وتشمل التغييرات أيضاً «الزكاة».',
+      category: 'improvement',
+    });
   });
 });
 

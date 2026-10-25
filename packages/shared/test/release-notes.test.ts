@@ -10,15 +10,15 @@ describe('notes from a commit', () => {
       `Wallet order, Gold & Silver\n\n- Wallets: drag a card before or after any other card; the order is saved\n  per account (0075).\n- Gold & Silver: silver pieces with their own fineness. 0076 adds a metal column defaulting to gold.${TRAILER}`,
     );
     expect(notes).toEqual([
-      { title: 'Wallets', body: 'Drag a card before or after any other card; the order is saved per account.', category: 'feature', titleAr: null, bodyAr: null },
-      { title: 'Gold & Silver', body: 'Silver pieces with their own fineness.', category: 'feature', titleAr: null, bodyAr: null },
+      { title: 'Wallets', body: 'Drag a card before or after any other card; the order is saved per account.', category: 'feature', titleAr: 'جديد في «المحافظ»', bodyAr: 'يضيف هذا الإصدار جديداً في «المحافظ».' },
+      { title: 'Gold & Silver', body: 'Silver pieces with their own fineness.', category: 'feature', titleAr: 'جديد في «الذهب والفضة»', bodyAr: 'يضيف هذا الإصدار جديداً في «الذهب والفضة».' },
     ]);
   });
 
   it('otherwise one note: the subject and the first point', () => {
     const [n, ...rest] = notesFromCommit(`Delete credit cards without losing their history or their debt\n\n- Every card can be deleted; its expenses stay.\n- Debts keep counting.${TRAILER}`);
     expect(rest).toEqual([]);
-    expect(n).toEqual({ title: 'Delete credit cards without losing their history or their debt', body: 'Every card can be deleted; its expenses stay.', category: 'financial', titleAr: null, bodyAr: null });
+    expect(n).toMatchObject({ title: 'Delete credit cards without losing their history or their debt', body: 'Every card can be deleted; its expenses stay.', category: 'financial' });
     // No body: the subject is the description too.
     expect(notesFromCommit('Add a monthly savings chart')).toEqual([{ title: 'Add a monthly savings chart', body: 'Add a monthly savings chart.', category: 'feature', titleAr: null, bodyAr: null }]);
     // A "Section:" heading is skipped.
@@ -87,18 +87,39 @@ describe('Arabic', () => {
     expect(notes[1]!.body).toBe('Silver beside gold.');
   });
 
-  it('one note per commit takes the first Arabic bullet; a missing or malformed one leaves Arabic empty', () => {
+  it('one note per commit takes the first Arabic bullet; a bullet without a title keeps its sentence under an area title', () => {
     expect(notesFromCommit('Add reports\n\nMonthly reports.\n\nبالعربية:\n- التقارير: تقارير شهرية.')[0]).toMatchObject({ titleAr: 'التقارير', bodyAr: 'تقارير شهرية.' });
-    expect(notesFromCommit('Add reports\n\nMonthly reports.')[0]).toMatchObject({ titleAr: null, bodyAr: null });
-    expect(notesFromCommit('Add reports\n\nMonthly reports.\n\nبالعربية:\n- تقارير شهرية بلا عنوان')[0]).toMatchObject({ titleAr: null, bodyAr: null });
-    // Two topics, one Arabic bullet: the second note has no Arabic.
-    const two = notesFromCommit('X\n\n- Wallets: cards in any order.\n- Reports: monthly reports.\n\nبالعربية:\n- المحافظ: الترتيب.');
-    expect(two.map((n) => n.titleAr)).toEqual(['المحافظ', null]);
+    expect(notesFromCommit('Add monthly reports\n\nPer wallet.\n\nبالعربية:\n- تقارير شهرية لكل محفظة')[0]).toMatchObject({ titleAr: 'جديد في «التقرير الشهري»', bodyAr: 'تقارير شهرية لكل محفظة.' });
+    // No area named either: the sentence's start is the title.
+    expect(notesFromCommit('Add things\n\nMore things to do.\n\nبالعربية:\n- أشياء جديدة')[0]).toMatchObject({ titleAr: 'أشياء جديدة', bodyAr: 'أشياء جديدة.' });
+    // Two topics, one Arabic bullet: the second note gets the summary of its area.
+    const two = notesFromCommit('X\n\n- Wallets: cards in any order.\n- Monthly reports: per wallet.\n\nبالعربية:\n- المحافظ: الترتيب.');
+    expect(two.map((n) => n.titleAr)).toEqual(['المحافظ', 'جديد في «التقرير الشهري»']);
   });
 
-  it('a credential in the Arabic text drops only the Arabic text', () => {
-    const [n] = notesFromCommit('Add reports\n\nMonthly reports.\n\nبالعربية:\n- التقارير: المفتاح sk-ant-abcdefghijklmnop1234');
-    expect(n).toMatchObject({ title: 'Add reports', titleAr: null, bodyAr: null });
+  it('a credential in the Arabic text drops that text; the note falls back to the area summary', () => {
+    const [n] = notesFromCommit('Add monthly reports\n\nPer wallet.\n\nبالعربية:\n- التقارير: المفتاح sk-ant-abcdefghijklmnop1234');
+    expect(n).toMatchObject({ title: 'Add monthly reports', titleAr: 'جديد في «التقرير الشهري»' });
+    expect(n!.bodyAr).not.toContain('sk-ant');
+  });
+
+  it('without an Arabic section: an Arabic summary of the areas the note names, else those its files changed, else none', () => {
+    // From the English text, in the order it names them.
+    expect(notesFromCommit('fix: wrong zakat totals on the dashboard')[0]).toMatchObject({ category: 'fix', titleAr: 'إصلاحات في «الزكاة» و«لوحة التحكم»', bodyAr: 'يشمل هذا الإصدار إصلاحات في «الزكاة» و«لوحة التحكم».' });
+    // From the files: the most-changed area first; tests, guide pictures and translations say nothing.
+    const files = ['apps/web/src/pages/AssetsPage.tsx', 'apps/api/src/services/assets.service.ts', 'apps/web/src/pages/DashboardPage.tsx', 'apps/api/test/assets.test.ts', 'apps/web/public/guide/shots/ar/desktop/zakat.jpg', 'packages/shared/src/i18n/en.ts'];
+    expect(notesFromCommit('Add a new module\n\nTrack what you own.', files)[0]).toMatchObject({ titleAr: 'جديد في «الأصول والممتلكات»', bodyAr: 'يضيف هذا الإصدار جديداً في «الأصول والممتلكات». وتشمل التغييرات أيضاً «لوحة التحكم».' });
+    // The admin area is named only when nothing more specific is.
+    expect(notesFromCommit('Support tools for administrators')[0]!.titleAr).toBe('جديد في «إدارة المستخدمين والدعم الفني»');
+    expect(notesFromCommit('Faster pages for administrators')[0]!.titleAr).toBe('تحسينات في «لوحة الإدارة»');
+    // Nothing to name: no Arabic (never a made-up one; the page shows the English, marked as such).
+    expect(notesFromCommit('Faster start-up\n\nThe app opens sooner.', ['packages/shared/src/money.ts'])[0]).toMatchObject({ titleAr: null, bodyAr: null });
+  });
+
+  it('a long list of areas: the title keeps to 80 characters, the description names up to three', () => {
+    const [n] = notesFromCommit('Faster user management, platform analytics, announcements and system status');
+    expect(n!.titleAr!.length).toBeLessThanOrEqual(80);
+    expect(n!.bodyAr).toContain('«إدارة المستخدمين والدعم الفني»، «تحليلات المنصة» و«الإعلانات»');
   });
 });
 
@@ -129,6 +150,11 @@ describe('a release', () => {
     expect(commitsSince(commits, null).map((x) => x.message)).toEqual(['Add silver']);
     expect(commitsSince(commits, 'fff'.padEnd(40, '0'))).toHaveLength(3);
     expect(commitsSince(commits, 'ccc'.padEnd(40, '0'))).toEqual([]);
+  });
+
+  it("each commit's files reach its notes", () => {
+    const [n] = releaseNotes([{ sha: 'a'.repeat(40), message: 'Faster pages', files: ['apps/web/src/pages/GoldPage.tsx'] }]);
+    expect(n).toMatchObject({ category: 'improvement', titleAr: 'تحسينات في «الذهب والفضة»' });
   });
 
   it('no repeated titles, at most MAX_RELEASE_NOTES', () => {
