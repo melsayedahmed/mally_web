@@ -83,7 +83,7 @@ function RecordItem({ r, onAction }: { r: SupportRecord; onAction: (p: Pending) 
       {r.actions.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-2">
           {r.actions.map((a) => (
-            <Button key={a} size="sm" variant="secondary" className={SUPPORT_ACTIONS[a].sensitive ? 'text-rose-700 dark:text-rose-300' : undefined} onClick={() => onAction({ action: a, entityId: r.id, title: r.title })}>
+            <Button key={a} size="sm" variant={SUPPORT_ACTIONS[a].primaryOnly ? 'danger' : 'secondary'} className={SUPPORT_ACTIONS[a].sensitive && !SUPPORT_ACTIONS[a].primaryOnly ? 'text-rose-700 dark:text-rose-300' : undefined} onClick={() => onAction({ action: a, entityId: r.id, title: r.title })}>
               {t(SUPPORT_ACTIONS[a].label)}
             </Button>
           ))}
@@ -243,14 +243,16 @@ function ActionDialog({ userId, pending, onClose }: { userId: number; pending: P
   const [reason, setReason] = useState('');
   const [reviewed, setReviewed] = useState(false);
   const [password, setPassword] = useState('');
+  const [typed, setTyped] = useState('');
   const [error, setError] = useState<ApiError | null>(null);
 
   const p = preview.data;
-  const ready = !!p && p.allowed && reason.trim().length >= SUPPORT_REASON_MIN && reviewed && (!p.sensitive || password.length > 0) && !preview.isFetching;
+  const typedOk = !p?.confirmText || typed.trim() === p.confirmText.trim();
+  const ready = !!p && p.allowed && reason.trim().length >= SUPPORT_REASON_MIN && reviewed && (!p.sensitive || password.length > 0) && typedOk && !preview.isFetching;
   const submit = () => {
     if (!p || !input) return;
     setError(null);
-    execute.mutateAsync({ ...input, reason: reason.trim(), confirm: true, fingerprint: p.fingerprint, ...(p.sensitive ? { password } : {}) }).then(
+    execute.mutateAsync({ ...input, reason: reason.trim(), confirm: true, fingerprint: p.fingerprint, ...(p.sensitive ? { password } : {}), ...(p.confirmText ? { confirmText: typed } : {}) }).then(
       (r) => {
         toast.success(tx(r.message));
         onClose();
@@ -308,6 +310,15 @@ function ActionDialog({ userId, pending, onClose }: { userId: number; pending: P
                 </dd>
               </div>
             </dl>
+            {def.primaryOnly && (
+              <div className="rounded-xl bg-rose-50 p-3 text-rose-800 ring-1 ring-inset ring-rose-200 dark:bg-rose-950/40 dark:text-rose-200 dark:ring-rose-900" data-support-irreversible>
+                <p className="flex items-center gap-1.5 font-semibold">
+                  <ShieldAlert className="size-4" aria-hidden />
+                  {t('حذف نهائي لا يمكن التراجع عنه')}
+                </p>
+                <p className="mt-1">{t('لا تبقى البطاقة ولا سجلاتها في التطبيق، ولا يمكن استعادتها. يُنفَّذ كله أو لا يُنفَّذ شيء.')}</p>
+              </div>
+            )}
             {p.allowed ? (
               <FormAlert tone="success">{t('قواعد التطبيق تسمح بهذا الإجراء.')}</FormAlert>
             ) : (
@@ -373,6 +384,19 @@ function ActionDialog({ userId, pending, onClose }: { userId: number; pending: P
                   <input type="checkbox" className="mt-0.5 size-4 accent-brand-600" checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} />
                   <span>{t('راجعت أثر الإجراء على هذا الحساب وأؤكد تنفيذه')}</span>
                 </label>
+                {p.confirmText && (
+                  <TextField
+                    label={t('اكتب اسم البطاقة كما هو للتأكيد')}
+                    hint={p.confirmText}
+                    value={typed}
+                    onChange={(e) => setTyped(e.target.value)}
+                    maxLength={200}
+                    autoComplete="off"
+                    required
+                    error={typed.length > 0 && !typedOk ? t('الاسم غير مطابق') : undefined}
+                    data-support-confirm-text
+                  />
+                )}
                 {p.sensitive && (
                   <PasswordField label={t('كلمة مرورك (تأكيد إضافي للحذف)')} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
                 )}

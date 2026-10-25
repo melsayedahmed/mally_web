@@ -15,6 +15,10 @@
  * - Never an amount, balance, weight or description: yes/no facts only, and
  *   money-like numbers are removed from the services' messages.
  * - Not on one's own account nor on another administrator's.
+ * - Permanent card deletion (card.purge): the primary administrator only — the
+ *   app's original owner account (users.is_legacy_owner, set by the
+ *   migrations, never by a request) with the admin role — checked on every
+ *   section, preview and execute, and again inside the transaction that runs it.
  * - Every attempt (succeeded or failed) goes to the append-only admin_actions
  *   audit with its reason; a success also notifies the user.
  */
@@ -46,6 +50,7 @@ import { asTenantWithin } from '../db/tenant';
 import { verifyPassword } from '../lib/auth';
 import { HttpError, NotFoundError } from '../lib/errors';
 import { logSecurityEvent } from '../lib/security-log';
+import { type CardPurgeScope, purgeBlockers, purgeCard, purgeScope } from './credit-card-purge.service';
 import * as cards from './credit-card.service';
 import { notify } from './notifications.service';
 import * as wallets from './wallet.service';
@@ -68,6 +73,17 @@ async function targetAccount(q: Queryable, actorId: number, userId: number): Pro
   if (user.id === actorId) throw new HttpError(403, 'FORBIDDEN', 'أدوات الدعم لا تعمل على حسابك أنت — استخدم صفحات التطبيق العادية');
   if (user.role === 'admin') throw new HttpError(403, 'FORBIDDEN', 'أدوات الدعم لا تعمل على حساب مسؤول آخر');
   return { id: user.id, email: user.email };
+}
+
+/** The primary administrator: the app's original owner account, still an active administrator. */
+export async function isPrimaryAdmin(q: Queryable, actorId: number): Promise<boolean> {
+  const { rows } = await q.query<{ ok: boolean }>("SELECT (role = 'admin' AND is_legacy_owner AND status = 'active') AS ok FROM users WHERE id = $1", [actorId]);
+  return rows[0]?.ok === true;
+}
+
+const PRIMARY_ONLY = 'هذا الإجراء متاح للمسؤول الرئيسي فقط';
+async function assertAllowedFor(q: Queryable, actorId: number, action: SupportAction): Promise<void> {
+  if (SUPPORT_ACTIONS[action].primaryOnly && !(await isPrimaryAdmin(q, actorId))) throw new HttpError(403, 'FORBIDDEN', PRIMARY_ONLY);
 }
 
 /**
@@ -504,6 +520,8 @@ export async function section(db: Database, actorId: number, userId: number, nam
     await targetAccount(tx, actorId, userId);
     const offset = (page - 1) * SUPPORT_PAGE_SIZE;
     const loaded = name === 'subscription' ? await subscriptionSection(tx, userId, offset) : await asTenantWithin(tx, userId, (t) => LOADERS[name](t, offset));
+    // Permanent deletion is offered to the primary administrator only (and refused to anyone else by preview and execute).
+    if (name === 'cards' && (await isPrimaryAdmin(tx, actorId))) for (const r of loaded.records) if (r.entity === 'credit_card') r.actions.push('card.purge');
     return { section: name, records: loaded.records, total: loaded.total, page, pageSize: SUPPORT_PAGE_SIZE };
   });
 }
@@ -656,10 +674,49 @@ async function cardSnapshot(t: Queryable, id: number, lock = false): Promise<Sna
   };
 }
 
+/** A card with what deleting it for good would remove, unlink and be blocked by (counts only). */
+async function purgeSnapshot(t: Queryable, id: number, lock = false): Promise<Snapshot> {
+  const s = await cardSnapshot(t, id, lock);
+  const scope = await purgeScope(t, id);
+  const d = scope.deletes;
+  const prefixed = (prefix: string, o: Record<string, number>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [`${prefix}${k}`, v]));
+  return {
+    ...s,
+    facts: { ...s.facts, ...prefixed('del_', d), ...prefixed('unlink_', scope.unlinks), ...prefixed('shared_', scope.shared) },
+    related: [
+      { label: 'مشتريات ورسوم وفوائد على البطاقة (تُحذف)', count: d.purchases },
+      { label: 'استردادات ودخل على محفظة البطاقة (تُحذف)', count: d.incomes },
+      { label: 'كشوف حساب (تُحذف)', count: d.statements },
+      { label: 'خطط تقسيط (تُحذف)', count: d.plans },
+      { label: 'أقساط في جداولها (تُحذف)', count: d.installments },
+      { label: 'منها أقساط غير مدفوعة أو مجدولة', count: d.unpaidInstallments },
+      { label: 'سدادات أقساط مسجلة (تُحذف)', count: d.installmentPayments },
+      { label: 'سدادات متراجع عنها محفوظة (تُحذف)', count: d.reversedPayments },
+      { label: 'معاملات متكررة على البطاقة (تُحذف)', count: d.recurring },
+      { label: 'تذكيرات وتنبيهات البطاقة (تُحذف)', count: d.notifications },
+      { label: 'إجراءات المساعد الذكي المعلقة (تُلغى)', count: d.pendingAiActions },
+      { label: 'محفظة مفضلة لجمعية أو قرض (يُزال الربط فقط)', count: scope.unlinks.preferredWallet },
+      { label: 'مدفوعات زكاة مرتبطة بمصروف على البطاقة (يُزال الربط فقط)', count: scope.unlinks.zakatPayments },
+    ],
+  };
+}
+
+/** The scope again, from a purge snapshot's facts. */
+function scopeOf(s: Snapshot): CardPurgeScope {
+  const pick = (prefix: string) => Object.fromEntries(Object.entries(s.facts).filter(([k]) => k.startsWith(prefix)).map(([k, v]) => [k.slice(prefix.length), Number(v)]));
+  return { cardId: s.id, walletId: Number(s.facts.walletId), deletes: pick('del_'), unlinks: pick('unlink_'), shared: pick('shared_') } as unknown as CardPurgeScope;
+}
+
 interface ActionDef {
   snapshot: (t: Queryable, id: number, lock?: boolean) => Promise<Snapshot>;
   /** A refusal decided before the service runs (wrong state, wrong place, missing input). */
   check?: (s: Snapshot, input: SupportPreviewInput) => string | null;
+  /** Every refusal at once, when there can be several (each shown on its own line). */
+  blockers?: (s: Snapshot) => string[];
+  /** What the administrator must type to confirm. */
+  confirmText?: (s: Snapshot) => string;
+  changesHistory?: boolean;
+  changesBalances?: boolean;
   run: (t: Database, s: Snapshot, input: SupportPreviewInput) => Promise<unknown>;
   effects: (s: Snapshot) => string[];
   reversible: (s: Snapshot) => boolean;
@@ -762,6 +819,25 @@ const ACTIONS: Record<SupportAction, ActionDef> = {
     reversal: 'حذف البطاقة مرة أخرى',
     notice: 'استعاد فريق الدعم إحدى بطاقاتك الائتمانية المحذوفة بناءً على طلب دعم. لم تتغير أي عملية أو رصيد.',
   },
+  'card.purge': {
+    snapshot: purgeSnapshot,
+    blockers: (s) => purgeBlockers(scopeOf(s)),
+    confirmText: (s) => s.title,
+    run: (t, s) => purgeCard(t, s.id),
+    changesHistory: true,
+    changesBalances: true,
+    effects: (s) => [
+      'تُحذف البطاقة ومحفظتها وكل ما يخصها وحدها نهائياً من بيانات التطبيق، كأنها لم تُضف أبداً: مشترياتها ورسومها وفوائدها واستردادتها، وكشوفها، وخطط التقسيط بكل أقساطها (المدفوعة وغير المدفوعة والمجدولة) وسداداتها، ومعاملاتها المتكررة، وتذكيراتها.',
+      s.facts.hasBalance
+        ? 'عليها مستحق أو رصيد دائن: يختفي مع البطاقة من الالتزامات والمستحقات القادمة وصافي الثروة. لا يُسجَّل سداد ولا استرداد ولا أي عملية بديلة.'
+        : 'لا مستحق عليها ولا رصيد دائن. لا يُسجَّل سداد ولا استرداد ولا أي عملية بديلة.',
+      'أرصدة المحافظ الأخرى لا تتغير: يُرفض الحذف إن وُجد أي سجل مشترك مع محفظة أو قسم آخر.',
+      'تختفي البطاقة من قائمة البطاقات والمحذوفات ولا يمكن استعادتها من التطبيق. تحتفظ سجلات التدقيق والنسخ الاحتياطية بنسخ تاريخية حسب سياسة الاحتفاظ.',
+    ],
+    reversible: () => false,
+    reversal: null,
+    notice: 'حذف فريق الدعم إحدى بطاقاتك الائتمانية نهائياً مع كل سجلاتها بناءً على طلب دعم. لم تتغير أرصدة محافظك الأخرى.',
+  },
   'card.sync_wallet': {
     snapshot: cardSnapshot,
     check: (s) =>
@@ -783,6 +859,7 @@ function fingerprintOf(s: Snapshot, input: SupportPreviewInput): string {
 export async function preview(db: Database, actor: Actor, userId: number, input: SupportPreviewInput): Promise<SupportPreview> {
   const def = ACTIONS[input.action];
   return rolledBack(db, async (tx) => {
+    await assertAllowedFor(tx, actor.userId, input.action);
     const target = await targetAccount(tx, actor.userId, userId);
     return asTenantWithin(tx, userId, async (t) => {
       const s = await def.snapshot(t, input.entityId);
@@ -792,7 +869,8 @@ export async function preview(db: Database, actor: Actor, userId: number, input:
       const blockers: string[] = [];
       const refused = def.check?.(s, input);
       if (refused) blockers.push(refused);
-      else {
+      blockers.push(...(def.blockers?.(s) ?? []));
+      if (!blockers.length) {
         try {
           await def.run(t, s, input);
         } catch (err) {
@@ -808,11 +886,12 @@ export async function preview(db: Database, actor: Actor, userId: number, input:
         blockers,
         effects: def.effects(s),
         related: s.related,
-        changesHistory: false,
-        changesBalances: false,
+        changesHistory: def.changesHistory ?? false,
+        changesBalances: def.changesBalances ?? false,
         reversible: def.reversible(s),
         reversal: def.reversible(s) ? def.reversal : null,
         sensitive: SUPPORT_ACTIONS[input.action].sensitive,
+        confirmText: def.confirmText?.(s) ?? null,
         fingerprint,
       };
     });
@@ -846,6 +925,7 @@ export async function execute(db: Database, actor: Actor, userId: number, input:
   const type = SUPPORT_ACTIONS[input.action].entity;
   const base = { adminId: actor.userId, userId, type, entityId: input.entityId, action: input.action, reason: input.reason, requestId: actor.requestId };
   try {
+    await assertAllowedFor(db, actor.userId, input.action);
     if (SUPPORT_ACTIONS[input.action].sensitive) {
       const { rows } = await db.query<{ password_hash: string | null }>('SELECT password_hash FROM users WHERE id = $1', [actor.userId]);
       if (!input.password || !rows[0]?.password_hash || !(await verifyPassword(input.password, rows[0].password_hash))) {
@@ -853,6 +933,8 @@ export async function execute(db: Database, actor: Actor, userId: number, input:
       }
     }
     return await db.transaction(async (tx) => {
+      // Again inside the transaction: the administrator's role may have changed since the request started.
+      await assertAllowedFor(tx, actor.userId, input.action);
       await targetAccount(tx, actor.userId, userId);
       const { before, after } = await asTenantWithin(tx, userId, async (t) => {
         const s = await def.snapshot(t, input.entityId, true);
@@ -860,12 +942,19 @@ export async function execute(db: Database, actor: Actor, userId: number, input:
         if (fingerprintOf(s, input) !== input.fingerprint) {
           throw new HttpError(409, 'CONFLICT', 'تغيّر السجل منذ المعاينة — راجع المعاينة الجديدة ثم أكّد مرة أخرى');
         }
-        const refused = def.check?.(s, input);
+        const refused = def.check?.(s, input) ?? def.blockers?.(s)[0];
         if (refused) throw new HttpError(422, 'BUSINESS_RULE', refused);
+        const confirmText = def.confirmText?.(s);
+        if (confirmText !== undefined && input.confirmText?.trim() !== confirmText.trim()) {
+          throw new HttpError(400, 'VALIDATION_ERROR', 'اكتب اسم البطاقة كما هو للتأكيد', { confirmText: 'اكتب اسم البطاقة كما هو للتأكيد' });
+        }
         await def.run(t, s, input);
         return { before: s, after: await def.snapshot(t, input.entityId).catch(() => null) };
       });
-      const auditId = await writeAudit(tx, { ...base, errorCode: null, summary: { before: auditState(before), after: auditState(after) } });
+      // A permanent deletion also records what it removed (counts only — never an amount).
+      const purged = input.action === 'card.purge' ? scopeOf(before) : null;
+      const summary = { before: auditState(before), after: auditState(after), ...(purged ? { removed: purged.deletes, unlinked: purged.unlinks, hadBalance: before.facts.hasBalance } : {}) };
+      const auditId = await writeAudit(tx, { ...base, errorCode: null, summary });
       await logSecurityEvent(tx, { kind: 'admin_support_change', userId: actor.userId, client: actor.client, detail: { targetUserId: userId, action: input.action, entity: type, entityId: input.entityId, auditId } });
       await notify(tx, userId, { category: 'security', type: 'support_change', title: 'تعديل من فريق الدعم على حسابك', message: def.notice, metadata: { action: input.action } });
       return {

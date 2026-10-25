@@ -12,6 +12,10 @@
  * as the user, inside one transaction, after a preview. Every attempt —
  * succeeded or failed — is written to the append-only admin audit with the
  * mandatory reason. Deleting needs the administrator's own password too.
+ *
+ * Permanent card deletion («حذف نهائي من النظام», card.purge) is for the
+ * primary administrator only (the app's original owner account, checked on
+ * the server) and also needs the card's name typed to confirm.
  */
 import { z } from 'zod';
 import { t } from './i18n';
@@ -35,17 +39,18 @@ export const SUPPORT_SECTION_LABELS: Record<SupportSection, string> = {
 export type SupportEntityType = 'wallet' | 'credit_card';
 
 export const SUPPORT_ACTIONS = {
-  'wallet.rename': { entity: 'wallet', sensitive: false, label: t('إعادة تسمية المحفظة') },
-  'wallet.archive': { entity: 'wallet', sensitive: false, label: t('أرشفة المحفظة') },
-  'wallet.restore': { entity: 'wallet', sensitive: false, label: t('استعادة المحفظة من الأرشيف') },
-  'wallet.delete': { entity: 'wallet', sensitive: true, label: t('حذف المحفظة') },
-  'card.disable': { entity: 'credit_card', sensitive: false, label: t('إيقاف البطاقة مؤقتاً') },
-  'card.activate': { entity: 'credit_card', sensitive: false, label: t('تفعيل البطاقة') },
-  'card.archive': { entity: 'credit_card', sensitive: false, label: t('أرشفة البطاقة') },
-  'card.delete': { entity: 'credit_card', sensitive: true, label: t('حذف البطاقة') },
-  'card.restore': { entity: 'credit_card', sensitive: false, label: t('استعادة البطاقة المحذوفة') },
-  'card.sync_wallet': { entity: 'credit_card', sensitive: false, label: t('إصلاح حالة محفظة البطاقة') },
-} as const satisfies Record<string, { entity: SupportEntityType; sensitive: boolean; label: string }>;
+  'wallet.rename': { entity: 'wallet', sensitive: false, primaryOnly: false, label: t('إعادة تسمية المحفظة') },
+  'wallet.archive': { entity: 'wallet', sensitive: false, primaryOnly: false, label: t('أرشفة المحفظة') },
+  'wallet.restore': { entity: 'wallet', sensitive: false, primaryOnly: false, label: t('استعادة المحفظة من الأرشيف') },
+  'wallet.delete': { entity: 'wallet', sensitive: true, primaryOnly: false, label: t('حذف المحفظة') },
+  'card.disable': { entity: 'credit_card', sensitive: false, primaryOnly: false, label: t('إيقاف البطاقة مؤقتاً') },
+  'card.activate': { entity: 'credit_card', sensitive: false, primaryOnly: false, label: t('تفعيل البطاقة') },
+  'card.archive': { entity: 'credit_card', sensitive: false, primaryOnly: false, label: t('أرشفة البطاقة') },
+  'card.delete': { entity: 'credit_card', sensitive: true, primaryOnly: false, label: t('حذف البطاقة') },
+  'card.restore': { entity: 'credit_card', sensitive: false, primaryOnly: false, label: t('استعادة البطاقة المحذوفة') },
+  'card.sync_wallet': { entity: 'credit_card', sensitive: false, primaryOnly: false, label: t('إصلاح حالة محفظة البطاقة') },
+  'card.purge': { entity: 'credit_card', sensitive: true, primaryOnly: true, label: t('حذف نهائي من النظام') },
+} as const satisfies Record<string, { entity: SupportEntityType; sensitive: boolean; primaryOnly: boolean; label: string }>;
 export type SupportAction = keyof typeof SUPPORT_ACTIONS;
 export const SUPPORT_ACTION_KEYS = Object.keys(SUPPORT_ACTIONS) as [SupportAction, ...SupportAction[]];
 
@@ -97,6 +102,8 @@ export interface SupportPreview {
   reversal: string | null;
   /** Needs the administrator's password. */
   sensitive: boolean;
+  /** Text the administrator must type to confirm (the record's name), or null. */
+  confirmText: string | null;
   /** The record as previewed; the action is refused if it changed since. */
   fingerprint: string;
 }
@@ -154,5 +161,7 @@ export const supportExecuteSchema = supportPreviewSchema.extend({
   confirm: z.literal(true, { error: t('أكّد أنك راجعت أثر الإجراء') }),
   fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
   password: z.string().max(200).optional(),
+  /** card.purge: the card's name, typed. */
+  confirmText: z.string().max(200).optional(),
 });
 export type SupportExecuteInput = z.infer<typeof supportExecuteSchema>;
