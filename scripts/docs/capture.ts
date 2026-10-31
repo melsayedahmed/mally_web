@@ -28,6 +28,17 @@ import { LANGS, type Lang, MANIFEST_PATH, type Manifest, ROOT, SHOTS_DIR, VIEWPO
 import { type DemoIds, seedDemo } from './seed';
 import { type Stack, launchBrowser, startStack } from './stack';
 
+/**
+ * The month the screenshots show. The demo records are dated back from today, so in the first days of a
+ * month the current one is still nearly empty: then every page opens on the previous, complete month (the
+ * app's own month selection, kept for the tab). Otherwise null — the current month, as a user sees it.
+ */
+const SHOT_PERIOD = (() => {
+  const [y, m, d] = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date()).split('-').map(Number) as [number, number, number];
+  if (d >= 10) return null;
+  return m === 1 ? { year: y - 1, month: 12 } : { year: y, month: m - 1 };
+})();
+
 const args = process.argv.slice(2);
 const arg = (name: string) => {
   const i = args.indexOf(name);
@@ -156,13 +167,18 @@ console.log('\nDone. Review the images, then run npm run docs:check.');
 
 async function newContext(lang: Lang, vp: ViewportName): Promise<BrowserContext> {
   const ctx = await browser!.newContext({ viewport: { width: VIEWPORTS[vp].width, height: VIEWPORTS[vp].height }, deviceScaleFactor: VIEWPORTS[vp].deviceScaleFactor, locale: lang === 'ar' ? 'ar-EG' : 'en-GB', timezoneId: 'Africa/Cairo', isMobile: vp === 'mobile', hasTouch: vp === 'mobile' });
-  await ctx.addInitScript((l) => {
-    localStorage.setItem('pfm.language', l);
-    localStorage.setItem('pfm.theme', JSON.stringify('dark'));
-    localStorage.setItem('pfm.install.dismissedAt', String(Date.now()));
-  }, lang);
+  await ctx.addInitScript(
+    ({ l, period }) => {
+      localStorage.setItem('pfm.language', l);
+      localStorage.setItem('pfm.theme', JSON.stringify('dark'));
+      localStorage.setItem('pfm.install.dismissedAt', String(Date.now()));
+      if (period) sessionStorage.setItem('pfm.selectedPeriod', JSON.stringify(period));
+    },
+    { l: lang, period: SHOT_PERIOD },
+  );
   return ctx;
 }
+
 
 async function settle(page: Page) {
   await page.waitForLoadState('load');

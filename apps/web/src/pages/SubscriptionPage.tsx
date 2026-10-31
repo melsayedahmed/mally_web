@@ -118,7 +118,7 @@ function PlanCard({ b }: { b: MyBilling }) {
 function Comparison({ b }: { b: MyBilling }) {
   return (
     <Card>
-      <CardHeader title={t('المجانية و Pro')} subtitle={t('Pro يرفع كل حدود الخطة المجانية.')} icon={<Sparkles className="size-4" />} />
+      <CardHeader title={t('المجانية و Pro')} subtitle={t('Pro يرفع كل حدود الخطة المجانية، ويضيف ربط عملاء الذكاء الاصطناعي.')} icon={<Sparkles className="size-4" />} />
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
@@ -136,7 +136,8 @@ function Comparison({ b }: { b: MyBilling }) {
                 <td className="px-5 py-2 text-center font-medium text-slate-900 dark:text-white">{t('بلا حد')}</td>
               </tr>
             ))}
-            {b.proFeatures.map((f) => (
+            {/* Pro-only by the server (not a limit): connecting AI clients through the MCP server. Then the administrator's own list. */}
+            {[t('ربط عملاء الذكاء الاصطناعي (MCP)'), ...b.proFeatures].map((f) => (
               <tr key={f}>
                 <td className="px-5 py-2 text-slate-700 dark:text-slate-200">{f}</td>
                 <td className="px-3 py-2 text-center text-slate-400">

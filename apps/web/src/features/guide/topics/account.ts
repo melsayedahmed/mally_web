@@ -142,6 +142,21 @@ export const ACCOUNT_TOPICS: GuideTopic[] = [
           L('في صفحة الموافقة اختر السماح بتجهيز العمليات أو القراءة فقط، ثم «السماح».', 'On the consent page choose whether to allow preparing operations or read only, then “Allow”.'),
         ],
       },
+      {
+        title: L('ربط Claude Code أو Cursor أو VS Code برمز وصول', 'Connect Claude Code, Cursor or VS Code with an access token'),
+        steps: [
+          L('اضغط «رمز وصول جديد»، واكتب اسماً للاتصال، واختر المدة، وفعّل «السماح بتجهيز العمليات» إن أردت.', 'Press “New access token”, name the connection, choose how long it lasts, and turn on “Allow preparing operations” if you want it.'),
+          L('اضغط «إنشاء الرمز»، ثم انسخ الإعداد الجاهز لعميلك (أو الأمر لـ Claude Code) — الرمز يظهر هذه المرة فقط.', 'Press “Create token”, then copy the ready-made configuration for your client (or the command for Claude Code) — the token is shown this once only.'),
+          L('الصقه في إعدادات العميل، ثم اسأله عن أرقامك.', 'Paste it into the client’s settings, then ask it about your figures.'),
+        ],
+      },
+      {
+        title: L('تأكيد عملية أو قطع اتصال', 'Confirm an operation or disconnect'),
+        steps: [
+          L('عندما يجهّز العميل عملية يعرض لك معاينتها؛ لا يُحفظ شيء حتى توافق عليها في المحادثة.', 'When the client prepares an operation it shows you its preview; nothing is saved until you approve it in the conversation.'),
+          L('من «العملاء المتصلون» غيّر صلاحية أي اتصال، أو اضغط «قطع الاتصال» أو «قطع الكل».', 'From “Connected clients”, change any connection’s permission, or press “Disconnect” or “Disconnect all”.'),
+        ],
+      },
     ],
     rules: [
       L('الميزة لمشتركي Pro: كل طلب يتحقق من الاشتراك، وتتوقف كل الاتصالات عند انتهائه حتى تجدده.', 'A Pro feature: every request checks the plan, and every connection stops when it ends until you renew.'),
@@ -260,7 +275,7 @@ export const ACCOUNT_TOPICS: GuideTopic[] = [
     purpose: L('لتعرف ما تتيحه خطتك، وتشترك في Pro أو تمدده دون بطاقة بنكية.', 'To know what your plan allows, and to subscribe to Pro or extend it without a bank card.'),
     elements: [
       L('خطتك الحالية وتاريخ انتهاء Pro، واستخدامك لكل حد (المحافظ، العمليات في الشهر، الميزانيات، الجمعيات، البطاقات، الذهب والفضة، المساعد الذكي، التصدير).', 'Your current plan and when Pro ends, and how much of each limit you use (wallets, transactions per month, budgets, associations, cards, gold and silver, the AI assistant, exports).'),
-      L('مقارنة المجانية و Pro، وتجربة Pro مجانية مرة واحدة لكل حساب.', 'A Free vs Pro comparison, and a free Pro trial once per account.'),
+      L('مقارنة المجانية و Pro: حدود كل خطة، وما يضيفه Pro مثل ربط عملاء الذكاء الاصطناعي (MCP)، وتجربة Pro مجانية مرة واحدة لكل حساب.', 'A Free vs Pro comparison: each plan’s limits and what Pro adds, such as connecting AI clients (MCP), and a free Pro trial once per account.'),
       L('الدفع: المدة (شهري أو سنوي)، طريقة الدفع (إنستاباي أو فودافون كاش أو فوري) ورقمها مع زر لنسخه، وزر «افتح إنستاباي» إن أضافت الإدارة رابطاً، وتعليماتها، وكوبون خصم، وتحته بطاقة جروب التليجرام (حين تضيف الإدارة رابطه) حيث تُنشر أكواد الخصم.', 'Paying: the duration (monthly or annual), the payment method (InstaPay, Vodafone Cash or Fawry) with its number and a button to copy it, an “Open InstaPay” button when the team has added a link, its instructions, and a discount coupon, with the Telegram group card below it (when the team has added its link), where discount codes are shared.'),
       L('تفصيل المبلغ: سعر الاشتراك، ورسوم المدة المختارة إن وُجدت (سطر «الرسوم» منفصل؛ النسبة من السعر قبل الخصم)، والخصم، والمطلوب دفعه. يتغير فوراً عند تبديل المدة أو تطبيق الكوبون أو إزالته.', 'The amount breakdown: the subscription price, the selected period’s fee if there is one (its own “Fees” line; a percentage is of the price before the discount), the discount, and the amount to pay. It updates at once when you switch the period or apply or remove a coupon.'),
       L('طلبات الدفع: رقم الطلب ووقت الإرسال والحالة (قيد المراجعة، مقبول، مرفوض مع السبب، ملغى).', 'Payment requests: the request number, when it was sent and its status (under review, approved, rejected with the reason, cancelled).'),
@@ -281,7 +296,7 @@ export const ACCOUNT_TOPICS: GuideTopic[] = [
       L('إثبات الدفع خاص: تراه أنت والمسؤولون فقط.', 'The payment proof is private: only you and administrators can see it.'),
     ],
     cautions: [L('الدفع المبكر يمدد Pro من تاريخ انتهائه الحالي، لا من اليوم.', 'Paying early extends Pro from its current end date, not from today.')],
-    related: ['import-export'],
+    related: ['ai-clients', 'referrals', 'import-export'],
     sources: ['apps/web/src/pages/SubscriptionPage.tsx', 'apps/web/src/features/billing'],
     shot: { path: '/subscription' },
   },

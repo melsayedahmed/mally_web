@@ -33,6 +33,7 @@ function useTheme(): [Theme, () => void] {
 const NAV = [
   { href: '/#features', label: () => t('المزايا') },
   { href: '/#how-it-works', label: () => t('كيف يعمل') },
+  { href: '/#plans', label: () => t('الخطط') },
   { href: '/guide', label: () => t('دليل الاستخدام') },
   { href: '/#privacy', label: () => t('الخصوصية') },
   { href: '/#faq', label: () => t('الأسئلة الشائعة') },
@@ -144,6 +145,7 @@ export function PublicFooter() {
           <ul className="flex flex-col gap-2 text-sm">
             <li><a href="/#features" className={FOOTER_LINK}>{t('المزايا')}</a></li>
             <li><a href="/#how-it-works" className={FOOTER_LINK}>{t('كيف يعمل')}</a></li>
+            <li><a href="/#plans" className={FOOTER_LINK}>{t('الخطط')}</a></li>
             <li><Link to="/guide" className={FOOTER_LINK}>{t('دليل الاستخدام')}</Link></li>
             {signedIn ? (
               <li><Link to={APP_HOME} className={FOOTER_LINK}>{t('العودة إلى التطبيق')}</Link></li>

@@ -28,6 +28,9 @@ import {
   Cloud,
   Gem,
   Receipt,
+  Crown,
+  ArrowLeftRight,
+  Bot,
 } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
@@ -36,7 +39,7 @@ import { buttonClass } from '../components/ui/Button';
 import { GUIDE_CATEGORIES, GUIDE_TOPICS, categoryById, topicById, topicsIn } from '../features/guide/registry';
 import { DeviceShot, DeviceToggle, useDevice } from '../features/guide/shots';
 import { L, loc } from '../features/guide/types';
-import { BENEFITS, FAQ_GROUPS, FEATURE_CATALOG, HERO, MODULES, STEPS, TOUR_TOPICS, TRUST, USE_CASES } from '../features/landing/content';
+import { BENEFITS, FAQ_GROUPS, FEATURE_CATALOG, HERO, MODULES, PLANS, STEPS, TOUR_TOPICS, TRUST, USE_CASES } from '../features/landing/content';
 import { PublicFooter, PublicHeader, useHashScroll, usePageMeta } from '../features/landing/chrome';
 import { cn } from '../lib/cn';
 import { pageLanguage } from '../lib/locale';
@@ -56,6 +59,8 @@ const ICON_FALLBACK: Record<string, LucideIcon> = {
   clouds: Cloud,
   'gold-report': Gem,
   'import-export': FileSpreadsheet,
+  'exchange-rates': ArrowLeftRight,
+  'ai-clients': Bot,
 };
 function topicIcon(id: string): LucideIcon {
   const route = topicById(id)?.routes[0];
@@ -488,6 +493,52 @@ function Steps() {
   );
 }
 
+function Plans() {
+  return (
+    <section id="plans" aria-labelledby="plans-title" className="mx-auto max-w-6xl scroll-mt-20 px-4 py-20 sm:px-6 lg:py-24">
+      <SectionHeading
+        id="plans-title"
+        eyebrow={loc(L('الخطط', 'Plans'))}
+        title={loc(L('ابدأ مجاناً، وانتقل إلى Pro حين تحتاج', 'Start free, move to Pro when you need it'))}
+        body={loc(L('الأسعار والحدود الحالية تظهر في صفحة الاشتراك داخل التطبيق.', 'Current prices and limits are shown on the subscription page in the app.'))}
+      />
+      <Reveal className="mx-auto mt-12 grid max-w-4xl gap-4 md:grid-cols-2">
+        {PLANS.map((p) => {
+          const pro = p.id === 'pro';
+          return (
+            <article
+              key={p.id}
+              aria-labelledby={`plan-${p.id}`}
+              className={cn(
+                'flex flex-col rounded-2xl border bg-white p-6 sm:p-8 dark:bg-slate-900',
+                pro ? 'border-brand-300 shadow-lg shadow-brand-600/10 ring-1 ring-brand-200 dark:border-brand-500/40 dark:ring-brand-500/20' : 'border-slate-200 dark:border-slate-800',
+              )}
+            >
+              <h3 id={`plan-${p.id}`} className="flex items-center gap-2 text-xl font-extrabold text-slate-900 dark:text-white">
+                {pro && <Crown className="size-5 text-brand-600 dark:text-brand-400" aria-hidden />}
+                {loc(p.name)}
+              </h3>
+              <p className="mt-2 text-[15px] leading-7 text-slate-600 dark:text-slate-400">{loc(p.body)}</p>
+              <ul className="mt-5 flex flex-1 flex-col gap-2.5">
+                {p.points.map((pt) => (
+                  <li key={pt.en} className="flex items-start gap-2.5 text-sm leading-6 text-slate-700 dark:text-slate-300">
+                    <Check className={cn('mt-0.5 size-4 shrink-0', pro ? 'text-brand-600 dark:text-brand-400' : 'text-slate-400')} aria-hidden />
+                    {loc(pt)}
+                  </li>
+                ))}
+              </ul>
+              <Link to={`/guide/${p.topic}`} className={cn(LINK, 'mt-6 min-h-6 self-start')}>
+                {pro ? loc(L('كيف تربط عملاء الذكاء الاصطناعي', 'How to connect AI clients')) : loc(L('الاشتراك والحدود في الدليل', 'Plans and limits in the guide'))}
+                <ArrowLeft className="size-4" aria-hidden />
+              </Link>
+            </article>
+          );
+        })}
+      </Reveal>
+    </section>
+  );
+}
+
 function Privacy() {
   return (
     <section id="privacy" aria-labelledby="privacy-title" className="mx-auto max-w-6xl scroll-mt-20 px-4 py-20 sm:px-6 lg:py-24">
@@ -664,6 +715,7 @@ export function LandingPage() {
         <Tour />
         <GuidePreview />
         <Steps />
+        <Plans />
         <Privacy />
         <Faq />
         <FinalCta signedIn={signedIn} />

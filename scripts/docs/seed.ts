@@ -33,6 +33,14 @@ const monthDay = (monthOffset: number, day: number) => {
   const today = daysFromToday(0);
   return iso(d) > today ? today : iso(d);
 };
+/** The 1st of next month: a start date that is ahead in every time zone (monthDay keeps dates to today, in UTC). */
+const nextMonthStart = () => {
+  const d = new Date();
+  d.setUTCHours(12, 0, 0, 0);
+  d.setUTCDate(1);
+  d.setUTCMonth(d.getUTCMonth() + 1);
+  return iso(d);
+};
 
 const N = {
   ar: {
@@ -144,14 +152,14 @@ export async function seedDemo(page: Page, lang: Lang, password: string): Promis
     await api('POST', '/api/transfers', { date: daysFromToday(-3), amount: '9764', fromWalletId: bank, toWalletId: dollars, exchangeRateId: rate.id, rateSide: 'sell', exchangeRate: '48.82', notes: n.dollarsNote });
   }
 
-  // The default categories (created in Arabic for every account and translated on screen); never a system one.
+  // The default categories — named in the account's language (an English account gets Food, Fuel…); never a system one.
   const categories = ((await api<{ id: number; name: string; isSystem: boolean }[]>('GET', '/api/categories')) ?? []).filter((c) => !c.isSystem);
-  const byName = (name: string) => (categories.find((c) => c.name === name) ?? categories.at(-1))?.id;
-  const food = byName('أكل');
-  const fuel = byName('بنزين');
-  const drinks = byName('شرب');
-  const coffee = byName('قهوة');
-  const other = byName('أخرى');
+  const byName = (...names: string[]) => (categories.find((c) => names.includes(c.name)) ?? categories.at(-1))?.id;
+  const food = byName('أكل', 'Food');
+  const fuel = byName('بنزين', 'Fuel');
+  const drinks = byName('شرب', 'Drinks');
+  const coffee = byName('قهوة', 'Coffee');
+  const other = byName('أخرى', 'Other');
   const sources = (await api<{ id: number; name: string }[]>('GET', '/api/income-sources')) ?? [];
   const salarySource = sources[0]?.id;
   const otherSource = sources[1]?.id ?? salarySource;
@@ -250,7 +258,7 @@ export async function seedDemo(page: Page, lang: Lang, password: string): Promis
   }
 
   // Recurring rent.
-  await api('POST', '/api/recurring-transactions', { kind: 'expense', name: n.rent, amount: '7000', walletId: bank, categoryId: other, frequency: 'monthly', startDate: monthDay(1, 1), autoCreate: false });
+  await api('POST', '/api/recurring-transactions', { kind: 'expense', name: n.rent, amount: '7000', walletId: bank, categoryId: other, frequency: 'monthly', startDate: nextMonthStart(), autoCreate: false });
 
   // Freelance: a client and a project.
   const client = await api('POST', '/api/freelance/clients', { name: n.client });

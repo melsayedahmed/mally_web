@@ -4,7 +4,8 @@
  * `npm run docs:check`); nothing here promises a price, a certification or a
  * feature the public service doesn't run. Features that depend on the
  * operator's setup (the AI assistant, live market data, push notifications)
- * are not advertised — the FAQ says plainly how they stand.
+ * are not advertised — the FAQ says plainly how they stand. Prices and the
+ * Free plan's limits are set by the operator, so they are never quoted here.
  */
 import type { GuideCategoryId, Localized } from '../guide/types';
 import { L } from '../guide/types';
@@ -14,8 +15,8 @@ export const HERO = {
   title: L('كل فلوسك في مكان واحد،', 'All your money in one place,'),
   highlight: L('وكل رقم تقدر تثق فيه.', 'and numbers you can trust.'),
   body: L(
-    'مالي يجمع محافظك ودخلك ومصروفاتك وبطاقاتك وأقساطك وذهبك وفضتك واستثماراتك، ويحسب كل رصيد من عملياتك أنت. اعرف أين تقف اليوم، وما ينتظر راتبك قبل أن يصل.',
-    'Mali brings your wallets, income, expenses, cards, installments, gold, silver and investments together, and calculates every balance from your own entries. Know where you stand today — and what your salary has to cover before it arrives.',
+    'مالي يجمع محافظك — بالجنيه أو بالدولار — ودخلك ومصروفاتك وبطاقاتك وأقساطك وذهبك وفضتك واستثماراتك وأصولك، ويحسب كل رصيد من عملياتك أنت. اعرف أين تقف اليوم، وما ينتظر راتبك قبل أن يصل.',
+    'Mali brings your wallets — in pounds or dollars — your income, expenses, cards, installments, gold, silver, investments and assets together, and calculates every balance from your own entries. Know where you stand today — and what your salary has to cover before it arrives.',
   ),
   primary: L('ابدأ الآن', 'Get started'),
   secondary: L('اكتشف المميزات', 'Explore the features'),
@@ -30,6 +31,7 @@ export const HERO = {
 
 export const MODULES: Localized[] = [
   L('المحافظ', 'Wallets'),
+  L('الجنيه والدولار', 'Pounds & dollars'),
   L('الدخل والمصروفات', 'Income & expenses'),
   L('الميزانية', 'Budgets'),
   L('يوم القبض', 'Payday'),
@@ -38,6 +40,7 @@ export const MODULES: Localized[] = [
   L('الجمعيات', 'Associations'),
   L('الذهب والفضة', 'Gold & silver'),
   L('الشهادات البنكية', 'Bank certificates'),
+  L('الأصول والممتلكات', 'Assets & property'),
   L('البورصة المصرية', 'EGX stocks'),
   L('سحابات الادخار', 'Savings clouds'),
   L('العمل الحر', 'Freelance'),
@@ -114,6 +117,7 @@ export const FEATURE_CATALOG: { category: GuideCategoryId; label?: Localized; fe
     features: [
       { topic: 'gold' },
       { topic: 'certificates' },
+      { topic: 'assets' },
       { topic: 'zakat' },
       { topic: 'investments' },
       { topic: 'corporate-actions' },
@@ -133,11 +137,20 @@ export const FEATURE_CATALOG: { category: GuideCategoryId; label?: Localized; fe
   },
   {
     category: 'insights',
-    features: [{ topic: 'monthly-report' }, { topic: 'annual-report' }, { topic: 'progress' }, { topic: 'notifications' }],
+    features: [{ topic: 'monthly-report' }, { topic: 'annual-report' }, { topic: 'financial-reports' }, { topic: 'progress' }, { topic: 'notifications' }],
   },
   {
     category: 'account',
-    features: [{ topic: 'import-export' }, { topic: 'language-currency' }, { topic: 'account-security' }, { topic: 'subscription' }, { topic: 'master-data', title: L('تصنيفاتك ومصادر دخلك', 'Your categories and income sources') }],
+    features: [
+      { topic: 'language-currency' },
+      { topic: 'exchange-rates' },
+      { topic: 'subscription' },
+      { topic: 'ai-clients' },
+      { topic: 'referrals' },
+      { topic: 'import-export' },
+      { topic: 'account-security' },
+      { topic: 'master-data', title: L('تصنيفاتك ومصادر دخلك', 'Your categories and income sources') },
+    ],
   },
 ];
 
@@ -188,12 +201,42 @@ export const STEPS: { title: Localized; body: Localized }[] = [
   { title: L('تابع وخطط', 'Follow and plan'), body: L('تقارير شهرية وسنوية، وتنبيهات للميزانية والمواعيد، وخطة ليوم القبض.', 'Monthly and annual reports, budget and due-date alerts, and a payday plan.') },
 ];
 
+/**
+ * Free and Pro, as the app enforces them: Pro lifts the Free plan's limits (counts the operator sets) and adds
+ * connecting AI clients through the MCP server; it is paid manually and never renews by itself.
+ */
+export const PLANS: { id: 'free' | 'pro'; name: Localized; body: Localized; points: Localized[]; topic: string }[] = [
+  {
+    id: 'free',
+    name: L('المجانية', 'Free'),
+    body: L('كل أقسام التطبيق، مع حدود على بعض الأعداد تراها في صفحة الاشتراك.', 'Every part of the app, with limits on some counts that you see on the subscription page.'),
+    points: [
+      L('المحافظ والدخل والمصروفات والتقارير', 'Wallets, income, expenses and reports'),
+      L('حدود على عدد المحافظ والعمليات في الشهر والبطاقات وغيرها', 'Limits on how many wallets, entries per month, cards and more'),
+      L('بياناتك قابلة للعرض والتصدير دائماً', 'Your data is always viewable and exportable'),
+    ],
+    topic: 'subscription',
+  },
+  {
+    id: 'pro',
+    name: L('Pro', 'Pro'),
+    body: L('بلا حدود الخطة المجانية، مع ربط عملاء الذكاء الاصطناعي بحسابك.', 'None of the Free plan’s limits, plus connecting AI clients to your account.'),
+    points: [
+      L('بلا حد للمحافظ والعمليات والميزانيات والبطاقات والتصدير', 'No limit on wallets, entries, budgets, cards or exports'),
+      L('ربط Claude أو Cursor أو VS Code بحسابك عبر خادم MCP', 'Connect Claude, Cursor or VS Code to your account through the MCP server'),
+      L('تجربة مجانية مرة واحدة، ودفع يدوي بلا تجديد تلقائي', 'A free trial once, and manual payment with no automatic renewal'),
+      L('أو اكسب شهور Pro بدعوة أصدقائك', 'Or earn Pro months by inviting friends'),
+    ],
+    topic: 'ai-clients',
+  },
+];
+
 /** The interactive tour on the landing page. */
 export const TOUR_TOPICS = ['dashboard', 'expenses', 'budget', 'credit-card-detail', 'gold', 'investments'];
 
 export const TRUST: Localized[] = [
   L('عزل كل حساب داخل قاعدة البيانات (Row Level Security)', 'Each account isolated inside the database (Row Level Security)'),
-  L('المشرفون يرون عدد السجلات فقط — لا مبالغ ولا أرصدة', 'Administrators see record counts only — no amounts or balances'),
+  L('المشرفون لا يرون مبالغك أو أرصدتك أبداً', 'Administrators never see your amounts or balances'),
   L('كلمات مرور مُجزّأة واتصال مشفّر دائماً', 'Hashed passwords and an always-encrypted connection'),
   L('لا إعلانات ولا أدوات تتبّع من أطراف خارجية', 'No ads and no third-party trackers'),
   L('لا نطلب رقم بطاقتك أو بيانات دخول بنكك', 'We never ask for your card number or online-banking login'),
@@ -241,8 +284,8 @@ export const FAQ_GROUPS: { id: string; title: Localized; items: FaqItem[] }[] = 
         id: 'price',
         q: L('هل أدفع مقابل استخدام مالي؟', 'Do I pay to use Mali?'),
         a: L(
-          'الخطة المجانية تكفي لتبدأ، مع حدود على بعض الأعداد (مثل المحافظ والعمليات في الشهر). خطة Pro اختيارية بلا هذه الحدود، ولها تجربة مجانية مرة واحدة لكل حساب. الاشتراك بدفع يدوي تراجعه الإدارة، بلا تجديد تلقائي ولا بيانات بطاقة، وإيصال الدفع لا يراه غيرك وغير المشرفين. وإن انتهى Pro لا يُحذف شيء: تبقى بياناتك قابلة للعرض والتصدير.',
-          'The Free plan is enough to start, with limits on some counts (such as wallets and entries per month). Pro is optional, without those limits, and has a free trial once per account. You subscribe with a manual payment that the team reviews — no automatic renewal and no card details — and your payment proof is seen only by you and the administrators. If Pro ends, nothing is deleted: your data stays viewable and exportable.',
+          'الخطة المجانية تكفي لتبدأ، مع حدود على بعض الأعداد (مثل المحافظ والعمليات في الشهر). خطة Pro اختيارية بلا هذه الحدود، وتضيف ربط عملاء الذكاء الاصطناعي (MCP)، ولها تجربة مجانية مرة واحدة لكل حساب، ويمكنك كسب شهورها بدعوة أصدقائك. الاشتراك بدفع يدوي تراجعه الإدارة، بلا تجديد تلقائي ولا بيانات بطاقة، وإيصال الدفع لا يراه غيرك وغير المشرفين. وإن انتهى Pro لا يُحذف شيء: تبقى بياناتك قابلة للعرض والتصدير.',
+          'The Free plan is enough to start, with limits on some counts (such as wallets and entries per month). Pro is optional, without those limits, adds connecting AI clients (MCP), has a free trial once per account, and its months can be earned by inviting friends. You subscribe with a manual payment that the team reviews — no automatic renewal and no card details — and your payment proof is seen only by you and the administrators. If Pro ends, nothing is deleted: your data stays viewable and exportable.',
         ),
         topic: 'subscription',
       },
@@ -256,10 +299,10 @@ export const FAQ_GROUPS: { id: string; title: Localized; items: FaqItem[] }[] = 
       },
       {
         id: 'language',
-        q: L('هل يدعم الإنجليزية وعملات غير الجنيه؟', 'Does it support English and other currencies?'),
+        q: L('هل يدعم الإنجليزية والدولار؟', 'Does it support English and the dollar?'),
         a: L(
-          'نعم: العربية والإنجليزية، وتختار عملة حسابك من عملات العالم. العملة للعرض فقط ولا يحوّل التطبيق بين العملات.',
-          'Yes: Arabic and English, and you pick your account currency from the world’s currencies. The currency is for display; the app doesn’t convert between currencies.',
+          'نعم: العربية والإنجليزية، وتختار عملة حسابك من عملات العالم. ويمكن أن تكون كل محفظة أو بطاقة بالجنيه أو بالدولار، برصيدها وعملياتها بعملتها، ولا تُجمع مبالغ عملتين أبداً. التحويل بين عملتين يتم بسعر تختاره أنت أو تحفظه في «أسعار الصرف» — أو بسعر المحفظة ورسومها الخاصة — ويحتفظ كل تحويل بسعره. لا يجلب التطبيق أسعار الصرف من أي مزوّد.',
+          'Yes: Arabic and English, and you pick your account currency from the world’s currencies. Each wallet or card can be in pounds or dollars, with its balance and entries in its own currency, and amounts in two currencies are never added together. A transfer between currencies uses a rate you choose or save in “Exchange rates” — or the wallet’s own rate and fee — and each transfer keeps its rate. The app doesn’t fetch exchange rates from any provider.',
         ),
         topic: 'language-currency',
       },
@@ -309,8 +352,8 @@ export const FAQ_GROUPS: { id: string; title: Localized; items: FaqItem[] }[] = 
         id: 'reports',
         q: L('هل أستطيع مراجعة تقاريري وتصدير بياناتي؟', 'Can I review my reports and export my data?'),
         a: L(
-          'نعم: تقرير شهري بالدخل والمصروفات والسيولة وصافي مركزك، وتقرير سنوي لكل شهور السنة. تصدّر بياناتك إلى Excel وCSV، وتطبع التقرير PDF من المتصفح.',
-          'Yes: a monthly report with income, expenses, cash and your net position, and an annual report covering every month of the year. Export your data to Excel and CSV, and print a report to PDF from your browser.',
+          'نعم: تقرير شهري بالدخل والمصروفات والسيولة وصافي مركزك، وتقرير سنوي لكل شهور السنة، وتقارير مالية دقيقة بالاستهلاك الفعلي والتدفق النقدي ونسبة الادخار. تصدّر بياناتك إلى Excel وCSV، وتطبع التقرير PDF من المتصفح.',
+          'Yes: a monthly report with income, expenses, cash and your net position, an annual report covering every month of the year, and accurate financial reports with actual consumption, cash flow and your savings rate. Export your data to Excel and CSV, and print a report to PDF from your browser.',
         ),
         topic: 'monthly-report',
       },
@@ -383,10 +426,19 @@ export const FAQ_GROUPS: { id: string; title: Localized; items: FaqItem[] }[] = 
         id: 'privacy',
         q: L('هل بياناتي المالية خاصة؟', 'Is my financial data private?'),
         a: L(
-          'حسابك معزول عن كل الحسابات الأخرى داخل قاعدة البيانات نفسها، والمشرفون يرون بيانات حسابك وعدد سجلاتك دون أي مبالغ أو أرصدة، ولا إعلانات ولا أدوات تتبّع. التفاصيل الكاملة، بما فيها المزودون الذين تستخدمهم الخدمة، في سياسة الخصوصية.',
-          'Your account is isolated from every other account inside the database itself; administrators see your account details and how many records you have, never amounts or balances; and there are no ads or trackers. The full details, including the providers the service uses, are in the privacy policy.',
+          'حسابك معزول عن كل الحسابات الأخرى داخل قاعدة البيانات نفسها، والمشرفون يرون بيانات حسابك، وللدعم الفني أسماء سجلاتك وحالاتها وتواريخها، دون أي مبالغ أو أرصدة، ولا إعلانات ولا أدوات تتبّع. التفاصيل الكاملة، بما فيها المزودون الذين تستخدمهم الخدمة، في سياسة الخصوصية.',
+          'Your account is isolated from every other account inside the database itself; administrators see your account details and, for support, your records’ names, statuses and dates — never amounts or balances; and there are no ads or trackers. The full details, including the providers the service uses, are in the privacy policy.',
         ),
         topic: 'privacy',
+      },
+      {
+        id: 'mcp',
+        q: L('هل أستطيع استخدام مالي من Claude أو تطبيقات الذكاء الاصطناعي؟', 'Can I use Mali from Claude or other AI apps?'),
+        a: L(
+          'نعم لمشتركي Pro: اربط Claude أو Claude Code أو Cursor أو VS Code بحسابك عبر خادم MCP، بتسجيل الدخول أو برمز وصول من «الإعدادات ← عملاء الذكاء الاصطناعي». يقرأ العميل أرقامك ويجهّز عمليات لا يُحفظ أي منها قبل أن تؤكده، والتجهيز مغلق حتى تسمح به. يصل كل اتصال إلى حسابك وحده، ويمكنك قطعه في أي وقت.',
+          'Yes, on Pro: connect Claude, Claude Code, Cursor or VS Code to your account through the MCP server, by signing in or with an access token from “Settings → AI clients”. The client reads your figures and prepares entries that are never saved until you confirm them, and preparing is off until you allow it. Each connection reaches your account only, and you can disconnect it at any time.',
+        ),
+        topic: 'ai-clients',
       },
       {
         id: 'password',
@@ -418,6 +470,7 @@ export const LANDING_TOPIC_IDS = [
     ...BENEFITS.map((b) => b.topic),
     ...FEATURE_CATALOG.flatMap((g) => g.features.map((f) => f.topic)),
     ...USE_CASES.map((u) => u.topic),
+    ...PLANS.map((p) => p.topic),
     ...TOUR_TOPICS,
     ...FAQ_GROUPS.flatMap((g) => g.items.flatMap((f) => (f.topic ? [f.topic] : []))),
   ]),
