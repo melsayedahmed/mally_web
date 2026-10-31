@@ -14,10 +14,10 @@ import { GUIDE_TOPICS, normalizeSearch, searchTopics, topicById } from '../src/f
 describe('route discovery', () => {
   it('reads every page declared in App.tsx (nested ones joined) and each settings tab', () => {
     const routes = appRoutes();
-    for (const r of ['/', '/wallets', '/credit-cards/:id', '/investments/subscriptions/offerings/:id', '/settings/categories', '/settings/account', '/settings/exchange-rates', '/admin', '/admin/users/:id', '/privacy', '/guide/:topicId', '*']) {
+    for (const r of ['/', '/wallets', '/credit-cards/:id', '/investments/subscriptions/offerings/:id', '/settings/categories', '/settings/account', '/settings/exchange-rates', '/settings/ai-clients', '/oauth/authorize', '/admin', '/admin/users/:id', '/privacy', '/guide/:topicId', '*']) {
       expect(routes, r).toContain(r);
     }
-    expect(routes.filter((r) => r.startsWith('/settings/') && r !== '/settings/*')).toHaveLength(9);
+    expect(routes.filter((r) => r.startsWith('/settings/') && r !== '/settings/*')).toHaveLength(10);
   });
 });
 

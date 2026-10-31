@@ -44,6 +44,7 @@ import { investmentPlanningRoutes } from './routes/investment-planning.routes';
 import { investmentRoutes } from './routes/investments.routes';
 import { type MarketData, NO_MARKET_DATA } from './market-data/provider';
 import { exchangeRateRoutes } from './routes/exchange-rates.routes';
+import { mcpRoutes } from './routes/mcp.routes';
 import { importExportRoutes } from './routes/import-export.routes';
 import { incomeExpenseRoutes } from './routes/income-expense.routes';
 import { referenceRoutes } from './routes/reference.routes';
@@ -78,6 +79,11 @@ declare module 'fastify' {
      * (Authorization: Bearer) instead of the session cookie. Device tokens work nowhere else.
      */
     device?: boolean;
+    /**
+     * Authenticated by a bearer token or OAuth parameters only (the MCP server and its OAuth endpoints):
+     * no cookie is read, so the browser cross-site check does not apply — non-browser clients send no Origin.
+     */
+    bearer?: boolean;
     /** Rate-limited: per signed-in user, or per client address on public routes. */
     rateLimit?: RateBucket | readonly RateBucket[];
   }
@@ -181,7 +187,7 @@ export async function buildApp({
   // request that names a foreign Origin, or that the browser marks as cross-site, is refused.
   const trustedOrigins = new Set([appUrl, ...(typeof corsOrigin === 'string' ? corsOrigin.split(',') : [])].map((o) => o.trim().replace(/\/+$/, '')).filter(Boolean));
   app.addHook('onRequest', async (req, reply) => {
-    if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return;
+    if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS' || req.routeOptions.config.bearer) return;
     const origin = req.headers.origin;
     let sameHost = false;
     try {
@@ -380,5 +386,7 @@ export async function buildApp({
   investmentRewardsRoutes(app, tenantDb, marketData);
   aiRoutes(app, { db, provider: aiProvider, limits: aiLimits, rateLimits, marketData }, tenantDb);
   pushRoutes(app, tenantDb, db, vapid);
+  // Remote MCP server (Pro) and its OAuth authorization server: AI clients connected to the user's own account.
+  mcpRoutes(app, { db, appUrl, rateLimits, marketData });
   return app;
 }

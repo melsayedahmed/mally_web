@@ -113,6 +113,48 @@ export const ACCOUNT_TOPICS: GuideTopic[] = [
     keywords: L('دولار صرف سعر تحويل عملة', 'dollar exchange rate fx currency conversion usd'),
   },
   {
+    id: 'ai-clients',
+    category: 'account',
+    routes: ['/settings/ai-clients', '/oauth/authorize'],
+    title: L('عملاء الذكاء الاصطناعي (MCP)', 'AI clients (MCP)'),
+    summary: L('اربط حسابك بـ Claude و Cursor و VS Code وغيرها لتسأل عن أرقامك وتجهّز عمليات تؤكدها أنت — لمشتركي Pro.', 'Connect your account to Claude, Cursor, VS Code and more to ask about your figures and prepare operations you confirm — for Pro subscribers.'),
+    purpose: L(
+      'خادم MCP يتيح لعميل ذكاء اصطناعي تثق به أن يقرأ محافظك وعملياتك وتقاريرك وميزانياتك والتزاماتك واستثماراتك وأصولك، وأن يجهّز لك دخلاً أو مصروفاً أو تحويلاً أو ميزانية — دون أن يُحفظ شيء قبل موافقتك.',
+      'The MCP server lets an AI client you trust read your wallets, transactions, reports, budgets, obligations, investments and assets, and prepare income, an expense, a transfer or a budget for you — without anything being saved before you approve it.',
+    ),
+    elements: [
+      L('حالة الاتصال وعنوان خادم MCP مع زر نسخ.', 'The connection status and the MCP server address with a copy button.'),
+      L('خطوات الربط لكل عميل: Claude و Claude Code و Cursor و VS Code وغيرها.', 'Setup steps for each client: Claude, Claude Code, Cursor, VS Code and others.'),
+      L('العملاء المتصلون: الاسم وطريقة الربط وآخر استخدام والانتهاء والصلاحية، مع قطع الاتصال.', 'Connected clients: name, how they connected, last use, expiry and permission, with a disconnect button.'),
+      L('رمز وصول جديد للعملاء التي تقبل ترويسة Authorization، يظهر مرة واحدة فقط.', 'A new access token for clients that accept an Authorization header, shown only once.'),
+      L('صفحة الموافقة عند الربط بتسجيل الدخول: ما يطلبه العميل، والسماح أو الرفض.', 'The consent page when connecting by sign-in: what the client asks for, and allow or deny.'),
+    ],
+    workflows: [
+      {
+        title: L('ربط Claude', 'Connect Claude'),
+        steps: [
+          L('انسخ عنوان خادم MCP من هذه الصفحة.', 'Copy the MCP server address from this page.'),
+          L('في Claude: الإعدادات ← الموصلات ← إضافة موصل مخصص، والصق العنوان.', 'In Claude: Settings → Connectors → Add custom connector, and paste the address.'),
+          L('في صفحة الموافقة اختر السماح بتجهيز العمليات أو القراءة فقط، ثم «السماح».', 'On the consent page choose whether to allow preparing operations or read only, then “Allow”.'),
+        ],
+      },
+    ],
+    rules: [
+      L('الميزة لمشتركي Pro: كل طلب يتحقق من الاشتراك، وتتوقف كل الاتصالات عند انتهائه حتى تجدده.', 'A Pro feature: every request checks the plan, and every connection stops when it ends until you renew.'),
+      L('كل اتصال يصل إلى حسابك أنت فقط؛ ولا يرى العميل كلمة مرورك ولا بيانات أي حساب آخر.', 'Every connection reaches your own account only; the client never sees your password or another account’s data.'),
+      L('التجهيز ثم التأكيد: العميل يعرض معاينة من التطبيق، ولا يُحفظ شيء إلا بعد تأكيدك، وبنفس قواعد التطبيق ورسومه.', 'Prepare, then confirm: the client shows a preview from the app, and nothing is saved until you confirm it, under the app’s own rules and fees.'),
+      L('تجهيز العمليات اختياري لكل اتصال ويمكن إيقافه في أي وقت؛ بدونه يقرأ العميل فقط.', 'Preparing operations is optional per connection and can be turned off at any time; without it the client only reads.'),
+    ],
+    cautions: [
+      L('رمز الوصول كلمة مرور: لا تشاركه، واقطع الاتصال فوراً إن ظهر لغيرك. تغيير كلمة المرور يقطع كل الاتصالات.', 'An access token is a password: don’t share it, and disconnect at once if someone else sees it. Changing your password disconnects every client.'),
+      L('راجع المعاينة قبل التأكيد؛ العميل الذي يُسمح له بتنفيذ الأدوات تلقائياً قد يؤكد دون سؤالك، فأبقِ القراءة فقط لمثله.', 'Review the preview before confirming; a client set to run tools automatically could confirm without asking you, so keep such clients read only.'),
+    ],
+    related: ['ai-assistant', 'subscription', 'account-security'],
+    sources: ['apps/web/src/features/mcp', 'apps/web/src/pages/OAuthAuthorizePage.tsx'],
+    shot: { path: '/settings/ai-clients' },
+    keywords: L('ذكاء اصطناعي كلود mcp ربط موصل رمز وصول', 'ai claude mcp connector cursor vscode token oauth'),
+  },
+  {
     id: 'account-security',
     category: 'account',
     routes: ['/settings/account'],

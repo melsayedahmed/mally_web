@@ -190,7 +190,7 @@ describe('the database itself enforces isolation (defense in depth)', () => {
 
   it('the application role cannot read accounts, sessions or reset tokens', async () => {
     const dbA = databaseForUser(ctx.rawDb, a.id);
-    for (const table of ['users', 'sessions', 'device_tokens', 'password_resets', 'login_attempts', 'subscriptions', 'activity_events', 'platform_wealth_snapshots', 'announcements', 'league_periods', 'email_verifications', 'security_events', 'job_runs']) {
+    for (const table of ['users', 'sessions', 'device_tokens', 'password_resets', 'login_attempts', 'subscriptions', 'activity_events', 'platform_wealth_snapshots', 'announcements', 'league_periods', 'email_verifications', 'security_events', 'job_runs', 'mcp_clients', 'mcp_connections', 'mcp_auth_codes']) {
       await expect(dbA.query(`SELECT * FROM ${table}`), table).rejects.toMatchObject({ code: '42501' });
     }
   });
@@ -218,7 +218,7 @@ describe('the database itself enforces isolation (defense in depth)', () => {
     // Platform tables: no user data. They are never granted to the app role, except read-only reference data:
     // the XP rules and XP milestones (configuration) and the market data (exchanges, symbol list, quotes, refresh log, sync settings, index closes, headlines).
     const marketTables = ['market_exchanges', 'market_securities', 'market_quotes', 'market_data_runs', 'market_settings', 'market_benchmark_closes', 'market_news', 'market_offerings'];
-    const authTables = ['users', 'sessions', 'device_tokens', 'password_resets', 'login_attempts', 'schema_migrations', 'platform_wealth_snapshots', 'announcements', 'league_periods', 'xp_rules', 'xp_milestones', 'email_verifications', 'security_events', 'job_runs', 'stock_point_rules', 'stock_rewards_settings', 'app_updates', 'app_releases', 'billing_settings', 'coupons', 'referrals', 'admin_actions', ...marketTables];
+    const authTables = ['users', 'sessions', 'device_tokens', 'password_resets', 'login_attempts', 'schema_migrations', 'platform_wealth_snapshots', 'announcements', 'league_periods', 'xp_rules', 'xp_milestones', 'email_verifications', 'security_events', 'job_runs', 'stock_point_rules', 'stock_rewards_settings', 'app_updates', 'app_releases', 'billing_settings', 'coupons', 'referrals', 'admin_actions', 'mcp_clients', 'mcp_connections', 'mcp_auth_codes', ...marketTables];
     // …and the app role can only read them.
     const grants = await ctx.rawDb.query<{ t: string; p: string }>(
       `SELECT table_name AS t, privilege_type AS p FROM information_schema.role_table_grants WHERE grantee = 'pfm_app' AND table_name = ANY ($1) ORDER BY 1, 2`,

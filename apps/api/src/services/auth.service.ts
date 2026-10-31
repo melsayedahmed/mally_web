@@ -385,6 +385,8 @@ export async function resetPassword({ db }: AuthDeps, token: string, password: s
     await tx.query('UPDATE password_resets SET used_at = now() WHERE token_hash = $1', [hashToken(token)]);
     await tx.query('DELETE FROM sessions WHERE user_id = $1', [userId]);
     await tx.query('DELETE FROM device_tokens WHERE user_id = $1', [userId]);
+    // AI clients (MCP) connected to the account stop working too.
+    await tx.query('UPDATE mcp_connections SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [userId]);
     await logEvent(tx, userId, 'password_reset');
     await logSecurityEvent(tx, { kind: 'password_reset_completed', userId, detail: { sessionsRevoked: 'all' } });
     await notify(tx, userId, {
@@ -430,6 +432,8 @@ export async function changePassword(
     );
     await tx.query('DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2', [userId, currentSessionHash]);
     await tx.query('DELETE FROM device_tokens WHERE user_id = $1', [userId]);
+    // AI clients (MCP) connected to the account stop working too.
+    await tx.query('UPDATE mcp_connections SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [userId]);
     await tx.query('DELETE FROM password_resets WHERE user_id = $1', [userId]);
     await logEvent(tx, userId, 'password_changed');
     await logSecurityEvent(tx, { kind: 'password_changed', userId, detail: { otherSessionsRevoked: true } });
@@ -512,6 +516,7 @@ export async function revokeSession(db: Queryable, userId: number, sessionId: nu
 export async function revokeOtherSessions(db: Queryable, userId: number, currentHash: string, client: string): Promise<{ revoked: number }> {
   const { rows } = await db.query('DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2 RETURNING 1', [userId, currentHash]);
   await db.query('DELETE FROM device_tokens WHERE user_id = $1', [userId]);
+  await db.query('UPDATE mcp_connections SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [userId]);
   await logSecurityEvent(db, { kind: 'other_sessions_revoked', userId, client, detail: { revoked: rows.length } });
   return { revoked: rows.length };
 }

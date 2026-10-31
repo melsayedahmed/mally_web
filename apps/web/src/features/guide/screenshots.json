@@ -140,6 +140,41 @@
         }
       }
     },
+    "ai-clients": {
+      "sourceHash": "a0fdb3aea982f6f3",
+      "capturedAt": "2026-10-31T18:46:23.563Z",
+      "appVersion": "0.1.0+e84f645+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/ai-clients.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 85712
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/ai-clients.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 86694
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/ai-clients.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 90185
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/ai-clients.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 91622
+          }
+        }
+      }
+    },
     "annual-report": {
       "sourceHash": "c38e4403412ce1de",
       "capturedAt": "2026-10-31T14:05:34.198Z",
@@ -561,22 +596,22 @@
       }
     },
     "exchange-rates": {
-      "sourceHash": "194708de470b81fb",
-      "capturedAt": "2026-10-31T15:47:17.746Z",
-      "appVersion": "0.1.0+e7d4c9a+changes",
+      "sourceHash": "ef14923e80328667",
+      "capturedAt": "2026-10-31T18:44:39.137Z",
+      "appVersion": "0.1.0+e84f645+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/exchange-rates.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 61271
+            "bytes": 61403
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/exchange-rates.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 78994
+            "bytes": 78974
           }
         },
         "en": {
@@ -584,13 +619,13 @@
             "src": "/guide/shots/en/desktop/exchange-rates.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 64640
+            "bytes": 64638
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/exchange-rates.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 87352
+            "bytes": 87363
           }
         }
       }

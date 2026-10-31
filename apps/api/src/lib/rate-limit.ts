@@ -49,6 +49,12 @@ export const DEFAULT_RATE_LIMITS = {
   /** AI assistant questions, per user. */
   aiMinute: { max: 6, windowSec: 60 },
   aiDay: { max: 50, windowSec: 24 * 60 * 60 },
+  /** MCP requests from AI clients, per user; prepared and confirmed writes, per user. */
+  mcp: { max: 120, windowSec: 60 },
+  mcpWrite: { max: 30, windowSec: 10 * 60 },
+  /** OAuth client registration and authorization requests, per client address; token requests per client address. */
+  oauth: { max: 30, windowSec: 15 * 60 },
+  oauthToken: { max: 60, windowSec: 15 * 60 },
 } as const satisfies Record<string, RateRule>;
 
 export type RateBucket = keyof typeof DEFAULT_RATE_LIMITS;

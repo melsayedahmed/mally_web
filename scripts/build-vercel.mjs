@@ -100,6 +100,8 @@ writeFileSync(
         { src: '/sw\\.js', headers: { 'Cache-Control': 'no-cache', 'Content-Type': 'text/javascript; charset=utf-8' }, continue: true },
         { src: '/manifest\\.webmanifest', headers: { 'Cache-Control': 'no-cache', 'Content-Type': 'application/manifest+json' }, continue: true },
         { src: '/api(?:/.*)?', dest: '/api' },
+        // OAuth discovery for AI clients connecting to the MCP server (RFC 9728 / RFC 8414), answered by the API.
+        { src: '/\\.well-known/(?:oauth-protected-resource|oauth-authorization-server|openid-configuration)(?:/.*)?', dest: '/api' },
         { handle: 'filesystem' },
         // Client-side routes (/income, /reports/monthly, …) all load the SPA.
         { src: '/.*', dest: '/index.html' },

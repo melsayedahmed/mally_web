@@ -26,6 +26,7 @@ import { SubscriptionPage } from './pages/SubscriptionPage';
 import { ReferralsPage } from './pages/ReferralsPage';
 import { ImportExportPage } from './pages/ImportExportPage';
 import { OnboardingPage } from './pages/OnboardingPage';
+import { OAuthAuthorizePage } from './pages/OAuthAuthorizePage';
 import { IncomePage } from './pages/IncomePage';
 import { IncomePlanningPage } from './pages/IncomePlanningPage';
 import { MonthlyReportPage } from './pages/MonthlyReportPage';
@@ -153,6 +154,8 @@ export function App() {
             <Route element={<RequireAuth />}>
               {/* First-run wizard: full screen, outside the app shell. */}
               <Route path="onboarding" element={<OnboardingPage />} />
+              {/* An AI client's request to connect to the account (OAuth consent for the MCP server): full screen. */}
+              <Route path="oauth/authorize" element={<OAuthAuthorizePage />} />
               <Route element={<PrivateApp />}>
                 <Route path="app" element={<DashboardPage />} />
                 <Route path="current-month" element={<CurrentMonthPage />} />

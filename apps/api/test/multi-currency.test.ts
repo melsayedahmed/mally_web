@@ -646,7 +646,7 @@ describe('migrations 0090 and 0091 on existing data', () => {
     const before = await snapshot();
 
     // 0091 (each wallet's conversion settings) adds a table and an empty column: nothing existing changes either.
-    expect((await runMigrations(db)).applied).toEqual(['0090_multi_currency', '0091_conversion_settings']);
+    expect((await runMigrations(db)).applied).toEqual(['0090_multi_currency', '0091_conversion_settings', '0092_mcp']);
     expect(await snapshot()).toEqual(before);
     const currencies = (await db.query<{ user_id: number; currency: string; n: number }>('SELECT user_id, currency, count(*)::int AS n FROM wallets WHERE user_id IN ($1, $2) GROUP BY 1, 2 ORDER BY 1', [a.id, b.id])).rows;
     expect(currencies.map((r) => [r.user_id === a.id ? 'a' : 'b', r.currency])).toEqual([

@@ -1,6 +1,7 @@
-import { ArrowLeftRight, Banknote, BellRing, Info, Languages, ListChecks, Tags, UserRound, Wallet } from 'lucide-react';
+import { ArrowLeftRight, Banknote, BellRing, Bot, Info, Languages, ListChecks, Tags, UserRound, Wallet } from 'lucide-react';
 import { NavLink, Navigate, Route, Routes } from 'react-router';
 import { ExchangeRatesSection } from '../features/currency/ExchangeRatesSection';
+import { McpSection } from '../features/mcp/McpSection';
 import { CategoriesSection, IncomeSourcesSection, WalletsSection } from '../features/settings/sections';
 import { AboutSection } from '../features/settings/AboutSection';
 import { AccountSection } from '../features/settings/AccountSection';
@@ -18,6 +19,7 @@ const TABS = [
   { path: 'notifications', label: tl('الإشعارات'), icon: BellRing, element: <NotificationsSection /> },
   { path: 'preferences', label: tl('اللغة والعملة'), icon: Languages, element: <PreferencesSection /> },
   { path: 'exchange-rates', label: tl('أسعار الصرف'), icon: ArrowLeftRight, element: <ExchangeRatesSection /> },
+  { path: 'ai-clients', label: tl('عملاء الذكاء الاصطناعي'), icon: Bot, element: <McpSection /> },
   { path: 'account', label: tl('الحساب'), icon: UserRound, element: <AccountSection /> },
   { path: 'about', label: tl('عن المنصة'), icon: Info, element: <AboutSection /> },
 ];
