@@ -1,4 +1,4 @@
-import type { AdminReferralStats, MyReferrals, ReferralLeaderboard } from '@pfm/shared';
+import type { AdminReferralStats, MyReferrals, PaidLadderBackfill, ReferralLeaderboard } from '@pfm/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 
@@ -18,6 +18,7 @@ export function useReferralSettings() {
 }
 
 export const useAdminReferrals = () => useQuery({ queryKey: ADMIN, queryFn: () => api.get<AdminReferralStats>('/admin/referrals') });
+export const useLadderBackfill = () => useQuery({ queryKey: [...ADMIN, 'ladder-backfill'], queryFn: () => api.get<PaidLadderBackfill>('/admin/referrals/ladder-backfill') });
 export function useReprocessReferrals() {
   const qc = useQueryClient();
   return useMutation({

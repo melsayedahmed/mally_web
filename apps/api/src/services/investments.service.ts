@@ -76,6 +76,7 @@ import {
   transactionNet,
 } from '@pfm/shared';
 import type { Database, Queryable } from '../db/client';
+import { awardWithSave } from '../gamification/engine';
 import { runAsTenant } from '../db/tenant';
 import { NotFoundError } from '../lib/errors';
 import type { MarketData } from '../market-data/provider';
@@ -757,7 +758,9 @@ export async function setPrice(db: Database, market: MarketData, assetId: number
     const a = await requireAsset(tx, assetId);
     await requirePortfolio(tx, a.portfolioId, true);
     // Price records only: transactions, quantities, cost basis and wallets are untouched.
-    await repo.upsertPrice(tx, assetId, input);
+    const { priceChanged } = await repo.upsertPrice(tx, assetId, input);
+    // A stock price that changed earns the day's XP (once a day however many stocks).
+    if (priceChanged) await awardWithSave(tx, 'daily_stock_prices');
     // A new current price may meet a price alert of this stock.
     await evaluateAlerts(tx, market, today, [assetId]);
     return a.portfolioId;
@@ -776,7 +779,7 @@ export async function updatePrice(db: Database, market: MarketData, priceId: num
       throw new FinancialRuleError('DUPLICATE', 'يوجد سعر آخر لهذا السهم في نفس التاريخ؛ عدّله هو أو احذفه أولاً', { field: 'priceDate' });
     }
     // Price records only: transactions, quantities, cost basis and wallets are untouched.
-    await repo.updatePrice(tx, priceId, input);
+    if (await repo.updatePrice(tx, priceId, input)) await awardWithSave(tx, 'daily_stock_prices');
     await evaluateAlerts(tx, market, today, [p.assetId]);
     return a.portfolioId;
   });

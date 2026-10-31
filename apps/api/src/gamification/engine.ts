@@ -25,6 +25,7 @@ import {
   FinancialRuleError,
   type GamificationMetric,
   type GamificationSummary,
+  type XpMilestoneProgress,
   LEAGUE_LABELS,
   type League,
   type LeaderboardResponse,
@@ -93,6 +94,22 @@ export async function award(q: Queryable, action: string, o: { refType?: string;
     JSON.stringify(o.metadata ?? {}),
   ]);
   return rows[0]?.xp ?? 0;
+}
+
+/**
+ * Award inside a save's own transaction (so a failed save earns nothing), in a
+ * savepoint: an award that fails never fails the save — it only earns nothing.
+ */
+export async function awardWithSave(q: Queryable, action: string): Promise<number> {
+  await q.query('SAVEPOINT xp_award');
+  try {
+    const xp = await award(q, action);
+    await q.query('RELEASE SAVEPOINT xp_award');
+    return xp;
+  } catch {
+    await q.query('ROLLBACK TO SAVEPOINT xp_award');
+    return 0;
+  }
 }
 
 async function notifyProgress(q: Queryable, type: string, title: string, message: string, dedupe: string, actionUrl = '/progress') {
@@ -736,6 +753,7 @@ export async function summary(q: Queryable, day: string = today()): Promise<Gami
     reviewedMonths(q, day),
   ]);
   const level = levelInfo(prof.total_xp);
+  const milestone = await milestoneProgress(q, prof.total_xp);
   const activeToday = prof.streak_last_day === day;
   const alive = prof.streak_last_day !== null && (activeToday || prof.streak_last_day === plusDays(day, -1));
   const current = alive ? prof.streak_current : 0;
@@ -744,6 +762,7 @@ export async function summary(q: Queryable, day: string = today()): Promise<Gami
   const league = own.rows[0]?.league ?? prof.league;
   return {
     level,
+    milestone,
     streak: {
       current,
       best: prof.streak_best,
@@ -779,6 +798,19 @@ export async function summary(q: Queryable, day: string = today()): Promise<Gami
   };
 }
 
+
+/** The next XP milestone (xp_milestones, migration 0089) and the progress from the one before it. */
+async function milestoneProgress(q: Queryable, total: number): Promise<XpMilestoneProgress | null> {
+  const { rows } = await q.query<{ next: number | null; bonus: number | null; previous: number }>(
+    `SELECT n.threshold AS next, n.bonus, coalesce((SELECT max(u.threshold) FROM xp_milestones_upto($1) u), 0)::int AS previous
+       FROM (SELECT 1) one LEFT JOIN xp_next_milestone($1) n ON true`,
+    [total],
+  );
+  const r = rows[0];
+  if (!r || r.next === null || r.bonus === null) return null;
+  const span = r.next - r.previous;
+  return { previous: r.previous, next: r.next, bonus: r.bonus, progressPercent: span > 0 ? Math.min(100, Math.floor(((total - r.previous) / span) * 100)) : 0 };
+}
 
 export async function acknowledgeLevel(q: Queryable): Promise<void> {
   const prof = await profile(q);

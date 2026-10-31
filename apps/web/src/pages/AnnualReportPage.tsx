@@ -6,6 +6,7 @@ import { StatTile } from '../features/transactions/charts';
 import { ApiError } from '../lib/api';
 import { cn } from '../lib/cn';
 import { usePeriod } from '../state/period';
+import { ReportsTabs } from '../features/reports/ReportsTabs';
 import { t } from '@pfm/shared';
 
 // Same 2-decimal percent format as the dashboard (engine strings shown as-is).
@@ -46,6 +47,7 @@ export function AnnualReportPage() {
 
   return (
     <div className={cn('flex flex-col gap-6 transition-opacity', report.isPlaceholderData && 'opacity-60')}>
+      <ReportsTabs />
       <h2 className="text-xl font-bold text-slate-900 dark:text-white">{t('الملخص المالي لسنة {0}', [r.year])}</h2>
 
       <section aria-label={t('إجماليات السنة')} className="grid grid-cols-2 gap-3 lg:grid-cols-4">

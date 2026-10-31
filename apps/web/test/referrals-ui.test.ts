@@ -42,12 +42,27 @@ const DATA: MyReferrals = {
   code: 'AB12CD34',
   link: 'https://mali.example/register?ref=AB12CD34',
   registrations: 8,
-  paid: 1,
+  paid: 7,
   awaitingEmail: 2,
   registrationProgress: { earned: 1, current: 3, per: 5 },
-  paidProgress: { earned: 0, current: 1, per: 2 },
-  rewardMonths: 1,
-  rewards: [{ milestone: 'registrations', milestoneNumber: 1, threshold: 5, months: 1, grantedAt: '2026-10-20T10:00:00Z', startsAt: '2026-10-20T10:00:00Z', endsAt: '2026-11-20T10:00:00Z' }],
+  // 7 paid, 6 eligible (one revoked): rungs 2 and 5 reached, 4 months; next 10 (+6), 4 to go.
+  paidLadder: {
+    eligible: 6,
+    months: 4,
+    rungsReached: 2,
+    rungs: [
+      { threshold: 2, months: 1, reached: true },
+      { threshold: 5, months: 3, reached: true },
+      { threshold: 10, months: 6, reached: false },
+    ],
+    next: { threshold: 10, months: 6, remaining: 4 },
+  },
+  rewardMonths: 5,
+  rewards: [
+    { milestone: 'paid_ladder', milestoneNumber: 2, threshold: 5, months: 3, grantedAt: '2026-10-22T10:00:00Z', startsAt: '2026-11-20T10:00:00Z', endsAt: '2027-02-20T10:00:00Z' },
+    { milestone: 'paid_ladder', milestoneNumber: 1, threshold: 2, months: 0, grantedAt: '2026-10-21T10:00:00Z', startsAt: null, endsAt: null },
+    { milestone: 'registrations', milestoneNumber: 1, threshold: 5, months: 1, grantedAt: '2026-10-20T10:00:00Z', startsAt: '2026-10-20T10:00:00Z', endsAt: '2026-11-20T10:00:00Z' },
+  ],
   referrals: [
     { n: 1, status: 'paid', joinedAt: '2026-10-01T10:00:00Z' },
     { n: 2, status: 'registered', joinedAt: '2026-10-02T10:00:00Z' },
@@ -85,7 +100,15 @@ describe('the referrals page', () => {
     expect(html).toContain('نسخ الرابط');
     // Progress from the server's numbers.
     expect(html).toMatch(/data-progress="registrations"[\s\S]*?3 \/ 5/);
-    expect(html).toMatch(/data-progress="paid"[\s\S]*?1 \/ 2/);
+    // The paid ladder: eligible / next rung, the rungs reached, what's left; the revoked one is said not to count.
+    expect(html).toMatch(/data-progress="paid"[\s\S]*?6 \/ 10/);
+    expect(html.match(/data-reached="true"/g)).toHaveLength(2);
+    expect(html).toContain('باقي 4 للمكافأة التالية: 6 أشهر Pro');
+    expect(html).toContain('1 لا تُحتسب (اشتراك ملغى)');
+    // A rung covered by earlier rewards is listed without a Pro period.
+    expect(html).toContain('مرحلة محققة');
+    expect(html).toContain('مغطاة بمكافآتك السابقة');
+    expect(html).toContain('3 أشهر Pro');
     expect(html).toContain('aria-valuenow="3"');
     // Podium: three places, the hidden account anonymous, a nameless one by its tag.
     expect(html.match(/data-podium/g)).toHaveLength(1);
@@ -102,14 +125,14 @@ describe('the referrals page', () => {
     registerTranslations('en', en);
     setMoneyDisplayResolver(() => ({ currency: 'EGP', lang: 'en' }));
     const html = render(DATA, BOARD);
-    for (const x of ['Invite friends and earn Pro', 'Copy link', 'Leaderboard', 'First place', 'Anonymous member', 'Member #A1B2', 'Your rank', 'Invite #1']) expect(html).toContain(x);
+    for (const x of ['Invite friends and earn Pro', 'Copy link', 'Leaderboard', 'First place', 'Anonymous member', 'Member #A1B2', 'Your rank', 'Invite #1', '6 months of Pro', 'Milestone reached', 'covered by your earlier rewards']) expect(html).toContain(x);
     // Only the members' own names stay in Arabic.
     const visible = html.replace(/<[^>]+>/g, ' ').replace(/سارة|منى|أنا/g, '');
     expect(visible).not.toMatch(/[\u0600-\u06FF]/);
   });
 
   it('empty: no invites, no rewards, nobody on the board yet', () => {
-    const html = render({ ...DATA, registrations: 0, paid: 0, awaitingEmail: 0, registrationProgress: { earned: 0, current: 0, per: 5 }, paidProgress: { earned: 0, current: 0, per: 2 }, rewardMonths: 0, rewards: [], referrals: [], proUntil: null, rank: null }, { entries: [], me: null, participants: 0 });
+    const html = render({ ...DATA, registrations: 0, paid: 0, awaitingEmail: 0, registrationProgress: { earned: 0, current: 0, per: 5 }, paidLadder: { eligible: 0, months: 0, rungsReached: 0, rungs: [{ threshold: 2, months: 1, reached: false }], next: { threshold: 2, months: 1, remaining: 2 } }, rewardMonths: 0, rewards: [], referrals: [], proUntil: null, rank: null }, { entries: [], me: null, participants: 0 });
     for (const x of ['لا توجد دعوات بعد', 'لا توجد مكافآت بعد', 'لا يوجد متصدرون بعد', 'غير مشترك']) expect(html).toContain(x);
   });
 });

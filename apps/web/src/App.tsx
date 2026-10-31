@@ -9,6 +9,7 @@ import { ToastProvider } from './components/ui/Toast';
 import { ApiError } from './lib/api';
 import { ComingSoonPage } from './pages/ComingSoonPage';
 import { AnnualReportPage } from './pages/AnnualReportPage';
+import { FinancialReportPage } from './pages/FinancialReportPage';
 import { AssociationsPage } from './pages/AssociationsPage';
 import { BudgetPage } from './pages/BudgetPage';
 import { CertificatesPage } from './pages/CertificatesPage';
@@ -187,6 +188,7 @@ export function App() {
                 <Route path="investments/:id" element={<InvestmentDetailPage />} />
                 <Route path="reports/monthly" element={<MonthlyReportPage />} />
                 <Route path="reports/annual" element={<AnnualReportPage />} />
+                <Route path="reports/financial" element={<FinancialReportPage />} />
                 <Route path="wallets" element={<WalletsPage />} />
                 <Route path="transfers" element={<TransfersPage />} />
                 <Route path="recurring-transactions" element={<RecurringTransactionsPage />} />

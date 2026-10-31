@@ -13,6 +13,7 @@ import { cn } from '../lib/cn';
 import { formatDate } from '../lib/format';
 import { useToast } from '../components/ui/Toast';
 import { usePeriod } from '../state/period';
+import { ReportsTabs } from '../features/reports/ReportsTabs';
 import { t } from '@pfm/shared';
 
 /** One labelled figure in a report section. */
@@ -60,14 +61,14 @@ function ReportBody({ r }: { r: MonthlyReport }) {
       </section>
 
       <div className="grid gap-6 lg:grid-cols-2 print:grid-cols-2">
-        <Section title={t('الأموال')} subtitle={t('الأرصدة الحالية للمحافظ النشطة والاستثمارات')}>
+        <Section title={t('الأموال')} subtitle={t('القيم الحالية اليوم وليست في نهاية الشهر المحدد — لا تتوفر أرصدة تاريخية')}>
           <Row label={t('إجمالي أرصدة المحافظ')}>
             <MoneyText value={r.money.totalWalletBalance} />
           </Row>
           <Row label={t('السيولة المتاحة')} hint={t('أرصدة المحافظ − الديون المستحقة')}>
             <MoneyText value={r.money.availableLiquidity} colored={r.money.availableLiquidity.startsWith('-')} />
           </Row>
-          <Row label={t('قيمة الاستثمارات')} hint={t('الذهب + الشهادات القائمة')}>
+          <Row label={t('قيمة الاستثمارات')} hint={t('الذهب + الفضة + الشهادات القائمة + البورصة + سحابات الادخار')}>
             <MoneyText value={r.money.investmentValue} />
           </Row>
           <Row label={t('— الذهب')} hint={t('بالقيمة الحالية حيث يوجد سعر، وإلا بسعر الشراء')}>
@@ -81,6 +82,16 @@ function ReportBody({ r }: { r: MonthlyReport }) {
           <Row label={t('— الشهادات البنكية')}>
             <MoneyText value={r.money.certificatesValue} />
           </Row>
+          {r.money.stocksValue !== '0.00' && (
+            <Row label={t('— البورصة')} hint={t('قيمة محافظ الأسهم النشطة: الأسهم بآخر سعر مسجل والنقد داخلها')}>
+              <MoneyText value={r.money.stocksValue} />
+            </Row>
+          )}
+          {r.money.cloudsValue !== '0.00' && (
+            <Row label={t('— سحابات الادخار')} hint={t('الرصيد الفعلي فقط، بلا العائد المحاكى')}>
+              <MoneyText value={r.money.cloudsValue} />
+            </Row>
+          )}
           {r.money.assetsValue !== '0.00' && (
             <Row label={t('الأصول والممتلكات')} hint={t('حصتك من آخر قيمة تقديرية للأصول المملوكة')}>
               <MoneyText value={r.money.assetsValue} />
@@ -217,6 +228,7 @@ export function MonthlyReportPage() {
 
   return (
     <div className="flex flex-col gap-6">
+      <div className="print:hidden"><ReportsTabs /></div>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-slate-900 dark:text-white">{t('التقرير المالي — {0}', [r?.label ?? '…'])}</h2>

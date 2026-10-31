@@ -70,6 +70,7 @@ import {
 } from '@pfm/shared';
 import type { Database, Queryable } from '../db/client';
 import { NotFoundError } from '../lib/errors';
+import { awardWithSave } from '../gamification/engine';
 import * as repo from '../repositories/gold.repo';
 import { assertNotOnClosedStatement } from './credit-card-guards';
 import { requireWallet, requireWalletForEdit } from './guards';
@@ -456,7 +457,11 @@ export async function removeWeightPrice(db: Database, id: number): Promise<GoldW
  */
 export function setMarketPrice(db: Database, input: GoldPriceUpsert) {
   return db.transaction(async (tx) => {
-    if (await repo.upsertPrice(tx, input)) await repo.insertPriceUpdate(tx, input);
+    if (await repo.upsertPrice(tx, input)) {
+      await repo.insertPriceUpdate(tx, input);
+      // A gold price that changed earns the day's XP (once a day however many karats; silver earns none).
+      if (input.metal === 'gold') await awardWithSave(tx, 'daily_gold_prices');
+    }
     return repo.latestPrices(tx, input.metal);
   });
 }

@@ -159,7 +159,7 @@ describe('migration 0073', () => {
     const before = await mine.query('SELECT * FROM credit_cards ORDER BY id');
     expect(before.rows).toHaveLength(1);
 
-    expect((await runMigrations(db)).applied).toEqual(['0073_credit_card_appearance', '0074_credit_card_deletion', '0075_wallet_order', '0076_silver', '0077_app_updates', '0078_app_releases', '0079_app_update_languages', '0080_billing', '0081_platform_wealth_silver', '0082_billing_period_fees', '0083_billing_telegram_url', '0084_billing_revenue_baseline', '0085_referrals', '0086_admin_support', '0087_assets']);
+    expect((await runMigrations(db)).applied).toEqual(['0073_credit_card_appearance', '0074_credit_card_deletion', '0075_wallet_order', '0076_silver', '0077_app_updates', '0078_app_releases', '0079_app_update_languages', '0080_billing', '0081_platform_wealth_silver', '0082_billing_period_fees', '0083_billing_telegram_url', '0084_billing_revenue_baseline', '0085_referrals', '0086_admin_support', '0087_assets', '0088_referral_paid_ladder', '0089_xp_price_rewards']);
     const after = await mine.query('SELECT * FROM credit_cards ORDER BY id');
     const added = ['nickname', 'network', 'color', 'accent_color', 'number_display', 'deleted_at'];
     expect(after.rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !added.includes(k))))).toEqual(before.rows);

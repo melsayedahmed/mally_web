@@ -10,15 +10,22 @@
  * (the referred account confirming its email, or its paid request being
  * approved), under the referrer's Pro-time lock (billing LIMIT_LOCK); the
  * ledger's unique (account, milestone, number) key makes a retry or a race
- * grant nothing twice. A reward is one month of Pro time (user_plans, source
- * 'referral'): from the end of the account's latest active Pro time, or from
- * now — never a payment, invoice or payment request.
+ * grant nothing twice. A reward is Pro time (user_plans, source 'referral'):
+ * from the end of the account's latest active Pro time, or from now — never
+ * a payment, invoice or payment request.
+ *
+ * Paid referrals earn on the cumulative ladder (paidLadderRung): each rung is
+ * recorded once (milestone 'paid_ladder') and grants what the ladder's total
+ * exceeds the months already granted for paid referrals (the previous
+ * one-month-per-2 rule included), possibly 0. A paid referral is eligible
+ * while the Pro period its payment granted is not revoked; one whose payment
+ * has no Pro period is not counted and is reported for review.
  */
 import { randomBytes } from 'node:crypto';
 import {
   type AdminReferralStats,
   type MyReferrals,
-  REFERRAL_PAID_PER_REWARD,
+  type PaidLadderBackfill,
   REFERRAL_REGISTRATIONS_PER_REWARD,
   REFERRAL_REWARD_MONTHS,
   type ReferralLeaderboard,
@@ -26,6 +33,8 @@ import {
   type ReferralMilestone,
   type ReferralReward,
   normalizeReferralCode,
+  paidLadderReached,
+  paidLadderRung,
   referralProgress,
 } from '@pfm/shared';
 import type { Database, Queryable } from '../db/client';
@@ -88,46 +97,75 @@ export async function onPaymentApproved(q: Queryable, userId: number, paymentReq
   if (rows[0]) await grantEarnedRewards(q, rows[0].referrer_id);
 }
 
-const PER: Record<ReferralMilestone, number> = { registrations: REFERRAL_REGISTRATIONS_PER_REWARD, paid: REFERRAL_PAID_PER_REWARD };
+/** A paid referral (alias r) still eligible: the Pro period its payment granted exists and isn't revoked. */
+const PAID_ELIGIBLE = `r.paid_at IS NOT NULL AND EXISTS (SELECT 1 FROM user_plans p WHERE p.payment_request_id = r.payment_request_id AND p.status <> 'revoked')`;
+const PAID_REVOKED = `r.paid_at IS NOT NULL AND EXISTS (SELECT 1 FROM user_plans p WHERE p.payment_request_id = r.payment_request_id AND p.status = 'revoked')`;
+const PAID_UNLINKED = `r.paid_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM user_plans p WHERE p.payment_request_id = r.payment_request_id)`;
+const PAID_MILESTONES = `milestone IN ('paid', 'paid_ladder')`;
+
+/** The ladder's total months through rung n. */
+const ladderMonths = (n: number) => Array.from({ length: n }, (_, i) => paidLadderRung(i + 1).months).reduce((a, b) => a + b, 0);
+
+/** Months still owed by the rungs after `recorded` up to `reached`, given what was already granted for paid referrals (each never negative). */
+function rungGrants(recorded: number, reached: number, alreadyGranted: number): { n: number; months: number }[] {
+  const out: { n: number; months: number }[] = [];
+  let have = alreadyGranted;
+  for (let n = recorded + 1; n <= reached; n++) {
+    const months = Math.max(0, ladderMonths(n) - have);
+    out.push({ n, months });
+    have += months;
+  }
+  return out;
+}
+
+/** Pro time after the latest Pro time; the plan's id. */
+async function addProMonths(q: Queryable, userId: number, months: number, note: string): Promise<number> {
+  // Calendar months (interval arithmetic in the app's time zone: 31 Jan → 28/29 Feb), after the latest Pro time.
+  const plan = await q.query<{ id: number }>(
+    `INSERT INTO user_plans (user_id, source, starts_at, ends_at, note)
+     SELECT $1, 'referral', s, s + make_interval(months => $2), $3 FROM (SELECT ${NEXT_START} AS s) x RETURNING id`,
+    [userId, months, note],
+  );
+  return plan.rows[0]!.id;
+}
 
 /**
- * Grant every reward the referrer has reached and not received yet (both
- * milestones). Idempotent: computed from the counts and the ledger under the
- * referrer's lock. Returns how many rewards it granted.
+ * Grant every reward the referrer has reached and not received yet:
+ * registration rewards, and paid-ladder rungs (each recorded once, granting
+ * only what is still owed). Idempotent: computed from the counts and the
+ * ledger under the referrer's lock. Returns how many rewards it recorded.
  */
 export async function grantEarnedRewards(q: Queryable, referrerId: number): Promise<number> {
   await q.query('SELECT pg_advisory_xact_lock($1, $2)', [LIMIT_LOCK, referrerId]);
-  const { rows } = await q.query<{ registrations: number; paid: number; reg_granted: number; paid_granted: number }>(
+  const { rows } = await q.query<{ registrations: number; eligible: number; reg_granted: number; rungs: number; paid_months: number }>(
     `SELECT (SELECT count(*)::int FROM referrals WHERE referrer_id = $1 AND qualified_at IS NOT NULL) AS registrations,
-            (SELECT count(*)::int FROM referrals WHERE referrer_id = $1 AND paid_at IS NOT NULL) AS paid,
+            (SELECT count(*)::int FROM referrals r WHERE r.referrer_id = $1 AND ${PAID_ELIGIBLE}) AS eligible,
             (SELECT coalesce(max(milestone_number), 0)::int FROM referral_rewards WHERE user_id = $1 AND milestone = 'registrations') AS reg_granted,
-            (SELECT coalesce(max(milestone_number), 0)::int FROM referral_rewards WHERE user_id = $1 AND milestone = 'paid') AS paid_granted`,
+            (SELECT coalesce(max(milestone_number), 0)::int FROM referral_rewards WHERE user_id = $1 AND milestone = 'paid_ladder') AS rungs,
+            (SELECT coalesce(sum(months), 0)::int FROM referral_rewards WHERE user_id = $1 AND ${PAID_MILESTONES}) AS paid_months`,
     [referrerId],
   );
   const c = rows[0]!;
+  const insert = (milestone: ReferralMilestone, n: number, threshold: number, months: number, planId: number | null) =>
+    q.query('INSERT INTO referral_rewards (user_id, milestone, milestone_number, threshold, months, user_plan_id) VALUES ($1, $2, $3, $4, $5, $6)', [
+      referrerId,
+      milestone,
+      n,
+      threshold,
+      months,
+      planId,
+    ]);
   let granted = 0;
-  for (const [milestone, count, have] of [
-    ['registrations', c.registrations, c.reg_granted],
-    ['paid', c.paid, c.paid_granted],
-  ] as const) {
-    const earned = Math.floor(count / PER[milestone]);
-    for (let n = have + 1; n <= earned; n++) {
-      // One calendar month (interval arithmetic in the app's time zone: 31 Jan → 28/29 Feb), after the latest Pro time.
-      const plan = await q.query<{ id: number }>(
-        `INSERT INTO user_plans (user_id, source, starts_at, ends_at, note)
-         SELECT $1, 'referral', s, s + make_interval(months => $2), $3 FROM (SELECT ${NEXT_START} AS s) x RETURNING id`,
-        [referrerId, REFERRAL_REWARD_MONTHS, milestone === 'registrations' ? `referral: ${n * PER.registrations} registrations` : `referral: ${n * PER.paid} paid subscribers`],
-      );
-      await q.query('INSERT INTO referral_rewards (user_id, milestone, milestone_number, threshold, months, user_plan_id) VALUES ($1, $2, $3, $4, $5, $6)', [
-        referrerId,
-        milestone,
-        n,
-        n * PER[milestone],
-        REFERRAL_REWARD_MONTHS,
-        plan.rows[0]!.id,
-      ]);
-      granted++;
-    }
+  for (let n = c.reg_granted + 1; n <= Math.floor(c.registrations / REFERRAL_REGISTRATIONS_PER_REWARD); n++) {
+    const threshold = n * REFERRAL_REGISTRATIONS_PER_REWARD;
+    await insert('registrations', n, threshold, REFERRAL_REWARD_MONTHS, await addProMonths(q, referrerId, REFERRAL_REWARD_MONTHS, `referral: ${threshold} registrations`));
+    granted++;
+  }
+  for (const { n, months } of rungGrants(c.rungs, paidLadderReached(c.eligible).rungs, c.paid_months)) {
+    const { threshold } = paidLadderRung(n);
+    // A rung already covered by earlier rewards is recorded with 0 months and no Pro period.
+    await insert('paid_ladder', n, threshold, months, months > 0 ? await addProMonths(q, referrerId, months, `referral: ${threshold} paid subscribers`) : null);
+    granted++;
   }
   return granted;
 }
@@ -149,13 +187,13 @@ const RANKED = `
 export async function myReferrals(db: Database, userId: number, appUrl: string): Promise<MyReferrals> {
   const profile = await ensureProfile(db, userId);
   const [list, rewards, rank, state] = await Promise.all([
-    db.query<{ joined_at: Date; qualified_at: Date | null; paid_at: Date | null }>(
-      'SELECT created_at AS joined_at, qualified_at, paid_at FROM referrals WHERE referrer_id = $1 ORDER BY created_at, id',
+    db.query<{ joined_at: Date; qualified_at: Date | null; paid_at: Date | null; eligible: boolean }>(
+      `SELECT r.created_at AS joined_at, r.qualified_at, r.paid_at, (${PAID_ELIGIBLE}) AS eligible FROM referrals r WHERE r.referrer_id = $1 ORDER BY r.created_at, r.id`,
       [userId],
     ),
     db.query(
       `SELECT w.milestone, w.milestone_number, w.threshold, w.months, w.granted_at, p.starts_at, p.ends_at
-         FROM referral_rewards w JOIN user_plans p ON p.id = w.user_plan_id WHERE w.user_id = $1 ORDER BY w.granted_at DESC, w.id DESC`,
+         FROM referral_rewards w LEFT JOIN user_plans p ON p.id = w.user_plan_id WHERE w.user_id = $1 ORDER BY w.granted_at DESC, w.id DESC`,
       [userId],
     ),
     db.query<{ rank: number }>(
@@ -167,6 +205,10 @@ export async function myReferrals(db: Database, userId: number, appUrl: string):
   const registrations = list.rows.filter((r) => r.qualified_at).length;
   const paid = list.rows.filter((r) => r.paid_at).length;
   const ledger = mapRows<ReferralReward>(rewards.rows);
+  const eligible = list.rows.filter((r) => r.eligible).length;
+  const rungsReached = ledger.filter((w) => w.milestone === 'paid_ladder').length;
+  const next = paidLadderRung(rungsReached + 1);
+  const iso = (d: string | null) => (d === null ? null : new Date(d).toISOString());
   return {
     code: profile.code,
     link: `${appUrl}/register?ref=${encodeURIComponent(profile.code)}`,
@@ -174,9 +216,16 @@ export async function myReferrals(db: Database, userId: number, appUrl: string):
     paid,
     awaitingEmail: list.rows.length - registrations,
     registrationProgress: referralProgress(registrations, REFERRAL_REGISTRATIONS_PER_REWARD),
-    paidProgress: referralProgress(paid, REFERRAL_PAID_PER_REWARD),
+    paidLadder: {
+      eligible,
+      months: ledger.filter((w) => w.milestone !== 'registrations').reduce((m, w) => m + w.months, 0),
+      rungsReached,
+      // The rungs reached, then the next one.
+      rungs: Array.from({ length: rungsReached + 1 }, (_, i) => ({ ...paidLadderRung(i + 1), reached: i < rungsReached })),
+      next: { ...next, remaining: Math.max(0, next.threshold - eligible) },
+    },
     rewardMonths: ledger.reduce((m, r) => m + r.months, 0),
-    rewards: ledger.map((r) => ({ ...r, grantedAt: new Date(r.grantedAt).toISOString(), startsAt: new Date(r.startsAt).toISOString(), endsAt: new Date(r.endsAt).toISOString() })),
+    rewards: ledger.map((r) => ({ ...r, grantedAt: new Date(r.grantedAt).toISOString(), startsAt: iso(r.startsAt), endsAt: iso(r.endsAt) })),
     referrals: list.rows.map((r, i) => ({ n: i + 1, status: r.paid_at ? 'paid' : r.qualified_at ? 'registered' : 'awaiting_email', joinedAt: new Date(r.joined_at).toISOString() })),
     proUntil: state.proUntil,
     leaderboardHidden: profile.leaderboardHidden,
@@ -226,7 +275,7 @@ export async function adminStats(db: Queryable): Promise<AdminReferralStats> {
               count(*) FILTER (WHERE qualified_at IS NULL)::int AS awaiting_email,
               count(*) FILTER (WHERE paid_at IS NOT NULL)::int AS paid,
               (SELECT count(*)::int FROM referral_rewards WHERE milestone = 'registrations') AS rewards_registrations,
-              (SELECT count(*)::int FROM referral_rewards WHERE milestone = 'paid') AS rewards_paid,
+              (SELECT count(*)::int FROM referral_rewards WHERE ${PAID_MILESTONES}) AS rewards_paid,
               (SELECT coalesce(sum(months), 0)::int FROM referral_rewards) AS months_granted
          FROM referrals`,
     ),
@@ -236,7 +285,9 @@ export async function adminStats(db: Queryable): Promise<AdminReferralStats> {
               count(*) FILTER (WHERE r.qualified_at IS NULL)::int AS awaiting_email,
               count(*) FILTER (WHERE r.paid_at IS NOT NULL)::int AS paid,
               (SELECT count(*)::int FROM referral_rewards w WHERE w.user_id = r.referrer_id AND w.milestone = 'registrations') AS rewards_registrations,
-              (SELECT count(*)::int FROM referral_rewards w WHERE w.user_id = r.referrer_id AND w.milestone = 'paid') AS rewards_paid,
+              (SELECT count(*)::int FROM referral_rewards w WHERE w.user_id = r.referrer_id AND w.${PAID_MILESTONES}) AS rewards_paid,
+              count(*) FILTER (WHERE ${PAID_ELIGIBLE})::int AS paid_eligible,
+              (SELECT count(*)::int FROM referral_rewards w WHERE w.user_id = r.referrer_id AND w.milestone = 'paid_ladder') AS rungs,
               max(r.created_at) AS last_referral_at
          FROM referrals r JOIN users u ON u.id = r.referrer_id
         GROUP BY r.referrer_id, u.email
@@ -259,11 +310,10 @@ export async function adminStats(db: Queryable): Promise<AdminReferralStats> {
       rewardsPaid: t.rewards_paid!,
       monthsGranted: t.months_granted!,
     },
-    referrers: mapRows<Omit<AdminReferralStats['referrers'][number], 'pending'>>(referrers.rows).map((r) => ({
+    referrers: mapRows<Omit<AdminReferralStats['referrers'][number], 'pending'> & { rungs: number }>(referrers.rows).map(({ rungs, ...r }) => ({
       ...r,
       lastReferralAt: new Date(r.lastReferralAt).toISOString(),
-      pending:
-        Math.floor(r.registrations / REFERRAL_REGISTRATIONS_PER_REWARD) - r.rewardsRegistrations + (Math.floor(r.paid / REFERRAL_PAID_PER_REWARD) - r.rewardsPaid),
+      pending: Math.floor(r.registrations / REFERRAL_REGISTRATIONS_PER_REWARD) - r.rewardsRegistrations + Math.max(0, paidLadderReached(r.paidEligible).rungs - rungs),
     })),
     recent: mapRows<AdminReferralStats['recent'][number]>(recent.rows).map((r) => ({
       ...r,
@@ -271,6 +321,42 @@ export async function adminStats(db: Queryable): Promise<AdminReferralStats> {
       qualifiedAt: r.qualifiedAt ? new Date(r.qualifiedAt).toISOString() : null,
       paidAt: r.paidAt ? new Date(r.paidAt).toISOString() : null,
     })),
+  };
+}
+
+/**
+ * Dry run of the paid ladder over every referrer with a paid referral: what
+ * reprocessing would record and grant now, by the same rules — nothing is
+ * written. Paid referrals whose payment has no Pro period are counted apart
+ * (not eligible) and flagged for review.
+ */
+export async function paidLadderBackfill(db: Queryable): Promise<PaidLadderBackfill> {
+  const { rows } = await db.query<{ user_id: number; email: string; paid: number; eligible: number; revoked: number; unlinked: number; paid_months: number; rungs: number }>(
+    `SELECT r.referrer_id AS user_id, u.email,
+            count(*) FILTER (WHERE r.paid_at IS NOT NULL)::int AS paid,
+            count(*) FILTER (WHERE ${PAID_ELIGIBLE})::int AS eligible,
+            count(*) FILTER (WHERE ${PAID_REVOKED})::int AS revoked,
+            count(*) FILTER (WHERE ${PAID_UNLINKED})::int AS unlinked,
+            (SELECT coalesce(sum(months), 0)::int FROM referral_rewards w WHERE w.user_id = r.referrer_id AND w.${PAID_MILESTONES}) AS paid_months,
+            (SELECT coalesce(max(milestone_number), 0)::int FROM referral_rewards w WHERE w.user_id = r.referrer_id AND w.milestone = 'paid_ladder') AS rungs
+       FROM referrals r JOIN users u ON u.id = r.referrer_id
+      GROUP BY r.referrer_id, u.email
+     HAVING count(*) FILTER (WHERE r.paid_at IS NOT NULL) > 0
+      ORDER BY r.referrer_id`,
+  );
+  const out = rows.map((r) => {
+    const reached = paidLadderReached(r.eligible).rungs;
+    const monthsToGrant = rungGrants(r.rungs, reached, r.paid_months).reduce((a, g) => a + g.months, 0);
+    return { userId: r.user_id, email: r.email, paid: r.paid, eligible: r.eligible, revoked: r.revoked, unlinked: r.unlinked, paidMonths: r.paid_months, rungsRecorded: r.rungs, rungsReached: reached, monthsToGrant };
+  });
+  return {
+    rows: out,
+    totals: {
+      accounts: out.filter((r) => r.rungsReached > r.rungsRecorded).length,
+      rungsToRecord: out.reduce((a, r) => a + Math.max(0, r.rungsReached - r.rungsRecorded), 0),
+      monthsToGrant: out.reduce((a, r) => a + r.monthsToGrant, 0),
+      flagged: out.filter((r) => r.unlinked > 0).length,
+    },
   };
 }
 

@@ -219,7 +219,7 @@ export const ACCOUNT_TOPICS: GuideTopic[] = [
     ],
     rules: [
       L('التسجيل يُحتسب بعد تأكيد الصديق لبريده، ومرة واحدة لكل حساب؛ الزيارات لا تُحتسب.', 'A sign-up counts once your friend confirms their email, and once per account; visits don’t count.'),
-      L('شهر Pro لكل 5 تسجيلات ناجحة، وشهر إضافي لكل 2 يشتركون في Pro اشتراكاً مدفوعاً مقبولاً.', 'A month of Pro for every 5 successful sign-ups, and one more for every 2 who make an approved paid Pro subscription.'),
+      L('شهر Pro لكل 5 تسجيلات ناجحة. ومكافآت تراكمية للاشتراكات المدفوعة المقبولة: 2 = شهر، 5 = 3 أشهر، 10 = 6 أشهر، 20 = سنة، ثم سنة عند كل مضاعفة (40، 80…). المكافآت السابقة تُحتسب ولا تُلغى، والاشتراك الذي تُلغيه الإدارة لا يُحتسب للمراحل التالية.', 'A month of Pro for every 5 successful sign-ups. Cumulative rewards for approved paid subscriptions: 2 = a month, 5 = 3 months, 10 = 6 months, 20 = a year, then a year at every doubling (40, 80…). Earlier rewards count and are never taken back; a subscription revoked by the administrators doesn’t count toward later milestones.'),
       L('المكافأة تُضاف بعد نهاية Pro الحالي، أو من اليوم إن لم تكن مشتركاً.', 'A reward is added after your current Pro ends, or from today if you’re not subscribed.'),
       L('لوحة المتصدرين للعرض فقط ولا تمنح مكافآت.', 'The leaderboard is for display only and grants no rewards.'),
     ],

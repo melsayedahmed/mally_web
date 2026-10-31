@@ -141,22 +141,22 @@
       }
     },
     "annual-report": {
-      "sourceHash": "375edacbe93973ba",
-      "capturedAt": "2026-10-24T16:17:24.644Z",
-      "appVersion": "0.1.0+3c43a0f+changes",
+      "sourceHash": "da9ac60dd89410a1",
+      "capturedAt": "2026-10-31T00:03:45.045Z",
+      "appVersion": "0.1.0+c2081b6+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/annual-report.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 68603
+            "bytes": 69417
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/annual-report.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 72267
+            "bytes": 76480
           }
         },
         "en": {
@@ -164,13 +164,13 @@
             "src": "/guide/shots/en/desktop/annual-report.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 69301
+            "bytes": 70492
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/annual-report.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 71497
+            "bytes": 78119
           }
         }
       }
@@ -591,6 +591,41 @@
             "width": 780,
             "height": 1688,
             "bytes": 61609
+          }
+        }
+      }
+    },
+    "financial-reports": {
+      "sourceHash": "6e4b8f6146f5bafd",
+      "capturedAt": "2026-10-31T00:05:02.132Z",
+      "appVersion": "0.1.0+c2081b6+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/financial-reports.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 84218
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/financial-reports.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 92044
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/financial-reports.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 88476
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/financial-reports.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 97248
           }
         }
       }
@@ -1226,22 +1261,22 @@
       }
     },
     "monthly-report": {
-      "sourceHash": "209d908aa7073e14",
-      "capturedAt": "2026-10-25T16:37:58.214Z",
-      "appVersion": "0.1.0+7b8c259+changes",
+      "sourceHash": "89ab952384def51b",
+      "capturedAt": "2026-10-31T00:03:34.995Z",
+      "appVersion": "0.1.0+c2081b6+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/monthly-report.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 83442
+            "bytes": 84720
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/monthly-report.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 84035
+            "bytes": 88004
           }
         },
         "en": {
@@ -1249,13 +1284,13 @@
             "src": "/guide/shots/en/desktop/monthly-report.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 86679
+            "bytes": 89563
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/monthly-report.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 88586
+            "bytes": 90725
           }
         }
       }
@@ -1471,22 +1506,22 @@
       }
     },
     "progress": {
-      "sourceHash": "849d4d07bb1f5fce",
-      "capturedAt": "2026-10-24T16:17:35.053Z",
-      "appVersion": "0.1.0+3c43a0f+changes",
+      "sourceHash": "b81ec82aa1780453",
+      "capturedAt": "2026-10-31T01:05:28.769Z",
+      "appVersion": "0.1.0+c2081b6+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/progress.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 87807
+            "bytes": 89234
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/progress.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 69383
+            "bytes": 75353
           }
         },
         "en": {
@@ -1494,13 +1529,13 @@
             "src": "/guide/shots/en/desktop/progress.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 91642
+            "bytes": 93216
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/progress.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 73629
+            "bytes": 78227
           }
         }
       }
@@ -1576,22 +1611,22 @@
       }
     },
     "referrals": {
-      "sourceHash": "0b33632252b13cc5",
-      "capturedAt": "2026-10-25T14:10:47.412Z",
-      "appVersion": "0.1.0+6f9d9ed+changes",
+      "sourceHash": "303728e5db1c9460",
+      "capturedAt": "2026-10-28T13:57:12.256Z",
+      "appVersion": "0.1.0+c2081b6+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/referrals.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 70521
+            "bytes": 72395
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/referrals.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 70198
+            "bytes": 72438
           }
         },
         "en": {
@@ -1599,13 +1634,13 @@
             "src": "/guide/shots/en/desktop/referrals.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 73838
+            "bytes": 75947
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/referrals.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 74342
+            "bytes": 74753
           }
         }
       }

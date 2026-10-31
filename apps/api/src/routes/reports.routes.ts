@@ -5,11 +5,14 @@ import type { Database } from '../db/client';
 import { validate } from '../lib/validate';
 import { type MarketData, NO_MARKET_DATA } from '../market-data/provider';
 import * as dashboard from '../services/dashboard.service';
+import * as financial from '../services/financial-reports.service';
 import * as report from '../services/report.service';
 import * as reporting from '../services/reporting.service';
 import * as salary from '../services/salary.service';
 
 const ledgerQuery = periodQuerySchema.extend({ walletId: z.coerce.number().int().positive().optional() });
+
+const financialQuery = periodQuerySchema.extend({ scope: z.enum(['month', 'year']).default('month') });
 
 const paydayQuery = z.object({ date: isoDate.optional() });
 
@@ -46,6 +49,12 @@ export function reportRoutes(app: FastifyInstance, db: Database, market: MarketD
   app.get('/api/reports/annual', async (req) => ({
     data: await reporting.getAnnualReport(db, validate(yearQuerySchema, req.query).year),
   }));
+
+  /** Consumption, accrual expenses, cash flow, savings rate and financing costs for the month or the year (read only). */
+  app.get('/api/reports/financial', async (req) => {
+    const { scope, ...period } = validate(financialQuery, req.query);
+    return { data: await financial.getFinancialReportsFor(db, period, scope) };
+  });
 
   /** Every wallet movement in the selected month (current-month transactions). */
   app.get('/api/ledger', async (req) => {

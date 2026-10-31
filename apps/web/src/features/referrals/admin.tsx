@@ -9,7 +9,7 @@ import { EmptyState, ErrorState, Skeleton } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
 import { ApiError } from '../../lib/api';
 import { formatTimestamp } from '../../lib/format';
-import { useAdminReferrals, useReprocessReferrals } from './hooks';
+import { useAdminReferrals, useLadderBackfill, useReprocessReferrals } from './hooks';
 
 export function AdminReferrals() {
   const q = useAdminReferrals();
@@ -66,7 +66,9 @@ export function AdminReferrals() {
                     </td>
                     <td className="num px-4 py-2">{r.registrations}</td>
                     <td className="num px-4 py-2">{r.awaitingEmail}</td>
-                    <td className="num px-4 py-2">{r.paid}</td>
+                    <td className="num px-4 py-2" title={t('مؤهلة / كل المدفوعة')}>
+                      {r.paidEligible === r.paid ? r.paid : `${r.paidEligible} / ${r.paid}`}
+                    </td>
                     <td className="num px-4 py-2">{r.rewardsRegistrations + r.rewardsPaid}</td>
                     <td className={`num px-4 py-2 ${r.pending > 0 ? 'font-bold text-amber-600' : ''}`}>{r.pending}</td>
                     <td className="px-4 py-2 text-xs text-slate-500">{formatTimestamp(r.lastReferralAt)}</td>
@@ -84,6 +86,7 @@ export function AdminReferrals() {
           </div>
         )}
       </Card>
+      <LadderBackfill />
       <Card>
         <CardHeader title={t('أحدث الإحالات')} subtitle={t('بريد الحساب المُحال مختصر لحماية خصوصيته')} />
         {recent.length === 0 ? (
@@ -108,5 +111,55 @@ export function AdminReferrals() {
         )}
       </Card>
     </div>
+  );
+}
+
+/** Dry run of the paid ladder (read only): what «منح المستحق» would grant per account, and paid referrals to review. */
+function LadderBackfill() {
+  const q = useLadderBackfill();
+  if (!q.data) return null;
+  const rows = q.data.rows.filter((r) => r.rungsReached > r.rungsRecorded || r.unlinked > 0);
+  const { totals } = q.data;
+  return (
+    <Card data-ladder-backfill>
+      <CardHeader
+        title={t('معاينة مكافآت الاشتراكات المدفوعة')}
+        subtitle={t('معاينة فقط — لا يُمنح شيء هنا. المكافآت السابقة تُحتسب من المستحق ولا تُلغى. {0} حساب · {1} شهر مستحق · {2} للمراجعة', [totals.accounts, totals.monthsToGrant, totals.flagged])}
+      />
+      {rows.length === 0 ? (
+        <EmptyState compact title={t('لا توجد مكافآت مستحقة أو حالات للمراجعة')} />
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="text-xs text-slate-500">
+              <tr className="border-b border-slate-100 dark:border-slate-800">
+                {[t('الحساب'), t('مؤهلة'), t('اشتراك ملغى'), t('للمراجعة'), t('شهور سابقة'), t('مراحل'), t('شهور مستحقة')].map((h) => (
+                  <th key={h} className="px-4 py-2 text-start font-medium">
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              {rows.map((r) => (
+                <tr key={r.userId}>
+                  <td className="px-4 py-2" dir="ltr">
+                    {r.email}
+                  </td>
+                  <td className="num px-4 py-2">{r.eligible}</td>
+                  <td className="num px-4 py-2">{r.revoked}</td>
+                  <td className={`num px-4 py-2 ${r.unlinked > 0 ? 'font-bold text-amber-600' : ''}`}>{r.unlinked}</td>
+                  <td className="num px-4 py-2">{r.paidMonths}</td>
+                  <td className="num px-4 py-2" dir="ltr">
+                    {r.rungsRecorded} → {r.rungsReached}
+                  </td>
+                  <td className="num px-4 py-2 font-semibold">{r.monthsToGrant}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
   );
 }

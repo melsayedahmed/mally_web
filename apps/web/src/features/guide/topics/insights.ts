@@ -39,6 +39,27 @@ export const INSIGHT_TOPICS: GuideTopic[] = [
     shot: { path: '/reports/annual' },
   },
   {
+    id: 'financial-reports',
+    category: 'insights',
+    routes: ['/reports/financial'],
+    title: L('التقارير المالية الدقيقة', 'Accurate financial reports'),
+    summary: L('الاستهلاك الفعلي والمصروفات حسب طبيعتها والتدفق النقدي الحقيقي ونسبة الادخار المصححة وتكلفة التمويل، للشهر أو للسنة.', 'Actual consumption, expenses by nature, true cash flow, the corrected savings rate and financing costs, for the month or the year.'),
+    purpose: L('لتفصل ما أنفقته فعلاً عن حركات المال: أقساط الجمعيات وسداد الديون والبطاقات والاستثمارات.', 'To separate what you actually spent from money movements: association contributions, debt and card repayments and investments.'),
+    elements: [
+      L('ستة أرقام رئيسية مع التغير عن الفترة السابقة: الدخل والاستهلاك والالتزامات وصافي الاستثمار وصافي التدفق النقدي وصافي الثروة.', 'Six headline figures with the change from the period before: income, consumption, obligations, net investing, net cash flow and net worth.'),
+      L('تقرير الاستهلاك حسب التصنيف، والمصروفات حسب طبيعتها، والتدفق النقدي بأقسامه، وتكلفة التمويل والرسوم — مع «كيف يُحسب؟» لكل قسم.', 'Consumption by category, expenses by nature, cash flow by section and financing costs and fees — each with “How is it calculated?”.'),
+    ],
+    workflows: [],
+    rules: [
+      L('كل مصروف يُحتسب مرة واحدة من السجل المرتبط به؛ ما لا يمكن معرفة أصله يظهر «غير مصنّف».', 'Each expense counts once, from the record it is linked to; anything whose origin can’t be shown appears as “Unclassified”.'),
+      L('التدفق النقدي لمحافظ النقد فقط ويطابق حركاتها؛ التحويل بين محافظك لا يُحتسب.', 'Cash flow covers cash wallets only and reconciles to their movements; transfers between your wallets don’t count.'),
+    ],
+    cautions: [L('صافي الثروة قيمة اليوم؛ لا تتوفر قيم تاريخية للأشهر السابقة.', 'Net worth is today’s value; there are no historical values for past months.')],
+    related: ['monthly-report', 'annual-report'],
+    sources: ['apps/web/src/pages/FinancialReportPage.tsx', 'apps/web/src/features/reports'],
+    shot: { path: '/reports/financial' },
+  },
+  {
     id: 'progress',
     category: 'insights',
     routes: ['/progress'],
@@ -49,7 +70,7 @@ export const INSIGHT_TOPICS: GuideTopic[] = [
       'Keeping it up is the hard part. The journey rewards regular tracking, planning and reviewing, with daily, weekly and monthly challenges.',
     ),
     elements: [
-      L('المستوى ونقاط الخبرة وسلسلة الأيام المتتالية.', 'Your level, XP and day streak.'),
+      L('المستوى ونقاط الخبرة وسلسلة الأيام المتتالية، والمرحلة التالية من مراحل النقاط ومكافأتها.', 'Your level, XP and day streak, and the next XP milestone with its bonus.'),
       L('مركز التحديات (يومية، أسبوعية، شهرية، طويلة المدى) والإنجازات.', 'The challenges centre (daily, weekly, monthly, long-term) and achievements.'),
       L('لوحة الدوري الشهري: الترتيب بالاسم والنقاط والدوري فقط.', 'The monthly league table: rank by name, XP and league only.'),
     ],
@@ -57,6 +78,8 @@ export const INSIGHT_TOPICS: GuideTopic[] = [
     rules: [
       L('النقاط تُمنح على السلوك (التسجيل، التخطيط، الانتظام) وليس على مبالغ المال.', 'XP rewards behaviour (tracking, planning, consistency), never amounts of money.'),
       L('السلسلة تحتسب الأيام التي فيها عملية ذات معنى، وليس مجرد الدخول.', 'The streak counts days with a meaningful action, not just signing in.'),
+      L('تحديث سعر سهم أو سعر الذهب يمنح نقاطاً مرة واحدة في اليوم لكل منهما، مهما كان عدد الأسهم أو الأعيرة، وبشرط أن يتغير السعر فعلاً.', 'Updating a stock price or the gold price earns XP once a day for each, however many stocks or karats, and only when the price actually changes.'),
+      L('عند الوصول إلى 1,000 ثم 2,500 و5,000 و10,000 و25,000 و50,000 نقطة، ثم كل 50,000، تحصل على مكافأة إضافية مرة واحدة لكل مرحلة.', 'Reaching 1,000, then 2,500, 5,000, 10,000, 25,000 and 50,000 XP, then every 50,000, earns a one-time bonus for each milestone.'),
     ],
     cautions: [L('اسم العرض (أو الاسم الأول) يظهر لأعضاء دوريك في اللوحة، دون أي أرقام مالية.', 'Your display name (or first name) is shown to members of your league on the board, without any financial figures.')],
     related: ['investment-rewards', 'account-security'],

@@ -28,6 +28,7 @@ export function referralRoutes(app: FastifyInstance, db: Database, appUrl: strin
   });
 
   app.get('/api/admin/referrals', ADMIN, async () => ({ data: await referrals.adminStats(db) }));
+  app.get('/api/admin/referrals/ladder-backfill', ADMIN, async () => ({ data: await referrals.paidLadderBackfill(db) }));
   app.post('/api/admin/referrals/:id/reprocess', ADMIN, async (req) => {
     const { id } = validate(idParamSchema, req.params);
     const granted = await referrals.reprocess(db, id);

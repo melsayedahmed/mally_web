@@ -79,7 +79,7 @@ describe('codes and links', () => {
         await db.query(`INSERT INTO users (email, phone, password_hash) VALUES ($1, $2, 'x')`, [`old${i}@example.com`, `+2010000000${i}`]);
       }
       const before = (await db.query('SELECT * FROM users ORDER BY id')).rows;
-      expect((await runMigrations(db)).applied).toEqual(['0085_referrals', '0086_admin_support', '0087_assets']);
+      expect((await runMigrations(db)).applied).toEqual(['0085_referrals', '0086_admin_support', '0087_assets', '0088_referral_paid_ladder', '0089_xp_price_rewards']);
       expect((await db.query('SELECT * FROM users ORDER BY id')).rows).toEqual(before);
       const codes = (await db.query<{ code: string }>('SELECT code FROM referral_profiles ORDER BY user_id')).rows.map((r) => r.code);
       expect(codes).toHaveLength(3);
@@ -213,8 +213,8 @@ describe('rewards: successful registrations', () => {
   });
 });
 
-describe('rewards: paid subscribers', () => {
-  it('2, 4 and 6 paid subscribers grant 1, 2 and 3 more months; pending, rejected, cancelled, free (100% coupon), trial and granted Pro never count', async () => {
+describe('rewards: paid subscribers (the cumulative ladder)', () => {
+  it('2 → 1 month, 5 → 3 more (4 in all), nothing between rungs; pending, rejected, cancelled, free (100% coupon), trial and granted Pro never count', async () => {
     const admin = await setup();
     const referrer = await signUp();
     const { code } = await mine(referrer);
@@ -241,27 +241,75 @@ describe('rewards: paid subscribers', () => {
       return r;
     };
     await approve(p1);
-    expect(await mine(referrer)).toMatchObject({ paid: 1, paidProgress: { current: 1, per: 2, earned: 0 }, rewardMonths: 0 });
+    expect(await mine(referrer)).toMatchObject({ paid: 1, rewardMonths: 0, paidLadder: { eligible: 1, rungsReached: 0, next: { threshold: 2, months: 1, remaining: 1 } } });
     const second = await approve(p2);
     // A retried approval adds nothing.
     await ok(as(admin, 'POST', `/api/admin/billing/requests/${second.id}/approve`));
     // The same friend paying again is still one paid subscriber.
     await approve(p1);
-    expect(await mine(referrer)).toMatchObject({ paid: 2, rewardMonths: 1, paidProgress: { earned: 1, current: 0 } });
+    expect(await mine(referrer)).toMatchObject({ paid: 2, rewardMonths: 1, paidLadder: { eligible: 2, months: 1, rungsReached: 1, next: { threshold: 5, months: 3, remaining: 3 } } });
     await approve(p3);
     await approve(p4);
-    expect((await mine(referrer)).rewardMonths).toBe(2);
+    expect((await mine(referrer)).rewardMonths).toBe(1);
     await approve(p5);
     await approve(p6);
     const r = await mine(referrer);
-    expect(r).toMatchObject({ paid: 6, rewardMonths: 3, paidProgress: { earned: 3, current: 0 }, registrations: 0 });
-    expect(r.rewards.map((x: any) => [x.milestone, x.milestoneNumber, x.threshold])).toEqual([
-      ['paid', 3, 6],
-      ['paid', 2, 4],
-      ['paid', 1, 2],
+    expect(r).toMatchObject({ paid: 6, rewardMonths: 4, registrations: 0, paidLadder: { eligible: 6, months: 4, rungsReached: 2, next: { threshold: 10, months: 6, remaining: 4 } } });
+    expect(r.paidLadder.rungs).toEqual([
+      { threshold: 2, months: 1, reached: true },
+      { threshold: 5, months: 3, reached: true },
+      { threshold: 10, months: 6, reached: false },
     ]);
+    expect(r.rewards.map((x: any) => [x.milestone, x.milestoneNumber, x.threshold, x.months])).toEqual([
+      ['paid_ladder', 2, 5, 3],
+      ['paid_ladder', 1, 2, 1],
+    ]);
+    // Pro time is added after the previous reward, never overwriting it: 1 month, then 3 more, back to back.
+    const [first, next] = await plans(referrer.id);
+    expect(first!.source).toBe('referral');
+    expect(new Date(next!.starts_at).getTime()).toBe(new Date(first!.ends_at).getTime());
     // Rewards are Pro time, not payments: the referrer has no payment request.
     expect((await ctx.rawDb.query('SELECT count(*)::int AS n FROM payment_requests WHERE user_id = $1', [referrer.id])).rows[0]).toEqual({ n: 0 });
+  });
+
+  it('rewards from the previous rule (a month per 2) count toward the ladder: a rung grants only what is still owed, never less than before', async () => {
+    const admin = await setup();
+    const referrer = await signUp();
+    const { code } = await mine(referrer);
+    // Two months already granted under the previous rule (at 2 and 4 paid subscribers).
+    for (const n of [1, 2]) {
+      const p = await ctx.rawDb.query<{ id: number }>(`INSERT INTO user_plans (user_id, source, starts_at, ends_at, note) VALUES ($1, 'referral', now(), now() + interval '1 month', 'old') RETURNING id`, [referrer.id]);
+      await ctx.rawDb.query(`INSERT INTO referral_rewards (user_id, milestone, milestone_number, threshold, months, user_plan_id) VALUES ($1, 'paid', $2, $3, 1, $4)`, [referrer.id, n, n * 2, p.rows[0]!.id]);
+    }
+    const friends: TestUser[] = [];
+    for (let i = 0; i < 5; i++) friends.push(await signUp(code));
+    for (const f of friends.slice(0, 2)) await ok(as(admin, 'POST', `/api/admin/billing/requests/${(await pay(admin, f)).id}/approve`));
+    // Rung 1 (1 month) is already covered by the 2 months: recorded, nothing added.
+    let r = await mine(referrer);
+    expect(r).toMatchObject({ rewardMonths: 2, paidLadder: { months: 2, rungsReached: 1 } });
+    expect(r.rewards.find((x: any) => x.milestone === 'paid_ladder')).toMatchObject({ months: 0, startsAt: null, endsAt: null });
+    for (const f of friends.slice(2)) await ok(as(admin, 'POST', `/api/admin/billing/requests/${(await pay(admin, f)).id}/approve`));
+    // Rung 2: the ladder's 4 months less the 2 already granted.
+    r = await mine(referrer);
+    expect(r).toMatchObject({ rewardMonths: 4, paidLadder: { months: 4, rungsReached: 2 } });
+    expect(r.rewards.filter((x: any) => x.milestone === 'paid').map((x: any) => x.months)).toEqual([1, 1]);
+    expect(await plans(referrer.id)).toHaveLength(3);
+  });
+
+  it('a payment whose Pro period an administrator revoked stops counting toward later rungs; rewards already granted stay', async () => {
+    const admin = await setup();
+    const referrer = await signUp();
+    const { code } = await mine(referrer);
+    const friends: TestUser[] = [];
+    for (let i = 0; i < 5; i++) friends.push(await signUp(code));
+    for (const f of friends.slice(0, 2)) await ok(as(admin, 'POST', `/api/admin/billing/requests/${(await pay(admin, f)).id}/approve`));
+    expect((await mine(referrer)).rewardMonths).toBe(1);
+    await ok(as(admin, 'POST', `/api/admin/billing/subscribers/${friends[0]!.id}/revoke`, {}));
+    for (const f of friends.slice(2)) await ok(as(admin, 'POST', `/api/admin/billing/requests/${(await pay(admin, f)).id}/approve`));
+    const r = await mine(referrer);
+    // 5 paid, 4 eligible: rung 2 (5) not reached; the month from rung 1 stays.
+    expect(r).toMatchObject({ paid: 5, rewardMonths: 1, paidLadder: { eligible: 4, rungsReached: 1, next: { threshold: 5, remaining: 1 } } });
+    expect(await plans(referrer.id)).toHaveLength(1);
   });
 
   it('the same friend counts in both milestones — once in each', async () => {
@@ -277,7 +325,7 @@ describe('rewards: paid subscribers', () => {
     }
     const r = await mine(referrer);
     expect(r).toMatchObject({ registrations: 5, paid: 2, rewardMonths: 2 });
-    expect(r.rewards.map((x: any) => x.milestone).sort()).toEqual(['paid', 'registrations']);
+    expect(r.rewards.map((x: any) => x.milestone).sort()).toEqual(['paid_ladder', 'registrations']);
     expect(r.referrals.map((x: any) => x.status)).toEqual(['paid', 'paid', 'registered', 'registered', 'registered']);
   });
 });
@@ -296,6 +344,56 @@ describe('idempotency', () => {
     expect((await mine(referrer)).rewardMonths).toBe(2);
     expect(await plans(referrer.id)).toHaveLength(2);
     await expect(ctx.rawDb.query(`INSERT INTO referral_rewards (user_id, milestone, milestone_number, threshold, user_plan_id) SELECT user_id, milestone, milestone_number, threshold, user_plan_id FROM referral_rewards LIMIT 1`)).rejects.toThrow(/unique|duplicate/i);
+  });
+
+  it('the paid ladder: simultaneous reprocessing records each rung once; a rung is unique per account', async () => {
+    const admin = await setup();
+    const referrer = await signUp();
+    const { code } = await mine(referrer);
+    for (let i = 0; i < 5; i++) {
+      const f = await signUp(code);
+      await ok(as(admin, 'POST', `/api/admin/billing/requests/${(await pay(admin, f)).id}/approve`));
+    }
+    // Remove the ladder's grants (as if earned before the ladder existed), then reprocess ten times at once.
+    const ids = (await ctx.rawDb.query<{ user_plan_id: number }>(`DELETE FROM referral_rewards WHERE user_id = $1 AND milestone = 'paid_ladder' RETURNING user_plan_id`, [referrer.id])).rows.map((x) => x.user_plan_id);
+    await ctx.rawDb.query('DELETE FROM user_plans WHERE id = ANY ($1)', [ids]);
+    const results = await Promise.all(Array.from({ length: 10 }, () => ok<any>(as(admin, 'POST', `/api/admin/referrals/${referrer.id}/reprocess`))));
+    expect(results.reduce((s, x) => s + x.granted, 0)).toBe(2);
+    expect((await mine(referrer)).rewardMonths).toBe(4);
+    await expect(ctx.rawDb.query(`INSERT INTO referral_rewards (user_id, milestone, milestone_number, threshold, months) VALUES ($1, 'paid_ladder', 1, 2, 0)`, [referrer.id])).rejects.toThrow(/unique|duplicate/i);
+  });
+});
+
+describe('paid ladder backfill (dry run)', () => {
+  it('reports what reprocessing would grant without writing anything, flags payments it can’t link, and reports nothing once granted', async () => {
+    const admin = await setup();
+    const referrer = await signUp();
+    const { code } = await mine(referrer);
+    const friends: TestUser[] = [];
+    for (let i = 0; i < 6; i++) {
+      const f = await signUp(code);
+      friends.push(f);
+      await ok(as(admin, 'POST', `/api/admin/billing/requests/${(await pay(admin, f)).id}/approve`));
+    }
+    // History from before the ladder: no ladder rungs yet; one payment can't be linked to its Pro period.
+    const ids = (await ctx.rawDb.query<{ user_plan_id: number }>(`DELETE FROM referral_rewards WHERE user_id = $1 AND milestone = 'paid_ladder' RETURNING user_plan_id`, [referrer.id])).rows.map((x) => x.user_plan_id);
+    await ctx.rawDb.query('DELETE FROM user_plans WHERE id = ANY ($1)', [ids]);
+    await ctx.rawDb.query(`UPDATE user_plans SET payment_request_id = NULL, source = 'admin' WHERE user_id = $1 AND source = 'payment'`, [friends[5]!.id]);
+    const counts = async () => (await ctx.rawDb.query(`SELECT (SELECT count(*) FROM referral_rewards) AS w, (SELECT count(*) FROM user_plans) AS p`)).rows[0];
+    const before = await counts();
+
+    const report = await ok<any>(as(admin, 'GET', '/api/admin/referrals/ladder-backfill'));
+    expect(report.rows).toEqual([expect.objectContaining({ userId: referrer.id, paid: 6, eligible: 5, unlinked: 1, revoked: 0, paidMonths: 0, rungsRecorded: 0, rungsReached: 2, monthsToGrant: 4 })]);
+    expect(report.totals).toEqual({ accounts: 1, rungsToRecord: 2, monthsToGrant: 4, flagged: 1 });
+    expect(await counts()).toEqual(before);
+    // Others can't see it.
+    expect((await as(referrer, 'GET', '/api/admin/referrals/ladder-backfill')).status).toBe(403);
+
+    // Reprocessing grants exactly what was reported; the report then shows nothing owed.
+    expect(await ok<any>(as(admin, 'POST', `/api/admin/referrals/${referrer.id}/reprocess`))).toEqual({ granted: 2 });
+    expect((await mine(referrer)).rewardMonths).toBe(4);
+    const after = await ok<any>(as(admin, 'GET', '/api/admin/referrals/ladder-backfill'));
+    expect(after.totals).toMatchObject({ accounts: 0, monthsToGrant: 0, flagged: 1 });
   });
 });
 

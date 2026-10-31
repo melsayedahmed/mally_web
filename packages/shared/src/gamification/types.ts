@@ -122,8 +122,20 @@ export interface SavingsGoalsState {
   emergencyStartedAt: string | null;
 }
 
+/** The next XP milestone (a bonus granted once when the total reaches it) and the progress toward it. */
+export interface XpMilestoneProgress {
+  /** The milestone reached before (0 before the first). */
+  previous: number;
+  next: number;
+  bonus: number;
+  /** 0–100 from the previous milestone to the next. */
+  progressPercent: number;
+}
+
 export interface GamificationSummary {
   level: LevelInfo;
+  /** Null only if no milestone is configured above the total. */
+  milestone: XpMilestoneProgress | null;
   streak: StreakInfo;
   league: LeagueInfo;
   visibility: LeaderboardVisibility;

@@ -47,6 +47,12 @@ export function ProfileHeader({ s }: { s: GamificationSummary }) {
               </>
             )}
           </p>
+          {s.milestone && (
+            <div className="mt-1 text-[13px] tabular-nums text-slate-600 dark:text-slate-400" data-xp-milestone>
+              {t('المرحلة التالية {0} نقطة · مكافأة {1} نقطة · باقي {2}', [n(s.milestone.next), n(s.milestone.bonus), n(Math.max(0, s.milestone.next - s.level.totalXp))])}
+              <Progress value={s.milestone.progressPercent} className="mt-1.5 h-1.5 max-w-md" label={t('التقدم نحو مكافأة المرحلة التالية')} />
+            </div>
+          )}
         </div>
         <dl className="grid w-full grid-cols-2 gap-2 sm:w-auto sm:grid-cols-4">
           {[

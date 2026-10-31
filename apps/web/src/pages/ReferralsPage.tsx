@@ -37,7 +37,7 @@ export function ReferralsPage() {
   const r = q.data;
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-5">
-      <p className="text-sm text-slate-500">{t('شارك رابطك: كل 5 أصدقاء يسجّلون ويؤكدون بريدهم = شهر Pro لك، وكل 2 يشتركون في Pro = شهر إضافي.')}</p>
+      <p className="text-sm text-slate-500">{t('شارك رابطك: كل 5 أصدقاء يسجّلون ويؤكدون بريدهم = شهر Pro لك، ومع الاشتراكات المدفوعة تكبر مكافأتك: 2 = شهر، 5 = 3 أشهر، 10 = 6 أشهر، 20 = سنة، ثم سنة عند كل مضاعفة.')}</p>
       <ShareCard r={r} />
       <Numbers r={r} />
       <div className="grid gap-4 lg:grid-cols-2">
@@ -50,15 +50,7 @@ export function ReferralsPage() {
           earned={r.registrationProgress.earned}
           kind="registrations"
         />
-        <Progress
-          icon={<Crown className="size-4" />}
-          title={t('مكافأة الاشتراكات المدفوعة')}
-          hint={t('شهر Pro إضافي لكل 2 يشتركون في Pro')}
-          current={r.paidProgress.current}
-          per={r.paidProgress.per}
-          earned={r.paidProgress.earned}
-          kind="paid"
-        />
+        <PaidLadder r={r} />
       </div>
       <Leaderboard hidden={r.leaderboardHidden} />
       <div className="grid gap-4 lg:grid-cols-2">
@@ -144,8 +136,8 @@ function IconButton({ label, onClick, icon }: { label: string; onClick: () => vo
 function Numbers({ r }: { r: MyReferrals }) {
   const items: [string, string | number, string?][] = [
     [t('تسجيلات ناجحة'), r.registrations, r.awaitingEmail ? t('+{0} بانتظار تأكيد البريد', [r.awaitingEmail]) : undefined],
-    [t('اشتراكات Pro مدفوعة'), r.paid],
-    [t('شهور Pro كسبتها'), r.rewardMonths, t('{0} من التسجيلات · {1} من الاشتراكات', [r.registrationProgress.earned, r.paidProgress.earned])],
+    [t('اشتراكات Pro مدفوعة مؤهلة'), r.paidLadder.eligible, r.paid > r.paidLadder.eligible ? t('{0} لا تُحتسب (اشتراك ملغى)', [r.paid - r.paidLadder.eligible]) : undefined],
+    [t('شهور Pro كسبتها'), r.rewardMonths, t('{0} من التسجيلات · {1} من الاشتراكات', [r.registrationProgress.earned, r.paidLadder.months])],
     [t('Pro حتى'), r.proUntil ? formatDate(new Date(r.proUntil).toLocaleDateString('en-CA')) : t('غير مشترك')],
   ];
   return (
@@ -178,6 +170,43 @@ function Progress({ icon, title, hint, current, per, earned, kind }: { icon: Rea
           ))}
         </div>
         <p className="text-xs text-slate-500">{t('باقي {0} للمكافأة التالية', [per - current])}</p>
+      </div>
+    </Card>
+  );
+}
+
+/** The paid ladder: rungs reached, the next one and how far it is (rewards add up; earlier paid rewards count toward it). */
+function PaidLadder({ r }: { r: MyReferrals }) {
+  const l = r.paidLadder;
+  const from = l.rungsReached === 0 ? 0 : l.rungs[l.rungsReached - 1]!.threshold;
+  const span = l.next.threshold - from;
+  const done = Math.min(span, Math.max(0, l.eligible - from));
+  const months = (m: number) => (m === 12 ? t('سنة Pro') : m === 1 ? t('شهر Pro') : t('{0} أشهر Pro', [m]));
+  return (
+    <Card data-progress="paid">
+      <CardHeader title={t('مكافأة الاشتراكات المدفوعة')} subtitle={t('مكافآت تراكمية: كلما زاد عدد المشتركين زادت المكافأة')} icon={<Crown className="size-4" />} />
+      <div className="flex flex-col gap-3 p-5 pt-0">
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="num text-2xl font-bold text-slate-900 dark:text-white" dir="ltr">
+            {l.eligible} / {l.next.threshold}
+          </span>
+          <span className="text-xs text-slate-500">{t('شهور Pro من الاشتراكات: {0}', [l.months])}</span>
+        </div>
+        <div className="h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800" role="progressbar" aria-valuemin={0} aria-valuemax={span} aria-valuenow={done} aria-label={t('مكافأة الاشتراكات المدفوعة')}>
+          <span className="block h-full rounded-full bg-brand-500" style={{ width: `${(done / span) * 100}%` }} />
+        </div>
+        <p className="text-xs text-slate-500" data-ladder-next>
+          {t('باقي {0} للمكافأة التالية: {1}', [l.next.remaining, months(l.next.months)])}
+        </p>
+        <ol className="flex flex-wrap gap-1.5" aria-label={t('مراحل المكافأة')}>
+          {l.rungs.map((g) => (
+            <li key={g.threshold} data-rung={g.threshold} data-reached={g.reached || undefined}>
+              <Badge tone={g.reached ? 'success' : 'neutral'} dot={g.reached}>
+                {t('{0} مشتركين ← {1}', [g.threshold, months(g.months)])}
+              </Badge>
+            </li>
+          ))}
+        </ol>
       </div>
     </Card>
   );
@@ -322,7 +351,7 @@ function Invites({ r }: { r: MyReferrals }) {
 function Rewards({ r }: { r: MyReferrals }) {
   return (
     <Card>
-      <CardHeader title={t('سجل المكافآت')} subtitle={t('كل مكافأة شهر Pro يُضاف بعد نهاية اشتراكك الحالي')} icon={<Gift className="size-4" />} />
+      <CardHeader title={t('سجل المكافآت')} subtitle={t('كل مكافأة تُضاف بعد نهاية اشتراكك الحالي')} icon={<Gift className="size-4" />} />
       {r.rewards.length === 0 ? (
         <EmptyState compact icon={<Gift />} title={t('لا توجد مكافآت بعد')} description={t('أول مكافأة عند 5 تسجيلات ناجحة أو 2 اشتراك مدفوع.')} />
       ) : (
@@ -330,14 +359,16 @@ function Rewards({ r }: { r: MyReferrals }) {
           {r.rewards.map((w) => (
             <li key={`${w.milestone}-${w.milestoneNumber}`} className="flex flex-col gap-0.5 px-5 py-2.5 text-sm" data-reward={w.milestone}>
               <div className="flex items-center gap-2">
-                <span className="font-semibold text-slate-900 dark:text-white">{t('شهر Pro')}</span>
+                <span className="font-semibold text-slate-900 dark:text-white">
+                  {w.months === 0 ? t('مرحلة محققة') : w.months === 1 ? t('شهر Pro') : w.months === 12 ? t('سنة Pro') : t('{0} أشهر Pro', [w.months])}
+                </span>
                 <Badge tone="brand">{t(REFERRAL_MILESTONE_LABELS[w.milestone])}</Badge>
                 <span className="ms-auto text-xs text-slate-500">{formatTimestamp(w.grantedAt)}</span>
               </div>
               <p className="text-xs text-slate-500">
                 {w.milestone === 'registrations' ? t('عند {0} تسجيلات ناجحة', [w.threshold]) : t('عند {0} اشتراكات مدفوعة', [w.threshold])}
                 {' · '}
-                {t('من {0} إلى {1}', [formatTimestamp(w.startsAt), formatTimestamp(w.endsAt)])}
+                {w.startsAt && w.endsAt ? t('من {0} إلى {1}', [formatTimestamp(w.startsAt), formatTimestamp(w.endsAt)]) : t('مغطاة بمكافآتك السابقة')}
               </p>
             </li>
           ))}
