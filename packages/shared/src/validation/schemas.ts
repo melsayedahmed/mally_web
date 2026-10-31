@@ -480,6 +480,8 @@ export const incomeListQuerySchema = z
     ...dateFilterShape,
     ...pagingShape,
     walletId: optionalId,
+    /** Only records of wallets in this currency. */
+    currency: currencyCode.optional(),
     incomeSourceId: optionalId,
     sortBy: z.enum(INCOME_SORT_FIELDS).default('date'),
   })
@@ -491,6 +493,8 @@ export const expenseListQuerySchema = z
     ...dateFilterShape,
     ...pagingShape,
     walletId: optionalId,
+    /** Only records of wallets in this currency. */
+    currency: currencyCode.optional(),
     categoryId: optionalId,
     sortBy: z.enum(EXPENSE_SORT_FIELDS).default('date'),
   })
@@ -584,6 +588,8 @@ export const transferListQuerySchema = z
     sortDir: z.enum(['asc', 'desc']).default('desc'),
     /** Either side of the transfer. */
     walletId: z.coerce.number().int().positive({ error: MSG.id }).optional(),
+    /** Either side in this currency (a conversion appears under both of its currencies). */
+    currency: currencyCode.optional(),
     sortBy: z.enum(TRANSFER_SORT_FIELDS).default('date'),
   })
   .superRefine((v, ctx) => {

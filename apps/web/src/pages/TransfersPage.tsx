@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowLeftRight, Info, Pencil, Plus, Trash2, X } from 'lucide
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '../components/ui/Button';
 import { Card, MoneyText } from '../components/ui/Card';
-import { CurrencyAmounts } from '../features/currency/ui';
+import { CurrencyAmounts, CurrencyFilter, currenciesOf } from '../features/currency/ui';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { type Column, DataTable } from '../components/ui/DataTable';
 import {
@@ -37,18 +37,26 @@ export function TransfersPage() {
 
   const [dates, setDates] = useState<DateFilterState>(initialDateFilter);
   const [walletId, setWalletId] = useState('');
+  const [currency, setCurrency] = useState('');
+  const currencies = currenciesOf(wallets.data);
+  // A currency shows only its wallets; a wallet in another one is let go.
+  const walletOptions = (wallets.data ?? []).filter((w) => !currency || w.currency === currency);
+  const chooseCurrency = (c: string) => {
+    setCurrency(c);
+    if (c && walletId && wallets.data?.find((w) => String(w.id) === walletId)?.currency !== c) setWalletId('');
+  };
   const [searchInput, setSearchInput] = useState('');
   const search = useDebounced(searchInput.trim());
   const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' }>({ key: 'date', dir: 'desc' });
   const [page, setPage] = useState(1);
-  useEffect(() => setPage(1), [dates, period, walletId, search]);
+  useEffect(() => setPage(1), [dates, period, walletId, currency, search]);
 
   const query = useMemo(
-    () => ({ ...dateFilterQuery(dates, period), walletId: walletId || undefined, search: search || undefined, sortBy: sort.key, sortDir: sort.dir, page, pageSize: PAGE_SIZE }),
-    [dates, period, walletId, search, sort, page],
+    () => ({ ...dateFilterQuery(dates, period), walletId: walletId || undefined, currency: currency || undefined, search: search || undefined, sortBy: sort.key, sortDir: sort.dir, page, pageSize: PAGE_SIZE }),
+    [dates, period, walletId, currency, search, sort, page],
   );
   const list = useTransfers(query);
-  const filtersActive = !!(walletId || searchInput || dates.mode !== 'month');
+  const filtersActive = !!(walletId || currency || searchInput || dates.mode !== 'month');
 
   const [form, setForm] = useState<{ transfer?: TransferListItem } | null>(null);
   const [toDelete, setToDelete] = useState<TransferListItem | null>(null);
@@ -145,16 +153,17 @@ export function TransfersPage() {
       <Card>
         <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
           <DateModeFilter value={dates} onChange={setDates} period={period} idPrefix="transfers" />
-          <div className="grid gap-2 sm:grid-cols-[1fr_auto_auto]">
+          <div className={cn('grid gap-2', currencies.length > 1 ? 'sm:grid-cols-[1fr_auto_auto_auto]' : 'sm:grid-cols-[1fr_auto_auto]')}>
             <SearchBox value={searchInput} onChange={setSearchInput} placeholder={tl('بحث في الملاحظات أو أسماء المحافظ أو المبلغ…')} />
             <select aria-label={tl('المحفظة')} value={walletId} onChange={(e) => setWalletId(e.target.value)} className={filterControl}>
               <option value="">{tl('كل المحافظ')}</option>
-              {(wallets.data ?? []).map((w) => (
+              {walletOptions.map((w) => (
                 <option key={w.id} value={w.id}>
                   {w.name}
                 </option>
               ))}
             </select>
+            <CurrencyFilter currencies={currencies} value={currency} onChange={chooseCurrency} />
             {filtersActive && (
               <Button
                 variant="ghost"
@@ -164,6 +173,7 @@ export function TransfersPage() {
                 onClick={() => {
                   setDates(initialDateFilter);
                   setWalletId('');
+                  setCurrency('');
                   setSearchInput('');
                 }}
               >

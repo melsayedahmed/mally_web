@@ -35,6 +35,7 @@ const SORT: Record<string, string> = { date: 't.date', amount: 't.amount', creat
 export interface TransferFilter {
   bounds: DateBounds;
   walletId?: number;
+  currency?: string;
   search?: string;
   sortBy: string;
   sortDir: 'asc' | 'desc';
@@ -52,6 +53,7 @@ export async function listTransfers(q: Queryable, f: TransferFilter) {
   if (f.bounds.start) add((p) => `t.date >= ${p}`, f.bounds.start);
   if (f.bounds.endExclusive) add((p) => `t.date < ${p}`, f.bounds.endExclusive);
   if (f.walletId) add((p) => `(t.from_wallet_id = ${p} OR t.to_wallet_id = ${p})`, f.walletId);
+  if (f.currency) add((p) => `(fw.currency = ${p} OR tw.currency = ${p})`, f.currency);
   if (f.search) add((p) => `(t.notes ILIKE ${p} OR fw.name ILIKE ${p} OR tw.name ILIKE ${p} OR t.amount::text ILIKE ${p})`, likePattern(f.search));
   const where = conds.length ? conds.join(' AND ') : 'TRUE';
   const dir = f.sortDir === 'asc' ? 'ASC' : 'DESC';

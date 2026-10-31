@@ -115,6 +115,33 @@ describe('wallets keep their own currency', () => {
     expect(rule(await ctx.patch(`/api/expenses/${coffee.id}`, { walletId: egp2 }))).toEqual({ status: 422, rule: 'CURRENCY_MISMATCH' });
     expect((await ctx.patch(`/api/expenses/${coffee.id}`, { amount: '31' })).body.data).toMatchObject({ amount: '31.00', currency: 'USD' });
   });
+
+  it('income, expense and transfer lists filter by currency; a conversion is under both of its currencies', async () => {
+    await created(income('10000', '2026-09-01', egp));
+    await created(income('500', '2026-09-02', usd));
+    await created(expense('2000', '2026-09-05', egp));
+    await created(expense('30.50', '2026-09-06', usd));
+    const egp2 = await createWallet(ctx, 'خزنة', '0.00', '2026-01-01');
+    await created(transfer({ amount: '1500', toWalletId: egp2 }));
+    await created(transfer({ amount: '4850', exchangeRate: '48.50' }));
+
+    const usdExpenses = (await ctx.get('/api/expenses?year=2026&month=9&currency=usd')).body.data;
+    expect(usdExpenses.items.map((i: { amount: string; currency: string }) => [i.amount, i.currency])).toEqual([['30.50', 'USD']]);
+    expect(usdExpenses.totals).toEqual([{ currency: 'USD', amount: '30.50', count: 1 }]);
+    const egpIncome = (await ctx.get('/api/income?year=2026&month=9&currency=EGP')).body.data;
+    expect(egpIncome.totals).toEqual([{ currency: 'EGP', amount: '10000.00', count: 1 }]);
+    // Within EGP: both transfers; in USD: only the conversion (totalled in its source's currency).
+    expect((await ctx.get('/api/transfers?year=2026&month=9&currency=EGP')).body.data.total).toBe(2);
+    const usdTransfers = (await ctx.get('/api/transfers?year=2026&month=9&currency=USD')).body.data;
+    expect(usdTransfers.items.map((t: { fromCurrency: string; toCurrency: string }) => [t.fromCurrency, t.toCurrency])).toEqual([['EGP', 'USD']]);
+    // With the wallet filter too; a currency nobody uses lists nothing; a malformed code is refused.
+    expect((await ctx.get(`/api/expenses?year=2026&month=9&currency=EGP&walletId=${usd}`)).body.data.total).toBe(0);
+    expect((await ctx.get('/api/expenses?year=2026&month=9&currency=EUR')).body.data.total).toBe(0);
+    expect((await ctx.get('/api/expenses?year=2026&month=9&currency=US')).status).toBe(400);
+    // Balances stay each in their own currency.
+    expect(await balanceOf(ctx, egp)).toBe('101650.00');
+    expect(await balanceOf(ctx, usd)).toBe('1569.50');
+  });
 });
 
 // ======================================================================= transfers

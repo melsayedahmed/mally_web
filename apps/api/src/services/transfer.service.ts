@@ -68,6 +68,7 @@ export function listTransfers(q: Queryable, query: TransferListQuery) {
   return repo.listTransfers(q, {
     bounds: resolveDateFilter(query),
     walletId: query.walletId,
+    currency: query.currency,
     search: query.search,
     sortBy: query.sortBy,
     sortDir: query.sortDir,

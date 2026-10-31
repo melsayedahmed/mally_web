@@ -2815,6 +2815,7 @@ export const en: Dictionary = {
   "العملاء والمشاريع ومراحلها والدفعات المستحقة والتحصيل الفعلي.": "Clients, projects and their stages, the payments due and the actual collection.",
   "العملات": "Currencies",
   "العملة": "Currency",
+  "كل العملات": "All currencies",
   "العملة 3 حروف (مثل EGP)": "The currency is 3 letters (e.g. EGP)",
   "العملة {0} غير متاحة للمحافظ والبطاقات — المتاح: {1}": "The currency {0} isn't available for wallets and cards — available: {1}",
   "العملة {0} غير متاحة — المتاح: {1}": "The currency {0} isn't available — available: {1}",

@@ -71,6 +71,7 @@ const EXPENSE: TxSpec = {
 export interface TxFilter {
   bounds: DateBounds;
   walletId?: number;
+  currency?: string;
   refId?: number;
   search?: string;
   sortBy: string;
@@ -89,6 +90,7 @@ function whereClause(spec: TxSpec, f: Omit<TxFilter, 'sortBy' | 'sortDir' | 'pag
   if (f.bounds.start) add((p) => `t.date >= ${p}`, f.bounds.start);
   if (f.bounds.endExclusive) add((p) => `t.date < ${p}`, f.bounds.endExclusive);
   if (f.walletId) add((p) => `t.wallet_id = ${p}`, f.walletId);
+  if (f.currency) add((p) => `w.currency = ${p}`, f.currency);
   if (f.refId) add((p) => `${spec.refColumn} = ${p}`, f.refId);
   if (f.search) add((p) => `(${spec.searchColumns.map((c) => `${c} ILIKE ${p}`).join(' OR ')})`, likePattern(f.search));
   return { where: conds.length ? conds.join(' AND ') : 'TRUE', params };

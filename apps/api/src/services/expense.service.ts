@@ -98,6 +98,7 @@ export function listExpenses(q: Queryable, query: ExpenseListQuery) {
   return repo.listExpenses(q, {
     bounds: resolveDateFilter(query),
     walletId: query.walletId,
+    currency: query.currency,
     refId: query.categoryId,
     search: query.search,
     sortBy: query.sortBy,

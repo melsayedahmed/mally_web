@@ -38,6 +38,7 @@ export function listIncome(q: Queryable, query: IncomeListQuery) {
   return repo.listIncome(q, {
     bounds: resolveDateFilter(query),
     walletId: query.walletId,
+    currency: query.currency,
     refId: query.incomeSourceId,
     search: query.search,
     sortBy: query.sortBy,

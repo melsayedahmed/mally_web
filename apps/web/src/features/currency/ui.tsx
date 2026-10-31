@@ -5,8 +5,10 @@
  */
 import { Money, type MoneyInput, currencyInfo, t } from '@pfm/shared';
 import { MoneyText } from '../../components/ui/Card';
+import { filterControl } from '../../components/ui/Filters';
 import { cn } from '../../lib/cn';
 import { pageCurrency, pageLanguage } from '../../lib/locale';
+import { currencyName } from './CurrencySelect';
 
 export interface CurrencyAmount {
   currency: string;
@@ -51,5 +53,25 @@ export function CurrencyTag({ currency, className }: { currency: string; classNa
     >
       {currency}
     </span>
+  );
+}
+
+/** The currencies of a list of wallets, the account's first. */
+export function currenciesOf(wallets: readonly { currency: string }[] | undefined): string[] {
+  return [...new Set((wallets ?? []).map((w) => w.currency))].sort((a, b) => (a === pageCurrency() ? -1 : b === pageCurrency() ? 1 : a.localeCompare(b)));
+}
+
+/** A list filter by currency — offered only when the wallets are in two or more currencies. */
+export function CurrencyFilter({ currencies, value, onChange }: { currencies: readonly string[]; value: string; onChange: (currency: string) => void }) {
+  if (currencies.length < 2) return null;
+  return (
+    <select aria-label={t('العملة')} value={value} onChange={(e) => onChange(e.target.value)} className={filterControl}>
+      <option value="">{t('كل العملات')}</option>
+      {currencies.map((c) => (
+        <option key={c} value={c}>
+          {currencyName(c)}
+        </option>
+      ))}
+    </select>
   );
 }

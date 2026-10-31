@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { Card, MoneyText } from '../../components/ui/Card';
 import { MoneyCurrency } from '../../lib/currency';
-import { CurrencyAmounts, CurrencyTag } from '../currency/ui';
+import { CurrencyAmounts, CurrencyFilter, CurrencyTag, currenciesOf } from '../currency/ui';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { type Column, DataTable } from '../../components/ui/DataTable';
 import {
@@ -104,6 +104,14 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
   // ------------------------------------------------------------ filters
   const [dates, setDates] = useState<DateFilterState>(initialDateFilter);
   const [walletId, setWalletId] = useState('');
+  const [currency, setCurrency] = useState('');
+  const currencies = currenciesOf(wallets.data);
+  // A currency shows only its wallets; a wallet in another one is let go.
+  const walletOptions = (wallets.data ?? []).filter((w) => !currency || w.currency === currency);
+  const chooseCurrency = (c: string) => {
+    setCurrency(c);
+    if (c && walletId && wallets.data?.find((w) => String(w.id) === walletId)?.currency !== c) setWalletId('');
+  };
   const [refId, setRefId] = useState('');
   const [searchInput, setSearchInput] = useState('');
   const search = useDebounced(searchInput.trim());
@@ -114,6 +122,7 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
     () => ({
       ...dateFilterQuery(dates, period),
       walletId: walletId || undefined,
+      currency: currency || undefined,
       [cfg.refField]: refId || undefined,
       search: search || undefined,
       sortBy: sort.key,
@@ -121,19 +130,20 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
       page,
       pageSize: PAGE_SIZE,
     }),
-    [dates, period, walletId, refId, search, sort, page, cfg.refField],
+    [dates, period, walletId, currency, refId, search, sort, page, cfg.refField],
   );
 
   // Any filter change goes back to page 1.
-  useEffect(() => setPage(1), [dates, period, walletId, refId, search]);
+  useEffect(() => setPage(1), [dates, period, walletId, currency, refId, search]);
 
   const list = useTxList(kind, query);
   const mode = dates.mode;
-  const filtersActive = !!(walletId || refId || searchInput || mode !== 'month');
+  const filtersActive = !!(walletId || currency || refId || searchInput || mode !== 'month');
 
   const clearFilters = () => {
     setDates(initialDateFilter);
     setWalletId('');
+    setCurrency('');
     setRefId('');
     setSearchInput('');
   };
@@ -236,7 +246,7 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
         {/* Filters — one row above the table */}
         <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
           {!lockPeriod && <DateModeFilter value={dates} onChange={setDates} period={period} idPrefix={kind} />}
-          <div className="grid gap-2 sm:grid-cols-[1fr_auto_auto_auto]">
+          <div className={cn('grid gap-2', currencies.length > 1 ? 'sm:grid-cols-[1fr_auto_auto_auto_auto]' : 'sm:grid-cols-[1fr_auto_auto_auto]')}>
             <SearchBox value={searchInput} onChange={setSearchInput} placeholder={t('بحث في الملاحظات أو الأسماء أو المبلغ…')} />
             <select aria-label={cfg.refLabel} value={refId} onChange={(e) => setRefId(e.target.value)} className={control}>
               <option value="">{cfg.refPlaceholder}</option>
@@ -248,12 +258,13 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
             </select>
             <select aria-label={t('المحفظة')} value={walletId} onChange={(e) => setWalletId(e.target.value)} className={control}>
               <option value="">{t('كل المحافظ')}</option>
-              {(wallets.data ?? []).map((w) => (
+              {walletOptions.map((w) => (
                 <option key={w.id} value={w.id}>
                   {w.name}
                 </option>
               ))}
             </select>
+            <CurrencyFilter currencies={currencies} value={currency} onChange={chooseCurrency} />
             {filtersActive && (
               <Button variant="ghost" size="sm" className="h-9" icon={<X className="size-4" />} onClick={clearFilters}>
                 {t('مسح الفلاتر')}
