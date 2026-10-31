@@ -1,5 +1,6 @@
 /**
- * Settings → أسعار الصرف: the exchange rates the user keeps (no provider).
+ * Settings → اللغة والعملات → أسعار الصرف (#exchange-rates): the exchange
+ * rates the user keeps (no provider).
  *
  * One card per pair of the account's currencies (USD/EGP: 1 USD = rate EGP):
  * the rate in effect today and the history — every entry with its effective
@@ -200,9 +201,7 @@ export function ExchangeRatesSection() {
   const { remove } = useExchangeRateMutations();
   const [form, setForm] = useState<{ pair: CurrencyPair; entry?: ExchangeRateEntry } | null>(null);
   const [toDelete, setToDelete] = useState<ExchangeRateEntry | null>(null);
-  if (q.isPending) return <Skeleton className="h-64 rounded-2xl" />;
-  if (q.isError) return <Card><ErrorState message={q.error instanceof ApiError ? q.error.message : t('تعذر تحميل أسعار الصرف')} onRetry={() => q.refetch()} /></Card>;
-  const pairs = accountPairs(q.data);
+  const pairs = q.data ? accountPairs(q.data) : [];
   const confirmDelete = async () => {
     if (!toDelete) return;
     try {
@@ -214,14 +213,20 @@ export function ExchangeRatesSection() {
     setToDelete(null);
   };
   return (
-    <div className="flex max-w-3xl flex-col gap-4">
+    <section id="exchange-rates" aria-labelledby="exchange-rates-title" className="flex scroll-mt-24 flex-col gap-4">
       <div>
-        <h2 className="text-lg font-bold text-slate-900 dark:text-white">{t('أسعار الصرف')}</h2>
+        <h2 id="exchange-rates-title" className="text-lg font-bold text-slate-900 dark:text-white">{t('أسعار الصرف')}</h2>
         <p className="mt-1 text-sm leading-6 text-slate-500">
           {t('أسعار تُدخلها بنفسك، ويُحتفظ بكل سعر في السجل بتاريخه. لا يُطبق أي سعر تلقائياً: تختاره عند التحويل بين محفظتين بعملتين مختلفتين أو للعرض الموحد في التقارير، وكل تحويل يحتفظ بالسعر الذي طُبق عليه.')}
         </p>
       </div>
-      {pairs.length === 0 ? (
+      {q.isPending ? (
+        <Skeleton className="h-64 rounded-2xl" />
+      ) : q.isError ? (
+        <Card>
+          <ErrorState message={q.error instanceof ApiError ? q.error.message : t('تعذر تحميل أسعار الصرف')} onRetry={() => q.refetch()} />
+        </Card>
+      ) : pairs.length === 0 ? (
         <Card>
           <EmptyState compact icon={<ArrowLeftRight />} title={t('حسابك بعملة واحدة')} description={t('أضف محفظة بعملة أخرى لتحتاج إلى سعر صرف.')} />
         </Card>
@@ -230,7 +235,7 @@ export function ExchangeRatesSection() {
           <PairCard
             key={pairLabel(p)}
             pair={p}
-            entries={q.data.filter((e) => e.baseCurrency === p.base && e.quoteCurrency === p.quote)}
+            entries={q.data!.filter((e) => e.baseCurrency === p.base && e.quoteCurrency === p.quote)}
             onAdd={() => setForm({ pair: p })}
             onEdit={(entry) => setForm({ pair: p, entry })}
             onDelete={setToDelete}
@@ -247,6 +252,6 @@ export function ExchangeRatesSection() {
         onConfirm={confirmDelete}
         onCancel={() => setToDelete(null)}
       />
-    </div>
+    </section>
   );
 }

@@ -2,21 +2,21 @@
   "shots": {
     "about-help": {
       "sourceHash": "acea2b191d1ed00a",
-      "capturedAt": "2026-10-24T23:02:07.882Z",
-      "appVersion": "0.1.0+02aefc5+changes",
+      "capturedAt": "2026-10-31T22:22:09.533Z",
+      "appVersion": "0.1.0+13a7aa5+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/about-help.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 96453
+            "bytes": 95943
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/about-help.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 74917
+            "bytes": 74893
           }
         },
         "en": {
@@ -24,13 +24,13 @@
             "src": "/guide/shots/en/desktop/about-help.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 104849
+            "bytes": 104730
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/about-help.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 83109
+            "bytes": 83065
           }
         }
       }
@@ -72,21 +72,21 @@
     },
     "account-security": {
       "sourceHash": "0a7c6bf313846107",
-      "capturedAt": "2026-10-25T02:49:43.546Z",
-      "appVersion": "0.1.0+89864b0+changes",
+      "capturedAt": "2026-10-31T22:21:58.757Z",
+      "appVersion": "0.1.0+13a7aa5+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/account-security.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 83591
+            "bytes": 79884
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/account-security.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 74016
+            "bytes": 74218
           }
         },
         "en": {
@@ -94,13 +94,13 @@
             "src": "/guide/shots/en/desktop/account-security.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 86910
+            "bytes": 83045
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/account-security.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 75712
+            "bytes": 77062
           }
         }
       }
@@ -141,22 +141,22 @@
       }
     },
     "ai-clients": {
-      "sourceHash": "a0fdb3aea982f6f3",
-      "capturedAt": "2026-10-31T18:46:23.563Z",
-      "appVersion": "0.1.0+e84f645+changes",
+      "sourceHash": "0371acf36a9898bf",
+      "capturedAt": "2026-10-31T22:21:47.537Z",
+      "appVersion": "0.1.0+13a7aa5+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/ai-clients.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 85712
+            "bytes": 83784
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/ai-clients.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 86694
+            "bytes": 88041
           }
         },
         "en": {
@@ -164,13 +164,13 @@
             "src": "/guide/shots/en/desktop/ai-clients.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 90185
+            "bytes": 87929
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/ai-clients.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 91622
+            "bytes": 92227
           }
         }
       }
@@ -596,22 +596,22 @@
       }
     },
     "exchange-rates": {
-      "sourceHash": "ef14923e80328667",
-      "capturedAt": "2026-10-31T18:44:39.137Z",
-      "appVersion": "0.1.0+e84f645+changes",
+      "sourceHash": "51087874c32f1b3c",
+      "capturedAt": "2026-10-31T22:21:36.719Z",
+      "appVersion": "0.1.0+13a7aa5+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/exchange-rates.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 61403
+            "bytes": 67481
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/exchange-rates.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 78974
+            "bytes": 80155
           }
         },
         "en": {
@@ -619,13 +619,13 @@
             "src": "/guide/shots/en/desktop/exchange-rates.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 64638
+            "bytes": 73321
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/exchange-rates.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 87363
+            "bytes": 86529
           }
         }
       }
@@ -1226,22 +1226,22 @@
       }
     },
     "language-currency": {
-      "sourceHash": "9c3dbe37c3828803",
-      "capturedAt": "2026-10-31T14:06:19.958Z",
-      "appVersion": "0.1.0+e7d4c9a+changes",
+      "sourceHash": "4793b283ae090e74",
+      "capturedAt": "2026-10-31T22:21:25.923Z",
+      "appVersion": "0.1.0+13a7aa5+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/language-currency.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 56496
+            "bytes": 72183
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/language-currency.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 65185
+            "bytes": 80443
           }
         },
         "en": {
@@ -1249,13 +1249,13 @@
             "src": "/guide/shots/en/desktop/language-currency.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 61099
+            "bytes": 78282
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/language-currency.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 72552
+            "bytes": 86357
           }
         }
       }
@@ -1296,22 +1296,22 @@
       }
     },
     "master-data": {
-      "sourceHash": "32a2dd9474b2b076",
-      "capturedAt": "2026-10-31T15:47:07.351Z",
-      "appVersion": "0.1.0+e7d4c9a+changes",
+      "sourceHash": "13a93e046f28292f",
+      "capturedAt": "2026-10-31T22:21:04.250Z",
+      "appVersion": "0.1.0+13a7aa5+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/master-data.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 70460
+            "bytes": 70974
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/master-data.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 66935
+            "bytes": 67095
           }
         },
         "en": {
@@ -1319,13 +1319,13 @@
             "src": "/guide/shots/en/desktop/master-data.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 74242
+            "bytes": 75874
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/master-data.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 65647
+            "bytes": 66101
           }
         }
       }
@@ -1367,21 +1367,21 @@
     },
     "notification-settings": {
       "sourceHash": "c28a905d35a603de",
-      "capturedAt": "2026-10-24T16:18:37.909Z",
-      "appVersion": "0.1.0+3c43a0f+changes",
+      "capturedAt": "2026-10-31T22:21:15.111Z",
+      "appVersion": "0.1.0+13a7aa5+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/notification-settings.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 68004
+            "bytes": 67915
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/notification-settings.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 75449
+            "bytes": 76018
           }
         },
         "en": {
@@ -1389,13 +1389,13 @@
             "src": "/guide/shots/en/desktop/notification-settings.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 74081
+            "bytes": 74094
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/notification-settings.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 85077
+            "bytes": 86112
           }
         }
       }

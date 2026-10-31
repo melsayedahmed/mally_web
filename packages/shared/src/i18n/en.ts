@@ -3014,6 +3014,8 @@ export const en: Dictionary = {
   "الكود من 3 إلى 32 حرفاً إنجليزياً أو رقماً": "The code is 3 to 32 English letters or digits",
   "الكويت": "Kuwait",
   "اللغة والعملة": "Language and currency",
+  "اللغة والعملات": "Language and currencies",
+  "التفضيلات": "Preferences",
   "اللون": "Color",
   "اللون {0}": "Color {0}",
   "اللون المميز": "Accent color",

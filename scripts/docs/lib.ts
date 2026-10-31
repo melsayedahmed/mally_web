@@ -149,7 +149,7 @@ export function checkDocs(): DocsReport {
     if (!/^[a-z0-9-]+$/.test(t.id)) errors.push(`Topic id "${t.id}" must be lower-case letters, digits and dashes.`);
     if (!t.routes.length) errors.push(`${t.id}: lists no route.`);
     for (const r of t.routes) if (!routes.includes(r)) errors.push(`${t.id}: route ${r} no longer exists in the app.`);
-    const shotRoute = t.shot.path.replace(/\{[a-z]+\}/g, ':id').split('?')[0]!;
+    const shotRoute = t.shot.path.replace(/\{[a-z]+\}/g, ':id').split(/[?#]/)[0]!;
     if (!t.routes.includes(shotRoute)) errors.push(`${t.id}: its screenshot path ${t.shot.path} isn't one of its routes.`);
     for (const [name, value] of [['title', t.title], ['summary', t.summary], ['purpose', t.purpose]] as const) if (empty(value)) errors.push(`${t.id}: ${name} is missing a language.`);
     if (!t.elements.length) errors.push(`${t.id}: describes no screen element.`);

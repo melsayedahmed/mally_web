@@ -1,5 +1,7 @@
 /**
- * Settings → اللغة والعملة.
+ * Settings → اللغة والعملات: the interface language, the account's currency
+ * and the exchange rates between its currencies (ExchangeRatesSection, at
+ * #exchange-rates — where links about a missing rate land).
  *
  * Language: Arabic or English, kept with the account (and on this device);
  * the whole interface switches at once (the page reloads in the new language).
@@ -15,13 +17,16 @@
 import { type AppLanguage, type CurrencyInfo, type Settings, currencies, currencyInfo, searchCurrencies, t } from '@pfm/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Check, Coins, Languages, Lock, Search } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useLocation } from 'react-router';
 import { Badge, Card, CardHeader } from '../../components/ui/Card';
 import { ErrorState, Spinner } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
 import { ApiError, api } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { applyCurrency, applyLanguage, pageLanguage } from '../../lib/locale';
+import { ExchangeRatesSection } from '../currency/ExchangeRatesSection';
+import { useExchangeRates } from '../currency/hooks';
 
 const LANGUAGES: { code: AppLanguage; name: string }[] = [
   { code: 'ar', name: 'العربية' },
@@ -39,6 +44,13 @@ export function PreferencesSection() {
   const lang = pageLanguage();
   const q = useQuery({ queryKey: settingsKey, queryFn: () => api.get<Settings>('/settings') });
   const [search, setSearch] = useState('');
+  const { hash } = useLocation();
+  const rates = useExchangeRates();
+  // A link to #exchange-rates: once everything above has its height, bring the rates into view.
+  const ready = !q.isPending && !rates.isPending;
+  useEffect(() => {
+    if (ready && hash === '#exchange-rates') document.getElementById('exchange-rates')?.scrollIntoView({ block: 'start' });
+  }, [ready, hash]);
 
   const saveLanguage = useMutation({
     mutationFn: (language: AppLanguage) => api.patch<Settings>('/settings', { language }),
@@ -169,6 +181,8 @@ export function PreferencesSection() {
           )}
         </div>
       </Card>
+
+      <ExchangeRatesSection />
     </div>
   );
 }

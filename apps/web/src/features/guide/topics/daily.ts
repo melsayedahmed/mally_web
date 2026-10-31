@@ -72,7 +72,7 @@ export const DAILY_TOPICS: GuideTopic[] = [
       'Record income as soon as you receive it so your balances and savings rate stay right. The page shows the chosen month with summaries by source and by day.',
     ),
     elements: [
-      L('جدول دخل الشهر: التاريخ والمبلغ والمصدر والمحفظة والوصف، مع بحث وترتيب وتصفية.', 'The month’s income table: date, amount, source, wallet and description, with search, sorting and filters.'),
+      L('جدول دخل الشهر: التاريخ والمبلغ والمصدر والمحفظة والوصف، مع بحث وترتيب وتصفية — وحسب العملة عند وجود محافظ بأكثر من عملة.', 'The month’s income table: date, amount, source, wallet and description, with search, sorting and filters — by currency too when your wallets are in more than one.'),
       L('إجمالي الشهر، والتوزيع حسب المصدر، والإجمالي اليومي لكل أيام الشهر.', 'The month’s total, the split by source, and a daily total for every day of the month.'),
       L('زر «إضافة دخل».', 'The “Add income” button.'),
       L('عند وجود محافظ بعملتين: شريط «عرض الأرقام بـ» لاختيار العملة، أو عرض موحد بعملة واحدة بسعر تختاره بنفسك.', 'With wallets in two currencies: a “Show figures in” bar to pick the currency, or a consolidated view in one currency at a rate you choose yourself.'),
@@ -113,7 +113,7 @@ export const DAILY_TOPICS: GuideTopic[] = [
       'Recording expenses is the first step to knowing where your money goes. Each expense comes out of its wallet and counts in its category’s budget and in your reports.',
     ),
     elements: [
-      L('جدول مصروفات الشهر مع البحث والتصفية حسب المحفظة والتصنيف.', 'The month’s expenses table with search and filters by wallet and category.'),
+      L('جدول مصروفات الشهر مع البحث والتصفية حسب المحفظة والتصنيف — وحسب العملة عند وجود محافظ بأكثر من عملة.', 'The month’s expenses table with search and filters by wallet and category — and by currency when your wallets are in more than one.'),
       L('إجمالي الشهر، والتوزيع حسب التصنيف، والإجمالي اليومي، وأكبر المصروفات.', 'The month’s total, the split by category, the daily totals and the largest expenses.'),
       L('زر «إضافة مصروف» وزر الإضافة السريعة (+) في كل الصفحات.', 'The “Add an expense” button, and the quick-add (+) button on every page.'),
       L('عند وجود محافظ بعملتين: شريط «عرض الأرقام بـ» لاختيار العملة، أو عرض موحد بعملة واحدة بسعر تختاره بنفسك.', 'With wallets in two currencies: a “Show figures in” bar to pick the currency, or a consolidated view in one currency at a rate you choose yourself.'),
@@ -155,6 +155,7 @@ export const DAILY_TOPICS: GuideTopic[] = [
     ),
     elements: [
       L('جدول تحويلات الشهر: من، إلى، المبلغ بعملة المصدر، الرسوم ومن دفعها — وللتحويل بين عملتين ما وصل بعملة الهدف والسعر.', 'The month’s transfers table: from, to, the amount in the source’s currency, and the fee and who paid it — and for a transfer between two currencies, what arrived in the destination’s currency and the rate.'),
+      L('بحث وتصفية حسب المحفظة، وحسب العملة عند وجود محافظ بأكثر من عملة (التحويل بين عملتين يظهر تحت كل منهما).', 'Search and a wallet filter, and a currency filter when your wallets are in more than one currency (a transfer between two currencies appears under both).'),
       L('زر «تحويل جديد» مع معاينة الرسوم قبل الحفظ.', 'The “New transfer” button, with the fee previewed before saving.'),
     ],
     workflows: [

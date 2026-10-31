@@ -57,10 +57,13 @@ export const ACCOUNT_TOPICS: GuideTopic[] = [
     id: 'language-currency',
     category: 'account',
     routes: ['/settings/preferences'],
-    title: L('اللغة والعملة', 'Language and currency'),
-    summary: L('العربية أو الإنجليزية، وعملة الحساب التي تُعرض بها كل المبالغ.', 'Arabic or English, and the account currency every amount is shown in.'),
+    title: L('اللغة والعملات', 'Language and currencies'),
+    summary: L('العربية أو الإنجليزية، وعملة الحساب التي تُعرض بها كل المبالغ، وأسعار الصرف بين عملاتك — في صفحة واحدة.', 'Arabic or English, the account currency every amount is shown in, and the exchange rates between your currencies — on one page.'),
     purpose: L('اختر لغة الواجهة وعملة حسابك مرة واحدة؛ تتبعها كل الشاشات والتقارير والرسائل.', 'Choose the interface language and your account currency once; every screen, report and message follows them.'),
-    elements: [L('اختيار اللغة، واختيار العملة من قائمة عملات العالم مع البحث.', 'The language choice, and the currency picked from a searchable list of world currencies.')],
+    elements: [
+      L('اختيار اللغة، واختيار العملة من قائمة عملات العالم مع البحث.', 'The language choice, and the currency picked from a searchable list of world currencies.'),
+      L('«أسعار الصرف» أسفل الصفحة: سعر كل زوج من عملاتك وسجله.', '“Exchange rates” further down the page: each pair of your currencies with its rate and history.'),
+    ],
     workflows: [],
     rules: [
       L('عملة الحساب عملتك الأساسية: المحافظ الجديدة والذهب والشهادات والسلف والميزانيات بها.', 'The account currency is your main currency: new wallets, gold, certificates, loans and budgets use it.'),
@@ -68,14 +71,14 @@ export const ACCOUNT_TOPICS: GuideTopic[] = [
     ],
     cautions: [L('لا يمكن تغيير العملة ولديك محافظ في البورصة المصرية (بالجنيه).', 'The currency can’t change while you hold EGX portfolios (in Egyptian pounds).')],
     related: ['account-security', 'exchange-rates'],
-    sources: ['apps/web/src/features/settings/PreferencesSection.tsx'],
+    sources: ['apps/web/src/features/settings/PreferencesSection.tsx', 'apps/web/src/pages/SettingsPage.tsx'],
     shot: { path: '/settings/preferences' },
     keywords: L('لغة إنجليزي عربي عملة دولار', 'language english arabic currency dollar'),
   },
   {
     id: 'exchange-rates',
     category: 'account',
-    routes: ['/settings/exchange-rates'],
+    routes: ['/settings/preferences'],
     title: L('أسعار الصرف', 'Exchange rates'),
     summary: L('أسعار تحويل العملات التي تُدخلها بنفسك، بتاريخ سريان كل سعر وسجله.', 'The currency rates you enter yourself, each with its effective date and its history.'),
     purpose: L(
@@ -83,6 +86,7 @@ export const ACCOUNT_TOPICS: GuideTopic[] = [
       'When you keep a wallet or card in another currency (such as the dollar), you need a rate to move money between it and your pound wallets, or to see reports consolidated in one currency. Save your bank’s rates here to pick them in one tap instead of typing them every time.',
     ),
     elements: [
+      L('في الإعدادات ← «اللغة والعملات»، بعد لغة الواجهة وعملة الحساب.', 'In Settings → “Language and currencies”, after the interface language and the account currency.'),
       L('بطاقة لكل زوج عملات (مثل USD/EGP): السعر الساري اليوم — شراء البنك وبيعه والمرجعي — وتاريخ سريانه.', 'A card per currency pair (such as USD/EGP): today’s rate — the bank’s buy, sell and reference rates — and its effective date.'),
       L('سجل الأسعار: كل سعر بتاريخه ووقت تسجيله وتعديله، وعدد التحويلات التي طُبق عليها.', 'The rate history: each rate with its date, when it was recorded and edited, and how many transfers applied it.'),
       L('إضافة سعر، وتعديل سعر، وحذف سعر لم يُطبق على أي تحويل.', 'Add a rate, edit a rate, and delete one no transfer applied.'),
@@ -109,7 +113,7 @@ export const ACCOUNT_TOPICS: GuideTopic[] = [
     ],
     related: ['transfers', 'wallets', 'language-currency', 'monthly-report'],
     sources: ['apps/web/src/features/currency'],
-    shot: { path: '/settings/exchange-rates' },
+    shot: { path: '/settings/preferences#exchange-rates' },
     keywords: L('دولار صرف سعر تحويل عملة', 'dollar exchange rate fx currency conversion usd'),
   },
   {

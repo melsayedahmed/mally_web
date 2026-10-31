@@ -211,7 +211,7 @@ function RatePicker({ from, base, value, onChange }: { from: string; base: strin
         />
       )}
       {list.length === 0 && (
-        <Link to="/settings/exchange-rates" className="font-semibold text-sky-700 underline dark:text-sky-300">
+        <Link to="/settings/preferences#exchange-rates" className="font-semibold text-sky-700 underline dark:text-sky-300">
           {t('أضف سعراً محفوظاً')}
         </Link>
       )}

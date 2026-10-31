@@ -418,7 +418,7 @@ export function ConversionFields({
           <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
           <span>
             {t('لا يوجد سعر محفوظ لـ {0}. أدخل سعر هذه العملية، أو أضف السعر من', [pairLabel(pair)])}{' '}
-            <Link to="/settings/exchange-rates" className="font-semibold underline">
+            <Link to="/settings/preferences#exchange-rates" className="font-semibold underline">
               {t('أسعار الصرف')}
             </Link>
             .

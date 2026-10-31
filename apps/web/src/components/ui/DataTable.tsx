@@ -156,7 +156,7 @@ export function DataTable<T>({
                       <button
                         type="button"
                         onClick={() => toggleSort(c.key)}
-                        className={cn('-mx-1 inline-flex items-center gap-1 rounded px-1 transition-colors hover:text-slate-900 dark:hover:text-white', active && 'text-slate-900 dark:text-white')}
+                        className={cn('-m-1 inline-flex items-center gap-1 rounded p-1 transition-colors hover:text-slate-900 dark:hover:text-white', active && 'text-slate-900 dark:text-white')}
                       >
                         {c.header}
                         {active ? (

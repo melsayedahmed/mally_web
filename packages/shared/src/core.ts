@@ -5,5 +5,6 @@
  * when they load are already in the chosen language.
  */
 export * from './money';
-export * from './currency';
+// The catalog only: the rest of ./currency (conversion) reaches the enums, whose labels must wait for the language.
+export * from './currency/catalog';
 export * from './i18n';

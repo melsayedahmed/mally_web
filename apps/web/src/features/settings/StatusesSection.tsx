@@ -1,4 +1,4 @@
-import { type StatusCount, type StatusDefinition } from '@pfm/shared';
+import { STATUS_CATALOG, type StatusCount, type StatusDefinition } from '@pfm/shared';
 import { HandCoins, Landmark, Layers, Users } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Card, CardHeader } from '../../components/ui/Card';
@@ -48,6 +48,8 @@ function StatusList({
 }
 
 export function StatusesSection() {
+  // The labels in the interface language (the shared catalog, built in it); the server's copy is in Arabic, and only its counts are used.
+  const catalog = STATUS_CATALOG;
   const { data, isPending, isError, error, refetch } = useStatusOverview();
 
   return (
@@ -74,13 +76,13 @@ export function StatusesSection() {
       ) : (
         <>
           <div className="grid gap-4 lg:grid-cols-3">
-            <StatusList domain="loan" icon={<HandCoins className="size-5" />} title={data.catalog.loan.title} statuses={data.catalog.loan.statuses} count={(s) => countOf(data.counts, 'loan', s)} />
-            <StatusList domain="debt" icon={<Landmark className="size-5" />} title={data.catalog.debt.title} statuses={data.catalog.debt.statuses} count={(s) => countOf(data.counts, 'debt', s)} />
+            <StatusList domain="loan" icon={<HandCoins className="size-5" />} title={catalog.loan.title} statuses={catalog.loan.statuses} count={(s) => countOf(data.counts, 'loan', s)} />
+            <StatusList domain="debt" icon={<Landmark className="size-5" />} title={catalog.debt.title} statuses={catalog.debt.statuses} count={(s) => countOf(data.counts, 'debt', s)} />
             <StatusList
               domain="association"
               icon={<Users className="size-5" />}
-              title={data.catalog.association.title}
-              statuses={data.catalog.association.statuses}
+              title={catalog.association.title}
+              statuses={catalog.association.statuses}
               count={(s) => countOf(data.counts, 'association', s)}
             />
           </div>
@@ -99,7 +101,7 @@ export function StatusesSection() {
                   </tr>
                 </thead>
                 <tbody>
-                  {data.catalog.master.statuses.map((s) => (
+                  {catalog.master.statuses.map((s) => (
                     <tr key={s.value} className="border-b border-slate-50 last:border-0 dark:border-slate-800/60">
                       <td className="px-5 py-3">
                         <StatusBadge domain="master" value={s.value} />
