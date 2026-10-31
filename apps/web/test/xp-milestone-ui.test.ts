@@ -25,13 +25,20 @@ describe('XP milestone progress', () => {
     const html = render(summary({ previous: 1000, next: 2500, bonus: 200, progressPercent: 50 }));
     expect(html).toContain('data-xp-milestone');
     expect(html).toMatch(/المرحلة التالية 2,500 نقطة · مكافأة 200 نقطة · باقي 750/);
+    // The card keeps streak, league and achievements; the month's points tile is gone.
+    expect(html).toContain('السلسلة');
+    expect(html).toContain('الدوري');
+    expect(html).toContain('الإنجازات');
+    expect(html).not.toContain('نقاط الشهر');
     expect(xpActionLabel('daily_gold_prices')).toBe('تحديث أسعار الذهب');
   });
 
   it('English, and nothing when there is no milestone', () => {
     registerTranslations('en', en);
     setMoneyDisplayResolver(() => ({ currency: 'EGP', lang: 'en' }));
-    expect(render(summary({ previous: 1000, next: 2500, bonus: 200, progressPercent: 50 }))).toContain('Next milestone 2,500 XP · bonus 200 XP · 750 to go');
+    const html = render(summary({ previous: 1000, next: 2500, bonus: 200, progressPercent: 50 }));
+    expect(html).toContain('Next milestone 2,500 XP · bonus 200 XP · 750 to go');
+    expect(html).not.toMatch(/نقاط الشهر|The month's points/);
     expect(render(summary(null))).not.toContain('data-xp-milestone');
     for (const a of ['daily_stock_prices', 'daily_gold_prices', 'xp_milestone']) expect(tIn('en', xpActionLabel(a))).not.toMatch(/[؀-ۿ]/);
   });

@@ -54,11 +54,10 @@ export function ProfileHeader({ s }: { s: GamificationSummary }) {
             </div>
           )}
         </div>
-        <dl className="grid w-full grid-cols-2 gap-2 sm:w-auto sm:grid-cols-4">
+        <dl className="grid w-full grid-cols-2 gap-2 sm:w-auto sm:grid-cols-3">
           {[
             [t('السلسلة'), <StreakPill key="s" days={s.streak.current} active={s.streak.activeToday} />, t('الأطول {0}', [n(s.streak.best)])],
             [t('الدوري'), <LeagueBadge key="l" league={s.league.league} label={s.league.label} />, s.league.rank ? t('المركز #{0} من {1}', [s.league.rank, n(s.league.members)]) : t('اكسب نقاطاً لتظهر')],
-            [t('نقاط الشهر'), <span key="m" className="text-lg font-extrabold tabular-nums text-slate-900 dark:text-white">{n(s.league.periodXp)}</span>, s.league.periodLabel],
             [t('الإنجازات'), <span key="a" className="text-lg font-extrabold tabular-nums text-slate-900 dark:text-white">{unlocked}/{s.achievements.length}</span>, t('مفتوحة')],
           ].map(([label, value, hint]) => (
             <div key={String(label)} className="rounded-xl bg-white/80 px-3 py-2 ring-1 ring-slate-200/80 dark:bg-slate-900/60 dark:ring-slate-800">

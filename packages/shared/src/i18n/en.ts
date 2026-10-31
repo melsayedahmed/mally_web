@@ -8236,7 +8236,6 @@ export const en: Dictionary = {
   "نقاء الفضة من 1000 (999 فضة خالصة، 925 استرليني)": "Silver fineness per 1000 (999 fine silver, 925 sterling)",
   "نقاط البورصة آخر 30 يوماً": "Exchange points in the last 30 days",
   "نقاط البورصة في الرصيد الموحد": "Exchange points in the combined balance",
-  "نقاط الشهر": "The month's points",
   "نقاط اليوم": "Today's points",
   "نقاط من البورصة": "Points from the exchange",
   "نقدي": "Cash",
