@@ -4,11 +4,13 @@
  * Language: Arabic or English, kept with the account (and on this device);
  * the whole interface switches at once (the page reloads in the new language).
  *
- * Currency: the account's ledger currency — every amount of the account is a
- * number in it. It can be chosen only while the account has no amounts (the
- * server decides and says why otherwise), from every ISO 4217 currency;
- * circulating currencies with two decimals can be chosen, the others are
- * listed with the reason. Changing it never converts or rewrites an amount.
+ * Currency: the account's main currency — new wallets default to it, and the
+ * features kept in one currency (gold, certificates, loans, budgets…) are in
+ * it; a wallet or card can also be kept in a supported currency (its own
+ * form). It can be chosen only while the account has no amounts (the server
+ * decides and says why otherwise), from every ISO 4217 currency; circulating
+ * currencies with two decimals can be chosen, the others are listed with the
+ * reason. Changing it never converts or rewrites an amount.
  */
 import { type AppLanguage, type CurrencyInfo, type Settings, currencies, currencyInfo, searchCurrencies, t } from '@pfm/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -86,7 +88,11 @@ export function PreferencesSection() {
       </Card>
 
       <Card>
-        <CardHeader title={t('عملة الحساب')} subtitle={t('كل مبالغ حسابك أرقام بهذه العملة. لا تُحوَّل المبالغ أبداً عند تغييرها.')} icon={<Coins className="size-4" />} />
+        <CardHeader
+          title={t('عملة الحساب')}
+          subtitle={t('العملة الأساسية لحسابك: المحافظ الجديدة والذهب والشهادات والسلف والميزانيات بها. يمكن أن تكون لكل محفظة أو بطاقة عملتها (مثل الدولار) من نموذج المحفظة. لا تُحوَّل المبالغ أبداً.')}
+          icon={<Coins className="size-4" />}
+        />
         <div className="flex flex-col gap-4 p-5">
           {q.isPending ? (
             <Spinner />

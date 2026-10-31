@@ -33,6 +33,12 @@
  * record of it stays in credit_card_repayment_reversals, and every figure is
  * recomputed from the payments still active — purchases, interest, fees and
  * installment schedules are untouched.
+ * Currency: a card is kept in its wallet's currency (chosen when it is
+ * created, fixed once it has a record) — its limit, balance, purchases,
+ * payments, fees, statements and reminders are all in it; totals of cards in
+ * different currencies are kept apart. A payment from a wallet in another
+ * currency is a conversion: the card receives the amount in its currency and
+ * the wallet pays its conversion at the rate the payment gives (never assumed).
  * All reads and writes are in the signed-in user's scope (Row Level
  * Security); a card's wallet is unique to it, so cards never share money.
  */
@@ -59,6 +65,7 @@ import {
   type CreditCardStatementSummary,
   type CreditCardStatus,
   type CreditCardSummary,
+  type CreditCardTotals,
   type CreditCardUpdate,
   type CreditCardsOverview,
   FinancialRuleError,
@@ -66,10 +73,12 @@ import {
   Money,
   planLineLimitRelease,
   type MoneyString,
+  type TransferCreate,
   WALLET_MOVEMENT_EFFECT,
   type WalletMovementKind,
   addDays,
   allocatePayments,
+  normalizeRate,
   cardFigures,
   cardLook,
   formatMoney,
@@ -85,17 +94,21 @@ import type { Database, Queryable } from '../db/client';
 import { runAsTenant } from '../db/tenant';
 import { HttpError, NotFoundError } from '../lib/errors';
 import * as ref from '../repositories/reference.repo';
+import { accountCurrency, resolveConversion } from './currency.service';
 import { createExpense, deleteExpense } from './expense.service';
 import { requireCategory } from './guards';
 import { assertNameAvailable } from './master-data.service';
 import { type NewNotification, notify } from './notifications.service';
 import { createTransfer, deleteTransfer } from './transfer.service';
+import { newWalletCurrency } from './wallet.service';
 
 // ---------------------------------------------------------------- rows
 
 export interface CardRow {
   id: number;
   wallet_id: number;
+  /** The card's currency (its wallet's). */
+  currency: string;
   name: string;
   issuer: string | null;
   last_four: string | null;
@@ -131,7 +144,7 @@ const CARD_SELECT = `
   SELECT c.id, c.wallet_id, c.name, c.issuer, c.last_four, c.nickname, c.network, c.color, c.accent_color, c.number_display, c.credit_limit, c.repayment_mode, c.repayment_days, c.purchase_day_counts,
          c.statement_closing_day, c.due_rule, c.payment_due_days, c.payment_due_day, c.min_payment_type, c.min_payment_value,
          c.reminder_days, c.utilization_thresholds, c.over_limit_policy, c.initial_due_date::text AS initial_due_date, c.status, c.notes,
-         c.deleted_at, c.created_at, c.updated_at, w.opening_balance, w.opening_date::text AS opening_date
+         c.deleted_at, c.created_at, c.updated_at, w.opening_balance, w.opening_date::text AS opening_date, btrim(w.currency) AS currency
     FROM credit_cards c JOIN wallets w ON w.id = c.wallet_id AND w.user_id = c.user_id`;
 
 interface MovementRow {
@@ -245,7 +258,7 @@ export interface CardState {
  */
 async function assignedOf(q: Queryable, cardWalletId: number, movements: readonly MovementRow[]): Promise<Map<number, Money>> {
   const { rows } = await q.query<{ id: number; line_id: number; method: 'wallet' | 'external'; transfer_id: number | null; amount: string }>(
-    `SELECT a.id, a.line_id, a.method, a.transfer_id, COALESCE(t.amount, a.amount) AS amount
+    `SELECT a.id, a.line_id, a.method, a.transfer_id, COALESCE(t.to_amount, t.amount, a.amount) AS amount
        FROM credit_card_installment_payments a
        LEFT JOIN wallet_transfers t ON t.id = a.transfer_id AND t.user_id = a.user_id
        JOIN credit_card_installments l ON l.id = a.line_id AND l.user_id = a.user_id
@@ -515,6 +528,7 @@ function compute(state: CardState, today: IsoDate): Computed {
   const summary: CreditCardSummary = {
     id: card.id,
     walletId: card.wallet_id,
+    currency: card.currency,
     name: card.name,
     nickname: card.nickname,
     issuer: card.issuer,
@@ -570,6 +584,20 @@ export async function getOverview(q: Queryable, today: IsoDate): Promise<CreditC
   const sum = (list: Computed[], pick: (c: Computed) => MoneyString) => Money.sum(list.map(pick)).toString();
   const horizon = addDays(today, 60);
   const calendar = dues(computed).filter((d) => Money.of(d.remaining).isPositive() && d.dueDate <= horizon);
+  // Per currency: cards of different currencies are never added together.
+  const account = await accountCurrency(q);
+  const totalsIn = (currency: string): CreditCardTotals => {
+    const own = (list: Computed[]) => list.filter((c) => c.summary.currency === currency);
+    return {
+      limit: sum(own(live), (c) => c.summary.creditLimit),
+      outstanding: sum(own(owing), (c) => c.summary.figures.outstanding),
+      available: sum(own(live), (c) => c.summary.figures.available),
+      dueNow: sum(own(owing), (c) => Money.of(c.summary.figures.dueToday).plus(c.summary.figures.overdue).toString()),
+      overdue: sum(own(owing), (c) => c.summary.figures.overdue),
+      cards: own(live).length,
+    };
+  };
+  const currencies = [...new Set([account, ...computed.map((c) => c.summary.currency)])].filter((cur, i) => i === 0 || owing.some((c) => c.summary.currency === cur));
   return {
     today,
     cards: computed.filter((c) => c.summary.deletedAt === null).map((c) => c.summary),
@@ -577,14 +605,8 @@ export async function getOverview(q: Queryable, today: IsoDate): Promise<CreditC
       .filter((c) => c.summary.deletedAt !== null)
       .map((c) => c.summary)
       .sort((a, b) => (a.deletedAt! < b.deletedAt! ? 1 : -1)),
-    totals: {
-      limit: sum(live, (c) => c.summary.creditLimit),
-      outstanding: sum(owing, (c) => c.summary.figures.outstanding),
-      available: sum(live, (c) => c.summary.figures.available),
-      dueNow: sum(owing, (c) => Money.of(c.summary.figures.dueToday).plus(c.summary.figures.overdue).toString()),
-      overdue: sum(owing, (c) => c.summary.figures.overdue),
-      cards: live.length,
-    },
+    totals: totalsIn(account),
+    totalsByCurrency: currencies.map((currency) => ({ currency, ...totalsIn(currency) })),
     calendar,
   };
 }
@@ -603,6 +625,7 @@ function dues(computed: Computed[]): CreditCardDue[] {
       out.push({
         cardId: c.summary.id,
         cardName: c.summary.name,
+        currency: c.summary.currency,
         dueDate: first.dueDate,
         amount: Money.sum(list.map((o) => o.amount)).toString(),
         remaining: remaining.toString(),
@@ -630,6 +653,12 @@ export async function allCardDues(q: Queryable, today: IsoDate): Promise<CreditC
   return dues(computed);
 }
 
+/** A payment that was a conversion: what left the paying wallet, in its currency, and the rate. */
+function conversionOf(t: { amount: string; to_amount: string | null; exchange_rate: string | null; rate_base: string | null; rate_quote: string | null; from_currency: string } | undefined) {
+  if (!t || t.to_amount === null || t.exchange_rate === null || t.rate_base === null || t.rate_quote === null) return null;
+  return { amount: Money.of(t.amount).toString(), currency: t.from_currency, rate: normalizeRate(t.exchange_rate), rateBase: t.rate_base, rateQuote: t.rate_quote };
+}
+
 export async function getCard(q: Queryable, id: number, today: IsoDate): Promise<CreditCardDetail> {
   const c = await load(q, await cardRow(q, id), today);
   const [chargeInfo, creditInfo, reversed] = await Promise.all([
@@ -638,8 +667,11 @@ export async function getCard(q: Queryable, id: number, today: IsoDate): Promise
          JOIN expense_categories cat ON cat.id = e.category_id AND cat.user_id = e.user_id WHERE e.wallet_id = $1`,
       [c.state.card.wallet_id],
     ),
-    q.query<{ source_id: number; from_name: string; fee_amount: string; locked: boolean }>(
-      `SELECT t.id AS source_id, w.name AS from_name, t.fee_amount,
+    q.query<{ source_id: number; from_name: string; fee_amount: string; fee_currency: string; locked: boolean; amount: string; to_amount: string | null; exchange_rate: string | null; rate_base: string | null; rate_quote: string | null; from_currency: string }>(
+      `SELECT t.id AS source_id, w.name AS from_name, t.fee_amount, t.amount, t.to_amount, t.exchange_rate::text AS exchange_rate,
+              btrim(t.rate_base) AS rate_base, btrim(t.rate_quote) AS rate_quote, btrim(w.currency) AS from_currency,
+              -- A conversion fee the card's settings charged is the card's (in its currency); any other, the paying wallet's.
+              CASE WHEN t.fee_payer = 'destination' THEN (SELECT btrim(cw.currency) FROM wallets cw WHERE cw.id = t.to_wallet_id) ELSE btrim(w.currency) END AS fee_currency,
               EXISTS (SELECT 1 FROM credit_card_charges ch
                        WHERE ch.statement_id IS NOT NULL
                          AND ((ch.movement_kind = 'transfer_out' AND ch.source_id = t.id)
@@ -685,6 +717,8 @@ export async function getCard(q: Queryable, id: number, today: IsoDate): Promise
       fromWalletName: m.kind === 'transfer_in' ? (fromWallet.get(m.source_id) ?? null) : null,
       isRepayment: m.kind === 'transfer_in',
       feeAmount: Money.of(m.kind === 'transfer_in' ? (transferInfo.get(m.source_id)?.fee_amount ?? '0') : '0').toString(),
+      feeCurrency: (m.kind === 'transfer_in' ? transferInfo.get(m.source_id)?.fee_currency : undefined) ?? c.state.card.currency,
+      conversion: m.kind === 'transfer_in' ? conversionOf(transferInfo.get(m.source_id)) : null,
       canReverse: m.kind === 'transfer_in' && !transferInfo.get(m.source_id)?.locked,
       reverseBlockedReason:
         m.kind === 'card_external_payment'
@@ -804,7 +838,7 @@ function lookOf(input: CreditCardUpdate, card?: CardRow) {
 export function createCard(db: Database, input: CreditCardCreate, today: IsoDate): Promise<CreditCardDetail> {
   return db.transaction(async (tx) => {
     await assertNameAvailable(tx, 'wallets', input.name, { effectiveStatus: 'active' });
-    // The card's own ledger: a wallet of type "card" (owing = negative balance).
+    // The card's own ledger: a wallet of type "card" (owing = negative balance), in the card's currency.
     const wallet = await ref.insertWallet(
       tx,
       walletCreateSchema.parse({
@@ -815,6 +849,7 @@ export function createCard(db: Database, input: CreditCardCreate, today: IsoDate
         // Wherever the card's wallet shows, it wears the card's colour.
         color: cardLook(lookOf(input).color).base,
         notes: 'محفظة البطاقة الائتمانية — تُدار من صفحة البطاقات',
+        currency: await newWalletCurrency(tx, input.currency),
       }),
     );
     const { rows } = await tx.query<{ id: number }>(
@@ -839,6 +874,15 @@ export function updateCard(db: Database, id: number, input: CreditCardUpdate, to
       if (Money.of(summary.figures.outstanding).isPositive()) {
         throw new FinancialRuleError('INVALID_STATE', 'لا يمكن تغيير طريقة السداد والبطاقة عليها مبلغ مستحق — سدّد الرصيد أولاً', { field: 'repaymentMode' });
       }
+    }
+    if (input.currency !== undefined && input.currency !== card.currency) {
+      // Its limit, balance and every record are amounts in its currency: changed only while there are none.
+      const facts = await deletionFacts(tx, card, today);
+      if (facts.mode !== 'remove') {
+        throw new FinancialRuleError('INVALID_STATE', `لا يمكن تغيير عملة «${card.name}» بعد تسجيل عمليات أو رصيد عليها — كل مبالغها بعملة ${card.currency}. أنشئ بطاقة جديدة بعملة ${input.currency}`, { field: 'currency' });
+      }
+      await newWalletCurrency(tx, input.currency);
+      await tx.query('UPDATE wallets SET currency = $2 WHERE id = $1', [card.wallet_id, input.currency]);
     }
     const look = lookOf(input, card);
     if (input.name !== card.name) {
@@ -988,7 +1032,7 @@ export function addPurchase(db: Database, id: number, input: CreditCardPurchase,
     const after = Money.of(summary.figures.limitUsed).plus(input.amount);
     const overLimit = after.gt(card.credit_limit);
     if (overLimit && card.over_limit_policy === 'block') {
-      throw new FinancialRuleError('INVALID_INPUT', `المبلغ يتجاوز الحد المتاح على البطاقة (المتاح ${formatMoney(summary.figures.available)})`, { field: 'amount' });
+      throw new FinancialRuleError('INVALID_INPUT', `المبلغ يتجاوز الحد المتاح على البطاقة (المتاح ${formatMoney(summary.figures.available, { currency: card.currency })})`, { field: 'amount' });
     }
     const expense = await createExpense(db, { date: input.date, amount: input.amount, walletId: card.wallet_id, categoryId: input.categoryId, description: input.description, notes: input.notes });
     await syncCard(tx, card, today);
@@ -1016,7 +1060,7 @@ export function deletePurchase(db: Database, id: number, expenseId: number, toda
     // On a closed statement: the statement stays as printed and is credited with what it billed (a refund).
     const billed = await closedBilling(tx, [expenseId]);
     const e = rows[0];
-    await creditStatements(tx, billed, 'purchase_deleted', `حذف عملية الشراء: ${e.description ?? formatMoney(e.amount)} (${e.date})`);
+    await creditStatements(tx, billed, 'purchase_deleted', `حذف عملية الشراء: ${e.description ?? formatMoney(e.amount, { currency: card.currency })} (${e.date})`);
     await deleteExpense(db, expenseId, { closedStatementsCredited: billed.size > 0 });
     return getCard(tx, id, today);
   });
@@ -1033,6 +1077,13 @@ export interface RepaymentResult {
  * Repay a card from a wallet: one transfer (the wallet goes down by the
  * amount, the card's liability by the same amount; no expense). A retried
  * request (same requestId) returns the first transfer.
+ * `amount` is what the payment settles, in the card's currency. From a wallet
+ * in another currency it is a conversion: at the rate chosen, else the
+ * card's (or the wallet's) own rate, else the saved rate in effect on the
+ * date — never assumed —, and the wallet pays `sourceAmount` — or the amount
+ * converted at the rate — in its own currency (createTransfer checks that the
+ * two agree), with the conversion fee of the card's (or wallet's) settings
+ * unless one is entered or it is skipped.
  */
 export function addRepayment(db: Database, id: number, input: CreditCardRepayment, today: IsoDate): Promise<RepaymentResult> {
   return db.transaction(async (tx) => {
@@ -1045,15 +1096,31 @@ export function addRepayment(db: Database, id: number, input: CreditCardRepaymen
     if (input.fromWalletId === card.wallet_id) throw new FinancialRuleError('INVALID_INPUT', 'اختر محفظة غير البطاقة نفسها', { field: 'fromWalletId' });
     const { summary } = await load(tx, card, today);
     if (Money.of(input.amount).gt(summary.figures.outstanding)) {
-      throw new FinancialRuleError('INVALID_INPUT', `المبلغ أكبر من المستحق على البطاقة (${formatMoney(summary.figures.outstanding)})`, { field: 'amount' });
+      throw new FinancialRuleError('INVALID_INPUT', `المبلغ أكبر من المستحق على البطاقة (${formatMoney(summary.figures.outstanding, { currency: card.currency })})`, { field: 'amount' });
+    }
+    const source = await ref.getWallet(tx, input.fromWalletId);
+    const cardWallet = await ref.getWallet(tx, card.wallet_id);
+    const conversion = source !== null && cardWallet !== null && source.currency !== card.currency;
+    let amount = input.amount;
+    let rate: Pick<TransferCreate, 'exchangeRate' | 'rateSide' | 'exchangeRateId' | 'rateWalletId'> = {};
+    if (conversion) {
+      // The rate (and so what leaves the wallet) settled once here; createTransfer checks the same request again.
+      const c = (await resolveConversion(tx, source, cardWallet, { ...input, amount: input.sourceAmount, toAmount: input.amount }, input.date))!;
+      amount = c.amount;
+      rate = { exchangeRate: c.exchangeRate, rateSide: c.rateSide, exchangeRateId: c.exchangeRateId ?? undefined, rateWalletId: c.rateWalletId ?? undefined };
+    } else if (input.sourceAmount !== undefined) {
+      throw new FinancialRuleError('INVALID_INPUT', 'المحفظة والبطاقة بنفس العملة — لا يوجد مبلغ آخر للخصم', { field: 'sourceAmount' });
     }
     const transfer = await createTransfer(db, {
       date: input.date,
-      amount: input.amount,
+      amount,
       fromWalletId: input.fromWalletId,
       toWalletId: card.wallet_id,
       notes: input.notes ? `سداد بطاقة ${card.name} — ${input.notes}` : `سداد بطاقة ${card.name}`,
       requestId: input.requestId,
+      ...(conversion ? { toAmount: input.amount, ...rate, applyFee: input.applyFee } : { exchangeRate: input.exchangeRate, rateSide: input.rateSide, exchangeRateId: input.exchangeRateId, rateWalletId: input.rateWalletId }),
+      conversionFee: input.conversionFee,
+      expectedFee: input.expectedFee,
     });
     return { card: await getCard(tx, id, today), transferId: transfer.id };
   });
@@ -1078,13 +1145,23 @@ async function reversedPaymentsOf(q: Queryable, cardId: number): Promise<CreditC
     date: string;
     amount: string;
     fee_amount: string;
+    fee_currency: string;
     from_wallet_name: string;
     notes: string | null;
     reason: string | null;
     recorded_at: Date;
     reversed_at: Date;
+    source_amount: string | null;
+    source_currency: string | null;
+    exchange_rate: string | null;
+    rate_base: string | null;
+    rate_quote: string | null;
   }>(
-    `SELECT id, transfer_id, date::text AS date, amount, fee_amount, from_wallet_name, notes, reason, recorded_at, reversed_at
+    `SELECT id, transfer_id, date::text AS date, amount, fee_amount, from_wallet_name, notes, reason, recorded_at, reversed_at,
+            CASE WHEN fee_payer = 'destination' OR source_currency IS NULL
+                 THEN (SELECT btrim(w.currency) FROM credit_cards c JOIN wallets w ON w.id = c.wallet_id WHERE c.id = card_id)
+                 ELSE btrim(source_currency) END AS fee_currency,
+            source_amount, btrim(source_currency) AS source_currency, exchange_rate::text AS exchange_rate, btrim(rate_base) AS rate_base, btrim(rate_quote) AS rate_quote
        FROM credit_card_repayment_reversals WHERE card_id = $1 ORDER BY reversed_at DESC, id DESC`,
     [cardId],
   );
@@ -1094,7 +1171,12 @@ async function reversedPaymentsOf(q: Queryable, cardId: number): Promise<CreditC
     date: r.date,
     amount: Money.of(r.amount).toString(),
     feeAmount: Money.of(r.fee_amount).toString(),
+    feeCurrency: r.fee_currency,
     fromWalletName: r.from_wallet_name,
+    conversion:
+      r.source_amount !== null && r.source_currency !== null && r.exchange_rate !== null && r.rate_base !== null && r.rate_quote !== null
+        ? { amount: Money.of(r.source_amount).toString(), currency: r.source_currency, rate: normalizeRate(r.exchange_rate), rateBase: r.rate_base, rateQuote: r.rate_quote }
+        : null,
     notes: r.notes,
     reason: r.reason,
     recordedAt: new Date(r.recorded_at).toISOString(),
@@ -1127,8 +1209,16 @@ export function reverseRepayment(db: Database, id: number, transferId: number, i
       notes: string | null;
       request_id: string | null;
       created_at: Date;
+      source_amount: string | null;
+      source_currency: string | null;
+      exchange_rate: string | null;
+      rate_base: string | null;
+      rate_quote: string | null;
     }>(
-      `SELECT t.id, t.date::text AS date, t.amount, t.fee_amount, t.fee_payer, t.from_wallet_id, w.name AS from_name, t.notes, t.request_id, t.created_at
+      // amount: what the card received (its currency); a conversion also keeps what left the wallet, in its currency.
+      `SELECT t.id, t.date::text AS date, coalesce(t.to_amount, t.amount) AS amount, t.fee_amount, t.fee_payer, t.from_wallet_id, w.name AS from_name, t.notes, t.request_id, t.created_at,
+              CASE WHEN t.to_amount IS NOT NULL THEN t.amount END AS source_amount, CASE WHEN t.to_amount IS NOT NULL THEN w.currency END AS source_currency,
+              t.exchange_rate, t.rate_base, t.rate_quote
          FROM wallet_transfers t JOIN wallets w ON w.id = t.from_wallet_id AND w.user_id = t.user_id
         WHERE t.id = $1 AND t.to_wallet_id = $2 FOR UPDATE OF t`,
       [transferId, card.wallet_id],
@@ -1141,9 +1231,10 @@ export function reverseRepayment(db: Database, id: number, transferId: number, i
     }
     const before = (await load(tx, card, today)).lineStates;
     await tx.query(
-      `INSERT INTO credit_card_repayment_reversals (card_id, transfer_id, date, amount, fee_amount, fee_payer, from_wallet_id, from_wallet_name, notes, request_id, recorded_at, reason)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
-      [id, t.id, t.date, t.amount, t.fee_amount, t.fee_payer, t.from_wallet_id, t.from_name, t.notes, t.request_id, t.created_at, input.reason],
+      `INSERT INTO credit_card_repayment_reversals (card_id, transfer_id, date, amount, fee_amount, fee_payer, from_wallet_id, from_wallet_name, notes, request_id, recorded_at, reason,
+                                                    source_amount, source_currency, exchange_rate, rate_base, rate_quote)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
+      [id, t.id, t.date, t.amount, t.fee_amount, t.fee_payer, t.from_wallet_id, t.from_name, t.notes, t.request_id, t.created_at, input.reason, t.source_amount, t.source_currency, t.exchange_rate, t.rate_base, t.rate_quote],
     );
     // Refuses a transfer (or its fee) billed on a closed statement of the paying card; the fee expense goes with the transfer.
     await deleteTransfer(db, t.id);
@@ -1193,7 +1284,7 @@ export async function cardNotifications(q: Queryable, today: IsoDate): Promise<N
     const c = await load(q, card, today);
     for (const d of dues([c])) {
       if (d.kind === 'unbilled' || !Money.of(d.remaining).isPositive()) continue;
-      const amount = formatMoney(d.remaining);
+      const amount = formatMoney(d.remaining, { currency: card.currency });
       const withLines = [...c.lineStates.values()].some((l) => l.dueDate === d.dueDate && Money.of(l.remaining).isPositive());
       const includes = withLines ? ' يشمل أقساط تقسيط مستحقة.' : '';
       if (d.daysUntil >= 0 && card.reminder_days.includes(d.daysUntil)) {
@@ -1244,7 +1335,7 @@ export async function cardNotifications(q: Queryable, today: IsoDate): Promise<N
         category: 'financial',
         type: 'credit_card_utilization',
         title: `استخدام بطاقة ${card.name} وصل ${reached}%`,
-        message: `المستخدم ${formatMoney(c.summary.figures.outstanding)} من حد ${formatMoney(c.summary.creditLimit)} (${c.summary.figures.utilizationPercent}%).`,
+        message: `المستخدم ${formatMoney(c.summary.figures.outstanding, { currency: card.currency })} من حد ${formatMoney(c.summary.creditLimit, { currency: card.currency })} (${c.summary.figures.utilizationPercent}%).`,
         actionUrl: `/credit-cards/${card.id}`,
         metadata: { cardId: card.id, threshold: reached },
         dedupeKey: `credit-card-utilization:${card.id}:${reached}:${today.slice(0, 7)}`,

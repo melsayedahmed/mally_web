@@ -78,6 +78,9 @@ export interface ExpenseCategoryLine extends CountedBreakdownLine {
 }
 
 export interface TopExpenseInput extends RankableExpense {
+  /** The expense as recorded, in its wallet's currency (`amount` is in the report's: they differ only in a consolidated view). */
+  currency?: string;
+  originalAmount?: MoneyString;
   categoryId: number;
   categoryName: string;
   categoryColor: string;

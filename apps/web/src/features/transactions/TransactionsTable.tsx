@@ -4,6 +4,8 @@ import { Lock, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { Card, MoneyText } from '../../components/ui/Card';
+import { MoneyCurrency } from '../../lib/currency';
+import { CurrencyAmounts, CurrencyTag } from '../currency/ui';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { type Column, DataTable } from '../../components/ui/DataTable';
 import {
@@ -33,11 +35,20 @@ const control = filterControl;
 
 const isTransferFee = (r: TxRow): r is Extract<TxRow, { transferAmount: unknown }> => 'transferAmount' in r && r.transferAmount !== null;
 
+/** Every amount of a row is in its wallet's currency. */
+function AmountCell({ row }: { row: TxRow }) {
+  return (
+    <MoneyCurrency currency={row.currency}>
+      <AmountFigures row={row} />
+    </MoneyCurrency>
+  );
+}
+
 /**
  * A transfer fee shows the whole operation — what left the wallet (transfer +
  * fee) — with the breakdown; only the fee is spending and only it is summed.
  */
-function AmountCell({ row: r }: { row: TxRow }) {
+function AmountFigures({ row: r }: { row: TxRow }) {
   // An expense with its fee: the expense stays its own amount; the fee is its own row (counted once).
   if ('feeAmount' in r && Money.of(r.feeAmount).isPositive()) {
     return (
@@ -171,7 +182,18 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
         );
       },
     },
-    { key: 'wallet', header: t('المحفظة'), sortValue: (r) => r.walletName, hideOnMobile: true, render: (r) => r.walletName },
+    {
+      key: 'wallet',
+      header: t('المحفظة'),
+      sortValue: (r) => r.walletName,
+      hideOnMobile: true,
+      render: (r) => (
+        <span className="inline-flex items-center gap-1.5">
+          {r.walletName}
+          <CurrencyTag currency={r.currency} />
+        </span>
+      ),
+    },
     {
       key: 'notes',
       header: t('ملاحظات'),
@@ -247,7 +269,8 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
             </span>
             <span>
               {list.data.items.some(isTransferFee) && <span className="me-2 text-slate-400">{t('رسوم التحويل تُحتسب في الإجمالي بقيمة الرسوم فقط ·')}</span>}
-              {t('الإجمالي:')}{' '}<MoneyText value={list.data.totalAmount} className="font-semibold text-slate-800 dark:text-slate-100" />
+              {t('الإجمالي:')}{' '}
+              <CurrencyAmounts amounts={list.data.totals.map((x) => ({ currency: x.currency, amount: x.amount }))} className="font-semibold text-slate-800 dark:text-slate-100" />
             </span>
           </div>
         )}
@@ -311,7 +334,7 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
         title={kind === 'income' ? t('حذف الدخل') : t('حذف المصروف')}
         message={
           toDelete
-            ? t('سيتم حذف عملية بمبلغ {0} بتاريخ {1} ({2}).\n{3}', [formatMoney(toDelete.amount), formatDate(toDelete.date), refOf(toDelete).name, cfg.deleteHint])
+            ? t('سيتم حذف عملية بمبلغ {0} بتاريخ {1} ({2}).\n{3}', [formatMoney(toDelete.amount, { currency: toDelete.currency }), formatDate(toDelete.date), refOf(toDelete).name, cfg.deleteHint])
             : ''
         }
         confirmLabel={t('حذف')}

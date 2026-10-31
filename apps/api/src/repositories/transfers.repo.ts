@@ -1,12 +1,32 @@
-/** Wallet transfers with both wallet names (and the fee expense) joined at read time. */
-import type { DateBounds, TransferListItem, TransferUpdate } from '@pfm/shared';
+/** Wallet transfers with both wallets' names and currencies (and the fee expense) joined at read time. */
+import { type DateBounds, type TransferListItem, type TransferUpdate, normalizeRate } from '@pfm/shared';
 import type { Queryable } from '../db/client';
-import { buildUpdate, likePattern, mapRow, mapRows } from '../lib/rows';
+import { buildUpdate, likePattern, mapRow } from '../lib/rows';
 
 type Row = Record<string, unknown>;
 
+// to_jsonb: a database before migration 0090 has no wallet currency (the API tests build such databases).
 const SELECT = `t.*, fw.name AS from_wallet_name, tw.name AS to_wallet_name,
+  to_jsonb(fw) ->> 'currency' AS from_currency, to_jsonb(tw) ->> 'currency' AS to_currency,
   (SELECT e.id FROM expense_transactions e WHERE e.transfer_id = t.id) AS fee_expense_id`;
+
+/** A rate as it was entered ("48.500000" → "48.5"); currency codes without CHAR padding. */
+const trim = (v: string | null | undefined) => v?.trim() ?? null;
+function toItem(row: Row): TransferListItem {
+  const t = mapRow<TransferListItem>(row);
+  return {
+    ...t,
+    fromCurrency: trim(t.fromCurrency)!,
+    toCurrency: trim(t.toCurrency)!,
+    toAmount: t.toAmount ?? null,
+    exchangeRate: t.exchangeRate ? normalizeRate(t.exchangeRate) : null,
+    rateBase: trim(t.rateBase),
+    rateQuote: trim(t.rateQuote),
+    rateSide: t.rateSide ?? null,
+    exchangeRateId: t.exchangeRateId ?? null,
+    rateWalletId: t.rateWalletId ?? null,
+  };
+}
 const FROM = `wallet_transfers t
   JOIN wallets fw ON fw.id = t.from_wallet_id
   JOIN wallets tw ON tw.id = t.to_wallet_id`;
@@ -43,15 +63,19 @@ export async function listTransfers(q: Queryable, f: TransferFilter) {
         LIMIT ${f.pageSize} OFFSET ${(f.page - 1) * f.pageSize}`,
       params,
     ),
-    q.query<{ total: number; total_amount: string }>(
-      `SELECT count(*)::int AS total, coalesce(sum(t.amount), 0)::numeric(20,2) AS total_amount FROM ${FROM} WHERE ${where}`,
+    // What was sent, per source currency (amounts of different currencies are never added); the account's first.
+    q.query<{ currency: string; n: number; amount: string; account: boolean }>(
+      `SELECT fw.currency, count(*)::int AS n, sum(t.amount)::numeric(20,2) AS amount, fw.currency = account_currency() AS account
+         FROM ${FROM} WHERE ${where} GROUP BY fw.currency ORDER BY (fw.currency = account_currency()) DESC, fw.currency`,
       params,
     ),
   ]);
+  const totals = agg.rows.map((r) => ({ currency: r.currency.trim(), amount: r.amount, count: r.n }));
   return {
-    items: mapRows<TransferListItem>(rows),
-    total: agg.rows[0]!.total,
-    totalAmount: agg.rows[0]!.total_amount,
+    items: rows.map(toItem),
+    total: totals.reduce((n, r) => n + r.count, 0),
+    totalAmount: agg.rows.find((r) => r.account)?.amount ?? '0.00',
+    totals,
     page: f.page,
     pageSize: f.pageSize,
   };
@@ -59,19 +83,30 @@ export async function listTransfers(q: Queryable, f: TransferFilter) {
 
 export async function getTransfer(q: Queryable, id: number, forUpdate = false): Promise<TransferListItem | null> {
   const { rows } = await q.query<Row>(`SELECT ${SELECT} FROM ${FROM} WHERE t.id = $1 ${forUpdate ? 'FOR UPDATE OF t' : ''}`, [id]);
-  return rows[0] ? mapRow<TransferListItem>(rows[0]) : null;
+  return rows[0] ? toItem(rows[0]) : null;
+}
+
+/** The columns a transfer's conversion is recorded in (all null for a transfer within one currency). */
+export interface ConversionColumns {
+  toAmount: string | null;
+  exchangeRate: string | null;
+  rateBase: string | null;
+  rateQuote: string | null;
+  rateSide: string | null;
+  exchangeRateId: number | null;
+  rateWalletId: number | null;
 }
 
 export async function updateTransfer(
   q: Queryable,
   id: number,
-  patch: TransferUpdate & { feeAmount?: string; feePayer?: string | null; feeRule?: string | null; applyFee?: boolean },
+  patch: Omit<TransferUpdate, 'conversionFee' | 'expectedFee' | keyof ConversionColumns> & Partial<ConversionColumns> & { feeAmount?: string; feePayer?: string | null; feeRule?: string | null; applyFee?: boolean },
 ): Promise<void> {
   const stmt = buildUpdate('wallet_transfers', id, { ...patch });
   if (stmt) await q.query(stmt.sql, stmt.params);
 }
 
-export interface TransferValues {
+export interface TransferValues extends ConversionColumns {
   date: string;
   amount: string;
   fromWalletId: number;
@@ -90,12 +125,18 @@ export interface TransferValues {
  * this call created it.
  */
 export async function insertTransferOnce(q: Queryable, v: TransferValues): Promise<{ id: number; created: boolean }> {
+  // The conversion columns only for a conversion (a transfer within one currency is written exactly as before).
+  const conversion = v.toAmount !== null;
   const { rows } = await q.query<{ id: number }>(
-    `INSERT INTO wallet_transfers (date, amount, from_wallet_id, to_wallet_id, notes, fee_amount, fee_payer, fee_rule, apply_fee, request_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+    `INSERT INTO wallet_transfers (date, amount, from_wallet_id, to_wallet_id, notes, fee_amount, fee_payer, fee_rule, apply_fee, request_id
+                                   ${conversion ? ', to_amount, exchange_rate, rate_base, rate_quote, rate_side, exchange_rate_id, rate_wallet_id' : ''})
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10 ${conversion ? ', $11, $12, $13, $14, $15, $16, $17' : ''})
      ON CONFLICT (user_id, request_id) WHERE request_id IS NOT NULL DO NOTHING
      RETURNING id`,
-    [v.date, v.amount, v.fromWalletId, v.toWalletId, v.notes, v.feeAmount, v.feePayer, v.feeRule === null ? null : JSON.stringify(v.feeRule), v.applyFee, v.requestId],
+    [
+      v.date, v.amount, v.fromWalletId, v.toWalletId, v.notes, v.feeAmount, v.feePayer, v.feeRule === null ? null : JSON.stringify(v.feeRule), v.applyFee, v.requestId,
+      ...(conversion ? [v.toAmount, v.exchangeRate, v.rateBase, v.rateQuote, v.rateSide, v.exchangeRateId, v.rateWalletId] : []),
+    ],
   );
   if (rows[0]) return { id: rows[0].id, created: true };
   const existing = await findByRequestId(q, v.requestId!);

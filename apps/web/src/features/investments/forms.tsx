@@ -36,7 +36,7 @@ import { cn } from '../../lib/cn';
 import { formatShortDate } from '../../lib/format';
 import { Segmented } from '../payday/forms';
 import { useMasterList } from '../settings/hooks';
-import { optionLabel, selectableOptions } from '../settings/options';
+import { optionLabel, selectableOptions, inCurrency } from '../settings/options';
 import { useEntityForm } from '../settings/useEntityForm';
 import { useInvestmentMutations, useSecuritySearch } from './hooks';
 import { PriceSource, PriceText, formatQty } from './ui';
@@ -100,7 +100,7 @@ export function FundingMethodField({
       {useWallet && (
         <SelectField label={deposit ? tl('المحفظة التي يُخصم منها') : tl('المحفظة التي يُضاف إليها')} required value={walletId} onChange={(e) => onWallet(e.target.value)} error={error}>
           <option value="">{tl('اختر المحفظة…')}</option>
-          {selectableOptions(wallets.data, keepWalletId)
+          {selectableOptions(inCurrency(wallets.data), keepWalletId)
             .filter((w) => w.type !== 'card')
             .map((o) => (
               <option key={o.id} value={o.id}>

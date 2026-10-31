@@ -6,6 +6,7 @@
 import { type IncomePlanYear, type MonthlyIncomePlanBulk, type MonthlyIncomePlanSet, buildIncomePlanYear, yearRange } from '@pfm/shared';
 import type { Database, Queryable } from '../db/client';
 import { monthlyTotalsForYear } from '../repositories/reporting.repo';
+import { currencyOnly } from './currency.service';
 
 async function plansForYear(q: Queryable, year: number): Promise<Map<number, string>> {
   const { rows } = await q.query<{ month: number; expected_amount: string }>(
@@ -25,7 +26,8 @@ export async function planForMonth(q: Queryable, year: number, month: number): P
 }
 
 export async function getIncomePlanYear(q: Queryable, year: number): Promise<IncomePlanYear> {
-  const [plans, actuals] = await Promise.all([plansForYear(q, year), monthlyTotalsForYear(q, yearRange(year))]);
+  // Plans are amounts in the account's currency: compared with its own income.
+  const [plans, actuals] = await Promise.all([plansForYear(q, year), monthlyTotalsForYear(q, yearRange(year), await currencyOnly(q))]);
   const actualByMonth = new Map(actuals.map((a) => [a.month, a.totalIncome]));
   return buildIncomePlanYear(
     year,

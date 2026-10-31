@@ -1,5 +1,6 @@
 import { INSTALLMENT_METHOD_LABELS, INSTALLMENT_RATE_BASIS_LABELS, type InstallmentEvent, type InstallmentPlanDetail, Money } from '@pfm/shared';
 import { formatMoney } from '../lib/money';
+import { MoneyCurrency, useFormatMoney } from '../lib/currency';
 import { ArrowRight, Ban, CalendarCog, CircleCheck, History, Lock, Pencil, Trash2, Undo2, Wallet, Zap } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { Link, useParams } from 'react-router';
@@ -41,9 +42,10 @@ const EVENT_LABELS: Record<InstallmentEvent['kind'], string> = {
   payment_assigned: t('سداد قسط محدد'),
 };
 
-function eventText(e: InstallmentEvent, count: number): string {
+/** `currency`: the plan's (its card's) — every amount of the history is in it. */
+function eventText(e: InstallmentEvent, count: number, currency: string): string {
   const d = e.detail as Record<string, unknown>;
-  const money = (v: unknown) => (typeof v === 'string' ? formatMoney(v) : '—');
+  const money = (v: unknown) => (typeof v === 'string' ? formatMoney(v, { currency }) : '—');
   switch (e.kind) {
     case 'created':
       return t('{0} على {1} قسط ({2} للقسط)', [money(d.totalPayable), String(d.count), money(d.regularAmount)]);
@@ -100,6 +102,7 @@ function eventText(e: InstallmentEvent, count: number): string {
 type Dialog = 'pay' | 'edit' | 'reschedule' | 'settle' | 'cancel' | 'delete' | 'undoDownPayment' | { payLine: number } | { manageLine: number } | { reverse: RepaymentToReverse };
 
 function Body({ p }: { p: InstallmentPlanDetail }) {
+  const formatMoney = useFormatMoney();
   const card = useCreditCard(p.cardId);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [showHistory, setShowHistory] = useState(false);
@@ -314,7 +317,7 @@ function Body({ p }: { p: InstallmentPlanDetail }) {
                           title={credit?.reverseBlockedReason ?? t('التراجع عن السداد')}
                           disabled={!credit?.canReverse}
                           icon={<Undo2 className="size-4" />}
-                          onClick={() => setDialog({ reverse: { transferId: x.transferId!, date: x.date, amount: x.amount, fromWalletName: x.fromWalletName, feeAmount: credit?.feeAmount } })}
+                          onClick={() => setDialog({ reverse: { transferId: x.transferId!, date: x.date, amount: x.amount, fromWalletName: x.fromWalletName, feeAmount: credit?.feeAmount, feeCurrency: credit?.feeCurrency } })}
                         />
                       )}
                     </li>
@@ -331,7 +334,7 @@ function Body({ p }: { p: InstallmentPlanDetail }) {
                   <CircleCheck className="mt-0.5 size-4 shrink-0 text-slate-400" aria-hidden />
                   <span className="min-w-0 flex-1">
                     <span className="block font-semibold text-slate-800 dark:text-slate-100">{EVENT_LABELS[e.kind]}</span>
-                    <span className="block text-xs text-slate-500">{eventText(e, p.count)}</span>
+                    <span className="block text-xs text-slate-500">{eventText(e, p.count, p.currency)}</span>
                     <span className="num text-[11px] text-slate-400">{formatTimestamp(e.createdAt)}</span>
                   </span>
                 </li>
@@ -364,5 +367,10 @@ export function InstallmentPlanPage() {
   const q = useInstallmentPlan(id);
   if (q.isPending) return <Skeleton className="h-96" />;
   if (q.isError) return <Card><ErrorState message={errorText(q.error)} onRetry={() => q.refetch()} /></Card>;
-  return <Body p={q.data} />;
+  // Every amount of the plan is in its card's currency.
+  return (
+    <MoneyCurrency currency={q.data.currency}>
+      <Body p={q.data} />
+    </MoneyCurrency>
+  );
 }

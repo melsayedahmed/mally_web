@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowLeftRight, Info, Pencil, Plus, Trash2, X } from 'lucide
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '../components/ui/Button';
 import { Card, MoneyText } from '../components/ui/Card';
+import { CurrencyAmounts } from '../features/currency/ui';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { type Column, DataTable } from '../components/ui/DataTable';
 import {
@@ -91,20 +92,28 @@ export function TransfersPage() {
       header: tl('المبلغ'),
       align: 'end',
       sortValue: (t) => t.amount,
+      // Each side in its own wallet's currency; a conversion shows what arrived and the rate.
       render: (t) => (
         <span className="flex flex-col items-end">
-          <MoneyText value={t.amount} className="font-semibold text-slate-900 dark:text-white" />
+          <MoneyText value={t.amount} currency={t.fromCurrency} className="font-semibold text-slate-900 dark:text-white" />
+          {t.toAmount && (
+            <span className="text-[11px] text-sky-700 dark:text-sky-300">
+              {tl('وصل')}{' '}<MoneyText value={t.toAmount} currency={t.toCurrency} />{' '}
+              <span className="num">{tl('· بسعر 1 {0} = {1} {2}', [t.rateBase, t.exchangeRate, t.rateQuote])}</span>
+              {t.rateWalletId && <span className="block text-slate-500">{tl('سعر «{0}» الخاص', [t.rateWalletId === t.fromWalletId ? t.fromWalletName : t.toWalletName])}</span>}
+            </span>
+          )}
           {Money.of(t.feeAmount).isPositive() && t.feePayer === 'source' && (
             <span className="text-[11px] text-amber-700 dark:text-amber-400">
-              {tl('+ رسوم')}{' '}<MoneyText value={t.feeAmount} />{' '}{tl('· خُصم')}{' '}<MoneyText value={Money.of(t.amount).plus(t.feeAmount).toString()} />
+              {tl('+ رسوم')}{' '}<MoneyText value={t.feeAmount} currency={t.fromCurrency} />{' '}{tl('· خُصم')}{' '}<MoneyText value={Money.of(t.amount).plus(t.feeAmount).toString()} currency={t.fromCurrency} />
             </span>
           )}
           {Money.of(t.feeAmount).isPositive() && t.feePayer === 'destination' && (
             <span className="text-[11px] text-amber-700 dark:text-amber-400">
-              {tl('− رسوم')}{' '}<MoneyText value={t.feeAmount} />{' '}{tl('· وصل')}{' '}<MoneyText value={Money.of(t.amount).minus(t.feeAmount).toString()} />
+              {tl('− رسوم')}{' '}<MoneyText value={t.feeAmount} currency={t.toCurrency} />{' '}{tl('· وصل')}{' '}<MoneyText value={Money.of(t.toAmount ?? t.amount).minus(t.feeAmount).toString()} currency={t.toCurrency} />
             </span>
           )}
-          {!t.applyFee && <span className="text-[11px] text-slate-400">{tl('بدون رسوم')}</span>}
+          {!t.applyFee && !t.toAmount && <span className="text-[11px] text-slate-400">{tl('بدون رسوم')}</span>}
         </span>
       ),
     },
@@ -171,7 +180,8 @@ export function TransfersPage() {
               <span className="num">{list.data.total}</span>{' '}{tl('تحويل')}
             </span>
             <span>
-              {tl('إجمالي المبالغ المحوَّلة:')}{' '}<MoneyText value={list.data.totalAmount} className="font-semibold text-slate-800 dark:text-slate-100" />
+              {tl('إجمالي المبالغ المحوَّلة:')}{' '}
+              <CurrencyAmounts amounts={list.data.totals.map((x) => ({ currency: x.currency, amount: x.amount }))} className="font-semibold text-slate-800 dark:text-slate-100" />
             </span>
           </div>
         )}
@@ -214,7 +224,7 @@ export function TransfersPage() {
         title={tl('حذف التحويل')}
         message={
           toDelete
-            ? tl('سيتم حذف تحويل {0} من "{1}" إلى "{2}".\nسيعود المبلغ إلى "{3}" ويُخصم من "{4}".', [formatMoney(toDelete.amount), toDelete.fromWalletName, toDelete.toWalletName, toDelete.fromWalletName, toDelete.toWalletName])
+            ? tl('سيتم حذف تحويل {0} من "{1}" إلى "{2}".\nسيعود المبلغ إلى "{3}" ويُخصم من "{4}".', [formatMoney(toDelete.amount, { currency: toDelete.fromCurrency }), toDelete.fromWalletName, toDelete.toWalletName, toDelete.fromWalletName, toDelete.toWalletName])
             : ''
         }
         confirmLabel={tl('حذف')}

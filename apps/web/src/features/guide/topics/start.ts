@@ -101,6 +101,7 @@ export const START_TOPICS: GuideTopic[] = [
       L('مؤشرات الوضع الحالي: أرصدة المحافظ النشطة، المتبقي من السلف والديون والجمعيات، وقيمة الاستثمارات (ومنها بطاقة «الذهب والفضة»: قيمتهما معاً ووزن وربح كل معدن).', 'Current-position indicators: active wallet balances, what remains on loans, debts and associations, and the value of your investments (including the “Gold & silver” card: their value together and each metal’s weight and profit).'),
       L('صافي الثروة = المحافظ + السلف + الاستثمارات + الأصول − الديون، وإن سجّلت أصولاً تظهر بطاقة «الأصول والممتلكات» بحصتك منها لكل فئة.', 'Net worth = wallets + loans + investments + assets − debts, and if you recorded assets an “Assets & properties” card shows your share of them per category.'),
       L('مُحدِّد الشهر والسنة في الشريط العلوي، وزر الإضافة السريعة (+).', 'The month and year selector in the top bar, and the quick-add button (+).'),
+      L('عند وجود محافظ بعملتين: «الأرقام لكل عملة» (رصيد ودخل ومصروفات كل عملة وحدها)، وشريط «عرض الأرقام بـ» لاختيار عملة اللوحة أو عرض موحد بسعر تختاره.', 'With wallets in two currencies: “Figures per currency” (each currency’s own balance, income and expenses), and a “Show figures in” bar to pick the dashboard’s currency or a consolidated view at a rate you choose.'),
     ],
     workflows: [
       {
@@ -115,9 +116,11 @@ export const START_TOPICS: GuideTopic[] = [
       L('الادخار = الدخل − المصروفات، ونسبته = الادخار ÷ الدخل (تظهر «-» إن لم يوجد دخل).', 'Savings = income − expenses, and the rate = savings ÷ income (shown as “-” when there is no income).'),
       L('كل رقم يُحسب من سجلاتك عند فتح الصفحة؛ لا توجد أرصدة مُدخلة يدوياً.', 'Every figure is calculated from your records when the page opens; no balance is typed in by hand.'),
       L('التحويلات بين محافظك ليست دخلاً ولا مصروفاً، ولا تغيّر صافي الشهر.', 'Transfers between your wallets are neither income nor expense and don’t change the month’s net.'),
+      L('لا تُجمع مبالغ عملتين أبداً: الافتراضي عملة حسابك وحدها، والعرض الموحد يحوّل كل عملية بالسعر الذي اخترته — للعرض فقط، وتبقى كل عملية بمبلغها وعملتها.', 'Amounts in two currencies are never added: by default only your account’s currency is shown, and a consolidated view converts each entry at the rate you chose — for display only; every entry keeps its own amount and currency.'),
     ],
     cautions: [
       L('مؤشر المحافظ يجمع المحافظ النشطة فقط؛ المحافظ الموقوفة تظهر في صفحة المحافظ.', 'The wallets indicator adds up active wallets only; inactive wallets appear on the wallets page.'),
+      L('السلف والديون والجمعيات والذهب والشهادات والاستثمارات والميزانيات بعملة حسابك؛ لا تظهر عند عرض عملة أخرى وحدها.', 'Loans, debts, associations, gold, certificates, investments and budgets are in your account’s currency; they don’t appear when another currency is shown on its own.'),
     ],
     related: ['current-month', 'monthly-report', 'budget', 'wallets'],
     sources: ['apps/web/src/pages/DashboardPage.tsx', 'apps/web/src/features/dashboard'],
@@ -147,7 +150,10 @@ export const START_TOPICS: GuideTopic[] = [
         ],
       },
     ],
-    rules: [L('العملية تنتمي إلى الشهر الذي يقع فيه تاريخها، وإجماليات الصفحة هي نفسها في لوحة التحكم والتقرير الشهري.', 'An entry belongs to the month of its date, and this page’s totals are the same as the dashboard’s and the monthly report’s.')],
+    rules: [
+      L('العملية تنتمي إلى الشهر الذي يقع فيه تاريخها، وإجماليات الصفحة هي نفسها في لوحة التحكم والتقرير الشهري.', 'An entry belongs to the month of its date, and this page’s totals are the same as the dashboard’s and the monthly report’s.'),
+      L('لا تُجمع مبالغ عملتين أبداً: الافتراضي عملة حسابك وحدها، والعرض الموحد يحوّل كل عملية بالسعر الذي اخترته — للعرض فقط، وتبقى كل عملية بمبلغها وعملتها.', 'Amounts in two currencies are never added: by default only your account’s currency is shown, and a consolidated view converts each entry at the rate you chose — for display only; every entry keeps its own amount and currency.'),
+    ],
     cautions: [],
     related: ['income', 'expenses', 'dashboard'],
     sources: ['apps/web/src/pages/CurrentMonthPage.tsx'],

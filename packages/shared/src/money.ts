@@ -236,11 +236,23 @@ const cachedFormat = (locale: string, opts: Intl.NumberFormatOptions) => {
 };
 
 /**
+ * The label shown next to an amount of `currency`: the pound keeps the one
+ * the app has always shown («ج.م», "EGP"); every other currency is written
+ * with its ISO code ("USD"), in both languages — with several currencies on
+ * one screen, a code is never ambiguous ("$" is not only the US dollar).
+ */
+export function currencyLabel(currency: string, lang: AppLanguage): string {
+  if (currency === 'EGP') return lang === 'ar' ? 'ج.م' : 'EGP';
+  return currencyInfo(currency)?.code ?? currency;
+}
+
+/**
  * Format money for display. Intl receives the exact decimal string (ES2023
  * behaviour), so no float conversion happens; the ledger keeps two decimals,
- * so two are shown. Arabic: "1,234.50 ج.م" (the symbol after the number, as
- * the app has always shown it); English: Intl's currency format ("EGP 1,234.50",
- * "$1,234.50"). Currency and language default to moneyDisplay().
+ * so two are shown. Arabic: "1,234.50 ج.م", "500.00 USD" (the label after
+ * the number, as the app has always shown it); English: Intl's currency
+ * format with the code ("EGP 1,234.50", "USD 500.00"). Currency and language
+ * default to moneyDisplay().
  */
 export function formatMoney(
   amount: MoneyInput,
@@ -251,20 +263,14 @@ export function formatMoney(
   const value = Money.of(amount).toString() as Intl.StringNumericLiteral;
   if (lang === 'en') {
     const opts: Intl.NumberFormatOptions = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
-    return withCurrency ? cachedFormat('en-US', { ...opts, style: 'currency', currency }).format(value) : cachedFormat('en-US', opts).format(value);
+    return withCurrency ? cachedFormat('en-US', { ...opts, style: 'currency', currency, currencyDisplay: 'code' }).format(value) : cachedFormat('en-US', opts).format(value);
   }
   const formatted = cachedFormat(`ar-EG-u-nu-${numbering}`, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
-  return withCurrency ? `${formatted} ${currencyInfo(currency)?.symbols.ar ?? currency}` : formatted;
+  return withCurrency ? `${formatted} ${currencyLabel(currency, 'ar')}` : formatted;
 }
 
-/** The symbol shown next to amounts for the display currency (e.g. "ج.م", "EGP", "$"). */
+/** The label shown next to amounts of the display currency (e.g. "ج.م", "EGP", "USD"). */
 export function currencySymbol(options: { currency?: string; lang?: AppLanguage } = {}): string {
   const display = resolveDisplay();
-  const currency = options.currency ?? display.currency;
-  const lang = options.lang ?? display.lang;
-  if (lang === 'en') {
-    const part = cachedFormat('en-US', { style: 'currency', currency }).formatToParts(0).find((p) => p.type === 'currency');
-    return part?.value ?? currency;
-  }
-  return currencyInfo(currency)?.symbols.ar ?? currency;
+  return currencyLabel(options.currency ?? display.currency, options.lang ?? display.lang);
 }

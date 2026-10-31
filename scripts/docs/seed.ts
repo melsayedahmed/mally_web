@@ -65,6 +65,9 @@ const N = {
     project: 'موقع المتجر الإلكتروني',
     salaryNote: 'راتب الشهر',
     freelanceNote: 'دفعة تصميم',
+    dollars: 'حساب الدولار',
+    rateNotes: 'أسعار البنك الأهلي',
+    dollarsNote: 'دولارات للسفر',
   },
   en: {
     bank: 'National Bank',
@@ -96,6 +99,9 @@ const N = {
     project: 'Online store website',
     salaryNote: 'Monthly salary',
     freelanceNote: 'Design payment',
+    dollars: 'Dollar account',
+    rateNotes: 'National Bank rates',
+    dollarsNote: 'Dollars for the trip',
   },
 } as const;
 
@@ -128,6 +134,15 @@ export async function seedDemo(page: Page, lang: Lang, password: string): Promis
   const bank = (await api('POST', '/api/wallets', { name: n.bank, type: 'bank', openingBalance: '85000', openingDate: daysFromToday(-900) }))?.id;
   const savings = (await api('POST', '/api/wallets', { name: n.savings, type: 'bank', openingBalance: '40000', openingDate: daysFromToday(-900), isSavings: true }))?.id;
   if (cash) await api('PATCH', `/api/wallets/${cash}`, { openingBalance: '4500', openingDate: daysFromToday(-900) });
+
+  // A dollar account, the bank's dollar rates (an older one and the current one) and one conversion at the current
+  // selling rate (9,764 ÷ 48.82 = 200.00): the multi-currency screens (exchange rates, per-currency totals).
+  const dollars = (await api('POST', '/api/wallets', { name: n.dollars, type: 'bank', currency: 'USD', openingBalance: '1200', openingDate: daysFromToday(-900) }))?.id;
+  await api('POST', '/api/exchange-rates', { baseCurrency: 'USD', quoteCurrency: 'EGP', effectiveDate: daysFromToday(-40), buyRate: '48.35', sellRate: '48.55', midRate: '48.45', notes: n.rateNotes });
+  const rate = await api('POST', '/api/exchange-rates', { baseCurrency: 'USD', quoteCurrency: 'EGP', effectiveDate: daysFromToday(-5), buyRate: '48.62', sellRate: '48.82', midRate: '48.72', notes: n.rateNotes });
+  if (bank && dollars && rate) {
+    await api('POST', '/api/transfers', { date: daysFromToday(-3), amount: '9764', fromWalletId: bank, toWalletId: dollars, exchangeRateId: rate.id, rateSide: 'sell', exchangeRate: '48.82', notes: n.dollarsNote });
+  }
 
   // The default categories (created in Arabic for every account and translated on screen); never a system one.
   const categories = ((await api<{ id: number; name: string; isSystem: boolean }[]>('GET', '/api/categories')) ?? []).filter((c) => !c.isSystem);

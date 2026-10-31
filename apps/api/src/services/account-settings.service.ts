@@ -86,6 +86,8 @@ export function updateSettings(db: Database, patch: SettingsUpdateInput) {
           { field: 'currencyCode' },
         );
       }
+      // The wallets kept in the old main currency (the starter ones) follow it; they hold no amount.
+      await tx.query('UPDATE wallets SET currency = $1 WHERE currency = $2', [patch.currencyCode, current.currencyCode]);
     }
     return ref.updateSettings(tx, patch);
   });

@@ -12,17 +12,17 @@ export const DAILY_TOPICS: GuideTopic[] = [
       'A wallet is the base of every entry: income goes into it, expenses come out of it, transfers move between wallets. Here you see each wallet’s balance, how it got there, and its monthly statement.',
     ),
     elements: [
-      L('بطاقة لكل محفظة بنوعها ورصيدها الحالي (والافتتاحي إن لم يكن صفراً)، وإجمالي كل المحافظ.', 'A card per wallet with its type and current balance (and its opening balance when it isn’t zero), plus the total of all wallets.'),
+      L('بطاقة لكل محفظة بنوعها وعملتها ورصيدها الحالي (والافتتاحي إن لم يكن صفراً)، وإجمالي المحافظ لكل عملة وحدها.', 'A card per wallet with its type, currency and current balance (and its opening balance when it isn’t zero), plus the wallets’ total for each currency on its own.'),
       L('«عرض حسب»: ترتيبك المخصص، أو الاسم، أو الرصيد من الأعلى أو الأقل.', '“Sort by”: your custom order, by name, or by balance highest or lowest first.'),
       L('تفصيل الرصيد: الرصيد الافتتاحي + الدخل − المصروفات ± التحويلات ± السلف والديون والذهب والفضة والشهادات.', 'The balance breakdown: opening balance + income − expenses ± transfers ± loans, debts, gold, silver and certificates.'),
       L('كشف الحساب الشهري: الرصيد المرحّل، كل حركة برصيدها الجاري، والرصيد الختامي، مع بحث وتصفية (داخل / خارج).', 'The monthly statement: the balance carried in, every movement with its running balance, and the closing balance, with search and an in / out filter.'),
-      L('لوحة الإعدادات: النوع وتاريخ الافتتاح وعلامة «محفظة ادخار» وقاعدة رسوم التحويل.', 'The settings panel: type, opening date, the “savings wallet” flag and the transfer-fee rule.'),
+      L('لوحة الإعدادات: النوع والعملة وتاريخ الافتتاح وعلامة «محفظة ادخار» وقاعدة رسوم التحويل وإعدادات التحويل بين العملات.', 'The settings panel: type, currency, opening date, the “savings wallet” flag, the transfer-fee rule and the currency conversion settings.'),
     ],
     workflows: [
       {
         title: L('إضافة محفظة', 'Add a wallet'),
         steps: [
-          L('من «الإعدادات ← المحافظ» اضغط إضافة، واختر الاسم والنوع.', 'In “Settings → Wallets” press add, then choose a name and a type.'),
+          L('من «الإعدادات ← المحافظ» اضغط إضافة، واختر الاسم والنوع والعملة (الجنيه أو الدولار).', 'In “Settings → Wallets” press add, then choose a name, a type and a currency (pound or dollar).'),
           L('أدخل الرصيد الافتتاحي وتاريخه — لا تُقبل عمليات قبل هذا التاريخ.', 'Enter the opening balance and its date — no entry can be dated before it.'),
           L('فعّل «محفظة ادخار» إن كانت للادخار، ورسوم التحويل إن كان البنك يخصمها.', 'Turn on “savings wallet” if it’s for savings, and transfer fees if your bank charges them.'),
         ],
@@ -48,12 +48,15 @@ export const DAILY_TOPICS: GuideTopic[] = [
       L('رسوم التحويل: ثابتة أو نسبة أو لكل وحدة، مع حد أدنى وأقصى، وتُسجّل مصروفاً تحت «رسوم التحويل».', 'Transfer fees: fixed, a percentage or per unit, with a minimum and maximum, recorded as an expense under «رسوم التحويل».'),
       L('المحفظة الموقوفة تحتفظ برصيدها ولا تقبل عمليات جديدة، والأرشفة تتطلب رصيداً صفراً.', 'An inactive wallet keeps its balance but accepts no new entries; archiving needs a zero balance.'),
       L('الترتيب للعرض فقط: لا يغيّر أي رصيد أو عملية. الترتيب بالاسم أو الرصيد لا يمحو ترتيبك المخصص، والمحفظة الجديدة تُضاف في آخره.', 'Order is for display only: it changes no balance or entry. Sorting by name or balance doesn’t erase your custom order, and a new wallet is added at its end.'),
+      L('كل مبلغ في المحفظة بعملتها، ولا تُجمع أرصدة عملتين. العملة لا تتغير بعد تسجيل أي عملية على المحفظة.', 'Every amount in a wallet is in its currency, and balances in two currencies are never added. The currency can’t change once an entry is recorded on the wallet.'),
+      L('كشف الحساب يعرض التحويل بين عملتين بمبلغ المحفظة الأخرى بعملتها والسعر الذي طُبق.', 'The statement shows a transfer between two currencies with the other wallet’s amount, in its currency, and the rate applied.'),
+      L('إعدادات التحويل بين العملات (اختيارية): سعر شراء البنك وبيعه للدولار، ونسبة رسوم ومبلغ ثابت بعملة المحفظة — تُطبق على التحويلات الجديدة فقط.', 'Currency conversion settings (optional): the bank’s buy and sell rates for the dollar, and a fee percentage and fixed amount in the wallet’s currency — they apply to new transfers only.'),
     ],
     cautions: [
       L('على الخطة المجانية عدد المحافظ النشطة محدود؛ تجد حدودك واستخدامك في «الاشتراك»، ولا يُحذف شيء مما سجّلته عند الوصول للحد.', 'On the Free plan the number of active wallets is limited; your limits and usage are on the Subscription page, and nothing you recorded is deleted when you reach one.'),
       L('محفظة البطاقة الائتمانية تُدار من صفحة البطاقة؛ اسمها ونوعها مقفلان هنا.', 'A credit card’s wallet is managed on the card’s page; its name and type are locked here.'),
     ],
-    related: ['transfers', 'income', 'expenses', 'master-data', 'subscription'],
+    related: ['transfers', 'income', 'expenses', 'master-data', 'exchange-rates', 'subscription'],
     sources: ['apps/web/src/pages/WalletsPage.tsx', 'apps/web/src/features/wallets'],
     shot: { path: '/wallets' },
     keywords: L('رصيد بنك كاش كشف حساب', 'balance bank cash statement account'),
@@ -72,6 +75,7 @@ export const DAILY_TOPICS: GuideTopic[] = [
       L('جدول دخل الشهر: التاريخ والمبلغ والمصدر والمحفظة والوصف، مع بحث وترتيب وتصفية.', 'The month’s income table: date, amount, source, wallet and description, with search, sorting and filters.'),
       L('إجمالي الشهر، والتوزيع حسب المصدر، والإجمالي اليومي لكل أيام الشهر.', 'The month’s total, the split by source, and a daily total for every day of the month.'),
       L('زر «إضافة دخل».', 'The “Add income” button.'),
+      L('عند وجود محافظ بعملتين: شريط «عرض الأرقام بـ» لاختيار العملة، أو عرض موحد بعملة واحدة بسعر تختاره بنفسك.', 'With wallets in two currencies: a “Show figures in” bar to pick the currency, or a consolidated view in one currency at a rate you choose yourself.'),
     ],
     workflows: [
       {
@@ -86,6 +90,7 @@ export const DAILY_TOPICS: GuideTopic[] = [
     rules: [
       L('المبلغ أكبر من صفر بحد أقصى منزلتين عشريتين.', 'The amount is above zero with at most two decimals.'),
       L('المصدر والمحفظة يجب أن يكونا نشطين، والتاريخ ليس قبل تاريخ افتتاح المحفظة.', 'The source and wallet must be active, and the date can’t be before the wallet’s opening date.'),
+      L('المبلغ بعملة المحفظة التي تختارها، والإجماليات تُعرض لكل عملة وحدها.', 'The amount is in the chosen wallet’s currency, and totals are shown for each currency on its own.'),
       L('الحذف نهائي ويُعيد رصيد المحفظة فوراً.', 'Deleting is permanent and restores the wallet’s balance immediately.'),
     ],
     cautions: [
@@ -111,6 +116,7 @@ export const DAILY_TOPICS: GuideTopic[] = [
       L('جدول مصروفات الشهر مع البحث والتصفية حسب المحفظة والتصنيف.', 'The month’s expenses table with search and filters by wallet and category.'),
       L('إجمالي الشهر، والتوزيع حسب التصنيف، والإجمالي اليومي، وأكبر المصروفات.', 'The month’s total, the split by category, the daily totals and the largest expenses.'),
       L('زر «إضافة مصروف» وزر الإضافة السريعة (+) في كل الصفحات.', 'The “Add an expense” button, and the quick-add (+) button on every page.'),
+      L('عند وجود محافظ بعملتين: شريط «عرض الأرقام بـ» لاختيار العملة، أو عرض موحد بعملة واحدة بسعر تختاره بنفسك.', 'With wallets in two currencies: a “Show figures in” bar to pick the currency, or a consolidated view in one currency at a rate you choose yourself.'),
     ],
     workflows: [
       {
@@ -126,6 +132,7 @@ export const DAILY_TOPICS: GuideTopic[] = [
     rules: [
       L('رسوم العملية تُسجَّل مصروفاً مستقلاً تحت «رسوم التحويل» ومرتبطاً بالمصروف، فتخسر المحفظة المبلغ + الرسوم.', 'A transaction fee is recorded as its own expense under «رسوم التحويل», linked to the expense, so the wallet loses amount + fee.'),
       L('المصروفات الناتجة عن الجمعيات أو رسوم التحويل أو مشتريات بطاقة على كشف مغلق مقفلة ولا تُعدّل من هنا.', 'Expenses created by associations, transfer fees or card purchases on a closed statement are locked and can’t be changed here.'),
+      L('المبلغ بعملة المحفظة التي دفعت منها، والإجماليات لكل عملة وحدها؛ الميزانيات بعملة حسابك فقط.', 'The amount is in the paying wallet’s currency and totals are per currency; budgets are in your account’s currency only.'),
     ],
     cautions: [
       L('على الخطة المجانية عدد العمليات التي تسجّلها في الشهر (دخل ومصروفات وتحويلات) محدود؛ تجد حدودك واستخدامك في «الاشتراك»، ولا يُحذف شيء مما سجّلته عند الوصول للحد.', 'On the Free plan the number of entries you record per month (income, expenses and transfers) is limited; your limits and usage are on the Subscription page, and nothing you recorded is deleted when you reach one.'),
@@ -147,7 +154,7 @@ export const DAILY_TOPICS: GuideTopic[] = [
       'Use it when you withdraw cash from the bank, top up an e-wallet or move money to savings. Your total money doesn’t change — only where it is.',
     ),
     elements: [
-      L('جدول تحويلات الشهر: من، إلى، المبلغ، الرسوم ومن دفعها.', 'The month’s transfers table: from, to, amount, and the fee and who paid it.'),
+      L('جدول تحويلات الشهر: من، إلى، المبلغ بعملة المصدر، الرسوم ومن دفعها — وللتحويل بين عملتين ما وصل بعملة الهدف والسعر.', 'The month’s transfers table: from, to, the amount in the source’s currency, and the fee and who paid it — and for a transfer between two currencies, what arrived in the destination’s currency and the rate.'),
       L('زر «تحويل جديد» مع معاينة الرسوم قبل الحفظ.', 'The “New transfer” button, with the fee previewed before saving.'),
     ],
     workflows: [
@@ -159,15 +166,30 @@ export const DAILY_TOPICS: GuideTopic[] = [
           L('اترك «تطبيق رسوم التحويل» مفعّلاً أو ألغه لهذا التحويل فقط، ثم احفظ.', 'Leave “Apply the transfer fee” on, or turn it off for this transfer only, then save.'),
         ],
       },
+      {
+        title: L('تحويل بين عملتين (جنيه ودولار)', 'Transfer between two currencies (pound and dollar)'),
+        steps: [
+          L('اختر محفظة بالجنيه ومحفظة بالدولار وأدخل المبلغ بعملة المصدر.', 'Choose a pound wallet and a dollar wallet and enter the amount in the source’s currency.'),
+          L('يُقترح سعر المحفظة الخاص من إعداداتها، وإلا أحدث سعر في «أسعار الصرف» (بالجانب المعتاد لاتجاه التحويل)؛ يمكنك اختيار سعر آخر أو كتابة سعر هذه العملية.', 'The wallet’s own rate from its settings is suggested, otherwise the latest rate in “Exchange rates” (the usual side for the direction); you can choose another or type this transaction’s rate.'),
+          L('اضغط «مراجعة التحويل»: يظهر المبلغ الأصلي والسعر ومصدره والرسوم ومن يتحملها والمبلغ النهائي والأرصدة بعده، ثم اضغط «تأكيد التحويل».', 'Press “Review transfer”: the original amount, the rate and where it came from, the fee and who pays it, the final amount and the balances after it are shown; then press “Confirm the transfer”.'),
+        ],
+      },
     ],
     rules: [
       L('التحويل صف واحد: يخرج من المصدر ويدخل الهدف بنفس المبلغ في عملية واحدة.', 'A transfer is one record: it leaves the source and enters the destination by the same amount, in one operation.'),
       L('الرسوم = حسب قاعدة المحفظة المصدر بين الحد الأدنى والأقصى، وتُسجَّل مصروفاً مرتبطاً بالتحويل.', 'The fee follows the source wallet’s rule between its minimum and maximum, and is recorded as an expense linked to the transfer.'),
       L('مع الرسوم يجب أن يكفي رصيد المصدر المبلغ + الرسوم.', 'With a fee, the source must hold the amount + the fee.'),
+      L('بين عملتين يلزم سعر — من إعدادات المحفظة أو البطاقة، أو المحفوظ في «أسعار الصرف»، أو تكتبه؛ لا يُفترض أي سعر — ويُحفظ مع التحويل المبلغان والسعر؛ يُقرَّب المبلغ المحوَّل لأقرب قرش (النصف لأعلى).', 'Between two currencies a rate is required — from the wallet’s or card’s settings, saved in “Exchange rates”, or typed by you; none is assumed — and the transfer keeps both amounts and the rate; the converted amount rounds to the nearest cent (half up).'),
+      L('رسوم التحويل بين عملتين: رسوم إعدادات المحفظة أو البطاقة (نسبة من المبلغ على جانبها + مبلغ ثابت، بعملتها وتتحملها هي)، أو رسوم تُدخلها لهذه العملية بعملة المصدر، أو بدون رسوم؛ قاعدة رسوم المحفظة للتحويل بنفس العملة لا تُطبق.', 'The fee of a transfer between two currencies: the wallet’s or card’s settings fee (a percentage of the amount on its side + a fixed amount, in its currency and paid by it), a fee you enter for this operation in the source’s currency, or none; the wallet’s same-currency fee rule doesn’t apply.'),
+      L('إعدادات البطاقة تُطبق أولاً، ثم إعدادات المحفظة المحوِّلة، ثم المحوَّل إليها.', 'A card’s settings apply first, then the source wallet’s, then the destination’s.'),
     ],
-    cautions: [L('على الخطة المجانية عدد العمليات التي تسجّلها في الشهر (دخل ومصروفات وتحويلات) محدود؛ تجد حدودك واستخدامك في «الاشتراك»، ولا يُحذف شيء مما سجّلته عند الوصول للحد.', 'On the Free plan the number of entries you record per month (income, expenses and transfers) is limited; your limits and usage are on the Subscription page, and nothing you recorded is deleted when you reach one.'), L('تعديل المبلغ أو المحفظة المصدر يعيد حساب الرسوم بالقاعدة الحالية.', 'Changing the amount or source wallet works the fee out again with the current rule.')],
-    related: ['wallets', 'expenses', 'recurring', 'subscription'],
-    sources: ['apps/web/src/pages/TransfersPage.tsx'],
+    cautions: [
+      L('على الخطة المجانية عدد العمليات التي تسجّلها في الشهر (دخل ومصروفات وتحويلات) محدود؛ تجد حدودك واستخدامك في «الاشتراك»، ولا يُحذف شيء مما سجّلته عند الوصول للحد.', 'On the Free plan the number of entries you record per month (income, expenses and transfers) is limited; your limits and usage are on the Subscription page, and nothing you recorded is deleted when you reach one.'),
+      L('تعديل المبلغ أو المحفظة المصدر يعيد حساب الرسوم بالقاعدة الحالية.', 'Changing the amount or source wallet works the fee out again with the current rule.'),
+      L('تعديل تحويل بين عملتين يحتفظ بسعره ورسومه المسجلة ما لم تختر غيرها — وتعديل سعر محفوظ أو إعدادات محفظة لاحقاً لا يغيّر أي تحويل.', 'Editing a transfer between two currencies keeps its recorded rate and fee unless you choose others — and later changes to a saved rate or a wallet’s settings change no transfer.'),
+    ],
+    related: ['wallets', 'exchange-rates', 'expenses', 'recurring', 'subscription'],
+    sources: ['apps/web/src/pages/TransfersPage.tsx', 'apps/web/src/features/transfers'],
     shot: { path: '/transfers' },
     keywords: L('سحب إيداع شحن نقل', 'withdraw deposit top up move'),
   },
@@ -198,6 +220,7 @@ export const DAILY_TOPICS: GuideTopic[] = [
     rules: [
       L('الإنشاء يتم على الخادم مرة واحدة لكل موعد، بنفس قواعد الإدخال اليدوي.', 'Creation happens on the server, once per date, with the same rules as a manual entry.'),
       L('المواعيد الفائتة تُستكمل، أما فترة الإيقاف فلا تُستكمل بعد الاستئناف.', 'Missed dates are caught up; a paused period is not caught up after resuming.'),
+      L('المبلغ بعملة المحفظة؛ والتحويل المتكرر بين محفظتين بنفس العملة فقط — التحويل بين عملتين يحتاج سعراً في كل مرة فيُسجَّل يدوياً.', 'The amount is in the wallet’s currency; a recurring transfer is only between wallets in the same currency — a transfer between two currencies needs a rate every time, so it is recorded by hand.'),
     ],
     cautions: [
       L('إن تعذّر الإنشاء (مثلاً المحفظة مؤرشفة) يتوقف الجدول ويصلك إشعار — لا يُنشأ شيء في مكان خاطئ.', 'If an entry can’t be created (e.g. the wallet is archived), the schedule pauses and you are notified — nothing is created in the wrong place.'),

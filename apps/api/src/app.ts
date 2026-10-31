@@ -43,6 +43,7 @@ import { investmentInsightsRoutes } from './routes/investment-insights.routes';
 import { investmentPlanningRoutes } from './routes/investment-planning.routes';
 import { investmentRoutes } from './routes/investments.routes';
 import { type MarketData, NO_MARKET_DATA } from './market-data/provider';
+import { exchangeRateRoutes } from './routes/exchange-rates.routes';
 import { importExportRoutes } from './routes/import-export.routes';
 import { incomeExpenseRoutes } from './routes/income-expense.routes';
 import { referenceRoutes } from './routes/reference.routes';
@@ -359,6 +360,7 @@ export async function buildApp({
   assetRoutes(app, tenantDb);
   zakatRoutes(app, tenantDb);
   transferRoutes(app, tenantDb);
+  exchangeRateRoutes(app, tenantDb);
   settlementRoutes(app, tenantDb);
   transactionRoutes(app, tenantDb);
   reportRoutes(app, tenantDb, marketData);

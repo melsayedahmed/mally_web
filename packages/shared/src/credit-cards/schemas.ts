@@ -2,7 +2,8 @@
 import { z } from 'zod';
 import type { IsoDate } from '../dates';
 import type { MoneyString } from '../money';
-import { entityId, isoDate, nonNegativeMoney, optionalIsoDate, optionalText, positiveMoney, requiredText } from '../validation/primitives';
+import { CONVERSION_RATE_SIDES, type ConversionSide } from '../currency/fx';
+import { currencyCode, entityId, isoDate, nonNegativeMoney, optionalIsoDate, optionalText, positiveMoney, rateValue, requiredText } from '../validation/primitives';
 import {
   CREDIT_CARD_DUE_RULES,
   CREDIT_CARD_MIN_PAYMENT_TYPES,
@@ -99,6 +100,13 @@ const settings = {
     .transform((v) => [...new Set(v)].sort((a, b) => a - b)),
   overLimitPolicy: choice(CREDIT_CARD_OVER_LIMIT_POLICIES).default('block'),
   notes: optionalText(),
+  /**
+   * The card's currency: its limit, balance, purchases, payments, fees and
+   * statements are all in it. Omitted = the account's currency on a new card,
+   * unchanged on an edit (the API allows a change only while the card has no
+   * record at all).
+   */
+  currency: currencyCode.optional(),
   ...appearance,
 };
 
@@ -166,9 +174,29 @@ export const creditCardRepaymentSchema = z
   .object({
     fromWalletId: entityId,
     date: isoDate,
+    /** What the payment settles, in the card's currency. */
     amount: positiveMoney,
     notes: optionalText(),
     requestId: z.uuid({ error: t('قيمة غير صالحة') }).optional(),
+    /**
+     * Paying from a wallet in another currency (a conversion): the rate is
+     * required (1 BASE = rate QUOTE for the two currencies' pair), with the
+     * saved entry and side it came from; `sourceAmount` is what leaves the
+     * wallet, in its currency (omitted = `amount` converted at the rate);
+     * `conversionFee` a fee entered for this payment, in the wallet's
+     * currency (instead of the conversion fee of the card's or wallet's
+     * settings); `applyFee: false` makes this payment without the settings'
+     * fee. With no rate, the card's (else the wallet's) own rate applies,
+     * else the saved rate in effect on the date.
+     */
+    exchangeRate: rateValue.optional(),
+    rateSide: z.enum(CONVERSION_RATE_SIDES, { error: t('قيمة غير صالحة') }).optional(),
+    exchangeRateId: entityId.optional(),
+    rateWalletId: entityId.optional(),
+    sourceAmount: positiveMoney.optional(),
+    conversionFee: nonNegativeMoney.optional(),
+    applyFee: z.boolean({ error: t('قيمة غير صالحة') }).optional(),
+    expectedFee: nonNegativeMoney.optional(),
   })
   .strict();
 export type CreditCardRepayment = z.output<typeof creditCardRepaymentSchema>;
@@ -235,6 +263,8 @@ export interface CreditCardStatementCredit {
 export interface CreditCardSummary extends CreditCardSettings {
   id: number;
   walletId: number;
+  /** The card's currency (its wallet's): every amount of the card is in it. */
+  currency: string;
   status: CreditCardStatus;
   openingDate: IsoDate;
   figures: CardFigures;
@@ -277,8 +307,12 @@ export interface CreditCardCredit {
   description: string | null;
   fromWalletName: string | null;
   isRepayment: boolean;
-  /** The transfer's fee, when it had one (reversed with it). */
+  /** The transfer's fee, when it had one (reversed with it) — in the paying wallet's currency (feeCurrency). */
   feeAmount: MoneyString;
+  /** The paying wallet's: the card's for a conversion fee of its own settings, else the wallet the payment came from. */
+  feeCurrency: string;
+  /** A payment from a wallet in another currency: what left that wallet, in its currency, and the rate. */
+  conversion: ConversionSide | null;
   /** A repayment can be reversed unless its transfer or fee sits on a closed statement of another card. */
   canReverse: boolean;
   reverseBlockedReason: string | null;
@@ -289,9 +323,14 @@ export interface CreditCardReversedPayment {
   id: number;
   transferId: number;
   date: IsoDate;
+  /** What the card had received, in its currency. */
   amount: MoneyString;
+  /** In the paying wallet's currency (feeCurrency). */
   feeAmount: MoneyString;
+  feeCurrency: string;
   fromWalletName: string;
+  /** A conversion: what had left the paying wallet, in its currency, and the rate. */
+  conversion: ConversionSide | null;
   notes: string | null;
   reason: string | null;
   recordedAt: string;
@@ -310,12 +349,23 @@ export interface CreditCardDetail extends CreditCardSummary {
 export interface CreditCardDue {
   cardId: number;
   cardName: string;
+  /** The card's currency (the amounts are in it). */
+  currency: string;
   dueDate: IsoDate;
   amount: MoneyString;
   remaining: MoneyString;
   status: CardObligation['status'];
   daysUntil: number;
   kind: CardObligation['kind'];
+}
+
+export interface CreditCardTotals {
+  limit: MoneyString;
+  outstanding: MoneyString;
+  available: MoneyString;
+  dueNow: MoneyString;
+  overdue: MoneyString;
+  cards: number;
 }
 
 export interface CreditCardsOverview {
@@ -329,7 +379,13 @@ export interface CreditCardsOverview {
    * Outstanding, due now and overdue also include deleted cards that still
    * owe — a deleted card's debt is still owed.
    */
-  totals: { limit: MoneyString; outstanding: MoneyString; available: MoneyString; dueNow: MoneyString; overdue: MoneyString; cards: number };
+  totals: CreditCardTotals;
+  /**
+   * The same totals for each currency the cards use (the account's first);
+   * cards of different currencies are never added together. `totals` is the
+   * account currency's entry (zeros when no card uses it).
+   */
+  totalsByCurrency: (CreditCardTotals & { currency: string })[];
   /** Upcoming and overdue payments, per card and due date (next 60 days). */
   calendar: CreditCardDue[];
 }

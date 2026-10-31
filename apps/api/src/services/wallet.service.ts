@@ -30,6 +30,7 @@ import { NotFoundError } from '../lib/errors';
 import { movementTotals, walletMovementsDetailed } from '../repositories/ledger.repo';
 import * as ref from '../repositories/reference.repo';
 import { cardOfWallet } from './credit-card-guards';
+import { assertWalletCurrency } from './currency.service';
 import { assertDeletable, assertNameAvailable } from './master-data.service';
 
 /**
@@ -75,14 +76,15 @@ export async function getWalletWithBalance(q: Queryable, id: number, asOf?: IsoD
  * time can't both spend the same money. A card's ledger spends its credit line
  * and is not checked here.
  */
-export async function assertWalletCovers(q: Queryable, wallet: Pick<Wallet, 'id' | 'name' | 'type' | 'openingBalance'>, debit: MoneyInput, what: string, released: MoneyInput = '0'): Promise<void> {
+export async function assertWalletCovers(q: Queryable, wallet: Pick<Wallet, 'id' | 'name' | 'type' | 'openingBalance' | 'currency'>, debit: MoneyInput, what: string, released: MoneyInput = '0'): Promise<void> {
   if (wallet.type === 'card') return;
   await q.query('SELECT id FROM wallets WHERE id = $1 FOR UPDATE', [wallet.id]);
   const totals: WalletMovementTotals = {};
   for (const t of await movementTotals(q, { walletId: wallet.id })) totals[t.kind] = t.total;
   const available = Money.of(computeWalletBalance(wallet.openingBalance, totals).balance).plus(released);
   if (available.compare(debit) < 0) {
-    throw new FinancialRuleError('INSUFFICIENT_FUNDS', `رصيد «${wallet.name}» (${formatMoney(available.toString())}) لا يكفي لخصم ${formatMoney(Money.of(debit).toString())} (${what})`, {
+    const money = (v: MoneyInput) => formatMoney(Money.of(v).toString(), { currency: wallet.currency });
+    throw new FinancialRuleError('INSUFFICIENT_FUNDS', `رصيد «${wallet.name}» (${money(available)}) لا يكفي لخصم ${money(debit)} (${what})`, {
       field: 'amount',
       walletId: wallet.id,
       available: available.toString(),
@@ -139,13 +141,41 @@ export function saveWalletOrder(db: Database, input: WalletOrderInput): Promise<
   });
 }
 
+/**
+ * The currency a new wallet or card is kept in: the one chosen (the account's
+ * own, or a supported one), checked; undefined when none is chosen — the
+ * database then gives it the account's currency (wallets.currency DEFAULT).
+ */
+export async function newWalletCurrency(q: Queryable, currency: string | undefined): Promise<string | undefined> {
+  if (currency === undefined) return undefined;
+  await assertWalletCurrency(q, currency);
+  return currency;
+}
+
 export function createWallet(db: Database, input: WalletCreate): Promise<WalletWithBalance> {
   return db.transaction(async (tx) => {
     await assertNameAvailable(tx, 'wallets', input.name, { effectiveStatus: input.status });
     if (input.status === 'archived') assertWalletArchivable(input.openingBalance);
-    const wallet = await ref.insertWallet(tx, input);
+    const wallet = await ref.insertWallet(tx, { ...input, currency: await newWalletCurrency(tx, input.currency) });
     return getWalletWithBalance(tx, wallet.id);
   });
+}
+
+/**
+ * A wallet's currency can change only while nothing refers to it (no
+ * movement, card, plan, schedule or certificate destination): every amount
+ * it holds is a number in its currency, so changing it would silently turn
+ * 1,000 EGP into 1,000 USD. A card's wallet changes with its card.
+ */
+async function assertCurrencyChangeable(q: Queryable, wallet: Wallet, currency: string): Promise<void> {
+  await assertWalletCurrency(q, currency);
+  if ((await ref.getWalletUsage(q, wallet.id)) > 0) {
+    throw new FinancialRuleError(
+      'INVALID_STATE',
+      `لا يمكن تغيير عملة «${wallet.name}» بعد تسجيل عمليات عليها — كل مبالغها بعملة ${wallet.currency}، وتغييرها سيغيّر معناها دون تحويل. أنشئ محفظة جديدة بعملة ${currency}`,
+      { field: 'currency' },
+    );
+  }
 }
 
 /**
@@ -157,9 +187,11 @@ export function updateWallet(db: Database, id: number, patch: WalletUpdate): Pro
     const existing = await ref.getWallet(tx, id);
     if (!existing) throw new NotFoundError('المحفظة غير موجودة');
     const card = await cardOfWallet(tx, id);
-    if (card && ((patch.type !== undefined && patch.type !== 'card') || (patch.status !== undefined && patch.status !== existing.status) || (patch.name !== undefined && patch.name !== existing.name))) {
-      throw new FinancialRuleError('LINKED_RECORD', `هذه محفظة البطاقة الائتمانية «${card.name}» — عدّل الاسم أو الحالة من صفحة البطاقات`);
+    const currencyChanges = patch.currency !== undefined && patch.currency !== existing.currency;
+    if (card && ((patch.type !== undefined && patch.type !== 'card') || (patch.status !== undefined && patch.status !== existing.status) || (patch.name !== undefined && patch.name !== existing.name) || currencyChanges)) {
+      throw new FinancialRuleError('LINKED_RECORD', `هذه محفظة البطاقة الائتمانية «${card.name}» — عدّل الاسم أو الحالة أو العملة من صفحة البطاقات`);
     }
+    if (currencyChanges) await assertCurrencyChangeable(tx, existing, patch.currency!);
 
     const name = patch.name ?? existing.name;
     if (name !== existing.name) await assertNameAvailable(tx, 'wallets', name, { excludeId: id, effectiveStatus: 'active' });

@@ -8,6 +8,7 @@ import { ErrorState, Skeleton } from '../components/ui/States';
 import { BudgetFormModal } from '../features/budget/BudgetFormModal';
 import { BudgetStatusBadge, UsageBar } from '../features/budget/BudgetStatusBadge';
 import { useMonthlyBudget } from '../features/budget/hooks';
+import { CurrencyAmounts } from '../features/currency/ui';
 import { StatusBadge } from '../features/settings/components';
 import { StatTile } from '../features/transactions/charts';
 import { ApiError } from '../lib/api';
@@ -149,6 +150,16 @@ export function BudgetPage() {
         <p className="flex items-center gap-2 text-sm text-slate-500">
           <Info className="size-4 shrink-0 text-amber-500" />
           {t('مصروفات في تصنيفات بدون ميزانية في {0}:', [label])}{' '}<MoneyText value={totals.unbudgetedActual} className="font-semibold text-slate-700 dark:text-slate-200" />{' '}{t('(غير محسوبة في الإجماليات أعلاه)')}
+        </p>
+      )}
+
+      {/* Budgets are amounts in the account's currency: spending in other currencies is listed apart, never added. */}
+      {(q.data?.otherCurrencies?.length ?? 0) > 0 && (
+        <p className="flex flex-wrap items-center gap-2 text-sm text-slate-500">
+          <Info className="size-4 shrink-0 text-sky-500" />
+          {t('مصروفات بعملات أخرى في {0}:', [label])}{' '}
+          <CurrencyAmounts amounts={q.data!.otherCurrencies!.map((x) => ({ currency: x.currency, amount: x.amount }))} className="font-semibold text-slate-700 dark:text-slate-200" />{' '}
+          {t('(الميزانيات بعملة الحساب، فلا تُحسب فيها ولا تُحوَّل)')}
         </p>
       )}
 

@@ -18,7 +18,11 @@ export type FinancialRuleCode =
   | 'DUPLICATE'
   | 'INVALID_STATE'
   | 'INVALID_INPUT'
-  | 'PLAN_LIMIT';
+  | 'PLAN_LIMIT'
+  /** Amounts of different currencies would meet (a wallet in another currency than the record needs). */
+  | 'CURRENCY_MISMATCH'
+  /** A conversion without a rate: one is asked for, never assumed. */
+  | 'EXCHANGE_RATE_REQUIRED';
 
 export class FinancialRuleError extends Error {
   override readonly name = 'FinancialRuleError';

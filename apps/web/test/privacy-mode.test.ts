@@ -140,6 +140,15 @@ describe('formatters', () => {
     setAmountsHidden(true);
     expect(maskAmountsInText(text)).toBe('تم سداد القسط 3 من 12 بمبلغ •••••• ج.م من البنك (•••••• ج.م رسوم سابقة)');
   });
+
+  it('an amount in another currency is masked too, keeping its own label; capitals after a number that are not a currency stay', () => {
+    bindPrivacyAccount(1);
+    setAmountsHidden(true);
+    expect(maskAmountsInText('المستخدم 1,250.50 USD من حد 5,000.00 USD (25%).')).toBe('المستخدم •••••• USD من حد •••••• USD (25%).');
+    expect(maskAmountsInText('سداد 2,000.00 ج.م بسعر 1 USD = 48.5 EGP')).not.toMatch(/2,000/);
+    expect(maskAmountsInText('Used USD 1,250.50 of EGP 5,000.00')).toBe(`Used ${maskedAmount(true, 'USD')} of ${maskedAmount(true, 'EGP')}`);
+    expect(maskAmountsInText('فرع 12 CIB')).toBe('فرع 12 CIB');
+  });
 });
 
 describe('rendered amounts', () => {

@@ -7,5 +7,5 @@ import { formatMoney as formatShared, type MoneyInput } from '@pfm/shared';
 import { amountsHidden, maskedAmount } from './privacy';
 
 export function formatMoney(amount: MoneyInput, options: Parameters<typeof formatShared>[1] = {}): string {
-  return amountsHidden() ? maskedAmount(options.withCurrency ?? true) : formatShared(amount, options);
+  return amountsHidden() ? maskedAmount(options.withCurrency ?? true, options.currency) : formatShared(amount, options);
 }

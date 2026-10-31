@@ -123,8 +123,10 @@ const BULK_KINDS = new Set<Prepared['kind']>(['income', 'expense', 'transfer']);
 /** Writes the rows; returns the rows that failed (partial mode only — atomic throws). */
 async function writeRows(db: Database, rows: PreparedRow[], atomic: boolean): Promise<ImportFailure[]> {
   const failures: ImportFailure[] = [];
-  const bulk = rows.filter((r) => BULK_KINDS.has(r.record!.kind));
-  const single = rows.filter((r) => !BULK_KINDS.has(r.record!.kind));
+  // A transfer between two currencies goes through its service (its conversion is recorded and checked there).
+  const isBulk = (r: PreparedRow) => BULK_KINDS.has(r.record!.kind) && !(r.record!.kind === 'transfer' && r.record!.input.exchangeRate);
+  const bulk = rows.filter(isBulk);
+  const single = rows.filter((r) => !isBulk(r));
 
   for (const kind of ['income', 'expense', 'transfer'] as const) {
     const ofKind = bulk.filter((r) => r.record!.kind === kind);

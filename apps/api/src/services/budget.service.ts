@@ -3,19 +3,42 @@
  * selected YEAR/MONTH; budgets resolve at read time (month budget, else the
  * category default), so editing / deleting an expense or changing a budget is
  * reflected immediately.
+ *
+ * Budgets are amounts in the account's currency: they count its wallets'
+ * expenses only. Spending in other currencies is listed apart
+ * (otherCurrencies) — never added to a budget or converted.
  */
 import { type BudgetSet, FinancialRuleError, type MonthlyBudget, type Period, buildMonthlyBudget, periodRange } from '@pfm/shared';
 import type { Database, Queryable } from '../db/client';
 import { NotFoundError } from '../lib/errors';
+import { type ReportView, currencyOnly } from './currency.service';
 import { getCategory, updateCategory } from '../repositories/reference.repo';
 import { categoryTotalsForPeriod } from '../repositories/transactions.repo';
 
 export async function getMonthlyBudget(q: Queryable, period: Period): Promise<MonthlyBudget> {
-  const rows = await categoryTotalsForPeriod(q, periodRange(period), period);
-  return buildMonthlyBudget(
-    period,
-    rows.map((r) => ({ ...r, actual: r.amount })),
+  const view = await currencyOnly(q);
+  const range = periodRange(period);
+  const [rows, others] = await Promise.all([categoryTotalsForPeriod(q, range, period, view), otherCurrencySpending(q, range, view)]);
+  return {
+    ...buildMonthlyBudget(
+      period,
+      rows.map((r) => ({ ...r, actual: r.amount })),
+    ),
+    currency: view.currency,
+    otherCurrencies: others,
+  };
+}
+
+/** The month's expenses of wallets in other currencies than the budgets', per currency. */
+async function otherCurrencySpending(q: Queryable, range: ReturnType<typeof periodRange>, view: ReportView) {
+  const { rows } = await q.query<{ currency: string; amount: string; count: number }>(
+    `SELECT btrim(w.currency) AS currency, sum(t.amount)::numeric(20,2)::text AS amount, count(*)::int AS count
+       FROM expense_transactions t JOIN wallets w ON w.id = t.wallet_id
+      WHERE t.date >= $1 AND t.date < $2 AND w.currency <> $3
+      GROUP BY w.currency ORDER BY w.currency`,
+    [range.start, range.endExclusive, view.currency],
   );
+  return rows;
 }
 
 export function setCategoryBudget(db: Database, categoryId: number, input: BudgetSet): Promise<MonthlyBudget> {

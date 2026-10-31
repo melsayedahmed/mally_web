@@ -57,7 +57,7 @@ import { ApiError } from '../../../lib/api';
 import { newRequestId } from '../../../lib/request-id';
 import { Segmented } from '../../payday/forms';
 import { useMasterList } from '../../settings/hooks';
-import { optionLabel, selectableOptions } from '../../settings/options';
+import { optionLabel, selectableOptions, inCurrency } from '../../settings/options';
 import { useInvestments, useOfferings, useRightsPositions, useSubscriptionMutations } from '../hooks';
 import { dateText, q4 } from './ui';
 import { t as tl } from '@pfm/shared';
@@ -187,7 +187,7 @@ function WalletSelect({ value, onChange, error }: { value: string; onChange: (v:
   return (
     <SelectField label={tl('المحفظة')} required value={value} onChange={(e) => onChange(e.target.value)} error={error}>
       <option value="">{tl('اختر المحفظة…')}</option>
-      {selectableOptions(wallets.data)
+      {selectableOptions(inCurrency(wallets.data))
         .filter((w) => w.type !== 'card')
         .map((o) => (
           <option key={o.id} value={o.id}>

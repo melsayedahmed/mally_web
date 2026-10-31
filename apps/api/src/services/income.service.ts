@@ -22,6 +22,7 @@ import { NotFoundError } from '../lib/errors';
 import { findIncomeByRequestId, insertIncomeOnce } from '../repositories/ledger.repo';
 import * as repo from '../repositories/transactions.repo';
 import { requireIncomeSource, requireWallet, requireWalletForEdit } from './guards';
+import { type ReportView, currencyOnly, isAccountView } from './currency.service';
 import { planForMonth } from './income-plan.service';
 
 function assertEditable(row: IncomeListItem): void {
@@ -59,7 +60,8 @@ export function createIncome(db: Database, input: IncomeCreate): Promise<IncomeL
       const existing = await findIncomeByRequestId(tx, input.requestId);
       if (existing) return getIncome(tx, existing);
     }
-    await requireWallet(tx, input.walletId, input.date);
+    // Any wallet: the income is in the wallet's currency.
+    await requireWallet(tx, input.walletId, input.date, undefined, { currency: 'any' });
     await requireIncomeSource(tx, input.incomeSourceId);
     const { id } = await insertIncomeOnce(tx, input);
     return getIncome(tx, id);
@@ -74,7 +76,8 @@ export function updateIncome(db: Database, id: number, patch: IncomeUpdate): Pro
 
     const walletId = patch.walletId ?? existing.walletId;
     const date = patch.date ?? existing.date;
-    await requireWalletForEdit(tx, walletId, date, walletId !== existing.walletId);
+    // Another wallet must be in the income's currency: its amount never changes currency.
+    await requireWalletForEdit(tx, walletId, date, walletId !== existing.walletId, existing.currency);
     if (patch.incomeSourceId !== undefined && patch.incomeSourceId !== existing.incomeSourceId) {
       await requireIncomeSource(tx, patch.incomeSourceId);
     }
@@ -93,14 +96,21 @@ export function deleteIncome(db: Database, id: number): Promise<void> {
   });
 }
 
-export async function getIncomeSummary(q: Queryable, period: Period): Promise<IncomeSummary> {
+/**
+ * The month's income in a report view (default: the account's currency on
+ * its own). Income plans are amounts in the account's currency, so they are
+ * compared in its own view only.
+ */
+export async function getIncomeSummary(q: Queryable, period: Period, view?: ReportView): Promise<IncomeSummary> {
+  const v = view ?? (await currencyOnly(q));
   const range = periodRange(period);
   const [sources, wallets, daily, annualTotal, monthPlan] = await Promise.all([
-    repo.sourceTotalsForPeriod(q, range, period),
-    repo.walletTotalsInRange(q, 'income_transactions', range),
-    repo.dailyInRange(q, 'income_transactions', range),
-    repo.sumInRange(q, 'income_transactions', yearRange(period.year)),
+    repo.sourceTotalsForPeriod(q, range, period, v),
+    repo.walletTotalsInRange(q, 'income_transactions', range, v),
+    repo.dailyInRange(q, 'income_transactions', range, v),
+    repo.sumInRange(q, 'income_transactions', yearRange(period.year), v),
     planForMonth(q, period.year, period.month),
   ]);
-  return buildIncomeSummary({ period, sources, wallets, daily, annualTotal, monthPlan });
+  const planned = isAccountView(v) ? sources : sources.map((s) => ({ ...s, expectedMonthlyAmount: null, periodPlan: null }));
+  return buildIncomeSummary({ period, sources: planned, wallets, daily, annualTotal, monthPlan: isAccountView(v) ? monthPlan : null });
 }

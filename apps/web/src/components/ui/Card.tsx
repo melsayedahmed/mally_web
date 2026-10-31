@@ -1,4 +1,5 @@
 import { type MoneyInput, Money } from '@pfm/shared';
+import { currencyText, useMoneyCurrency } from '../../lib/currency';
 import { formatMoney } from '../../lib/money';
 import type { HTMLAttributes, ReactNode } from 'react';
 import { cn } from '../../lib/cn';
@@ -93,21 +94,27 @@ export function Badge({ tone = 'neutral', children, dot = true }: { tone?: Badge
  * In privacy mode the figure is blurred — a stand-in of the same shape, so
  * the real figure, its sign and its gain / loss colour are not in the page —
  * and read as «مبلغ مخفي»; the currency label stays sharp.
+ * `currency`: the amount's own (a row of a wallet in another currency);
+ * default: the screen's (MoneyCurrency), else the account's.
  */
 export function MoneyText({
   value,
   className,
   signed = false,
   colored = false,
+  currency,
 }: {
   value: MoneyInput;
   className?: string;
   signed?: boolean;
   colored?: boolean;
+  currency?: string | null;
 }) {
   const hidden = usePrivacy();
+  const screen = useMoneyCurrency();
+  const label = currencyText(currency ?? screen);
   const m = Money.of(value);
-  if (hidden) return <HiddenAmount shape={formatShape(m.abs())} className={className} />;
+  if (hidden) return <HiddenAmount shape={formatShape(m.abs())} className={className} label={label} />;
   const figure = formatMoney(m.abs(), { withCurrency: false });
   const sign = m.isNegative() ? '−' : signed && m.isPositive() ? '+' : '';
   return (
@@ -125,7 +132,7 @@ export function MoneyText({
         {sign}
         {figure}
       </span>
-      <span className="text-[0.72em] font-medium opacity-60">{tl('ج.م')}</span>
+      <span className="text-[0.72em] font-medium opacity-60">{label}</span>
     </span>
   );
 }
@@ -137,13 +144,15 @@ const exactFormatter = new Intl.NumberFormat(appLocale(), { minimumFractionDigit
  * certificate's return per payout, e.g. 159.375). Shown exactly as computed — the
  * decimal string is formatted, never converted to a float or rounded.
  */
-export function ExactAmountText({ value, className }: { value: string; className?: string }) {
+export function ExactAmountText({ value, className, currency }: { value: string; className?: string; currency?: string | null }) {
   const hidden = usePrivacy();
-  if (hidden) return <HiddenAmount shape={exactFormatter.format(value as Intl.StringNumericLiteral)} className={className} />;
+  const screen = useMoneyCurrency();
+  const label = currencyText(currency ?? screen);
+  if (hidden) return <HiddenAmount shape={exactFormatter.format(value as Intl.StringNumericLiteral)} className={className} label={label} />;
   return (
     <span dir={isRtl() ? 'rtl' : 'ltr'} className={cn('inline-flex items-baseline gap-1 whitespace-nowrap', !isRtl() && 'flex-row-reverse justify-end', className)}>
       <span className="num">{exactFormatter.format(value as Intl.StringNumericLiteral)}</span>
-      <span className="text-[0.72em] font-medium opacity-60">{tl('ج.م')}</span>
+      <span className="text-[0.72em] font-medium opacity-60">{label}</span>
     </span>
   );
 }
@@ -157,7 +166,8 @@ const formatShape = (m: Money) => shapeFormatter.format(m.toString() as Intl.Str
  * digit a 0: same width and alignment), the currency label sharp. Nothing of
  * the value in the text, the selection or the accessibility tree.
  */
-export function HiddenAmount({ shape, className }: { shape: string; className?: string | undefined }) {
+export function HiddenAmount({ shape, className, label }: { shape: string; className?: string | undefined; label?: string }) {
+  const screen = currencyText(useMoneyCurrency());
   return (
     <span dir={isRtl() ? 'rtl' : 'ltr'} className={cn('inline-flex items-baseline gap-1 whitespace-nowrap', !isRtl() && 'flex-row-reverse justify-end', className)}>
       <span className="num privacy-blur" aria-hidden>
@@ -165,7 +175,7 @@ export function HiddenAmount({ shape, className }: { shape: string; className?: 
       </span>
       <span className="sr-only">{tl('مبلغ مخفي')}</span>
       <span className="text-[0.72em] font-medium opacity-60" aria-hidden>
-        {tl('ج.م')}
+        {label ?? screen}
       </span>
     </span>
   );

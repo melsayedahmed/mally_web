@@ -53,6 +53,8 @@ interface Row {
   notes: string | null;
   wallet_id: number;
   wallet_name: string;
+  /** The wallet's currency: the schedule's amount is in it. */
+  currency: string;
   to_wallet_id: number | null;
   to_wallet_name: string | null;
   category_id: number | null;
@@ -77,7 +79,7 @@ interface Row {
 
 const SELECT = `
   SELECT r.id, r.kind, r.name, r.amount::text AS amount, r.notes,
-         r.wallet_id, w.name AS wallet_name, r.to_wallet_id, tw.name AS to_wallet_name,
+         r.wallet_id, w.name AS wallet_name, btrim(w.currency) AS currency, r.to_wallet_id, tw.name AS to_wallet_name,
          r.category_id, c.name AS category_name, r.income_source_id, s.name AS income_source_name,
          r.frequency, r.interval_count, r.start_date::text AS start_date, r.end_date::text AS end_date,
          r.max_occurrences, r.auto_create, r.status, r.next_index, r.next_date::text AS next_date, r.last_error,
@@ -98,6 +100,7 @@ const toItem = (r: Row): RecurringItem => ({
   notes: r.notes,
   walletId: r.wallet_id,
   walletName: r.wallet_name,
+  currency: r.currency,
   toWalletId: r.to_wallet_id,
   toWalletName: r.to_wallet_name,
   categoryId: r.category_id,
@@ -186,15 +189,27 @@ interface Refs {
   incomeSourceId?: number | null;
 }
 
+/**
+ * Income and expenses may be on a wallet of any currency (the amount is in
+ * it). A transfer repeats between two wallets of one currency: a conversion
+ * needs a rate each time, so it is never recorded on its own.
+ */
 async function requireRefs(q: Queryable, r: Refs, firstDate: IsoDate): Promise<void> {
   if (r.kind === 'transfer') {
     if (!r.toWalletId) throw new FinancialRuleError('INVALID_INPUT', 'اختر المحفظة المحوَّل إليها', { field: 'toWalletId' });
     if (r.toWalletId === r.walletId) throw new FinancialRuleError('INVALID_INPUT', 'لا يمكن التحويل إلى نفس المحفظة', { field: 'toWalletId' });
-    await requireWallet(q, r.walletId, firstDate, 'المحفظة المحوَّل منها');
-    await requireWallet(q, r.toWalletId, firstDate, 'المحفظة المحوَّل إليها');
+    const from = await requireWallet(q, r.walletId, firstDate, 'المحفظة المحوَّل منها', { currency: 'any' });
+    const to = await requireWallet(q, r.toWalletId, firstDate, 'المحفظة المحوَّل إليها', { currency: 'any' });
+    if (from.currency !== to.currency) {
+      throw new FinancialRuleError(
+        'CURRENCY_MISMATCH',
+        `«${from.name}» بعملة ${from.currency} و«${to.name}» بعملة ${to.currency} — التحويل المتكرر بين محفظتين بنفس العملة فقط؛ التحويل بين عملتين يحتاج سعر صرف في كل مرة، فسجّله بنفسك`,
+        { field: 'toWalletId' },
+      );
+    }
     return;
   }
-  await requireWallet(q, r.walletId, firstDate);
+  await requireWallet(q, r.walletId, firstDate, undefined, { currency: 'any' });
   if (r.kind === 'expense') {
     if (!r.categoryId) throw new FinancialRuleError('INVALID_INPUT', 'اختر التصنيف', { field: 'categoryId' });
     await requireCategory(q, r.categoryId);
@@ -481,7 +496,7 @@ export async function processDue(db: Database, today: IsoDate): Promise<ProcessO
 
       out.created += created;
       out.pending += pending;
-      const amount = formatMoney(row.amount);
+      const amount = formatMoney(row.amount, { currency: row.currency });
       const what = row.kind === 'income' ? 'الدخل' : row.kind === 'expense' ? 'المصروف' : 'التحويل';
       if (created) {
         out.notifications.push({

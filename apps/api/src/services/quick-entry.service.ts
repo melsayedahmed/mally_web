@@ -34,15 +34,18 @@ import { findExpenseByRequestId, sumInRange } from '../repositories/transactions
 import { getMonthlyBudget } from './budget.service';
 import { createExpense } from './expense.service';
 import { createIncome } from './income.service';
+import { currencyOnly } from './currency.service';
 import { getWalletWithBalance, listWalletsWithBalances } from './wallet.service';
 
+/** Today's and the month's spending in the account's currency (its budgets are in it). */
 async function summary(q: Queryable): Promise<QuickEntrySummary> {
   const day = today();
   const period = currentPeriod();
   const todayRange: DateRange = { start: day, end: day, endExclusive: nextDay(day) };
+  const view = await currencyOnly(q);
   const [todayExpenses, monthExpenses, budget] = await Promise.all([
-    sumInRange(q, 'expense_transactions', todayRange),
-    sumInRange(q, 'expense_transactions', periodRange(period)),
+    sumInRange(q, 'expense_transactions', todayRange, view),
+    sumInRange(q, 'expense_transactions', periodRange(period), view),
     getMonthlyBudget(q, period),
   ]);
   const budgeted = budget.totals.budgetedCount > 0;
@@ -74,8 +77,9 @@ export async function getContext(q: Database): Promise<QuickEntryContext> {
       id: w.id,
       name: w.name,
       type: w.type,
+      currency: w.currency,
       balance: w.balance.balance,
-      balanceText: formatMoney(w.balance.balance),
+      balanceText: formatMoney(w.balance.balance, { currency: w.currency }),
       openingDate: w.openingDate,
       feeEnabled: !!w.transferFeeEnabled,
     })),
@@ -101,8 +105,10 @@ export async function addEntry(db: Database, input: QuickEntry): Promise<QuickEn
     result = { id: i.id, date: i.date, amount: i.amount, fee: '0.00', label: i.incomeSourceName };
   }
   const [wallet, sum] = await Promise.all([getWalletWithBalance(db, input.walletId), summary(db)]);
-  const amountText = formatMoney(result.amount);
-  const feeText = Money.of(result.fee).isPositive() ? ` (+ ${formatMoney(result.fee)})` : '';
+  // The entry is in its wallet's currency.
+  const inWallet = (v: string) => formatMoney(v, { currency: wallet.currency });
+  const amountText = inWallet(result.amount);
+  const feeText = Money.of(result.fee).isPositive() ? ` (+ ${inWallet(result.fee)})` : '';
   const message =
     input.kind === 'expense'
       ? t('تم تسجيل المصروف: {0}{1} — {2}', [amountText, feeText, result.label])
@@ -115,7 +121,7 @@ export async function addEntry(db: Database, input: QuickEntry): Promise<QuickEn
     amount: result.amount,
     fee: result.fee,
     message,
-    walletBalanceText: formatMoney(wallet.balance.balance),
+    walletBalanceText: inWallet(wallet.balance.balance),
     summary: sum,
   };
 }

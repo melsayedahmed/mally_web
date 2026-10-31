@@ -3,6 +3,7 @@
  * server-side validation) and the web client (instant form feedback).
  */
 import { z } from 'zod';
+import { isValidRate, normalizeRate } from '../currency/fx';
 import { isValidIsoDate } from '../dates';
 import { isValidGrams } from '../engine/gold';
 import { Money, MONEY_MAX_INTEGER_DIGITS } from '../money';
@@ -40,6 +41,20 @@ export const positiveMoney = signedMoney.refine((v) => Money.of(v).isPositive(),
 export const nonNegativeMoney = signedMoney.refine((v) => !Money.of(v).isNegative(), {
   error: MSG.moneyNonNegative,
 });
+
+/** An ISO 4217 code ("USD"); which ones a wallet or card may use is decided by the API. */
+export const currencyCode = z
+  .string({ error: requiredOr(MSG.invalid) })
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z]{3}$/, { error: t('رمز عملة غير صالح') });
+
+/** An exchange rate: 1 BASE = rate QUOTE, a positive number with up to 6 decimals (normalised: "48.500" → "48.5"). */
+export const rateValue = z
+  .union([z.string(), z.number()], { error: requiredOr(t('أدخل سعر الصرف')) })
+  .transform((v) => String(v).trim())
+  .refine((v) => isValidRate(v), { error: t('سعر الصرف يجب أن يكون رقماً أكبر من صفر بحد أقصى 6 منازل عشرية') })
+  .transform((v) => normalizeRate(v));
 
 export const isoDate = z
   .string({ error: requiredOr(MSG.date) })

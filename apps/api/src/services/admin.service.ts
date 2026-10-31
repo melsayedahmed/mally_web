@@ -82,11 +82,12 @@ export async function wealth(q: Queryable, userId: number | null = null): Promis
     certificates: string;
     certificates_count: number;
   }>(
+    // The platform's money is counted in EGP: wallets kept in another currency are never added to it.
     `WITH balances AS (
        SELECT w.type, w.opening_balance + coalesce(sum(${SIGNED_AMOUNT}), 0) AS balance
          FROM wallets w
          LEFT JOIN wallet_movements m ON m.wallet_id = w.id AND m.date <= current_date
-        WHERE w.status <> 'archived' AND ($1::int IS NULL OR w.user_id = $1)
+        WHERE w.status <> 'archived' AND w.currency = 'EGP' AND ($1::int IS NULL OR w.user_id = $1)
         GROUP BY w.id
      ),
      -- What remains of each piece after its sales, at its remaining cost (engine allocateGoldSales:
@@ -215,9 +216,13 @@ async function userStats(q: Queryable): Promise<AdminUserStats> {
 
 async function transactionStats(q: Queryable, userId: number | null = null): Promise<AdminTransactionStats> {
   const { rows } = await q.query<AdminTransactionStats>(
-    `WITH i AS (SELECT count(*)::int AS n, coalesce(sum(amount), 0) AS s FROM income_transactions WHERE $1::int IS NULL OR user_id = $1),
-          e AS (SELECT count(*)::int AS n, coalesce(sum(amount), 0) AS s FROM expense_transactions WHERE $1::int IS NULL OR user_id = $1),
-          t AS (SELECT count(*)::int AS n, coalesce(sum(amount), 0) AS s FROM wallet_transfers WHERE $1::int IS NULL OR user_id = $1)
+    // Counts: every record; totals: amounts in EGP only (another currency's amounts are never added to them).
+    `WITH i AS (SELECT count(*)::int AS n, coalesce(sum(x.amount) FILTER (WHERE w.currency = 'EGP'), 0) AS s
+                  FROM income_transactions x JOIN wallets w ON w.id = x.wallet_id WHERE $1::int IS NULL OR x.user_id = $1),
+          e AS (SELECT count(*)::int AS n, coalesce(sum(x.amount) FILTER (WHERE w.currency = 'EGP'), 0) AS s
+                  FROM expense_transactions x JOIN wallets w ON w.id = x.wallet_id WHERE $1::int IS NULL OR x.user_id = $1),
+          t AS (SELECT count(*)::int AS n, coalesce(sum(x.amount) FILTER (WHERE w.currency = 'EGP'), 0) AS s
+                  FROM wallet_transfers x JOIN wallets w ON w.id = x.from_wallet_id WHERE $1::int IS NULL OR x.user_id = $1)
      SELECT (i.n + e.n + t.n) AS count,
             i.n AS "incomeCount", i.s::numeric(20,2) AS "incomeTotal",
             e.n AS "expenseCount", e.s::numeric(20,2) AS "expenseTotal",

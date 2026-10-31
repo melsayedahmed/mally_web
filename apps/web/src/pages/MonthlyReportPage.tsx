@@ -14,6 +14,8 @@ import { formatDate } from '../lib/format';
 import { useToast } from '../components/ui/Toast';
 import { usePeriod } from '../state/period';
 import { ReportsTabs } from '../features/reports/ReportsTabs';
+import { CurrencyViewBar, useCurrencyView } from '../features/currency/view';
+import { MoneyCurrency } from '../lib/currency';
 import { t } from '@pfm/shared';
 
 /** One labelled figure in a report section. */
@@ -223,51 +225,55 @@ function ReviewButton({ period }: { period: Period }) {
 
 export function MonthlyReportPage() {
   const { period } = usePeriod();
-  const report = useMonthlyReport(period);
+  const view = useCurrencyView();
+  const report = useMonthlyReport(period, view.params);
   const r = report.data;
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="print:hidden"><ReportsTabs /></div>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900 dark:text-white">{t('التقرير المالي — {0}', [r?.label ?? '…'])}</h2>
-          {r && (
-            <p className="mt-1 text-xs text-slate-500">
-              {t('من {0} إلى {1}', [formatDate(r.range.start), formatDate(r.range.end)])}
-            </p>
-          )}
+    <MoneyCurrency currency={r?.view?.currency ?? view.currency}>
+      <div className="flex flex-col gap-6">
+        <div className="print:hidden"><ReportsTabs /></div>
+        <CurrencyViewBar view={view} />
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-bold text-slate-900 dark:text-white">{t('التقرير المالي — {0}', [r?.label ?? '…'])}</h2>
+            {r && (
+              <p className="mt-1 text-xs text-slate-500">
+                {t('من {0} إلى {1}', [formatDate(r.range.start), formatDate(r.range.end)])}
+              </p>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-2 print:hidden">
+            <ReviewButton period={period} />
+            <a
+              href={monthlyReportCsvUrl(period, view.params)}
+              download
+              className="inline-flex h-10 items-center gap-2 rounded-xl bg-white px-4 text-sm font-medium text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-200 dark:ring-slate-700 dark:hover:bg-slate-800"
+            >
+              <Download className="size-4" />{' '}{t('تصدير CSV / Excel')}
+            </a>
+            <Button variant="secondary" icon={<Printer className="size-4" />} onClick={() => window.print()} disabled={!r}>
+              {t('طباعة / PDF')}
+            </Button>
+          </div>
         </div>
-        <div className="flex flex-wrap gap-2 print:hidden">
-          <ReviewButton period={period} />
-          <a
-            href={monthlyReportCsvUrl(period)}
-            download
-            className="inline-flex h-10 items-center gap-2 rounded-xl bg-white px-4 text-sm font-medium text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-200 dark:ring-slate-700 dark:hover:bg-slate-800"
-          >
-            <Download className="size-4" />{' '}{t('تصدير CSV / Excel')}
-          </a>
-          <Button variant="secondary" icon={<Printer className="size-4" />} onClick={() => window.print()} disabled={!r}>
-            {t('طباعة / PDF')}
-          </Button>
-        </div>
-      </div>
 
-      {report.isError ? (
-        <Card>
-          <ErrorState message={report.error instanceof ApiError ? report.error.message : t('تعذر تحميل التقرير')} onRetry={() => report.refetch()} />
-        </Card>
-      ) : !r ? (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {Array.from({ length: 8 }, (_, i) => (
-            <Skeleton key={i} className={cn('rounded-2xl', i < 4 ? 'h-[88px]' : 'col-span-2 h-56')} />
-          ))}
-        </div>
-      ) : (
-        <div className={cn('transition-opacity', report.isPlaceholderData && 'opacity-60')}>
-          <ReportBody r={r} />
-        </div>
-      )}
-    </div>
+        {report.isError ? (
+          <Card>
+            <ErrorState message={report.error instanceof ApiError ? report.error.message : t('تعذر تحميل التقرير')} onRetry={() => report.refetch()} />
+          </Card>
+        ) : !r ? (
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {Array.from({ length: 8 }, (_, i) => (
+              <Skeleton key={i} className={cn('rounded-2xl', i < 4 ? 'h-[88px]' : 'col-span-2 h-56')} />
+            ))}
+          </div>
+        ) : (
+          <div className={cn('transition-opacity', report.isPlaceholderData && 'opacity-60')}>
+            <ReportBody r={r} />
+          </div>
+        )}
+      </div>
+    </MoneyCurrency>
   );
 }

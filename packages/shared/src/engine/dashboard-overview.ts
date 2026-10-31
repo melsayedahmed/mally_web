@@ -14,7 +14,38 @@ import type { DailyTotal } from './daily';
 import type { TopExpense } from './expense';
 import type { GoldPortfolioSummary } from './gold';
 import { type AssetsSummary, EMPTY_ASSETS_SUMMARY } from '../assets';
+import type { PairRate } from '../currency/fx';
 import { t } from '../i18n';
+
+// ---------------------------------------------------------------- currencies
+
+/**
+ * The currency a report's figures are in (see CurrencyView): one currency's
+ * own amounts (`rates` null), or every currency in use consolidated into
+ * `currency` at `rates` (reporting values, never stored). `currencies`: every
+ * currency the account's wallets use (its own first); `account`: its main one.
+ */
+export interface ReportViewInfo {
+  currency: string;
+  rates: PairRate[] | null;
+  currencies: string[];
+  account: string;
+}
+
+/**
+ * One currency's own figures for the month (never converted): shown apart
+ * for every currency in use, so amounts of two currencies are never added
+ * on screen unless a consolidated view is chosen.
+ */
+export interface CurrencyHeadline {
+  currency: string;
+  /** Σ balances of its active wallets (a card's debt counts negative). */
+  walletBalance: MoneyString;
+  income: MoneyString;
+  expenses: MoneyString;
+  net: MoneyString;
+  wallets: number;
+}
 
 // ---------------------------------------------------------------- savings
 
@@ -161,7 +192,11 @@ export function buildMonthCalendar(period: Period, daily: DailyTotal[]): MonthCa
 export interface WalletBalanceRow {
   walletId: number;
   name: string;
+  /** In the report's currency (converted in a consolidated view). */
   balance: MoneyInput;
+  /** The wallet's own currency and balance as recorded (they differ from the above only in a consolidated view). */
+  currency?: string;
+  originalBalance?: MoneyInput;
 }
 
 /** Wallet with the highest current balance (ties → the earliest wallet). */
@@ -254,6 +289,10 @@ export interface DashboardOverviewInput {
   stocks: StockInvestmentsSummary;
   /** Assets & properties that count in net worth (none when left out). */
   assets?: AssetsSummary;
+  /** The report's currency (absent: the account's own, as before). */
+  view?: ReportViewInfo;
+  /** Each currency's own figures for the month. */
+  byCurrency?: CurrencyHeadline[];
 }
 
 export interface DashboardOverview {
@@ -273,7 +312,8 @@ export interface DashboardOverview {
   comparison: ComparisonItem[];
   topExpenses: TopExpense[];
   topWallet: { walletId: number; name: string; balance: MoneyString } | null;
-  wallets: { walletId: number; name: string; balance: MoneyString }[];
+  /** Balances in the report's currency; `currency` / `originalBalance`: each wallet's own. */
+  wallets: { walletId: number; name: string; balance: MoneyString; currency?: string; originalBalance?: MoneyString }[];
   budgetAlerts: { overBudget: MonthlyBudgetLine[]; nearLimit: MonthlyBudgetLine[] };
   budgetTotals: BudgetTotals;
   statistics: { averageDailySpending: MoneyString; incomeCount: number; expenseCount: number };
@@ -282,6 +322,8 @@ export interface DashboardOverview {
   investments: { gold: GoldPortfolioSummary; silver: GoldPortfolioSummary; certificates: DashboardOverviewInput['certificates']; stocks: StockInvestmentsSummary };
   /** Assets & properties (their own line in net worth, beside the investments). */
   assets: AssetsSummary;
+  view?: ReportViewInfo;
+  byCurrency?: CurrencyHeadline[];
 }
 
 export function buildDashboardOverview(input: DashboardOverviewInput): DashboardOverview {
@@ -304,7 +346,12 @@ export function buildDashboardOverview(input: DashboardOverviewInput): Dashboard
     comparison: compareMonths(current, previous),
     topExpenses: input.topExpenses,
     topWallet: pickTopWallet(input.activeWallets),
-    wallets: input.activeWallets.map((w) => ({ walletId: w.walletId, name: w.name, balance: Money.of(w.balance).toString() })),
+    wallets: input.activeWallets.map((w) => ({
+      walletId: w.walletId,
+      name: w.name,
+      balance: Money.of(w.balance).toString(),
+      ...(w.currency ? { currency: w.currency, originalBalance: Money.of(w.originalBalance ?? w.balance).toString() } : {}),
+    })),
     budgetAlerts: {
       overBudget: input.budgetLines.filter((l) => l.status === 'over_budget'),
       nearLimit: input.budgetLines.filter((l) => l.status === 'near_limit'),
@@ -319,5 +366,7 @@ export function buildDashboardOverview(input: DashboardOverviewInput): Dashboard
     expensesByCategory: input.expensesByCategory,
     investments: { gold: input.gold, silver: input.silver, certificates: input.certificates, stocks: input.stocks },
     assets: input.assets ?? EMPTY_ASSETS_SUMMARY,
+    ...(input.view ? { view: input.view } : {}),
+    ...(input.byCurrency ? { byCurrency: input.byCurrency } : {}),
   };
 }

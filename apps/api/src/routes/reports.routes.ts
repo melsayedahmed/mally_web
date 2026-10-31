@@ -1,9 +1,10 @@
-import { isoDate, periodQuerySchema, today, yearQuerySchema } from '@pfm/shared';
+import { currencyViewQuerySchema, isoDate, periodQuerySchema, today, yearQuerySchema } from '@pfm/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Database } from '../db/client';
 import { validate } from '../lib/validate';
 import { type MarketData, NO_MARKET_DATA } from '../market-data/provider';
+import { resolveView } from '../services/currency.service';
 import * as dashboard from '../services/dashboard.service';
 import * as financial from '../services/financial-reports.service';
 import * as report from '../services/report.service';
@@ -12,7 +13,14 @@ import * as salary from '../services/salary.service';
 
 const ledgerQuery = periodQuerySchema.extend({ walletId: z.coerce.number().int().positive().optional() });
 
-const financialQuery = periodQuerySchema.extend({ scope: z.enum(['month', 'year']).default('month') });
+/**
+ * Every report takes a currency view: `currency` (one currency's own amounts;
+ * default the account's) or `currency` + `rates` (consolidated into it at the
+ * rates the user chose: "USD/EGP:48.75").
+ */
+const periodView = periodQuerySchema.extend(currencyViewQuerySchema.shape);
+const yearView = yearQuerySchema.extend(currencyViewQuerySchema.shape);
+const financialQuery = periodView.extend({ scope: z.enum(['month', 'year']).default('month') });
 
 const paydayQuery = z.object({ date: isoDate.optional() });
 
@@ -23,40 +31,44 @@ export function reportRoutes(app: FastifyInstance, db: Database, market: MarketD
   }));
 
   /** Full financial dashboard for the selected month/year (KPIs, comparison, calendar, alerts, investments). */
-  app.get('/api/dashboard/overview', async (req) => ({
-    data: await dashboard.getDashboardOverview(db, validate(periodQuerySchema, req.query), today(), market),
-  }));
+  app.get('/api/dashboard/overview', async (req) => {
+    const { currency, rates, ...period } = validate(periodView, req.query);
+    return { data: await dashboard.getDashboardOverview(db, period, today(), market, await resolveView(db, { currency, rates })) };
+  });
 
   /** Monthly summary for the selected month/year (also used by reports). */
-  app.get('/api/dashboard', async (req) => ({
-    data: await reporting.getMonthlySummary(db, validate(periodQuerySchema, req.query)),
-  }));
+  app.get('/api/dashboard', async (req) => {
+    const { currency, rates, ...period } = validate(periodView, req.query);
+    return { data: await reporting.getMonthlySummary(db, period, await resolveView(db, { currency, rates })) };
+  });
 
   /** Monthly financial report — derived from the same overview as the dashboard. */
-  app.get('/api/reports/monthly', async (req) => ({
-    data: await report.getMonthlyReport(db, validate(periodQuerySchema, req.query), market),
-  }));
+  app.get('/api/reports/monthly', async (req) => {
+    const { currency, rates, ...period } = validate(periodView, req.query);
+    return { data: await report.getMonthlyReport(db, period, market, await resolveView(db, { currency, rates })) };
+  });
   /** CSV export (Excel-compatible, UTF-8 BOM) of the same report. */
   app.get('/api/reports/monthly/export.csv', async (req, reply) => {
-    const period = validate(periodQuerySchema, req.query);
-    const csv = await report.getMonthlyReportCsv(db, period, market);
+    const { currency, rates, ...period } = validate(periodView, req.query);
+    const csv = await report.getMonthlyReportCsv(db, period, market, await resolveView(db, { currency, rates }));
     return reply
       .header('Content-Type', 'text/csv; charset=utf-8')
       .header('Content-Disposition', `attachment; filename="monthly-report-${period.year}-${String(period.month).padStart(2, '0')}.csv"`)
       .send(csv);
   });
 
-  app.get('/api/reports/annual', async (req) => ({
-    data: await reporting.getAnnualReport(db, validate(yearQuerySchema, req.query).year),
-  }));
+  app.get('/api/reports/annual', async (req) => {
+    const { currency, rates, year } = validate(yearView, req.query);
+    return { data: await reporting.getAnnualReport(db, year, await resolveView(db, { currency, rates })) };
+  });
 
   /** Consumption, accrual expenses, cash flow, savings rate and financing costs for the month or the year (read only). */
   app.get('/api/reports/financial', async (req) => {
-    const { scope, ...period } = validate(financialQuery, req.query);
-    return { data: await financial.getFinancialReportsFor(db, period, scope) };
+    const { scope, currency, rates, ...period } = validate(financialQuery, req.query);
+    return { data: await financial.getFinancialReportsFor(db, period, scope, await resolveView(db, { currency, rates })) };
   });
 
-  /** Every wallet movement in the selected month (current-month transactions). */
+  /** Every wallet movement in the selected month (current-month transactions), each in its wallet's own currency. */
   app.get('/api/ledger', async (req) => {
     const { walletId, ...period } = validate(ledgerQuery, req.query);
     return { data: await reporting.getPeriodLedger(db, period, walletId) };

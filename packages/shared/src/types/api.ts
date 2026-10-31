@@ -116,7 +116,8 @@ export interface QuickEntryContext {
   language: 'ar' | 'en';
   currencyCode: string;
   currencySymbol: string;
-  wallets: { id: number; name: string; type: string; balance: string; balanceText: string; openingDate: string; feeEnabled: boolean }[];
+  /** `currency`: the wallet's own (its balance and an entry on it are in it). */
+  wallets: { id: number; name: string; type: string; currency: string; balance: string; balanceText: string; openingDate: string; feeEnabled: boolean }[];
   categories: { id: number; name: string }[];
   incomeSources: { id: number; name: string }[];
   summary: QuickEntrySummary;

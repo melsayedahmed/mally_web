@@ -7,6 +7,10 @@
  * Deliberately left out: email, phone, names of people, free-text notes and
  * descriptions, individual transactions. Only totals and the names of the
  * user's own categories, sources, wallets and schedules are included.
+ *
+ * Currencies: the totals are in the account's currency (its wallets only);
+ * every wallet is listed with its own currency, and each other currency's
+ * own totals are given apart (otherCurrencies), never added or converted.
  */
 import {
   type FinancialSnapshot,
@@ -24,7 +28,9 @@ import {
 } from '@pfm/shared';
 import type { Queryable } from '../db/client';
 import { NO_MARKET_DATA, type MarketData } from '../market-data/provider';
+import { sumInRange } from '../repositories/transactions.repo';
 import { getMonthlyBudget } from '../services/budget.service';
+import { accountCurrency, currencyOnly } from '../services/currency.service';
 import { aiSummary } from '../services/investments.service';
 import { listRecurring } from '../services/recurring.service';
 import { getOverview as getSettlementOverview } from '../services/settlement.service';
@@ -44,7 +50,9 @@ export async function buildSnapshot(q: Queryable, today: IsoDate, market: Market
 
   const monthly = async (table: 'income_transactions' | 'expense_transactions') => {
     const { rows } = await q.query<{ m: string; total: string }>(
-      `SELECT to_char(date, 'YYYY-MM') AS m, sum(amount)::text AS total FROM ${table} WHERE date >= $1 AND date < $2 GROUP BY 1`,
+      `SELECT to_char(t.date, 'YYYY-MM') AS m, sum(t.amount)::text AS total
+         FROM ${table} t JOIN wallets w ON w.id = t.wallet_id
+        WHERE t.date >= $1 AND t.date < $2 AND w.currency = account_currency() GROUP BY 1`,
       [start, end],
     );
     return new Map(rows.map((r) => [r.m, Money.of(r.total)]));
@@ -89,7 +97,8 @@ export async function buildSnapshot(q: Queryable, today: IsoDate, market: Market
     await byName(
       `SELECT c.name, to_char(e.date, 'YYYY-MM') AS m, sum(e.amount)::text AS total
          FROM expense_transactions e JOIN expense_categories c ON c.id = e.category_id AND c.user_id = e.user_id
-        WHERE e.date >= $1 AND e.date < $2 GROUP BY 1, 2`,
+         JOIN wallets w ON w.id = e.wallet_id
+        WHERE e.date >= $1 AND e.date < $2 AND w.currency = account_currency() GROUP BY 1, 2`,
     )
   )
     .slice(0, 15)
@@ -104,7 +113,8 @@ export async function buildSnapshot(q: Queryable, today: IsoDate, market: Market
     await byName(
       `SELECT s.name, to_char(i.date, 'YYYY-MM') AS m, sum(i.amount)::text AS total
          FROM income_transactions i JOIN income_sources s ON s.id = i.income_source_id AND s.user_id = i.user_id
-        WHERE i.date >= $1 AND i.date < $2 GROUP BY 1, 2`,
+         JOIN wallets w ON w.id = i.wallet_id
+        WHERE i.date >= $1 AND i.date < $2 AND w.currency = account_currency() GROUP BY 1, 2`,
     )
   )
     .slice(0, 10)
@@ -125,8 +135,19 @@ export async function buildSnapshot(q: Queryable, today: IsoDate, market: Market
       }
     : null;
 
-  // Wallet balances (archived wallets left out).
+  // Wallet balances (archived wallets left out); the totals are the account currency's.
   const wallets = (await listWalletsWithBalances(q, { asOf: today })).filter((w) => w.status !== 'archived');
+  const account = await accountCurrency(q);
+  const own = wallets.filter((w) => w.currency === account);
+  const others = [...new Set(wallets.map((w) => w.currency).filter((c) => c !== account))];
+  const otherCurrencies = await Promise.all(
+    others.map(async (currency) => {
+      const view = await currencyOnly(q, currency);
+      const range = periodRange(current);
+      const [monthIncome, monthExpenses] = await Promise.all([sumInRange(q, 'income_transactions', range, view), sumInRange(q, 'expense_transactions', range, view)]);
+      return { currency, totalBalance: Money.sum(wallets.filter((w) => w.currency === currency).map((w) => w.balance.balance)).toString(), monthIncome, monthExpenses };
+    }),
+  );
 
   // Recurring schedules and what is due in the next 30 days.
   const rules = await listRecurring(q, { status: 'active' });
@@ -138,6 +159,8 @@ export async function buildSnapshot(q: Queryable, today: IsoDate, market: Market
     const rule = { startDate: r.startDate, frequency: r.frequency, interval: r.interval, endDate: r.endDate, maxOccurrences: r.maxOccurrences };
     const index = r.nextDate ? upcomingIndex(rule, r.nextDate) : null;
     if (index === null) continue;
+    // Schedules on wallets of another currency are not added to the account currency's figures.
+    if (r.currency !== account) continue;
     for (const d of upcomingDates(rule, index, 62)) {
       if (d > horizon) break;
       nextCount++;
@@ -150,7 +173,7 @@ export async function buildSnapshot(q: Queryable, today: IsoDate, market: Market
 
   return {
     today,
-    currency: 'EGP',
+    currency: account,
     currentMonth: {
       month: ym(current),
       income: ci.toString(),
@@ -167,8 +190,9 @@ export async function buildSnapshot(q: Queryable, today: IsoDate, market: Market
     categories,
     incomeSources,
     budget,
-    wallets: wallets.map((w) => ({ name: w.name, type: w.type, balance: w.balance.balance })),
-    totalBalance: Money.sum(wallets.map((w) => w.balance.balance)).toString(),
+    wallets: wallets.map((w) => ({ name: w.name, type: w.type, currency: w.currency, balance: w.balance.balance })),
+    totalBalance: Money.sum(own.map((w) => w.balance.balance)).toString(),
+    otherCurrencies,
     recurring: {
       active: rules.slice(0, 30).map((r) => ({ name: r.name, kind: r.kind, amount: r.amount, schedule: frequencyLabel(r.frequency, r.interval), nextDate: r.nextDate })),
       next30Days: { income: nextIncome.toString(), expenses: nextExpenses.toString(), count: nextCount },

@@ -40,6 +40,7 @@ import { NotFoundError } from '../lib/errors';
 import * as repo from '../repositories/transactions.repo';
 import { assertNotOnClosedStatement } from './credit-card-guards';
 import { requireCategory, requireWallet, requireWalletForEdit } from './guards';
+import { type ReportView, currencyOnly, isAccountView } from './currency.service';
 import { transferFeesCategory } from './transfer.service';
 
 function assertEditable(row: ExpenseListItem): void {
@@ -119,7 +120,8 @@ export function createExpense(db: Database, input: ExpenseCreate): Promise<Expen
       const existing = await repo.findExpenseByRequestId(tx, input.requestId);
       if (existing) return getExpense(tx, existing);
     }
-    const wallet = await requireWallet(tx, input.walletId, input.date);
+    // Any wallet: the expense is in the wallet's currency (a card's purchase in the card's).
+    const wallet = await requireWallet(tx, input.walletId, input.date, undefined, { currency: 'any' });
     const category = await requireCategory(tx, input.categoryId);
     const applyFee = input.applyFee ?? false;
     const fee = expenseFeeFor(wallet, input.amount, applyFee);
@@ -150,7 +152,8 @@ export function updateExpense(db: Database, id: number, patch: ExpenseUpdate): P
     const walletId = patch.walletId ?? existing.walletId;
     const date = patch.date ?? existing.date;
     const amount = patch.amount ?? existing.amount;
-    const wallet = await requireWalletForEdit(tx, walletId, date, walletId !== existing.walletId);
+    // Another wallet must be in the expense's currency: its amount never changes currency.
+    const wallet = await requireWalletForEdit(tx, walletId, date, walletId !== existing.walletId, existing.currency);
     if (patch.categoryId !== undefined && patch.categoryId !== existing.categoryId) {
       await requireCategory(tx, patch.categoryId);
     }
@@ -184,14 +187,21 @@ export function deleteExpense(db: Database, id: number, opts: { closedStatements
   });
 }
 
-export async function getExpenseSummary(q: Queryable, period: Period): Promise<ExpenseSummary> {
+/**
+ * The month's expenses in a report view (default: the account's currency on
+ * its own). Budgets are amounts in the account's currency, so they are
+ * evaluated in its own view only.
+ */
+export async function getExpenseSummary(q: Queryable, period: Period, view?: ReportView): Promise<ExpenseSummary> {
+  const v = view ?? (await currencyOnly(q));
   const range = periodRange(period);
   const [categories, wallets, daily, annualTotal, expenses] = await Promise.all([
-    repo.categoryTotalsForPeriod(q, range, period),
-    repo.walletTotalsInRange(q, 'expense_transactions', range),
-    repo.dailyInRange(q, 'expense_transactions', range),
-    repo.sumInRange(q, 'expense_transactions', yearRange(period.year)),
-    repo.expensesForRanking(q, range),
+    repo.categoryTotalsForPeriod(q, range, period, v),
+    repo.walletTotalsInRange(q, 'expense_transactions', range, v),
+    repo.dailyInRange(q, 'expense_transactions', range, v),
+    repo.sumInRange(q, 'expense_transactions', yearRange(period.year), v),
+    repo.expensesForRanking(q, range, v),
   ]);
-  return buildExpenseSummary({ period, categories, wallets, daily, annualTotal, expenses });
+  const budgeted = isAccountView(v) ? categories : categories.map((c) => ({ ...c, monthlyBudget: null, periodBudget: null }));
+  return buildExpenseSummary({ period, categories: budgeted, wallets, daily, annualTotal, expenses });
 }

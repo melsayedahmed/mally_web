@@ -24,6 +24,12 @@
  *   expenses), transfer fees, expense fees (expense records), and gold / silver
  *   sale fees — read from the sale (gold_transactions.sale_fees), never an
  *   expense: the proceeds were recorded net of them, so nothing deducts twice.
+ *
+ * Currencies: every figure is in a report view (currency.service) — by
+ * default the account's currency on its own, exactly as before. Each row is
+ * converted on its own (half-up to piasters) in a consolidated view, so the
+ * lines still reconcile exactly; the features kept in the account's currency
+ * (debt costs' split, gold sale fees) follow its factor in the view.
  */
 import {
   CASH_FLOW_LINE_SECTION,
@@ -50,6 +56,7 @@ import {
 } from '@pfm/shared';
 import type { Queryable } from '../db/client';
 import { type ClassifiedExpense, classifiedExpenses } from '../repositories/expense-classification.repo';
+import { type ReportView, accountFactor, currencyOnly, viewInfo, viewJoin } from './currency.service';
 
 export type ReportScope = 'month' | 'year';
 
@@ -57,11 +64,12 @@ export function reportRange(period: Period, scope: ReportScope): DateRange {
   return scope === 'year' ? yearRange(period.year) : periodRange(period);
 }
 
-/** The reports of a month or year, with the headline of the period before it. */
-export async function getFinancialReportsFor(q: Queryable, period: Period, scope: ReportScope): Promise<FinancialReports> {
+/** The reports of a month or year, with the headline of the period before it (in the same view). */
+export async function getFinancialReportsFor(q: Queryable, period: Period, scope: ReportScope, view?: ReportView): Promise<FinancialReports & { view: ReturnType<typeof viewInfo> }> {
+  const v = view ?? (await currencyOnly(q));
   const prior = scope === 'year' ? { year: period.year - 1, month: 1 } : previousPeriod(period);
-  const [current, before] = await Promise.all([getFinancialReports(q, reportRange(period, scope)), prior.year >= 1900 ? getFinancialReports(q, reportRange(prior, scope)) : null]);
-  return { ...current, previous: before?.headline ?? null };
+  const [current, before] = await Promise.all([getFinancialReports(q, reportRange(period, scope), v), prior.year >= 1900 ? getFinancialReports(q, reportRange(prior, scope), v) : null]);
+  return { ...current, previous: before?.headline ?? null, view: viewInfo(v) };
 }
 
 /** A cash-wallet movement's line; expenses go by their classification, transfers by the other wallet. */
@@ -112,35 +120,44 @@ const add = (a: Acc, amount: string) => {
 const out = (a: Acc) => ({ amount: a.amount.toString(), count: a.count });
 const rate = (income: Money, expenses: Money) => (income.isPositive() ? toPercentString(income.minus(expenses).ratioTo(income)) : null);
 
-export async function getFinancialReports(q: Queryable, range: DateRange): Promise<FinancialReports> {
+export async function getFinancialReports(q: Queryable, range: DateRange, view?: ReportView): Promise<FinancialReports> {
+  const v = view ?? (await currencyOnly(q));
+  const accountIn = accountFactor(v);
   const args = [range.start, range.endExclusive];
   const [expenses, categories, movements, net, income, debtCosts, goldFees] = await Promise.all([
-    classifiedExpenses(q, range),
+    classifiedExpenses(q, range, v),
     q.query<{ id: number; name: string }>('SELECT id, name FROM expense_categories'),
     q.query<MovementRow>(
-      `SELECT m.kind, m.source_id, m.amount::text AS amount,
+      `SELECT m.kind, m.source_id, round(m.amount * fx.factor, 2)::text AS amount,
               EXISTS (SELECT 1 FROM credit_cards c WHERE c.wallet_id = m.wallet_id) AS card_wallet,
               CASE WHEN m.kind IN ('transfer_in', 'transfer_out') THEN
                 EXISTS (SELECT 1 FROM wallet_transfers t JOIN credit_cards c ON c.wallet_id = CASE WHEN m.kind = 'transfer_in' THEN t.from_wallet_id ELSE t.to_wallet_id END
                          WHERE t.id = m.source_id) END AS other_card
-         FROM wallet_movements m WHERE m.date >= $1 AND m.date < $2`,
+         FROM wallet_movements m JOIN wallets mw ON mw.id = m.wallet_id ${viewJoin(v, 'mw')}
+        WHERE m.date >= $1 AND m.date < $2`,
       args,
     ),
     // The cash wallets' net, straight from wallet_movements and the sign rules (the reconciliation's other side).
     q.query<{ net: string }>(
-      `SELECT coalesce(sum(CASE WHEN m.kind = ANY($3::text[]) THEN m.amount ELSE -m.amount END), 0)::numeric(20,2)::text AS net
-         FROM wallet_movements m
+      `SELECT coalesce(sum(CASE WHEN m.kind = ANY($3::text[]) THEN round(m.amount * fx.factor, 2) ELSE -round(m.amount * fx.factor, 2) END), 0)::numeric(20,2)::text AS net
+         FROM wallet_movements m JOIN wallets mw ON mw.id = m.wallet_id ${viewJoin(v, 'mw')}
         WHERE m.date >= $1 AND m.date < $2 AND NOT EXISTS (SELECT 1 FROM credit_cards c WHERE c.wallet_id = m.wallet_id)`,
       [...args, WALLET_MOVEMENT_KINDS.filter((k) => WALLET_MOVEMENT_EFFECT[k] === 1)],
     ),
-    q.query<{ total: string }>('SELECT coalesce(sum(amount), 0)::numeric(20,2)::text AS total FROM income_transactions WHERE date >= $1 AND date < $2', args),
+    q.query<{ total: string }>(
+      `SELECT coalesce(sum(round(t.amount * fx.factor, 2)), 0)::numeric(20,2)::text AS total
+         FROM income_transactions t JOIN wallets w ON w.id = t.wallet_id ${viewJoin(v, 'w')}
+        WHERE t.date >= $1 AND t.date < $2`,
+      args,
+    ),
     q.query<{ expense_id: number; interest_paid: string; fees_paid: string }>(
       'SELECT cost_expense_id AS expense_id, interest_paid::text, fees_paid::text FROM debt_repayments WHERE cost_expense_id IS NOT NULL',
     ),
+    // Gold and silver are in the account's currency: in the view by its factor (none when the view leaves it out).
     q.query<{ n: number; total: string }>(
-      `SELECT count(*)::int AS n, coalesce(sum(sale_fees), 0)::numeric(20,2)::text AS total FROM gold_transactions
-        WHERE type = 'sell' AND sale_fees > 0 AND date >= $1 AND date < $2`,
-      args,
+      `SELECT count(*)::int AS n, coalesce(sum(round(sale_fees * $3::numeric, 2)), 0)::numeric(20,2)::text AS total FROM gold_transactions
+        WHERE type = 'sell' AND sale_fees > 0 AND date >= $1 AND date < $2 AND $3::numeric IS NOT NULL`,
+      [...args, accountIn ? accountIn.toSignificantDigits(30).toFixed() : null],
     ),
   ]);
   const names = new Map(categories.rows.map((c) => [c.id, c.name]));
@@ -214,9 +231,10 @@ export async function getFinancialReports(q: Queryable, range: DateRange): Promi
   for (const e of expenses) {
     if (e.kind === 'debt_cost') {
       // The expense is what was charged; its fees part is the repayment's fees (at most the expense), the rest interest.
+      // Debts are in the account's currency: the repayment's fees follow the view's factor like the expense did.
       const r = debtSplit.get(e.id);
       const amount = Money.of(e.amount);
-      const fees = r ? Money.min(Money.of(r.fees_paid), amount) : Money.zero();
+      const fees = r && accountIn ? Money.min(Money.of(r.fees_paid).times(accountIn), amount) : Money.zero();
       if (fees.isPositive()) add(costs.get('debt_fees')!, fees.toString());
       if (amount.minus(fees).isPositive()) add(costs.get('debt_interest')!, amount.minus(fees).toString());
     } else if (e.kind === 'installment_interest') add(costs.get('installment_interest')!, e.amount);

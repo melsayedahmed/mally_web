@@ -28,7 +28,7 @@ const REPORT = {
 function render() {
   const qc = new QueryClient();
   const p = initialSelectedPeriod(null);
-  qc.setQueryData(['reports', 'monthly', p.year, p.month], REPORT);
+  qc.setQueryData(['reports', 'monthly', p.year, p.month, {}], REPORT);
   return renderToStaticMarkup(
     createElement(QueryClientProvider, { client: qc }, createElement(ToastProvider, null, createElement(MemoryRouter, null, createElement(PeriodProvider, null, createElement(MonthlyReportPage))))),
   );

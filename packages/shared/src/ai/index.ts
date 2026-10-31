@@ -64,7 +64,8 @@ export interface SnapshotMonth {
 
 export interface FinancialSnapshot {
   today: IsoDate;
-  currency: 'EGP';
+  /** The account's currency: every total below is in it (its wallets only). */
+  currency: string;
   currentMonth: {
     month: string;
     income: string;
@@ -92,8 +93,12 @@ export interface FinancialSnapshot {
     overBudget: { category: string; budget: string; actual: string }[];
     nearLimit: { category: string; budget: string; actual: string; usagePercent: string }[];
   } | null;
-  wallets: { name: string; type: string; balance: string }[];
+  /** Every wallet, each in its own currency. */
+  wallets: { name: string; type: string; currency: string; balance: string }[];
+  /** Σ balances of the wallets in the account's currency. */
   totalBalance: string;
+  /** Each other currency's own figures (never added to the ones above or converted). */
+  otherCurrencies: { currency: string; totalBalance: string; monthIncome: string; monthExpenses: string }[];
   recurring: {
     active: { name: string; kind: 'income' | 'expense' | 'transfer'; amount: string; schedule: string; nextDate: IsoDate | null }[];
     next30Days: { income: string; expenses: string; count: number };

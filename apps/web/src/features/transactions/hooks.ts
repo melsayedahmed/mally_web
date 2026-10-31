@@ -1,6 +1,7 @@
 import type { ExpenseSummary, IncomeSummary, Period, TransactionPage } from '@pfm/shared';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
+import type { ReportViewParams } from '../reports/hooks';
 import { TX_CONFIG, type TxKind, type TxRow } from './config';
 
 export type TxQuery = Record<string, string | number | undefined>;
@@ -14,18 +15,18 @@ export function useTxList(kind: TxKind, query: TxQuery) {
   });
 }
 
-export function useIncomeSummary(period: Period) {
+export function useIncomeSummary(period: Period, view: ReportViewParams = {}) {
   return useQuery({
-    queryKey: ['income', 'summary', period.year, period.month],
-    queryFn: () => api.get<IncomeSummary>('/income/summary', { year: period.year, month: period.month }),
+    queryKey: ['income', 'summary', period.year, period.month, view],
+    queryFn: () => api.get<IncomeSummary>('/income/summary', { year: period.year, month: period.month, ...view }),
     placeholderData: keepPreviousData,
   });
 }
 
-export function useExpenseSummary(period: Period) {
+export function useExpenseSummary(period: Period, view: ReportViewParams = {}) {
   return useQuery({
-    queryKey: ['expenses', 'summary', period.year, period.month],
-    queryFn: () => api.get<ExpenseSummary>('/expenses/summary', { year: period.year, month: period.month }),
+    queryKey: ['expenses', 'summary', period.year, period.month, view],
+    queryFn: () => api.get<ExpenseSummary>('/expenses/summary', { year: period.year, month: period.month, ...view }),
     placeholderData: keepPreviousData,
   });
 }

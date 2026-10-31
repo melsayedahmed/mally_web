@@ -14,6 +14,8 @@ import { Link } from 'react-router';
 import { Badge, Card, CardHeader, MoneyText } from '../components/ui/Card';
 import { ErrorState, Skeleton } from '../components/ui/States';
 import { Explain, ReportsTabs } from '../features/reports/ReportsTabs';
+import { CurrencyViewBar, useCurrencyView } from '../features/currency/view';
+import { MoneyCurrency } from '../lib/currency';
 import { type ReportScope, useFinancialReports, useMonthlyReport } from '../features/reports/hooks';
 import { StatTile } from '../features/transactions/charts';
 import { ApiError } from '../lib/api';
@@ -33,8 +35,9 @@ const percent = (v: string | null) => (v === null ? '—' : `${v}%`);
 export function FinancialReportPage() {
   const { period } = usePeriod();
   const [scope, setScope] = useState<ReportScope>('month');
-  const q = useFinancialReports(period, scope);
-  const monthly = useMonthlyReport(period);
+  const view = useCurrencyView();
+  const q = useFinancialReports(period, scope, view.params);
+  const monthly = useMonthlyReport(period, view.params);
   const r = q.data;
 
   if (q.isError) {
@@ -45,27 +48,30 @@ export function FinancialReportPage() {
     );
   }
   return (
-    <div className={cn('flex flex-col gap-6 transition-opacity', q.isPlaceholderData && 'opacity-60')} data-financial-report>
-      <ReportsTabs />
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-bold text-slate-900 dark:text-white">{t('التقارير المالية الدقيقة')}</h2>
-        <div role="radiogroup" aria-label={t('مدة التقرير')} className="inline-flex rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
-          {(['month', 'year'] as const).map((s) => (
-            <button
-              key={s}
-              type="button"
-              role="radio"
-              aria-checked={scope === s}
-              onClick={() => setScope(s)}
-              className={cn('rounded-lg px-3 py-1.5 text-sm font-semibold', scope === s ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-white' : 'text-slate-500')}
-            >
-              {s === 'month' ? t('الشهر المحدد') : t('السنة كاملة')}
-            </button>
-          ))}
+    <MoneyCurrency currency={r?.view?.currency ?? view.currency}>
+      <div className={cn('flex flex-col gap-6 transition-opacity', q.isPlaceholderData && 'opacity-60')} data-financial-report>
+        <ReportsTabs />
+        <CurrencyViewBar view={view} />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-xl font-bold text-slate-900 dark:text-white">{t('التقارير المالية الدقيقة')}</h2>
+          <div role="radiogroup" aria-label={t('مدة التقرير')} className="inline-flex rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+            {(['month', 'year'] as const).map((s) => (
+              <button
+                key={s}
+                type="button"
+                role="radio"
+                aria-checked={scope === s}
+                onClick={() => setScope(s)}
+                className={cn('rounded-lg px-3 py-1.5 text-sm font-semibold', scope === s ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-white' : 'text-slate-500')}
+              >
+                {s === 'month' ? t('الشهر المحدد') : t('السنة كاملة')}
+              </button>
+            ))}
+          </div>
         </div>
+        {!r ? <Skeleton className="h-96 rounded-2xl" /> : <Report r={r} netWorth={monthly.data?.money.netFinancialPosition ?? null} scope={scope} />}
       </div>
-      {!r ? <Skeleton className="h-96 rounded-2xl" /> : <Report r={r} netWorth={monthly.data?.money.netFinancialPosition ?? null} scope={scope} />}
-    </div>
+    </MoneyCurrency>
   );
 }
 

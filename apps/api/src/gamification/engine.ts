@@ -188,14 +188,19 @@ async function counts(q: Queryable, day: string): Promise<Counts> {
   return rows[0]!;
 }
 
-/** Income and expense totals per month for the last 13 months (savings challenge, wealth-builder achievement). */
+/**
+ * Income and expense totals per month for the last 13 months (savings challenge, wealth-builder achievement),
+ * in the account's currency: amounts of another currency are never added to them.
+ */
 async function monthTotals(q: Queryable, day: string): Promise<Map<string, { income: string; expenses: string }>> {
   const from = addMonths(monthStart(day), -12);
   const { rows } = await q.query<{ m: string; income: string; expenses: string }>(
     `SELECT m, coalesce(sum(i), 0)::numeric(20,2)::text AS income, coalesce(sum(e), 0)::numeric(20,2)::text AS expenses FROM (
-       SELECT to_char(date, 'YYYY-MM') AS m, amount AS i, NULL::numeric AS e FROM income_transactions WHERE date >= $1
+       SELECT to_char(t.date, 'YYYY-MM') AS m, t.amount AS i, NULL::numeric AS e
+         FROM income_transactions t JOIN wallets w ON w.id = t.wallet_id WHERE t.date >= $1 AND w.currency = account_currency()
        UNION ALL
-       SELECT to_char(date, 'YYYY-MM'), NULL, amount FROM expense_transactions WHERE date >= $1
+       SELECT to_char(t.date, 'YYYY-MM'), NULL, t.amount
+         FROM expense_transactions t JOIN wallets w ON w.id = t.wallet_id WHERE t.date >= $1 AND w.currency = account_currency()
      ) t GROUP BY m`,
     [from],
   );

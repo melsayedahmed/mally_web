@@ -4,7 +4,7 @@ import { SelectField } from '../../components/ui/Field';
 import { segment, segmented } from '../../components/ui/Filters';
 import { cn } from '../../lib/cn';
 import { useMasterList } from '../settings/hooks';
-import { optionLabel, selectableOptions } from '../settings/options';
+import { optionLabel, selectableOptions, inCurrency } from '../settings/options';
 import { t } from '@pfm/shared';
 
 /** Whether a gold purchase takes its price out of a wallet, or a sale puts its net proceeds into one. */
@@ -44,7 +44,7 @@ export function WalletImpactField({
       {enabled ? (
         <SelectField label={t('المحفظة')} required value={walletId} onChange={(e) => onWalletChange(e.target.value)} error={error}>
           <option value="">{t('اختر المحفظة…')}</option>
-          {selectableOptions(wallets.data, keepWalletId).map((o) => (
+          {selectableOptions(inCurrency(wallets.data), keepWalletId).map((o) => (
             <option key={o.id} value={o.id}>
               {optionLabel(o)}
             </option>

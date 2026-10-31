@@ -63,7 +63,7 @@ function Route({ r }: { r: RecurringItem }) {
 
 function Amount({ r }: { r: RecurringItem }) {
   const sign = r.kind === 'income' ? 'text-emerald-600 dark:text-emerald-400' : r.kind === 'expense' ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white';
-  return <MoneyText value={r.amount} className={cn('font-bold', sign)} />;
+  return <MoneyText value={r.amount} currency={r.currency} className={cn('font-bold', sign)} />;
 }
 
 function DetailsModal({ id, onClose, onEdit }: { id: number; onClose: () => void; onEdit: (r: RecurringItem) => void }) {
@@ -349,7 +349,7 @@ export function RecurringTransactionsPage() {
       <ConfirmDialog
         open={!!toDelete}
         title={t('حذف المعاملة المتكررة')}
-        message={toDelete ? t('سيتم حذف «{0}» ({1}) ولن تُسجَّل مواعيدها القادمة.\nالعمليات التي سُجِّلت منها سابقاً ستبقى كما هي.', [toDelete.name, formatMoney(toDelete.amount)]) : ''}
+        message={toDelete ? t('سيتم حذف «{0}» ({1}) ولن تُسجَّل مواعيدها القادمة.\nالعمليات التي سُجِّلت منها سابقاً ستبقى كما هي.', [toDelete.name, formatMoney(toDelete.amount, { currency: toDelete.currency })]) : ''}
         confirmLabel={t('حذف')}
         busy={remove.isPending}
         onConfirm={confirmDelete}

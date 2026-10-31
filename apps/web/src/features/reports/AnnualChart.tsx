@@ -11,7 +11,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { MoneyText } from '../../components/ui/Card';
 import { PrivacyBlur } from '../../components/ui/PrivateChart';
 import { cn } from '../../lib/cn';
-import { formatMoney } from '../../lib/money';
+import { useFormatMoney } from '../../lib/currency';
 import { MASK, amountsHidden, usePrivacy } from '../../lib/privacy';
 import { t as tl } from '@pfm/shared';
 import { appLocale } from '@pfm/shared';
@@ -74,6 +74,7 @@ export function AnnualChart({ months }: { months: AnnualReportMonth[] }) {
 }
 
 function AnnualChartPlot({ months }: { months: AnnualReportMonth[] }) {
+  const formatMoney = useFormatMoney();
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(720);
   const [active, setActive] = useState<number | null>(null);

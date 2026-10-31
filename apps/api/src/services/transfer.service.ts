@@ -21,6 +21,20 @@
  * it (amount + fee); a card's ledger draws on its credit line instead.
  * Transfers without a fee keep the long-standing rule: a wallet may go
  * below zero (history entered out of order).
+ *
+ * Between wallets of different currencies (a conversion): the rate is the
+ * one chosen, else the settings wallet's own rate, else the saved rate in
+ * effect on the date — never assumed — and it is recorded with the transfer
+ * together with what reached the destination in its currency
+ * (currency.service resolveConversion); the source loses `amount` in its
+ * currency, the destination gains `toAmount` in its own. The wallet's
+ * transfer-fee rule (for transfers within its currency) is not applied: the
+ * conversion fee is the one entered for it (the source's, in its currency),
+ * or the settings wallet's conversion fee (percent + fixed, paid by that
+ * wallet in its currency), booked like any transfer fee; the rule applied is
+ * kept with the transfer. Editing a conversion keeps its recorded rate and
+ * fee rule unless new ones are given (so a later change of a saved rate or of
+ * a wallet's settings never changes it).
  */
 import {
   FinancialRuleError,
@@ -43,6 +57,7 @@ import { assertNotOnClosedStatement } from './credit-card-guards';
 import { NotFoundError } from '../lib/errors';
 import { findNameConflict, getSystemCategory } from '../repositories/reference.repo';
 import * as repo from '../repositories/transfers.repo';
+import { type Conversion, conversionAt, feeChoiceOf, listConversionSettings, recordedFee, resolveConversion } from './currency.service';
 import { requireWallet, requireWalletForEdit } from './guards';
 import { assertWalletCovers } from './wallet.service';
 
@@ -96,6 +111,17 @@ function feeFor(source: Wallet, amount: string, apply: boolean): AppliedFee {
   return Money.of(quote.fee).isPositive() ? { amount: quote.fee, payer: quote.payer, rule } : { amount: '0.00', payer: null, rule: null };
 }
 
+/** A conversion's fee: the one entered for it (the source's), or the settings wallet's — paid by that wallet, in its currency. */
+const conversionFee = (c: Conversion): AppliedFee => (c.fee ? { amount: c.fee.amount, payer: c.fee.payer, rule: c.fee.rule } : { amount: '0.00', payer: null, rule: null });
+/** A conversion's apply_fee: whether it has a fee (a transfer recorded without applying a fee has none — chk_wallet_transfers_apply_fee). */
+const feeApplied = (fee: AppliedFee) => Money.of(fee.amount).isPositive();
+
+/** The conversion columns of a transfer (all null within one currency). */
+const conversionColumns = (c: Conversion | null): repo.ConversionColumns =>
+  c
+    ? { toAmount: c.toAmount, exchangeRate: c.exchangeRate, rateBase: c.rateBase, rateQuote: c.rateQuote, rateSide: c.rateSide, exchangeRateId: c.exchangeRateId, rateWalletId: c.rateWalletId }
+    : { toAmount: null, exchangeRate: null, rateBase: null, rateQuote: null, rateSide: null, exchangeRateId: null, rateWalletId: null };
+
 /** What leaves the source wallet: the amount, plus the fee when the source pays it. */
 function sourceDebit(amount: string, fee: AppliedFee): Money {
   return fee.payer === 'source' ? Money.of(amount).plus(fee.amount) : Money.of(amount);
@@ -137,10 +163,13 @@ export function createTransfer(db: Database, input: TransferCreate, { history = 
       const existing = await repo.findByRequestId(tx, input.requestId);
       if (existing) return getTransfer(tx, existing);
     }
-    const from = await requireWallet(tx, input.fromWalletId, input.date, 'المحفظة المحوَّل منها');
-    const to = await requireWallet(tx, input.toWalletId, input.date, 'المحفظة المحوَّل إليها', { incoming: true });
-    const applyFee = input.applyFee ?? true;
-    const fee = feeFor(from, input.amount, applyFee);
+    // Any two wallets: within one currency as always, or a conversion with its rate.
+    const from = await requireWallet(tx, input.fromWalletId, input.date, 'المحفظة المحوَّل منها', { currency: 'any' });
+    const to = await requireWallet(tx, input.toWalletId, input.date, 'المحفظة المحوَّل إليها', { incoming: true, currency: 'any' });
+    const conversion = await resolveConversion(tx, from, to, input, input.date, { history });
+    // A conversion doesn't apply the wallet's transfer-fee rule (it is for transfers in the wallet's currency): its fee is the conversion's.
+    const fee = conversion ? conversionFee(conversion) : feeFor(from, input.amount, input.applyFee ?? true);
+    const applyFee = conversion ? feeApplied(fee) : (input.applyFee ?? true);
     if (!history && fee.payer === 'source') await assertCovers(tx, from, sourceDebit(input.amount, fee));
     const { id, created } = await repo.insertTransferOnce(tx, {
       date: input.date,
@@ -153,6 +182,7 @@ export function createTransfer(db: Database, input: TransferCreate, { history = 
       feeRule: fee.rule,
       applyFee,
       requestId: input.requestId ?? null,
+      ...conversionColumns(conversion),
     });
     if (created) await syncFee(tx, id, { ...input, fromName: from.name, toName: to.name }, fee);
     return getTransfer(tx, id);
@@ -166,6 +196,38 @@ async function assertNotBilled(q: Queryable, id: number): Promise<void> {
   for (const r of rows) await assertNotOnClosedStatement(q, 'expense', r.id);
 }
 
+/**
+ * The conversion an edit leads to (null within one currency). Without a new
+ * rate, a conversion between the same two currencies keeps the rate it
+ * recorded — its received amount follows the amount, or stays as recorded
+ * when neither changes; a new rate (or a new pair) is checked like a new
+ * transfer's. Its fee keeps the rule it recorded (worked out again on the
+ * new amount) unless the edit enters one or drops it.
+ */
+async function conversionAfterEdit(q: Queryable, existing: TransferListItem, from: Wallet, to: Wallet, amount: string, date: string, patch: TransferUpdate): Promise<Conversion | null> {
+  const recorded = existing.toAmount !== null && existing.rateBase !== null && existing.rateQuote !== null && existing.exchangeRate !== null && existing.rateSide !== null;
+  const samePair = recorded && from.currency !== to.currency && new Set([from.currency, to.currency, existing.rateBase, existing.rateQuote]).size === 2;
+  const fee = feeChoiceOf(patch, recorded ? recordedFee(existing) : undefined);
+  if (samePair && patch.exchangeRate === undefined && !patch.rateWalletId && !patch.exchangeRateId) {
+    const unchanged = from.id === existing.fromWalletId && to.id === existing.toWalletId && Money.of(amount).eq(existing.amount);
+    const rate = { exchangeRate: existing.exchangeRate!, rateBase: existing.rateBase!, rateQuote: existing.rateQuote!, rateSide: existing.rateSide!, exchangeRateId: existing.exchangeRateId, rateWalletId: existing.rateWalletId };
+    // Wallets swapped (same two currencies, other direction): the recorded rate still quotes their pair.
+    const settings = fee.kind === 'settings' ? await listConversionSettings(q, [from.id, to.id]) : [];
+    return conversionAt(from, to, amount, rate, patch.toAmount ?? (unchanged ? existing.toAmount! : undefined), fee, patch, settings);
+  }
+  const request = {
+    amount,
+    toAmount: patch.toAmount,
+    exchangeRate: patch.exchangeRate,
+    rateSide: patch.rateSide,
+    exchangeRateId: patch.exchangeRateId,
+    rateWalletId: patch.rateWalletId,
+    conversionFee: patch.conversionFee,
+    expectedFee: patch.expectedFee,
+  };
+  return resolveConversion(q, from, to, request, date, from.currency === to.currency ? {} : { fee });
+}
+
 export function updateTransfer(db: Database, id: number, patch: TransferUpdate): Promise<TransferListItem> {
   return db.transaction(async (tx) => {
     const existing = await repo.getTransfer(tx, id, true);
@@ -176,28 +238,43 @@ export function updateTransfer(db: Database, id: number, patch: TransferUpdate):
     const date = patch.date ?? existing.date;
     const amount = patch.amount ?? existing.amount;
     if (fromId === toId) throw SAME_WALLET();
-    const from = await requireWalletForEdit(tx, fromId, date, fromId !== existing.fromWalletId);
-    const to = await requireWalletForEdit(tx, toId, date, toId !== existing.toWalletId);
+    const from = await requireWalletForEdit(tx, fromId, date, fromId !== existing.fromWalletId, 'any');
+    const to = await requireWalletForEdit(tx, toId, date, toId !== existing.toWalletId, 'any');
+    const conversion = await conversionAfterEdit(tx, existing, from, to, amount, date, patch);
+    const wasConversion = existing.toAmount !== null;
 
-    const applyFee = patch.applyFee ?? existing.applyFee;
-    const refigure = fromId !== existing.fromWalletId || !Money.of(amount).eq(existing.amount) || applyFee !== existing.applyFee;
+    let applyFee: boolean;
+    let fee: AppliedFee;
+    let refigure: boolean;
     const recorded: AppliedFee = { amount: existing.feeAmount, payer: existing.feePayer, rule: existing.feeRule };
-    const fee: AppliedFee = refigure ? feeFor(from, amount, applyFee) : recorded;
-    if (fee.payer === 'destination' && Money.of(fee.amount).compare(amount) >= 0) {
-      throw new FinancialRuleError('INVALID_INPUT', 'الرسوم المسجلة لا تقل عن مبلغ التحويل', { field: 'amount' });
+    if (conversion) {
+      fee = conversionFee(conversion);
+      applyFee = feeApplied(fee);
+      refigure = true;
+    } else {
+      // Back within one currency: the wallet's rule applies again (on, unless this edit turns it off).
+      applyFee = patch.applyFee ?? (wasConversion ? true : existing.applyFee);
+      refigure = wasConversion || fromId !== existing.fromWalletId || !Money.of(amount).eq(existing.amount) || applyFee !== existing.applyFee;
+      fee = refigure ? feeFor(from, amount, applyFee) : recorded;
+      if (fee.payer === 'destination' && Money.of(fee.amount).compare(amount) >= 0) {
+        throw new FinancialRuleError('INVALID_INPUT', 'الرسوم المسجلة لا تقل عن مبلغ التحويل', { field: 'amount' });
+      }
     }
     // Only a larger take from the source needs the money: correcting an old transfer never does.
     const before = existing.fromWalletId === fromId ? sourceDebit(existing.amount, recorded) : Money.zero();
     const debit = sourceDebit(amount, fee);
     if (fee.payer === 'source' && debit.compare(before) > 0) {
       // The old transfer comes off first: it gave back its take (same source) or its credit (old destination).
-      const received = Money.of(existing.amount).minus(existing.feePayer === 'destination' ? existing.feeAmount : '0');
+      const received = Money.of(existing.toAmount ?? existing.amount).minus(existing.feePayer === 'destination' ? existing.feeAmount : '0');
       const released = existing.fromWalletId === fromId ? before : existing.toWalletId === fromId ? received.negated() : Money.zero();
       await assertCovers(tx, from, debit, released);
     }
+    const { conversionFee: _fee, expectedFee: _expected, exchangeRate: _rate, rateSide: _side, exchangeRateId: _entry, rateWalletId: _rateWallet, toAmount: _to, ...plain } = patch;
     await repo.updateTransfer(tx, id, {
-      ...patch,
+      ...plain,
       applyFee,
+      // The conversion columns when it is (or was) one: a transfer within one currency is updated as before.
+      ...(conversion || wasConversion ? conversionColumns(conversion) : {}),
       ...(refigure ? { feeAmount: fee.amount, feePayer: fee.payer, feeRule: fee.rule === null ? null : JSON.stringify(fee.rule) } : {}),
     });
     await syncFee(tx, id, { date, fromWalletId: fromId, toWalletId: toId, fromName: from.name, toName: to.name }, fee);

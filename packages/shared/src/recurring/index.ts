@@ -191,6 +191,8 @@ export interface RecurringItem {
   notes: string | null;
   walletId: number;
   walletName: string;
+  /** The wallet's currency: `amount` is in it (a transfer's two wallets share it). */
+  currency: string;
   toWalletId: number | null;
   toWalletName: string | null;
   categoryId: number | null;

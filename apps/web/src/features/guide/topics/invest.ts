@@ -49,6 +49,7 @@ export const INVEST_TOPICS: GuideTopic[] = [
       L('لا يُباع أكثر مما تبقى من القطعة، ولا قبل تاريخ شرائها، ولا بعيار آخر.', 'You can’t sell more than is left of a piece, before its purchase date, or in another karat.'),
       L('أسعار الفضة منفصلة عن الذهب: لا يُستخدم سعر الذهب أو حاسبته للفضة، ولا يُشتق سعر عيار فضة من عيار آخر. القطعة بلا سعر لعيارها تُحسب بسعر شرائها.', 'Silver prices are separate from gold: gold’s price and calculator are never used for silver, and one fineness’s price is never derived from another. A piece without a price for its fineness counts at its purchase price.'),
       L('لوحة التحكم والتقرير الشهري يعرضان الذهب والفضة كلاً بقيمته، ومجموعهما مرة واحدة.', 'The dashboard and the monthly report show gold and silver each at its own value, and their total once.'),
+      L('تُختار هنا محافظ عملة حسابك فقط — المبالغ بهذه العملة ولا تُحوَّل.', 'Only wallets in your account’s currency can be chosen here — the amounts are in that currency and are never converted.'),
     ],
     cautions: [
       L('على الخطة المجانية عدد مشتريات الذهب والفضة محدود؛ تجد حدودك واستخدامك في «الاشتراك»، ولا يُحذف شيء مما سجّلته عند الوصول للحد.', 'On the Free plan the number of gold and silver purchases is limited; your limits and usage are on the Subscription page, and nothing you recorded is deleted when you reach one.'),
@@ -106,6 +107,7 @@ export const INVEST_TOPICS: GuideTopic[] = [
       L('عائد الدفعة = الأصل × العائد × أشهر الدفعة ÷ 12، وإجمالي العائد = الأصل × العائد × السنوات.', 'Each payout = principal × rate × months per payout ÷ 12; total return = principal × rate × years.'),
       L('مواعيد العوائد تُعدّ رجوعاً من تاريخ الاستحقاق، فآخر عائد دائماً يوم الاستحقاق.', 'Return dates are counted back from maturity, so the last return is always on the maturity date.'),
       L('الحالة: مستحقة عند انتهاء المدة، و«قريبة الاستحقاق» خلال 90 يوماً، وإلا نشطة.', 'Status: matured at the end of the term, “maturing soon” within 90 days, otherwise active.'),
+      L('تُختار هنا محافظ عملة حسابك فقط — المبالغ بهذه العملة ولا تُحوَّل.', 'Only wallets in your account’s currency can be chosen here — the amounts are in that currency and are never converted.'),
     ],
     cautions: [L('لا يُضاف عائد لأي محفظة حتى تؤكد استلامه — العوائد المتوقعة تقديرات.', 'No return reaches a wallet until you confirm receipt — expected returns are projections.')],
     related: ['zakat', 'income', 'notifications'],
@@ -221,6 +223,7 @@ export const INVEST_TOPICS: GuideTopic[] = [
       L('متوسط التكلفة المرجّح: الشراء يضيف (الإجمالي + الرسوم + الضرائب) إلى التكلفة، والبيع يُخرج نصيبه منها.', 'Weighted average cost: a buy adds (gross + fees + taxes) to the cost basis; a sale removes its share of it.'),
       L('العائد الكلي = القيمة − صافي المستثمر، ونسبته = العائد ÷ المساهمات.', 'Total return = value − net invested; its rate = return ÷ contributions.'),
       L('بيع أكثر من الكمية المملوكة في ذلك التاريخ مرفوض.', 'Selling more than you held on that date is refused.'),
+      L('تُختار هنا محافظ عملة حسابك فقط — المبالغ بهذه العملة ولا تُحوَّل.', 'Only wallets in your account’s currency can be chosen here — the amounts are in that currency and are never converted.'),
     ],
     cautions: [
       L('الأسعار تُدخَل يدوياً في هذه الخدمة؛ السعر الأقدم من 30 يوماً يُعلَّم «قديماً».', 'Prices are entered by hand on this service; a price older than 30 days is flagged as stale.'),
@@ -258,6 +261,7 @@ export const INVEST_TOPICS: GuideTopic[] = [
     rules: [
       L('الأداء الموزون زمنياً يستبعد أثر الإيداع والسحب، فلا يُحتسب ضخ رأس المال عائداً.', 'Time-weighted performance removes deposits and withdrawals, so new capital isn’t counted as return.'),
       L('«ماذا لو؟» وإعادة التوازن تقديرات فقط — لا تُنفَّذ أي صفقة.', '“What if?” and rebalancing are estimates only — no trade is executed.'),
+      L('الإيداع في المحفظة الاستثمارية والسحب منها من محافظ عملة حسابك فقط.', 'Deposits to and withdrawals from the portfolio use wallets in your account’s currency only.'),
     ],
     cautions: [L('لا يوجد ربط بأي شركة سمسرة: كل صفقة تسجلها بنفسك.', 'There is no broker connection: you record every trade yourself.')],
     related: ['investments', 'corporate-actions', 'realized', 'clouds'],

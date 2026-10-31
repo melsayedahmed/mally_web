@@ -2,35 +2,46 @@ import type { AnnualReport, FinancialReports, MonthlyReport, Period } from '@pfm
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 
+/**
+ * Which currency a report is in (features/currency/view): `currency` — one
+ * currency's own figures (omitted: the account's); with `rates` — every
+ * currency consolidated into it at those rates.
+ */
+export interface ReportViewParams {
+  currency?: string;
+  rates?: string;
+}
+
 /** Monthly report — built on the server from the dashboard overview (same engine). */
-export function useMonthlyReport(period: Period) {
+export function useMonthlyReport(period: Period, view: ReportViewParams = {}) {
   return useQuery({
-    queryKey: ['reports', 'monthly', period.year, period.month],
-    queryFn: () => api.get<MonthlyReport>('/reports/monthly', { year: period.year, month: period.month }),
+    queryKey: ['reports', 'monthly', period.year, period.month, view],
+    queryFn: () => api.get<MonthlyReport>('/reports/monthly', { year: period.year, month: period.month, ...view }),
     placeholderData: keepPreviousData,
     staleTime: 0, // reports combine every module; always refetch when opened
   });
 }
 
-export function useAnnualReport(year: number) {
+export function useAnnualReport(year: number, view: ReportViewParams = {}) {
   return useQuery({
-    queryKey: ['reports', 'annual', year],
-    queryFn: () => api.get<AnnualReport>('/reports/annual', { year }),
+    queryKey: ['reports', 'annual', year, view],
+    queryFn: () => api.get<AnnualReport & { view?: MonthlyReport['view'] }>('/reports/annual', { year, ...view }),
     placeholderData: keepPreviousData,
     staleTime: 0, // reports combine every module; always refetch when opened
   });
 }
 
 /** Download URL for the CSV export (opens in Excel with Arabic intact). */
-export const monthlyReportCsvUrl = (period: Period) => `/api/reports/monthly/export.csv?year=${period.year}&month=${period.month}`;
+export const monthlyReportCsvUrl = (period: Period, view: ReportViewParams = {}) =>
+  `/api/reports/monthly/export.csv?${new URLSearchParams({ year: String(period.year), month: String(period.month), ...view }).toString()}`;
 
 export type ReportScope = 'month' | 'year';
 
 /** Consumption, accrual expenses, cash flow, savings rate and financing costs — the month or the whole year. */
-export function useFinancialReports(period: Period, scope: ReportScope) {
+export function useFinancialReports(period: Period, scope: ReportScope, view: ReportViewParams = {}) {
   return useQuery({
-    queryKey: ['reports', 'financial', scope, period.year, scope === 'month' ? period.month : 0],
-    queryFn: () => api.get<FinancialReports>('/reports/financial', { year: period.year, month: period.month, scope }),
+    queryKey: ['reports', 'financial', scope, period.year, scope === 'month' ? period.month : 0, view],
+    queryFn: () => api.get<FinancialReports & { view?: MonthlyReport['view'] }>('/reports/financial', { year: period.year, month: period.month, scope, ...view }),
     placeholderData: keepPreviousData,
     staleTime: 0, // reports combine every module; always refetch when opened
   });

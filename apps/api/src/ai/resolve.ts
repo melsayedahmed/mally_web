@@ -101,13 +101,21 @@ export interface Directory {
   loans: DirSettlement[];
 }
 
+/**
+ * What the assistant can name. Its amounts are taken in the account's
+ * currency, so only the wallets and cards kept in it are offered (an amount
+ * is never recorded on a wallet of another currency by mistake).
+ */
 export async function loadDirectory(q: Queryable): Promise<Directory> {
   const [wallets, totals, categories, sources, cards, debts, loans] = await Promise.all([
-    q.query<Wallet & { id: number }>(`SELECT * FROM wallets WHERE status = 'active' AND type <> 'card' ORDER BY id`),
+    q.query<Wallet & { id: number }>(`SELECT * FROM wallets WHERE status = 'active' AND type <> 'card' AND currency = account_currency() ORDER BY id`),
     movementTotals(q),
     q.query<DirNamed>(`SELECT id, name FROM expense_categories WHERE status = 'active' ORDER BY sort_order, id`),
     q.query<DirNamed>(`SELECT id, name FROM income_sources WHERE status = 'active' ORDER BY id`),
-    q.query<DirCard & { wallet_id: number }>(`SELECT id, name, wallet_id, status FROM credit_cards WHERE status <> 'archived' AND deleted_at IS NULL ORDER BY id`),
+    q.query<DirCard & { wallet_id: number }>(
+      `SELECT c.id, c.name, c.wallet_id, c.status FROM credit_cards c JOIN wallets w ON w.id = c.wallet_id
+        WHERE c.status <> 'archived' AND c.deleted_at IS NULL AND w.currency = account_currency() ORDER BY c.id`,
+    ),
     settlements(q, 'debts', 'lender_name', 'debt_repayments', 'debt_id'),
     settlements(q, 'loans', 'borrower_name', 'loan_repayments', 'loan_id'),
   ]);

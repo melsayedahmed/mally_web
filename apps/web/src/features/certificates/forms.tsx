@@ -32,7 +32,7 @@ import { Modal } from '../../components/ui/Modal';
 import { formatDate, trimDecimal } from '../../lib/format';
 import { Segmented } from '../payday/forms';
 import { useMasterList } from '../settings/hooks';
-import { optionLabel, selectableOptions } from '../settings/options';
+import { optionLabel, selectableOptions, inCurrency } from '../settings/options';
 import { useEntityForm } from '../settings/useEntityForm';
 import { useCertificateMutations } from './hooks';
 import { t as tl } from '@pfm/shared';
@@ -53,7 +53,7 @@ function WalletSelect({ label, value, onChange, error, keepId, allowNone }: { la
   return (
     <SelectField label={label} value={value} onChange={(e) => onChange(e.target.value)} error={error}>
       <option value="">{allowNone ?? tl('اختر المحفظة…')}</option>
-      {selectableOptions(wallets.data, keepId).map((o) => (
+      {selectableOptions(inCurrency(wallets.data), keepId).map((o) => (
         <option key={o.id} value={o.id}>
           {optionLabel(o)}
         </option>

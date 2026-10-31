@@ -1,10 +1,10 @@
-import { CREDIT_CARD_REPAYMENT_MODE_LABELS, type CreditCardDetail, Money } from '@pfm/shared';
-import { formatMoney } from '../lib/money';
+import { CREDIT_CARD_REPAYMENT_MODE_LABELS, type ConversionSide, type CreditCardDetail, Money } from '@pfm/shared';
 import { ArrowRight, Archive, ArchiveRestore, CalendarRange, Lock, Pause, Pencil, Play, ReceiptText, ShoppingBag, Trash2, Undo2, Wallet } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Button } from '../components/ui/Button';
 import { Badge, Card, CardHeader, MoneyText } from '../components/ui/Card';
+import { MoneyCurrency, useFormatMoney } from '../lib/currency';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { Modal } from '../components/ui/Modal';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
@@ -31,7 +31,17 @@ function Figure({ label, value, hint, tone }: { label: string; value: ReactNode;
   );
 }
 
+/** A payment made from a wallet in another currency: what left that wallet, and the rate. */
+function ConversionNote({ conversion: c }: { conversion: ConversionSide }) {
+  return (
+    <span className="mt-0.5 block text-[11px] text-sky-700 dark:text-sky-300">
+      {t('خُصم')} <MoneyText value={c.amount} currency={c.currency} /> <span className="num">{t('· بسعر 1 {0} = {1} {2}', [c.rateBase, c.rate, c.rateQuote])}</span>
+    </span>
+  );
+}
+
 function StatementModal({ cardId, statementId, onClose }: { cardId: number; statementId: number; onClose: () => void }) {
+  const formatMoney = useFormatMoney();
   const q = useCardStatement(cardId, statementId);
   const s = q.data;
   return (
@@ -144,6 +154,7 @@ function CardPlans({ cardId, onAdd }: { cardId: number; onAdd?: () => void }) {
 }
 
 function Body({ d }: { d: CreditCardDetail }) {
+  const formatMoney = useFormatMoney();
   const toast = useToast();
   const navigate = useNavigate();
   const m = useCardMutations();
@@ -400,6 +411,7 @@ function Body({ d }: { d: CreditCardDetail }) {
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium text-slate-800 dark:text-slate-100">{c.isRepayment ? t('سداد من {0}', [c.fromWalletName ?? t('محفظة')]) : (c.description ?? t('استرداد'))}</span>
                     <span className="num text-xs text-slate-500">{formatShortDate(c.date)}</span>
+                    {c.conversion && <ConversionNote conversion={c.conversion} />}
                   </span>
                   <MoneyText value={c.amount} className="font-semibold text-emerald-700 dark:text-emerald-400" />
                   {c.isRepayment && (
@@ -410,7 +422,7 @@ function Body({ d }: { d: CreditCardDetail }) {
                       title={c.reverseBlockedReason ?? t('التراجع عن السداد')}
                       disabled={!c.canReverse}
                       icon={<Undo2 className="size-4" />}
-                      onClick={() => setDialog({ reverse: { transferId: c.sourceId, date: c.date, amount: c.amount, fromWalletName: c.fromWalletName, feeAmount: c.feeAmount } })}
+                      onClick={() => setDialog({ reverse: { transferId: c.sourceId, date: c.date, amount: c.amount, fromWalletName: c.fromWalletName, feeAmount: c.feeAmount, feeCurrency: c.feeCurrency, conversion: c.conversion } })}
                     />
                   )}
                 </li>
@@ -427,6 +439,7 @@ function Body({ d }: { d: CreditCardDetail }) {
                       <span>{formatTimestamp(r.reversedAt)}</span>
                       {r.reason && <span className="min-w-0 break-words">{t('السبب: {0}', [r.reason])}</span>}
                     </span>
+                    {r.conversion && <ConversionNote conversion={r.conversion} />}
                   </span>
                   <MoneyText value={r.amount} className="font-semibold text-slate-400 line-through dark:text-slate-500" />
                 </li>
@@ -479,5 +492,10 @@ export function CreditCardDetailPage() {
   const q = useCreditCard(id);
   if (q.isPending) return <Skeleton className="h-96" />;
   if (q.isError) return <Card><ErrorState message={errorText(q.error)} onRetry={() => q.refetch()} /></Card>;
-  return <Body d={q.data} />;
+  // Every amount of the card — limit, balance, purchases, payments, statements — is in its currency.
+  return (
+    <MoneyCurrency currency={q.data.currency}>
+      <Body d={q.data} />
+    </MoneyCurrency>
+  );
 }

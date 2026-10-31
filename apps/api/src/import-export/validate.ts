@@ -10,6 +10,11 @@
  *    (active wallet/category/source, not before the wallet's opening date).
  * 4. Duplicates are detected against the user's existing records and
  *    within the file (see duplicateKey()).
+ * 5. Currencies, as in the app: an income or expense is in its wallet's
+ *    currency (a currency column, when given, must be that one); a transfer
+ *    between wallets of two currencies needs its exchange rate (its received
+ *    amount is computed, or checked when given); gold and certificates take
+ *    the account currency's wallets only.
  *
  * The commit step runs this again on the server, so a client can never skip
  * validation by sending a different preview.
@@ -52,6 +57,13 @@ import {
   categoryCreateSchema,
   certificateCreateSchema,
   certificateFigures,
+  convertAmount,
+  formatMoney,
+  isConsistentConversion,
+  isValidRate,
+  isWalletCurrency,
+  normalizeRate,
+  ratePair,
   expenseCreateSchema,
   goldTransactionCreateSchema,
   incomeCreateSchema,
@@ -69,7 +81,8 @@ import type { z } from 'zod';
 import type { Queryable } from '../db/client';
 import { ValidationError } from '../lib/errors';
 import * as ref from '../repositories/reference.repo';
-import { assertUsable, assertWalletUsable } from '../services/guards';
+import { accountCurrency } from '../services/currency.service';
+import { type WalletCurrencyRule, assertUsable, assertWalletUsable } from '../services/guards';
 
 // ---------------------------------------------------------------- prepared records
 
@@ -102,6 +115,8 @@ export interface PreviewResult extends ImportPreview {
 interface Context {
   today: IsoDate;
   options: ImportOptions;
+  /** The account's currency (gold, certificates and a wallet without a currency column use it). */
+  accountCurrency: string;
   wallets: Map<string, Wallet>;
   categories: Map<string, ExpenseCategory>;
   sources: Map<string, IncomeSource>;
@@ -121,10 +136,11 @@ function byName<T extends { name: string; status: string }>(rows: T[]): Map<stri
 }
 
 async function loadContext(q: Queryable, options: ImportOptions, todayDate: IsoDate): Promise<Context> {
-  const [wallets, categories, sources] = await Promise.all([ref.listWallets(q, 'all'), ref.listCategories(q, 'all'), ref.listIncomeSources(q, 'all')]);
+  const [wallets, categories, sources, account] = await Promise.all([ref.listWallets(q, 'all'), ref.listCategories(q, 'all'), ref.listIncomeSources(q, 'all'), accountCurrency(q)]);
   return {
     today: todayDate,
     options,
+    accountCurrency: account,
     wallets: byName(wallets),
     categories: byName(categories),
     sources: byName(sources),
@@ -147,6 +163,8 @@ const SCHEMA_FIELD: Record<string, string> = {
 class RowBuilder {
   readonly messages: RowMessage[] = [];
   readonly values: Record<string, string | null> = {};
+  /** The wallets resolved so far, by field. */
+  readonly walletOf: Record<string, Wallet> = {};
   constructor(
     readonly row: ImportRow,
     readonly mapping: ColumnMapping,
@@ -207,8 +225,8 @@ class RowBuilder {
     return v;
   }
 
-  /** Resolve a wallet by name and apply the same rule as requireWallet(). */
-  wallet(key: string, required: boolean, date: string | undefined): number | undefined {
+  /** Resolve a wallet by name and apply the same rules as requireWallet() (currency included). */
+  wallet(key: string, required: boolean, date: string | undefined, currency: WalletCurrencyRule = 'account'): number | undefined {
     const name = this.raw(key);
     if (!name) {
       if (required) this.error(key, `${this.label(key)}: مطلوب`);
@@ -220,8 +238,26 @@ class RowBuilder {
       return undefined;
     }
     this.values[key] = w.name;
+    this.walletOf[key] = w;
     this.rule(key, () => assertWalletUsable(w, date));
+    const needed = currency === 'any' ? null : currency === 'account' ? this.ctx.accountCurrency : currency;
+    if (needed && w.currency !== needed) {
+      this.error(key, `«${w.name}» بعملة ${w.currency}، وهذه البيانات بعملة الحساب (${needed}) فقط — اختر محفظة بعملة ${needed}`);
+    }
     return w.id;
+  }
+
+  /** An optional currency code; when given it must be the wallet's (an amount is in its wallet's currency). */
+  currencyOf(key: string, walletKey: string): void {
+    const raw = this.raw(key).toUpperCase();
+    if (!raw) return;
+    if (!/^[A-Z]{3}$/.test(raw)) {
+      this.error(key, `${this.label(key)}: رمز عملة غير صالح (مثل EGP أو USD)`);
+      return;
+    }
+    this.values[key] = raw;
+    const w = this.walletOf[walletKey];
+    if (w && w.currency !== raw) this.error(key, `المبلغ بعملة ${raw} لكن «${w.name}» بعملة ${w.currency} — المبلغ يُسجَّل بعملة محفظته`);
   }
 
   category(key: string, required: boolean): { id: number; pending?: string } | undefined {
@@ -322,7 +358,8 @@ function incomeRow(b: RowBuilder, sourceKey: string, walletKey = 'wallet'): Prep
   const date = b.date('date');
   const amount = b.amount('amount');
   const source = b.source(sourceKey, true);
-  const walletId = b.wallet(walletKey, true, date);
+  const walletId = b.wallet(walletKey, true, date, 'any');
+  b.currencyOf('currency', walletKey);
   const description = b.text('description');
   const notes = b.text('notes');
   b.futureWarning('date', date);
@@ -336,7 +373,8 @@ function expenseRow(b: RowBuilder, categoryKey: string, walletKey = 'wallet'): P
   const date = b.date('date');
   const amount = b.amount('amount');
   const category = b.category(categoryKey, true);
-  const walletId = b.wallet(walletKey, true, date);
+  const walletId = b.wallet(walletKey, true, date, 'any');
+  b.currencyOf('currency', walletKey);
   const description = b.text('description');
   const notes = b.text('notes');
   b.futureWarning('date', date);
@@ -380,19 +418,54 @@ const BUILDERS: Record<ImportDatasetKey, Builder> = {
     // Still validate the other cells so the user sees every problem at once.
     b.date('date');
     b.amount('amount');
-    b.wallet('wallet', true, undefined);
+    b.wallet('wallet', true, undefined, 'any');
     return null;
   },
 
   transfers: (b) => {
     const date = b.date('date');
     const amount = b.amount('amount');
-    const fromWalletId = b.wallet('from', true, date);
-    const toWalletId = b.wallet('to', true, date);
+    const fromWalletId = b.wallet('from', true, date, 'any');
+    const toWalletId = b.wallet('to', true, date, 'any');
+    const rawRate = b.raw('exchangeRate').replace(/,/g, '');
+    const toAmount = b.amount('toAmount', false);
     const notes = b.text('notes');
     b.futureWarning('date', date);
+    if (rawRate && !isValidRate(rawRate)) b.error('exchangeRate', `${b.label('exchangeRate')}: رقم أكبر من صفر بحد أقصى 6 منازل عشرية`);
+    const from = b.walletOf.from;
+    const to = b.walletOf.to;
+    // A conversion (two currencies) needs its rate; a transfer within one currency has none.
+    let conversion: { exchangeRate: string; toAmount: string } | null = null;
+    if (from && to && from.currency !== to.currency && amount && !b.hasErrors) {
+      const pair = ratePair(from.currency, to.currency, b.ctx.accountCurrency);
+      if (!rawRate) {
+        b.error('exchangeRate', `«${from.name}» بعملة ${from.currency} و«${to.name}» بعملة ${to.currency}: أدخل سعر الصرف (1 ${pair.base} = ? ${pair.quote})`);
+      } else {
+        const rate = normalizeRate(rawRate);
+        const computed = convertAmount(amount, from.currency, to.currency, rate, pair).toString();
+        if (toAmount && !isConsistentConversion(amount, from.currency, toAmount, to.currency, rate, pair)) {
+          b.error(
+            'toAmount',
+            `المبلغ المستلم (${formatMoney(toAmount, { currency: to.currency })}) لا يطابق ${formatMoney(amount, { currency: from.currency })} بسعر ${rate} — المتوقع ${formatMoney(computed, { currency: to.currency })}`,
+          );
+        } else {
+          conversion = { exchangeRate: rate, toAmount: toAmount ?? computed };
+          b.values.exchangeRate = rate;
+          b.values.toAmount = conversion.toAmount;
+        }
+      }
+    } else if (from && to && from.currency === to.currency && (rawRate || toAmount)) {
+      b.error(rawRate ? 'exchangeRate' : 'toAmount', `«${from.name}» و«${to.name}» بنفس العملة (${from.currency}) — اترك سعر الصرف والمبلغ المستلم فارغين`);
+    }
     if (b.hasErrors) return null;
-    const input = b.schema(transferCreateSchema, { date, amount, fromWalletId, toWalletId, notes: optionalSchemaText(notes) });
+    const input = b.schema(transferCreateSchema, {
+      date,
+      amount,
+      fromWalletId,
+      toWalletId,
+      notes: optionalSchemaText(notes),
+      ...(conversion ? { exchangeRate: conversion.exchangeRate, rateSide: 'custom', toAmount: conversion.toAmount } : {}),
+    });
     if (input) b.values.amount = input.amount;
     return input ? { kind: 'transfer', input } : null;
   },
@@ -473,9 +546,13 @@ const BUILDERS: Record<ImportDatasetKey, Builder> = {
     const openingBalance = b.amount('openingBalance', false);
     const openingDate = b.date('date');
     const notes = b.text('notes');
+    // The wallet's currency: the account's unless the file names another supported one.
+    const currency = b.raw('currency').toUpperCase() || b.ctx.accountCurrency;
+    if (!isWalletCurrency(currency, b.ctx.accountCurrency)) b.error('currency', `${b.label('currency')}: ${currency} غير متاحة للمحافظ`);
+    b.values.currency = currency;
     if (type) b.values.type = WALLET_TYPE_LABELS[type];
     if (b.hasErrors) return null;
-    const input = b.schema(walletCreateSchema, { name, type, openingBalance: openingBalance ?? '0', openingDate, notes: optionalSchemaText(notes) });
+    const input = b.schema(walletCreateSchema, { name, type, openingBalance: openingBalance ?? '0', openingDate, notes: optionalSchemaText(notes), currency });
     if (input) b.values.openingBalance = input.openingBalance;
     return input ? { kind: 'wallet', input } : null;
   },

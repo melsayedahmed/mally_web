@@ -12,8 +12,8 @@
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { Money, currencySymbol } from '@pfm/shared';
-import { type CellValue, type ExportBundle, type ExportColumn, type ExportTable, formatMoney } from './export-data';
+import { currencySymbol } from '@pfm/shared';
+import { type CellValue, type ExportBundle, type ExportColumn, type ExportTable, formatMoney, tableTotals } from './export-data';
 
 const BRAND = '#0b8a6d';
 const BRAND_DARK = '#0e483d';
@@ -230,6 +230,13 @@ export async function exportPdf(bundle: ExportBundle): Promise<Buffer> {
     y += 12;
   };
   if (position) summaryBlock(position.title, position.lines.map((l) => ({ label: l.label, value: `${formatMoney(String(l.value))} ${currencySymbol()}`, note: l.note, emphasis: l.emphasis })));
+  // Each other currency's own figures (never added to the account currency's above).
+  for (const section of bundle.summary.filter((x) => x.currency)) {
+    summaryBlock(
+      section.title,
+      section.lines.map((l) => ({ label: l.label, value: l.type === 'money' ? `${formatMoney(String(l.value))} ${currencySymbol({ currency: l.currency ?? section.currency! })}` : String(l.value), note: l.note, emphasis: l.emphasis })),
+    );
+  }
 
   // ---------------- sections (start on their own page after the summary)
   if (bundle.tables.length) newPage();
@@ -279,16 +286,18 @@ export async function exportPdf(bundle: ExportBundle): Promise<Buffer> {
     });
     doc.moveTo(left, y).lineTo(left + CONTENT_W, y).lineWidth(0.6).stroke(LINE);
     if (table.sumColumn && cols.some((c) => c.key === table.sumColumn)) {
-      ensure(rowH + 4);
-      const total = Money.sum(table.rows.map((r) => String(r[table.sumColumn!] ?? '0'))).toString();
-      doc.rect(left, y, CONTENT_W, rowH + 2).fill(BRAND_LIGHT);
-      let x = left + CONTENT_W;
-      cols.forEach((c, i) => {
-        x -= widths[i]!;
-        if (i === 0) line(doc, 'الإجمالي', x + 4, y + 5, widths[i]! - 8, { size: 9, bold: true });
-        if (c.key === table.sumColumn) line(doc, formatMoney(total), x + 4, y + 5, widths[i]! - 8, { size: 9, bold: true, align: 'left' });
-      });
-      y += rowH + 2;
+      // One total row per currency (amounts of two currencies are never added).
+      for (const { currency, total } of tableTotals(table)) {
+        ensure(rowH + 4);
+        doc.rect(left, y, CONTENT_W, rowH + 2).fill(BRAND_LIGHT);
+        let x = left + CONTENT_W;
+        cols.forEach((c, i) => {
+          x -= widths[i]!;
+          if (i === 0) line(doc, currency ? `الإجمالي (${currency})` : 'الإجمالي', x + 4, y + 5, widths[i]! - 8, { size: 9, bold: true });
+          if (c.key === table.sumColumn) line(doc, formatMoney(total), x + 4, y + 5, widths[i]! - 8, { size: 9, bold: true, align: 'left' });
+        });
+        y += rowH + 2;
+      }
     }
     if (table.note) {
       ensure(16);

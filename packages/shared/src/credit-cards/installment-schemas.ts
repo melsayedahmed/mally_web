@@ -330,6 +330,8 @@ export interface InstallmentPlanSummary {
   id: number;
   cardId: number;
   cardName: string;
+  /** The card's currency: every amount of the plan is in it. */
+  currency: string;
   description: string;
   categoryId: number | null;
   categoryName: string | null;
@@ -401,6 +403,8 @@ export interface InstallmentDue {
   lineId: number;
   cardId: number;
   cardName: string;
+  /** The card's currency (the amounts are in it). */
+  currency: string;
   description: string;
   number: number;
   count: number;
@@ -427,6 +431,12 @@ export interface InstallmentsOverview {
     /** Sum of each open plan's next installment (an estimate of the monthly commitment). */
     monthlyCommitment: MoneyString;
   };
+  /**
+   * The same totals for each currency the open plans' cards use (the
+   * account's first); plans of different currencies are never added
+   * together. `totals` is the account currency's entry.
+   */
+  totalsByCurrency: (InstallmentsOverview['totals'] & { currency: string })[];
   upcoming: InstallmentDue[];
   overdue: InstallmentDue[];
 }

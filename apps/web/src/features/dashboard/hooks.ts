@@ -1,6 +1,7 @@
-import type { DashboardOverview, ExpenseCategory, MonthlySummary, Period, WalletMovementKind } from '@pfm/shared';
+import type { ConversionSide, DashboardOverview, ExpenseCategory, MonthlySummary, Period, WalletMovementKind } from '@pfm/shared';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api } from '../../lib/api';
+import type { ReportViewParams } from '../reports/hooks';
 
 export function useMonthlySummary(period: Period) {
   return useQuery({
@@ -19,10 +20,10 @@ export function useCategories() {
 }
 
 /** The full dashboard for the selected month/year (all monthly sections follow the period). */
-export function useDashboardOverview(period: Period) {
+export function useDashboardOverview(period: Period, view: ReportViewParams = {}) {
   return useQuery({
-    queryKey: ['dashboard', 'overview', period.year, period.month],
-    queryFn: () => api.get<DashboardOverview>('/dashboard/overview', { year: period.year, month: period.month }),
+    queryKey: ['dashboard', 'overview', period.year, period.month, view],
+    queryFn: () => api.get<DashboardOverview>('/dashboard/overview', { year: period.year, month: period.month, ...view }),
     placeholderData: keepPreviousData,
   });
 }
@@ -33,6 +34,8 @@ export interface LedgerEntry {
   sourceId: number;
   walletId: number;
   walletName: string;
+  /** The wallet's currency: `amount` is in it. */
+  currency: string;
   date: string;
   amount: string;
   description: string | null;
@@ -42,6 +45,8 @@ export interface LedgerEntry {
   transferFeePayer: 'source' | 'destination' | null;
   /** Expense rows: the fee charged with the expense (its own expense row). */
   expenseFee: string | null;
+  /** A conversion: the other wallet's side and the rate. */
+  conversion: ConversionSide | null;
 }
 
 /** Every wallet movement of the selected month, newest first (recent activity). */

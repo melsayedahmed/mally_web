@@ -36,10 +36,12 @@ export interface SavingsMetrics {
 
 export async function savingsMetrics(q: Queryable, fromMonth: string, emergencyStartedAt: string | null): Promise<SavingsMetrics> {
   const { rows } = await q.query<{ k: 'day' | 'month' | 'emergency' | 'wallets'; key: string; v: string }>(
-    `WITH sw AS (SELECT id FROM wallets WHERE is_savings),
+    // Savings wallets in the account's currency: the targets and the savings they count are amounts in it
+    // (a savings wallet in another currency is never added to them). Money arriving from another currency counts as received.
+    `WITH sw AS (SELECT id FROM wallets WHERE is_savings AND currency = account_currency()),
      f AS (
        SELECT created_at, date, amount FROM income_transactions WHERE wallet_id IN (SELECT id FROM sw)
-       UNION ALL SELECT created_at, date, amount FROM wallet_transfers
+       UNION ALL SELECT created_at, date, coalesce(to_amount, amount) FROM wallet_transfers
          WHERE to_wallet_id IN (SELECT id FROM sw) AND from_wallet_id NOT IN (SELECT id FROM sw)
        UNION ALL SELECT created_at, date, -amount FROM wallet_transfers
          WHERE from_wallet_id IN (SELECT id FROM sw) AND to_wallet_id NOT IN (SELECT id FROM sw)

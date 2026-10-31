@@ -72,7 +72,7 @@ describe('CSV import', () => {
   it('detects the dataset and Arabic headers, previews, imports and records history', async () => {
     const p = await prepare(csv(TX_CSV), 'transactions_september.csv');
     expect(p.sheet.suggestedDataset).toBe('transactions');
-    expect(p.body.mapping).toEqual({ date: 0, description: 1, amount: 2, type: 3, category: 4, wallet: 5, notes: null });
+    expect(p.body.mapping).toEqual({ date: 0, description: 1, amount: 2, type: 3, category: 4, wallet: 5, notes: null, currency: null });
 
     const preview = (await ctx.post('/api/imports/preview', p.body)).body.data;
     expect(preview).toMatchObject({ total: 4, errors: 0, duplicates: 0, toImport: 4 });

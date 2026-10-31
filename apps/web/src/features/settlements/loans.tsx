@@ -43,7 +43,7 @@ import { formatShortDate } from '../../lib/format';
 import { formatMoney } from '../../lib/money';
 import { newRequestId } from '../../lib/request-id';
 import { useMasterList } from '../settings/hooks';
-import { optionLabel, selectableOptions } from '../settings/options';
+import { optionLabel, selectableOptions, inCurrency } from '../settings/options';
 import { useEntityForm } from '../settings/useEntityForm';
 import { useSettlementMutations } from './hooks';
 
@@ -419,7 +419,7 @@ export function SettleLoanModal({ record, onClose }: { record: SettlementDetail;
         <TextField label={t('التاريخ')} type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
         <SelectField label={t('المحفظة المدفوع منها')} required value={form.walletId} onChange={(e) => set('walletId', e.target.value)} error={errors.walletId}>
           <option value="">{t('اختر المحفظة…')}</option>
-          {selectableOptions(wallets.data).map((o) => (
+          {selectableOptions(inCurrency(wallets.data)).map((o) => (
             <option key={o.id} value={o.id}>
               {optionLabel(o)}
             </option>

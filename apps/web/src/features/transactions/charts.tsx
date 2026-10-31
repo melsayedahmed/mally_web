@@ -12,7 +12,7 @@ import { Card, CardHeader, MoneyText } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/States';
 import { PrivacyBlur } from '../../components/ui/PrivateChart';
 import { cn } from '../../lib/cn';
-import { formatMoney } from '../../lib/money';
+import { useFormatMoney } from '../../lib/currency';
 import { usePrivacy } from '../../lib/privacy';
 import { segment, segmented } from '../../components/ui/Filters';
 import { formatDate, formatShortDate, formatWeekday } from '../../lib/format';
@@ -22,6 +22,7 @@ import { t } from '@pfm/shared';
 export const pct = (value: string, max: Money) => (max.isZero() ? '0' : (toPercentString(Money.of(value).ratioTo(max)) ?? '0'));
 
 export function DailyChart({ title, subtitle, days, barClass }: { title: string; subtitle?: string; days: DailyTotal[]; barClass: string }) {
+  const formatMoney = useFormatMoney();
   const [view, setView] = useState<'chart' | 'table'>('chart');
   const [active, setActive] = useState<number | null>(null);
   const max = days.reduce((m, d) => Money.max(m, d.total), Money.zero());

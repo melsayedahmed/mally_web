@@ -20,7 +20,7 @@
  * translated whole by translateText(): exact sources first, then sources
  * with placeholders ({name}, {0}…) matched as patterns.
  */
-import type { AppLanguage } from '../currency/catalog';
+import { type AppLanguage, currencyInfo } from '../currency/catalog';
 import { currencySymbol, formatMoney, moneyDisplay } from '../money';
 
 /** Values put into a text; like a template literal, null / undefined / booleans are written as they print. */
@@ -29,7 +29,7 @@ export type TranslationVars = Record<string, TranslationValue> | readonly Transl
 export type Dictionary = Record<string, string>;
 
 const dictionaries: Partial<Record<AppLanguage, Dictionary>> = {};
-const patterns: Partial<Record<AppLanguage, { re: RegExp; names: string[]; target: string }[]>> = {};
+const patterns: Partial<Record<AppLanguage, { re: RegExp; names: string[]; target: string; source: string }[]>> = {};
 const missing = new Set<string>();
 
 const ARABIC = /[؀-ۿ]/;
@@ -39,7 +39,7 @@ const PLACEHOLDER = /\{([A-Za-z0-9_]+)\}/g;
 export function registerTranslations(lang: AppLanguage, dict: Dictionary): void {
   dictionaries[lang] = { ...dictionaries[lang], ...dict };
   // Sources with placeholders become patterns for translateText().
-  const list: { re: RegExp; names: string[]; target: string }[] = [];
+  const list: { re: RegExp; names: string[]; target: string; source: string }[] = [];
   for (const [source, target] of Object.entries(dictionaries[lang]!)) {
     if (!source.includes('{')) continue;
     const names: string[] = [];
@@ -53,7 +53,7 @@ export function registerTranslations(lang: AppLanguage, dict: Dictionary): void 
         return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       })
       .join('');
-    list.push({ re: new RegExp(`^${body}$`), names, target });
+    list.push({ re: new RegExp(`^${body}$`), names, target, source });
   }
   // Longer (more specific) sources first.
   patterns[lang] = list.sort((a, b) => b.re.source.length - a.re.source.length);
@@ -84,7 +84,8 @@ function interpolate(text: string, vars?: TranslationVars, lang?: AppLanguage): 
   if (!vars) return text;
   const value = (v: TranslationValue) => {
     const s = String(v);
-    return lang && lang !== 'ar' && typeof v === 'string' ? (dictionaries[lang]?.[s] ?? s) : s;
+    const known = lang && lang !== 'ar' && typeof v === 'string' ? dictionaries[lang]?.[s] : undefined;
+    return known === undefined ? s : accountCurrency(known, lang!, s);
   };
   return text.replace(PLACEHOLDER, (whole, name: string) => {
     if (Array.isArray(vars)) return Number(name) < vars.length ? value(vars[Number(name)]) : whole;
@@ -102,25 +103,29 @@ function lookup(lang: AppLanguage, source: string): string {
 }
 
 /**
- * Texts written with the pound's symbol ("ج.م", and "EGP" in their English
- * translations) name the account's ledger currency: an account kept in
- * another currency sees its own symbol.
+ * Texts written with the pound's symbol ("ج.م" in the Arabic source, and
+ * "EGP" in its English translation) name the account's ledger currency: an
+ * account kept in another currency sees its own symbol. Only the text itself
+ * — never the values put into it: an amount formatted in its own currency (a
+ * dollar wallet's, or a pound amount in a dollar account) keeps its label —
+ * and only a source that writes «ج.م» (one that names the code itself, like
+ * "جنيه مصري (EGP)", means the pound).
  */
-function accountCurrency(text: string, lang: AppLanguage): string {
+function accountCurrency(text: string, lang: AppLanguage, source: string): string {
   const { currency } = moneyDisplay();
-  if (currency === 'EGP') return text;
+  if (currency === 'EGP' || !source.includes('ج.م')) return text;
   return lang === 'ar' ? text.replace(/ج\.م/g, currencySymbol({ lang: 'ar' })) : text.replace(/\bEGP\b/g, currencySymbol({ lang: 'en' }));
 }
 
 /** The text in the current language (the Arabic source when there is no translation). */
 export function t(source: string, vars?: TranslationVars): string {
   const lang = currentLanguage();
-  return accountCurrency(interpolate(lookup(lang, source), vars, lang), lang);
+  return interpolate(accountCurrency(lookup(lang, source), lang, source), vars, lang);
 }
 
 /** In a given language (e.g. a notice written for another account than the request's). */
 export function tIn(lang: AppLanguage, source: string, vars?: TranslationVars): string {
-  return accountCurrency(interpolate(lookup(lang, source), vars, lang), lang);
+  return interpolate(accountCurrency(lookup(lang, source), lang, source), vars, lang);
 }
 
 export interface PluralForms {
@@ -149,29 +154,36 @@ export function tn(count: number, forms: PluralForms, vars?: Record<string, Tran
 export function translateText(text: string, lang: AppLanguage = currentLanguage()): string {
   if (lang === 'ar' || !text || !ARABIC.test(text)) return text;
   const exact = dictionaries[lang]?.[text];
-  if (exact !== undefined) return accountCurrency(exact, lang);
+  if (exact !== undefined) return accountCurrency(exact, lang, text);
   for (const p of patterns[lang] ?? []) {
     const m = p.re.exec(text);
     if (!m) continue;
     const vars: Record<string, string> = {};
     // The values (names, dates, amounts — often the user's own data) are carried over as they are; a value
     // that is itself a whole known text (a sentence the message was built from) is translated, and amounts
-    // written the Arabic way ("1,000.00 ج.م") are written the English way.
+    // written the Arabic way ("1,000.00 ج.م", "50.00 USD") are written the English way, each in its currency.
     p.names.forEach((n, i) => {
       const v = m[i + 1]!;
-      vars[n] = englishAmounts(dictionaries[lang]?.[v] ?? v);
+      const known = dictionaries[lang]?.[v];
+      vars[n] = known === undefined ? englishAmounts(v) : accountCurrency(known, lang, v);
     });
-    return accountCurrency(interpolate(p.target, vars), lang);
+    return interpolate(accountCurrency(p.target, lang, p.source), vars);
   }
   if (dictionaries[lang]) missing.add(text);
   return text;
 }
 
-/** "1,234.50 ج.م" (or the account's Arabic symbol) inside an English text → "EGP 1,234.50". */
+/**
+ * Amounts written the Arabic way inside an English text, written the English
+ * way in their own currency: "1,234.50 ج.م" → "EGP 1,234.50" («ج.م» is only
+ * ever the pound's label), "500.00 USD" → "USD 500.00".
+ */
 function englishAmounts(text: string): string {
-  const arSymbol = currencySymbol({ lang: 'ar' }).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const re = new RegExp(`(-?)\u200e?(-?[\\d,]+(?:\\.\\d+)?) (?:ج\\.م|${arSymbol})`, 'g');
-  return text.replace(re, (_m, sign: string, num: string) => formatMoney(`${sign}${num.replace(/,/g, '')}`.replace(/^--/, '-'), { lang: 'en' }));
+  return text.replace(/(-?)\u200e?(-?[\d,]+(?:\.\d+)?) (ج\.م|[A-Z]{3}\b)/g, (whole, sign: string, num: string, label: string) => {
+    const currency = label === 'ج.م' ? 'EGP' : label;
+    if (!currencyInfo(currency)) return whole;
+    return formatMoney(`${sign}${num.replace(/,/g, '')}`.replace(/^--/, '-'), { lang: 'en', currency });
+  });
 }
 
 /** Sources shown in Arabic because the active dictionary has no entry (for tests and development). */

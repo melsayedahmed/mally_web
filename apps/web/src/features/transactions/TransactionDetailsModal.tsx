@@ -3,6 +3,7 @@ import { Lock, Pencil, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Button } from '../../components/ui/Button';
 import { MoneyText } from '../../components/ui/Card';
+import { MoneyCurrency } from '../../lib/currency';
 import { Modal } from '../../components/ui/Modal';
 import { formatDate, formatTimestamp, formatWeekday } from '../../lib/format';
 import { TX_CONFIG, type TxKind, type TxRow, refOf } from './config';
@@ -46,90 +47,93 @@ export function TransactionDetailsModal({
   const fee = 'transferAmount' in row && row.transferAmount !== null ? row : null;
   // An expense with its fee (the fee is its own linked expense row).
   const withFee = 'feeAmount' in row && Money.of(row.feeAmount).isPositive() ? row : null;
+  // Every amount of the record is in its wallet's currency.
   return (
-    <Modal
-      open
-      onClose={onClose}
-      title={kind === 'income' ? t('تفاصيل الدخل') : t('تفاصيل المصروف')}
-      size="sm"
-      footer={
-        row.linkedTo ? undefined : (
-          <>
-            <Button variant="secondary" icon={<Trash2 className="size-4" />} onClick={onDelete}>
-              {t('حذف')}
-            </Button>
-            <Button icon={<Pencil className="size-4" />} onClick={onEdit}>
-              {t('تعديل')}
-            </Button>
-          </>
-        )
-      }
-    >
-      <div className="mb-2 rounded-xl bg-slate-50 px-4 py-4 text-center dark:bg-slate-800/50">
-        <MoneyText value={fee?.outgoingTotal ?? row.amount} className="text-2xl font-bold text-slate-900 dark:text-white" />
-        {fee?.outgoingTotal && <p className="mt-0.5 text-xs text-slate-500">{t('إجمالي ما خرج من المحفظة')}</p>}
-        {withFee && <p className="mt-0.5 text-xs text-slate-500">{t('مبلغ المصروف (بدون الرسوم)')}</p>}
-        {'linkedTo' in row && row.linkedTo === 'expense_fee' && 'parentAmount' in row && row.parentAmount && (
-          <p className="mt-0.5 text-xs text-slate-500">
-            {t('رسوم على مصروف')}{' '}<MoneyText value={row.parentAmount} />
+    <MoneyCurrency currency={row.currency}>
+      <Modal
+        open
+        onClose={onClose}
+        title={kind === 'income' ? t('تفاصيل الدخل') : t('تفاصيل المصروف')}
+        size="sm"
+        footer={
+          row.linkedTo ? undefined : (
+            <>
+              <Button variant="secondary" icon={<Trash2 className="size-4" />} onClick={onDelete}>
+                {t('حذف')}
+              </Button>
+              <Button icon={<Pencil className="size-4" />} onClick={onEdit}>
+                {t('تعديل')}
+              </Button>
+            </>
+          )
+        }
+      >
+        <div className="mb-2 rounded-xl bg-slate-50 px-4 py-4 text-center dark:bg-slate-800/50">
+          <MoneyText value={fee?.outgoingTotal ?? row.amount} className="text-2xl font-bold text-slate-900 dark:text-white" />
+          {fee?.outgoingTotal && <p className="mt-0.5 text-xs text-slate-500">{t('إجمالي ما خرج من المحفظة')}</p>}
+          {withFee && <p className="mt-0.5 text-xs text-slate-500">{t('مبلغ المصروف (بدون الرسوم)')}</p>}
+          {'linkedTo' in row && row.linkedTo === 'expense_fee' && 'parentAmount' in row && row.parentAmount && (
+            <p className="mt-0.5 text-xs text-slate-500">
+              {t('رسوم على مصروف')}{' '}<MoneyText value={row.parentAmount} />
+            </p>
+          )}
+          <p className="mt-1 text-xs text-slate-500">
+            {formatWeekday(row.date)} · {formatDate(row.date)}
           </p>
+        </div>
+        {withFee && (
+          <dl className="mb-2 divide-y divide-slate-100 rounded-xl border border-slate-100 px-3 dark:divide-slate-800 dark:border-slate-800">
+            <Row label={t('مبلغ المصروف')}>
+              <MoneyText value={withFee.amount} />
+            </Row>
+            <Row label={t('رسوم العملية (مصروف منفصل)')}>
+              <MoneyText value={withFee.feeAmount} className="font-semibold" />
+            </Row>
+            <Row label={t('إجمالي الخصم من المحفظة')}>
+              <MoneyText value={Money.of(withFee.amount).plus(withFee.feeAmount).toString()} className="font-semibold" />
+            </Row>
+          </dl>
         )}
-        <p className="mt-1 text-xs text-slate-500">
-          {formatWeekday(row.date)} · {formatDate(row.date)}
-        </p>
-      </div>
-      {withFee && (
-        <dl className="mb-2 divide-y divide-slate-100 rounded-xl border border-slate-100 px-3 dark:divide-slate-800 dark:border-slate-800">
-          <Row label={t('مبلغ المصروف')}>
-            <MoneyText value={withFee.amount} />
+        {fee && (
+          <dl className="mb-2 divide-y divide-slate-100 rounded-xl border border-slate-100 px-3 dark:divide-slate-800 dark:border-slate-800">
+            <Row label={t('مبلغ التحويل')}>
+              <MoneyText value={fee.transferAmount!} />
+            </Row>
+            <Row label={t('رسوم التحويل (المصروف المحتسب)')}>
+              <MoneyText value={row.amount} className="font-semibold" />
+            </Row>
+            {fee.outgoingTotal && (
+              <Row label={t('إجمالي الخارج')}>
+                <MoneyText value={fee.outgoingTotal} className="font-semibold" />
+              </Row>
+            )}
+          </dl>
+        )}
+        <dl className="divide-y divide-slate-100 dark:divide-slate-800">
+          <Row label={cfg.refLabel}>
+            <span className="inline-flex items-center gap-2">
+              {ref.color && <span className="size-2.5 rounded-full" style={{ backgroundColor: ref.color }} aria-hidden />}
+              {ref.name}
+            </span>
           </Row>
-          <Row label={t('رسوم العملية (مصروف منفصل)')}>
-            <MoneyText value={withFee.feeAmount} className="font-semibold" />
+          <Row label={t('المحفظة')}>{row.walletName}</Row>
+          <Row label={t('ملاحظات')}>{row.notes ?? row.description ?? <span className="text-slate-400">—</span>}</Row>
+          <Row label={t('تاريخ التسجيل')}>
+            <span className="num text-xs">{formatTimestamp(row.createdAt)}</span>
           </Row>
-          <Row label={t('إجمالي الخصم من المحفظة')}>
-            <MoneyText value={Money.of(withFee.amount).plus(withFee.feeAmount).toString()} className="font-semibold" />
-          </Row>
-        </dl>
-      )}
-      {fee && (
-        <dl className="mb-2 divide-y divide-slate-100 rounded-xl border border-slate-100 px-3 dark:divide-slate-800 dark:border-slate-800">
-          <Row label={t('مبلغ التحويل')}>
-            <MoneyText value={fee.transferAmount!} />
-          </Row>
-          <Row label={t('رسوم التحويل (المصروف المحتسب)')}>
-            <MoneyText value={row.amount} className="font-semibold" />
-          </Row>
-          {fee.outgoingTotal && (
-            <Row label={t('إجمالي الخارج')}>
-              <MoneyText value={fee.outgoingTotal} className="font-semibold" />
+          {row.updatedAt !== row.createdAt && (
+            <Row label={t('آخر تعديل')}>
+              <span className="num text-xs">{formatTimestamp(row.updatedAt)}</span>
             </Row>
           )}
         </dl>
-      )}
-      <dl className="divide-y divide-slate-100 dark:divide-slate-800">
-        <Row label={cfg.refLabel}>
-          <span className="inline-flex items-center gap-2">
-            {ref.color && <span className="size-2.5 rounded-full" style={{ backgroundColor: ref.color }} aria-hidden />}
-            {ref.name}
-          </span>
-        </Row>
-        <Row label={t('المحفظة')}>{row.walletName}</Row>
-        <Row label={t('ملاحظات')}>{row.notes ?? row.description ?? <span className="text-slate-400">—</span>}</Row>
-        <Row label={t('تاريخ التسجيل')}>
-          <span className="num text-xs">{formatTimestamp(row.createdAt)}</span>
-        </Row>
-        {row.updatedAt !== row.createdAt && (
-          <Row label={t('آخر تعديل')}>
-            <span className="num text-xs">{formatTimestamp(row.updatedAt)}</span>
-          </Row>
+        {row.linkedTo && (
+          <p className="mt-3 flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+            <Lock className="mt-0.5 size-3.5 shrink-0" />
+            {LINK_TEXT[row.linkedTo]}
+          </p>
         )}
-      </dl>
-      {row.linkedTo && (
-        <p className="mt-3 flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
-          <Lock className="mt-0.5 size-3.5 shrink-0" />
-          {LINK_TEXT[row.linkedTo]}
-        </p>
-      )}
-    </Modal>
+      </Modal>
+    </MoneyCurrency>
   );
 }

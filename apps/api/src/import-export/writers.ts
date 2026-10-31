@@ -8,7 +8,7 @@
  * real dates — so values can be summed and filtered, and the sheets can be
  * imported back unchanged.
  */
-import { DATASETS, type ImportDatasetKey, currencySymbol, toCsv } from '@pfm/shared';
+import { DATASETS, type ImportDatasetKey, currencyInfo, currencySymbol, toCsv } from '@pfm/shared';
 import type * as ExcelJSTypes from 'exceljs';
 import type { DataValidation, Workbook, Worksheet } from 'exceljs';
 import type { CellValue, ExportBundle, ExportColumn, ExportTable } from './export-data';
@@ -18,11 +18,16 @@ const BRAND_LIGHT = 'FFECFDF7';
 const ZEBRA = 'FFF8FAFC';
 const BORDER = 'FFE2E8F0';
 /** Two decimals; up to eight when the value has them (a certificate's exact return, e.g. 159.375), as on screen. */
-/** Money cells: the account's currency symbol (exports run in the account's request). */
-const moneyFmt = () => {
-  const sym = currencySymbol().replace(/"/g, '');
+/**
+ * Money cells: the account's currency symbol (exports run in the account's
+ * request), or `currency`'s. A sheet of several currencies has plain numbers
+ * beside its currency column (no symbol could be right for every row).
+ */
+const moneyFmt = (currency?: string) => {
+  const sym = currencySymbol(currency ? { currency } : {}).replace(/"/g, '');
   return `#,##0.00###### "${sym}";-#,##0.00###### "${sym}"`;
 };
+const PLAIN_MONEY = '#,##0.00######;-#,##0.00######';
 
 type ExcelJSModule = typeof ExcelJSTypes;
 
@@ -75,7 +80,8 @@ function styleHeader(ws: Worksheet, rowNumber: number, columns: number) {
 /** One data sheet: header + rows, typed cells, frozen header, filter. */
 function addTableSheet(wb: Workbook, table: ExportTable, name = table.title) {
   const ws = wb.addWorksheet(sheetName(name), { views: [{ rightToLeft: true, state: 'frozen', ySplit: 1 }] });
-  ws.columns = table.columns.map((c) => ({ header: c.label, key: c.key, width: c.width, style: c.type === 'money' ? { numFmt: moneyFmt() } : FORMATS[c.type] ? { numFmt: FORMATS[c.type] } : {} }));
+  const money = table.currencyColumn ? PLAIN_MONEY : moneyFmt();
+  ws.columns = table.columns.map((c) => ({ header: c.label, key: c.key, width: c.width, style: c.type === 'money' ? { numFmt: money } : FORMATS[c.type] ? { numFmt: FORMATS[c.type] } : {} }));
   for (const r of table.rows) {
     ws.addRow(Object.fromEntries(table.columns.map((c) => [c.key, excelValue(r[c.key] ?? null, c.type)])));
   }
@@ -109,7 +115,12 @@ export async function exportWorkbook(bundle: ExportBundle): Promise<Buffer> {
       ['البريد الإلكتروني', bundle.owner.email],
       ['تاريخ التقرير', bundle.generatedAt],
       ['الفترة', bundle.range.label],
-      ['العملة', 'جنيه مصري (EGP)'],
+      [
+        'العملة',
+        [bundle.currency.account, ...bundle.currency.others]
+          .map((c) => `${currencyInfo(c)?.names.ar ?? c} (${c})`)
+          .join(' · ') + (bundle.currency.others.length ? ' — كل مبلغ بعملة محفظته، ولا تُجمع عملتان' : ''),
+      ],
     ];
     let r = 3;
     for (const [k, v] of info) {
@@ -133,7 +144,7 @@ export async function exportWorkbook(bundle: ExportBundle): Promise<Buffer> {
         const value = ws.getCell(r, 2);
         label.value = line.label;
         value.value = line.type === 'money' ? Number(line.value) : line.value;
-        if (line.type === 'money') value.numFmt = moneyFmt();
+        if (line.type === 'money') value.numFmt = moneyFmt(line.currency);
         if (line.emphasis) {
           for (const c of [label, value]) {
             c.font = { bold: true };

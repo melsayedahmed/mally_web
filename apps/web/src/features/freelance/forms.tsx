@@ -35,7 +35,7 @@ import { formatMoney } from '../../lib/money';
 import { newRequestId } from '../../lib/request-id';
 import { Segmented } from '../payday/forms';
 import { useMasterList } from '../settings/hooks';
-import { optionLabel, selectableOptions } from '../settings/options';
+import { optionLabel, selectableOptions, inCurrency } from '../settings/options';
 import { useEntityForm } from '../settings/useEntityForm';
 import { useFreelanceClients, useFreelanceMutations, useFreelanceTags } from './hooks';
 import { t as tl } from '@pfm/shared';
@@ -442,7 +442,7 @@ export function ReceiptFormModal({ project, obligationId, onClose }: { project: 
             <>
               <SelectField label={tl('المحفظة')} required value={form.walletId} onChange={(e) => set('walletId', e.target.value)} error={errors.walletId}>
                 <option value="">{tl('اختر المحفظة…')}</option>
-                {selectableOptions(wallets.data).map((w) => (
+                {selectableOptions(inCurrency(wallets.data)).map((w) => (
                   <option key={w.id} value={w.id}>
                     {optionLabel(w)}
                   </option>

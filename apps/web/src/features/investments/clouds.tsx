@@ -64,7 +64,7 @@ import { ApiError } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { formatShortDate, formatTimestamp } from '../../lib/format';
 import { useMasterList } from '../settings/hooks';
-import { optionLabel, selectableOptions } from '../settings/options';
+import { optionLabel, selectableOptions, inCurrency } from '../settings/options';
 import { useEntityForm } from '../settings/useEntityForm';
 import { useCloud, useClouds, useInvestmentMutations, useInvestments } from './hooks';
 import { Kpi, PerformanceChart } from './ui';
@@ -567,7 +567,7 @@ function CloudSourceField({
         <option value="cash">
           {deposit ? tl('من') : tl('إلى')}{' '}{tl('نقدية المحفظة الاستثمارية')}{cash !== null ? tl(' — {0} متاحة', [formatMoney(cash)]) : ''}
         </option>
-        {selectableOptions(wallets.data)
+        {selectableOptions(inCurrency(wallets.data))
             .filter((w) => w.type !== 'card')
             .map((o) => (
               <option key={o.id} value={o.id}>

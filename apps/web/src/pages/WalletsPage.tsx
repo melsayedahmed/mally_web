@@ -1,9 +1,11 @@
-import { type WalletListItem, type WalletSortMode, sortWallets, totalWalletsBalance } from '@pfm/shared';
+import { type WalletListItem, type WalletSortMode, sortWallets } from '@pfm/shared';
 import { ArrowLeftRight, ArrowUpDown, Check, Settings2, Wallet as WalletIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Button } from '../components/ui/Button';
-import { Card, MoneyText } from '../components/ui/Card';
+import { Card } from '../components/ui/Card';
+import { CurrencyAmounts, totalsByCurrency } from '../features/currency/ui';
+import { MoneyCurrency } from '../lib/currency';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
 import { useToast } from '../components/ui/Toast';
 import { useMasterList } from '../features/settings/hooks';
@@ -60,7 +62,8 @@ export function WalletsPage() {
     order.data?.ids,
   );
   const wallets = sortWallets(listed, mode);
-  const total = totalWalletsBalance(data);
+  // Per currency: the balances of wallets in different currencies are never added together.
+  const totals = totalsByCurrency(data, (w) => w.currency, (w) => w.balance.balance);
   const selected: WalletListItem | undefined = data.find((w) => w.id === selectedId) ?? wallets[0];
   const drafted = draft ? draft.map((id) => wallets.find((w) => w.id === id)).filter((w): w is WalletListItem => !!w) : [];
   const startReorder = () => setDraft(sortWallets(listed, 'custom').map((w) => w.id));
@@ -98,8 +101,8 @@ export function WalletsPage() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-sm text-slate-500">{t('إجمالي أموالك في كل المحافظ')}</p>
-          <MoneyText value={total} colored className="mt-1 block text-3xl font-bold text-slate-900 dark:text-white" />
+          <p className="text-sm text-slate-500">{totals.length > 1 ? t('إجمالي أموالك في كل المحافظ — لكل عملة وحدها') : t('إجمالي أموالك في كل المحافظ')}</p>
+          <CurrencyAmounts amounts={totals} colored className="mt-1 text-3xl font-bold text-slate-900 dark:text-white" />
         </div>
         <div className="flex flex-wrap gap-2">
           <Link
@@ -175,18 +178,20 @@ export function WalletsPage() {
       </section>
 
       {selected && (
-        <section aria-label={t('تفاصيل {0}', [selected.name])} className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-          <div className="flex flex-col gap-3">
-            <WalletBreakdown wallet={selected} />
-            <WalletSettingsCard key={selected.id} wallet={selected} />
-            {selected.status === 'active' && (
-              <Button variant="secondary" icon={<ArrowLeftRight className="size-4" />} onClick={() => setTransferFrom(selected.id)}>
-                {t('تحويل من {0}', [selected.name])}
-              </Button>
-            )}
-          </div>
-          <WalletStatement walletId={selected.id} period={period} />
-        </section>
+        <MoneyCurrency currency={selected.currency}>
+          <section aria-label={t('تفاصيل {0}', [selected.name])} className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+            <div className="flex flex-col gap-3">
+              <WalletBreakdown wallet={selected} />
+              <WalletSettingsCard key={selected.id} wallet={selected} />
+              {selected.status === 'active' && (
+                <Button variant="secondary" icon={<ArrowLeftRight className="size-4" />} onClick={() => setTransferFrom(selected.id)}>
+                  {t('تحويل من {0}', [selected.name])}
+                </Button>
+              )}
+            </div>
+            <WalletStatement walletId={selected.id} period={period} />
+          </section>
+        </MoneyCurrency>
       )}
 
       {transferFrom !== null && (

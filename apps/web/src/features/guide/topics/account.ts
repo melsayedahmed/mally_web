@@ -14,6 +14,7 @@ export const ACCOUNT_TOPICS: GuideTopic[] = [
     elements: [
       L('تبويب لكل قائمة، مع تصفية حسب الحالة وإضافة وتعديل.', 'A tab per list, with a status filter, add and edit.'),
       L('الميزانية الافتراضية الشهرية لكل تصنيف.', 'Each category’s default monthly budget.'),
+      L('عملة كل محفظة بجانبها، وإجمالي الأرصدة لكل عملة.', 'Each wallet’s currency beside it, and the balances’ total per currency.'),
       L('«الحالات المالية»: أسماء حالات السلف والديون والجمعيات.', '“Financial statuses”: the status names of loans, debts and associations.'),
     ],
     workflows: [
@@ -28,9 +29,11 @@ export const ACCOUNT_TOPICS: GuideTopic[] = [
     rules: [
       L('الحذف النهائي فقط لعنصر لم يُستخدم في أي عملية؛ وإلا يُؤرشف.', 'Permanent deletion is only for an item no entry uses; otherwise it is archived.'),
       L('الأسماء المكررة مرفوضة بعد توحيد الكتابة (الهمزات والتاء المربوطة والتشكيل لا تُميّز).', 'Duplicate names are refused after normalising the spelling (hamza, taa marbuta and diacritics don’t count).'),
+      L('عملة المحفظة (الجنيه أو الدولار) تُختار عند إنشائها ولا تتغير بعد تسجيل أي عملية عليها؛ عملة محفظة البطاقة تُختار من صفحة البطاقة.', 'A wallet’s currency (pound or dollar) is chosen when it is created and can’t change once an entry is recorded on it; a card wallet’s currency is chosen on the card’s page.'),
+      L('لكل محفظة إعدادات تحويل بين العملات اختيارية في نموذجها: سعر شراء وبيع خاص ونسبة رسوم ومبلغ ثابت — تُطبق على التحويلات الجديدة فقط.', 'Each wallet has optional currency conversion settings in its form: its own buy and sell rates, a fee percentage and a fixed amount — they apply to new transfers only.'),
     ],
     cautions: [L('تصنيف «جمعيات» ومصدر «عوائد الشهادات» تابعان للنظام ولا يتغير اسمهما.', 'The «جمعيات» category and the «عوائد الشهادات» source belong to the system and keep their names.')],
-    related: ['wallets', 'budget', 'expenses'],
+    related: ['wallets', 'exchange-rates', 'budget', 'expenses'],
     sources: ['apps/web/src/features/settings/sections.tsx', 'apps/web/src/features/settings/MasterSection.tsx', 'apps/web/src/features/settings/StatusesSection.tsx', 'apps/web/src/features/settings/CategoryFormModal.tsx', 'apps/web/src/features/settings/WalletFormModal.tsx', 'apps/web/src/features/settings/IncomeSourceFormModal.tsx'],
     shot: { path: '/settings/categories' },
     keywords: L('تصنيف مصدر محفظة أرشفة', 'category source wallet archive'),
@@ -59,12 +62,55 @@ export const ACCOUNT_TOPICS: GuideTopic[] = [
     purpose: L('اختر لغة الواجهة وعملة حسابك مرة واحدة؛ تتبعها كل الشاشات والتقارير والرسائل.', 'Choose the interface language and your account currency once; every screen, report and message follows them.'),
     elements: [L('اختيار اللغة، واختيار العملة من قائمة عملات العالم مع البحث.', 'The language choice, and the currency picked from a searchable list of world currencies.')],
     workflows: [],
-    rules: [L('العملة اسم عرض فقط: لا يحوّل التطبيق بين العملات.', 'The currency is a display label only: the app doesn’t convert between currencies.')],
+    rules: [
+      L('عملة الحساب عملتك الأساسية: المحافظ الجديدة والذهب والشهادات والسلف والميزانيات بها.', 'The account currency is your main currency: new wallets, gold, certificates, loans and budgets use it.'),
+      L('يمكن أن تكون لمحفظة أو بطاقة عملة أخرى (الدولار)، ولا تُحوَّل المبالغ أبداً؛ التحويل بين عملتين يتم بسعر تختاره أنت.', 'A wallet or card can be kept in another currency (the dollar), and amounts are never converted; a transfer between two currencies uses a rate you choose.'),
+    ],
     cautions: [L('لا يمكن تغيير العملة ولديك محافظ في البورصة المصرية (بالجنيه).', 'The currency can’t change while you hold EGX portfolios (in Egyptian pounds).')],
-    related: ['account-security'],
+    related: ['account-security', 'exchange-rates'],
     sources: ['apps/web/src/features/settings/PreferencesSection.tsx'],
     shot: { path: '/settings/preferences' },
     keywords: L('لغة إنجليزي عربي عملة دولار', 'language english arabic currency dollar'),
+  },
+  {
+    id: 'exchange-rates',
+    category: 'account',
+    routes: ['/settings/exchange-rates'],
+    title: L('أسعار الصرف', 'Exchange rates'),
+    summary: L('أسعار تحويل العملات التي تُدخلها بنفسك، بتاريخ سريان كل سعر وسجله.', 'The currency rates you enter yourself, each with its effective date and its history.'),
+    purpose: L(
+      'عندما تكون لك محفظة أو بطاقة بعملة أخرى (مثل الدولار) تحتاج سعراً عند التحويل بينها وبين محافظ الجنيه، أو لعرض التقارير موحدة بعملة واحدة. احفظ أسعار بنكك هنا لتختارها بضغطة بدلاً من كتابتها في كل مرة.',
+      'When you keep a wallet or card in another currency (such as the dollar), you need a rate to move money between it and your pound wallets, or to see reports consolidated in one currency. Save your bank’s rates here to pick them in one tap instead of typing them every time.',
+    ),
+    elements: [
+      L('بطاقة لكل زوج عملات (مثل USD/EGP): السعر الساري اليوم — شراء البنك وبيعه والمرجعي — وتاريخ سريانه.', 'A card per currency pair (such as USD/EGP): today’s rate — the bank’s buy, sell and reference rates — and its effective date.'),
+      L('سجل الأسعار: كل سعر بتاريخه ووقت تسجيله وتعديله، وعدد التحويلات التي طُبق عليها.', 'The rate history: each rate with its date, when it was recorded and edited, and how many transfers applied it.'),
+      L('إضافة سعر، وتعديل سعر، وحذف سعر لم يُطبق على أي تحويل.', 'Add a rate, edit a rate, and delete one no transfer applied.'),
+    ],
+    workflows: [
+      {
+        title: L('إضافة سعر اليوم', 'Add today’s rate'),
+        steps: [
+          L('اضغط «إضافة سعر» بجانب الزوج.', 'Press “Add a rate” next to the pair.'),
+          L('أدخل تاريخ السريان وسعر شراء البنك وسعر بيعه لـ 1 دولار بالجنيه (والمرجعي اختيارياً).', 'Enter the effective date and the bank’s buy and sell rates for 1 dollar in pounds (and optionally the reference rate).'),
+          L('احفظ؛ يبقى السعر السابق في السجل كما هو.', 'Save; the previous rate stays in the history as it was.'),
+        ],
+      },
+    ],
+    rules: [
+      L('السعر يُكتب لزوج السوق: 1 دولار = كم جنيه (USD/EGP)، وسعر شراء البنك لا يزيد على سعر بيعه.', 'A rate is written for the market pair: 1 dollar = how many pounds (USD/EGP), and the bank’s buy rate isn’t above its sell rate.'),
+      L('لا يوجد مزوّد أسعار: عند التحويل بين عملتين يُقترح سعر المحفظة أو البطاقة الخاص، وإلا أحدث سعر ساري هنا في تاريخ العملية — وتراجعه قبل التأكيد ويمكنك اختيار غيره. إن لم يوجد أي سعر يُطلب منك إدخاله.', 'There is no rate provider: a transfer between two currencies suggests the wallet’s or card’s own rate, otherwise the latest rate in effect here on the operation’s date — you review it before confirming and can choose another. When there is no rate at all you are asked to enter one.'),
+      L('لكل محفظة وبطاقة سعر شراء وبيع خاص ورسوم تحويل بين العملات (نسبة + مبلغ ثابت) اختيارية في إعداداتها، ولها الأولوية على الأسعار هنا.', 'Each wallet and card can have its own optional buy and sell rates and currency conversion fee (a percentage + a fixed amount) in its settings, which take priority over the rates here.'),
+      L('كل تحويل يحتفظ بالسعر والرسوم والمبلغين كما سُجلوا: تعديل سعر أو إضافة سعر جديد أو تغيير إعدادات محفظة لا يغيّر أي تحويل سابق.', 'Every transfer keeps its rate, fee and both amounts as recorded: editing a rate, adding a new one or changing a wallet’s settings never changes an earlier transfer.'),
+    ],
+    cautions: [
+      L('السعر الذي طُبق على تحويل لا يُحذف — يبقى في السجل؛ أضف سعراً جديداً بدلاً منه.', 'A rate a transfer applied can’t be deleted — it stays in the history; add a new rate instead.'),
+      L('أرصدة العملات المختلفة لا تُجمع أبداً؛ العرض الموحد في التقارير للعرض فقط بالسعر الذي تختاره.', 'Balances in different currencies are never added together; the consolidated view in reports is for display only, at the rate you choose.'),
+    ],
+    related: ['transfers', 'wallets', 'language-currency', 'monthly-report'],
+    sources: ['apps/web/src/features/currency'],
+    shot: { path: '/settings/exchange-rates' },
+    keywords: L('دولار صرف سعر تحويل عملة', 'dollar exchange rate fx currency conversion usd'),
   },
   {
     id: 'account-security',

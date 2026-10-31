@@ -1,6 +1,7 @@
 import { AlertCircle, ChevronDown, Eye, EyeOff } from 'lucide-react';
 import { type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes, useId, useState } from 'react';
 import { cn } from '../../lib/cn';
+import { currencyText, useMoneyCurrency } from '../../lib/currency';
 import { usePrivacy } from '../../lib/privacy';
 import { t } from '@pfm/shared';
 
@@ -106,11 +107,14 @@ export function PasswordField({ label, error, hint, className, required, ...rest
 /**
  * Money input: keeps the value as a string (never a JS number). The amount is
  * the most important value in a financial form, so it is set larger and bolder,
- * left-aligned digits with the currency as a fixed chip.
+ * left-aligned digits with the currency as a fixed chip — `currency`: the
+ * amount's (the chosen wallet's), else the screen's (MoneyCurrency).
  */
-export function MoneyField({ label, error, hint, required, compact = false, ...rest }: Common & InputHTMLAttributes<HTMLInputElement> & { compact?: boolean }) {
+export function MoneyField({ label, error, hint, required, compact = false, currency, ...rest }: Common & InputHTMLAttributes<HTMLInputElement> & { compact?: boolean; currency?: string | null }) {
   // Privacy mode: the value stays real (never masked text); it shows as discs until focused.
   const hidden = usePrivacy();
+  const screen = useMoneyCurrency();
+  const chip = currencyText(currency ?? screen);
   return (
     <FieldShell label={label} error={error} hint={hint} required={required}>
       {(id, describedBy) => (
@@ -140,7 +144,7 @@ export function MoneyField({ label, error, hint, required, compact = false, ...r
               compact ? 'inset-y-1.5 px-1.5 text-[11px]' : 'inset-y-2 px-2',
             )}
           >
-            {t('ج.م')}
+            {chip}
           </span>
         </div>
       )}

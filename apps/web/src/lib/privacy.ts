@@ -25,7 +25,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import { readStored, writeStored } from './storage';
-import { currencySymbol, currentLanguage } from '@pfm/shared';
+import { currencyInfo, currencySymbol, currentLanguage } from '@pfm/shared';
 
 export const PRIVACY_KEY_PREFIX = 'pfm.privacy.';
 /** The masked figure: fixed width, never a number (never 0, which would mislead). */
@@ -81,17 +81,22 @@ export const decoyFigure = (formatted: string): string => formatted.replace(/[0-
 
 /** «•••••• ج.م» (or the figure alone): an amount inside a text string while hidden. */
 /** A hidden amount, with the account's currency symbol where the language puts it ("•••••• ج.م", "EGP ••••••"). */
-export const maskedAmount = (withCurrency = true): string =>
-  !withCurrency ? MASK : currentLanguage() === 'en' ? `${currencySymbol()} ${MASK}` : `${MASK} ${currencySymbol()}`;
+export const maskedAmount = (withCurrency = true, currency?: string): string =>
+  !withCurrency ? MASK : currentLanguage() === 'en' ? `${currencySymbol(currency ? { currency } : {})} ${MASK}` : `${MASK} ${currencySymbol(currency ? { currency } : {})}`;
 
 /**
  * Hide amounts inside a sentence written by the server (notifications):
- * a number followed by the currency («1,250.50 ج.م», «2000 جنيه»), or — in
- * English — the currency followed by the number («EGP 1,250.50», «$1,250.50»).
+ * a number followed by the currency («1,250.50 ج.م», «2000 جنيه», «50.00 USD»),
+ * or — in English — the currency followed by the number («EGP 1,250.50»,
+ * «$1,250.50»). Each keeps its own currency's label (a dollar card's amount
+ * is not shown as pounds).
  */
 export function maskAmountsInText(text: string): string {
   if (!hidden) return text;
-  // «ج.م» / «جنيه» / EGP only: «جم» is grams (a weight, not money).
-  const masked = text.replace(/[−+-]?[\d٠-٩][\d٠-٩,٬.٫]*\s*(ج\.\s?م|جنيه|EGP)/g, () => maskedAmount());
-  return masked.replace(/[−+-]?(?:[A-Z]{3}|[$€£¥])\s?[−+-]?\d[\d,]*(?:\.\d+)?/g, () => maskedAmount());
+  // The pound («ج.م» / «جنيه») or a currency's code — «جم» is grams (a weight, not money), and a code
+  // only when it is a currency's (not a bank's initials after a number).
+  const masked = text.replace(/[−+-]?[\d٠-٩][\d٠-٩,٬.٫]*\s*(ج\.\s?م|جنيه|[A-Z]{3}\b)/g, (whole, unit: string) =>
+    !/^[A-Z]/.test(unit) ? maskedAmount(true, 'EGP') : currencyInfo(unit) ? maskedAmount(true, unit) : whole,
+  );
+  return masked.replace(/[−+-]?(?:([A-Z]{3})|[$€£¥])\s?[−+-]?\d[\d,]*(?:\.\d+)?/g, (_m, code?: string) => maskedAmount(true, code && currencyInfo(code) ? code : undefined));
 }

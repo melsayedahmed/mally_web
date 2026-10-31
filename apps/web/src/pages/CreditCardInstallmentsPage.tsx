@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Button, buttonClass } from '../components/ui/Button';
 import { Badge, Card, CardHeader, MoneyText } from '../components/ui/Card';
+import { MoneyCurrency } from '../lib/currency';
 import { SelectField, TextField } from '../components/ui/Field';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
 import { type InstallmentFilters, useCreditCards, useInstallmentPlans } from '../features/credit-cards/hooks';
@@ -28,54 +29,56 @@ function Total({ label, value, tone, hint }: { label: string; value: string; ton
 function PlanTile({ p }: { p: InstallmentPlanSummary }) {
   const s = PLAN_STATUS[p.status];
   return (
-    <Card className={cn('flex flex-col gap-3 p-4', p.status === 'cancelled' && 'opacity-70')}>
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <Link to={`/credit-cards/installments/${p.id}`} className="block truncate font-bold text-slate-900 hover:underline dark:text-white">
-            {p.description}
-          </Link>
-          <p className="truncate text-xs text-slate-500">
-            {p.cardName} · <span className="num">{formatShortDate(p.purchaseDate)}</span>{' '}{t('· {0} شهر', [p.count])}
-          </p>
+    <MoneyCurrency currency={p.currency}>
+      <Card className={cn('flex flex-col gap-3 p-4', p.status === 'cancelled' && 'opacity-70')}>
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <Link to={`/credit-cards/installments/${p.id}`} className="block truncate font-bold text-slate-900 hover:underline dark:text-white">
+              {p.description}
+            </Link>
+            <p className="truncate text-xs text-slate-500">
+              {p.cardName} · <span className="num">{formatShortDate(p.purchaseDate)}</span>{' '}{t('· {0} شهر', [p.count])}
+            </p>
+          </div>
+          <Badge tone={s.tone}>{s.label}</Badge>
         </div>
-        <Badge tone={s.tone}>{s.label}</Badge>
-      </div>
-      {p.status !== 'cancelled' && <PlanProgress plan={p} />}
-      <dl className="grid grid-cols-2 gap-3 text-sm">
-        <div>
-          <dt className="text-xs text-slate-500">{t('المتبقي')}</dt>
-          <dd className="font-bold text-slate-900 dark:text-white">
-            <MoneyText value={p.remaining} />
-          </dd>
-        </div>
-        <div>
-          <dt className="text-xs text-slate-500">{t('الإجمالي')}</dt>
-          <dd className="font-semibold text-slate-700 dark:text-slate-200">
-            <MoneyText value={p.totalPayable} />
-          </dd>
-        </div>
-      </dl>
-      <div className="rounded-xl bg-slate-50 px-3 py-2 text-xs dark:bg-slate-800/60">
-        {p.next ? (
-          <span className="flex flex-wrap justify-between gap-1">
-            <span className="text-slate-500">
-              {t('القسط القادم')}{' '}<span className="num font-semibold text-slate-700 dark:text-slate-200">{formatShortDate(p.next.dueDate)}</span>
+        {p.status !== 'cancelled' && <PlanProgress plan={p} />}
+        <dl className="grid grid-cols-2 gap-3 text-sm">
+          <div>
+            <dt className="text-xs text-slate-500">{t('المتبقي')}</dt>
+            <dd className="font-bold text-slate-900 dark:text-white">
+              <MoneyText value={p.remaining} />
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-slate-500">{t('الإجمالي')}</dt>
+            <dd className="font-semibold text-slate-700 dark:text-slate-200">
+              <MoneyText value={p.totalPayable} />
+            </dd>
+          </div>
+        </dl>
+        <div className="rounded-xl bg-slate-50 px-3 py-2 text-xs dark:bg-slate-800/60">
+          {p.next ? (
+            <span className="flex flex-wrap justify-between gap-1">
+              <span className="text-slate-500">
+                {t('القسط القادم')}{' '}<span className="num font-semibold text-slate-700 dark:text-slate-200">{formatShortDate(p.next.dueDate)}</span>
+              </span>
+              <MoneyText value={p.next.amount} className="font-semibold" />
             </span>
-            <MoneyText value={p.next.amount} className="font-semibold" />
-          </span>
-        ) : (
-          <span className="text-slate-500">{p.status === 'cancelled' ? t('ملغاة: {0}', [p.cancelReason ?? '']) : t('لا أقساط متبقية')}</span>
-        )}
-        {Money.of(p.overdue).isPositive() && (
-          <span className="mt-1 flex justify-between font-semibold text-rose-600 dark:text-rose-400">
-            {t('متأخر')}{' '}<MoneyText value={p.overdue} />
-          </span>
-        )}
-      </div>
-      <Link to={`/credit-cards/installments/${p.id}`} className={buttonClass('ghost', 'sm', 'mt-auto self-end')}>
-        <Eye className="size-4" aria-hidden />{' '}{t('التفاصيل')}
-      </Link>
-    </Card>
+          ) : (
+            <span className="text-slate-500">{p.status === 'cancelled' ? t('ملغاة: {0}', [p.cancelReason ?? '']) : t('لا أقساط متبقية')}</span>
+          )}
+          {Money.of(p.overdue).isPositive() && (
+            <span className="mt-1 flex justify-between font-semibold text-rose-600 dark:text-rose-400">
+              {t('متأخر')}{' '}<MoneyText value={p.overdue} />
+            </span>
+          )}
+        </div>
+        <Link to={`/credit-cards/installments/${p.id}`} className={buttonClass('ghost', 'sm', 'mt-auto self-end')}>
+          <Eye className="size-4" aria-hidden />{' '}{t('التفاصيل')}
+        </Link>
+      </Card>
+    </MoneyCurrency>
   );
 }
 
@@ -93,7 +96,7 @@ function DueList({ items, empty }: { items: InstallmentDue[]; empty: string }) {
               </span>
             </span>
             <Badge tone={LINE_STATUS[d.status].tone}>{LINE_STATUS[d.status].label}</Badge>
-            <MoneyText value={d.remaining} className="font-bold" />
+            <MoneyText value={d.remaining} currency={d.currency} className="font-bold" />
           </Link>
         </li>
       ))}
@@ -146,16 +149,27 @@ export function CreditCardInstallmentsPage() {
         </Card>
       ) : (
         <>
-          <Card className="p-4 sm:p-5">
-            <p className="mb-3 text-xs font-semibold text-slate-500">{t('ملخص التقسيط ({0} خطة مفتوحة)', [q.data.totals.activePlans])}</p>
-            <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-3 xl:grid-cols-6">
-              <Total label={t('المتبقي من الأقساط')} value={q.data.totals.remaining} hint={t('ضمن مستحق البطاقات')} />
-              <Total label={t('مفوتر / مستحق')} value={q.data.totals.billedRemaining} />
-              <Total label={t('أقساط مستقبلية')} value={q.data.totals.scheduled} />
-              <Total label={t('مستحق هذا الشهر')} value={q.data.totals.dueThisMonth} />
-              <Total label={t('متأخر')} value={q.data.totals.overdue} tone="danger" />
-              <Total label={t('الالتزام الشهري التقديري')} value={q.data.totals.monthlyCommitment} hint={t('مجموع القسط القادم لكل خطة')} />
-            </div>
+          <Card className="flex flex-col gap-4 p-4 sm:p-5">
+            {/* One group per currency: plans on cards of different currencies are never added together. */}
+            {q.data.totalsByCurrency.map((x) => (
+              <MoneyCurrency key={x.currency} currency={x.currency}>
+                <div>
+                  <p className="mb-3 text-xs font-semibold text-slate-500">
+                    {q.data.totalsByCurrency.length > 1
+                      ? t('ملخص التقسيط بعملة {0} ({1} خطة مفتوحة)', [x.currency, x.activePlans])
+                      : t('ملخص التقسيط ({0} خطة مفتوحة)', [x.activePlans])}
+                  </p>
+                  <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-3 xl:grid-cols-6">
+                    <Total label={t('المتبقي من الأقساط')} value={x.remaining} hint={t('ضمن مستحق البطاقات')} />
+                    <Total label={t('مفوتر / مستحق')} value={x.billedRemaining} />
+                    <Total label={t('أقساط مستقبلية')} value={x.scheduled} />
+                    <Total label={t('مستحق هذا الشهر')} value={x.dueThisMonth} />
+                    <Total label={t('متأخر')} value={x.overdue} tone="danger" />
+                    <Total label={t('الالتزام الشهري التقديري')} value={x.monthlyCommitment} hint={t('مجموع القسط القادم لكل خطة')} />
+                  </div>
+                </div>
+              </MoneyCurrency>
+            ))}
           </Card>
 
           <div className="grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
@@ -222,9 +236,14 @@ export function CreditCardInstallmentsPage() {
                 <CardHeader title={t('الأقساط القادمة')} subtitle={t('أقرب {0} قسط', [q.data.upcoming.length])} icon={<CalendarClock className="size-4" />} />
                 <DueList items={q.data.upcoming} empty={t('لا أقساط قادمة')} />
               </Card>
-              {Money.of(q.data.totals.remaining).isPositive() && (
+              {q.data.totalsByCurrency.some((x) => Money.of(x.remaining).isPositive()) && (
                 <p className="px-1 text-xs leading-5 text-slate-500">
-                  {t('إجمالي المتبقي {0} محسوب مرة واحدة داخل مستحق البطاقات — لا يُضاف إليه.', [formatMoney(q.data.totals.remaining)])}
+                  {t('إجمالي المتبقي {0} محسوب مرة واحدة داخل مستحق البطاقات — لا يُضاف إليه.', [
+                    q.data.totalsByCurrency
+                      .filter((x) => Money.of(x.remaining).isPositive())
+                      .map((x) => formatMoney(x.remaining, { currency: x.currency }))
+                      .join(' · '),
+                  ])}
                 </p>
               )}
             </div>

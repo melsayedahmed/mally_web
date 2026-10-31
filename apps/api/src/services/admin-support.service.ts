@@ -180,13 +180,13 @@ async function cardHasBalance(t: Queryable, id: number): Promise<boolean> {
 const cardWalletStatus = (cardStatus: string) => (cardStatus === 'archived' ? 'archived' : 'active');
 
 const WALLETS_SQL = `
-  SELECT w.id, w.name, w.type, w.status, w.opening_date::text AS opening_date, w.created_at, w.updated_at, c.id AS card_id, c.name AS card_name,
+  SELECT w.id, w.name, w.type, w.status, btrim(w.currency) AS currency, w.opening_date::text AS opening_date, w.created_at, w.updated_at, c.id AS card_id, c.name AS card_name,
          (SELECT count(*)::int FROM wallet_movements m WHERE m.wallet_id = w.id) AS movements,
          (SELECT count(*)::int FROM recurring_transactions r WHERE (r.wallet_id = w.id OR r.to_wallet_id = w.id) AND r.status = 'active') AS recurring
     FROM wallets w LEFT JOIN credit_cards c ON c.wallet_id = w.id`;
 
 const walletsSection: Loader = async (t, offset) => {
-  const { rows } = await t.query<{ id: number; name: string; type: WalletType; status: string; opening_date: string; created_at: Date; updated_at: Date; card_id: number | null; card_name: string | null; movements: number; recurring: number }>(
+  const { rows } = await t.query<{ id: number; name: string; type: WalletType; status: string; currency: string; opening_date: string; created_at: Date; updated_at: Date; card_id: number | null; card_name: string | null; movements: number; recurring: number }>(
     `${WALLETS_SQL} ORDER BY w.status, w.id ${LIMIT}`,
     [offset],
   );
@@ -200,6 +200,7 @@ const walletsSection: Loader = async (t, offset) => {
       title: w.name,
       status: status(w.status),
       fields: [
+        field('العملة', w.currency),
         date('تاريخ الرصيد الافتتاحي', w.opening_date),
         date('أُنشئت', w.created_at),
         date('آخر تعديل', w.updated_at),

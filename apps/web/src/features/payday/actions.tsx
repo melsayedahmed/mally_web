@@ -23,7 +23,7 @@ import { useToast } from '../../components/ui/Toast';
 import { ApiError } from '../../lib/api';
 import { formatDate, formatShortDate } from '../../lib/format';
 import { useMasterList } from '../settings/hooks';
-import { optionLabel, selectableOptions } from '../settings/options';
+import { optionLabel, selectableOptions, inCurrency } from '../settings/options';
 import { useEntityForm } from '../settings/useEntityForm';
 import { useSalaryMutations } from './hooks';
 import { t } from '@pfm/shared';
@@ -150,7 +150,7 @@ export function ReceiveSalaryModal({
         <div className="grid gap-4 sm:grid-cols-2">
           <SelectField label={t('إلى محفظة')} required value={form.walletId} onChange={(e) => set('walletId', e.target.value)} error={errors.walletId}>
             <option value="">{t('اختر المحفظة…')}</option>
-            {selectableOptions(wallets.data).map((o) => (
+            {selectableOptions(inCurrency(wallets.data)).map((o) => (
               <option key={o.id} value={o.id}>
                 {optionLabel(o)}
               </option>
@@ -245,7 +245,7 @@ export function PayDeductionModal({ line, deduction, onClose }: { line: SalaryPl
           <div className="grid gap-4 sm:grid-cols-2">
             <SelectField label={deduction.action === 'transfer' ? t('من محفظة') : t('من محفظة')} required value={form.walletId} onChange={(e) => set('walletId', e.target.value)} error={errors.walletId}>
               <option value="">{t('اختر المحفظة…')}</option>
-              {selectableOptions(wallets.data)
+              {selectableOptions(inCurrency(wallets.data))
                 .filter((o) => o.id !== deduction.toWalletId)
                 .map((o) => (
                   <option key={o.id} value={o.id}>

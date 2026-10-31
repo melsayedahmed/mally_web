@@ -19,8 +19,9 @@ import { Modal } from '../../components/ui/Modal';
 import { cn } from '../../lib/cn';
 import { formatDate } from '../../lib/format';
 import { useMasterList } from '../settings/hooks';
-import { optionLabel, selectableOptions } from '../settings/options';
+import { optionLabel, selectableOptions, walletOptionLabel } from '../settings/options';
 import { useEntityForm } from '../settings/useEntityForm';
+import { pageCurrency } from '../../lib/locale';
 import { useRecurringMutations } from './hooks';
 import { t } from '@pfm/shared';
 
@@ -99,6 +100,7 @@ export function RecurringFormModal({ item, onClose }: { item?: RecurringItem; on
     : submit(recurringCreateSchema, (data) => create.mutateAsync(data), t('تمت إضافة المعاملة المتكررة'), onClose, prepare);
 
   const walletOptions = selectableOptions(wallets.data, item?.walletId, item?.toWalletId ?? undefined);
+  const source = wallets.data?.find((w) => String(w.id) === form.walletId);
   const interval = Number(form.interval);
   const preview =
     isValidIsoDate(form.startDate) && Number.isInteger(interval) && interval >= 1 && interval <= RECURRING_LIMITS.maxInterval
@@ -166,7 +168,7 @@ export function RecurringFormModal({ item, onClose }: { item?: RecurringItem; on
             error={errors.name}
             placeholder={t('مثال: إيجار الشقة')}
           />
-          <MoneyField label={t('المبلغ')} required value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} />
+          <MoneyField label={t('المبلغ')} required currency={source?.currency} value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} />
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
@@ -180,18 +182,26 @@ export function RecurringFormModal({ item, onClose }: { item?: RecurringItem; on
             <option value="">{t('اختر المحفظة…')}</option>
             {walletOptions.map((o) => (
               <option key={o.id} value={o.id}>
-                {optionLabel(o)}
+                {walletOptionLabel(o)}
               </option>
             ))}
           </SelectField>
           {form.kind === 'transfer' && (
-            <SelectField label={t('إلى محفظة')} required value={form.toWalletId} onChange={(e) => set('toWalletId', e.target.value)} error={errors.toWalletId}>
+            <SelectField
+              label={t('إلى محفظة')}
+              required
+              value={form.toWalletId}
+              onChange={(e) => set('toWalletId', e.target.value)}
+              error={errors.toWalletId}
+              hint={source && source.currency !== pageCurrency() ? t('محافظ بعملة {0} فقط: التحويل بين عملتين يحتاج سعراً في كل مرة', [source.currency]) : undefined}
+            >
               <option value="">{t('اختر المحفظة…')}</option>
-              {walletOptions
+              {/* A recurring transfer stays within one currency (a conversion needs its rate each time). */}
+              {(source ? walletOptions.filter((o) => o.currency === source.currency) : walletOptions)
                 .filter((o) => String(o.id) !== form.walletId)
                 .map((o) => (
                   <option key={o.id} value={o.id}>
-                    {optionLabel(o)}
+                    {walletOptionLabel(o)}
                   </option>
                 ))}
             </SelectField>

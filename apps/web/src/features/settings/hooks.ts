@@ -35,6 +35,8 @@ export function useMasterMutations<R extends MasterResource>(resource: R) {
       qc.invalidateQueries({ queryKey: [resource] }),
       qc.invalidateQueries({ queryKey: ['dashboard'] }),
       qc.invalidateQueries({ queryKey: ['settings-statuses'] }),
+      // A wallet in a new currency adds it to the reports' currencies.
+      ...(resource === 'wallets' ? [qc.invalidateQueries({ queryKey: ['currencies'] })] : []),
     ]);
 
   return {

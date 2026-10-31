@@ -2,11 +2,12 @@ import { Money, type Period, type TransferFeeQuote, isInPeriod, periodRange, quo
 import { useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { MoneyText } from '../../components/ui/Card';
+import { MoneyCurrency } from '../../lib/currency';
 import { MoneyField, SelectField, TextAreaField, TextField } from '../../components/ui/Field';
 import { Modal } from '../../components/ui/Modal';
 import { cn } from '../../lib/cn';
 import { useMasterList } from '../settings/hooks';
-import { type PickerOption, optionLabel, selectableOptions } from '../settings/options';
+import { type PickerOption, optionLabel, selectableOptions, inCurrency, walletOptionLabel } from '../settings/options';
 import { useEntityForm } from '../settings/useEntityForm';
 import { TX_CONFIG, type TxKind, type TxRow, refOf } from './config';
 import { useTxMutations } from './hooks';
@@ -95,7 +96,9 @@ export function TransactionFormModal({
     ? submit(cfg.updateSchema, (data) => update.mutateAsync({ id: row.id, patch: data }), t('تم حفظ {0}', [cfg.noun]), onClose, prepare)
     : submit(cfg.createSchema, (data) => create.mutateAsync(data), kind === 'income' ? t('تم تسجيل الدخل') : t('تم تسجيل المصروف'), onClose, prepare);
 
-  const walletOptions = selectableOptions(wallets.data, row?.walletId);
+  // A record stays in its currency: an edit can move it only to another wallet of that currency.
+  const walletOptions = selectableOptions(row ? inCurrency(wallets.data, row.currency) : wallets.data, row?.walletId);
+  const selected = wallets.data?.find((w) => String(w.id) === form.walletId);
   const refOptions = selectableOptions(refs.data as PickerOption[] | undefined, ref?.id);
 
   return (
@@ -123,7 +126,7 @@ export function TransactionFormModal({
     >
       <form id="tx-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          <MoneyField label={t('المبلغ')} required value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} />
+          <MoneyField label={t('المبلغ')} required currency={selected?.currency ?? row?.currency} value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} />
           <TextField label={t('التاريخ')} type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
         </div>
         <SelectField
@@ -156,13 +159,13 @@ export function TransactionFormModal({
           <option value="">{t('اختر المحفظة…')}</option>
           {walletOptions.map((o) => (
             <option key={o.id} value={o.id}>
-              {optionLabel(o)}
+              {walletOptionLabel(o)}
             </option>
           ))}
         </SelectField>
 
         {showFee && (
-          <>
+          <MoneyCurrency currency={wallet?.currency}>
             <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700">
               <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-brand-600" checked={form.applyFee} onChange={(e) => set('applyFee', e.target.checked)} />
               <span>
@@ -210,7 +213,7 @@ export function TransactionFormModal({
                 {expenseRow && refigured && <p className="mt-1 text-[11px] text-amber-800 dark:text-amber-300">{t('تغيير المبلغ أو المحفظة أو اختيار الرسوم يعيد حساب الرسوم بإعدادات المحفظة الحالية.')}</p>}
               </div>
             )}
-          </>
+          </MoneyCurrency>
         )}
 
         <TextAreaField

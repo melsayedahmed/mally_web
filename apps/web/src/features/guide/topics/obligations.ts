@@ -29,6 +29,7 @@ export const OBLIGATION_TOPICS: GuideTopic[] = [
       L('السلفة ليست مصروفاً والمردود ليس دخلاً — الفلوس تنتقل بين محفظتك وما لك عند الآخرين.', 'A loan isn’t an expense and a repayment isn’t income — the money moves between your wallet and what others owe you.'),
       L('تُغلق السلفة عندما يساوي المردود الأصل تماماً، والرد الجزئي يبقيها مفتوحة.', 'A loan closes exactly when repayments equal the principal; a partial repayment keeps it open.'),
       L('لا يتجاوز المردود الأصل، ولا يسبق تاريخ الرد تاريخ السلفة.', 'Repayments can’t exceed the principal, nor be dated before the loan.'),
+      L('تُختار هنا محافظ عملة حسابك فقط — المبالغ بهذه العملة ولا تُحوَّل.', 'Only wallets in your account’s currency can be chosen here — the amounts are in that currency and are never converted.'),
     ],
     cautions: [L('حذف السلفة يحذف ردودها ويعكس أثرها على المحافظ.', 'Deleting a loan deletes its repayments and reverses their wallet effects.')],
     related: ['debts', 'wallets'],
@@ -63,6 +64,7 @@ export const OBLIGATION_TOPICS: GuideTopic[] = [
     rules: [
       L('استلام القرض ليس دخلاً، وسداد الأصل ليس مصروفاً؛ أما الفوائد والرسوم فمصروف حقيقي تحت «فوائد ورسوم التقسيط».', 'Receiving a loan isn’t income and repaying principal isn’t an expense; interest and fees are a real expense under «فوائد ورسوم التقسيط».'),
       L('شروط القرض تتغير فقط قبل أي سداد؛ بعدها تُعدَّل الأقساط التي لم يمسها سداد فقط.', 'A loan’s terms change only before any payment; afterwards only installments no payment touched can be edited.'),
+      L('تُختار هنا محافظ عملة حسابك فقط — المبالغ بهذه العملة ولا تُحوَّل.', 'Only wallets in your account’s currency can be chosen here — the amounts are in that currency and are never converted.'),
     ],
     cautions: [L('الحذف يحذف كل السدادات ويعكس أثرها على المحافظ.', 'Deleting removes every repayment and reverses its wallet effect.')],
     related: ['loans', 'payday', 'wallets'],
@@ -83,14 +85,14 @@ export const OBLIGATION_TOPICS: GuideTopic[] = [
     elements: [
       L('وجه البطاقة بلونها واسمها وآخر 4 أرقام (اختيارية) وشبكتها.', 'The card face with its colour, name, last 4 digits (optional) and network.'),
       L('المستحق، المتاح، نسبة الاستخدام، وحالة السداد لكل بطاقة.', 'Owed, available, utilisation and payment status for each card.'),
-      L('إجماليات كل البطاقات وتقويم مواعيد السداد للستين يوماً القادمة.', 'Totals across cards and a calendar of payments due in the next 60 days.'),
+      L('إجماليات البطاقات لكل عملة وحدها، وتقويم مواعيد السداد للستين يوماً القادمة.', 'Card totals for each currency on its own, and a calendar of payments due in the next 60 days.'),
       L('قسم «البطاقات المحذوفة»: سجل كل بطاقة حذفتها وما بقي عليها، مع السداد والاستعادة.', 'The “Deleted cards” section: each card you deleted with what it still owes, to pay or restore it.'),
     ],
     workflows: [
       {
         title: L('إضافة بطاقة', 'Add a card'),
         steps: [
-          L('اضغط «إضافة بطاقة» واكتب الاسم والحد الائتماني (واختيارياً البنك وآخر 4 أرقام).', 'Press “Add card” and enter the name and credit limit (optionally the bank and last 4 digits).'),
+          L('اضغط «إضافة بطاقة» واكتب الاسم والحد الائتماني واختر عملة البطاقة (واختيارياً البنك وآخر 4 أرقام).', 'Press “Add card”, enter the name and credit limit and choose the card’s currency (optionally the bank and last 4 digits).'),
           L('اختر طريقة حساب موعد السداد: بعد عدد أيام من كل شراء، أو كشف شهري بيوم إغلاق وموعد سداد.', 'Choose how due dates work: a number of days after each purchase, or a monthly statement with a closing day and a due date.'),
           L('اختر لون البطاقة من «مظهر البطاقة» — المعاينة تتغير مباشرة — ثم احفظ.', 'Pick the card’s colour under “Card appearance” — the preview updates live — then save.'),
         ],
@@ -100,6 +102,8 @@ export const OBLIGATION_TOPICS: GuideTopic[] = [
       L('المتاح = الحد − المستحق، ولا يُحسب أبداً كفلوس تملكها.', 'Available = limit − owed, and it is never counted as money you own.'),
       L('الشراء فوق الحد يُرفض أو يُسمح به مع تحذير، حسب إعداد البطاقة.', 'A purchase above the limit is refused or allowed with a warning, per the card’s setting.'),
       L('لا يُطلب ولا يُخزَّن رقم البطاقة كاملاً أو CVV أو الرقم السري.', 'A full card number, CVV or PIN is never asked for or stored.'),
+      L('الحد والمستحق والمشتريات والسداد والرسوم والكشوف كلها بعملة البطاقة (الجنيه أو الدولار)، ولا تتغير العملة بعد تسجيل أي عملية.', 'The limit, amount owed, purchases, payments, fees and statements are all in the card’s currency (pound or dollar), which can’t change once any entry is recorded.'),
+      L('لكل بطاقة إعدادات تحويل بين العملات اختيارية: سعر شراء وبيع خاص ونسبة رسوم ومبلغ ثابت بعملتها؛ رسومها تُسجل على البطاقة عند سدادها من عملة أخرى.', 'Each card can have optional currency conversion settings: its own buy and sell rates and a fee percentage and fixed amount in its currency; its fee is charged on the card when it is paid from another currency.'),
       L('مستحق البطاقة المحذوفة يبقى في إجمالي المستحق ومواعيد السداد حتى يُسدَّد؛ حدّها لا يُحسب في الحد المتاح.', 'A deleted card’s debt stays in the total owed and the payment calendar until it is paid; its limit no longer counts as available credit.'),
     ],
     cautions: [L('على الخطة المجانية عدد بطاقات الائتمان محدود؛ تجد حدودك واستخدامك في «الاشتراك»، ولا يُحذف شيء مما سجّلته عند الوصول للحد.', 'On the Free plan the number of credit cards is limited; your limits and usage are on the Subscription page, and nothing you recorded is deleted when you reach one.'), L('موعد السداد قاعدة تحددها أنت للبطاقة — راجع اتفاقية بنكك.', 'The due-date rule is one you set for the card — check your bank’s agreement.')],
@@ -130,6 +134,7 @@ export const OBLIGATION_TOPICS: GuideTopic[] = [
         steps: [
           L('اضغط «سداد» واختر المحفظة التي تدفع منها والمبلغ.', 'Press “Repay”, choose the wallet you pay from and the amount.'),
           L('يُوزَّع السداد على أقدم مستحق أولاً؛ الكشف يُعتبر مدفوعاً عندما يُغطّى كاملاً.', 'The payment goes to the oldest due amount first; a statement is paid when fully covered.'),
+          L('الدفع من محفظة بعملة أخرى: المبلغ بعملة البطاقة، ويُطبق سعر البطاقة الخاص ورسومها (وإلا سعر المحفظة أو أحدث سعر محفوظ)، ويُراجع ما سيُخصم من المحفظة بعملتها والسعر والرسوم قبل التأكيد.', 'Paying from a wallet in another currency: the amount is in the card’s currency, the card’s own rate and fee apply (otherwise the wallet’s rate or the latest saved one), and what will leave the wallet, in its currency, the rate and the fee are reviewed before confirming.'),
         ],
       },
       {
@@ -151,6 +156,7 @@ export const OBLIGATION_TOPICS: GuideTopic[] = [
     rules: [
       L('السداد تحويل من محفظتك إلى البطاقة — ليس مصروفاً ثانياً.', 'A repayment is a transfer from your wallet to the card — not a second expense.'),
       L('الدفع الزائد عن المستحق مرفوض.', 'Paying more than is owed is refused.'),
+      L('السداد من عملة أخرى يحتفظ بالمبلغين والسعر، والتراجع عنه يعيد للمحفظة ما خرج منها بعملتها بالضبط.', 'A payment from another currency keeps both amounts and the rate, and undoing it gives the wallet back exactly what left it, in its currency.'),
       L('تغيير الإعدادات يسري على المشتريات والدورات الجديدة فقط.', 'Changing settings applies to new purchases and cycles only.'),
       L('حذف البطاقة لا يحذف أي مصروف أو سداد، فلا تتغير الأرصدة ولا الميزانية ولا التقارير.', 'Deleting a card deletes no expense or payment, so balances, budgets and reports don’t change.'),
     ],
@@ -188,6 +194,7 @@ export const OBLIGATION_TOPICS: GuideTopic[] = [
       L('الشراء مصروف واحد على البطاقة، والفوائد والرسوم مصروف مستقل — فلا يُحتسب شيء مرتين.', 'The purchase is one expense on the card and interest and fees are a separate expense — nothing is counted twice.'),
       L('أصل الشراء فقط يستهلك الحد الائتماني؛ الفوائد والرسوم مستحقة لكنها لا تستهلكه.', 'Only the purchase’s principal uses the credit limit; interest and fees are owed but don’t use it.'),
       L('الكسور تُقرّب لأقرب قرش وتُضاف القروش المتبقية للأقساط الأخيرة، فيطابق المجموع تماماً.', 'Each part rounds down to the piastre and the leftover piastres go to the last installments, so the total matches exactly.'),
+      L('الخطة بعملة بطاقتها، والإجماليات لكل عملة وحدها؛ تُدفع الأقساط من محفظة بعملة البطاقة، أو تسدَّد البطاقة من صفحتها بسعر صرف.', 'A plan is in its card’s currency and totals are per currency; installments are paid from a wallet in the card’s currency, or the card is paid from its page at an exchange rate.'),
     ],
     cautions: [],
     related: ['installment-plan', 'credit-card-detail'],
@@ -230,6 +237,7 @@ export const OBLIGATION_TOPICS: GuideTopic[] = [
       L('إعادة الجدولة تعيد تخطيط أصل الأقساط غير المفوترة فقط.', 'Rescheduling re-plans the principal of unbilled installments only.'),
       L('السداد المبكر يجمع الأقساط المتبقية في قسط تسوية واحد بحسب اتفاقك مع البنك.', 'Early settlement folds the remaining installments into one settlement line, per your agreement with the bank.'),
       L('التراجع عن المقدم يعيد مبلغه إلى الأقساط غير المفوترة بنفس شروط الخطة.', 'Undoing the down payment adds it back to the unbilled installments on the plan’s terms.'),
+      L('كل المبالغ بعملة البطاقة، ودفع القسط من محفظة بنفس العملة فقط.', 'Every amount is in the card’s currency, and an installment is paid from a wallet in that currency only.'),
     ],
     cautions: [L('الحذف النهائي لا يمكن التراجع عنه.', 'Permanent deletion can’t be undone.')],
     related: ['installments', 'credit-card-detail'],
@@ -260,6 +268,7 @@ export const OBLIGATION_TOPICS: GuideTopic[] = [
       L('الإجمالي = القسط × عدد الأقساط، والمتبقي = الإجمالي − المدفوع.', 'Total = installment × number of installments; remaining = total − paid.'),
       L('كل دفعة مصروف تحت تصنيف «جمعيات» بالمبلغ المدفوع فعلاً.', 'Each payment is an expense under the «جمعيات» category, for the amount actually paid.'),
       L('القسط المدفوع جزئياً يبقى «غير مدفوع» حتى يكتمل، والأقساط تُدفع بالترتيب.', 'A partly paid installment stays unpaid until complete, and installments are paid in order.'),
+      L('تُختار هنا محافظ عملة حسابك فقط — المبالغ بهذه العملة ولا تُحوَّل.', 'Only wallets in your account’s currency can be chosen here — the amounts are in that currency and are never converted.'),
     ],
     cautions: [L('على الخطة المجانية عدد الجمعيات النشطة محدود؛ تجد حدودك واستخدامك في «الاشتراك»، ولا يُحذف شيء مما سجّلته عند الوصول للحد.', 'On the Free plan the number of active associations is limited; your limits and usage are on the Subscription page, and nothing you recorded is deleted when you reach one.'), L('الدفعة تُرفض إن لم يكفِها رصيد المحفظة.', 'A payment is refused if the wallet doesn’t hold it.')],
     related: ['payday', 'expenses', 'subscription'],

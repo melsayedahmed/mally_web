@@ -37,7 +37,7 @@ import { Modal } from '../../components/ui/Modal';
 import { cn } from '../../lib/cn';
 import { formatDate, formatShortDate } from '../../lib/format';
 import { useMasterList } from '../settings/hooks';
-import { optionLabel, selectableOptions } from '../settings/options';
+import { optionLabel, selectableOptions, inCurrency } from '../settings/options';
 import { useEntityForm } from '../settings/useEntityForm';
 import { useAssociationMutations } from './hooks';
 import { t as tl } from '@pfm/shared';
@@ -347,7 +347,7 @@ export function AssociationFormModal({ association, onClose }: { association?: A
           />
           <SelectField label={tl('المحفظة المعتادة للدفع')} value={form.defaultWalletId} onChange={(e) => set('defaultWalletId', e.target.value)} error={errors.defaultWalletId}>
             <option value="">{tl('بدون')}</option>
-            {selectableOptions(wallets.data, association?.defaultWalletId ?? undefined).map((o) => (
+            {selectableOptions(inCurrency(wallets.data), association?.defaultWalletId ?? undefined).map((o) => (
               <option key={o.id} value={o.id}>
                 {optionLabel(o)}
               </option>
@@ -467,7 +467,7 @@ export function PaymentFormModal({
         <TextField label={tl('تاريخ الدفع')} type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
         <SelectField label={tl('المحفظة المدفوع منها')} required value={form.walletId} onChange={(e) => set('walletId', e.target.value)} error={errors.walletId}>
           <option value="">{tl('اختر المحفظة…')}</option>
-          {selectableOptions(wallets.data, payment?.walletId).map((o) => (
+          {selectableOptions(inCurrency(wallets.data), payment?.walletId).map((o) => (
             <option key={o.id} value={o.id}>
               {optionLabel(o)}
             </option>
@@ -528,7 +528,7 @@ export function PayoutFormModal({ association, onClose }: { association: Associa
         <TextField label={tl('تاريخ الاستلام')} type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
         <SelectField label={tl('المحفظة المستلم فيها')} required value={form.walletId} onChange={(e) => set('walletId', e.target.value)} error={errors.walletId}>
           <option value="">{tl('اختر المحفظة…')}</option>
-          {selectableOptions(wallets.data).map((o) => (
+          {selectableOptions(inCurrency(wallets.data)).map((o) => (
             <option key={o.id} value={o.id}>
               {optionLabel(o)}
             </option>
@@ -585,7 +585,7 @@ export function TurnCollectModal({ association, turn, onClose }: { association: 
         <TextField label={tl('تاريخ الاستلام')} type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
         <SelectField label={tl('المحفظة المستلم فيها')} required value={form.walletId} onChange={(e) => set('walletId', e.target.value)} error={errors.walletId}>
           <option value="">{tl('اختر المحفظة…')}</option>
-          {selectableOptions(wallets.data).map((o) => (
+          {selectableOptions(inCurrency(wallets.data)).map((o) => (
             <option key={o.id} value={o.id}>
               {optionLabel(o)}
             </option>

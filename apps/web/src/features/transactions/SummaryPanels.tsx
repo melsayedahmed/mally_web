@@ -1,6 +1,8 @@
 import { type ExpenseSummary, type IncomeSummary } from '@pfm/shared';
 import type { ReactNode } from 'react';
 import { Card, CardHeader, MoneyText } from '../../components/ui/Card';
+import { MoneyCurrency } from '../../lib/currency';
+import { type CurrencyViewState, CurrencyViewBar, useCurrencyView } from '../currency/view';
 import { BudgetStatusBadge } from '../budget/BudgetStatusBadge';
 import { EmptyState, ErrorState, Skeleton } from '../../components/ui/States';
 import { ApiError } from '../../lib/api';
@@ -29,22 +31,35 @@ function PanelSkeleton() {
   );
 }
 
+/** The panel in its currency view: the bar to switch it (several currencies only) and every figure in the view's currency. */
 function PanelShell({
   query,
+  view,
   children,
 }: {
   query: { isPending: boolean; isError: boolean; error: unknown; refetch: () => unknown; isPlaceholderData: boolean };
+  view: CurrencyViewState;
   children: () => ReactNode;
 }) {
-  if (query.isPending) return <PanelSkeleton />;
-  if (query.isError) {
-    return (
-      <Card>
-        <ErrorState message={query.error instanceof ApiError ? query.error.message : tl('حدث خطأ غير متوقع')} onRetry={() => query.refetch()} />
-      </Card>
-    );
-  }
-  return <div className={cn('flex flex-col gap-4 transition-opacity', query.isPlaceholderData && 'opacity-60')}>{children()}</div>;
+  const body = (() => {
+    if (query.isPending) return <PanelSkeleton />;
+    if (query.isError) {
+      return (
+        <Card>
+          <ErrorState message={query.error instanceof ApiError ? query.error.message : tl('حدث خطأ غير متوقع')} onRetry={() => query.refetch()} />
+        </Card>
+      );
+    }
+    return <div className={cn('flex flex-col gap-4 transition-opacity', query.isPlaceholderData && 'opacity-60')}>{children()}</div>;
+  })();
+  return (
+    <MoneyCurrency currency={view.currency}>
+      <div className="flex flex-col gap-4">
+        <CurrencyViewBar view={view} />
+        {body}
+      </div>
+    </MoneyCurrency>
+  );
 }
 
 const peakHint = (peak: { date: string; total: string } | null, label: string) =>
@@ -58,9 +73,10 @@ const peakHint = (peak: { date: string; total: string } | null, label: string) =
 
 export function IncomeSummaryPanel() {
   const { period } = usePeriod();
-  const q = useIncomeSummary(period);
+  const view = useCurrencyView();
+  const q = useIncomeSummary(period, view.params);
   return (
-    <PanelShell query={q}>
+    <PanelShell query={q} view={view}>
       {() => {
         const s = q.data as IncomeSummary;
         return (
@@ -125,9 +141,10 @@ export function IncomeSummaryPanel() {
 
 export function ExpenseSummaryPanel() {
   const { period } = usePeriod();
-  const q = useExpenseSummary(period);
+  const view = useCurrencyView();
+  const q = useExpenseSummary(period, view.params);
   return (
-    <PanelShell query={q}>
+    <PanelShell query={q} view={view}>
       {() => {
         const s = q.data as ExpenseSummary;
         return (
@@ -180,7 +197,10 @@ export function ExpenseSummaryPanel() {
                           </span>
                           <span className="num text-xs text-slate-400">{formatShortDate(t.date)}</span>
                         </span>
-                        <MoneyText value={t.amount} className="font-semibold text-slate-900 dark:text-white" />
+                        <span className="flex flex-col items-end">
+                          <MoneyText value={t.amount} className="font-semibold text-slate-900 dark:text-white" />
+                          {t.currency && t.originalAmount && t.currency !== view.currency && <MoneyText value={t.originalAmount} currency={t.currency} className="text-[11px] text-slate-500" />}
+                        </span>
                       </li>
                     ))}
                   </ol>

@@ -90,7 +90,10 @@ export const FREELANCE_TOPICS: GuideTopic[] = [
     purpose: L('قائمة متابعة واحدة لما ينتظرك من عملائك وما وصلك منهم.', 'One follow-up list of what your clients owe you and what you received from them.'),
     elements: [L('الدفعات حسب الحالة (قادمة، متأخرة، محصّلة، ملغاة) والمشروع والعميل.', 'Payments by status (upcoming, overdue, collected, cancelled), project and client.')],
     workflows: [],
-    rules: [L('التحصيل في محفظة يُحتسب دخلاً مرة واحدة في تقاريرك.', 'A collection into a wallet counts once as income in your reports.')],
+    rules: [
+      L('التحصيل في محفظة يُحتسب دخلاً مرة واحدة في تقاريرك.', 'A collection into a wallet counts once as income in your reports.'),
+      L('التحصيل يدخل محفظة بعملة حسابك فقط.', 'A collection goes into a wallet in your account’s currency only.'),
+    ],
     cautions: [],
     related: ['freelance-projects', 'income'],
     sources: ['apps/web/src/pages/freelance/FreelancePaymentsPage.tsx', ...SOURCES],

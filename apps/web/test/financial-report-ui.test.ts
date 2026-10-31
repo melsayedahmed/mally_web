@@ -62,7 +62,7 @@ const DATA: FinancialReports = {
 function render() {
   const qc = new QueryClient();
   const p = initialSelectedPeriod(null);
-  qc.setQueryData(['reports', 'financial', 'month', p.year, p.month], DATA);
+  qc.setQueryData(['reports', 'financial', 'month', p.year, p.month, {}], DATA);
   return renderToStaticMarkup(
     createElement(QueryClientProvider, { client: qc }, createElement(MemoryRouter, null, createElement(PeriodProvider, null, createElement(FinancialReportPage)))),
   );

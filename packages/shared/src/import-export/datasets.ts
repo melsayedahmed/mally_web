@@ -36,7 +36,11 @@ export type FieldKind =
   | 'walletType'
   | 'payoutFrequency'
   | 'categoryKind'
-  | 'sourceType';
+  | 'sourceType'
+  /** An ISO 4217 code (EGP, USD). */
+  | 'currency'
+  /** An exchange rate (1 BASE = rate QUOTE), up to 6 decimals. */
+  | 'exchangeRate';
 
 export interface DatasetField {
   key: string;
@@ -106,6 +110,21 @@ const notes: DatasetField = {
   hint: 'اختياري',
   examples: ['', ''],
 };
+/**
+ * The amount's currency: optional, and when given it must be the wallet's
+ * (an amount is always in its wallet's currency — the column only guards
+ * against a file of another currency).
+ */
+const currency = (examples: string[]): DatasetField => ({
+  key: 'currency',
+  label: 'العملة',
+  kind: 'currency',
+  required: false,
+  synonyms: ['currency', 'currency code', 'ccy', 'العملة', 'عملة', 'رمز العملة'],
+  hint: 'اختياري — رمز العملة (مثل EGP أو USD)، ويجب أن يطابق عملة المحفظة',
+  examples,
+});
+
 const wallet = (required: boolean, examples: string[], label = 'المحفظة'): DatasetField => ({
   key: 'wallet',
   label,
@@ -148,6 +167,7 @@ export const DATASETS: Record<ImportDatasetKey, ImportDataset> = {
       },
       wallet(true, ['كاش', 'كاش']),
       notes,
+      currency(['EGP', 'EGP']),
     ],
   },
   income: {
@@ -170,6 +190,7 @@ export const DATASETS: Record<ImportDatasetKey, ImportDataset> = {
       wallet(true, ['كاش', 'إنستاباي']),
       description(['مرتب أكتوبر', 'مشروع تصميم']),
       notes,
+      currency(['EGP', 'EGP']),
     ],
   },
   expenses: {
@@ -192,6 +213,7 @@ export const DATASETS: Record<ImportDatasetKey, ImportDataset> = {
       wallet(true, ['كاش', 'كاش']),
       description(['بقالة الأسبوع', 'قهوة الصباح']),
       notes,
+      currency(['EGP', 'EGP']),
     ],
   },
   transfers: {
@@ -221,6 +243,24 @@ export const DATASETS: Record<ImportDatasetKey, ImportDataset> = {
         examples: ['إنستاباي', 'كاش'],
       },
       notes,
+      {
+        key: 'exchangeRate',
+        label: 'سعر الصرف',
+        kind: 'exchangeRate',
+        required: false,
+        synonyms: ['exchange rate', 'rate', 'fx rate', 'conversion rate', 'سعر الصرف', 'سعر التحويل'],
+        hint: 'للتحويل بين محفظتين بعملتين فقط (مطلوب حينها): 1 دولار = كم جنيه (مثل 48.50)؛ اتركه فارغاً لنفس العملة',
+        examples: ['', ''],
+      },
+      {
+        key: 'toAmount',
+        label: 'المبلغ المستلم',
+        kind: 'money',
+        required: false,
+        synonyms: ['received amount', 'amount received', 'to amount', 'converted amount', 'المبلغ المستلم', 'المبلغ بعد التحويل'],
+        hint: 'اختياري للتحويل بين عملتين: ما وصل للمحفظة المستلمة بعملتها؛ يُحسب من السعر إذا تُرك فارغاً',
+        examples: ['', ''],
+      },
     ],
   },
   gold: {
@@ -381,6 +421,15 @@ export const DATASETS: Record<ImportDatasetKey, ImportDataset> = {
       },
       date('تاريخ الرصيد الافتتاحي', 'التاريخ الذي يبدأ منه تتبع المحفظة؛ لا تُسجل عمليات قبله'),
       notes,
+      {
+        key: 'currency',
+        label: 'العملة',
+        kind: 'currency',
+        required: false,
+        synonyms: ['currency', 'currency code', 'ccy', 'العملة', 'عملة', 'رمز العملة'],
+        hint: 'اختياري — عملة المحفظة (EGP أو USD). الافتراضي عملة حسابك',
+        examples: ['EGP', 'USD'],
+      },
     ],
   },
   categories: {

@@ -1,9 +1,12 @@
 /**
  * Read-only aggregates for dashboards and reports. All sums are exact NUMERIC
  * sums done by PostgreSQL; combining them is left to the financial engine.
+ * Amounts are read through a report view (currency.service): one currency's
+ * own rows, or every currency converted into one.
  */
 import type { CategoryBudgetSource, DateRange, MasterStatus, Period } from '@pfm/shared';
 import type { Queryable } from '../db/client';
+import { type ReportView, viewJoin } from '../services/currency.service';
 
 export interface NamedTotal {
   id: number;
@@ -11,10 +14,11 @@ export interface NamedTotal {
   amount: string;
 }
 
-export async function incomeBySourceInRange(q: Queryable, range: DateRange): Promise<NamedTotal[]> {
+export async function incomeBySourceInRange(q: Queryable, range: DateRange, view: ReportView): Promise<NamedTotal[]> {
   const { rows } = await q.query<NamedTotal>(
-    `SELECT s.id, s.name, sum(t.amount)::numeric(20,2) AS amount
+    `SELECT s.id, s.name, sum(round(t.amount * fx.factor, 2))::numeric(20,2) AS amount
        FROM income_transactions t JOIN income_sources s ON s.id = t.income_source_id
+       JOIN wallets w ON w.id = t.wallet_id ${viewJoin(view, 'w')}
       WHERE t.date >= $1 AND t.date < $2
       GROUP BY s.id, s.name`,
     [range.start, range.endExclusive],
@@ -22,10 +26,11 @@ export async function incomeBySourceInRange(q: Queryable, range: DateRange): Pro
   return rows;
 }
 
-export async function expensesByCategoryInRange(q: Queryable, range: DateRange): Promise<NamedTotal[]> {
+export async function expensesByCategoryInRange(q: Queryable, range: DateRange, view: ReportView): Promise<NamedTotal[]> {
   const { rows } = await q.query<NamedTotal>(
-    `SELECT c.id, c.name, sum(t.amount)::numeric(20,2) AS amount
+    `SELECT c.id, c.name, sum(round(t.amount * fx.factor, 2))::numeric(20,2) AS amount
        FROM expense_transactions t JOIN expense_categories c ON c.id = t.category_id
+       JOIN wallets w ON w.id = t.wallet_id ${viewJoin(view, 'w')}
       WHERE t.date >= $1 AND t.date < $2
       GROUP BY c.id, c.name`,
     [range.start, range.endExclusive],
@@ -57,14 +62,17 @@ export async function categoryBudgetSources(q: Queryable, period: Period): Promi
 export async function monthlyTotalsForYear(
   q: Queryable,
   range: DateRange,
+  view: ReportView,
 ): Promise<{ month: number; totalIncome: string; totalExpenses: string }[]> {
   const { rows } = await q.query<{ month: number; income: string; expenses: string }>(
     `SELECT month, sum(income)::numeric(20,2) AS income, sum(expenses)::numeric(20,2) AS expenses FROM (
-       SELECT EXTRACT(MONTH FROM date)::int AS month, amount AS income, 0::numeric AS expenses
-         FROM income_transactions WHERE date >= $1 AND date < $2
+       SELECT EXTRACT(MONTH FROM t.date)::int AS month, round(t.amount * fx.factor, 2) AS income, 0::numeric AS expenses
+         FROM income_transactions t JOIN wallets w ON w.id = t.wallet_id ${viewJoin(view, 'w')}
+        WHERE t.date >= $1 AND t.date < $2
        UNION ALL
-       SELECT EXTRACT(MONTH FROM date)::int, 0, amount
-         FROM expense_transactions WHERE date >= $1 AND date < $2
+       SELECT EXTRACT(MONTH FROM t.date)::int, 0, round(t.amount * fx.factor, 2)
+         FROM expense_transactions t JOIN wallets w ON w.id = t.wallet_id ${viewJoin(view, 'w')}
+        WHERE t.date >= $1 AND t.date < $2
      ) t GROUP BY month ORDER BY month`,
     [range.start, range.endExclusive],
   );

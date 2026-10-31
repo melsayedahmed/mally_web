@@ -15,6 +15,7 @@ import type {
 } from '@pfm/shared';
 import type { Queryable } from '../db/client';
 import { buildUpdate, likePattern, mapRow, mapRows } from '../lib/rows';
+import { type ReportView, viewJoin } from '../services/currency.service';
 
 type Row = Record<string, unknown>;
 
@@ -31,7 +32,7 @@ interface TxSpec {
 
 const INCOME: TxSpec = {
   table: 'income_transactions',
-  select: `t.*, w.name AS wallet_name, w.color AS wallet_color, s.name AS income_source_name,
+  select: `t.*, w.name AS wallet_name, w.color AS wallet_color, w.currency AS currency, s.name AS income_source_name,
     CASE WHEN EXISTS (SELECT 1 FROM certificate_returns cr WHERE cr.income_transaction_id = t.id)
            OR EXISTS (SELECT 1 FROM bank_certificates bc WHERE bc.maturity_income_transaction_id = t.id)
          THEN 'certificate'
@@ -46,7 +47,7 @@ const INCOME: TxSpec = {
 
 const EXPENSE: TxSpec = {
   table: 'expense_transactions',
-  select: `t.*, w.name AS wallet_name, w.color AS wallet_color, c.name AS category_name, c.color AS category_color,
+  select: `t.*, w.name AS wallet_name, w.color AS wallet_color, w.currency AS currency, c.name AS category_name, c.color AS category_color,
     CASE WHEN EXISTS (SELECT 1 FROM association_payments ap WHERE ap.expense_transaction_id = t.id) THEN 'association'
          WHEN t.transfer_id IS NOT NULL THEN 'transfer'
          WHEN t.fee_for_expense_id IS NOT NULL THEN 'expense_fee'
@@ -104,16 +105,19 @@ async function listTx<T>(q: Queryable, spec: TxSpec, f: TxFilter) {
         ORDER BY ${sort} ${dir}, t.id ${dir} LIMIT ${f.pageSize} OFFSET ${offset}`,
       params,
     ),
-    q.query<{ total: number; total_amount: string }>(
-      `SELECT count(*)::int AS total, coalesce(sum(t.amount), 0)::numeric(20,2) AS total_amount
-         FROM ${spec.from} WHERE ${where}`,
+    // Per currency (amounts of different currencies are never added); the account's first.
+    q.query<{ currency: string; n: number; amount: string; account: boolean }>(
+      `SELECT w.currency, count(*)::int AS n, sum(t.amount)::numeric(20,2) AS amount, w.currency = account_currency() AS account
+         FROM ${spec.from} WHERE ${where} GROUP BY w.currency ORDER BY (w.currency = account_currency()) DESC, w.currency`,
       params,
     ),
   ]);
+  const totals = agg.rows.map((r) => ({ currency: r.currency.trim(), amount: r.amount, count: r.n }));
   return {
     items: mapRows<T>(rows),
-    total: agg.rows[0]!.total,
-    totalAmount: agg.rows[0]!.total_amount,
+    total: totals.reduce((n, r) => n + r.count, 0),
+    totalAmount: agg.rows.find((r) => r.account)?.amount ?? '0.00',
+    totals,
     page: f.page,
     pageSize: f.pageSize,
   };
@@ -212,20 +216,25 @@ export async function deleteExpense(q: Queryable, id: number): Promise<void> {
 }
 
 // ---------------------------------------------------------------- aggregates
+// Each reads amounts through a report view (currency.service): one currency's
+// own rows (by default the account's currency), or every currency converted
+// into one: each row converted, `round(t.amount * fx.factor, 2)`, after joining the view on the wallet's currency.
 
-export async function sumInRange(q: Queryable, table: TxSpec['table'], range: DateRange): Promise<string> {
+export async function sumInRange(q: Queryable, table: TxSpec['table'], range: DateRange, view: ReportView): Promise<string> {
   const { rows } = await q.query<{ total: string }>(
-    `SELECT coalesce(sum(amount), 0)::numeric(20,2) AS total FROM ${table} WHERE date >= $1 AND date < $2`,
+    `SELECT coalesce(sum(round(t.amount * fx.factor, 2)), 0)::numeric(20,2) AS total
+       FROM ${table} t JOIN wallets w ON w.id = t.wallet_id ${viewJoin(view, 'w')}
+      WHERE t.date >= $1 AND t.date < $2`,
     [range.start, range.endExclusive],
   );
   return rows[0]!.total;
 }
 
-export async function countInRange(q: Queryable, table: TxSpec['table'], range: DateRange): Promise<number> {
-  const { rows } = await q.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${table} WHERE date >= $1 AND date < $2`, [
-    range.start,
-    range.endExclusive,
-  ]);
+export async function countInRange(q: Queryable, table: TxSpec['table'], range: DateRange, view: ReportView): Promise<number> {
+  const { rows } = await q.query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM ${table} t JOIN wallets w ON w.id = t.wallet_id ${viewJoin(view, 'w')} WHERE t.date >= $1 AND t.date < $2`,
+    [range.start, range.endExclusive],
+  );
   return rows[0]!.n;
 }
 
@@ -233,10 +242,12 @@ export async function dailyInRange(
   q: Queryable,
   table: TxSpec['table'],
   range: DateRange,
+  view: ReportView,
 ): Promise<{ date: string; amount: string; count: number }[]> {
   const { rows } = await q.query<{ date: string; amount: string; count: number }>(
-    `SELECT date, sum(amount)::numeric(20,2) AS amount, count(*)::int AS count
-       FROM ${table} WHERE date >= $1 AND date < $2 GROUP BY date`,
+    `SELECT t.date, sum(round(t.amount * fx.factor, 2))::numeric(20,2) AS amount, count(*)::int AS count
+       FROM ${table} t JOIN wallets w ON w.id = t.wallet_id ${viewJoin(view, 'w')}
+      WHERE t.date >= $1 AND t.date < $2 GROUP BY t.date`,
     [range.start, range.endExclusive],
   );
   return rows;
@@ -246,10 +257,11 @@ export async function walletTotalsInRange(
   q: Queryable,
   table: TxSpec['table'],
   range: DateRange,
+  view: ReportView,
 ): Promise<{ id: number; name: string; amount: string; count: number }[]> {
   const { rows } = await q.query<{ id: number; name: string; amount: string; count: number }>(
-    `SELECT w.id, w.name, sum(t.amount)::numeric(20,2) AS amount, count(*)::int AS count
-       FROM ${table} t JOIN wallets w ON w.id = t.wallet_id
+    `SELECT w.id, w.name, sum(round(t.amount * fx.factor, 2))::numeric(20,2) AS amount, count(*)::int AS count
+       FROM ${table} t JOIN wallets w ON w.id = t.wallet_id ${viewJoin(view, 'w')}
       WHERE t.date >= $1 AND t.date < $2
       GROUP BY w.id, w.name`,
     [range.start, range.endExclusive],
@@ -258,12 +270,14 @@ export async function walletTotalsInRange(
 }
 
 /** Every income source with its actual total in the range and its plan for the period. */
-export async function sourceTotalsForPeriod(q: Queryable, range: DateRange, period: Period) {
+export async function sourceTotalsForPeriod(q: Queryable, range: DateRange, period: Period, view: ReportView) {
   const { rows } = await q.query<Row>(
     `SELECT s.id, s.name, s.status, s.expected_monthly_amount, p.expected_amount AS period_plan,
             coalesce(sum(t.amount), 0)::numeric(20,2) AS amount, count(t.id)::int AS count
        FROM income_sources s
-       LEFT JOIN income_transactions t ON t.income_source_id = s.id AND t.date >= $1 AND t.date < $2
+       LEFT JOIN (SELECT t.id, t.income_source_id, round(t.amount * fx.factor, 2) AS amount
+                    FROM income_transactions t JOIN wallets w ON w.id = t.wallet_id ${viewJoin(view, 'w')}
+                   WHERE t.date >= $1 AND t.date < $2) t ON t.income_source_id = s.id
        LEFT JOIN income_plans p ON p.income_source_id = s.id AND p.year = $3 AND p.month = $4
       GROUP BY s.id, p.expected_amount`,
     [range.start, range.endExclusive, period.year, period.month],
@@ -280,12 +294,14 @@ export async function sourceTotalsForPeriod(q: Queryable, range: DateRange, peri
 }
 
 /** Every category with its actual spending in the range and its budget for the period. */
-export async function categoryTotalsForPeriod(q: Queryable, range: DateRange, period: Period) {
+export async function categoryTotalsForPeriod(q: Queryable, range: DateRange, period: Period, view: ReportView) {
   const { rows } = await q.query<Row>(
     `SELECT c.id, c.name, c.color, c.status, c.monthly_budget, b.amount AS period_budget,
             coalesce(sum(t.amount), 0)::numeric(20,2) AS amount, count(t.id)::int AS count
        FROM expense_categories c
-       LEFT JOIN expense_transactions t ON t.category_id = c.id AND t.date >= $1 AND t.date < $2
+       LEFT JOIN (SELECT t.id, t.category_id, round(t.amount * fx.factor, 2) AS amount
+                    FROM expense_transactions t JOIN wallets w ON w.id = t.wallet_id ${viewJoin(view, 'w')}
+                   WHERE t.date >= $1 AND t.date < $2) t ON t.category_id = c.id
        LEFT JOIN budgets b ON b.category_id = c.id AND b.year = $3 AND b.month = $4
       GROUP BY c.id, b.amount
       ORDER BY c.sort_order, c.id`,
@@ -303,14 +319,19 @@ export async function categoryTotalsForPeriod(q: Queryable, range: DateRange, pe
   }>(rows);
 }
 
-/** Individual expenses in the range — input for the top-5 ranking. */
-export async function expensesForRanking(q: Queryable, range: DateRange) {
+/**
+ * Individual expenses in the range, the input of the top-5 ranking: `amount`
+ * in the view's currency (ranked by it), with the amount as recorded and its
+ * currency (they differ only in a consolidated view).
+ */
+export async function expensesForRanking(q: Queryable, range: DateRange, view: ReportView) {
   const { rows } = await q.query<Row>(
-    `SELECT t.id, t.date, t.amount, t.category_id, c.name AS category_name, c.color AS category_color,
+    `SELECT t.id, t.date, round(t.amount * fx.factor, 2) AS amount, t.amount AS original_amount, w.currency,
+            t.category_id, c.name AS category_name, c.color AS category_color,
             w.name AS wallet_name, t.notes, t.description
        FROM expense_transactions t
        JOIN expense_categories c ON c.id = t.category_id
-       JOIN wallets w ON w.id = t.wallet_id
+       JOIN wallets w ON w.id = t.wallet_id ${viewJoin(view, 'w')}
       WHERE t.date >= $1 AND t.date < $2`,
     [range.start, range.endExclusive],
   );
@@ -318,6 +339,8 @@ export async function expensesForRanking(q: Queryable, range: DateRange) {
     id: number;
     date: string;
     amount: string;
+    originalAmount: string;
+    currency: string;
     categoryId: number;
     categoryName: string;
     categoryColor: string;

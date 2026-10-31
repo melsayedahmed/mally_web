@@ -34,7 +34,7 @@ import { Modal } from '../../components/ui/Modal';
 import { cn } from '../../lib/cn';
 import { formatDate, formatWeekday } from '../../lib/format';
 import { useMasterList } from '../settings/hooks';
-import { optionLabel, selectableOptions } from '../settings/options';
+import { optionLabel, selectableOptions, inCurrency } from '../settings/options';
 import { useEntityForm } from '../settings/useEntityForm';
 import { useSettlementList } from '../settlements/hooks';
 import { useSalaryMutations } from './hooks';
@@ -330,7 +330,7 @@ export function ScheduleFormModal({ schedule, onClose }: { schedule: SalarySched
             </SelectField>
             <SelectField label={tl('المحفظة التي يصلها المرتب')} value={form.walletId} onChange={(e) => set('walletId', e.target.value)} error={errors.walletId}>
               <option value="">{tl('اختر المحفظة…')}</option>
-              {selectableOptions(wallets.data, schedule.walletId ?? undefined).map((o) => (
+              {selectableOptions(inCurrency(wallets.data), schedule.walletId ?? undefined).map((o) => (
                 <option key={o.id} value={o.id}>
                   {optionLabel(o)}
                 </option>
@@ -394,7 +394,7 @@ export function DeductionFormModal({ item, recurring, onClose }: { item?: Salary
     : submit(salaryDeductionSchema, (data) => createDeduction.mutateAsync(data), tl('تمت إضافة الخصم'), onClose, prepare);
 
   const linkable = recurring.filter((r) => r.deductionId === null || r.deductionId === item?.id);
-  const walletOptions = selectableOptions(wallets.data, item?.walletId ?? undefined, item?.toWalletId ?? undefined);
+  const walletOptions = selectableOptions(inCurrency(wallets.data), item?.walletId ?? undefined, item?.toWalletId ?? undefined);
   const chosen = recurring.find((r) => String(r.id) === form.recurringId);
 
   return (

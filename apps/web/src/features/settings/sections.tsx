@@ -6,12 +6,12 @@ import {
   Money,
   WALLET_TYPE_LABELS,
   type WalletListItem,
-  totalWalletsBalance,
 } from '@pfm/shared';
 import { Banknote, Tags, Wallet } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Card, MoneyText } from '../../components/ui/Card';
 import type { Column } from '../../components/ui/DataTable';
+import { CurrencyAmounts, CurrencyTag, totalsByCurrency } from '../currency/ui';
 import { CategoryFormModal } from './CategoryFormModal';
 import { IncomeSourceFormModal } from './IncomeSourceFormModal';
 import { MasterSection } from './MasterSection';
@@ -105,7 +105,17 @@ export function CategoriesSection() {
 
 export function WalletsSection() {
   const columns: Column<WalletListItem>[] = [
-    { key: 'name', header: tl('المحفظة'), sortValue: (w) => w.name, render: (w) => <NameCell name={w.name} color={w.color} /> },
+    {
+      key: 'name',
+      header: tl('المحفظة'),
+      sortValue: (w) => w.name,
+      render: (w) => (
+        <span className="inline-flex items-center gap-1.5">
+          <NameCell name={w.name} color={w.color} />
+          <CurrencyTag currency={w.currency} />
+        </span>
+      ),
+    },
     { key: 'type', header: tl('النوع'), hideOnMobile: true, sortValue: (w) => WALLET_TYPE_LABELS[w.type], render: (w) => WALLET_TYPE_LABELS[w.type] },
     {
       key: 'opening',
@@ -115,7 +125,7 @@ export function WalletsSection() {
       compare: (a, b) => Money.of(a.openingBalance).compare(b.openingBalance),
       render: (w) => (
         <div className="flex flex-col items-end">
-          <MoneyText value={w.openingBalance} className="text-slate-600 dark:text-slate-300" />
+          <MoneyText value={w.openingBalance} currency={w.currency} className="text-slate-600 dark:text-slate-300" />
           <span className="num text-[11px] text-slate-400">{w.openingDate}</span>
         </div>
       ),
@@ -125,7 +135,7 @@ export function WalletsSection() {
       header: tl('الرصيد الحالي'),
       align: 'end',
       compare: (a, b) => Money.of(a.balance.balance).compare(b.balance.balance),
-      render: (w) => <MoneyText value={w.balance.balance} colored className="font-semibold" />,
+      render: (w) => <MoneyText value={w.balance.balance} currency={w.currency} colored className="font-semibold" />,
     },
     usageColumn(),
   ];
@@ -155,8 +165,13 @@ export function WalletsSection() {
         return (
           <SummaryTiles
             tiles={[
-              { label: tl('إجمالي الأرصدة'), value: <MoneyText value={totalWalletsBalance(rows as unknown as WalletListItem[])} colored />, hint: tl('كل المحافظ (المؤرشفة رصيدها صفر)') },
-              { label: tl('إجمالي الأرصدة الافتتاحية'), value: <MoneyText value={Money.sum(live.map((w) => w.openingBalance))} /> },
+              // Per currency: wallets of different currencies are never added together.
+              {
+                label: tl('إجمالي الأرصدة'),
+                value: <CurrencyAmounts amounts={totalsByCurrency(rows as unknown as WalletListItem[], (w) => w.currency, (w) => w.balance.balance)} colored />,
+                hint: tl('كل المحافظ (المؤرشفة رصيدها صفر)'),
+              },
+              { label: tl('إجمالي الأرصدة الافتتاحية'), value: <CurrencyAmounts amounts={totalsByCurrency(live, (w) => w.currency, (w) => w.openingBalance)} /> },
               { label: tl('محافظ نشطة'), value: <span className="num">{rows.filter((r) => r.status === 'active').length}</span> },
             ]}
           />

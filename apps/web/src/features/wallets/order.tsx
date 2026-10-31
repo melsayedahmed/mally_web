@@ -10,6 +10,8 @@
  *   the arrow keys on the handle), then save.
  */
 import { MoneyText } from '../../components/ui/Card';
+import { MoneyCurrency } from '../../lib/currency';
+import { CurrencyTag } from '../currency/ui';
 import { type WalletListItem, type WalletOrder, type WalletSortMode, Money, WALLET_SORT_MODES, WALLET_TYPE_LABELS, dropWallet, moveWallet, t } from '@pfm/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banknote, ChevronDown, ChevronUp, CreditCard, GripVertical, Landmark, type LucideIcon, Smartphone, Wallet as WalletIcon } from 'lucide-react';
@@ -68,8 +70,9 @@ const TYPE_ICON: Record<WalletListItem['type'], LucideIcon> = { cash: Banknote, 
 function CardBody({ w, footer }: { w: WalletListItem; footer?: ReactNode }) {
   const Icon = TYPE_ICON[w.type] ?? WalletIcon;
   const opening = !Money.of(w.openingBalance).isZero();
+  // Every amount of the wallet is in its currency.
   return (
-    <>
+    <MoneyCurrency currency={w.currency}>
       <div className="flex items-start gap-3">
         <span className="grid size-10 shrink-0 place-items-center rounded-xl ring-1 ring-inset ring-black/5 dark:ring-white/10" style={{ backgroundColor: `${w.color}26`, color: w.color }} aria-hidden>
           <Icon className="size-5" />
@@ -80,6 +83,7 @@ function CardBody({ w, footer }: { w: WalletListItem; footer?: ReactNode }) {
           </p>
           <p className="flex min-w-0 items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
             <span className="truncate">{WALLET_TYPE_LABELS[w.type]}</span>
+            <CurrencyTag currency={w.currency} />
             {w.status !== 'active' && <StatusBadge domain="master" value={w.status} />}
           </p>
         </div>
@@ -95,7 +99,7 @@ function CardBody({ w, footer }: { w: WalletListItem; footer?: ReactNode }) {
         </p>
       </div>
       {footer}
-    </>
+    </MoneyCurrency>
   );
 }
 

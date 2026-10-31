@@ -34,6 +34,7 @@ import {
   LOAN_STATUS_LABELS,
   MASTER_STATUS_LABELS,
   Money,
+  normalizeRate,
   WALLET_TYPE_LABELS,
   appTimeZone,
   periodOf,
@@ -44,6 +45,7 @@ import * as ref from '../repositories/reference.repo';
 import * as certificates from '../services/certificates.service';
 import * as gold from '../services/gold.service';
 import { getOverview as settlementOverview } from '../services/settlement.service';
+import { currenciesInUse } from '../services/currency.service';
 import { listWalletsWithBalances } from '../services/wallet.service';
 import * as assetsService from '../services/assets.service';
 
@@ -69,6 +71,8 @@ export interface ExportTable {
   rows: Record<string, CellValue>[];
   /** Money column summed in the summary / PDF totals. */
   sumColumn?: string;
+  /** The column naming each row's currency: the totals are per currency then (never added across currencies). */
+  currencyColumn?: string;
   /** Explanation shown under the table (PDF) and in the summary. */
   note?: string;
 }
@@ -79,6 +83,8 @@ export interface SummaryLine {
   type: 'money' | 'int' | 'text';
   emphasis?: boolean;
   note?: string;
+  /** A money line in another currency than the account's. */
+  currency?: string;
 }
 
 export interface ExportBundle {
@@ -86,8 +92,11 @@ export interface ExportBundle {
   generatedAt: string;
   today: IsoDate;
   range: ExportRange;
-  summary: { title: string; lines: SummaryLine[] }[];
+  /** `currency` set: a section of that currency's own figures (beside the account currency's). */
+  summary: { title: string; lines: SummaryLine[]; currency?: string }[];
   tables: ExportTable[];
+  /** The account's currency, and the other currencies its wallets use (their amounts carry a currency column). */
+  currency: { account: string; others: string[] };
 }
 
 /** Decimals kept for an exact amount (a repeating return like 8.333… is cut here, as on screen). */
@@ -98,6 +107,18 @@ export function formatMoney(v: string): string {
   const neg = v.startsWith('-');
   const [int = '0', frac = ''] = (neg ? v.slice(1) : v).split('.');
   return `${neg ? '-' : ''}${int.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${frac.padEnd(2, '0')}`;
+}
+
+/** A table's total, per currency when it has a currency column (currency null: a table in one currency). */
+export function tableTotals(t: Pick<ExportTable, 'rows' | 'sumColumn' | 'currencyColumn'>): { currency: string | null; total: string }[] {
+  if (!t.sumColumn) return [];
+  if (!t.currencyColumn) return [{ currency: null, total: Money.sum(t.rows.map((x) => String(x[t.sumColumn!] ?? '0'))).toString() }];
+  const totals = new Map<string, Money>();
+  for (const x of t.rows) {
+    const c = String(x[t.currencyColumn] ?? '');
+    totals.set(c, (totals.get(c) ?? Money.zero()).plus(String(x[t.sumColumn] ?? '0')));
+  }
+  return [...totals].map(([currency, total]) => ({ currency, total: total.toString() }));
 }
 
 // ---------------------------------------------------------------- column helpers
@@ -123,9 +144,12 @@ function typeOf(kind: string): ColumnType {
   }
 }
 
+/** Columns about other currencies: exported only by an account that uses more than one. */
+const CURRENCY_FIELDS = new Set(['currency', 'exchangeRate', 'toAmount']);
+
 /** The import columns of a dataset (same headers as the template), with PDF widths. */
-function importColumns(dataset: ImportDatasetKey, pdf: Record<string, number> = {}): ExportColumn[] {
-  return DATASETS[dataset].fields.map((f) => {
+function importColumns(dataset: ImportDatasetKey, pdf: Record<string, number> = {}, currencies = false): ExportColumn[] {
+  return DATASETS[dataset].fields.filter((f) => currencies || !CURRENCY_FIELDS.has(f.key)).map((f) => {
     const type = typeOf(f.kind);
     return { key: f.key, label: f.label, type, width: f.key === 'description' || f.key === 'notes' ? 30 : WIDTH[type], pdf: pdf[f.key] };
   });
@@ -142,8 +166,8 @@ interface RangeParams {
 const inRange = (d: IsoDate, r: RangeParams) => (!r.from || d >= r.from) && (!r.to || d <= r.to);
 
 async function incomeRows(q: Queryable, r: RangeParams) {
-  const { rows } = await q.query<{ date: string; amount: string; source: string; wallet: string; description: string | null; notes: string | null }>(
-    `SELECT i.date, i.amount, s.name AS source, w.name AS wallet, i.description, i.notes
+  const { rows } = await q.query<{ date: string; amount: string; source: string; wallet: string; currency: string; description: string | null; notes: string | null }>(
+    `SELECT i.date, i.amount, s.name AS source, w.name AS wallet, btrim(w.currency) AS currency, i.description, i.notes
        FROM income_transactions i JOIN income_sources s ON s.id = i.income_source_id JOIN wallets w ON w.id = i.wallet_id
       WHERE ($1::date IS NULL OR i.date >= $1) AND ($2::date IS NULL OR i.date <= $2)
       ORDER BY i.date, i.id`,
@@ -153,8 +177,8 @@ async function incomeRows(q: Queryable, r: RangeParams) {
 }
 
 async function expenseRows(q: Queryable, r: RangeParams) {
-  const { rows } = await q.query<{ date: string; amount: string; category: string; wallet: string; description: string | null; notes: string | null }>(
-    `SELECT e.date, e.amount, c.name AS category, w.name AS wallet, e.description, e.notes
+  const { rows } = await q.query<{ date: string; amount: string; category: string; wallet: string; currency: string; description: string | null; notes: string | null }>(
+    `SELECT e.date, e.amount, c.name AS category, w.name AS wallet, btrim(w.currency) AS currency, e.description, e.notes
        FROM expense_transactions e JOIN expense_categories c ON c.id = e.category_id JOIN wallets w ON w.id = e.wallet_id
       WHERE ($1::date IS NULL OR e.date >= $1) AND ($2::date IS NULL OR e.date <= $2)
       ORDER BY e.date, e.id`,
@@ -193,19 +217,24 @@ export async function buildExport(q: Queryable, o: BuildOptions): Promise<Export
   const needIncome = want.has('income') || want.has('transactions') || o.summary;
   const needExpenses = want.has('expenses') || want.has('transactions') || o.summary;
 
-  const [inc, exp] = await Promise.all([needIncome ? incomeRows(q, r) : [], needExpenses ? expenseRows(q, r) : []]);
+  const [inc, exp, inUse] = await Promise.all([needIncome ? incomeRows(q, r) : [], needExpenses ? expenseRows(q, r) : [], currenciesInUse(q)]);
+  // An account in one currency gets the files exactly as before; with several, every amount carries its currency.
+  const account = inUse[0]!;
+  const multi = inUse.length > 1;
+  const currencyOf = multi ? (currency: string) => ({ currency }) : () => ({});
+  const perCurrency = multi ? { currencyColumn: 'currency' } : {};
   const tables: ExportTable[] = [];
 
   if (want.has('transactions')) {
     const merged = [
-      ...inc.map((x) => ({ date: x.date, description: x.description, amount: x.amount, type: 'دخل', category: x.source, wallet: x.wallet, notes: x.notes })),
-      ...exp.map((x) => ({ date: x.date, description: x.description, amount: x.amount, type: 'مصروف', category: x.category, wallet: x.wallet, notes: x.notes })),
+      ...inc.map((x) => ({ date: x.date, description: x.description, amount: x.amount, type: 'دخل', category: x.source, wallet: x.wallet, ...currencyOf(x.currency), notes: x.notes })),
+      ...exp.map((x) => ({ date: x.date, description: x.description, amount: x.amount, type: 'مصروف', category: x.category, wallet: x.wallet, ...currencyOf(x.currency), notes: x.notes })),
     ].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
     tables.push({
       key: 'transactions',
       title: 'المعاملات',
       file: 'transactions',
-      columns: importColumns('transactions', { date: 1, description: 2.2, amount: 1.2, type: 0.8, category: 1.2, wallet: 1.1 }),
+      columns: importColumns('transactions', { date: 1, description: 2.2, amount: 1.2, type: 0.8, category: 1.2, wallet: 1.1, currency: 0.6 }, multi),
       rows: merged,
     });
   }
@@ -214,9 +243,10 @@ export async function buildExport(q: Queryable, o: BuildOptions): Promise<Export
       key: 'income',
       title: 'الدخل',
       file: 'income',
-      columns: importColumns('income', { date: 1, amount: 1.2, source: 1.3, wallet: 1.1, description: 2.2 }),
-      rows: inc.map((x) => ({ date: x.date, amount: x.amount, source: x.source, wallet: x.wallet, description: x.description, notes: x.notes })),
+      columns: importColumns('income', { date: 1, amount: 1.2, source: 1.3, wallet: 1.1, currency: 0.6, description: 2.2 }, multi),
+      rows: inc.map((x) => ({ date: x.date, amount: x.amount, source: x.source, wallet: x.wallet, ...currencyOf(x.currency), description: x.description, notes: x.notes })),
       sumColumn: 'amount',
+      ...perCurrency,
     });
   }
   if (want.has('expenses')) {
@@ -224,14 +254,16 @@ export async function buildExport(q: Queryable, o: BuildOptions): Promise<Export
       key: 'expenses',
       title: 'المصروفات',
       file: 'expenses',
-      columns: importColumns('expenses', { date: 1, amount: 1.2, category: 1.3, wallet: 1.1, description: 2.2 }),
-      rows: exp.map((x) => ({ date: x.date, amount: x.amount, category: x.category, wallet: x.wallet, description: x.description, notes: x.notes })),
+      columns: importColumns('expenses', { date: 1, amount: 1.2, category: 1.3, wallet: 1.1, currency: 0.6, description: 2.2 }, multi),
+      rows: exp.map((x) => ({ date: x.date, amount: x.amount, category: x.category, wallet: x.wallet, ...currencyOf(x.currency), description: x.description, notes: x.notes })),
       sumColumn: 'amount',
+      ...perCurrency,
     });
   }
   if (want.has('transfers')) {
-    const { rows } = await q.query<{ date: string; amount: string; from: string; to: string; notes: string | null; feeAmount: string; feePayer: string | null }>(
-      `SELECT t.date, t.amount, f.name AS "from", d.name AS "to", t.notes, t.fee_amount AS "feeAmount",
+    const { rows } = await q.query<{ date: string; amount: string; from: string; to: string; currency: string; exchangeRate: string | null; toAmount: string | null; notes: string | null; feeAmount: string; feePayer: string | null }>(
+      `SELECT t.date, t.amount, f.name AS "from", d.name AS "to", btrim(f.currency) AS currency,
+              t.exchange_rate::text AS "exchangeRate", t.to_amount AS "toAmount", t.notes, t.fee_amount AS "feeAmount",
               CASE t.fee_payer WHEN 'source' THEN f.name WHEN 'destination' THEN d.name END AS "feePayer"
          FROM wallet_transfers t JOIN wallets f ON f.id = t.from_wallet_id JOIN wallets d ON d.id = t.to_wallet_id
         WHERE ($1::date IS NULL OR t.date >= $1) AND ($2::date IS NULL OR t.date <= $2) ORDER BY t.date, t.id`,
@@ -242,9 +274,19 @@ export async function buildExport(q: Queryable, o: BuildOptions): Promise<Export
       title: 'التحويلات',
       file: 'transfers',
       // Fee columns are informational: an imported transfer is history and is never charged a fee.
-      columns: [...importColumns('transfers', { date: 1, amount: 1.2, from: 1.4, to: 1.4, notes: 2 }), col('feeAmount', 'رسوم التحويل', 'money', 0.9), col('feePayer', 'دفعت الرسوم', 'text', 1.2, 16)],
-      rows,
+      // With several currencies: the amount is in the source's currency, the received amount in the destination's.
+      columns: [
+        ...importColumns('transfers', { date: 1, amount: 1.2, from: 1.4, to: 1.4, exchangeRate: 0.8, toAmount: 1.1, notes: 2 }, multi),
+        ...(multi ? [col('currency', 'عملة المبلغ', 'text', 0.6, 10)] : []),
+        col('feeAmount', 'رسوم التحويل', 'money', 0.9),
+        col('feePayer', 'دفعت الرسوم', 'text', 1.2, 16),
+      ],
+      rows: rows.map(({ currency, exchangeRate, toAmount, ...t }) => ({
+        ...t,
+        ...(multi ? { currency, exchangeRate: exchangeRate === null ? null : normalizeRate(exchangeRate), toAmount } : {}),
+      })),
       sumColumn: 'amount',
+      ...perCurrency,
     });
   }
 
@@ -428,13 +470,14 @@ export async function buildExport(q: Queryable, o: BuildOptions): Promise<Export
       title: 'المحافظ والحسابات',
       file: 'accounts',
       columns: [
-        ...importColumns('accounts', { name: 1.6, type: 1.2, openingBalance: 1.2, date: 1.1 }),
+        ...importColumns('accounts', { name: 1.6, type: 1.2, currency: 0.6, openingBalance: 1.2, date: 1.1 }, multi),
         col('status', 'الحالة', 'text', 0.8, 10),
         col('balance', 'الرصيد الحالي', 'money', 1.3),
       ],
       rows: walletList.map((w) => ({
         name: w.name,
         type: WALLET_TYPE_LABELS[w.type],
+        ...currencyOf(w.currency),
         openingBalance: w.openingBalance,
         date: w.openingDate,
         notes: w.notes,
@@ -506,11 +549,13 @@ export async function buildExport(q: Queryable, o: BuildOptions): Promise<Export
   // ---------------------------------------------------------- summary
   const summary: ExportBundle['summary'] = [];
   if (o.summary) {
-    const totalIncome = Money.sum(inc.map((x) => x.amount));
-    const totalExpenses = Money.sum(exp.map((x) => x.amount));
+    // The account currency's figures (the features kept in one currency — gold, certificates, loans… — are in it);
+    // every other currency is listed apart, never added or converted.
+    const totalIncome = Money.sum(inc.filter((x) => x.currency === account).map((x) => x.amount));
+    const totalExpenses = Money.sum(exp.filter((x) => x.currency === account).map((x) => x.amount));
     const period = periodOf(todayDate);
     const [loans, debts] = await Promise.all([settlementOverview(q, 'loan', period), settlementOverview(q, 'debt', period)]);
-    const walletTotal = Money.sum(walletList.filter((w) => w.status !== 'archived').map((w) => w.balance.balance));
+    const walletTotal = Money.sum(walletList.filter((w) => w.status !== 'archived' && w.currency === account).map((w) => w.balance.balance));
     // Gold's one current value (priced pieces at their sale value, unpriced ones at cost), as on every screen.
     const goldValue = Money.of(goldOverview?.summary.estimatedCurrentValue ?? '0');
     const silverValue = Money.of(silverOverview?.summary.estimatedCurrentValue ?? '0');
@@ -585,11 +630,24 @@ export async function buildExport(q: Queryable, o: BuildOptions): Promise<Export
         { label: 'صافي الثروة', value: assets.minus(liabilities).toString(), type: 'money', emphasis: true },
       ],
     });
+    for (const currency of inUse.slice(1)) {
+      const own = <T extends { currency: string; amount: string }>(list: T[]) => Money.sum(list.filter((x) => x.currency === currency).map((x) => x.amount));
+      const balance = Money.sum(walletList.filter((w) => w.status !== 'archived' && w.currency === currency).map((w) => w.balance.balance));
+      summary.push({
+        title: `بعملة ${currency} — ${o.range.label}`,
+        currency,
+        lines: [
+          { label: `إجمالي الدخل (${currency})`, value: own(inc).toString(), type: 'money', currency, note: 'لا يُجمع مع عملة الحساب' },
+          { label: `إجمالي المصروفات (${currency})`, value: own(exp).toString(), type: 'money', currency },
+          { label: `أرصدة المحافظ والحسابات (${currency})`, value: balance.toString(), type: 'money', currency, emphasis: true },
+        ],
+      });
+    }
     summary.push({
       title: 'محتويات الملف',
       lines: tables.map((t) => ({
         label: t.title,
-        value: t.sumColumn ? `${t.rows.length} سجل — الإجمالي ${formatMoney(Money.sum(t.rows.map((x) => String(x[t.sumColumn!] ?? '0'))).toString())}` : `${t.rows.length} سجل`,
+        value: t.sumColumn ? `${t.rows.length} سجل — الإجمالي ${tableTotals(t).map((x) => (x.currency ? `${formatMoney(x.total)} ${x.currency}` : formatMoney(x.total))).join(' · ')}` : `${t.rows.length} سجل`,
         type: 'text' as const,
       })),
     });
@@ -603,5 +661,6 @@ export async function buildExport(q: Queryable, o: BuildOptions): Promise<Export
     range: o.range,
     summary,
     tables,
+    currency: { account, others: inUse.slice(1) },
   };
 }

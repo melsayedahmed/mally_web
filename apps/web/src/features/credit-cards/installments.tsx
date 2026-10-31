@@ -31,8 +31,10 @@ import {
   isValidIsoDate,
   regularChargeDates,
   today,
+  type MoneyInput,
 } from '@pfm/shared';
-import { formatMoney } from '../../lib/money';
+import { formatMoney as formatAmount } from '../../lib/money';
+import { MoneyCurrency, useFormatMoney } from '../../lib/currency';
 import { AlertTriangle, ChevronDown, Info } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { Button } from '../../components/ui/Button';
@@ -46,7 +48,7 @@ import { cn } from '../../lib/cn';
 import { formatDate, formatShortDate } from '../../lib/format';
 import { Segmented } from '../payday/forms';
 import { useMasterList } from '../settings/hooks';
-import { optionLabel, selectableOptions } from '../settings/options';
+import { optionLabel, selectableOptions, inCurrency } from '../settings/options';
 import { useEntityForm } from '../settings/useEntityForm';
 import { PurchaseModal } from './forms';
 import { useInstallmentMutations, useInstallmentPreview, useSettlementPreview } from './hooks';
@@ -129,6 +131,7 @@ function Row({ label, value, strong, hint }: { label: string; value: ReactNode; 
 
 /** The plan as it will be saved: totals, dates and (expandable) every line. */
 export function PreviewPanel({ preview, footer }: { preview: PlanPreview; footer?: ReactNode }) {
+  const formatMoney = useFormatMoney();
   const [open, setOpen] = useState(false);
   return (
     <section aria-label={t('معاينة الخطة')} className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-sm dark:border-slate-700 dark:bg-slate-800/40">
@@ -326,132 +329,134 @@ export function InstallmentPurchaseModal({
   );
 
   return (
-    <Modal
-      open
-      onClose={onClose}
-      busy={create.isPending}
-      size="lg"
-      title={t('شراء ببطاقة ائتمان')}
-      description={t('يُسجَّل الشراء مصروفاً واحداً على البطاقة، ويُقسَّم سداده حسب شروط اتفاقك مع البنك — لا يُخصم شيء من محافظك الآن.')}
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose} disabled={create.isPending}>
-            {t('إلغاء')}
-          </Button>
-          <Button type="submit" form="installment-form" loading={create.isPending} disabled={!usable.length || blocked}>
-            {t('حفظ خطة التقسيط')}
-          </Button>
-        </>
-      }
-    >
-      <form id="installment-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
-        {onFullPayment && (
-          <Segmented
-            label={t('طريقة الدفع')}
-            value="installments"
-            options={[
-              { value: 'full', label: t('دفع كامل') },
-              { value: 'installments', label: t('تقسيط') },
-            ]}
-            onChange={(v) => v === 'full' && onFullPayment()}
-          />
-        )}
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
-          <div className="flex flex-col gap-4">
-            <SelectField label={t('البطاقة')} required value={form.cardId} onChange={(e) => setAndSuggest('cardId', e.target.value)}>
-              {usable.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {t('{0} — المتاح {1}', [c.name, formatMoney(c.figures.available)])}
-                </option>
-              ))}
-            </SelectField>
-            <TextField label={t('وصف المشتريات')} required maxLength={200} value={form.description} onChange={(e) => set('description', e.target.value)} error={errors.description} />
-            <div className="grid gap-4 sm:grid-cols-2">
-              <MoneyField label={t('مبلغ الشراء')} required value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} />
-              <TextField label={t('تاريخ الشراء')} type="date" required value={form.date} onChange={(e) => setAndSuggest('date', e.target.value)} error={errors.date} />
-            </div>
-            <SelectField label={t('التصنيف')} required value={form.categoryId} onChange={(e) => set('categoryId', e.target.value)} error={errors.categoryId}>
-              <option value="">{t('اختر التصنيف…')}</option>
-              {selectableOptions(categories.data).map((o) => (
-                <option key={o.id} value={o.id}>
-                  {optionLabel(o)}
-                </option>
-              ))}
-            </SelectField>
-            <TermsFields form={form} set={(k, v) => set(k, v as never)} errors={errors} />
-            <div className="grid gap-4 sm:grid-cols-2">
-              <TextField
-                label={t('موعد أول قسط')}
-                type="date"
-                required
-                value={form.firstDueDate}
-                onChange={(e) => {
-                  setDueTouched(true);
-                  set('firstDueDate', e.target.value);
-                }}
-                error={errors.firstDueDate}
-                hint={card?.repaymentMode === 'statement' ? t('تُوزَّع الأقساط على كشوف البطاقة الفعلية') : undefined}
-              />
-              <MoneyField label={t('دفعة مقدمة (اختياري)')} value={form.downPayment} onChange={(e) => set('downPayment', e.target.value)} error={errors.downPayment} />
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <MoneyField label={t('مصاريف إدارية (اختياري)')} value={form.fees} onChange={(e) => set('fees', e.target.value)} error={errors.fees} hint={t('منفصلة عن الفوائد')} />
-              <SelectField label={t('توزيع المصاريف')} value={form.feesTiming} onChange={(e) => set('feesTiming', e.target.value as typeof form.feesTiming)}>
-                <option value="first">{t('مع القسط الأول')}</option>
-                <option value="spread">{t('على كل الأقساط')}</option>
+    <MoneyCurrency currency={card?.currency}>
+      <Modal
+        open
+        onClose={onClose}
+        busy={create.isPending}
+        size="lg"
+        title={t('شراء ببطاقة ائتمان')}
+        description={t('يُسجَّل الشراء مصروفاً واحداً على البطاقة، ويُقسَّم سداده حسب شروط اتفاقك مع البنك — لا يُخصم شيء من محافظك الآن.')}
+        footer={
+          <>
+            <Button variant="secondary" onClick={onClose} disabled={create.isPending}>
+              {t('إلغاء')}
+            </Button>
+            <Button type="submit" form="installment-form" loading={create.isPending} disabled={!usable.length || blocked}>
+              {t('حفظ خطة التقسيط')}
+            </Button>
+          </>
+        }
+      >
+        <form id="installment-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
+          {onFullPayment && (
+            <Segmented
+              label={t('طريقة الدفع')}
+              value="installments"
+              options={[
+                { value: 'full', label: t('دفع كامل') },
+                { value: 'installments', label: t('تقسيط') },
+              ]}
+              onChange={(v) => v === 'full' && onFullPayment()}
+            />
+          )}
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+            <div className="flex flex-col gap-4">
+              <SelectField label={t('البطاقة')} required value={form.cardId} onChange={(e) => setAndSuggest('cardId', e.target.value)}>
+                {usable.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {t('{0} — المتاح {1}', [c.name, formatAmount(c.figures.available, { currency: c.currency })])}
+                  </option>
+                ))}
               </SelectField>
-            </div>
-            <button type="button" onClick={() => setAdvanced((v) => !v)} aria-expanded={advanced} className="inline-flex items-center gap-1 self-start text-xs font-semibold text-brand-700 hover:underline dark:text-brand-300">
-              <ChevronDown className={cn('size-4 transition-transform', advanced && 'rotate-180')} aria-hidden />{' '}{t('شروط الاتفاق مع البنك')}
-            </button>
-            {advanced && (
-              <div className="grid gap-4 rounded-xl bg-slate-50 p-3 dark:bg-slate-800/50 sm:grid-cols-2">
-                <SelectField
-                  label={t('استخدام حد البطاقة')}
-                  value={form.limitImpact}
-                  onChange={(e) => set('limitImpact', e.target.value as typeof form.limitImpact)}
-                  hint={form.limitImpact === 'full' ? t('يستهلك أصل المبلغ من الحد، ويعود مع سداده؛ الفوائد والرسوم لا تُحتسب من الحد إلا عند فوترة القسط') : t('يحتسب من الحد ما تمت فوترته فقط')}
-                >
-                  <option value="full">{t('أصل المبلغ (الشائع)')}</option>
-                  <option value="billed">{t('الأقساط المفوترة فقط')}</option>
-                </SelectField>
-                <SelectField label={t('عند السداد المبكر')} value={form.earlyInterestPolicy} onChange={(e) => set('earlyInterestPolicy', e.target.value as typeof form.earlyInterestPolicy)}>
-                  <option value="charge_all">{t('تبقى فوائد الأقساط المتبقية مستحقة')}</option>
-                  <option value="waive_unbilled">{t('تُعفى فوائد الأقساط غير المفوترة')}</option>
+              <TextField label={t('وصف المشتريات')} required maxLength={200} value={form.description} onChange={(e) => set('description', e.target.value)} error={errors.description} />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <MoneyField label={t('مبلغ الشراء')} required value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} />
+                <TextField label={t('تاريخ الشراء')} type="date" required value={form.date} onChange={(e) => setAndSuggest('date', e.target.value)} error={errors.date} />
+              </div>
+              <SelectField label={t('التصنيف')} required value={form.categoryId} onChange={(e) => set('categoryId', e.target.value)} error={errors.categoryId}>
+                <option value="">{t('اختر التصنيف…')}</option>
+                {selectableOptions(categories.data).map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {optionLabel(o)}
+                  </option>
+                ))}
+              </SelectField>
+              <TermsFields form={form} set={(k, v) => set(k, v as never)} errors={errors} />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <TextField
+                  label={t('موعد أول قسط')}
+                  type="date"
+                  required
+                  value={form.firstDueDate}
+                  onChange={(e) => {
+                    setDueTouched(true);
+                    set('firstDueDate', e.target.value);
+                  }}
+                  error={errors.firstDueDate}
+                  hint={card?.repaymentMode === 'statement' ? t('تُوزَّع الأقساط على كشوف البطاقة الفعلية') : undefined}
+                />
+                <MoneyField label={t('دفعة مقدمة (اختياري)')} value={form.downPayment} onChange={(e) => set('downPayment', e.target.value)} error={errors.downPayment} />
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <MoneyField label={t('مصاريف إدارية (اختياري)')} value={form.fees} onChange={(e) => set('fees', e.target.value)} error={errors.fees} hint={t('منفصلة عن الفوائد')} />
+                <SelectField label={t('توزيع المصاريف')} value={form.feesTiming} onChange={(e) => set('feesTiming', e.target.value as typeof form.feesTiming)}>
+                  <option value="first">{t('مع القسط الأول')}</option>
+                  <option value="spread">{t('على كل الأقساط')}</option>
                 </SelectField>
               </div>
-            )}
-            <TextAreaField label={t('ملاحظات')} rows={2} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
-          </div>
-
-          <div className="lg:sticky lg:top-0 lg:self-start">
-            {!valid ? (
-              <p className="rounded-xl border border-dashed border-slate-300 p-4 text-center text-xs leading-5 text-slate-500 dark:border-slate-700">{t('أكمل المبلغ والتاريخ والتصنيف والوصف وشروط التقسيط لتظهر المعاينة.')}</p>
-            ) : preview.isPending ? (
-              <Skeleton className="h-72" />
-            ) : preview.isError ? (
-              <p className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">{errorText(preview.error)}</p>
-            ) : (
-              <PreviewPanel
-                preview={preview.data.preview}
-                footer={
-                  <p
-                    className={cn(
-                      'mt-2 flex gap-1.5 rounded-lg px-2.5 py-2 text-xs leading-5',
-                      preview.data.overLimit ? 'bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300' : 'bg-white text-slate-600 dark:bg-slate-900 dark:text-slate-300',
-                    )}
+              <button type="button" onClick={() => setAdvanced((v) => !v)} aria-expanded={advanced} className="inline-flex items-center gap-1 self-start text-xs font-semibold text-brand-700 hover:underline dark:text-brand-300">
+                <ChevronDown className={cn('size-4 transition-transform', advanced && 'rotate-180')} aria-hidden />{' '}{t('شروط الاتفاق مع البنك')}
+              </button>
+              {advanced && (
+                <div className="grid gap-4 rounded-xl bg-slate-50 p-3 dark:bg-slate-800/50 sm:grid-cols-2">
+                  <SelectField
+                    label={t('استخدام حد البطاقة')}
+                    value={form.limitImpact}
+                    onChange={(e) => set('limitImpact', e.target.value as typeof form.limitImpact)}
+                    hint={form.limitImpact === 'full' ? t('يستهلك أصل المبلغ من الحد، ويعود مع سداده؛ الفوائد والرسوم لا تُحتسب من الحد إلا عند فوترة القسط') : t('يحتسب من الحد ما تمت فوترته فقط')}
                   >
-                    {preview.data.overLimit && <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />}
-                    {t('المتاح الآن {0} — بعد الخطة {1}', [formatMoney(preview.data.available), formatMoney(preview.data.availableAfter)])}
-                    {preview.data.overLimit && (preview.data.overLimitPolicy === 'block' ? t(' (يتجاوز الحد — غير مسموح لهذه البطاقة)') : t(' (يتجاوز الحد — مسموح مع تنبيه)'))}
-                  </p>
-                }
-              />
-            )}
+                    <option value="full">{t('أصل المبلغ (الشائع)')}</option>
+                    <option value="billed">{t('الأقساط المفوترة فقط')}</option>
+                  </SelectField>
+                  <SelectField label={t('عند السداد المبكر')} value={form.earlyInterestPolicy} onChange={(e) => set('earlyInterestPolicy', e.target.value as typeof form.earlyInterestPolicy)}>
+                    <option value="charge_all">{t('تبقى فوائد الأقساط المتبقية مستحقة')}</option>
+                    <option value="waive_unbilled">{t('تُعفى فوائد الأقساط غير المفوترة')}</option>
+                  </SelectField>
+                </div>
+              )}
+              <TextAreaField label={t('ملاحظات')} rows={2} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
+            </div>
+
+            <div className="lg:sticky lg:top-0 lg:self-start">
+              {!valid ? (
+                <p className="rounded-xl border border-dashed border-slate-300 p-4 text-center text-xs leading-5 text-slate-500 dark:border-slate-700">{t('أكمل المبلغ والتاريخ والتصنيف والوصف وشروط التقسيط لتظهر المعاينة.')}</p>
+              ) : preview.isPending ? (
+                <Skeleton className="h-72" />
+              ) : preview.isError ? (
+                <p className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">{errorText(preview.error)}</p>
+              ) : (
+                <PreviewPanel
+                  preview={preview.data.preview}
+                  footer={
+                    <p
+                      className={cn(
+                        'mt-2 flex gap-1.5 rounded-lg px-2.5 py-2 text-xs leading-5',
+                        preview.data.overLimit ? 'bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300' : 'bg-white text-slate-600 dark:bg-slate-900 dark:text-slate-300',
+                      )}
+                    >
+                      {preview.data.overLimit && <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />}
+                      {t('المتاح الآن {0} — بعد الخطة {1}', [formatAmount(preview.data.available, { currency: card?.currency }), formatAmount(preview.data.availableAfter, { currency: card?.currency })])}
+                      {preview.data.overLimit && (preview.data.overLimitPolicy === 'block' ? t(' (يتجاوز الحد — غير مسموح لهذه البطاقة)') : t(' (يتجاوز الحد — مسموح مع تنبيه)'))}
+                    </p>
+                  }
+                />
+              )}
+            </div>
           </div>
-        </div>
-      </form>
-    </Modal>
+        </form>
+      </Modal>
+    </MoneyCurrency>
   );
 }
 
@@ -480,6 +485,7 @@ export function CardPurchaseDialog({
 // ---------------------------------------------------------------- pay
 
 export function PayInstallmentsModal({ plan, walletIdOfCard, preselected, onClose }: { plan: InstallmentPlanDetail; walletIdOfCard?: number; preselected?: number[]; onClose: () => void }) {
+  const formatMoney = (v: MoneyInput) => formatAmount(v, { currency: plan.currency });
   const wallets = useMasterList('wallets');
   const { pay } = useInstallmentMutations();
   const [requestId] = useState(newRequestId);
@@ -496,79 +502,81 @@ export function PayInstallmentsModal({ plan, walletIdOfCard, preselected, onClos
     requestId,
   }));
   return (
-    <Modal
-      open
-      onClose={onClose}
-      busy={pay.isPending}
-      title={t('سداد أقساط — {0}', [plan.description])}
-      description={t('سداد للبطاقة من محفظتك (ليس مصروفاً جديداً). مثل أي سداد للبطاقة، يُخصم من الأقدم استحقاقاً عليها أولاً.')}
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose} disabled={pay.isPending}>
-            {t('إلغاء')}
-          </Button>
-          <Button type="submit" form="installment-pay-form" variant="success" loading={pay.isPending}>
-            {t('تأكيد السداد {0}', [mode === 'lines' && Money.of(selectedTotal).isPositive() ? formatMoney(selectedTotal) : ''])}
-          </Button>
-        </>
-      }
-    >
-      <form id="installment-pay-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
-        <Segmented
-          label={t('ما الذي تسدده')}
-          value={mode}
-          options={[
-            { value: 'lines', label: t('أقساط محددة') },
-            { value: 'amount', label: t('مبلغ (سداد جزئي)') },
-          ]}
-          onChange={setMode}
-        />
-        {mode === 'lines' ? (
-          <fieldset className="flex max-h-64 flex-col gap-1 overflow-auto rounded-xl border border-slate-200 p-2 dark:border-slate-700">
-            <legend className="px-1 text-xs font-semibold text-slate-500">{t('الأقساط غير المدفوعة')}</legend>
-            {open.length === 0 && <p className="p-2 text-sm text-slate-500">{t('كل الأقساط مدفوعة.')}</p>}
-            {open.map((l) => (
-              <label key={l.id} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-800/60">
-                <input
-                  type="checkbox"
-                  className="size-4 accent-brand-600"
-                  checked={chosen.includes(l.id)}
-                  onChange={(e) => setChosen((c) => (e.target.checked ? [...c, l.id] : c.filter((x) => x !== l.id)))}
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="block font-medium text-slate-800 dark:text-slate-100">{lineTitle(l, plan.count)}</span>
-                  <span className="text-xs text-slate-500">
-                    {t('مستحق')}{' '}<span className="num">{formatShortDate(l.dueDate)}</span>
+    <MoneyCurrency currency={plan.currency}>
+      <Modal
+        open
+        onClose={onClose}
+        busy={pay.isPending}
+        title={t('سداد أقساط — {0}', [plan.description])}
+        description={t('سداد للبطاقة من محفظتك (ليس مصروفاً جديداً). مثل أي سداد للبطاقة، يُخصم من الأقدم استحقاقاً عليها أولاً.')}
+        footer={
+          <>
+            <Button variant="secondary" onClick={onClose} disabled={pay.isPending}>
+              {t('إلغاء')}
+            </Button>
+            <Button type="submit" form="installment-pay-form" variant="success" loading={pay.isPending}>
+              {t('تأكيد السداد {0}', [mode === 'lines' && Money.of(selectedTotal).isPositive() ? formatMoney(selectedTotal) : ''])}
+            </Button>
+          </>
+        }
+      >
+        <form id="installment-pay-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
+          <Segmented
+            label={t('ما الذي تسدده')}
+            value={mode}
+            options={[
+              { value: 'lines', label: t('أقساط محددة') },
+              { value: 'amount', label: t('مبلغ (سداد جزئي)') },
+            ]}
+            onChange={setMode}
+          />
+          {mode === 'lines' ? (
+            <fieldset className="flex max-h-64 flex-col gap-1 overflow-auto rounded-xl border border-slate-200 p-2 dark:border-slate-700">
+              <legend className="px-1 text-xs font-semibold text-slate-500">{t('الأقساط غير المدفوعة')}</legend>
+              {open.length === 0 && <p className="p-2 text-sm text-slate-500">{t('كل الأقساط مدفوعة.')}</p>}
+              {open.map((l) => (
+                <label key={l.id} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-brand-600"
+                    checked={chosen.includes(l.id)}
+                    onChange={(e) => setChosen((c) => (e.target.checked ? [...c, l.id] : c.filter((x) => x !== l.id)))}
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium text-slate-800 dark:text-slate-100">{lineTitle(l, plan.count)}</span>
+                    <span className="text-xs text-slate-500">
+                      {t('مستحق')}{' '}<span className="num">{formatShortDate(l.dueDate)}</span>
+                    </span>
                   </span>
-                </span>
-                <span className="inline-flex shrink-0 items-center gap-2">
-                  <span className="hidden sm:inline">
-                    <BadgeInline status={l.status} />
+                  <span className="inline-flex shrink-0 items-center gap-2">
+                    <span className="hidden sm:inline">
+                      <BadgeInline status={l.status} />
+                    </span>
+                    <MoneyText value={l.remaining} className="font-semibold" />
                   </span>
-                  <MoneyText value={l.remaining} className="font-semibold" />
-                </span>
-              </label>
-            ))}
-          </fieldset>
-        ) : (
-          <MoneyField label={t('المبلغ')} required value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} />
-        )}
-        {errors.lineIds && <p className="text-xs text-rose-600">{errors.lineIds}</p>}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <SelectField label={t('من محفظة')} required value={form.fromWalletId} onChange={(e) => set('fromWalletId', e.target.value)} error={errors.fromWalletId}>
-            <option value="">{t('اختر المحفظة…')}</option>
-            {selectableOptions(wallets.data)
-              .filter((w) => w.id !== walletIdOfCard)
-              .map((o) => (
-                <option key={o.id} value={o.id}>
-                  {optionLabel(o)}
-                </option>
+                </label>
               ))}
-          </SelectField>
-          <TextField label={t('تاريخ السداد')} type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
-        </div>
-      </form>
-    </Modal>
+            </fieldset>
+          ) : (
+            <MoneyField label={t('المبلغ')} required value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} />
+          )}
+          {errors.lineIds && <p className="text-xs text-rose-600">{errors.lineIds}</p>}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <SelectField label={t('من محفظة')} required value={form.fromWalletId} onChange={(e) => set('fromWalletId', e.target.value)} error={errors.fromWalletId}>
+              <option value="">{t('اختر المحفظة…')}</option>
+              {selectableOptions(inCurrency(wallets.data, plan.currency))
+                .filter((w) => w.id !== walletIdOfCard)
+                .map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {optionLabel(o)}
+                  </option>
+                ))}
+            </SelectField>
+            <TextField label={t('تاريخ السداد')} type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
+          </div>
+        </form>
+      </Modal>
+    </MoneyCurrency>
   );
 }
 
@@ -597,42 +605,45 @@ export function EditPlanModal({ plan, onClose }: { plan: InstallmentPlanDetail; 
     notes: f.notes,
   }));
   return (
-    <Modal
-      open
-      onClose={onClose}
-      busy={update.isPending}
-      title={t('تعديل بيانات الخطة')}
-      description={t('الوصف والتصنيف والملاحظات فقط — المبالغ والأقساط لا تتغير من هنا.')}
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose} disabled={update.isPending}>
-            {t('إلغاء')}
-          </Button>
-          <Button type="submit" form="installment-edit-form" loading={update.isPending}>
-            {t('حفظ')}
-          </Button>
-        </>
-      }
-    >
-      <form id="installment-edit-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
-        <TextField label={t('الوصف')} required maxLength={200} value={form.description} onChange={(e) => set('description', e.target.value)} error={errors.description} />
-        <SelectField label={t('التصنيف')} required value={form.categoryId} onChange={(e) => set('categoryId', e.target.value)} error={errors.categoryId}>
-          <option value="">{t('اختر التصنيف…')}</option>
-          {selectableOptions(categories.data).map((o) => (
-            <option key={o.id} value={o.id}>
-              {optionLabel(o)}
-            </option>
-          ))}
-        </SelectField>
-        <TextAreaField label={t('ملاحظات')} rows={2} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
-      </form>
-    </Modal>
+    <MoneyCurrency currency={plan.currency}>
+      <Modal
+        open
+        onClose={onClose}
+        busy={update.isPending}
+        title={t('تعديل بيانات الخطة')}
+        description={t('الوصف والتصنيف والملاحظات فقط — المبالغ والأقساط لا تتغير من هنا.')}
+        footer={
+          <>
+            <Button variant="secondary" onClick={onClose} disabled={update.isPending}>
+              {t('إلغاء')}
+            </Button>
+            <Button type="submit" form="installment-edit-form" loading={update.isPending}>
+              {t('حفظ')}
+            </Button>
+          </>
+        }
+      >
+        <form id="installment-edit-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
+          <TextField label={t('الوصف')} required maxLength={200} value={form.description} onChange={(e) => set('description', e.target.value)} error={errors.description} />
+          <SelectField label={t('التصنيف')} required value={form.categoryId} onChange={(e) => set('categoryId', e.target.value)} error={errors.categoryId}>
+            <option value="">{t('اختر التصنيف…')}</option>
+            {selectableOptions(categories.data).map((o) => (
+              <option key={o.id} value={o.id}>
+                {optionLabel(o)}
+              </option>
+            ))}
+          </SelectField>
+          <TextAreaField label={t('ملاحظات')} rows={2} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
+        </form>
+      </Modal>
+    </MoneyCurrency>
   );
 }
 
 // ---------------------------------------------------------------- reschedule
 
 export function RescheduleModal({ plan, onClose }: { plan: InstallmentPlanDetail; onClose: () => void }) {
+  const formatMoney = (v: MoneyInput) => formatAmount(v, { currency: plan.currency });
   const { reschedule } = useInstallmentMutations();
   const open = plan.lines.filter((l) => !l.superseded && !l.locked && l.kind === 'installment');
   const principal = Money.sum(open.map((l) => l.principal));
@@ -660,48 +671,50 @@ export function RescheduleModal({ plan, onClose }: { plan: InstallmentPlanDetail
   })();
   const onSubmit = submit(installmentRescheduleSchema, (data) => reschedule.mutateAsync({ id: plan.id, body: data }), t('تمت إعادة الجدولة'), onClose, body);
   return (
-    <Modal
-      open
-      onClose={onClose}
-      busy={reschedule.isPending}
-      title={t('إعادة جدولة الأقساط القادمة')}
-      description={t('تُعاد جدولة الأقساط التي لم تُفوتر بعد فقط. الأقساط المفوترة أو المدفوعة وكشوف الحساب المغلقة تبقى كما هي، والأقساط القديمة تُحفظ في السجل.')}
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose} disabled={reschedule.isPending}>
-            {t('إلغاء')}
-          </Button>
-          <Button type="submit" form="installment-reschedule-form" loading={reschedule.isPending}>
-            {t('تأكيد إعادة الجدولة')}
-          </Button>
-        </>
-      }
-    >
-      <form id="installment-reschedule-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
-        <dl className="grid grid-cols-3 gap-2 rounded-xl bg-slate-50 p-3 text-xs dark:bg-slate-800/60">
-          {[
-            [t('أصل متبقٍ'), principal.toString()],
-            [t('مصاريف متبقية'), fees.toString()],
-            [t('فوائد حالية'), oldInterest.toString()],
-          ].map(([l, v]) => (
-            <div key={l}>
-              <dt className="text-slate-500">{l}</dt>
-              <dd className="font-bold text-slate-800 dark:text-slate-100">{formatMoney(v!)}</dd>
-            </div>
-          ))}
-        </dl>
-        <TermsFields form={form} set={(k, v) => set(k, v as never)} errors={errors} />
-        <TextField label={t('موعد أول قسط جديد')} type="date" required value={form.firstDueDate} onChange={(e) => set('firstDueDate', e.target.value)} error={errors.firstDueDate} />
-        <TextField label={t('سبب التعديل (للسجل)')} maxLength={300} value={form.reason} onChange={(e) => set('reason', e.target.value)} error={errors.reason} />
-        {estimate && (
-          <dl className="rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700">
-            <Row label={t('القسط الجديد التقديري')} value={<MoneyText value={estimate.regularAmount} />} strong />
-            <Row label={t('فوائد الأقساط الجديدة')} value={<MoneyText value={estimate.totalInterest} />} hint={t('التغيير {0}', [formatMoney(Money.of(estimate.totalInterest).minus(oldInterest).toString())])} />
-            <Row label={t('إجمالي الأقساط الجديدة')} value={<MoneyText value={estimate.total} />} />
+    <MoneyCurrency currency={plan.currency}>
+      <Modal
+        open
+        onClose={onClose}
+        busy={reschedule.isPending}
+        title={t('إعادة جدولة الأقساط القادمة')}
+        description={t('تُعاد جدولة الأقساط التي لم تُفوتر بعد فقط. الأقساط المفوترة أو المدفوعة وكشوف الحساب المغلقة تبقى كما هي، والأقساط القديمة تُحفظ في السجل.')}
+        footer={
+          <>
+            <Button variant="secondary" onClick={onClose} disabled={reschedule.isPending}>
+              {t('إلغاء')}
+            </Button>
+            <Button type="submit" form="installment-reschedule-form" loading={reschedule.isPending}>
+              {t('تأكيد إعادة الجدولة')}
+            </Button>
+          </>
+        }
+      >
+        <form id="installment-reschedule-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
+          <dl className="grid grid-cols-3 gap-2 rounded-xl bg-slate-50 p-3 text-xs dark:bg-slate-800/60">
+            {[
+              [t('أصل متبقٍ'), principal.toString()],
+              [t('مصاريف متبقية'), fees.toString()],
+              [t('فوائد حالية'), oldInterest.toString()],
+            ].map(([l, v]) => (
+              <div key={l}>
+                <dt className="text-slate-500">{l}</dt>
+                <dd className="font-bold text-slate-800 dark:text-slate-100">{formatMoney(v!)}</dd>
+              </div>
+            ))}
           </dl>
-        )}
-      </form>
-    </Modal>
+          <TermsFields form={form} set={(k, v) => set(k, v as never)} errors={errors} />
+          <TextField label={t('موعد أول قسط جديد')} type="date" required value={form.firstDueDate} onChange={(e) => set('firstDueDate', e.target.value)} error={errors.firstDueDate} />
+          <TextField label={t('سبب التعديل (للسجل)')} maxLength={300} value={form.reason} onChange={(e) => set('reason', e.target.value)} error={errors.reason} />
+          {estimate && (
+            <dl className="rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700">
+              <Row label={t('القسط الجديد التقديري')} value={<MoneyText value={estimate.regularAmount} />} strong />
+              <Row label={t('فوائد الأقساط الجديدة')} value={<MoneyText value={estimate.totalInterest} />} hint={t('التغيير {0}', [formatMoney(Money.of(estimate.totalInterest).minus(oldInterest).toString())])} />
+              <Row label={t('إجمالي الأقساط الجديدة')} value={<MoneyText value={estimate.total} />} />
+            </dl>
+          )}
+        </form>
+      </Modal>
+    </MoneyCurrency>
   );
 }
 
@@ -719,67 +732,69 @@ export function SettleModal({ plan, walletIdOfCard, onClose }: { plan: Installme
   const onSubmit = submit(installmentSettleSchema, (data) => settle.mutateAsync({ id: plan.id, body: data }), t('تم تسجيل السداد المبكر'), onClose, body);
   const q = quote.data;
   return (
-    <Modal
-      open
-      onClose={onClose}
-      busy={settle.isPending}
-      title={t('سداد مبكر للخطة')}
-      description={
-        plan.earlyInterestPolicy === 'charge_all'
-          ? t('حسب شروط الخطة: تبقى فوائد الأقساط المتبقية مستحقة. أدخل أي فوائد أو رسوم إضافية يذكرها البنك.')
-          : t('حسب شروط الخطة: تُعفى فوائد الأقساط التي لم تُفوتر. أدخل أي فوائد مستحقة أو رسوم يذكرها البنك.')
-      }
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose} disabled={settle.isPending}>
-            {t('إلغاء')}
-          </Button>
-          <Button type="submit" form="installment-settle-form" loading={settle.isPending} disabled={!q}>
-            {t('تأكيد السداد المبكر')}
-          </Button>
-        </>
-      }
-    >
-      <form id="installment-settle-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
-        <div className="grid gap-4 sm:grid-cols-3">
-          <TextField label={t('تاريخ السداد المبكر')} type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
-          <MoneyField label={t('فوائد مستحقة حتى التاريخ')} value={form.accruedInterest} onChange={(e) => set('accruedInterest', e.target.value)} error={errors.accruedInterest} hint={t('من عرض البنك (اختياري)')} />
-          <MoneyField label={t('رسوم السداد المبكر')} value={form.settlementFee} onChange={(e) => set('settlementFee', e.target.value)} error={errors.settlementFee} />
-        </div>
-        {quote.isError ? (
-          <p className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">{errorText(quote.error)}</p>
-        ) : !q ? (
-          <Skeleton className="h-40" />
-        ) : (
-          <dl className="divide-y divide-slate-200/70 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-sm dark:divide-slate-700/60 dark:border-slate-700 dark:bg-slate-800/40">
-            <Row label={t('أقساط تُسوّى')} value={<span className="num">{q.lines}</span>} />
-            <Row label={t('الأصل المتبقي')} value={<MoneyText value={q.remainingPrincipal} />} />
-            <Row label={t('فوائد تبقى مستحقة')} value={<MoneyText value={q.interestKept} />} />
-            {Money.of(q.interestWaived).isPositive() && <Row label={t('فوائد مُعفاة')} value={<MoneyText value={q.interestWaived} />} />}
-            <Row label={t('مصاريف متبقية')} value={<MoneyText value={q.feesKept} />} />
-            <Row label={t('فوائد مستحقة حتى التاريخ')} value={<MoneyText value={q.accruedInterest} />} />
-            <Row label={t('رسوم السداد المبكر')} value={<MoneyText value={q.settlementFee} />} />
-            <Row label={t('مبلغ السداد المبكر')} value={<MoneyText value={q.total} />} strong hint={t('يُستحق {0} — الأقساط المفوترة تبقى كما هي', [formatDate(q.dueDate)])} />
-          </dl>
-        )}
-        <SelectField
-          label={t('ادفعه الآن من محفظة (اختياري)')}
-          value={form.fromWalletId}
-          onChange={(e) => set('fromWalletId', e.target.value)}
-          error={errors.fromWalletId}
-          hint={t('بدون اختيار: يُسجَّل كمستحق على البطاقة وتسدده لاحقاً')}
-        >
-          <option value="">{t('لا — أسدده لاحقاً')}</option>
-          {selectableOptions(wallets.data)
-            .filter((w) => w.id !== walletIdOfCard)
-            .map((o) => (
-              <option key={o.id} value={o.id}>
-                {optionLabel(o)}
-              </option>
-            ))}
-        </SelectField>
-      </form>
-    </Modal>
+    <MoneyCurrency currency={plan.currency}>
+      <Modal
+        open
+        onClose={onClose}
+        busy={settle.isPending}
+        title={t('سداد مبكر للخطة')}
+        description={
+          plan.earlyInterestPolicy === 'charge_all'
+            ? t('حسب شروط الخطة: تبقى فوائد الأقساط المتبقية مستحقة. أدخل أي فوائد أو رسوم إضافية يذكرها البنك.')
+            : t('حسب شروط الخطة: تُعفى فوائد الأقساط التي لم تُفوتر. أدخل أي فوائد مستحقة أو رسوم يذكرها البنك.')
+        }
+        footer={
+          <>
+            <Button variant="secondary" onClick={onClose} disabled={settle.isPending}>
+              {t('إلغاء')}
+            </Button>
+            <Button type="submit" form="installment-settle-form" loading={settle.isPending} disabled={!q}>
+              {t('تأكيد السداد المبكر')}
+            </Button>
+          </>
+        }
+      >
+        <form id="installment-settle-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <TextField label={t('تاريخ السداد المبكر')} type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
+            <MoneyField label={t('فوائد مستحقة حتى التاريخ')} value={form.accruedInterest} onChange={(e) => set('accruedInterest', e.target.value)} error={errors.accruedInterest} hint={t('من عرض البنك (اختياري)')} />
+            <MoneyField label={t('رسوم السداد المبكر')} value={form.settlementFee} onChange={(e) => set('settlementFee', e.target.value)} error={errors.settlementFee} />
+          </div>
+          {quote.isError ? (
+            <p className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">{errorText(quote.error)}</p>
+          ) : !q ? (
+            <Skeleton className="h-40" />
+          ) : (
+            <dl className="divide-y divide-slate-200/70 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-sm dark:divide-slate-700/60 dark:border-slate-700 dark:bg-slate-800/40">
+              <Row label={t('أقساط تُسوّى')} value={<span className="num">{q.lines}</span>} />
+              <Row label={t('الأصل المتبقي')} value={<MoneyText value={q.remainingPrincipal} />} />
+              <Row label={t('فوائد تبقى مستحقة')} value={<MoneyText value={q.interestKept} />} />
+              {Money.of(q.interestWaived).isPositive() && <Row label={t('فوائد مُعفاة')} value={<MoneyText value={q.interestWaived} />} />}
+              <Row label={t('مصاريف متبقية')} value={<MoneyText value={q.feesKept} />} />
+              <Row label={t('فوائد مستحقة حتى التاريخ')} value={<MoneyText value={q.accruedInterest} />} />
+              <Row label={t('رسوم السداد المبكر')} value={<MoneyText value={q.settlementFee} />} />
+              <Row label={t('مبلغ السداد المبكر')} value={<MoneyText value={q.total} />} strong hint={t('يُستحق {0} — الأقساط المفوترة تبقى كما هي', [formatDate(q.dueDate)])} />
+            </dl>
+          )}
+          <SelectField
+            label={t('ادفعه الآن من محفظة (اختياري)')}
+            value={form.fromWalletId}
+            onChange={(e) => set('fromWalletId', e.target.value)}
+            error={errors.fromWalletId}
+            hint={t('بدون اختيار: يُسجَّل كمستحق على البطاقة وتسدده لاحقاً')}
+          >
+            <option value="">{t('لا — أسدده لاحقاً')}</option>
+            {selectableOptions(inCurrency(wallets.data, plan.currency))
+              .filter((w) => w.id !== walletIdOfCard)
+              .map((o) => (
+                <option key={o.id} value={o.id}>
+                  {optionLabel(o)}
+                </option>
+              ))}
+          </SelectField>
+        </form>
+      </Modal>
+    </MoneyCurrency>
   );
 }
 
@@ -790,26 +805,28 @@ export function CancelPlanModal({ plan, onClose }: { plan: InstallmentPlanDetail
   const { form, set, errors, submit } = useEntityForm({ reason: '' });
   const onSubmit = submit(installmentCancelSchema, (data) => cancel.mutateAsync({ id: plan.id, reason: data.reason }), t('تم إلغاء الخطة'), onClose);
   return (
-    <Modal
-      open
-      onClose={onClose}
-      busy={cancel.isPending}
-      title={t('إلغاء خطة التقسيط')}
-      description={t('مثلاً عند إرجاع المنتج. تُحذف مصروفات الشراء والفوائد والمصاريف من البطاقة، وتبقى الخطة وأقساطها في السجل كملغاة مع السبب. أي مبالغ سددتها تبقى على البطاقة (تُخصم من مستحقات أخرى أو تصبح رصيداً دائناً).')}
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose} disabled={cancel.isPending}>
-            {t('رجوع')}
-          </Button>
-          <Button type="submit" form="installment-cancel-form" variant="danger" loading={cancel.isPending}>
-            {t('إلغاء الخطة')}
-          </Button>
-        </>
-      }
-    >
-      <form id="installment-cancel-form" noValidate onSubmit={onSubmit}>
-        <TextField label={t('سبب الإلغاء')} required maxLength={300} value={form.reason} onChange={(e) => set('reason', e.target.value)} error={errors.reason} />
-      </form>
-    </Modal>
+    <MoneyCurrency currency={plan.currency}>
+      <Modal
+        open
+        onClose={onClose}
+        busy={cancel.isPending}
+        title={t('إلغاء خطة التقسيط')}
+        description={t('مثلاً عند إرجاع المنتج. تُحذف مصروفات الشراء والفوائد والمصاريف من البطاقة، وتبقى الخطة وأقساطها في السجل كملغاة مع السبب. أي مبالغ سددتها تبقى على البطاقة (تُخصم من مستحقات أخرى أو تصبح رصيداً دائناً).')}
+        footer={
+          <>
+            <Button variant="secondary" onClick={onClose} disabled={cancel.isPending}>
+              {t('رجوع')}
+            </Button>
+            <Button type="submit" form="installment-cancel-form" variant="danger" loading={cancel.isPending}>
+              {t('إلغاء الخطة')}
+            </Button>
+          </>
+        }
+      >
+        <form id="installment-cancel-form" noValidate onSubmit={onSubmit}>
+          <TextField label={t('سبب الإلغاء')} required maxLength={300} value={form.reason} onChange={(e) => set('reason', e.target.value)} error={errors.reason} />
+        </form>
+      </Modal>
+    </MoneyCurrency>
   );
 }

@@ -234,6 +234,14 @@ export interface MonthlyBudget {
   label: string;
   lines: MonthlyBudgetLine[];
   totals: BudgetTotals;
+  /** The currency budgets and spending are in: the account's (absent from older responses). */
+  currency?: string;
+  /**
+   * Spending of the month in other currencies (wallets and cards kept in
+   * them): not counted against the budgets, which are amounts in `currency`
+   * — shown apart, never added or converted.
+   */
+  otherCurrencies?: { currency: string; amount: MoneyString; count: number }[];
 }
 
 /**

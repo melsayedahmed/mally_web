@@ -23,7 +23,7 @@ import { formatShortDate } from '../../lib/format';
 import { formatMoney } from '../../lib/money';
 import { newRequestId } from '../../lib/request-id';
 import { useMasterList } from '../settings/hooks';
-import { optionLabel, selectableOptions } from '../settings/options';
+import { optionLabel, selectableOptions, inCurrency } from '../settings/options';
 import { useEntityForm } from '../settings/useEntityForm';
 import { SETTLEMENT_CONFIG, type SettlementKind } from './config';
 import { useSettlementMutations } from './hooks';
@@ -182,7 +182,7 @@ export function SettlementFormModal({
         {form.affectsWallet && (
           <SelectField label={cfg.walletLabel} required value={form.walletId} onChange={(e) => set('walletId', e.target.value)} error={errors.walletId}>
             <option value="">{t('اختر المحفظة…')}</option>
-            {selectableOptions(wallets.data, record?.walletId ?? undefined).map((o) => (
+            {selectableOptions(inCurrency(wallets.data), record?.walletId ?? undefined).map((o) => (
               <option key={o.id} value={o.id}>
                 {optionLabel(o)}
               </option>
@@ -203,7 +203,7 @@ export function SettlementFormModal({
             )}
             <SelectField label={t('محفظة السداد المعتادة')} value={form.repaymentWalletId} onChange={(e) => set('repaymentWalletId', e.target.value)} error={errors.repaymentWalletId} hint={t('اختياري — تُقترح عند تسجيل كل قسط')}>
               <option value="">{t('بدون')}</option>
-              {selectableOptions(wallets.data, record?.repaymentWalletId ?? undefined).map((o) => (
+              {selectableOptions(inCurrency(wallets.data), record?.repaymentWalletId ?? undefined).map((o) => (
                 <option key={o.id} value={o.id}>
                   {optionLabel(o)}
                 </option>
@@ -466,7 +466,7 @@ export function RepaymentFormModal({
         {withWallet && (
           <SelectField label={cfg.repaymentWalletLabel} required value={form.walletId} onChange={(e) => set('walletId', e.target.value)} error={errors.walletId}>
             <option value="">{t('اختر المحفظة…')}</option>
-            {selectableOptions(wallets.data, repayment?.walletId ?? undefined).map((o) => (
+            {selectableOptions(inCurrency(wallets.data), repayment?.walletId ?? undefined).map((o) => (
               <option key={o.id} value={o.id}>
                 {optionLabel(o)}
               </option>

@@ -23,6 +23,7 @@
  */
 import { ASSOCIATIONS_CATEGORY_NAME, type DateRange, INSTALLMENT_COSTS_CATEGORY_NAME, TRANSFER_FEES_CATEGORY_NAME } from '@pfm/shared';
 import type { Queryable } from '../db/client';
+import { type ReportView, viewJoin } from '../services/currency.service';
 
 export const EXPENSE_KINDS = [
   'consumption',
@@ -96,14 +97,14 @@ const SOURCES: Partial<Record<ExpenseKind, [string, string]>> = {
 
 const financialCategories = () => [INSTALLMENT_COSTS_CATEGORY_NAME, TRANSFER_FEES_CATEGORY_NAME, ASSOCIATIONS_CATEGORY_NAME];
 
-type Row = Record<string, unknown> & { id: number; date: string; amount: string; wallet_id: number; category_id: number; kind: ExpenseKind; plan_status: string | null; links: number };
+type Row = Record<string, unknown> & { id: number; date: string; amount: string; view_amount?: string; wallet_id: number; category_id: number; kind: ExpenseKind; plan_status: string | null; links: number };
 
 const toClassified = (r: Row): ClassifiedExpense => {
   const source = SOURCES[r.kind];
   return {
     id: r.id,
     date: r.date,
-    amount: r.amount,
+    amount: r.view_amount ?? r.amount,
     walletId: r.wallet_id,
     categoryId: r.category_id,
     kind: r.kind,
@@ -114,20 +115,26 @@ const toClassified = (r: Row): ClassifiedExpense => {
   };
 };
 
-/** Every expense (in a date range, when given) with its kind, oldest first. */
-export async function classifiedExpenses(q: Queryable, range?: DateRange): Promise<ClassifiedExpense[]> {
+/**
+ * Every expense (in a date range, when given) with its kind, oldest first.
+ * With a report view: only the expenses of the currencies it counts, `amount`
+ * in its currency (each row converted, half-up to piasters).
+ */
+export async function classifiedExpenses(q: Queryable, range?: DateRange, view?: ReportView): Promise<ClassifiedExpense[]> {
+  const inView = view ? `, round(x.amount::numeric * fx.factor, 2)::text AS view_amount FROM (${CLASSIFIED}) x JOIN wallets w ON w.id = x.wallet_id ${viewJoin(view, 'w')}` : ` FROM (${CLASSIFIED}) x`;
   const { rows } = await q.query<Row>(
-    `SELECT * FROM (${CLASSIFIED}) x ${range ? 'WHERE x.date >= $2 AND x.date < $3' : ''} ORDER BY x.date, x.id`,
+    `SELECT x.*${inView} ${range ? 'WHERE x.date >= $2 AND x.date < $3' : ''} ORDER BY x.date, x.id`,
     range ? [financialCategories(), range.start, range.endExclusive] : [financialCategories()],
   );
   return rows.map(toClassified);
 }
 
-/** Exact NUMERIC totals per kind (kinds with no expense are left out). */
-export async function expenseTotalsByKind(q: Queryable, range: DateRange): Promise<{ kind: ExpenseKind; count: number; amount: string }[]> {
-  const { rows } = await q.query<{ kind: ExpenseKind; count: number; amount: string }>(
-    `SELECT kind, count(*)::int AS count, sum(amount::numeric)::numeric(20,2)::text AS amount
-       FROM (${CLASSIFIED}) x WHERE x.date >= $2 AND x.date < $3 GROUP BY kind ORDER BY kind`,
+/** Exact NUMERIC totals per kind (kinds with no expense are left out), per currency — amounts of two currencies are never added. */
+export async function expenseTotalsByKind(q: Queryable, range: DateRange): Promise<{ kind: ExpenseKind; currency: string; count: number; amount: string }[]> {
+  const { rows } = await q.query<{ kind: ExpenseKind; currency: string; count: number; amount: string }>(
+    `SELECT x.kind, btrim(w.currency) AS currency, count(*)::int AS count, sum(x.amount::numeric)::numeric(20,2)::text AS amount
+       FROM (${CLASSIFIED}) x JOIN wallets w ON w.id = x.wallet_id
+      WHERE x.date >= $2 AND x.date < $3 GROUP BY x.kind, w.currency ORDER BY x.kind, w.currency`,
     [financialCategories(), range.start, range.endExclusive],
   );
   return rows;

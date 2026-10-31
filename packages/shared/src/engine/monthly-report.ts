@@ -21,7 +21,7 @@
 import { Money, type MoneyString } from '../money';
 import { type Period, periodRange } from '../period';
 import type { BudgetTotals, MonthlyBudgetLine } from './budget';
-import type { DashboardOverview } from './dashboard-overview';
+import type { CurrencyHeadline, DashboardOverview, ReportViewInfo } from './dashboard-overview';
 import { t } from '../i18n';
 
 export interface MonthlyReport {
@@ -56,6 +56,9 @@ export interface MonthlyReport {
     expenseTransactions: number;
     daysInMonth: number;
   };
+  /** The report's currency (absent: the account's own) and each currency's own figures. */
+  view?: ReportViewInfo;
+  byCurrency?: CurrencyHeadline[];
 }
 
 export function buildMonthlyReport(o: DashboardOverview): MonthlyReport {
@@ -121,6 +124,8 @@ export function buildMonthlyReport(o: DashboardOverview): MonthlyReport {
       expenseTransactions: o.statistics.expenseCount,
       daysInMonth: o.calendar.weeks.flat().filter((d) => d !== null).length,
     },
+    ...(o.view ? { view: o.view } : {}),
+    ...(o.byCurrency ? { byCurrency: o.byCurrency } : {}),
   };
 }
 

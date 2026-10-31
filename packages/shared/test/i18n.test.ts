@@ -95,19 +95,69 @@ describe('messages written elsewhere (server errors, notices)', () => {
 });
 
 describe('the account currency in texts', () => {
-  it('an account kept in another currency sees its own symbol, in both languages', () => {
+  it('an account kept in another currency sees its own currency code, in both languages', () => {
     display = { currency: 'USD', lang: 'ar' };
-    expect(t('{0} ج.م', ['100.00'])).toBe('100.00 US$');
+    expect(t('{0} ج.م', ['100.00'])).toBe('100.00 USD');
+    expect(formatMoney('100', {})).toBe('100.00 USD');
     english('USD');
-    expect(t('{0} ج.م', ['100.00'])).toBe('$100.00'.replace('$100.00', t('{0} ج.م', ['100.00'])));
-    expect(t('{0} ج.م', ['100.00'])).toContain('$');
+    expect(t('{0} ج.م', ['100.00'])).toContain('USD');
     expect(t('{0} ج.م', ['100.00'])).not.toContain('EGP');
-    expect(formatMoney('100', {})).toBe('$100.00');
+    expect(formatMoney('100', {})).toBe('USD 100.00');
+  });
+
+  it('several currencies on one screen: the pound keeps «ج.م» / "EGP", every other currency its ISO code', () => {
+    expect(formatMoney('1234.5', { currency: 'USD' })).toBe('1,234.50 USD');
+    expect(formatMoney('1234.5', { currency: 'EGP' })).toBe('1,234.50 ج.م');
+    english();
+    expect(formatMoney('1234.5', { currency: 'USD' })).toBe('USD 1,234.50');
+    expect(formatMoney('1234.5', { currency: 'EGP' })).toBe('EGP 1,234.50');
   });
 
   it('EGP accounts (every existing one) are unchanged', () => {
     expect(t('{0} ج.م', ['100.00'])).toBe('100.00 ج.م');
     expect(formatMoney('1234.5')).toBe('1,234.50 ج.م');
+  });
+
+  it('an amount put into a text keeps its own currency — only the text’s own «ج.م» is the account’s', () => {
+    // A dollar card's amount in a pound account…
+    const usd = formatMoney('100', { currency: 'USD' });
+    expect(t('تم التراجع عن السداد وعاد {0} إلى «{1}»', [usd, 'البنك'])).toBe('تم التراجع عن السداد وعاد 100.00 USD إلى «البنك»');
+    // …and a pound wallet's amount in a dollar account: neither becomes the other.
+    display = { currency: 'USD', lang: 'ar' };
+    const egp = formatMoney('100', { currency: 'EGP' });
+    expect(t('تم التراجع عن السداد وعاد {0} إلى «{1}»', [egp, 'البنك'])).toBe('تم التراجع عن السداد وعاد 100.00 ج.م إلى «البنك»');
+    expect(t('المبلغ (ج.م)')).toBe('المبلغ (USD)');
+    english('USD');
+    const egpEn = formatMoney('100', { currency: 'EGP' });
+    expect(t('تم التراجع عن السداد وعاد {0} إلى «{1}»', [egpEn, 'Bank'])).toBe(`The payment was reversed and ${egpEn} returned to “Bank”`);
+    expect(egpEn).toContain('EGP');
+    expect(t('المبلغ (ج.م)')).toBe('Amount (USD)');
+  });
+
+  it('a text that names the pound’s code itself is not the account’s currency', () => {
+    english('USD');
+    expect(t('جنيه مصري (EGP)')).toBe('Egyptian pound (EGP)');
+    expect(translateText('العملة: رمز عملة غير صالح (مثل EGP أو USD)')).toBe('Currency: invalid currency code (such as EGP or USD)');
+  });
+
+  it('server messages: each amount is written the English way in its own currency', () => {
+    english();
+    expect(translateText('المبلغ أكبر من المستحق على البطاقة (1,250.00 USD)')).toBe(
+      `The amount is larger than what's due on the card (${formatMoney('1250', { lang: 'en', currency: 'USD' })})`,
+    );
+    expect(translateText('المبلغ أكبر من المستحق على البطاقة (1,250.00 ج.م)')).toBe(
+      `The amount is larger than what's due on the card (${formatMoney('1250', { lang: 'en', currency: 'EGP' })})`,
+    );
+    // In a dollar account «ج.م» is still the pound.
+    english('USD');
+    expect(translateText('المبلغ أكبر من المستحق على البطاقة (1,250.00 ج.م)')).toContain('EGP');
+    // A conversion message: both amounts and the rate are carried over, each amount in its currency.
+    english();
+    expect(translateText('المبلغ المستلم (20.00 USD) لا يطابق 1,000.00 ج.م بسعر 48.5 — المتوقع 20.62 USD')).toBe(
+      `The amount received (${formatMoney('20', { lang: 'en', currency: 'USD' })}) doesn't match ${formatMoney('1000', { lang: 'en', currency: 'EGP' })} at a rate of 48.5 — expected ${formatMoney('20.62', { lang: 'en', currency: 'USD' })}`,
+    );
+    // Three capital letters after a number that are not a currency stay as they are.
+    expect(translateText('المبلغ أكبر من المستحق على البطاقة (12 CIB)')).toBe("The amount is larger than what's due on the card (12 CIB)");
   });
 });
 

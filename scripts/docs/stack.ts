@@ -10,7 +10,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type Browser, chromium } from 'playwright-core';
-import { openDatabase } from '../../apps/api/src/db/client';
+import { type Database, openDatabase } from '../../apps/api/src/db/client';
 import { runMigrations } from '../../apps/api/src/db/migrate';
 import { ROOT } from './lib';
 
@@ -39,7 +39,20 @@ async function waitFor(url: string, what: string, ms = 120_000) {
 }
 
 /** Ports: not 4190 — browsers and Node's fetch refuse it (ManageSieve is on the fetch standard's blocked-port list). */
-export async function startStack({ apiPort, webPort, dataDir: parent, label }: { apiPort: number; webPort: number; dataDir?: string; label: string }): Promise<Stack> {
+/** `prepare` runs on the migrated temporary database before the API opens it (PGlite allows one process at a time). */
+export async function startStack({
+  apiPort,
+  webPort,
+  dataDir: parent,
+  label,
+  prepare,
+}: {
+  apiPort: number;
+  webPort: number;
+  dataDir?: string;
+  label: string;
+  prepare?: (db: Database) => Promise<void>;
+}): Promise<Stack> {
   const dataDir = parent ? join(parent, `${label}-${Date.now()}`) : mkdtempSync(join(tmpdir(), `mali-${label}-`));
   mkdirSync(dataDir, { recursive: true });
   // A clean environment: only what a process needs to run — never the developer's keys or database.
@@ -83,6 +96,7 @@ export async function startStack({ apiPort, webPort, dataDir: parent, label }: {
     const prep = await openDatabase({ dataDir });
     await runMigrations(prep);
     await prep.query('UPDATE billing_settings SET free_limits = $1::jsonb', [JSON.stringify(DEMO_FREE_LIMITS)]);
+    await prepare?.(prep);
     await prep.close();
     start(`npx tsx src/server.ts`, join(ROOT, 'apps', 'api'), { ...baseEnv, PFM_DATA_DIR: dataDir, PORT: String(apiPort), NODE_ENV: 'development' }, 'API');
     await waitFor(`http://127.0.0.1:${apiPort}/api/health`, 'The API');

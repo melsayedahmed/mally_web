@@ -10,6 +10,7 @@ import { DEBT_TYPES, LOAN_FEES_TIMINGS, LOAN_FREQUENCIES, LOAN_INTEREST_METHODS,
 import { exactDecimal, isValidCalculatorAmount } from '../engine/gold';
 import { type WalletTransferFeeFields, transferFeeRuleProblem, walletTransferFeeRule } from '../engine/transfer-fee';
 import { WALLET_SORT_MODES } from '../engine/wallet';
+import { CONVERSION_RATE_SIDES, parsePairRates } from '../currency/fx';
 import { FinanceDecimal, Money } from '../money';
 import {
   ASSOCIATION_FREQUENCIES,
@@ -33,6 +34,7 @@ import {
 } from '../enums';
 import {
   MSG,
+  currencyCode,
   entityId,
   grams,
   hexColor,
@@ -44,6 +46,7 @@ import {
   optionalText,
   positiveMoney,
   ratePercent,
+  rateValue,
   requiredText,
   signedMoney,
   year,
@@ -91,6 +94,112 @@ export const walletOrderSchema = z
   .refine((v) => !v.ids || v.mode === 'custom', { error: tl('الترتيب المخصص يُحفظ مع وضع «الترتيب المخصص»'), path: ['mode'] });
 export type WalletOrderInput = z.infer<typeof walletOrderSchema>;
 
+
+// ---------------------------------------------------------------- exchange rates
+
+/**
+ * A saved rate (Settings → Exchange rates): one pair (1 BASE = rate QUOTE),
+ * effective from a date. Every save is kept (the history); a transfer keeps
+ * the rate it applied, so editing or adding a rate never changes one.
+ */
+export const exchangeRateCreateSchema = z
+  .object({
+    baseCurrency: currencyCode,
+    quoteCurrency: currencyCode,
+    effectiveDate: isoDate,
+    /** The bank's buying rate for 1 BASE (you sell BASE). */
+    buyRate: rateValue,
+    /** The bank's selling rate for 1 BASE (you buy BASE). */
+    sellRate: rateValue,
+    /** Optional reference / mid-market rate. */
+    midRate: z
+      .union([rateValue, z.literal(''), z.null()])
+      .optional()
+      .transform((v) => (v === '' || v === undefined ? null : v)),
+    notes: optionalText(300),
+  })
+  .refine((r) => r.baseCurrency !== r.quoteCurrency, { error: tl('اختر عملتين مختلفتين'), path: ['quoteCurrency'] })
+  .refine((r) => new FinanceDecimal(r.buyRate).lte(r.sellRate), { error: tl('سعر البيع لا يقل عن سعر الشراء'), path: ['sellRate'] });
+export type ExchangeRateCreate = z.infer<typeof exchangeRateCreateSchema>;
+
+/** Correcting a saved rate: its pair stays; transfers that used it keep the rate they recorded. */
+export const exchangeRateUpdateSchema = z
+  .object({
+    effectiveDate: isoDate.optional(),
+    buyRate: rateValue.optional(),
+    sellRate: rateValue.optional(),
+    midRate: z.union([rateValue, z.literal(''), z.null()]).optional().transform((v) => (v === '' ? null : v)),
+    notes: optionalText(300).optional(),
+  })
+  .refine((r) => !r.buyRate || !r.sellRate || new FinanceDecimal(r.buyRate).lte(r.sellRate), { error: tl('سعر البيع لا يقل عن سعر الشراء'), path: ['sellRate'] });
+export type ExchangeRateUpdate = z.infer<typeof exchangeRateUpdateSchema>;
+
+/** A conversion fee percentage: 0 (none) up to, but not including, 100, with up to 4 decimals. */
+const conversionFeePercent = z
+  .union([z.string(), z.number(), z.null()])
+  .optional()
+  .transform((v) => (v === null || v === undefined || String(v).trim() === '' ? '0' : String(v).trim()))
+  .refine((v) => /^\d{1,2}(\.\d{1,4})?$/.test(v), { error: tl('نسبة الرسوم يجب أن تكون من 0 إلى أقل من 100 بحد أقصى 4 منازل عشرية') })
+  .transform((v) => new FinanceDecimal(v).toFixed());
+const optionalRate = z.union([rateValue, z.literal(''), z.null()]).optional().transform((v) => (v === '' || v === undefined ? null : v));
+
+/**
+ * A wallet's (or card's) own conversion settings for one pair (1 BASE =
+ * rate QUOTE, written the market's way): its buying and selling rates (both
+ * or neither — without them the saved rates apply), and its fee: a
+ * percentage of the amount on its side plus an optional fixed fee in its
+ * currency. A transfer keeps what it applied, so changing these never
+ * changes one.
+ */
+export const conversionSettingInputSchema = z
+  .object({
+    baseCurrency: currencyCode,
+    quoteCurrency: currencyCode,
+    /** The bank's buying rate for 1 BASE (you sell BASE). */
+    buyRate: optionalRate,
+    /** The bank's selling rate for 1 BASE (you buy BASE). */
+    sellRate: optionalRate,
+    feePercent: conversionFeePercent,
+    /** In the wallet's currency. */
+    feeFixed: z.union([nonNegativeMoney, z.literal(''), z.null()]).optional().transform((v) => (v === '' || v === null || v === undefined ? '0.00' : v)),
+  })
+  .refine((r) => r.baseCurrency !== r.quoteCurrency, { error: tl('اختر عملتين مختلفتين'), path: ['quoteCurrency'] })
+  .refine((r) => (r.buyRate === null) === (r.sellRate === null), { error: tl('أدخل سعري الشراء والبيع معاً، أو اتركهما فارغين لاستخدام أسعار الصرف المحفوظة'), path: ['sellRate'] })
+  .refine((r) => r.buyRate === null || r.sellRate === null || new FinanceDecimal(r.buyRate).lte(r.sellRate), { error: tl('سعر البيع لا يقل عن سعر الشراء'), path: ['sellRate'] });
+export type ConversionSettingInput = z.infer<typeof conversionSettingInputSchema>;
+
+/** Replace a wallet's conversion settings (one entry per pair; a pair with no rates and no fee is removed). */
+export const conversionSettingsSchema = z
+  .object({ settings: z.array(conversionSettingInputSchema).max(20) })
+  .strict()
+  .refine((v) => new Set(v.settings.map((s) => `${s.baseCurrency}/${s.quoteCurrency}`)).size === v.settings.length, { error: tl('كل زوج عملات يظهر مرة واحدة'), path: ['settings'] });
+export type ConversionSettingsInput = z.infer<typeof conversionSettingsSchema>;
+
+/**
+ * Which currency a report shows (CurrencyView): `currency` alone — that
+ * currency's own amounts (default: the account's); with `rates` — every
+ * currency consolidated into `currency` at those rates ("USD/EGP:48.75"),
+ * which the user picked explicitly.
+ */
+export const currencyViewQuerySchema = z
+  .object({
+    currency: currencyCode.optional(),
+    rates: z
+      .string()
+      .trim()
+      .max(400)
+      .optional()
+      .transform((v, ctx) => {
+        if (!v) return undefined;
+        try {
+          return parsePairRates(v);
+        } catch {
+          ctx.addIssue({ code: 'custom', message: tl('سعر صرف غير صالح للعرض الموحد') });
+          return z.NEVER;
+        }
+      }),
+  });
+export type CurrencyViewQuery = z.infer<typeof currencyViewQuerySchema>;
 
 // ---------------------------------------------------------------- master data
 
@@ -187,6 +296,12 @@ export const walletCreateSchema = z
     notes: optionalText(),
     /** Holds savings: money added to it counts toward savings challenges. */
     isSavings: z.boolean().default(false),
+    /**
+     * The currency the wallet keeps its amounts in (ISO 4217). Omitted = the
+     * account's currency; the API allows the account's currency and the
+     * supported ones (SUPPORTED_CURRENCIES).
+     */
+    currency: currencyCode.optional(),
     ...transferFeeFields,
     transferFeeEnabled: transferFeeFields.transferFeeEnabled.default(false),
     transferFeeUnitRounding: transferFeeFields.transferFeeUnitRounding.default('proportional'),
@@ -207,6 +322,8 @@ export const walletUpdateSchema = z
     status: masterStatus.optional(),
     notes: optionalText().optional(),
     isSavings: z.boolean().optional(),
+    /** Only while the wallet has no record at all: otherwise its amounts would change meaning (the API refuses). */
+    currency: currencyCode.optional(),
     transferFeeEnabled: transferFeeFields.transferFeeEnabled.optional(),
     transferFeeMethod: patchable(choice(TRANSFER_FEE_METHODS)),
     transferFeeFixed: patchable(nonNegativeMoney),
@@ -380,6 +497,35 @@ export const expenseListQuerySchema = z
   .superRefine(refineDateFilter);
 export type ExpenseListQuery = z.infer<typeof expenseListQuerySchema>;
 
+/**
+ * A transfer between wallets of different currencies (a conversion). The
+ * service requires the rate when the wallets' currencies differ and refuses
+ * these fields when they are the same; same-currency transfers are exactly
+ * as before.
+ */
+const conversionFields = {
+  /** The rate applied, quoted for the wallets' pair: 1 BASE = rate QUOTE (USD/EGP 48.50). */
+  exchangeRate: rateValue.optional(),
+  /** Which rate it is: a side of a saved entry (exchangeRateId), or one typed for this transfer ('custom'). */
+  rateSide: z.enum(CONVERSION_RATE_SIDES, { error: MSG.invalid }).optional(),
+  /** The saved rate entry it was taken from (Settings → Exchange rates). */
+  exchangeRateId: entityId.optional(),
+  /** What reaches the destination, in its currency. Omitted = the amount converted at the rate (half-up, 2 decimals). */
+  toAmount: positiveMoney.optional(),
+  /** The wallet (one of the two) whose own rate it is (its conversion settings). */
+  rateWalletId: entityId.optional(),
+  /**
+   * A fee entered for this conversion, in the source wallet's currency (an
+   * expense of the source) — instead of the conversion fee of the settings.
+   */
+  conversionFee: nonNegativeMoney.optional(),
+  /**
+   * The fee the user reviewed ("0" when none), in the paying wallet's
+   * currency: refused when the settings now give another one.
+   */
+  expectedFee: nonNegativeMoney.optional(),
+};
+
 export const transferCreateSchema = z
   .object({
     date: isoDate,
@@ -395,6 +541,7 @@ export const transferCreateSchema = z
      * The fee itself is always worked out by the server.
      */
     applyFee: z.boolean({ error: MSG.invalid }).optional(),
+    ...conversionFields,
   })
   .refine((t) => t.fromWalletId !== t.toWalletId, {
     error: tl('لا يمكن التحويل إلى نفس المحفظة'),
@@ -411,6 +558,10 @@ export const transferUpdateSchema = z
     notes: optionalText().optional(),
     /** Turn the fee on or off for this transfer (on works it out with the source wallet's current rule). */
     applyFee: z.boolean({ error: MSG.invalid }).optional(),
+    ...conversionFields,
+    /** null: the rate is no longer taken from a saved entry. */
+    exchangeRateId: entityId.nullable().optional(),
+    rateWalletId: entityId.nullable().optional(),
   })
   // Checked here when both are sent; the service checks the merged record otherwise.
   .refine((t) => t.fromWalletId === undefined || t.fromWalletId !== t.toWalletId, {

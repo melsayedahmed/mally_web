@@ -118,6 +118,12 @@ export function WalletStatement({ walletId, period }: { walletId: number; period
                       {e.counterpart && <span className="font-normal text-slate-500"> · {e.counterpart}</span>}
                     </p>
                     {e.notes && <p className="line-clamp-1 text-xs text-slate-400">{e.notes}</p>}
+                    {e.conversion && (
+                      <p className="text-xs text-sky-700 dark:text-sky-300">
+                        {e.kind === 'transfer_out' ? t('وصل') : t('خرج')}{' '}<MoneyText value={e.conversion.amount} currency={e.conversion.currency} />{' '}
+                        <span className="num">{t('· بسعر 1 {0} = {1} {2}', [e.conversion.rateBase, e.conversion.rate, e.conversion.rateQuote])}</span>
+                      </p>
+                    )}
                     {e.transferFee && e.kind === 'transfer_out' && e.transferFeePayer === 'source' && (
                       <p className="text-xs text-amber-700 dark:text-amber-400">
                         {t('+ رسوم')}{' '}<MoneyText value={e.transferFee} />{' '}{t('(مصروف منفصل) · إجمالي الخارج')}{' '}<MoneyText value={Money.of(e.amount).plus(e.transferFee).toString()} className="font-semibold" />

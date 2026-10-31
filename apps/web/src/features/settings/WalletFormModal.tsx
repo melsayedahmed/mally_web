@@ -7,10 +7,14 @@ import {
   walletCreateSchema,
   walletUpdateSchema,
 } from '@pfm/shared';
+import type { FormEvent } from 'react';
 import { Link } from 'react-router';
 import { Button } from '../../components/ui/Button';
 import { MoneyField, SelectField, TextAreaField, TextField } from '../../components/ui/Field';
 import { Modal } from '../../components/ui/Modal';
+import { pageCurrency } from '../../lib/locale';
+import { ConversionSettingsFields, useConversionSettingsDraft } from '../currency/ConversionSettingsFields';
+import { CurrencySelect } from '../currency/CurrencySelect';
 import { TransferFeeSection, transferFeeForm, transferFeePayload } from '../wallets/TransferFeeSection';
 import { ColorPicker } from './ColorPicker';
 import { useMasterMutations } from './hooks';
@@ -31,14 +35,26 @@ export function WalletFormModal({ wallet, cardName, onClose }: { wallet?: Wallet
     color: wallet?.color ?? '#0f766e',
     notes: wallet?.notes ?? '',
     isSavings: wallet?.isSavings ?? false,
+    currency: wallet?.currency ?? pageCurrency(),
     ...transferFeeForm(wallet),
   });
-  const busy = create.isPending || update.isPending;
+  // Every amount of a wallet with records is in its currency: it stays (a card's changes on the card page).
+  const currencyLocked = Boolean(cardName) || (wallet?.usageCount ?? 0) > 0;
+  // Its own conversion rates and fee (optional), saved with it.
+  const conversion = useConversionSettingsDraft(wallet?.id, form.currency);
+  const busy = create.isPending || update.isPending || conversion.busy;
 
   const prepare = (f: typeof form) => ({ ...f, ...transferFeePayload(f) });
-  const onSubmit = wallet
-    ? submit(walletUpdateSchema, (data) => update.mutateAsync({ id: wallet.id, patch: data }), tl('تم حفظ المحفظة'), onClose, prepare)
-    : submit(walletCreateSchema, (data) => create.mutateAsync(data), tl('تمت إضافة محفظة "{0}"', [form.name.trim()]), onClose, prepare);
+  const submitWallet = wallet
+    ? submit(walletUpdateSchema, async (data) => conversion.save((await update.mutateAsync({ id: wallet.id, patch: data })).id), tl('تم حفظ المحفظة'), onClose, prepare)
+    : submit(walletCreateSchema, async (data) => conversion.save((await create.mutateAsync(data)).id), tl('تمت إضافة محفظة "{0}"', [form.name.trim()]), onClose, prepare);
+  const onSubmit = (e: FormEvent) => {
+    if (!conversion.check()) {
+      e.preventDefault();
+      return;
+    }
+    return submitWallet(e);
+  };
 
   return (
     <Modal
@@ -78,6 +94,13 @@ export function WalletFormModal({ wallet, cardName, onClose }: { wallet?: Wallet
             </option>
           ))}
         </SelectField>
+        <CurrencySelect
+          value={form.currency}
+          onChange={(c) => set('currency', c)}
+          error={errors.currency}
+          locked={currencyLocked}
+          lockedHint={cardName ? tl('عملة البطاقة «{0}» — تُختار من صفحة البطاقة', [cardName]) : undefined}
+        />
         {form.type === 'card' && !cardName && (
           <p className="rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
             {tl('محفظة «بطاقة» هنا رصيد فقط، بلا حد ائتماني ولا كشوف ولا مواعيد سداد ولا تقسيط. لمتابعة بطاقة ائتمان كاملة أضفها من{0}', [' '])}
@@ -89,6 +112,7 @@ export function WalletFormModal({ wallet, cardName, onClose }: { wallet?: Wallet
         <div className="grid gap-4 sm:grid-cols-2">
           <MoneyField
             label={tl('الرصيد الافتتاحي')}
+            currency={form.currency}
             value={form.openingBalance}
             onChange={(e) => set('openingBalance', e.target.value)}
             error={errors.openingBalance}
@@ -114,6 +138,7 @@ export function WalletFormModal({ wallet, cardName, onClose }: { wallet?: Wallet
           </span>
         </label>
         <TransferFeeSection form={form} set={(k, v) => set(k, v as never)} errors={errors} />
+        <ConversionSettingsFields currency={form.currency} name={tl('هذه المحفظة')} value={conversion.value} onChange={conversion.onChange} errors={conversion.errors} />
         <TextAreaField label={tl('ملاحظات')} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
       </form>
     </Modal>

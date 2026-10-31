@@ -45,6 +45,7 @@ import type { Database, Queryable } from '../db/client';
 import type { SettlementKind } from '../repositories/settlements.repo';
 import { categoryTotalsForPeriod } from '../repositories/transactions.repo';
 import { getMonthlyBudget } from '../services/budget.service';
+import { currencyOnly } from '../services/currency.service';
 import * as cards from '../services/credit-card.service';
 import { createExpense } from '../services/expense.service';
 import { createIncome } from '../services/income.service';
@@ -397,7 +398,8 @@ export async function query(q: Queryable, tool: AiQueryTool, args: Record<string
     }
     case 'get_spending': {
       const period = monthOf(args.month, today);
-      const rows = (await categoryTotalsForPeriod(q, periodRange(period), period)).filter((r) => Money.of(r.amount).isPositive());
+      // In the account's currency (its budgets are in it).
+      const rows = (await categoryTotalsForPeriod(q, periodRange(period), period, await currencyOnly(q))).filter((r) => Money.of(r.amount).isPositive());
       const total = Money.sum(rows.map((r) => r.amount)).toString();
       const month = `${period.year}-${String(period.month).padStart(2, '0')}`;
       const asked = text(args, 'category', 100);

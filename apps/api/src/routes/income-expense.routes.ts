@@ -8,6 +8,7 @@ import {
   incomeUpdateSchema,
   monthlyIncomePlanBulkSchema,
   monthlyIncomePlanSetSchema,
+  currencyViewQuerySchema,
   periodQuerySchema,
   yearMonthParamsSchema,
   yearQuerySchema,
@@ -15,10 +16,14 @@ import {
 import type { FastifyInstance } from 'fastify';
 import type { Database } from '../db/client';
 import { validate } from '../lib/validate';
+import { resolveView } from '../services/currency.service';
 import * as expenses from '../services/expense.service';
 import * as incomePlans from '../services/income-plan.service';
 import * as income from '../services/income.service';
 import { enforceLimit } from '../services/billing.service';
+
+/** A month in a currency view: `currency` (its own amounts; default the account's), with `rates` consolidated. */
+const periodView = periodQuerySchema.extend(currencyViewQuerySchema.shape);
 
 export function incomeExpenseRoutes(app: FastifyInstance, db: Database) {
   // ---------------------------------------------------------- income planning
@@ -39,9 +44,10 @@ export function incomeExpenseRoutes(app: FastifyInstance, db: Database) {
 
   // ---------------------------------------------------------- income
   /** Monthly summary: total, annual total, daily totals, by source (with plan), by wallet. */
-  app.get('/api/income/summary', async (req) => ({
-    data: await income.getIncomeSummary(db, validate(periodQuerySchema, req.query)),
-  }));
+  app.get('/api/income/summary', async (req) => {
+    const { currency, rates, ...period } = validate(periodView, req.query);
+    return { data: await income.getIncomeSummary(db, period, await resolveView(db, { currency, rates })) };
+  });
   /** Filters: year/month | from/to, walletId, incomeSourceId, search, sortBy, sortDir, page, pageSize. */
   app.get('/api/income', async (req) => ({ data: await income.listIncome(db, validate(incomeListQuerySchema, req.query)) }));
   app.get('/api/income/:id', async (req) => ({ data: await income.getIncome(db, validate(idParamSchema, req.params).id) }));
@@ -61,9 +67,10 @@ export function incomeExpenseRoutes(app: FastifyInstance, db: Database) {
 
   // ---------------------------------------------------------- expenses
   /** Monthly summary: total, annual total, daily totals, by category (with budget), by wallet, top 5. */
-  app.get('/api/expenses/summary', async (req) => ({
-    data: await expenses.getExpenseSummary(db, validate(periodQuerySchema, req.query)),
-  }));
+  app.get('/api/expenses/summary', async (req) => {
+    const { currency, rates, ...period } = validate(periodView, req.query);
+    return { data: await expenses.getExpenseSummary(db, period, await resolveView(db, { currency, rates })) };
+  });
   /** Filters: year/month | from/to, walletId, categoryId, search, sortBy, sortDir, page, pageSize. */
   app.get('/api/expenses', async (req) => ({
     data: await expenses.listExpenses(db, validate(expenseListQuerySchema, req.query)),
