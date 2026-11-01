@@ -17,12 +17,12 @@ const APP_URL = 'https://mally.example';
 
 describe('sender configuration', () => {
   it('Gmail SMTP with an App Password; the sender is "Mally System <account>"', () => {
-    const config = loadConfig({ SMTP_USER: 'mallysystem@gmail.com', SMTP_PASS: APP_PASSWORD });
-    expect(config.mail.smtp).toEqual({ host: 'smtp.gmail.com', port: 465, secure: true, user: 'mallysystem@gmail.com', pass: 'abcdefghijklmnop' });
-    expect(config.mail.from).toBe('Mally System <mallysystem@gmail.com>');
+    const config = loadConfig({ SMTP_USER: 'mallyfinancemanagement@gmail.com', SMTP_PASS: APP_PASSWORD });
+    expect(config.mail.smtp).toEqual({ host: 'smtp.gmail.com', port: 465, secure: true, user: 'mallyfinancemanagement@gmail.com', pass: 'abcdefghijklmnop' });
+    expect(config.mail.from).toBe('Mally System <mallyfinancemanagement@gmail.com>');
     expect(config.mail.warning).toBeNull();
     expect(config.mail.dailyLimit).toBe(400);
-    expect(loadConfig({ SMTP_USER: 'mallysystem@gmail.com', SMTP_PASS: APP_PASSWORD, MAIL_FROM: 'Other <x@y.com>' }).mail.from).toBe('Other <x@y.com>');
+    expect(loadConfig({ SMTP_USER: 'mallyfinancemanagement@gmail.com', SMTP_PASS: APP_PASSWORD, MAIL_FROM: 'Other <x@y.com>' }).mail.from).toBe('Other <x@y.com>');
     expect(smtpConfigFrom({ SMTP_USER: 'a@b.com', SMTP_PASS: 'secret', SMTP_HOST: 'smtp.example.com', SMTP_PORT: '587' }).smtp).toMatchObject({
       port: 587,
       secure: false,
@@ -31,11 +31,11 @@ describe('sender configuration', () => {
 
   it('refuses a normal Gmail password, and invalid settings turn SMTP off without stopping the app or revealing the password', () => {
     for (const env of [
-      { SMTP_USER: 'mallysystem@gmail.com', SMTP_PASS: 'MyNormalPassword!2024' },
-      { SMTP_USER: 'mallysystem@gmail.com' },
+      { SMTP_USER: 'mallyfinancemanagement@gmail.com', SMTP_PASS: 'MyNormalPassword!2024' },
+      { SMTP_USER: 'mallyfinancemanagement@gmail.com' },
       { SMTP_PASS: APP_PASSWORD },
       { SMTP_USER: 'not-an-email', SMTP_PASS: APP_PASSWORD },
-      { SMTP_USER: 'mallysystem@gmail.com', SMTP_PASS: APP_PASSWORD, SMTP_PORT: 'abc' },
+      { SMTP_USER: 'mallyfinancemanagement@gmail.com', SMTP_PASS: APP_PASSWORD, SMTP_PORT: 'abc' },
     ]) {
       const config = loadConfig(env);
       expect(config.mail.smtp).toBeNull();
@@ -50,7 +50,7 @@ describe('sender configuration', () => {
     const fetchMock = vi.fn(async (_url: string, _init: { body: string }) => new Response('{}', { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
     try {
-      await resendMailer('key', 'Mally System <mallysystem@gmail.com>').sendNotification({
+      await resendMailer('key', 'Mally System <mallyfinancemanagement@gmail.com>').sendNotification({
         to: 'user@example.com',
         title: 'تم تغيير كلمة المرور',
         message: 'نص <script>alert(1)</script>',
@@ -58,7 +58,7 @@ describe('sender configuration', () => {
         preferencesLink: `${APP_URL}/settings/notifications`,
       });
       const body = JSON.parse(fetchMock.mock.calls[0]![1].body);
-      expect(body).toMatchObject({ from: 'Mally System <mallysystem@gmail.com>', to: ['user@example.com'], subject: 'تم تغيير كلمة المرور — مالي' });
+      expect(body).toMatchObject({ from: 'Mally System <mallyfinancemanagement@gmail.com>', to: ['user@example.com'], subject: 'تم تغيير كلمة المرور — مالي' });
       expect(body.html).not.toContain('<script>');
       expect(body.html).toContain(`href="${APP_URL}/settings/account"`);
       expect(body.html).toContain(`${APP_URL}/settings/notifications`);

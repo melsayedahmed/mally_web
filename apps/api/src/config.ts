@@ -11,7 +11,7 @@ export interface MailConfig {
   smtp: SmtpConfig | null;
   /** Resend API key (RESEND_API_KEY); used when SMTP is not set. Neither: development prints mail to the console. */
   resendApiKey: string | undefined;
-  /** Sender, e.g. "Mally System <mallysystem@gmail.com>" (MAIL_FROM; defaults to the SMTP account). */
+  /** Sender, e.g. "Mally System <mallyfinancemanagement@gmail.com>" (MAIL_FROM; defaults to the SMTP account). */
   from: string;
   /** At most this many notification emails per 24 hours (MAIL_DAILY_LIMIT; Gmail allows about 500). */
   dailyLimit: number;

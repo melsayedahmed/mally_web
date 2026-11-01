@@ -15,7 +15,7 @@
  * EMAIL_MAX_AGE_HOURS is skipped rather than sent late. A daily cap keeps the
  * sender within its provider's limit (Gmail: about 500 recipients a day).
  */
-import type { NotificationCategory } from '@pfm/shared';
+import type { AppLanguage, NotificationCategory } from '@pfm/shared';
 import type { Queryable } from '../db/client';
 import type { Mailer } from '../lib/mailer';
 
@@ -49,10 +49,12 @@ interface Recipient {
   email_security: boolean | null;
   email_certificates: boolean | null;
   email_summaries: boolean | null;
+  /** The account's interface language: each email is written in it. */
+  language: AppLanguage | null;
 }
 
 /** Whether this notification goes by email to this account (null preferences = the defaults). */
-export function shouldEmail(n: Pick<Claimed, 'category' | 'type' | 'metadata'>, r: Omit<Recipient, 'id' | 'email' | 'active'>): boolean {
+export function shouldEmail(n: Pick<Claimed, 'category' | 'type' | 'metadata'>, r: Omit<Recipient, 'id' | 'email' | 'active' | 'language'>): boolean {
   switch (n.category) {
     case 'security':
       return r.email_security ?? true;
@@ -142,8 +144,8 @@ async function deliverBatch(
   if (!claimed.length) return { claimed: 0, attempted: 0 };
 
   const { rows: people } = await db.query<Recipient>(
-    `SELECT u.id, u.email, u.status = 'active' AS active, p.email_security, p.email_certificates, p.email_summaries
-       FROM users u LEFT JOIN notification_preferences p ON p.user_id = u.id
+    `SELECT u.id, u.email, u.status = 'active' AS active, p.email_security, p.email_certificates, p.email_summaries, s.language
+       FROM users u LEFT JOIN notification_preferences p ON p.user_id = u.id LEFT JOIN settings s ON s.user_id = u.id
       WHERE u.id = ANY($1::int[])`,
     [[...new Set(claimed.map((c) => c.user_id))]],
   );
@@ -172,6 +174,9 @@ async function deliverBatch(
             // Only the app's own pages (action URLs are internal paths).
             link: n.action_url?.startsWith('/') && !n.action_url.startsWith('//') ? `${appUrl}${n.action_url}` : null,
             preferencesLink: `${appUrl}/settings/notifications`,
+            category: n.category,
+            type: n.type,
+            lang: to.language ?? 'ar',
           });
           await mark(n.id, 'sent');
           result.sent++;

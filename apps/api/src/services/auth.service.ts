@@ -329,7 +329,10 @@ export async function requestPasswordReset(deps: AuthDeps, email: string, client
   await recordHit(db, 'reset', client);
   await recordHit(db, 'resetEmail', email);
 
-  const { rows } = await db.query<{ id: number }>('SELECT id FROM users WHERE email = $1', [email]);
+  const { rows } = await db.query<{ id: number; language: AppLanguage | null }>(
+    'SELECT u.id, s.language FROM users u LEFT JOIN settings s ON s.user_id = u.id WHERE u.email = $1',
+    [email],
+  );
   const user = rows[0];
   await logSecurityEvent(db, { kind: 'password_reset_requested', userId: user?.id ?? null, subject: user ? null : email, client });
   if (!user) {
@@ -348,7 +351,7 @@ export async function requestPasswordReset(deps: AuthDeps, email: string, client
   // The token travels in the URL fragment: browsers never send it to any server or log.
   const link = `${appUrl}/reset-password#token=${token}`;
   try {
-    await mailer.sendPasswordReset({ to: email, link, expiresInMinutes: RESET_TOKEN_TTL_MINUTES });
+    await mailer.sendPasswordReset({ to: email, link, expiresInMinutes: RESET_TOKEN_TTL_MINUTES, lang: user.language ?? 'ar' });
   } catch (err) {
     log(err); // The answer stays the same: never reveal whether the email exists.
   }
@@ -527,7 +530,10 @@ export async function revokeOtherSessions(db: Queryable, userId: number, current
 export async function sendEmailVerification(deps: AuthDeps, userId: number, client: string): Promise<{ sent: true }> {
   const { db, mailer, appUrl } = deps;
   if (!mailer.enabled) throw new HttpError(503, 'SERVICE_UNAVAILABLE', MSG.emailUnavailable);
-  const { rows } = await db.query<{ email: string; verified: boolean }>('SELECT email, email_verified_at IS NOT NULL AS verified FROM users WHERE id = $1', [userId]);
+  const { rows } = await db.query<{ email: string; verified: boolean; language: AppLanguage | null }>(
+    'SELECT u.email, u.email_verified_at IS NOT NULL AS verified, s.language FROM users u LEFT JOIN settings s ON s.user_id = u.id WHERE u.id = $1',
+    [userId],
+  );
   const user = rows[0];
   if (!user) throw new HttpError(401, 'UNAUTHORIZED', 'انتهت الجلسة، سجّل الدخول مرة أخرى');
   if (user.verified) throw new HttpError(409, 'CONFLICT', MSG.alreadyVerified);
@@ -544,7 +550,12 @@ export async function sendEmailVerification(deps: AuthDeps, userId: number, clie
     ]);
   });
   // The token travels in the URL fragment, like reset links: never sent to a server log.
-  await mailer.sendEmailVerification({ to: user.email, link: `${appUrl}/verify-email#token=${token}`, expiresInHours: EMAIL_VERIFICATION_TTL_HOURS });
+  await mailer.sendEmailVerification({
+    to: user.email,
+    link: `${appUrl}/verify-email#token=${token}`,
+    expiresInHours: EMAIL_VERIFICATION_TTL_HOURS,
+    lang: user.language ?? 'ar',
+  });
   await logSecurityEvent(db, { kind: 'email_verification_sent', userId, client });
   return { sent: true };
 }

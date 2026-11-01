@@ -8,29 +8,41 @@
  * local development prints the mail to the server console instead; production
  * never logs it, because a reset link grants access to the account.
  */
+import type { AppLanguage, NotificationCategory } from '@pfm/shared';
+import { translateText } from '@pfm/shared';
 import { createTransport } from 'nodemailer';
+import { BRAND, type EmailLayout, type EmailTone, renderEmail } from './email-template';
 
-export interface PasswordResetMail {
+/** Each email is written in its recipient's language (the account's setting; Arabic when unknown). */
+interface Localized {
+  lang?: AppLanguage;
+}
+
+export interface PasswordResetMail extends Localized {
   to: string;
   link: string;
   expiresInMinutes: number;
 }
 
-export interface EmailVerificationMail {
+export interface EmailVerificationMail extends Localized {
   to: string;
   link: string;
   expiresInHours: number;
 }
 
 /** A notification sent by email: the same title and text as in the app, with a button back to it. */
-export interface NotificationMail {
+export interface NotificationMail extends Localized {
   to: string;
+  /** As stored (Arabic); written in the recipient's language when sent. */
   title: string;
   message: string;
   /** Absolute link into the app (or null). */
   link: string | null;
   /** Where the recipient turns these emails off. */
   preferencesLink: string;
+  /** What kind of notice it is (its look and label); a plain notice without them. */
+  category?: NotificationCategory;
+  type?: string;
 }
 
 export interface Mailer {
@@ -41,65 +53,158 @@ export interface Mailer {
   sendNotification(mail: NotificationMail): Promise<void>;
 }
 
-interface Content {
+export interface Content {
   subject: string;
   text: string;
   html: string;
 }
 
-const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+/** Arabic and English side by side; the email takes its recipient's. */
+const L = (ar: string, en: string) => ({ ar, en });
+type Copy = ReturnType<typeof L>;
+const fill = (s: string, vars: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
 
-function resetEmail({ link, expiresInMinutes }: PasswordResetMail): Content {
-  const subject = 'إعادة تعيين كلمة المرور — مالي';
-  const text = [
-    'مرحباً،',
-    '',
-    'وصلنا طلب لإعادة تعيين كلمة مرور حسابك في «مالي». لتعيين كلمة مرور جديدة افتح الرابط التالي:',
-    link,
-    '',
-    `الرابط صالح لمدة ${expiresInMinutes} دقيقة ويُستخدم مرة واحدة فقط.`,
-    'إذا لم تطلب ذلك فتجاهل هذه الرسالة، ولن يتغير شيء في حسابك.',
-  ].join('\n');
-  const html = `<!doctype html><html lang="ar" dir="rtl"><body style="margin:0;background:#f1f5f9;font-family:Tahoma,Arial,sans-serif;color:#0f172a">
-<div style="max-width:480px;margin:32px auto;background:#ffffff;border-radius:16px;padding:28px;text-align:right">
-  <div style="width:44px;height:44px;border-radius:12px;background:#0f766e;color:#fff;font-size:24px;font-weight:bold;line-height:44px;text-align:center">م</div>
-  <h1 style="font-size:18px;margin:20px 0 8px">إعادة تعيين كلمة المرور</h1>
-  <p style="font-size:14px;line-height:1.8;color:#475569;margin:0 0 20px">وصلنا طلب لإعادة تعيين كلمة مرور حسابك في «مالي». اضغط الزر لتعيين كلمة مرور جديدة.</p>
-  <a href="${escapeHtml(link)}" style="display:inline-block;background:#0f766e;color:#fff;text-decoration:none;font-weight:bold;font-size:14px;padding:12px 22px;border-radius:10px">تعيين كلمة مرور جديدة</a>
-  <p style="font-size:12px;line-height:1.8;color:#64748b;margin:20px 0 0">الرابط صالح لمدة ${expiresInMinutes} دقيقة ويُستخدم مرة واحدة فقط. إذا لم تطلب ذلك فتجاهل هذه الرسالة، ولن يتغير شيء في حسابك.</p>
-</div></body></html>`;
-  return { subject, text, html };
+function build(lang: AppLanguage, subject: string, layout: Omit<EmailLayout, 'lang'>): Content {
+  return { subject: `${subject} — ${BRAND[lang]}`, ...renderEmail({ lang, ...layout }) };
 }
 
-function verificationEmail({ link, expiresInHours }: EmailVerificationMail): Content {
-  const subject = 'تأكيد البريد الإلكتروني — مالي';
-  const text = ['مرحباً،', '', 'لتأكيد بريدك الإلكتروني في «مالي» افتح الرابط التالي:', link, '', `الرابط صالح لمدة ${expiresInHours} ساعة ويُستخدم مرة واحدة.`, 'إذا لم تنشئ حساباً فتجاهل هذه الرسالة.'].join('\n');
-  const html = `<!doctype html><html lang="ar" dir="rtl"><body style="margin:0;background:#f1f5f9;font-family:Tahoma,Arial,sans-serif;color:#0f172a">
-<div style="max-width:480px;margin:32px auto;background:#ffffff;border-radius:16px;padding:28px;text-align:right">
-  <div style="width:44px;height:44px;border-radius:12px;background:#0f766e;color:#fff;font-size:24px;font-weight:bold;line-height:44px;text-align:center">م</div>
-  <h1 style="font-size:18px;margin:20px 0 8px">تأكيد البريد الإلكتروني</h1>
-  <p style="font-size:14px;line-height:1.8;color:#475569;margin:0 0 20px">اضغط الزر لتأكيد أن هذا البريد يخص حسابك في «مالي».</p>
-  <a href="${escapeHtml(link)}" style="display:inline-block;background:#0f766e;color:#fff;text-decoration:none;font-weight:bold;font-size:14px;padding:12px 22px;border-radius:10px">تأكيد البريد</a>
-  <p style="font-size:12px;line-height:1.8;color:#64748b;margin:20px 0 0">الرابط صالح لمدة ${expiresInHours} ساعة ويُستخدم مرة واحدة. إذا لم تنشئ حساباً فتجاهل هذه الرسالة.</p>
-</div></body></html>`;
-  return { subject, text, html };
+const RESET = {
+  subject: L('إعادة تعيين كلمة المرور', 'Reset your password'),
+  eyebrow: L('أمان الحساب', 'Account security'),
+  heading: L('إعادة تعيين كلمة المرور', 'Reset your password'),
+  preheader: L('رابط لتعيين كلمة مرور جديدة لحسابك، صالح لمدة {n} دقيقة.', 'A link to set a new password for your account, valid for {n} minutes.'),
+  hello: L('مرحباً،', 'Hello,'),
+  body: L('وصلنا طلب لإعادة تعيين كلمة مرور حسابك في «مالي». اضغط الزر لتعيين كلمة مرور جديدة.', 'We received a request to reset the password of your Mally account. Press the button to set a new password.'),
+  validFor: L('صلاحية الرابط', 'Link valid for'),
+  minutes: L('{n} دقيقة', '{n} minutes'),
+  use: L('الاستخدام', 'Use'),
+  once: L('مرة واحدة فقط', 'Once only'),
+  cta: L('تعيين كلمة مرور جديدة', 'Set a new password'),
+  ignore: L('إذا لم تطلب ذلك فتجاهل هذه الرسالة، ولن يتغير شيء في حسابك.', 'If you didn’t ask for this, ignore this email — nothing in your account changes.'),
+  share: L('لا تشارك هذا الرابط مع أي أحد: من يفتحه يستطيع تغيير كلمة مرورك.', 'Don’t share this link with anyone: whoever opens it can change your password.'),
+  reason: L('وصلتك هذه الرسالة لأن أحداً طلب إعادة تعيين كلمة مرور حسابك في «مالي».', 'You received this email because a password reset was requested for your Mally account.'),
+};
+
+export function resetEmail({ link, expiresInMinutes, lang = 'ar' }: PasswordResetMail): Content {
+  const c = (x: Copy) => fill(x[lang], { n: expiresInMinutes });
+  return build(lang, c(RESET.subject), {
+    tone: 'security',
+    eyebrow: c(RESET.eyebrow),
+    heading: c(RESET.heading),
+    preheader: c(RESET.preheader),
+    paragraphs: [c(RESET.hello), c(RESET.body)],
+    details: [
+      { label: c(RESET.validFor), value: c(RESET.minutes) },
+      { label: c(RESET.use), value: c(RESET.once) },
+    ],
+    cta: { label: c(RESET.cta), url: link },
+    notes: [c(RESET.ignore), c(RESET.share)],
+    footer: { reason: c(RESET.reason) },
+  });
 }
 
-function notificationEmail({ title, message, link, preferencesLink }: NotificationMail): Content {
-  const subject = `${title} — مالي`;
-  const text = [title, '', message, ...(link ? ['', link] : []), '', `لإيقاف رسائل البريد هذه: ${preferencesLink}`].join('\n');
-  const button = link
-    ? `<a href="${escapeHtml(link)}" style="display:inline-block;background:#0f766e;color:#fff;text-decoration:none;font-weight:bold;font-size:14px;padding:12px 22px;border-radius:10px">فتح في مالي</a>`
-    : '';
-  const html = `<!doctype html><html lang="ar" dir="rtl"><body style="margin:0;background:#f1f5f9;font-family:Tahoma,Arial,sans-serif;color:#0f172a">
-<div style="max-width:480px;margin:32px auto;background:#ffffff;border-radius:16px;padding:28px;text-align:right">
-  <div style="width:44px;height:44px;border-radius:12px;background:#0f766e;color:#fff;font-size:24px;font-weight:bold;line-height:44px;text-align:center">م</div>
-  <h1 style="font-size:18px;margin:20px 0 8px">${escapeHtml(title)}</h1>
-  <p style="font-size:14px;line-height:1.8;color:#475569;margin:0 0 20px;white-space:pre-line">${escapeHtml(message)}</p>
-  ${button}
-  <p style="font-size:12px;line-height:1.8;color:#64748b;margin:20px 0 0">وصلتك هذه الرسالة لأن إشعارات البريد مفعّلة في حسابك. يمكنك إيقافها من <a href="${escapeHtml(preferencesLink)}" style="color:#0f766e">إعدادات الإشعارات</a>.</p>
-</div></body></html>`;
-  return { subject, text, html };
+const VERIFY = {
+  subject: L('تأكيد البريد الإلكتروني', 'Confirm your email'),
+  eyebrow: L('تأكيد الحساب', 'Account confirmation'),
+  heading: L('أكّد بريدك الإلكتروني', 'Confirm your email address'),
+  preheader: L('أكّد بريدك لحماية حسابك في «مالي» — الرابط صالح لمدة {n} ساعة.', 'Confirm your email to protect your Mally account — the link is valid for {n} hours.'),
+  hello: L('مرحباً،', 'Hello,'),
+  body: L(
+    'اضغط الزر لتأكيد أن هذا البريد يخص حسابك في «مالي». التأكيد يحمي حسابك ويتيح لك استعادته إذا نسيت كلمة المرور.',
+    'Press the button to confirm that this address belongs to your Mally account. Confirming protects your account and lets you recover it if you forget your password.',
+  ),
+  email: L('البريد', 'Email'),
+  validFor: L('صلاحية الرابط', 'Link valid for'),
+  hours: L('{n} ساعة', '{n} hours'),
+  cta: L('تأكيد البريد', 'Confirm email'),
+  once: L('الرابط يُستخدم مرة واحدة. إذا لم تنشئ حساباً في «مالي» فتجاهل هذه الرسالة.', 'The link works once. If you didn’t create a Mally account, ignore this email.'),
+  reason: L('وصلتك هذه الرسالة لتأكيد بريد حساب في «مالي».', 'You received this email to confirm the address of a Mally account.'),
+};
+
+export function verificationEmail({ to, link, expiresInHours, lang = 'ar' }: EmailVerificationMail): Content {
+  const c = (x: Copy) => fill(x[lang], { n: expiresInHours });
+  return build(lang, c(VERIFY.subject), {
+    tone: 'brand',
+    eyebrow: c(VERIFY.eyebrow),
+    heading: c(VERIFY.heading),
+    preheader: c(VERIFY.preheader),
+    paragraphs: [c(VERIFY.hello), c(VERIFY.body)],
+    details: [
+      { label: c(VERIFY.email), value: to },
+      { label: c(VERIFY.validFor), value: c(VERIFY.hours) },
+    ],
+    cta: { label: c(VERIFY.cta), url: link },
+    notes: [c(VERIFY.once)],
+    footer: { reason: c(VERIFY.reason) },
+  });
+}
+
+/** How each kind of notice looks: its state, label and button. */
+function notificationKind(category: NotificationCategory | undefined, type: string | undefined): { tone: EmailTone; eyebrow: Copy; cta: Copy } {
+  const open = L('فتح في مالي', 'Open in Mally');
+  const review = L('مراجعة أمان الحساب', 'Review account security');
+  if (category === 'security') {
+    return type === 'password_changed' || type === 'password_reset'
+      ? { tone: 'success', eyebrow: L('تأكيد أمني', 'Security confirmation'), cta: review }
+      : { tone: 'security', eyebrow: L('تنبيه أمني', 'Security alert'), cta: review };
+  }
+  if (category === 'certificates') return { tone: 'brand', eyebrow: L('تذكير الشهادات', 'Certificate reminder'), cta: open };
+  if (category === 'financial') return { tone: 'brand', eyebrow: L('ملخصك المالي', 'Your financial summary'), cta: open };
+  if (type === 'welcome') return { tone: 'success', eyebrow: L('مرحباً بك', 'Welcome'), cta: L('ابدأ الآن', 'Get started') };
+  if (type === 'maintenance') return { tone: 'warning', eyebrow: L('صيانة', 'Maintenance'), cta: open };
+  if (type === 'product_update') return { tone: 'brand', eyebrow: L('جديد في مالي', 'New in Mally'), cta: open };
+  if (type === 'announcement') return { tone: 'brand', eyebrow: L('إعلان', 'Announcement'), cta: open };
+  return { tone: 'brand', eyebrow: L('إشعار', 'Notification'), cta: open };
+}
+
+const NOTICE = {
+  neverAsk: L('لن نطلب منك أبداً كلمة المرور أو رمز التحقق عبر البريد أو الهاتف.', 'We will never ask for your password or a verification code by email or phone.'),
+  reason: L('وصلتك هذه الرسالة لأن إشعارات البريد مفعّلة في حسابك.', 'You received this email because email notifications are on in your account.'),
+  manage: L('إدارة إشعارات البريد', 'Manage email notifications'),
+};
+
+export function notificationEmail({ title, message, link, preferencesLink, category, type, lang = 'ar' }: NotificationMail): Content {
+  const kind = notificationKind(category, type);
+  const heading = translateText(title, lang);
+  const body = translateText(message, lang);
+  return build(lang, heading, {
+    tone: kind.tone,
+    eyebrow: kind.eyebrow[lang],
+    heading,
+    preheader: body.split('\n')[0]!.slice(0, 140),
+    paragraphs: [body],
+    ...(link ? { cta: { label: kind.cta[lang], url: link } } : {}),
+    notes: category === 'security' ? [NOTICE.neverAsk[lang]] : [],
+    footer: { reason: NOTICE.reason[lang], link: { label: NOTICE.manage[lang], url: preferencesLink } },
+  });
+}
+
+const TEST = {
+  subject: L('رسالة تجريبية', 'Test email'),
+  eyebrow: L('اختبار البريد', 'Email test'),
+  heading: L('البريد يعمل بنجاح', 'Email is working'),
+  preheader: L('رسالة تجريبية من «مالي» للتأكد من أن إرسال البريد يعمل.', 'A test email from Mally confirming that sending email works.'),
+  body: L(
+    'هذه رسالة تجريبية من «مالي» للتأكد من أن إرسال البريد يعمل كما يجب. لا يلزمك فعل أي شيء.',
+    'This is a test email from Mally confirming that email delivery works as it should. There is nothing you need to do.',
+  ),
+  sentAt: L('وقت الإرسال', 'Sent at'),
+  cta: L('فتح مالي', 'Open Mally'),
+  reason: L('أُرسلت هذه الرسالة يدوياً لاختبار إعدادات البريد.', 'This email was sent manually to test the email settings.'),
+};
+
+/** A manual check of the email settings (sent by an operator to an address they control). */
+export function testEmail({ lang = 'ar', appUrl, sentAt }: { lang?: AppLanguage; appUrl: string; sentAt: string }): Content {
+  return build(lang, TEST.subject[lang], {
+    tone: 'success',
+    eyebrow: TEST.eyebrow[lang],
+    heading: TEST.heading[lang],
+    preheader: TEST.preheader[lang],
+    paragraphs: [TEST.body[lang]],
+    details: [{ label: TEST.sentAt[lang], value: sentAt }],
+    cta: { label: TEST.cta[lang], url: appUrl },
+    footer: { reason: TEST.reason[lang] },
+  });
 }
 
 /** One transport (SMTP or HTTP API) behind every kind of email. */

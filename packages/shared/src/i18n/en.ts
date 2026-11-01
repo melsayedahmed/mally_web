@@ -260,6 +260,7 @@ export const en: Dictionary = {
   "المبلغ أكبر من المتبقي لاستلام {0} ({1})": "The amount is more than what is left to receive for {0} ({1})",
   "بانتظار الاستلام": "Not received yet",
   "بعملة": "in",
+  "تم تسجيل الدخول إلى حسابك. إذا لم تكن أنت، غيّر كلمة المرور فوراً.": "Someone signed in to your account. If it wasn’t you, change your password right away.",
   "ربط عملاء الذكاء الاصطناعي (MCP)": "Connecting AI clients (MCP)",
   "Pro: ربط حسابك بـ Claude و Cursor و VS Code وغيرها — قراءة محافظك وعملياتك وتقاريرك وميزانياتك واستثماراتك، وتجهيز عمليات تؤكدها أنت.": "Pro: connect your account to Claude, Cursor, VS Code and more — read your wallets, transactions, reports, budgets and investments, and prepare operations you confirm.",
   "round_down (افتراض — الشروط لم تحدد)": "round_down (assumed — the terms didn't specify)",
