@@ -2,6 +2,7 @@ import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react
 import { Suspense, lazy } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useParams } from 'react-router';
 import { AppShell } from './components/layout/AppShell';
+import { ScrollManager } from './components/layout/ScrollManager';
 import { ALL_NAV_ITEMS, APP_HOME } from './components/layout/navigation';
 import { Card } from './components/ui/Card';
 import { EmptyState, Spinner } from './components/ui/States';
@@ -129,6 +130,7 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
         <AuthProvider>
+          <ScrollManager />
           <Routes>
             {/* Public: sign-in flows only. Signed-in visitors are sent to the app. */}
             <Route element={<PublicOnly />}>

@@ -1226,22 +1226,22 @@
       }
     },
     "language-currency": {
-      "sourceHash": "4793b283ae090e74",
-      "capturedAt": "2026-10-31T23:12:07.633Z",
-      "appVersion": "0.1.0+4e40339+changes",
+      "sourceHash": "c8931b1fa501c65b",
+      "capturedAt": "2026-11-01T01:17:07.540Z",
+      "appVersion": "0.1.0+a3e9321+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/language-currency.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 72212
+            "bytes": 72231
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/language-currency.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 80489
+            "bytes": 80476
           }
         },
         "en": {
@@ -1249,13 +1249,13 @@
             "src": "/guide/shots/en/desktop/language-currency.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 78280
+            "bytes": 78282
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/language-currency.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 86374
+            "bytes": 86379
           }
         }
       }

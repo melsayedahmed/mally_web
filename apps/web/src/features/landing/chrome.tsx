@@ -6,7 +6,7 @@
 import { t } from '@pfm/shared';
 import { Languages, Menu, Moon, Sun, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Link, useLocation } from 'react-router';
+import { Link } from 'react-router';
 import { APP_HOME } from '../../components/layout/navigation';
 import { Brand } from '../../components/layout/Sidebar';
 import { buttonClass } from '../../components/ui/Button';
@@ -192,22 +192,4 @@ export function usePageMeta(title: string, description: string) {
       if (meta && before !== null) meta.setAttribute('content', before);
     };
   }, [title, description]);
-}
-
-/**
- * Public pages open at the top, or at the element named by the URL's #hash
- * once the page has rendered — the browser's own jump happens before a lazily
- * loaded page exists, and in-app links (/guide#cat-daily) never trigger it.
- */
-export function useHashScroll() {
-  const { hash, pathname } = useLocation();
-  useEffect(() => {
-    if (!hash) {
-      window.scrollTo(0, 0);
-      return;
-    }
-    const id = decodeURIComponent(hash.slice(1));
-    const frame = requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: 'start' }));
-    return () => cancelAnimationFrame(frame);
-  }, [hash, pathname]);
 }

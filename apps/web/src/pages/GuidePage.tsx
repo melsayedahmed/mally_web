@@ -13,7 +13,7 @@ import { buttonClass } from '../components/ui/Button';
 import { GUIDE_CATEGORIES, categoryById, neighbours, searchTopics, topicById, topicsIn } from '../features/guide/registry';
 import { DeviceShot, DeviceToggle, shotInfo, useDevice } from '../features/guide/shots';
 import { type GuideTopic, loc } from '../features/guide/types';
-import { PublicFooter, PublicHeader, useHashScroll, usePageMeta } from '../features/landing/chrome';
+import { PublicFooter, PublicHeader, usePageMeta } from '../features/landing/chrome';
 import { cn } from '../lib/cn';
 import { formatDate } from '../lib/format';
 import { useAuth } from '../state/auth';
@@ -277,7 +277,6 @@ export function GuidePage() {
   const query = params.get('q') ?? '';
   const setQuery = (q: string) => setParams(q ? { q } : {}, { replace: true });
   const topic = topicId ? topicById(topicId) : undefined;
-  useHashScroll();
   return (
     <div className="min-h-dvh bg-white dark:bg-slate-950">
       <PublicHeader />

@@ -40,7 +40,7 @@ import { GUIDE_CATEGORIES, GUIDE_TOPICS, categoryById, topicById, topicsIn } fro
 import { DeviceShot, DeviceToggle, useDevice } from '../features/guide/shots';
 import { L, loc } from '../features/guide/types';
 import { BENEFITS, FAQ_GROUPS, FEATURE_CATALOG, HERO, MODULES, PLANS, STEPS, TOUR_TOPICS, TRUST, USE_CASES } from '../features/landing/content';
-import { PublicFooter, PublicHeader, useHashScroll, usePageMeta } from '../features/landing/chrome';
+import { PublicFooter, PublicHeader, usePageMeta } from '../features/landing/chrome';
 import { cn } from '../lib/cn';
 import { pageLanguage } from '../lib/locale';
 import { useAuth } from '../state/auth';
@@ -699,7 +699,6 @@ function FinalCta({ signedIn }: { signedIn: boolean }) {
 export function LandingPage() {
   const signedIn = useAuth().user !== null;
   usePageMeta(t('مالي — إدارة الأموال الشخصية'), loc(HERO.body));
-  useHashScroll();
   return (
     <div className="min-h-dvh bg-white dark:bg-slate-950">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:start-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-brand-600 focus:px-3 focus:py-2 focus:text-white">
