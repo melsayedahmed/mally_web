@@ -8,13 +8,16 @@ import { openDatabase } from '../src/db/client';
 import { runMigrations } from '../src/db/migrate';
 import { migrations } from '../src/db/migrations';
 import { databaseForUser } from '../src/db/tenant';
-import { type TestContext, type TestUser, createTestContext, testPhone } from './helpers';
+import { type TestContext, type TestUser, createTestContext, lastMonth, openDefaultWalletsFrom, testPhone } from './helpers';
 
 let ctx: TestContext;
 let a: TestUser;
 let b: TestUser;
 const A: Record<string, number> = {};
 const B: Record<string, number> = {};
+/** The month the seeded transactions are in: complete and past whatever today is. */
+const M = lastMonth();
+const monthQuery = `year=${M.year}&month=${M.month}`;
 
 const as = (u: TestUser) => ({
   get: (url: string) => ctx.request('GET', url, undefined, u.cookie),
@@ -33,6 +36,7 @@ async function ok<T = any>(p: Promise<{ status: number; body: any }>): Promise<T
 /** A full set of records for one user. */
 async function seedUser(u: TestUser, ids: Record<string, number>, salaryAmount: string) {
   const api = as(u);
+  await openDefaultWalletsFrom(ctx, u.cookie, '2025-01-01');
   const wallets = await ok<any>(api.get('/api/wallets'));
   ids.cash = (wallets.items ?? wallets).find((w: { name: string }) => w.name === 'كاش').id;
   ids.wallet = (await ok<any>(api.post('/api/wallets', { name: 'البنك', type: 'bank', openingBalance: '50000', openingDate: '2025-01-01' }))).id;
@@ -40,13 +44,13 @@ async function seedUser(u: TestUser, ids: Record<string, number>, salaryAmount: 
   ids.source = (sources.items ?? sources).find((s: { name: string }) => s.name === 'مرتب').id;
   const categories = await ok<any>(api.get('/api/categories'));
   ids.category = (categories.items ?? categories).find((c: { name: string }) => c.name === 'أكل').id;
-  ids.income = (await ok<any>(api.post('/api/income', { date: '2026-10-01', amount: salaryAmount, walletId: ids.wallet, incomeSourceId: ids.source }))).id;
-  ids.expense = (await ok<any>(api.post('/api/expenses', { date: '2026-10-02', amount: '100', walletId: ids.wallet, categoryId: ids.category }))).id;
+  ids.income = (await ok<any>(api.post('/api/income', { date: M.day(1), amount: salaryAmount, walletId: ids.wallet, incomeSourceId: ids.source }))).id;
+  ids.expense = (await ok<any>(api.post('/api/expenses', { date: M.day(2), amount: '100', walletId: ids.wallet, categoryId: ids.category }))).id;
   ids.gold = (await ok<any>(api.post('/api/gold', { date: '2026-05-07', weightGrams: '5', purchasePrice: '34180', goldPricePerGram: null, walletId: ids.wallet }))).id;
   // Same certificate number for both users: numbers are unique per user only.
   ids.certificate = (await ok<any>(api.post('/api/certificates', { certificateNumber: '1', principal: '5000', annualRatePercent: '17.25', maturityDate: '2028-11-12', durationYears: 3, walletId: ids.wallet }))).id;
-  ids.transfer = (await ok<any>(api.post('/api/transfers', { date: '2026-10-03', amount: '10', fromWalletId: ids.wallet, toWalletId: ids.cash }))).id;
-  ids.loan = (await ok<any>(api.post('/api/loans', { date: '2026-10-04', borrowerName: 'أحمد', walletId: ids.wallet, principal: '500' }))).id;
+  ids.transfer = (await ok<any>(api.post('/api/transfers', { date: M.day(3), amount: '10', fromWalletId: ids.wallet, toWalletId: ids.cash }))).id;
+  ids.loan = (await ok<any>(api.post('/api/loans', { date: M.day(4), borrowerName: 'أحمد', walletId: ids.wallet, principal: '500' }))).id;
   ids.association = (await ok<any>(api.post('/api/associations', { name: 'جمعية', installmentAmount: '1000', installmentsCount: 10, startDate: '2026-01-01', myTurnNumber: 9 }))).id;
 }
 
@@ -63,11 +67,11 @@ describe('each user sees only their own data', () => {
   /** List endpoint → which seeded record kinds it lists. Ids are compared within a kind (ids are per table). */
   const lists: [string, string[]][] = [
     ['/api/wallets', ['cash', 'wallet']],
-    ['/api/income?year=2026&month=10', ['income']],
-    ['/api/expenses?year=2026&month=10', ['expense']],
+    [`/api/income?${monthQuery}`, ['income']],
+    [`/api/expenses?${monthQuery}`, ['expense']],
     ['/api/gold', ['gold']],
     ['/api/certificates', ['certificate']],
-    ['/api/transfers?year=2026&month=10', ['transfer']],
+    [`/api/transfers?${monthQuery}`, ['transfer']],
     ['/api/loans', ['loan']],
     ['/api/associations', ['association']],
   ];
@@ -91,16 +95,16 @@ describe('each user sees only their own data', () => {
   });
 
   it('reports and dashboard are computed from the user\'s own records', async () => {
-    const ra = (await as(a).get('/api/reports/monthly?year=2026&month=10')).body.data;
-    const rb = (await as(b).get('/api/reports/monthly?year=2026&month=10')).body.data;
+    const ra = (await as(a).get(`/api/reports/monthly?${monthQuery}`)).body.data;
+    const rb = (await as(b).get(`/api/reports/monthly?${monthQuery}`)).body.data;
     expect(JSON.stringify(ra)).toContain('8950.00');
     expect(JSON.stringify(ra)).not.toContain('20000.00');
     expect(JSON.stringify(rb)).toContain('20000.00');
-    const da = JSON.stringify((await as(a).get('/api/dashboard/overview?year=2026&month=10')).body.data);
+    const da = JSON.stringify((await as(a).get(`/api/dashboard/overview?${monthQuery}`)).body.data);
     expect(da).not.toContain('20000.00');
-    const annual = JSON.stringify((await as(a).get('/api/reports/annual?year=2026')).body.data);
+    const annual = JSON.stringify((await as(a).get(`/api/reports/annual?year=${M.year}`)).body.data);
     expect(annual).not.toContain('20000.00');
-    const csv = String((await as(a).get('/api/reports/monthly/export.csv?year=2026&month=10')).body);
+    const csv = String((await as(a).get(`/api/reports/monthly/export.csv?${monthQuery}`)).body);
     expect(csv).not.toContain('20000');
   });
 
@@ -113,7 +117,7 @@ describe('each user sees only their own data', () => {
 
 describe('changing ids never reaches another user\'s records (IDOR)', () => {
   it('reading by id → 404', async () => {
-    for (const url of [`/api/wallets/${B.wallet}`, `/api/income/${B.income}`, `/api/expenses/${B.expense}`, `/api/certificates/${B.certificate}`, `/api/transfers/${B.transfer}`, `/api/loans/${B.loan}`, `/api/associations/${B.association}`, `/api/wallets/${B.wallet}/statement?year=2026&month=10`]) {
+    for (const url of [`/api/wallets/${B.wallet}`, `/api/income/${B.income}`, `/api/expenses/${B.expense}`, `/api/certificates/${B.certificate}`, `/api/transfers/${B.transfer}`, `/api/loans/${B.loan}`, `/api/associations/${B.association}`, `/api/wallets/${B.wallet}/statement?${monthQuery}`]) {
       expect((await as(a).get(url)).status, url).toBe(404);
     }
   });
@@ -140,11 +144,11 @@ describe('changing ids never reaches another user\'s records (IDOR)', () => {
   it('using another user\'s wallet/category/source id in a request body is refused', async () => {
     const before = (await ctx.rawDb.query<{ n: number }>('SELECT count(*)::int AS n FROM expense_transactions')).rows[0]!.n;
     const attempts = [
-      as(a).post('/api/expenses', { date: '2026-10-05', amount: '1', walletId: B.wallet, categoryId: A.category }),
-      as(a).post('/api/expenses', { date: '2026-10-05', amount: '1', walletId: A.wallet, categoryId: B.category }),
-      as(a).post('/api/income', { date: '2026-10-05', amount: '1', walletId: A.wallet, incomeSourceId: B.source }),
-      as(a).post('/api/transfers', { date: '2026-10-05', amount: '1', fromWalletId: B.wallet, toWalletId: A.wallet }),
-      as(a).post('/api/gold', { date: '2026-10-05', weightGrams: '1', purchasePrice: '1', walletId: B.wallet }),
+      as(a).post('/api/expenses', { date: M.day(5), amount: '1', walletId: B.wallet, categoryId: A.category }),
+      as(a).post('/api/expenses', { date: M.day(5), amount: '1', walletId: A.wallet, categoryId: B.category }),
+      as(a).post('/api/income', { date: M.day(5), amount: '1', walletId: A.wallet, incomeSourceId: B.source }),
+      as(a).post('/api/transfers', { date: M.day(5), amount: '1', fromWalletId: B.wallet, toWalletId: A.wallet }),
+      as(a).post('/api/gold', { date: M.day(5), weightGrams: '1', purchasePrice: '1', walletId: B.wallet }),
       as(a).patch(`/api/expenses/${A.expense}`, { walletId: B.wallet }),
     ];
     for (const res of await Promise.all(attempts)) expect(res.status, JSON.stringify(res.body)).toBeGreaterThanOrEqual(400);
@@ -184,7 +188,7 @@ describe('the database itself enforces isolation (defense in depth)', () => {
   it('referencing another user\'s wallet is rejected by the composite foreign key', async () => {
     const dbA = databaseForUser(ctx.rawDb, a.id);
     await expect(
-      dbA.query(`INSERT INTO expense_transactions (date, amount, wallet_id, category_id) VALUES ('2026-10-05', 1, $1, $2)`, [B.wallet, A.category]),
+      dbA.query(`INSERT INTO expense_transactions (date, amount, wallet_id, category_id) VALUES ('${M.day(5)}', 1, $1, $2)`, [B.wallet, A.category]),
     ).rejects.toMatchObject({ code: '23503' });
   });
 

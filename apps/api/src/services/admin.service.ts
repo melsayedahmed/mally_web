@@ -49,6 +49,7 @@ import {
 import type { Queryable } from '../db/client';
 import { HttpError } from '../lib/errors';
 import { type SystemEnv, systemStatus } from './admin-system.service';
+import { CURRENT_PLAN_SQL } from './billing.service';
 
 export const ACTIVE_WINDOW_DAYS = 30;
 
@@ -386,7 +387,8 @@ export async function recentActivity(q: Queryable, { before, limit, includeViews
 
 // ---------------------------------------------------------------- users
 
-const USER_ROW = `u.id, u.email, u.phone, u.role, u.status, u.plan, u.created_at, u.last_login_at, u.last_active_at,
+// The plan comes from the account's Pro periods (users.plan is an unused placeholder that stays 'free').
+const USER_ROW = `u.id, u.email, u.phone, u.role, u.status, ${CURRENT_PLAN_SQL} AS plan, u.created_at, u.last_login_at, u.last_active_at,
   ((SELECT count(*) FROM income_transactions x WHERE x.user_id = u.id)
  + (SELECT count(*) FROM expense_transactions x WHERE x.user_id = u.id)
  + (SELECT count(*) FROM wallet_transfers x WHERE x.user_id = u.id))::int AS transactions`;
@@ -442,7 +444,7 @@ export async function listUsers(q: Queryable, f: UserListQuery): Promise<AdminUs
            OR ($1 ~ '^%#?[0-9]{1,9}%$' AND u.id = regexp_replace($1, '[^0-9]', '', 'g')::int))
       AND ($2::text IS NULL OR u.role = $2)
       AND ($3::text IS NULL OR u.status = $3)
-      AND ($4::text IS NULL OR u.plan = $4)
+      AND ($4::text IS NULL OR ${CURRENT_PLAN_SQL} = $4)
       AND ($5::text IS NULL
            OR ($5 = 'active' AND ${ACTIVE_ACCOUNT})
            OR ($5 = 'inactive' AND NOT coalesce(${ACTIVE_ACCOUNT}, false)))`;

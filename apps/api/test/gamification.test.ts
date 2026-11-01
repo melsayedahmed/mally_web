@@ -335,11 +335,81 @@ describe('leaderboards and leagues', () => {
       if (i < 5) await ctx.rawDb.query("INSERT INTO league_memberships (user_id, period, league, xp) VALUES ($1, $2, 'silver', $3)", [id, prev, [1000, 700, 500, 300, 100][i]]);
     }
     await ctx.rawDb.query("UPDATE gamification_profiles SET created_at = now() - interval '90 days'");
+    // Some already earned XP this month before the month was closed (their row has the old league).
+    const month = TODAY().slice(0, 7);
+    for (const id of [users[0]!, users[4]!, users[5]!]) {
+      await ctx.rawDb.query('INSERT INTO league_memberships (user_id, period, league, xp) SELECT user_id, $2, league, 15 FROM gamification_profiles WHERE user_id = $1', [id, month]);
+    }
     const res = await finalizeLeagues(ctx.rawDb, TODAY());
     expect(res).toMatchObject({ period: prev, promoted: 1, demoted: 2 });
     const { rows } = await ctx.rawDb.query<{ user_id: number; league: string }>('SELECT user_id, league FROM gamification_profiles WHERE user_id = ANY($1) ORDER BY user_id', [users]);
     expect(rows.map((r) => r.league)).toEqual(['gold', 'silver', 'silver', 'silver', 'bronze', 'silver']);
+    // This month's rows moved with them (promoted silver → gold, demoted silver → bronze, inactive gold → silver), XP kept.
+    const current = await ctx.rawDb.query<{ user_id: number; league: string; xp: number }>('SELECT user_id, league, xp FROM league_memberships WHERE period = $1 AND user_id = ANY($2) ORDER BY user_id', [month, users]);
+    expect(current.rows.map((r) => [r.user_id, r.league, r.xp])).toEqual([
+      [users[0], 'gold', 15],
+      [users[4], 'bronze', 15],
+      [users[5], 'silver', 15],
+    ]);
+    // Last month's rows (its ranks and outcomes) are untouched.
+    const closed = await ctx.rawDb.query<{ league: string; xp: number }>('SELECT league, xp FROM league_memberships WHERE period = $1 ORDER BY xp DESC', [prev]);
+    expect(closed.rows.map((r) => [r.league, r.xp])).toEqual([['silver', 1000], ['silver', 700], ['silver', 500], ['silver', 300], ['silver', 100]]);
     expect(await finalizeLeagues(ctx.rawDb, TODAY())).toBeNull();
+  });
+
+  describe('Bronze → Silver: «رحلتي المالية» shows the league the account was promoted to', () => {
+    const prev = () => shift(`${TODAY().slice(0, 7)}-01`, -1).slice(0, 7);
+    /** Last month in Bronze with `xp`, alone in its league (so at its top), and XP already earned this month before the month was closed. */
+    async function lastMonthInBronze(xp: number) {
+      await ctx.get('/api/gamification'); // today's visit: creates this month's row while still in Bronze
+      await ctx.rawDb.query("INSERT INTO league_memberships (user_id, period, league, xp) VALUES ($1, $2, 'bronze', $3)", [ctx.user.id, prev(), xp]);
+      const before = await ctx.rawDb.query<{ league: string; xp: number }>('SELECT league, xp FROM league_memberships WHERE user_id = $1 AND period = $2', [ctx.user.id, TODAY().slice(0, 7)]);
+      expect(before.rows[0]?.league).toBe('bronze');
+      return { monthXp: before.rows[0]!.xp, totalXp: await totalXp(), ledger: await ledger() };
+    }
+    const shown = async () => {
+      const s = (await ctx.get('/api/gamification')).body.data;
+      const board = (await ctx.get('/api/gamification/leaderboard?scope=league')).body.data;
+      return { league: s.league.league, label: s.league.label, board: board.league, me: board.entries.find((e: { isMe: boolean }) => e.isMe)?.league };
+    };
+
+    it('at the promotion minimum (300 XP) the account moves to Silver, and the summary and its league board show Silver at once; XP is kept', async () => {
+      const before = await lastMonthInBronze(300);
+      expect((await shown()).league).toBe('bronze');
+      expect(await finalizeLeagues(ctx.rawDb, TODAY())).toMatchObject({ period: prev(), promoted: 1 });
+      expect(await shown()).toEqual({ league: 'silver', label: 'الدوري الفضي', board: 'silver', me: 'silver' });
+      const row = await ctx.rawDb.query<{ xp: number }>('SELECT xp FROM league_memberships WHERE user_id = $1 AND period = $2', [ctx.user.id, TODAY().slice(0, 7)]);
+      expect(row.rows[0]!.xp).toBe(before.monthXp);
+      expect(await totalXp()).toBe(before.totalXp);
+      expect(await ledger()).toEqual(before.ledger);
+    });
+
+    it('one XP below the minimum (299) it stays in Bronze', async () => {
+      await lastMonthInBronze(299);
+      expect(await finalizeLeagues(ctx.rawDb, TODAY())).toMatchObject({ promoted: 0 });
+      expect((await shown()).league).toBe('bronze');
+    });
+
+    it('XP earned after the promotion keeps the account in Silver and adds to its month', async () => {
+      const before = await lastMonthInBronze(2115);
+      await finalizeLeagues(ctx.rawDb, TODAY());
+      await expense();
+      const after = (await ctx.get('/api/gamification')).body.data.league;
+      expect(after.league).toBe('silver');
+      expect(after.periodXp).toBeGreaterThan(before.monthXp);
+    });
+
+    it('a row left in Bronze after an earlier close (before this fix) is corrected by the next daily run, which closes nothing again', async () => {
+      await lastMonthInBronze(2115);
+      // As it was: the month closed and the account promoted, but this month's row left in Bronze.
+      await ctx.rawDb.query('INSERT INTO league_periods (period) VALUES ($1)', [prev()]);
+      await ctx.rawDb.query("UPDATE gamification_profiles SET league = 'silver' WHERE user_id = $1", [ctx.user.id]);
+      expect((await shown()).league).toBe('bronze');
+      expect(await finalizeLeagues(ctx.rawDb, TODAY())).toBeNull();
+      expect((await shown()).league).toBe('silver');
+      const closed = await ctx.rawDb.query<{ league: string; xp: number }>('SELECT league, xp FROM league_memberships WHERE user_id = $1 AND period = $2', [ctx.user.id, prev()]);
+      expect(closed.rows[0]).toEqual({ league: 'bronze', xp: 2115 });
+    });
   });
 });
 

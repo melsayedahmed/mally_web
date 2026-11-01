@@ -1,3 +1,4 @@
+import { type IsoDate, addMonths, monthOf, today, yearOf } from '@pfm/shared';
 import type { FastifyInstance, InjectOptions, LightMyRequestResponse } from 'fastify';
 import { type BuildAppOptions, buildApp } from '../src/app';
 import { type Database, openDatabase } from '../src/db/client';
@@ -136,6 +137,29 @@ export async function createTestContext({ mailerEnabled = true, failNotification
       await rawDb.close();
     },
   };
+}
+
+/**
+ * The complete calendar month before the one the tests run in, for a scenario that needs several
+ * dates in one month: every day of it is already past, whatever today is, and it is the same
+ * month all through one run. `day(n)` is that month's nth day.
+ */
+export function lastMonth(now: IsoDate = today()): { year: number; month: number; start: IsoDate; day: (n: number) => IsoDate } {
+  const start = addMonths(`${now.slice(0, 7)}-01`, -1);
+  return { year: yearOf(start), month: monthOf(start), start, day: (n) => `${start.slice(0, 8)}${String(n).padStart(2, '0')}` };
+}
+
+/**
+ * New accounts' default wallets open on the 1st of the current month; a scenario dated before it
+ * moves their opening back to `openingDate` (balance unchanged, still 0).
+ */
+export async function openDefaultWalletsFrom(ctx: TestContext, cookie: string, openingDate: IsoDate): Promise<void> {
+  const res = await ctx.request('GET', '/api/wallets', undefined, cookie);
+  const list = (res.body.data.items ?? res.body.data) as { id: number }[];
+  for (const w of list) {
+    const updated = await ctx.request('PATCH', `/api/wallets/${w.id}`, { openingDate }, cookie);
+    if (updated.status !== 200) throw new Error(`openDefaultWalletsFrom failed: ${JSON.stringify(updated.body)}`);
+  }
 }
 
 export async function createWallet(

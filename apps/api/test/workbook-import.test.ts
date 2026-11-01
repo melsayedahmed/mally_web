@@ -4,7 +4,7 @@
  * accounting deliberately differs (loans given / debts repaid are not
  * expenses), the difference is asserted to be exactly those rows.
  */
-import { Money } from '@pfm/shared';
+import { type AssociationTerms, Money, installmentsBehind, today } from '@pfm/shared';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { type ApiCall, importWorkbook } from '../src/seed/import-workbook';
 import {
@@ -33,6 +33,8 @@ const get = async (url: string) => {
 };
 const overview = (month: number) => get(`/api/dashboard/overview?year=2026&month=${month}`);
 const settlementRows = EXPENSE_SHEET.filter((e) => (SETTLEMENT_ROWS as readonly number[]).includes(e.row));
+/** The workbook covers September and October 2026. */
+const WORKBOOK_LAST_DAY = '2026-10-31';
 const sum = (xs: { amount: string }[]) => xs.reduce((s, x) => s.plus(x.amount), Money.zero()).toString();
 
 beforeAll(async () => {
@@ -230,8 +232,14 @@ describe('associations reconciled with the workbook, month by month', () => {
   });
 
   it('installments are expenses, never income; nothing is behind; no payouts exist in the workbook', async () => {
-    const list = (await get('/api/associations')) as { installmentsBehind: number; receivedAmount: string; payoutDate: string | null }[];
-    expect(list.every((a) => a.installmentsBehind === 0 && a.receivedAmount === '0.00' && a.payoutDate === null)).toBe(true);
+    const list = (await get('/api/associations')) as (AssociationTerms & { currentInstallment: number; installmentsBehind: number; receivedAmount: string; payoutDate: string | null })[];
+    expect(list.every((a) => a.receivedAmount === '0.00' && a.payoutDate === null)).toBe(true);
+    // Nothing is behind at the end of the workbook. Later installments (the real calendar moving on,
+    // with no payments recorded after the workbook) are behind as the server counts them today.
+    for (const a of list) {
+      expect(installmentsBehind(a, a.currentInstallment, WORKBOOK_LAST_DAY)).toBe(0);
+      expect(a.installmentsBehind).toBe(installmentsBehind(a, a.currentInstallment, today()));
+    }
     const incomeSources = (await get('/api/income?year=2026')).items.map((i: { incomeSourceName: string }) => i.incomeSourceName);
     expect(incomeSources.some((s: string) => s.includes('جمع'))).toBe(false);
     const ledger = [...(await get('/api/ledger?year=2026&month=9')), ...(await get('/api/ledger?year=2026&month=10'))];

@@ -4,7 +4,7 @@
  * and that user-level isolation is unchanged.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { TEST_CRON_SECRET, type TestContext, type TestUser, createTestContext, testPhone } from './helpers';
+import { TEST_CRON_SECRET, type TestContext, type TestUser, createTestContext, lastMonth, openDefaultWalletsFrom, testPhone } from './helpers';
 
 let ctx: TestContext;
 let adminUser: TestUser;
@@ -12,6 +12,9 @@ let a: TestUser;
 let b: TestUser;
 const A: Record<string, number> = {};
 const B: Record<string, number> = {};
+/** The month the scenario's transactions are in: complete and past whatever today is. */
+const M = lastMonth();
+const monthQuery = `year=${M.year}&month=${M.month}`;
 
 const as = (u: TestUser | null) => ({
   get: (url: string) => ctx.request('GET', url, undefined, u?.cookie),
@@ -47,15 +50,16 @@ beforeAll(async () => {
     [a, A, '10000'],
     [b, B, '4000'],
   ] as const) {
+    await openDefaultWalletsFrom(ctx, u.cookie, '2025-01-01');
     ids.cash = await walletId(u, 'كاش');
     ids.bank = (await ok<any>(as(u).post('/api/wallets', { name: 'بنك', type: 'bank', openingBalance: '50000', openingDate: '2025-01-01' }))).id;
     const sources = await ok<any>(as(u).get('/api/income-sources'));
     const source = (sources.items ?? sources).find((s: { name: string }) => s.name === 'مرتب').id;
     const cats = await ok<any>(as(u).get('/api/categories'));
     const food = (cats.items ?? cats).find((c: { name: string }) => c.name === 'أكل').id;
-    await ok(as(u).post('/api/income', { date: '2026-10-01', amount: salary, walletId: ids.bank, incomeSourceId: source }));
-    await ok(as(u).post('/api/expenses', { date: '2026-10-02', amount: '250.50', walletId: ids.bank, categoryId: food }));
-    await ok(as(u).post('/api/transfers', { date: '2026-10-03', amount: '1000', fromWalletId: ids.bank, toWalletId: ids.cash }));
+    await ok(as(u).post('/api/income', { date: M.day(1), amount: salary, walletId: ids.bank, incomeSourceId: source }));
+    await ok(as(u).post('/api/expenses', { date: M.day(2), amount: '250.50', walletId: ids.bank, categoryId: food }));
+    await ok(as(u).post('/api/transfers', { date: M.day(3), amount: '1000', fromWalletId: ids.bank, toWalletId: ids.cash }));
   }
   // Only A has gold (one valued purchase, one without a weight price) and a certificate.
   await ok(as(a).post('/api/gold', { date: '2026-05-07', weightGrams: '5', purchasePrice: '34180', walletId: A.bank }));
@@ -67,9 +71,9 @@ beforeAll(async () => {
   await ok(as(a).put('/api/gold/prices', { date: '2026-05-10', metal: 'silver', karat: 925, buyPricePerGram: '60', sellPricePerGram: '55' }));
   await ok(as(a).post('/api/certificates', { certificateNumber: '1', principal: '5000', annualRatePercent: '17.25', maturityDate: '2028-11-12', durationYears: 3, walletId: A.bank }));
   // Some page views (tracked once per user / feature / day).
-  await as(a).get('/api/dashboard/overview?year=2026&month=10');
-  await as(a).get('/api/dashboard/overview?year=2026&month=10');
-  await as(b).get('/api/reports/monthly?year=2026&month=10');
+  await as(a).get(`/api/dashboard/overview?${monthQuery}`);
+  await as(a).get(`/api/dashboard/overview?${monthQuery}`);
+  await as(b).get(`/api/reports/monthly?${monthQuery}`);
 });
 afterAll(() => ctx.close());
 
@@ -199,8 +203,8 @@ describe('platform aggregates match the users\' own figures', () => {
   it('monthly activity counts records by month', async () => {
     const months = await ok<any[]>(as(adminUser).get('/api/admin/analytics/monthly-activity'));
     expect(months).toHaveLength(12);
-    const october = months.find((m) => m.month === '2026-10-01');
-    expect(october).toEqual({ month: '2026-10-01', income: 2, expenses: 2, transfers: 2 });
+    const scenario = months.find((m) => m.month === M.start);
+    expect(scenario).toEqual({ month: M.start, income: 2, expenses: 2, transfers: 2 });
   });
 
   it('feature usage comes from real records and tracked actions', async () => {
@@ -284,7 +288,7 @@ describe('user isolation is unchanged', () => {
     expect(aGold.transactions).toHaveLength(2);
     expect(bGold.transactions).toHaveLength(0);
     expect((await as(b).patch(`/api/gold/${aGold.transactions[0].id}`, { purchasePrice: '1' })).status).toBe(404);
-    const aIncome = await ok<any>(as(a).get('/api/income?year=2026&month=10'));
+    const aIncome = await ok<any>(as(a).get(`/api/income?${monthQuery}`));
     expect((await as(b).get(`/api/income/${aIncome.items[0].id}`)).status).toBe(404);
   });
 

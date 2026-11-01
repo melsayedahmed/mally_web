@@ -27,12 +27,31 @@ import { notify } from '../services/notifications.service';
 
 const monthStart = (day: string) => `${day.slice(0, 7)}-01`;
 
+/**
+ * This month's league rows follow each account's league. XP earned before the previous month is
+ * closed (the daily job runs in the morning; XP from midnight creates this month's row) records the
+ * league the account had then, so a row is moved when closing moves its account. Run on every
+ * daily job, it also corrects rows left on the old league before this existed. Only the league of
+ * the current month's rows changes — never their XP, nor any closed month.
+ */
+async function followLeagues(tx: Queryable, currentPeriod: string): Promise<void> {
+  await tx.query(
+    `UPDATE league_memberships m SET league = p.league FROM gamification_profiles p
+      WHERE p.user_id = m.user_id AND m.period = $1 AND m.league <> p.league`,
+    [currentPeriod],
+  );
+}
+
 /** Close the previous month's leagues (idempotent). Returns the period closed, or null. */
 export async function finalizeLeagues(db: Database, day: string = today()): Promise<{ period: string; promoted: number; demoted: number } | null> {
+  const current = monthStart(day).slice(0, 7);
   const period = addMonths(monthStart(day), -1).slice(0, 7);
   return db.transaction(async (tx) => {
     const claimed = await tx.query<{ period: string }>('INSERT INTO league_periods (period) VALUES ($1) ON CONFLICT DO NOTHING RETURNING period', [period]);
-    if (!claimed.rows[0]) return null;
+    if (!claimed.rows[0]) {
+      await followLeagues(tx, current);
+      return null;
+    }
     let promoted = 0;
     let demoted = 0;
     const moves: { userId: number; from: League; to: League }[] = [];
@@ -78,6 +97,7 @@ export async function finalizeLeagues(db: Database, day: string = today()): Prom
         dedupeKey: `league:${period}`,
       });
     }
+    await followLeagues(tx, current);
     return { period, promoted, demoted };
   });
 }

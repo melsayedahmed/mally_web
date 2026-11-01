@@ -412,6 +412,50 @@ describe('trial and administration', () => {
   });
 });
 
+describe('the administrators’ user list («إدارة المستخدمين»)', () => {
+  it('shows each account’s real plan from its Pro periods: Free, paid, trial, in grace → Pro / trial; expired and cancelled → Free', async () => {
+    const { admin, user: free } = await setup();
+    const account = (name: string) => ctx.registerUser(`${name}.${randomUUID().slice(0, 8)}@example.com`, testPhone());
+    const [paid, trial, expired, grace, cancelled] = [await account('paid'), await account('trial'), await account('expired'), await account('grace'), await account('cancelled')];
+    // Pro by an approved manual payment (the real request → approval path), and an expired one.
+    for (const u of [paid, expired, grace]) {
+      const r = await ok<any>(submit(u), 201);
+      await ok(as(admin, 'POST', `/api/admin/billing/requests/${r.id}/approve`));
+    }
+    await ctx.rawDb.query(`UPDATE user_plans SET starts_at = now() - interval '40 days', ends_at = now() - interval '5 days' WHERE user_id = $1`, [expired.id]);
+    await ctx.rawDb.query(`UPDATE user_plans SET starts_at = now() - interval '31 days', ends_at = now() - interval '1 day' WHERE user_id = $1`, [grace.id]);
+    await ctx.rawDb.query('UPDATE billing_settings SET grace_days = 3');
+    await ok(as(trial, 'POST', '/api/billing/trial'));
+    await ok(as(admin, 'POST', `/api/admin/billing/subscribers/${cancelled.id}/grant`, { days: 10 }));
+    await ok(as(admin, 'POST', `/api/admin/billing/subscribers/${cancelled.id}/cancel`, {}));
+
+    const expected: [TestUser, string, string][] = [
+      [free, 'free', 'free'],
+      [paid, 'pro', 'pro'],
+      [trial, 'trial', 'pro'],
+      [grace, 'pro', 'pro'],
+      [expired, 'free', 'free'],
+      [cancelled, 'free', 'free'],
+    ];
+    const list = (await ok<any>(as(admin, 'GET', '/api/admin/users?pageSize=50'))).items as { id: number; plan: string }[];
+    for (const [u, adminPlan, ownPlan] of expected) {
+      expect(list.find((x) => x.id === u.id)?.plan, u.email).toBe(adminPlan);
+      expect((await ok<any>(as(admin, 'GET', `/api/admin/users/${u.id}`))).user.plan, u.email).toBe(adminPlan);
+      // The same rule the account's own plan (and every Pro check) uses.
+      expect((await me(u)).plan, u.email).toBe(ownPlan);
+    }
+    // The plan filter uses the same plan.
+    const ids = async (plan: string) => ((await ok<any>(as(admin, 'GET', `/api/admin/users?plan=${plan}&pageSize=50`))).items as { id: number }[]).map((x) => x.id).sort();
+    expect(await ids('pro')).toEqual([paid.id, grace.id].sort());
+    expect(await ids('trial')).toEqual([trial.id]);
+    expect(await ids('free')).toEqual([admin.id, free.id, expired.id, cancelled.id].sort());
+    // Displaying it changes nothing: the periods and payments are as they were.
+    const periods = (await ctx.rawDb.query<{ n: number }>('SELECT count(*)::int AS n FROM user_plans')).rows[0]!.n;
+    await ok(as(admin, 'GET', '/api/admin/users'));
+    expect((await ctx.rawDb.query<{ n: number }>('SELECT count(*)::int AS n FROM user_plans')).rows[0]!.n).toBe(periods);
+  });
+});
+
 describe('the Telegram community link', () => {
   it('saved and updated by administrators, validated, and given to accounts only when set (never invented)', async () => {
     const { admin, user } = await setup();

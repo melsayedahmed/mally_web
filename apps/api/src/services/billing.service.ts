@@ -83,6 +83,13 @@ export async function updateSettings(db: Database, adminId: number, input: z.inf
 const COVERS_NOW = `p.status = 'active' AND p.starts_at <= now()
   AND p.ends_at + CASE WHEN p.source = 'trial' THEN interval '0' ELSE make_interval(days => (SELECT grace_days FROM billing_settings)) END > now()`;
 
+/**
+ * The plan of the account `u` now, in SQL, by the same rule as planState: 'pro' or 'trial' while a
+ * period covers now (the one ending last decides, as planState's onTrial), otherwise 'free'.
+ */
+export const CURRENT_PLAN_SQL = `coalesce((SELECT CASE WHEN p.source = 'trial' THEN 'trial' ELSE 'pro' END FROM user_plans p
+  WHERE p.user_id = u.id AND ${COVERS_NOW} ORDER BY p.ends_at DESC LIMIT 1), 'free')`;
+
 export interface PlanState {
   pro: boolean;
   proUntil: string | null;

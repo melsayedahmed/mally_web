@@ -9,6 +9,7 @@
  * Gemini extraction needs an API key and is not part of these tests.
  */
 import { randomUUID } from 'node:crypto';
+import { today } from '@pfm/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { AiProvider, AiToolCompletion, AiTurn } from '../src/ai/provider';
 import { HttpError } from '../src/lib/errors';
@@ -314,7 +315,7 @@ describe('security', () => {
   });
 
   it('the model never receives other people\'s names or ids — only the user\'s own wallet / category / card names', async () => {
-    await ctx.post('/api/debts', { date: '2026-10-01', lenderName: 'خالد السري', principal: '3000', walletId: cash });
+    await ctx.post('/api/debts', { date: today(), lenderName: 'خالد السري', principal: '3000', walletId: cash });
     script = [say('تمام')];
     await ask('مرحبا');
     expect(seen[0]!.system).toContain('إنستاباي');
@@ -325,7 +326,8 @@ describe('security', () => {
 
 describe('questions never change anything', () => {
   it('"أنا صرفت كام على الأكل الشهر ده؟": a read-only lookup, then the answer', async () => {
-    await ctx.post('/api/expenses', { date: '2026-10-05', amount: '230', walletId: cash, categoryId: food, description: 'وصف خاص لا يُرسل' });
+    // "This month" is the month the test runs in, and today is the one day of it never in the future.
+    await ctx.post('/api/expenses', { date: today(), amount: '230', walletId: cash, categoryId: food, description: 'وصف خاص لا يُرسل' });
     script = [call('get_spending', { category: 'الأكل' }), say('صرفت 230 ج.م على الأكل هذا الشهر.')];
     const before = await money();
     const res = await ask('أنا صرفت كام على الأكل الشهر ده؟');
