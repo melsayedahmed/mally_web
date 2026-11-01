@@ -641,6 +641,14 @@ export async function getPlan(q: Queryable, query: { year?: number; month?: numb
   };
 }
 
+/** Salary payments expected between two dates — for the financial calendar (none until the user sets a schedule). */
+export async function paymentsBetween(q: Queryable, from: IsoDate, to: IsoDate, today: IsoDate): Promise<{ schedule: SalaryScheduleView; payments: SalaryPaymentPlan[] }> {
+  const schedule = await getSchedule(q);
+  if (schedule.isDefault) return { schedule, payments: [] };
+  const payments = await planBetween(q, schedule, await listDeductions(q), from, to, today);
+  return { schedule, payments: payments.filter((p) => p.expectedDate >= from && p.expectedDate <= to) };
+}
+
 /** Dashboard: the next salary payment and its plan. */
 export async function getPaydaySummary(q: Queryable, today: IsoDate): Promise<PaydaySummary> {
   const [schedule, deductions] = await Promise.all([getSchedule(q), listDeductions(q)]);

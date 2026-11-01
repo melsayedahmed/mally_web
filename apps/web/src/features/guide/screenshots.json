@@ -281,22 +281,22 @@
       }
     },
     "associations": {
-      "sourceHash": "2b37dd933d11f9d6",
-      "capturedAt": "2026-11-01T00:28:33.080Z",
-      "appVersion": "0.1.0+97726e6+changes",
+      "sourceHash": "240039152484d218",
+      "capturedAt": "2026-11-01T17:53:30.718Z",
+      "appVersion": "0.1.0+8307861+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/associations.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 62549
+            "bytes": 62289
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/associations.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 74194
+            "bytes": 74110
           }
         },
         "en": {
@@ -304,13 +304,13 @@
             "src": "/guide/shots/en/desktop/associations.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 69173
+            "bytes": 69242
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/associations.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 82618
+            "bytes": 82481
           }
         }
       }
@@ -346,6 +346,41 @@
             "width": 780,
             "height": 1688,
             "bytes": 61278
+          }
+        }
+      }
+    },
+    "calendar": {
+      "sourceHash": "544e95ca6debf62a",
+      "capturedAt": "2026-11-01T17:52:59.197Z",
+      "appVersion": "0.1.0+8307861+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/calendar.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 67638
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/calendar.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 76992
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/calendar.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 70434
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/calendar.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 78352
           }
         }
       }
@@ -596,22 +631,22 @@
       }
     },
     "debts": {
-      "sourceHash": "a82a9fa016d34101",
-      "capturedAt": "2026-10-31T23:06:32.178Z",
-      "appVersion": "0.1.0+4e40339+changes",
+      "sourceHash": "d1f4ff96ae0f7749",
+      "capturedAt": "2026-11-01T17:53:20.441Z",
+      "appVersion": "0.1.0+8307861+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/debts.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 65025
+            "bytes": 64889
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/debts.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 80957
+            "bytes": 80943
           }
         },
         "en": {
@@ -619,13 +654,13 @@
             "src": "/guide/shots/en/desktop/debts.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 70021
+            "bytes": 70123
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/debts.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 85337
+            "bytes": 85233
           }
         }
       }
@@ -906,6 +941,41 @@
             "width": 780,
             "height": 1688,
             "bytes": 31181
+          }
+        }
+      }
+    },
+    "goals": {
+      "sourceHash": "33306127b7a3023d",
+      "capturedAt": "2026-11-01T18:20:03.096Z",
+      "appVersion": "0.1.0+8307861+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/goals.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 60741
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/goals.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 75749
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/goals.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 64673
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/goals.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 76090
           }
         }
       }
@@ -1296,22 +1366,22 @@
       }
     },
     "loans": {
-      "sourceHash": "a82a9fa016d34101",
-      "capturedAt": "2026-10-31T23:06:21.365Z",
-      "appVersion": "0.1.0+4e40339+changes",
+      "sourceHash": "d1f4ff96ae0f7749",
+      "capturedAt": "2026-11-01T17:53:09.744Z",
+      "appVersion": "0.1.0+8307861+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/loans.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 63621
+            "bytes": 63455
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/loans.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 78444
+            "bytes": 78420
           }
         },
         "en": {
@@ -1319,13 +1389,13 @@
             "src": "/guide/shots/en/desktop/loans.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 67731
+            "bytes": 67816
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/loans.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 83302
+            "bytes": 83211
           }
         }
       }

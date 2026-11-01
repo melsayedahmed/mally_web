@@ -79,7 +79,7 @@ describe('codes and links', () => {
         await db.query(`INSERT INTO users (email, phone, password_hash) VALUES ($1, $2, 'x')`, [`old${i}@example.com`, `+2010000000${i}`]);
       }
       const before = (await db.query('SELECT * FROM users ORDER BY id')).rows;
-      expect((await runMigrations(db)).applied).toEqual(['0085_referrals', '0086_admin_support', '0087_assets', '0088_referral_paid_ladder', '0089_xp_price_rewards', '0090_multi_currency', '0091_conversion_settings', '0092_mcp', '0093_association_collection_income']);
+      expect((await runMigrations(db)).applied).toEqual(['0085_referrals', '0086_admin_support', '0087_assets', '0088_referral_paid_ladder', '0089_xp_price_rewards', '0090_multi_currency', '0091_conversion_settings', '0092_mcp', '0093_association_collection_income', '0094_financial_goals']);
       expect((await db.query('SELECT * FROM users ORDER BY id')).rows).toEqual(before);
       const codes = (await db.query<{ code: string }>('SELECT code FROM referral_profiles ORDER BY user_id')).rows.map((r) => r.code);
       expect(codes).toHaveLength(3);

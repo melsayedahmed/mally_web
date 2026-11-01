@@ -14,6 +14,7 @@ import {
 import { formatMoney } from '../lib/money';
 import { CalendarCheck, CheckCircle2, Circle, CircleDashed, HandCoins, Info, Pencil, Plus, Star, Trash2, Undo2, Users } from 'lucide-react';
 import { useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { Button } from '../components/ui/Button';
 import { Badge, Card, CardHeader, MoneyText } from '../components/ui/Card';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
@@ -557,7 +558,9 @@ export function AssociationsPage() {
   const [form, setForm] = useState<{ association?: AssociationListItem } | null>(null);
   const [paying, setPaying] = useState<AssociationListItem | null>(null);
   const [collecting, setCollecting] = useState<CollectTarget | null>(null);
-  const [detailsId, setDetailsId] = useState<number | null>(null);
+  // A calendar or reminder link (/associations?association=12) opens that association directly.
+  const [searchParams] = useSearchParams();
+  const [detailsId, setDetailsId] = useState<number | null>(() => Number(searchParams.get('association')) || null);
   const [toDelete, setToDelete] = useState<AssociationListItem | null>(null);
 
   const confirmDelete = async () => {

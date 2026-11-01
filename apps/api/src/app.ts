@@ -22,6 +22,7 @@ import { gamificationEventFor } from './gamification/actions';
 import { onEvent } from './gamification/engine';
 import { gamificationRoutes } from './routes/gamification.routes';
 import { recurringRoutes } from './routes/recurring.routes';
+import { planningRoutes } from './routes/planning.routes';
 import { salaryRoutes } from './routes/salary.routes';
 import { creditCardRoutes } from './routes/credit-cards.routes';
 import { freelanceRoutes } from './routes/freelance.routes';
@@ -376,6 +377,7 @@ export async function buildApp({
   importExportRoutes(app, tenantDb, marketData);
   gamificationRoutes(app, tenantDb);
   recurringRoutes(app, tenantDb);
+  planningRoutes(app, tenantDb);
   salaryRoutes(app, tenantDb);
   creditCardRoutes(app, tenantDb, db);
   freelanceRoutes(app, tenantDb);

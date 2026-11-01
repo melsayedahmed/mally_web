@@ -2,6 +2,7 @@ import { DEBT_TYPE_LABELS, type DebtType, type SettlementDetail, type Settlement
 import { formatMoney } from '../../lib/money';
 import { HandCoins, Info, Landmark, Pencil, Plus, Trash2, Undo2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { Button } from '../../components/ui/Button';
 import { Badge, Card, MoneyText } from '../../components/ui/Card';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
@@ -121,7 +122,9 @@ export function SettlementsPage({ kind }: { kind: SettlementKind }) {
   const filtersActive = !!(status || debtType || walletId || searchInput || dates.mode !== 'all');
 
   const [form, setForm] = useState<{ record?: SettlementListItem; loanTerms?: SettlementDetail['loanTerms'] } | null>(null);
-  const [detailsId, setDetailsId] = useState<number | null>(null);
+  // A calendar link (/debts?id=12) opens that record directly.
+  const [searchParams] = useSearchParams();
+  const [detailsId, setDetailsId] = useState<number | null>(() => Number(searchParams.get('id')) || null);
   const [repayFor, setRepayFor] = useState<SettlementListItem | null>(null);
   const [toDelete, setToDelete] = useState<SettlementListItem | null>(null);
 

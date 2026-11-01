@@ -65,6 +65,9 @@ const N = {
     flat: 'شقة التجمع',
     car: 'سيارة العائلة',
     shop: 'حصة في محل بقالة',
+    goalFund: 'صندوق الطوارئ',
+    goalCar: 'سيارة جديدة',
+    goalCarNote: 'مقدم سيارة عائلية',
     portfolio: 'محفظة البورصة',
     stockA: 'البنك التجاري الدولي',
     stockB: 'طلعت مصطفى',
@@ -99,6 +102,9 @@ const N = {
     flat: 'New Cairo apartment',
     car: 'Family car',
     shop: 'Share in a grocery shop',
+    goalFund: 'Emergency fund',
+    goalCar: 'New car',
+    goalCarNote: 'Down payment for a family car',
     portfolio: 'EGX portfolio',
     stockA: 'Commercial International Bank',
     stockB: 'Talaat Moustafa',
@@ -259,6 +265,17 @@ export async function seedDemo(page: Page, lang: Lang, password: string): Promis
 
   // Recurring rent.
   await api('POST', '/api/recurring-transactions', { kind: 'expense', name: n.rent, amount: '7000', walletId: bank, categoryId: other, frequency: 'monthly', startDate: nextMonthStart(), autoCreate: false });
+
+  // Savings goals: an emergency fund kept in the savings account (each contribution a transfer from the bank),
+  // and a car recorded without a wallet.
+  const fund = await api('POST', '/api/goals', { name: n.goalFund, targetAmount: '60000', currency: 'EGP', targetDate: daysFromToday(240), walletId: savings });
+  if (fund && bank) {
+    for (const [d, amount] of [[-75, '8000'], [-45, '6000'], [-15, '7000']] as const) {
+      await api('POST', `/api/goals/${fund.id}/entries`, { kind: 'contribution', amount, date: daysFromToday(d), walletId: bank, requestId: crypto.randomUUID() });
+    }
+  }
+  const carGoal = await api('POST', '/api/goals', { name: n.goalCar, description: n.goalCarNote, targetAmount: '450000', currency: 'EGP', targetDate: daysFromToday(540) });
+  if (carGoal) await api('POST', `/api/goals/${carGoal.id}/entries`, { kind: 'contribution', amount: '90000', date: daysFromToday(-60), requestId: crypto.randomUUID() });
 
   // Freelance: a client and a project.
   const client = await api('POST', '/api/freelance/clients', { name: n.client });
