@@ -4,6 +4,7 @@
  */
 import { z } from 'zod';
 import { t } from '../i18n';
+import { REMINDER_FEATURES } from '../types/notifications';
 
 export const PASSWORD_MIN_LENGTH = 8;
 export const PASSWORD_MAX_LENGTH = 128;
@@ -214,6 +215,8 @@ export type AdminUserStatusInput = z.infer<typeof adminUserStatusSchema>;
 export const notificationListQuerySchema = z.object({
   status: z.enum(['all', 'unread', 'read']).default('all'),
   category: z.enum(['security', 'certificates', 'financial', 'system', 'progress']).optional(),
+  /** Reminders of one feature, or all reminders ('reminders'). */
+  feature: z.enum([...REMINDER_FEATURES, 'reminders']).optional(),
   search: z.string().trim().max(100).optional(),
   before: z.coerce.number().int().positive().optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),

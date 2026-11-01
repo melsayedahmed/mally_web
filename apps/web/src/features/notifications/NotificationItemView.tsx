@@ -3,10 +3,10 @@ import { Bell, Check, Megaphone, ScrollText, ShieldCheck, Trash2, Wallet, Trophy
 import type { LucideIcon } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { cn } from '../../lib/cn';
-import { formatTimestamp } from '../../lib/format';
+import { formatDate, formatTimestamp } from '../../lib/format';
 import { maskAmountsInText, usePrivacy } from '../../lib/privacy';
 import { useNotificationActions } from './hooks';
-import { appLocale, t, translateText } from '@pfm/shared';
+import { appLocale, reminderDateOf, reminderFeatureOf, t, translateText } from '@pfm/shared';
 
 export const CATEGORY: Record<NotificationCategory, { label: string; icon: LucideIcon; tone: string }> = {
   security: { label: t('الأمان'), icon: ShieldCheck, tone: 'bg-rose-500/10 text-rose-600 dark:text-rose-400' },
@@ -38,6 +38,8 @@ export function NotificationItemView({ n, compact = false, onNavigate }: { n: No
   const meta = CATEGORY[n.category] ?? { label: '', icon: Bell, tone: 'bg-slate-100 text-slate-500' };
   const Icon = meta.icon;
   const unread = n.readAt === null;
+  // A reminder names the date it is about (a due date, a maturity, a turn) beside when it was sent.
+  const about = reminderFeatureOf(n.type) ? reminderDateOf(n.metadata) : null;
 
   const open = () => {
     if (unread) markRead.mutate(n.id);
@@ -61,8 +63,15 @@ export function NotificationItemView({ n, compact = false, onNavigate }: { n: No
       <button type="button" onClick={open} className="min-w-0 flex-1 text-start focus-visible:outline-none">
         <p className={cn('text-sm leading-6', unread ? 'font-bold text-slate-900 dark:text-white' : 'font-semibold text-slate-700 dark:text-slate-200')}>{maskAmountsInText(translateText(n.title))}</p>
         <p className={cn('text-[13px] leading-6 text-slate-500 dark:text-slate-400', compact && 'line-clamp-2')}>{maskAmountsInText(translateText(n.message))}</p>
-        <p className="mt-0.5 text-[11px] text-slate-400">
-          {meta.label} · {ago(n.createdAt)}
+        <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-slate-400">
+          <span>
+            {meta.label} · {ago(n.createdAt)}
+          </span>
+          {about && (
+            <span className="rounded-md bg-slate-100 px-1.5 font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+              {t('الموعد: {0}', [formatDate(about)])}
+            </span>
+          )}
         </p>
       </button>
       <div className={cn('flex shrink-0 flex-col gap-1', compact && 'opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100')}>

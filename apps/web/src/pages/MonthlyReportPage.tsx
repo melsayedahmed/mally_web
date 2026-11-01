@@ -1,7 +1,8 @@
 import { type MonthlyReport, type Period, addMonths, today } from '@pfm/shared';
+import { Link } from 'react-router';
 import { CalendarCheck2, Download, Printer } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Button } from '../components/ui/Button';
+import { Button, buttonClass } from '../components/ui/Button';
 import { Card, CardHeader, MoneyText } from '../components/ui/Card';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
 import { BudgetStatusBadge, UsageBar } from '../features/budget/BudgetStatusBadge';
@@ -119,7 +120,15 @@ function ReportBody({ r }: { r: MonthlyReport }) {
         <Card className="break-inside-avoid">
           <CardHeader title={t('الميزانية')} subtitle={t('التصنيفات التي لها ميزانية شهرية')} actions={<BudgetStatusBadge status={r.budget.overallStatus} />} />
           {r.budget.budgetedCount === 0 ? (
-            <EmptyState title={t('لا توجد ميزانية لهذا الشهر')} description={t('حدّد ميزانية للتصنيفات من صفحة الميزانية الشهرية.')} />
+            <EmptyState
+              title={t('لا توجد ميزانية لهذا الشهر')}
+              description={t('حدّد ميزانية للتصنيفات من صفحة الميزانية الشهرية.')}
+              action={
+                <Link to="/budget" className={buttonClass('secondary', 'sm')}>
+                  {t('الميزانية الشهرية')}
+                </Link>
+              }
+            />
           ) : (
             <>
               <div className="flex flex-col gap-2 px-5 pt-4">

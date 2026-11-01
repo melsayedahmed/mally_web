@@ -9,6 +9,7 @@ import { EmptyState, Spinner } from './components/ui/States';
 import { ToastProvider } from './components/ui/Toast';
 import { ApiError } from './lib/api';
 import { ComingSoonPage } from './pages/ComingSoonPage';
+import { ActivityPage } from './pages/ActivityPage';
 import { AnnualReportPage } from './pages/AnnualReportPage';
 import { FinancialReportPage } from './pages/FinancialReportPage';
 import { AssociationsPage } from './pages/AssociationsPage';
@@ -166,6 +167,7 @@ export function App() {
                 <Route path="settings/*" element={<SettingsPage />} />
                 <Route path="help" element={<HelpPage />} />
                 <Route path="notifications" element={<NotificationsPage />} />
+                <Route path="activity" element={<ActivityPage />} />
                 <Route path="updates" element={<UpdatesPage />} />
                 <Route path="subscription" element={<SubscriptionPage />} />
                 <Route path="referrals" element={<ReferralsPage />} />

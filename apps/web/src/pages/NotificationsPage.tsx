@@ -1,4 +1,4 @@
-import type { NotificationCategory } from '@pfm/shared';
+import { type NotificationCategory, REMINDER_FEATURES, type ReminderFeature } from '@pfm/shared';
 import { BellOff, CheckCheck } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '../components/ui/Button';
@@ -9,6 +9,16 @@ import { type NotificationFilters, useNotificationActions, useNotificationList }
 import { CATEGORY, NotificationItemView } from '../features/notifications/NotificationItemView';
 import { t } from '@pfm/shared';
 
+/** Reminders by feature: what each one is about. */
+const FEATURE_LABELS: Record<ReminderFeature, string> = {
+  installments: t('الأقساط'),
+  cards: t('بطاقات الائتمان'),
+  budgets: t('الميزانية'),
+  certificates: t('الشهادات وعوائدها'),
+  associations: t('الجمعيات'),
+  recurring: t('المعاملات المتكررة'),
+};
+
 const STATUS: { key: NotificationFilters['status']; label: string }[] = [
   { key: 'all', label: t('الكل') },
   { key: 'unread', label: t('غير المقروءة') },
@@ -18,12 +28,13 @@ const STATUS: { key: NotificationFilters['status']; label: string }[] = [
 export function NotificationsPage() {
   const [status, setStatus] = useState<NotificationFilters['status']>('all');
   const [category, setCategory] = useState<NotificationFilters['category']>('');
+  const [feature, setFeature] = useState<NotificationFilters['feature']>('');
   const [search, setSearch] = useState('');
-  const q = useNotificationList({ status, category, search: useDebounced(search) });
+  const q = useNotificationList({ status, category, feature, search: useDebounced(search) });
   const { markAllRead } = useNotificationActions();
   const items = q.data?.pages.flatMap((p) => p.items) ?? [];
   const unread = q.data?.pages[0]?.unreadCount ?? 0;
-  const filtered = status !== 'all' || category !== '' || search.trim() !== '';
+  const filtered = status !== 'all' || category !== '' || feature !== '' || search.trim() !== '';
 
   return (
     <Card>
@@ -41,6 +52,15 @@ export function NotificationsPage() {
           {(Object.keys(CATEGORY) as NotificationCategory[]).map((c) => (
             <option key={c} value={c}>
               {CATEGORY[c].label}
+            </option>
+          ))}
+        </select>
+        <select aria-label={t('التذكيرات')} className={filterControl} value={feature} onChange={(e) => setFeature(e.target.value as NotificationFilters['feature'])}>
+          <option value="">{t('كل الإشعارات')}</option>
+          <option value="reminders">{t('كل التذكيرات')}</option>
+          {REMINDER_FEATURES.map((f) => (
+            <option key={f} value={f}>
+              {t('تذكيرات: {0}', [FEATURE_LABELS[f]])}
             </option>
           ))}
         </select>
@@ -66,7 +86,7 @@ export function NotificationsPage() {
           filtered ? (
             <EmptyState icon={<BellOff />} title={t('لا توجد إشعارات مطابقة')} description={t('غيّر عوامل التصفية أو البحث.')} />
           ) : (
-            <EmptyState icon={<span className="text-2xl">🎉</span>} title={t('أنت على اطلاع بكل شيء')} description={t('ستظهر هنا تذكيرات الشهادات والعوائد والتنبيهات الأمنية.')} />
+            <EmptyState icon={<span className="text-2xl">🎉</span>} title={t('أنت على اطلاع بكل شيء')} description={t('ستظهر هنا تذكيرات الأقساط والميزانية والشهادات وعوائدها والجمعيات والمعاملات المتكررة، والتنبيهات الأمنية.')} />
           )
         ) : (
           <div className="flex flex-col gap-1">

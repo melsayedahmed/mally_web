@@ -14,6 +14,7 @@ export const PLANNING_TOPICS: GuideTopic[] = [
     elements: [
       L('صف لكل تصنيف: الميزانية، الفعلي، المتبقي، نسبة الاستخدام وحالتها.', 'A row per category: budget, actual, remaining, usage and its status.'),
       L('إجماليات التصنيفات ذات الميزانية، والصرف خارج الميزانية منفصلاً.', 'Totals for budgeted categories, with unbudgeted spending shown separately.'),
+      L('قبل أن تضع أي ميزانية للشهر: بطاقة تشرح الميزانية مع زر يضع حداً للتصنيف الذي صرفت منه أكثر.', 'Before you set any budget for the month: a card explains budgets, with a button that sets a limit for the category you spent most on.'),
     ],
     workflows: [
       {

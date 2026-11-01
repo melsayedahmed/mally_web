@@ -2,6 +2,37 @@
 
 export type NotificationCategory = 'security' | 'certificates' | 'financial' | 'system' | 'progress';
 
+/**
+ * Reminders by the feature they are about (the notification center's
+ * "Reminders" filter): each feature and the notification types it covers.
+ */
+export const REMINDER_FEATURES = ['installments', 'cards', 'budgets', 'certificates', 'associations', 'recurring'] as const;
+export type ReminderFeature = (typeof REMINDER_FEATURES)[number];
+
+export const REMINDER_FEATURE_TYPES: Record<ReminderFeature, readonly string[]> = {
+  installments: ['debt_installment_due', 'debt_installment_overdue', 'credit_card_installment_paid'],
+  cards: ['credit_card_due', 'credit_card_overdue', 'credit_card_utilization'],
+  budgets: ['budget_threshold'],
+  certificates: ['certificate_maturity', 'certificate_matured', 'return_due', 'return_overdue'],
+  associations: ['association_due', 'association_overdue', 'association_turn'],
+  recurring: ['recurring_created', 'recurring_due', 'recurring_failed'],
+};
+
+/** The feature a notification type reminds of (null: not a reminder). */
+export function reminderFeatureOf(type: string): ReminderFeature | null {
+  for (const f of REMINDER_FEATURES) if (REMINDER_FEATURE_TYPES[f].includes(type)) return f;
+  return null;
+}
+
+/** The date a reminder is about (a due date, a maturity, a turn), as stored with it; null when it has none. */
+export function reminderDateOf(metadata: Record<string, unknown>): string | null {
+  for (const k of ['dueDate', 'maturityDate', 'date']) {
+    const v = metadata[k];
+    if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+  }
+  return null;
+}
+
 export interface NotificationItem {
   id: number;
   category: NotificationCategory;

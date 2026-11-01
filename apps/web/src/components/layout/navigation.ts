@@ -16,6 +16,7 @@ import {
   Coins,
   HandCoins,
   HandHeart,
+  History,
   Landmark,
   LayoutDashboard,
   Megaphone,
@@ -131,6 +132,7 @@ export const SECONDARY_NAVIGATION: NavGroup = {
   title: t('النظام'),
   items: [
     { path: '/notifications', label: t('الإشعارات'), icon: Bell, description: t('التذكيرات والتنبيهات الأمنية وإعلانات المنصة.'), ready: true },
+    { path: '/activity', label: t('سجل النشاط'), icon: History, description: t('ما أضفته وعدّلته وحذفته، وتسجيلات الدخول وتغييرات الأمان، الأحدث أولاً.'), ready: true },
     { path: '/subscription', label: t('الاشتراك'), icon: Crown, description: t('خطتك المجانية أو Pro، وحدودها، والاشتراك بالدفع اليدوي.'), ready: true },
     { path: '/referrals', label: t('ادعُ أصدقاءك'), icon: Gift, description: t('رابط إحالتك، ومكافآت شهور Pro، ولوحة المتصدرين.'), ready: true },
     { path: '/updates', label: t('آخر التحديثات'), icon: Rocket, description: t('ما الجديد في التطبيق: الميزات والتحسينات والإصلاحات، الأحدث أولاً.'), ready: true },

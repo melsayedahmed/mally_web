@@ -141,16 +141,64 @@ export const INSIGHT_TOPICS: GuideTopic[] = [
     title: L('الإشعارات', 'Notifications'),
     summary: L('التذكيرات والتنبيهات الأمنية وتنبيهات الميزانية وإعلانات المنصة في مكان واحد.', 'Reminders, security alerts, budget alerts and platform announcements in one place.'),
     purpose: L('حتى لا يفوتك موعد: عائد شهادة، قسط بطاقة، تجاوز ميزانية، أو دخول من جهاز جديد.', 'So nothing slips: a certificate return, a card payment, a budget threshold, or a sign-in from a new device.'),
-    elements: [L('قائمة الإشعارات حسب الفئة (أمان، شهادات، مالية، نظام) مع المقروء وغير المقروء، والجرس في الشريط العلوي.', 'The list by category (security, certificates, financial, system) with read and unread, and the bell in the top bar.')],
-    workflows: [],
+    elements: [
+      L('قائمة الإشعارات حسب الفئة (أمان، شهادات، مالية، نظام) مع المقروء وغير المقروء، والجرس في الشريط العلوي.', 'The list by category (security, certificates, financial, system) with read and unread, and the bell in the top bar.'),
+      L('فلتر «التذكيرات»: كل التذكيرات معاً، أو تذكيرات ميزة واحدة — الأقساط، بطاقات الائتمان، الميزانية، الشهادات وعوائدها، الجمعيات، المعاملات المتكررة.', 'The “Reminders” filter: every reminder together, or one feature’s — installments, credit cards, budget, certificates and their returns, associations, recurring transactions.'),
+      L('كل تذكير يذكر موعده (تاريخ الاستحقاق أو الدور) بجانب وقت إرساله، والضغط عليه يفتح صفحته.', 'Each reminder shows its date (the due date or the turn) beside when it was sent, and opens its page when pressed.'),
+    ],
+    workflows: [
+      {
+        title: L('مراجعة كل ما يستحق قريباً', 'Review everything coming due'),
+        steps: [
+          L('افتح «الإشعارات» واختر «كل التذكيرات» من فلتر التذكيرات (أو ميزة واحدة).', 'Open “Notifications” and pick “All reminders” in the reminders filter (or one feature).'),
+          L('اختر «غير المقروءة» لترى الجديد فقط، واضغط أي تذكير لتنتقل إلى السجل نفسه.', 'Choose “Unread” to see only what’s new, and press any reminder to go to the record itself.'),
+        ],
+      },
+    ],
     rules: [
       L('كل إشعار مجدول يصل مرة واحدة فقط مهما تكررت التشغيلات.', 'Each scheduled notice arrives once only, however often the jobs run.'),
+      L('التذكيرات تتبع تفضيلاتك في إعدادات الإشعارات: ما أوقفته لا يُنشأ.', 'Reminders follow your choices in the notification settings: what you switched off isn’t created.'),
       L('تذكيرات الشهادات: قبل الاستحقاق بـ 30 و7 أيام واليوم السابق ويوم الاستحقاق.', 'Certificate reminders: 30 and 7 days before maturity, the day before and on the day.'),
     ],
     cautions: [L('التنبيهات الأمنية لا يمكن إيقافها.', 'Security alerts can’t be switched off.')],
-    related: ['notification-settings', 'budget', 'certificates'],
+    related: ['notification-settings', 'budget', 'certificates', 'activity'],
     sources: ['apps/web/src/pages/NotificationsPage.tsx', 'apps/web/src/features/notifications'],
     shot: { path: '/notifications' },
+  },
+  {
+    id: 'activity',
+    category: 'insights',
+    routes: ['/activity'],
+    title: L('سجل النشاط', 'The activity log'),
+    summary: L('كل ما أضفته أو عدّلته أو حذفته في حسابك، وتسجيلات الدخول وتغييرات الأمان، الأحدث أولاً.', 'Everything you added, edited or deleted in your account, and sign-ins and security changes, newest first.'),
+    purpose: L(
+      'لتعرف متى سجّلت عملية أو من غيّر رقماً: ترى كل إضافة وتعديل وحذف في سجلاتك المالية بتاريخها ووقتها، مع دخولك وتغييرات كلمة المرور.',
+      'To know when you recorded something or what changed a figure: every addition, edit and deletion of your financial records with its date and time, plus your sign-ins and password changes.',
+    ),
+    elements: [
+      L('قائمة مجمّعة باليوم: نوع العملية (إضافة، تعديل، حذف، أمان الحساب)، ونوع السجل واسمه ومبلغه، والوقت.', 'A list grouped by day: the action (added, edited, deleted, account security), the kind of record with its name and amount, and the time.'),
+      L('فلاتر: نوع العملية، نوع السجل (دخل، مصروف، تحويل، محفظة، شهادة، جمعية…)، والفترة من وإلى؛ و«عرض المزيد» للأقدم.', 'Filters: the action, the kind of record (income, expense, transfer, wallet, certificate, association…), and a from–to period; “Show more” for older entries.'),
+    ],
+    workflows: [
+      {
+        title: L('معرفة ما تغيّر في سجل', 'Find out what changed in a record'),
+        steps: [
+          L('اختر نوع السجل (مثلاً «مصروف») وفترة التعديل.', 'Pick the kind of record (for example “Expense”) and the period.'),
+          L('اضغط أي سطر لتفتح السجل نفسه؛ السطور المحذوفة تبقى للعلم فقط.', 'Press any line to open the record itself; deleted ones stay listed for reference only.'),
+        ],
+      },
+    ],
+    rules: [
+      L('سطر «الإضافة» يذكر السجل كما أُضيف أول مرة، وسطور التعديل بقيمه بعد التعديل.', 'An “added” line shows the record as it was first added, and edit lines its values after the edit.'),
+      L('التعديلات التي يجريها التطبيق وحده (مثل انتقال معاملة متكررة لموعدها التالي) لا تظهر، ولا تظهر الصفوف المستوردة واحداً واحداً.', 'Edits the app makes on its own (such as a recurring transaction moving to its next date) aren’t listed, and imported rows aren’t listed one by one.'),
+    ],
+    cautions: [
+      L('السجل لك وحدك: لا يرى أحد نشاطك، ولا يظهر فيه رقم سري أو عنوان شبكة أو بيانات حساب آخر.', 'The log is yours alone: no one else sees your activity, and it never shows a password, a network address or another account’s data.'),
+    ],
+    related: ['notifications', 'account-security', 'dashboard'],
+    sources: ['apps/web/src/pages/ActivityPage.tsx'],
+    shot: { path: '/activity' },
+    keywords: L('سجل نشاط تاريخ تعديلات حذف مراجعة', 'activity log history audit changes edits deletions'),
   },
   {
     id: 'updates',

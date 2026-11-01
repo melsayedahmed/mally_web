@@ -1,4 +1,4 @@
-import { LogOut, PanelRightClose, PanelRightOpen } from 'lucide-react';
+import { LogOut, PanelRightClose, PanelRightOpen, Search } from 'lucide-react';
 import { type FocusEvent, type MouseEvent, type ReactNode, createContext, useCallback, useContext, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { NavLink } from 'react-router';
@@ -199,10 +199,13 @@ export function SidebarContent({
   collapsed = false,
   onNavigate,
   onToggleCollapsed,
+  onSearch,
 }: {
   collapsed?: boolean;
   onNavigate?: () => void;
   onToggleCollapsed?: () => void;
+  /** Shows a search row under the brand (the phone menu, where the header has no room for it). */
+  onSearch?: () => void;
 }) {
   return (
     <TipLayer>
@@ -211,6 +214,16 @@ export function SidebarContent({
           <Brand collapsed={collapsed} />
           {onToggleCollapsed && <CollapseToggle collapsed={collapsed} onToggle={onToggleCollapsed} />}
         </div>
+        {onSearch && (
+          <button
+            type="button"
+            onClick={onSearch}
+            className="flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-500 transition hover:border-slate-300 hover:text-slate-800 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400 dark:hover:text-white"
+          >
+            <Search className="size-4" aria-hidden />
+            {t('ابحث في حسابك…')}
+          </button>
+        )}
         <div className={cn('-mx-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-1 pb-1', collapsed && 'overflow-x-hidden')}>
           <SidebarNav collapsed={collapsed} onNavigate={onNavigate} />
           <SidebarFooter collapsed={collapsed} onNavigate={onNavigate} />

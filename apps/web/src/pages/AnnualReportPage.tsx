@@ -1,4 +1,6 @@
 import { Card, CardHeader, MoneyText } from '../components/ui/Card';
+import { buttonClass } from '../components/ui/Button';
+import { Link } from 'react-router';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
 import { AnnualChart, AnnualChartLegend } from '../features/reports/AnnualChart';
 import { useAnnualReport } from '../features/reports/hooks';
@@ -77,7 +79,20 @@ export function AnnualReportPage() {
             actions={!empty && <AnnualChartLegend />}
           />
           {empty ? (
-            <EmptyState title={t('لا توجد عمليات في {0}', [r.year])} description={t('سجّل دخلاً أو مصروفاً أو اختر سنة أخرى.')} />
+            <EmptyState
+              title={t('لا توجد عمليات في {0}', [r.year])}
+              description={t('سجّل دخلاً أو مصروفاً أو اختر سنة أخرى.')}
+              action={
+                <div className="flex flex-wrap justify-center gap-2">
+                  <Link to="/income" className={buttonClass('secondary', 'sm')}>
+                    {t('سجّل دخلاً')}
+                  </Link>
+                  <Link to="/expenses" className={buttonClass('secondary', 'sm')}>
+                    {t('سجّل مصروفاً')}
+                  </Link>
+                </div>
+              }
+            />
           ) : (
             <div className="px-3 pb-3 pt-5 sm:px-5">
               <AnnualChart months={r.months} />

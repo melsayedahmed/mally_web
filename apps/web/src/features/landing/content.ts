@@ -137,7 +137,7 @@ export const FEATURE_CATALOG: { category: GuideCategoryId; label?: Localized; fe
   },
   {
     category: 'insights',
-    features: [{ topic: 'monthly-report' }, { topic: 'annual-report' }, { topic: 'financial-reports' }, { topic: 'progress' }, { topic: 'notifications' }],
+    features: [{ topic: 'monthly-report' }, { topic: 'annual-report' }, { topic: 'financial-reports' }, { topic: 'progress' }, { topic: 'notifications' }, { topic: 'activity' }],
   },
   {
     category: 'account',
@@ -196,9 +196,9 @@ export const USE_CASES: { title: Localized; body: Localized; topic: string; poin
 
 export const STEPS: { title: Localized; body: Localized }[] = [
   { title: L('أنشئ حسابك', 'Create your account'), body: L('ببريدك ورقم موبايلك وكلمة مرور.', 'With your email, mobile number and a password.') },
-  { title: L('جهّز البداية', 'Set up your start'), body: L('معالج من ست خطوات قصيرة يسجل أرصدتك الحالية ويختار ما تتابعه.', 'A six-step wizard records your current balances and what you want to track.') },
+  { title: L('جهّز البداية', 'Set up your start'), body: L('معالج من ست خطوات قصيرة يسجل أرصدتك الحالية ويختار ما تتابعه، ثم جولة سريعة وقائمة «ابدأ هنا» بخطواتك الأولى.', 'A six-step wizard records your current balances and what you want to track, then a quick tour and a “Getting started” list of your first steps.') },
   { title: L('سجّل أو استورد', 'Record or import'), body: L('سجّل عملياتك أولاً بأول، أو استورد بياناتك القديمة من Excel أو CSV.', 'Record your entries as they happen, or bring in your old data from Excel or CSV.') },
-  { title: L('تابع وخطط', 'Follow and plan'), body: L('تقارير شهرية وسنوية، وتنبيهات للميزانية والمواعيد، وخطة ليوم القبض.', 'Monthly and annual reports, budget and due-date alerts, and a payday plan.') },
+  { title: L('تابع وخطط', 'Follow and plan'), body: L('تقارير شهرية وسنوية، وتنبيهات للميزانية والمواعيد، وخطة ليوم القبض، وبحث في كل سجلاتك وسجل لكل ما تغيّر.', 'Monthly and annual reports, budget and due-date alerts, a payday plan, a search across all your records and a log of everything that changed.') },
 ];
 
 /**

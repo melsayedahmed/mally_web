@@ -1,4 +1,4 @@
-import type { NotificationCategory, NotificationItem, NotificationPage, NotificationPreferences, NotificationSummary } from '@pfm/shared';
+import type { NotificationCategory, NotificationItem, NotificationPage, NotificationPreferences, NotificationSummary, ReminderFeature } from '@pfm/shared';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 
@@ -17,6 +17,8 @@ export const useNotificationSummary = () =>
 export interface NotificationFilters {
   status: 'all' | 'unread' | 'read';
   category: '' | NotificationCategory;
+  /** Reminders of one feature, or all reminders ('reminders'). */
+  feature: '' | ReminderFeature | 'reminders';
   search: string;
 }
 
@@ -24,7 +26,14 @@ export const useNotificationList = (f: NotificationFilters) =>
   useInfiniteQuery({
     queryKey: [...KEY, 'list', f],
     queryFn: ({ pageParam }) =>
-      api.get<NotificationPage>('/notifications', { status: f.status, category: f.category || undefined, search: f.search || undefined, before: pageParam, limit: 20 }),
+      api.get<NotificationPage>('/notifications', {
+        status: f.status,
+        category: f.category || undefined,
+        feature: f.feature || undefined,
+        search: f.search || undefined,
+        before: pageParam,
+        limit: 20,
+      }),
     initialPageParam: undefined as number | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });

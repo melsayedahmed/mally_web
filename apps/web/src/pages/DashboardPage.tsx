@@ -58,6 +58,7 @@ import { type LedgerEntry, useDashboardOverview, useLedger } from '../features/d
 import { currencyName } from '../features/currency/CurrencySelect';
 import { CurrencyTag } from '../features/currency/ui';
 import { CurrencyViewBar, useCurrencyView } from '../features/currency/view';
+import { GettingStartedCard } from '../features/getting-started/GettingStarted';
 import { MoneyCurrency, useFormatMoney } from '../lib/currency';
 import { pageCurrency } from '../lib/locale';
 import { usePayday } from '../features/payday/hooks';
@@ -401,7 +402,22 @@ function RecentActivity({ entries, loading }: { entries: LedgerEntry[] | undefin
           ))}
         </div>
       ) : recent.length === 0 ? (
-        <EmptyState compact icon={<ArrowLeftRight />} title={tl('لا توجد عمليات هذا الشهر')} description={tl('سجّل دخلاً أو مصروفاً ليظهر هنا.')} />
+        <EmptyState
+          compact
+          icon={<ArrowLeftRight />}
+          title={tl('لا توجد عمليات هذا الشهر')}
+          description={tl('سجّل دخلاً أو مصروفاً ليظهر هنا.')}
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              <Link to="/income" className={buttonClass('secondary', 'sm')}>
+                {tl('سجّل دخلاً')}
+              </Link>
+              <Link to="/expenses" className={buttonClass('secondary', 'sm')}>
+                {tl('سجّل مصروفاً')}
+              </Link>
+            </div>
+          }
+        />
       ) : (
         <ul className="divide-y divide-slate-100 dark:divide-slate-800/70">
           {recent.map((e) => {
@@ -629,6 +645,7 @@ export function DashboardPage() {
   return (
     <MoneyCurrency currency={viewCurrency}>
       <div className={cn('flex flex-col gap-7 transition-opacity', isPlaceholderData && 'opacity-60')}>
+        <GettingStartedCard />
         <CurrencyViewBar view={view} />
         {data.byCurrency && data.byCurrency.length > 1 && <CurrencyHeadlines rows={data.byCurrency} />}
         {/* Month status */}
@@ -746,7 +763,16 @@ export function DashboardPage() {
                   ))}
                 </ol>
               ) : (
-                <EmptyState compact icon={<Receipt />} title={tl('لا توجد مصروفات في هذا الشهر')} />
+                <EmptyState
+                  compact
+                  icon={<Receipt />}
+                  title={tl('لا توجد مصروفات في هذا الشهر')}
+                  action={
+                    <Link to="/expenses" className={buttonClass('secondary', 'sm')}>
+                      {tl('سجّل مصروفاً')}
+                    </Link>
+                  }
+                />
               )}
             </Card>
           </div>

@@ -4,6 +4,7 @@ import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router';
 import { McpSection } from '../features/mcp/McpSection';
 import { CategoriesSection, IncomeSourcesSection, WalletsSection } from '../features/settings/sections';
 import { AboutSection } from '../features/settings/AboutSection';
+import { GettingStartedSettings } from '../features/getting-started/GettingStarted';
 import { AccountSection } from '../features/settings/AccountSection';
 import { NotificationsSection } from '../features/settings/NotificationsSection';
 import { PreferencesSection } from '../features/settings/PreferencesSection';
@@ -12,6 +13,16 @@ import { cn } from '../lib/cn';
 import { t as tl } from '@pfm/shared';
 
 /** The tabs in related groups: the account's data, how the app behaves, the account itself, and the platform. */
+/** About the platform: getting started (tour and checklist), then who made it. */
+function AboutTab() {
+  return (
+    <div className="flex flex-col gap-4">
+      <GettingStartedSettings />
+      <AboutSection />
+    </div>
+  );
+}
+
 const GROUPS = [
   {
     label: tl('البيانات الأساسية'),
@@ -37,7 +48,7 @@ const GROUPS = [
       { path: 'ai-clients', label: tl('عملاء الذكاء الاصطناعي'), icon: Bot, element: <McpSection /> },
     ],
   },
-  { label: tl('عن المنصة'), tabs: [{ path: 'about', label: tl('عن المنصة'), icon: Info, element: <AboutSection /> }] },
+  { label: tl('عن المنصة'), tabs: [{ path: 'about', label: tl('عن المنصة'), icon: Info, element: <AboutTab /> }] },
 ];
 const TABS = GROUPS.flatMap((g) => g.tabs);
 

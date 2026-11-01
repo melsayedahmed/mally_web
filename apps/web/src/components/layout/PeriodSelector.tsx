@@ -19,7 +19,7 @@ export function PeriodSelector({ mode = 'month' }: { mode?: 'month' | 'year' }) 
   const stepYear = (delta: number) => setPeriod({ ...period, year: period.year + delta });
 
   const select =
-    'h-8 cursor-pointer rounded-md border-0 bg-transparent px-1.5 text-sm font-bold text-slate-800 transition-colors hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500/30 dark:bg-transparent dark:text-slate-100 dark:hover:bg-slate-800 [&>option]:bg-white dark:[&>option]:bg-slate-900';
+    'h-8 cursor-pointer rounded-md border-0 bg-transparent px-0.5 sm:px-1.5 text-sm font-bold text-slate-800 transition-colors hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500/30 dark:bg-transparent dark:text-slate-100 dark:hover:bg-slate-800 [&>option]:bg-white dark:[&>option]:bg-slate-900';
 
   return (
     <div className="flex items-center gap-0.5 rounded-xl bg-white p-1 shadow-xs ring-1 ring-inset ring-slate-200 dark:bg-slate-900 dark:ring-slate-800">

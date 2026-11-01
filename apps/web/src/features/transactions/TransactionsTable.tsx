@@ -2,6 +2,7 @@ import { Money, periodLabel } from '@pfm/shared';
 import { formatMoney } from '../../lib/money';
 import { Lock, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { Button } from '../../components/ui/Button';
 import { Card, MoneyText } from '../../components/ui/Card';
 import { MoneyCurrency } from '../../lib/currency';
@@ -19,7 +20,7 @@ import {
 } from '../../components/ui/Filters';
 import { EmptyState, ErrorState } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
-import { ApiError } from '../../lib/api';
+import { ApiError, api } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { formatDate, formatShortDate } from '../../lib/format';
 import { usePeriod } from '../../state/period';
@@ -152,6 +153,28 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
   const [form, setForm] = useState<{ row?: TxRow } | null>(null);
   const [details, setDetails] = useState<TxRow | null>(null);
   const [toDelete, setToDelete] = useState<TxRow | null>(null);
+
+  // ?open=<id> (from search or the activity log): that record's details, wherever its date falls; the link is then dropped.
+  const [params, setParams] = useSearchParams();
+  const openId = Number(params.get('open'));
+  useEffect(() => {
+    if (!Number.isInteger(openId) || openId <= 0) return;
+    let cancelled = false;
+    api
+      .get<TxRow>(`/${cfg.path}/${openId}`)
+      .then((row) => !cancelled && setDetails(row))
+      .catch(() => !cancelled && toast.error(t('السجل غير موجود — ربما حُذف')))
+      .finally(() => {
+        if (cancelled) return;
+        const next = new URLSearchParams(params);
+        next.delete('open');
+        setParams(next, { replace: true });
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per link
+  }, [openId]);
 
   const confirmDelete = async () => {
     if (!toDelete) return;

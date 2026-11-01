@@ -12,6 +12,7 @@ import { adminRoutes } from './routes/admin.routes';
 import { authRoutes } from './routes/auth.routes';
 import { deviceRoutes } from './routes/devices.routes';
 import { bearerToken, resolveDevice } from './services/devices.service';
+import { workspaceRoutes } from './routes/workspace.routes';
 import { notificationRoutes } from './routes/notifications.routes';
 import { onboardingRoutes } from './routes/onboarding.routes';
 import { certificateRoutes } from './routes/certificates.routes';
@@ -371,6 +372,7 @@ export async function buildApp({
   transactionRoutes(app, tenantDb);
   reportRoutes(app, tenantDb, marketData);
   notificationRoutes(app, tenantDb, { emailAvailable: emailConfigured, pushAvailable: vapid !== null });
+  workspaceRoutes(app, db, tenantDb);
   importExportRoutes(app, tenantDb, marketData);
   gamificationRoutes(app, tenantDb);
   recurringRoutes(app, tenantDb);

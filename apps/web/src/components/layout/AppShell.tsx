@@ -1,4 +1,4 @@
-import { ChevronLeft, Eye, EyeOff, Menu, Moon, Sun, X } from 'lucide-react';
+import { ChevronLeft, Eye, EyeOff, Menu, Moon, Search, Sun, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { cn } from '../../lib/cn';
@@ -9,6 +9,8 @@ import { ALL_NAV_ITEMS, navGroupOf } from './navigation';
 import { GamificationListener } from '../../features/gamification/GamificationListener';
 import { NotificationBell } from '../../features/notifications/NotificationBell';
 import { QuickActions } from '../../features/quick-actions/QuickActions';
+import { SearchDialog } from '../../features/search/SearchDialog';
+import { FeatureTour } from '../../features/getting-started/GettingStarted';
 import { PageErrorBoundary } from './PageErrorBoundary';
 import { PeriodSelector } from './PeriodSelector';
 import { SidebarContent } from './Sidebar';
@@ -38,6 +40,7 @@ const iconButton =
 
 export function AppShell() {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [theme, toggleTheme] = useTheme();
   const [collapsed, toggleCollapsed] = useSidebarCollapsed();
   const location = useLocation();
@@ -57,6 +60,19 @@ export function AppShell() {
   useEffect(() => {
     if (current) document.title = tl('{0} — مالي', [current.label]);
   }, [current]);
+
+  // Global search: Ctrl/⌘ + K anywhere in the app.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setMobileOpen(false);
+        setSearchOpen(true);
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
 
   // Close the drawer on navigation and on Escape.
   useEffect(() => setMobileOpen(false), [location.pathname]);
@@ -92,14 +108,20 @@ export function AppShell() {
             <button type="button" onClick={() => setMobileOpen(false)} className={cn(iconButton, 'absolute end-3 top-4 size-9')} aria-label={tl('إغلاق القائمة')}>
               <X className="size-5" />
             </button>
-            <SidebarContent onNavigate={() => setMobileOpen(false)} />
+            <SidebarContent
+              onNavigate={() => setMobileOpen(false)}
+              onSearch={() => {
+                setMobileOpen(false);
+                setSearchOpen(true);
+              }}
+            />
           </aside>
         </div>
       )}
 
       <div className="flex min-w-0 flex-col">
         <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-slate-50/80 backdrop-blur-md print:hidden dark:border-slate-800/80 dark:bg-slate-950/75">
-          <div className="mx-auto flex h-16 max-w-7xl items-center gap-1.5 px-3 sm:gap-3 sm:px-6">
+          <div className="mx-auto flex h-16 max-w-7xl items-center gap-1 px-2 sm:gap-3 sm:px-6">
             <button type="button" onClick={() => setMobileOpen(true)} className={cn(iconButton, '-ms-2 lg:hidden')} aria-label={tl('فتح القائمة')} aria-expanded={mobileOpen}>
               <Menu className="size-5" />
             </button>
@@ -113,8 +135,12 @@ export function AppShell() {
               )}
               <h1 className="truncate text-lg font-extrabold leading-7 tracking-tight text-slate-900 dark:text-white">{current?.label ?? tl('مالي')}</h1>
             </div>
-            <div className="ms-auto flex items-center gap-1 sm:gap-2">
+            <div className="ms-auto flex items-center gap-0.5 sm:gap-2">
               {current?.usesPeriod && <PeriodSelector mode={current.periodMode ?? 'month'} />}
+              {/* On phones search lives in the menu (the header has no room); Ctrl/⌘ + K works everywhere. */}
+              <button type="button" onClick={() => setSearchOpen(true)} className={cn(iconButton, 'hidden sm:grid')} aria-label={tl('بحث (Ctrl+K)')} title={tl('بحث (Ctrl+K)')}>
+                <Search className="size-[18px]" />
+              </button>
               <NotificationBell buttonClass={iconButton} />
               <button
                 type="button"
@@ -140,7 +166,9 @@ export function AppShell() {
           </PageErrorBoundary>
           <GamificationListener />
         </main>
-        <QuickActions suspended={mobileOpen} />
+        <QuickActions suspended={mobileOpen || searchOpen} />
+        <SearchDialog open={searchOpen} onClose={() => setSearchOpen(false)} />
+        <FeatureTour />
       </div>
     </div>
   );

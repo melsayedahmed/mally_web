@@ -10,7 +10,7 @@
  * Reading, marking read, deleting and preferences run inside the user's own
  * request scope (Row Level Security): a user can only ever touch their own rows.
  */
-import type { NotificationCategory, NotificationItem, NotificationPage, NotificationPreferences, NotificationSummary } from '@pfm/shared';
+import { type NotificationCategory, type NotificationItem, type NotificationPage, type NotificationPreferences, type NotificationSummary, REMINDER_FEATURES, REMINDER_FEATURE_TYPES, type ReminderFeature } from '@pfm/shared';
 import type { Queryable } from '../db/client';
 import { requestLanguage } from '../lib/display';
 import { HttpError } from '../lib/errors';
@@ -86,12 +86,17 @@ async function unreadCount(q: Queryable): Promise<number> {
 export interface ListQuery {
   status: 'all' | 'unread' | 'read';
   category?: NotificationCategory;
+  feature?: ReminderFeature | 'reminders';
   search?: string;
   before?: number;
   limit: number;
 }
 
 /** Newest first, keyset-paged by id (no OFFSET scans). */
+/** The notification types a feature filter stands for (null: no filter). */
+const typesOf = (feature: ListQuery['feature']) =>
+  !feature ? null : feature === 'reminders' ? REMINDER_FEATURES.flatMap((x) => REMINDER_FEATURE_TYPES[x]) : [...REMINDER_FEATURE_TYPES[feature]];
+
 export async function list(q: Queryable, f: ListQuery): Promise<NotificationPage> {
   const term = f.search ? `%${f.search.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
   const { rows } = await q.query<Row>(
@@ -100,9 +105,10 @@ export async function list(q: Queryable, f: ListQuery): Promise<NotificationPage
         AND ($2::text IS NULL OR category = $2)
         AND ($3::text IS NULL OR title ILIKE $3 ESCAPE '\\' OR message ILIKE $3 ESCAPE '\\')
         AND ($4::bigint IS NULL OR id < $4)
+        AND ($6::text[] IS NULL OR type = ANY($6::text[]))
       ORDER BY id DESC
       LIMIT $5`,
-    [f.status, f.category ?? null, term, f.before ?? null, f.limit + 1],
+    [f.status, f.category ?? null, term, f.before ?? null, f.limit + 1, typesOf(f.feature)],
   );
   const more = rows.length > f.limit;
   const items = rows.slice(0, f.limit).map(toItem);

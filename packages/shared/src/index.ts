@@ -38,3 +38,6 @@ export * from './admin-support';
 export * from './assets';
 export * from './financial-reports';
 export * from './mcp';
+export * from './search';
+export * from './activity';
+export * from './getting-started';

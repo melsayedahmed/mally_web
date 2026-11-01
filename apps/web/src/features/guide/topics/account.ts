@@ -206,12 +206,15 @@ export const ACCOUNT_TOPICS: GuideTopic[] = [
     title: L('دليل الحسابات وعن المنصة', 'How the numbers work, and about Mali'),
     summary: L('شرح قواعد الحساب لكل قسم داخل التطبيق، وصفحة عن المطوّر والخصوصية.', 'The calculation rules of each section inside the app, plus a page about the developer and privacy.'),
     purpose: L('عندما تتساءل «لماذا هذا الرقم؟» تجد هنا القاعدة: الرصيد، الميزانية، الجمعيات، الذهب، الشهادات وغيرها.', 'When you wonder “why this number?”, the rule is here: balances, budgets, associations, gold, certificates and more.'),
-    elements: [L('بطاقة لكل قسم بقواعده ورابط إليه، وبطاقة الخصوصية.', 'A card per section with its rules and a link to it, and a privacy card.')],
+    elements: [
+      L('بطاقة لكل قسم بقواعده ورابط إليه، وبطاقة الخصوصية.', 'A card per section with its rules and a link to it, and a privacy card.'),
+      L('في الإعدادات ← عن المنصة: بطاقة «ابدأ هنا» لإعادة جولة المزايا، ولإظهار قائمة خطوات البداية من جديد إن أخفيتها.', 'In Settings → About: a “Getting started” card to replay the feature tour, and to show the getting-started list again if you hid it.'),
+    ],
     workflows: [],
     rules: [],
     cautions: [],
-    related: ['privacy', 'dashboard'],
-    sources: ['apps/web/src/pages/HelpPage.tsx', 'apps/web/src/features/settings/AboutSection.tsx'],
+    related: ['privacy', 'dashboard', 'onboarding'],
+    sources: ['apps/web/src/pages/HelpPage.tsx', 'apps/web/src/features/settings/AboutSection.tsx', 'apps/web/src/pages/SettingsPage.tsx'],
     shot: { path: '/help' },
   },
   {

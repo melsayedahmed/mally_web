@@ -1,10 +1,10 @@
 import { BUDGET_STATUS_LABELS, type BudgetStatus, type MonthlyBudgetLine, Money } from '@pfm/shared';
-import { Info, Pencil } from 'lucide-react';
+import { Info, Pencil, PiggyBank } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Button } from '../components/ui/Button';
 import { Badge, Card, MoneyText } from '../components/ui/Card';
 import { type Column, DataTable } from '../components/ui/DataTable';
-import { ErrorState, Skeleton } from '../components/ui/States';
+import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
 import { BudgetFormModal } from '../features/budget/BudgetFormModal';
 import { BudgetStatusBadge, UsageBar } from '../features/budget/BudgetStatusBadge';
 import { useMonthlyBudget } from '../features/budget/hooks';
@@ -123,8 +123,21 @@ export function BudgetPage() {
     },
   ];
 
+  // No limit set yet: say what a budget does, and open one for the category spent on most.
+  const firstPick = totals.budgetedCount === 0 ? [...q.data.lines].filter((l) => l.categoryStatus !== 'archived').sort((a, b) => Money.of(b.actual).compare(Money.of(a.actual)))[0] : undefined;
+
   return (
     <div className={cn('flex flex-col gap-6 transition-opacity', q.isPlaceholderData && 'opacity-60')}>
+      {firstPick && (
+        <Card>
+          <EmptyState
+            icon={<PiggyBank />}
+            title={t('لم تضع ميزانية لـ {0} بعد', [label])}
+            description={t('ضع حداً شهرياً لكل تصنيف تهتم به، وتابع ما صرفته منه هنا مع تنبيه عند 25% و50% و75% و100%. يمكنك جعل الحد ثابتاً لكل شهر أو لهذا الشهر فقط.')}
+            action={<Button icon={<PiggyBank className="size-4" />} onClick={() => setEditing(firstPick)}>{t('ضع ميزانية لـ «{0}»', [firstPick.name])}</Button>}
+          />
+        </Card>
+      )}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <StatTile label={t('إجمالي الميزانية')} hint={<><span className="num">{totals.budgetedCount}</span>{' '}{t('تصنيف بميزانية')}</>}>
           <MoneyText value={totals.totalBudget} />
