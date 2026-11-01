@@ -465,10 +465,10 @@ describe('administrator isolation', () => {
     expect(detail.status).toBe(200);
     const text = JSON.stringify(detail.body);
     expect(text).not.toMatch(/888\.88|123\.45|10000\.00|Total|wealth|balance/i);
-    // Income includes the received certificate return; expenses include the association instalment and the imported row.
+    // Income includes the received certificate return and the association collection; expenses include the association instalment and the imported row.
     expect(detail.body.data.finances).toEqual({
       transactions: expect.any(Number),
-      incomeCount: 2,
+      incomeCount: 3,
       expenseCount: 3,
       transferCount: 1,
       wallets: 6, // 4 starter wallets + 2 created

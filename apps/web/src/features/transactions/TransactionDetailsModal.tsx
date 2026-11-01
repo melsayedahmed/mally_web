@@ -130,7 +130,7 @@ export function TransactionDetailsModal({
         {row.linkedTo && (
           <p className="mt-3 flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
             <Lock className="mt-0.5 size-3.5 shrink-0" />
-            {LINK_TEXT[row.linkedTo]}
+            {kind === 'income' && row.linkedTo === 'association' ? t('هذا الدخل استلام من جمعية ويُدار من شاشة الجمعيات: حذف الاستلام يحذفه.') : LINK_TEXT[row.linkedTo]}
           </p>
         )}
       </Modal>

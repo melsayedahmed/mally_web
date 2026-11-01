@@ -977,10 +977,13 @@ export const associationUpdateSchema = z
 export type AssociationUpdate = z.infer<typeof associationUpdateSchema>;
 
 /** Collect one turn: its amount is fixed (one share's pot, or half), so only date, wallet and notes. */
+/** Collect a turn: all of what is left of it (the default) or part of it — never more. requestId makes a retry safe. */
 export const associationTurnCollectSchema = z.object({
   date: isoDate,
   walletId: entityId,
+  amount: positiveMoney.optional(),
   notes: optionalText(),
+  requestId: z.uuid({ error: MSG.invalid }).optional(),
 });
 export type AssociationTurnCollect = z.infer<typeof associationTurnCollectSchema>;
 
@@ -999,6 +1002,7 @@ export const associationPayoutCreateSchema = z.object({
   amount: positiveMoney,
   walletId: entityId,
   notes: optionalText(),
+  requestId: z.uuid({ error: MSG.invalid }).optional(),
 });
 export type AssociationPayoutCreate = z.infer<typeof associationPayoutCreateSchema>;
 

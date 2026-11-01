@@ -16,6 +16,7 @@
  */
 import {
   ASSOCIATIONS_CATEGORY_NAME,
+  ASSOCIATION_PAYOUTS_SOURCE_NAME,
   type AssociationCreate,
   type AssociationDetail,
   type AssociationInstallmentItem,
@@ -31,6 +32,7 @@ import {
   type AssociationUpdate,
   type CollectionTurn,
   FinancialRuleError,
+  type IsoDate,
   FinanceDecimal,
   Money,
   type MonthlyObligations,
@@ -58,8 +60,8 @@ import {
 import type { Database, Queryable } from '../db/client';
 import { HttpError, NotFoundError } from '../lib/errors';
 import * as repo from '../repositories/associations.repo';
-import { insertExpense } from '../repositories/ledger.repo';
-import { getSystemCategory } from '../repositories/reference.repo';
+import { insertExpense, insertIncome } from '../repositories/ledger.repo';
+import { findNameConflict, getSystemCategory } from '../repositories/reference.repo';
 import { assertNotOnClosedStatement } from './credit-card-guards';
 import { requireWallet, requireWalletForEdit } from './guards';
 import { assertWalletCovers } from './wallet.service';
@@ -461,61 +463,131 @@ export function reversePayment(db: Database, id: number, paymentId: number, inpu
 // ---------------------------------------------------------------- write: payouts (استلام الجمعية)
 
 /**
- * Collect the pot (or part of it, e.g. a «فرد ونصف» share). The money enters
- * the wallet as an 'association_payout' movement: it returns contributions
- * that were already booked as expenses, so it is neither income nor a
- * negative expense. Total collected ≤ total contributions.
+ * The "استلام جمعيات" income source: the system one, else a source the user
+ * already has with that name, else a new system source.
+ */
+async function associationPayoutsSource(q: Queryable): Promise<number> {
+  const system = async () =>
+    (await q.query<{ id: number }>('SELECT id FROM income_sources WHERE is_system AND name = $1', [ASSOCIATION_PAYOUTS_SOURCE_NAME])).rows[0]?.id;
+  const found = await system();
+  if (found) return found;
+  const existing = await findNameConflict(q, 'income_sources', ASSOCIATION_PAYOUTS_SOURCE_NAME, { includeArchived: false });
+  if (existing) return existing.id;
+  await q.query(`INSERT INTO income_sources (name, type, is_system) VALUES ($1, 'other', true) ON CONFLICT DO NOTHING`, [ASSOCIATION_PAYOUTS_SOURCE_NAME]);
+  return (await system())!;
+}
+
+/**
+ * Record one collection: the amount actually received becomes an income
+ * record (under "استلام جمعيات", named after the association) in the chosen
+ * wallet — that record is what moves the wallet — and the payout is linked
+ * to it. Called inside the association's transaction, after the amount was
+ * checked against what is left to receive.
+ */
+async function recordCollection(
+  tx: Queryable,
+  a: { id: number; name: string },
+  input: { turnId: number | null; date: IsoDate; amount: string; walletId: number; notes: string | null; label: string; requestId?: string | undefined },
+): Promise<void> {
+  const income = await insertIncome(tx, {
+    date: input.date,
+    amount: input.amount,
+    walletId: input.walletId,
+    incomeSourceId: await associationPayoutsSource(tx),
+    description: `استلام جمعية «${a.name}» — ${input.label}`,
+    notes: input.notes,
+  });
+  await repo.insertPayout(tx, {
+    associationId: a.id,
+    turnId: input.turnId,
+    date: input.date,
+    amount: input.amount,
+    walletId: input.walletId,
+    notes: input.notes,
+    incomeTransactionId: income.id,
+    requestId: input.requestId ?? null,
+  });
+}
+
+/**
+ * A retried request (same requestId): the collection it recorded, unchanged —
+ * never a second payout, wallet credit or income. A key already used for
+ * another association is refused.
+ */
+async function retried(tx: Queryable, id: number, requestId: string | undefined): Promise<boolean> {
+  if (!requestId) return false;
+  const done = await repo.findPayoutByRequest(tx, requestId);
+  if (!done) return false;
+  if (done.associationId !== id) throw new FinancialRuleError('INVALID_INPUT', 'معرّف الطلب مستخدم لعملية أخرى', { field: 'requestId' });
+  return true;
+}
+
+/**
+ * Collect the pot (or part of it, e.g. a «فرد ونصف» share) without a turn.
+ * Total collected ≤ total contributions. Booked as income of the amount
+ * received (recordCollection), atomically with the payout.
  */
 export function receivePayout(db: Database, id: number, input: AssociationPayoutCreate): Promise<AssociationDetail> {
   return db.transaction(async (tx) => {
     const a = await repo.getAssociation(tx, id, true);
     if (!a) throw new NotFoundError(NOT_FOUND);
+    if (await retried(tx, id, input.requestId)) return getAssociation(tx, id);
     const terms = termsOf(a);
     assertAssociationPayoutAllowed(terms, a.receivedAmount, input.amount);
     if (input.date < a.startDate) {
       throw new FinancialRuleError('INVALID_INPUT', 'تاريخ الاستلام لا يمكن أن يسبق تاريخ بداية الجمعية', { field: 'date' });
     }
     await requireWallet(tx, input.walletId, input.date);
-    await repo.insertPayout(tx, { associationId: id, turnId: null, date: input.date, amount: input.amount, walletId: input.walletId, notes: input.notes });
+    await recordCollection(tx, a, { turnId: null, date: input.date, amount: input.amount, walletId: input.walletId, notes: input.notes ?? null, label: 'استلام', requestId: input.requestId });
     return getAssociation(tx, id);
   });
 }
 
 /**
- * Collect ONE turn (one share's pot, or half for a half share). Records the
- * payout linked to that turn — wallet up, not income — and leaves the
- * member's other turns as they are.
+ * Collect ONE turn (one share's pot, or half for a half share): all of what
+ * is left of it (the default) or part of it — several partial collections
+ * until it is fully received, never more than what is left. Each one is
+ * booked as income of the amount received, atomically with its payout; the
+ * member's other turns stay as they are.
  */
 export function collectTurn(db: Database, id: number, turnId: number, input: AssociationTurnCollect): Promise<AssociationDetail> {
   return db.transaction(async (tx) => {
     const a = await repo.getAssociation(tx, id, true);
     if (!a) throw new NotFoundError(NOT_FOUND);
+    if (await retried(tx, id, input.requestId)) return getAssociation(tx, id);
     const turn = turnsOf(a, await repo.listTurns(tx, [id]), await today()).find((t) => t.id === turnId);
     if (!turn) throw new NotFoundError('دور الاستلام غير موجود');
     assertTurnCollectable(turn);
-    assertAssociationPayoutAllowed(termsOf(a), a.receivedAmount, turn.remainingAmount);
+    const amount = input.amount ?? turn.remainingAmount;
+    if (Money.of(amount).gt(turn.remainingAmount)) {
+      throw new FinancialRuleError('INVALID_INPUT', `المبلغ أكبر من المتبقي لاستلام ${turn.label} (${Money.of(turn.remainingAmount).toString()})`, { field: 'amount' });
+    }
+    assertAssociationPayoutAllowed(termsOf(a), a.receivedAmount, amount);
     if (input.date < a.startDate) {
       throw new FinancialRuleError('INVALID_INPUT', 'تاريخ الاستلام لا يمكن أن يسبق تاريخ بداية الجمعية', { field: 'date' });
     }
     await requireWallet(tx, input.walletId, input.date);
-    await repo.insertPayout(tx, {
-      associationId: id,
+    await recordCollection(tx, a, {
       turnId,
       date: input.date,
-      amount: turn.remainingAmount,
+      amount,
       walletId: input.walletId,
       notes: input.notes ?? `استلام ${turn.label} — ${turn.periodLabel}`,
+      label: `${turn.label} — ${turn.periodLabel}`,
+      requestId: input.requestId,
     });
     return getAssociation(tx, id);
   });
 }
 
-/** Undo a recorded payout (the wallet movement disappears with it). */
+/** Undo a recorded payout: it and its income record leave together (the wallet loses exactly what it gained). */
 export function deletePayout(db: Database, id: number, payoutId: number): Promise<AssociationDetail> {
   return db.transaction(async (tx) => {
     if (!(await repo.getAssociation(tx, id, true))) throw new NotFoundError(NOT_FOUND);
-    if (!(await repo.getPayout(tx, id, payoutId))) throw new NotFoundError('الاستلام غير موجود');
+    const payout = await repo.getPayout(tx, id, payoutId);
+    if (!payout) throw new NotFoundError('الاستلام غير موجود');
     await repo.deletePayout(tx, payoutId);
+    if (payout.incomeTransactionId !== null) await tx.query('DELETE FROM income_transactions WHERE id = $1', [payout.incomeTransactionId]);
     return getAssociation(tx, id);
   });
 }

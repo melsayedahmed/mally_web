@@ -118,11 +118,13 @@ export interface FinancialReports {
     reconciliation: { walletMovementsNet: MoneyString; reportNet: MoneyString; difference: MoneyString };
   };
   savingsRate: {
-    /** Income records (income_transactions) — payouts, returns, borrowed and repaid money are not income. */
+    /** Income records (income_transactions), association collections recorded as income included; borrowed and repaid money are not income. */
     income: MoneyString;
     /** As today's reports: every expense record. */
     currentExpenses: MoneyString;
     currentPercent: string | null;
+    /** Income records except association collections (the contributions coming back). */
+    correctedIncome: MoneyString;
     /** Every expense record except association contributions (saving, returned by the payout). */
     correctedExpenses: MoneyString;
     correctedPercent: string | null;

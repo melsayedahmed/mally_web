@@ -135,7 +135,7 @@ function ActionButton({ a, onPay, onCollect, size }: { a: AssociationListItem; o
   if (turn) {
     return (
       <Button size={size} variant="success" icon={<HandCoins className="size-4" />} onClick={() => onCollect({ a, turn })}>
-        {tl('استلام الجمعية')}{' '}<MoneyText value={a.action.amount!} className="font-bold" />
+        {turn.collection === 'partial' ? tl('استلام المتبقي') : tl('استلام الجمعية')}{' '}<MoneyText value={a.action.amount!} className="font-bold" />
       </Button>
     );
   }
@@ -173,6 +173,13 @@ function TurnBadge({ status }: { status: CollectionTurn['status'] }) {
   );
 }
 
+/** How much of a turn was received: pending, partly or fully (the timing badge says when it is due). */
+const COLLECTION_STATUS: Record<CollectionTurn['collection'], { label: string; tone: 'success' | 'warning' | 'neutral' }> = {
+  pending: { label: tl('بانتظار الاستلام'), tone: 'neutral' },
+  partial: { label: tl('استُلم جزئياً'), tone: 'warning' },
+  received: { label: tl('استُلم بالكامل'), tone: 'success' },
+};
+
 /** «أدوار الاستلام»: each share's turn with its own amount and state, and the total across all of them. */
 function TurnsList({ a, onCollect }: { a: AssociationListItem; onCollect: (t: CollectTarget) => void }) {
   return (
@@ -196,12 +203,21 @@ function TurnsList({ a, onCollect }: { a: AssociationListItem; onCollect: (t: Co
                 <span className="text-xs text-slate-500">
                   {t.periodLabel} · {formatShortDate(t.date)}
                 </span>
+                {t.collection === 'partial' && (
+                  <span className="block text-xs text-slate-500">
+                    {tl('استُلم')}{' '}<MoneyText value={t.receivedAmount} className="font-semibold text-slate-700 dark:text-slate-200" />{' '}{tl('· المتبقي')}{' '}
+                    <MoneyText value={t.remainingAmount} className="font-semibold text-slate-700 dark:text-slate-200" />
+                  </span>
+                )}
               </span>
               <MoneyText value={t.amount} className="font-semibold" />
-              <TurnBadge status={t.status} />
+              <Badge tone={COLLECTION_STATUS[t.collection].tone} dot={false}>
+                {COLLECTION_STATUS[t.collection].label}
+              </Badge>
+              {t.collection !== 'received' && (t.status === 'current' || t.status === 'missed') && <TurnBadge status={t.status} />}
               {Money.of(t.remainingAmount).isPositive() && (
                 <Button size="sm" variant={t.status === 'current' ? 'success' : 'secondary'} onClick={() => onCollect({ a, turn: t })}>
-                  {tl('استلام')}
+                  {t.collection === 'partial' ? tl('استلام المتبقي') : tl('استلام')}
                 </Button>
               )}
             </li>
@@ -490,7 +506,7 @@ function DetailsModal({
               <h3 className="mb-1 font-semibold text-slate-800 dark:text-slate-100">{tl('استلام الجمعية ({0})', [a.payouts.length])}</h3>
               <p className="mb-2 text-xs leading-5 text-slate-500">
                 {tl('المستلم')}{' '}<MoneyText value={a.receivedAmount} className="font-semibold text-slate-700 dark:text-slate-200" />{' '}{tl('· المتبقي للاستلام{0}', [' '])}
-                <MoneyText value={a.remainingToReceive} className="font-semibold text-slate-700 dark:text-slate-200" />{tl('. الاستلام يزيد رصيد المحفظة ولا يُحتسب دخلاً.')}
+                <MoneyText value={a.remainingToReceive} className="font-semibold text-slate-700 dark:text-slate-200" />{tl('. كل استلام يُسجل دخلاً بالمبلغ المستلم فعلاً ويزيد رصيد المحفظة.')}
               </p>
               {a.payouts.length === 0 ? (
                 <p className="rounded-xl border border-dashed border-slate-200 px-3 py-4 text-slate-500 dark:border-slate-700">{tl('لم تستلم هذه الجمعية بعد.')}</p>

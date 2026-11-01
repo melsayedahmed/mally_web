@@ -61,6 +61,7 @@ export const INSIGHT_TOPICS: GuideTopic[] = [
     rules: [
       L('كل مصروف يُحتسب مرة واحدة من السجل المرتبط به؛ ما لا يمكن معرفة أصله يظهر «غير مصنّف».', 'Each expense counts once, from the record it is linked to; anything whose origin can’t be shown appears as “Unclassified”.'),
       L('التدفق النقدي لمحافظ النقد فقط ويطابق حركاتها؛ التحويل بين محافظك لا يُحتسب.', 'Cash flow covers cash wallets only and reconciles to their movements; transfers between your wallets don’t count.'),
+      L('استلام الجمعية دخل في الإجماليات، ويظهر في التدفق النقدي في سطر «استلام الجمعيات» مرة واحدة؛ ونسبة الادخار المصححة تستبعده كما تستبعد أقساط الجمعيات.', 'An association collection is income in the totals and appears once in the cash flow, on the association collections line; the corrected savings rate leaves it out, as it leaves out the contributions.'),
       L('لا تُجمع مبالغ عملتين أبداً: الافتراضي عملة حسابك وحدها، والعرض الموحد يحوّل كل عملية بالسعر الذي اخترته — للعرض فقط، وتبقى كل عملية بمبلغها وعملتها.', 'Amounts in two currencies are never added: by default only your account’s currency is shown, and a consolidated view converts each entry at the rate you chose — for display only; every entry keeps its own amount and currency.'),
     ],
     cautions: [L('صافي الثروة قيمة اليوم؛ لا تتوفر قيم تاريخية للأشهر السابقة.', 'Net worth is today’s value; there are no historical values for past months.')],

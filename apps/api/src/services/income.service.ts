@@ -32,6 +32,9 @@ function assertEditable(row: IncomeListItem): void {
   if (row.linkedTo === 'freelance') {
     throw new FinancialRuleError('LINKED_RECORD', 'هذا الدخل تحصيل من مشروع فريلانس ويُدار من شاشة الفريلانس (التراجع عن التحصيل يحذفه)');
   }
+  if (row.linkedTo === 'association') {
+    throw new FinancialRuleError('LINKED_RECORD', 'هذا الدخل استلام من جمعية ويُدار من شاشة الجمعيات (حذف الاستلام يحذفه)');
+  }
 }
 
 export function listIncome(q: Queryable, query: IncomeListQuery) {

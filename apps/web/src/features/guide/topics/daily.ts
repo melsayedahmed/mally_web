@@ -96,6 +96,7 @@ export const DAILY_TOPICS: GuideTopic[] = [
     cautions: [
       L('على الخطة المجانية عدد العمليات التي تسجّلها في الشهر (دخل ومصروفات وتحويلات) محدود؛ تجد حدودك واستخدامك في «الاشتراك»، ولا يُحذف شيء مما سجّلته عند الوصول للحد.', 'On the Free plan the number of entries you record per month (income, expenses and transfers) is limited; your limits and usage are on the Subscription page, and nothing you recorded is deleted when you reach one.'),
       L('دخل عوائد الشهادات ينشأ من صفحة الشهادات ولا يُعدَّل أو يُحذف من هنا.', 'Certificate-return income is created from the certificates page and can’t be edited or deleted here.'),
+      L('استلام الجمعيات يظهر دخلاً تحت «استلام جمعيات» بالمبلغ المستلم فعلاً، وينشأ ويُحذف من صفحة الجمعيات فقط.', 'Association collections appear as income under «استلام جمعيات» for the amount actually received, and are created and deleted from the Associations page only.'),
     ],
     related: ['income-planning', 'payday', 'wallets', 'freelance-payments', 'subscription'],
     sources: ['apps/web/src/pages/IncomePage.tsx', 'apps/web/src/features/transactions'],

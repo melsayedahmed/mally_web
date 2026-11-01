@@ -26,7 +26,7 @@ export function useObligations(period: Period) {
 export function useAssociationMutations() {
   const qc = useQueryClient();
   const invalidate = () =>
-    Promise.all(['associations', 'expenses', 'budgets', 'wallets', 'dashboard', 'reports', 'settings-statuses', 'payday'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+    Promise.all(['associations', 'expenses', 'income', 'budgets', 'wallets', 'dashboard', 'reports', 'settings-statuses', 'payday'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
   return {
     create: useMutation({ mutationFn: (body: unknown) => api.post<AssociationDetail>('/associations', body), onSuccess: invalidate }),
     update: useMutation({
@@ -53,12 +53,12 @@ export function useAssociationMutations() {
       mutationFn: ({ id, paymentId }: { id: number; paymentId: number }) => api.delete(`/associations/${id}/payments/${paymentId}`),
       onSuccess: invalidate,
     }),
-    /** استلام الجمعية: money into a wallet, not income (refreshes wallets, dashboard and reports). */
+    /** استلام الجمعية: income of the amount received, into a wallet (refreshes income, wallets, dashboard and reports). */
     receivePayout: useMutation({
       mutationFn: ({ id, body }: { id: number; body: unknown }) => api.post<AssociationDetail>(`/associations/${id}/payouts`, body),
       onSuccess: invalidate,
     }),
-    /** Collect one turn (one share's pot): money into a wallet, not income. */
+    /** Collect one turn (one share's pot), in full or in part: income of the amount received, into a wallet. */
     collectTurn: useMutation({
       mutationFn: ({ id, turnId, body }: { id: number; turnId: number; body: unknown }) =>
         api.post<AssociationDetail>(`/associations/${id}/turns/${turnId}/collect`, body),

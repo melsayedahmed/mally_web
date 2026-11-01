@@ -1,6 +1,6 @@
 /**
  * Collection turns through the API: one turn per share, collected one at a
- * time (one slot's pot each), as wallet money that is not income; checked
+ * time (one slot's pot each), each booked as income of what was received; checked
  * choices; one user's turns out of another's reach; all-or-nothing writes;
  * older associations carried over.
  */
@@ -128,8 +128,8 @@ describe('collecting turn by turn', () => {
     expect(two.body.data).toMatchObject({ receivedAmount: '20000.00', remainingToReceive: '0.00' });
     expect(Number(await balanceOf(ctx, cash)) - Number(before)).toBe(20000);
 
-    // Collecting is a wallet movement, never income; the association keeps going until its installments are paid.
-    expect((await ctx.rawDb.query<{ n: number }>('SELECT count(*)::int AS n FROM income_transactions')).rows[0]!.n).toBe(0);
+    // Each collection is one income record of what was received; the association keeps going until its installments are paid.
+    expect((await ctx.rawDb.query<{ amount: string }>('SELECT amount::text FROM income_transactions ORDER BY id')).rows.map((r) => r.amount)).toEqual(['10000.00', '10000.00']);
     expect(two.body.data.status).toBe('active');
   });
 

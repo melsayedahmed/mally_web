@@ -94,6 +94,10 @@ export async function deleteAssociation(q: Queryable, id: number): Promise<void>
   );
   const expenseIds = rows.flatMap((r) => (r.expense_transaction_id === null ? [] : [r.expense_transaction_id]));
   if (expenseIds.length) await q.query('DELETE FROM expense_transactions WHERE id = ANY($1::int[])', [expenseIds]);
+  // Collections booked as income leave with their income records.
+  const payouts = await q.query<{ income_transaction_id: number | null }>('DELETE FROM association_payouts WHERE association_id = $1 RETURNING income_transaction_id', [id]);
+  const incomeIds = payouts.rows.flatMap((r) => (r.income_transaction_id === null ? [] : [r.income_transaction_id]));
+  if (incomeIds.length) await q.query('DELETE FROM income_transactions WHERE id = ANY($1::int[])', [incomeIds]);
   await q.query('DELETE FROM associations WHERE id = $1', [id]);
 }
 
@@ -242,14 +246,16 @@ export async function getPayout(q: Queryable, associationId: number, id: number)
 }
 
 export async function insertPayout(q: Queryable, values: Omit<AssociationPayout, 'id' | 'createdAt' | 'updatedAt'>): Promise<void> {
-  await q.query('INSERT INTO association_payouts (association_id, turn_id, date, amount, wallet_id, notes) VALUES ($1, $2, $3, $4, $5, $6)', [
-    values.associationId,
-    values.turnId,
-    values.date,
-    values.amount,
-    values.walletId,
-    values.notes,
-  ]);
+  await q.query(
+    'INSERT INTO association_payouts (association_id, turn_id, date, amount, wallet_id, notes, income_transaction_id, request_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
+    [values.associationId, values.turnId, values.date, values.amount, values.walletId, values.notes, values.incomeTransactionId, values.requestId],
+  );
+}
+
+/** A collection already recorded with this idempotency key (a retry), on any association. */
+export async function findPayoutByRequest(q: Queryable, requestId: string): Promise<AssociationPayout | null> {
+  const { rows } = await q.query<Row>('SELECT * FROM association_payouts WHERE request_id = $1', [requestId]);
+  return rows[0] ? mapRow<AssociationPayout>(rows[0]) : null;
 }
 
 export async function deletePayout(q: Queryable, id: number): Promise<void> {

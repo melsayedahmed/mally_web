@@ -17,8 +17,12 @@
  *   to a card is a card repayment (the purchase itself never left cash);
  *   installments paid outside the app are listed, not cash. Reconciled: the
  *   lines' net equals the cash wallets' net from wallet_movements.
- * - savingsRate: income records against every expense (as today) and against
- *   every expense but association contributions (corrected).
+ * - savingsRate: income records against every expense (as today) and, corrected,
+ *   income but association collections against every expense but association
+ *   contributions — the contributions and the collection that returns them
+ *   are both left out, so a collection month shows no false saving. A
+ *   collection booked as income is on the association_payout cash-flow line,
+ *   like one recorded before collections were income.
  * - financingCosts: debt interest and fees (their linked cost expense, split
  *   by the repayment's own figures), installment interest and fees (the plan's
  *   expenses), transfer fees, expense fees (expense records), and gold / silver
@@ -109,6 +113,8 @@ interface MovementRow {
   amount: string;
   card_wallet: boolean;
   other_card: boolean | null;
+  /** An income record that is an association collection. */
+  association_income: boolean | null;
 }
 
 const acc = () => ({ amount: Money.zero(), count: 0 });
@@ -132,7 +138,8 @@ export async function getFinancialReports(q: Queryable, range: DateRange, view?:
               EXISTS (SELECT 1 FROM credit_cards c WHERE c.wallet_id = m.wallet_id) AS card_wallet,
               CASE WHEN m.kind IN ('transfer_in', 'transfer_out') THEN
                 EXISTS (SELECT 1 FROM wallet_transfers t JOIN credit_cards c ON c.wallet_id = CASE WHEN m.kind = 'transfer_in' THEN t.from_wallet_id ELSE t.to_wallet_id END
-                         WHERE t.id = m.source_id) END AS other_card
+                         WHERE t.id = m.source_id) END AS other_card,
+              CASE WHEN m.kind = 'income' THEN EXISTS (SELECT 1 FROM association_payouts ap WHERE ap.income_transaction_id = m.source_id) END AS association_income
          FROM wallet_movements m JOIN wallets mw ON mw.id = m.wallet_id ${viewJoin(v, 'mw')}
         WHERE m.date >= $1 AND m.date < $2`,
       args,
@@ -144,8 +151,9 @@ export async function getFinancialReports(q: Queryable, range: DateRange, view?:
         WHERE m.date >= $1 AND m.date < $2 AND NOT EXISTS (SELECT 1 FROM credit_cards c WHERE c.wallet_id = m.wallet_id)`,
       [...args, WALLET_MOVEMENT_KINDS.filter((k) => WALLET_MOVEMENT_EFFECT[k] === 1)],
     ),
-    q.query<{ total: string }>(
-      `SELECT coalesce(sum(round(t.amount * fx.factor, 2)), 0)::numeric(20,2)::text AS total
+    q.query<{ total: string; associations: string }>(
+      `SELECT coalesce(sum(round(t.amount * fx.factor, 2)), 0)::numeric(20,2)::text AS total,
+              coalesce(sum(round(t.amount * fx.factor, 2)) FILTER (WHERE EXISTS (SELECT 1 FROM association_payouts ap WHERE ap.income_transaction_id = t.id)), 0)::numeric(20,2)::text AS associations
          FROM income_transactions t JOIN wallets w ON w.id = t.wallet_id ${viewJoin(v, 'w')}
         WHERE t.date >= $1 AND t.date < $2`,
       args,
@@ -202,6 +210,8 @@ export async function getFinancialReports(q: Queryable, range: DateRange, view?:
         continue;
       }
       line = m.kind === 'transfer_out' ? 'card_repayment' : 'card_cash_advance';
+    } else if (m.kind === 'income' && m.association_income) {
+      line = CASH_LINE.association_payout;
     } else {
       line = CASH_LINE[m.kind];
     }
@@ -246,6 +256,7 @@ export async function getFinancialReports(q: Queryable, range: DateRange, view?:
   const costRows = FINANCING_COST_KINDS.map((kind) => ({ kind, ...out(costs.get(kind)!) }));
 
   const incomeTotal = Money.of(income.rows[0]!.total);
+  const correctedIncome = incomeTotal.minus(income.rows[0]!.associations);
   const corrected = totalExpenses.minus(kinds.get('association_contribution')!.amount);
 
   const headline: FinancialHeadline = {
@@ -254,7 +265,7 @@ export async function getFinancialReports(q: Queryable, range: DateRange, view?:
     obligations: Money.sum(lineRows.filter((l) => (OBLIGATION_LINES as readonly string[]).includes(l.line)).map((l) => l.outflow)).toString(),
     investingNet: sections.find((x) => x.section === 'investing')!.net,
     cashNet: cashNet.toString(),
-    correctedSavingsPercent: rate(incomeTotal, corrected),
+    correctedSavingsPercent: rate(correctedIncome, corrected),
   };
 
   return {
@@ -291,8 +302,9 @@ export async function getFinancialReports(q: Queryable, range: DateRange, view?:
       income: incomeTotal.toString(),
       currentExpenses: totalExpenses.toString(),
       currentPercent: rate(incomeTotal, totalExpenses),
+      correctedIncome: correctedIncome.toString(),
       correctedExpenses: corrected.toString(),
-      correctedPercent: rate(incomeTotal, corrected),
+      correctedPercent: rate(correctedIncome, corrected),
       incomplete: kinds.get('unknown')!.count > 0,
     },
     financingCosts: { kinds: costRows, total: Money.sum(costRows.map((c) => c.amount)).toString() },

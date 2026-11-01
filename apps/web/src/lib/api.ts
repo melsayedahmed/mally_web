@@ -52,7 +52,7 @@ const CONTENT_PATHS = ['/updates', '/admin/updates', '/billing', '/admin/billing
  * Records the system keeps under a fixed name (looked up by that name, never
  * renamed): shown in the interface language wherever they appear.
  */
-const SYSTEM_NAMES = new Set(['جمعيات', 'عائد شهادات']);
+const SYSTEM_NAMES = new Set(['جمعيات', 'عائد شهادات', 'استلام جمعيات']);
 
 /**
  * In English: labels the server prepared in Arabic (month and status labels,

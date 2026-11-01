@@ -36,7 +36,8 @@ const INCOME: TxSpec = {
     CASE WHEN EXISTS (SELECT 1 FROM certificate_returns cr WHERE cr.income_transaction_id = t.id)
            OR EXISTS (SELECT 1 FROM bank_certificates bc WHERE bc.maturity_income_transaction_id = t.id)
          THEN 'certificate'
-         WHEN EXISTS (SELECT 1 FROM freelance_receipts fr WHERE fr.income_transaction_id = t.id) THEN 'freelance' END AS linked_to`,
+         WHEN EXISTS (SELECT 1 FROM freelance_receipts fr WHERE fr.income_transaction_id = t.id) THEN 'freelance'
+         WHEN EXISTS (SELECT 1 FROM association_payouts ap WHERE ap.income_transaction_id = t.id) THEN 'association' END AS linked_to`,
   from: `income_transactions t
     JOIN wallets w ON w.id = t.wallet_id
     JOIN income_sources s ON s.id = t.income_source_id`,

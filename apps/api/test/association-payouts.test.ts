@@ -1,7 +1,7 @@
 /**
- * استلام الجمعية: collecting the pot returns contributions that were already
- * booked as expenses. It raises the receiving wallet but is never income and
- * never reduces expenses or budget usage.
+ * استلام الجمعية: collecting the pot is booked as income of the amount
+ * received (under «استلام جمعيات»), which raises the receiving wallet once.
+ * It never reduces expenses or budget usage (the contributions stay expenses).
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type TestContext, createTestContext, createWallet } from './helpers';
@@ -26,7 +26,7 @@ const balance = async (id: number) => (await data(`/api/wallets/${id}`)).balance
 const receive = (amount: string, date = '2026-09-05', walletId = bank) => ctx.post(`/api/associations/${assoc}/payouts`, { date, amount, walletId });
 
 describe('collecting the pot', () => {
-  it('increases the wallet; income, expenses and budget are unchanged', async () => {
+  it('increases the wallet and income by the amount received; expenses and budget are unchanged', async () => {
     const before = await data('/api/dashboard/overview?year=2026&month=9');
     const budgetBefore = (await data('/api/budgets?year=2026&month=9')).totals.totalActual;
     const res = await receive('10000');
@@ -35,20 +35,22 @@ describe('collecting the pot', () => {
     expect(res.body.data.payouts).toHaveLength(1);
     expect(await balance(bank)).toBe('10000.00');
     const after = await data('/api/dashboard/overview?year=2026&month=9');
-    expect([after.kpis.monthlyIncome, after.kpis.monthlyExpenses, after.kpis.net]).toEqual([before.kpis.monthlyIncome, before.kpis.monthlyExpenses, before.kpis.net]);
+    expect(Number(after.kpis.monthlyIncome) - Number(before.kpis.monthlyIncome)).toBe(10000);
+    expect(after.kpis.monthlyExpenses).toBe(before.kpis.monthlyExpenses);
     expect((await data('/api/budgets?year=2026&month=9')).totals.totalActual).toBe(budgetBefore);
-    expect((await data('/api/income?year=2026')).total).toBe(0);
+    expect((await data('/api/income?year=2026')).total).toBe(1);
     // Wallet total (and so net worth) rises by the pot.
     expect(Number(after.kpis.totalWalletBalance) - Number(before.kpis.totalWalletBalance)).toBe(10000);
   });
 
-  it('appears in the ledger and wallet statement as «استلام جمعية» with the association name', async () => {
+  it('appears in the ledger and wallet statement once, as income named after the association', async () => {
     await ctx.post(`/api/associations/${assoc}/payouts`, { date: '2026-09-05', amount: '10000', walletId: bank, notes: 'قبضت الجمعية' });
     const ledger = await data('/api/ledger?year=2026&month=9');
-    expect(ledger.find((m: { kind: string }) => m.kind === 'association_payout')).toMatchObject({ amount: '10000.00', description: 'جمعية', walletId: bank });
+    expect(ledger.filter((m: { walletId: number }) => m.walletId === bank)).toEqual([expect.objectContaining({ kind: 'income', amount: '10000.00', description: 'استلام جمعية «جمعية» — استلام' })]);
     const st = await data(`/api/wallets/${bank}/statement?year=2026&month=9`);
-    expect(st.statement.entries.find((r: { kind: string }) => r.kind === 'association_payout')).toMatchObject({ counterpart: 'جمعية', notes: 'قبضت الجمعية' });
-    expect((await data(`/api/wallets/${bank}`)).balance.totals.association_payout).toBe('10000.00');
+    expect(st.statement.entries.filter((r: { kind: string }) => r.kind !== 'opening')).toEqual([expect.objectContaining({ kind: 'income', notes: 'قبضت الجمعية' })]);
+    const totals = (await data(`/api/wallets/${bank}`)).balance.totals;
+    expect([totals.income, totals.association_payout]).toEqual(['10000.00', '0.00']);
   });
 
   it('allows partial collections (e.g. a «فرد ونصف» share) up to the total contributions', async () => {

@@ -85,7 +85,7 @@ export const WALLET_MOVEMENT_CLASS: Readonly<Record<WalletMovementKind, Movement
   gold_sale: 'investment',
   certificate_purchase: 'investment',
   certificate_redemption: 'investment',
-  /** The installments were booked as expenses; collecting the pot returns them — never income. */
+  /** A collection recorded before collections were income (newer ones move the wallet as their income record). */
   association_payout: 'savings',
   /** Capital moved to / from a stock portfolio in linked mode (an asset, never income or expense). */
   investment_funding: 'investment',

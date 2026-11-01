@@ -45,7 +45,7 @@ async function independentBalances(): Promise<Map<number, string>> {
       - COALESCE((SELECT sum(CASE WHEN type = 'buy' THEN purchase_price ELSE -purchase_price END) FROM gold_transactions x WHERE x.wallet_id = w.id), 0)
       - COALESCE((SELECT sum(principal) FROM bank_certificates x WHERE x.wallet_id = w.id), 0)
       + COALESCE((SELECT sum(principal) FROM bank_certificates x WHERE x.redemption_wallet_id = w.id AND x.redeemed_date IS NOT NULL), 0)
-      + COALESCE((SELECT sum(amount)    FROM association_payouts x WHERE x.wallet_id = w.id), 0)
+      + COALESCE((SELECT sum(amount)    FROM association_payouts x WHERE x.wallet_id = w.id AND x.income_transaction_id IS NULL), 0)
       + COALESCE((SELECT sum(CASE WHEN type = 'withdrawal' THEN net_amount ELSE -net_amount END) FROM investment_transactions x
                    WHERE x.wallet_id = w.id AND x.reversed_at IS NULL AND x.type IN ('deposit', 'withdrawal')), 0)
       + COALESCE((SELECT sum(CASE WHEN type = 'withdrawal' THEN amount ELSE -amount END) FROM investment_cloud_transactions x

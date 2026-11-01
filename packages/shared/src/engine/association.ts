@@ -357,6 +357,8 @@ export interface CollectionTurnInput {
 }
 
 export type CollectionTurnStatus = 'collected' | 'current' | 'upcoming' | 'missed';
+/** How much of a turn has been received: nothing yet, part of it, or all of it. */
+export type TurnCollectionState = 'pending' | 'partial' | 'received';
 
 export interface CollectionTurn {
   id: number;
@@ -375,6 +377,8 @@ export interface CollectionTurn {
   remainingAmount: MoneyString;
   /** collected · current (today is its period) · upcoming · missed (its period passed without a recorded collection). */
   status: CollectionTurnStatus;
+  /** pending (nothing received) · partial (some received, some remaining) · received (all of it). */
+  collection: TurnCollectionState;
 }
 
 /**
@@ -427,6 +431,7 @@ export function associationCollectionTurns(
         receivedAmount: got.toString(),
         remainingAmount: remaining.isNegative() ? '0.00' : remaining.toString(),
         status,
+        collection: !remaining.isPositive() ? 'received' : got.isPositive() ? 'partial' : 'pending',
       };
     });
 }

@@ -28,7 +28,9 @@ import {
   resolveAssociationAmounts,
   today,
 } from '@pfm/shared';
+import { useState } from 'react';
 import { formatMoney } from '../../lib/money';
+import { newRequestId } from '../../lib/request-id';
 import { Button } from '../../components/ui/Button';
 import { MoneyText } from '../../components/ui/Card';
 import { FieldShell, MoneyField, SelectField, TextAreaField, TextField } from '../../components/ui/Field';
@@ -481,12 +483,14 @@ export function PaymentFormModal({
 
 /**
  * استلام الجمعية — record collecting the pot (or part of it) into a wallet.
- * The installments were already counted as expenses, so this is not income:
- * the wallet rises, monthly income does not.
+ * The amount received is booked as income under «استلام جمعيات» (the server
+ * does it with the collection, in one transaction). requestId is fixed for
+ * the dialog, so a retried submit records nothing twice.
  */
 export function PayoutFormModal({ association, onClose }: { association: AssociationListItem; onClose: () => void }) {
   const wallets = useMasterList('wallets');
   const { receivePayout } = useAssociationMutations();
+  const [requestId] = useState(newRequestId);
   const todayDate = today();
   const { form, set, errors, submit } = useEntityForm({
     date: association.payoutDate && association.payoutDate <= todayDate ? association.payoutDate : todayDate,
@@ -495,7 +499,7 @@ export function PayoutFormModal({ association, onClose }: { association: Associa
     notes: '',
   });
   const busy = receivePayout.isPending;
-  const prepare = (f: typeof form) => ({ ...f, walletId: f.walletId ? Number(f.walletId) : undefined });
+  const prepare = (f: typeof form) => ({ ...f, walletId: f.walletId ? Number(f.walletId) : undefined, requestId });
   const onSubmit = submit(
     associationPayoutCreateSchema,
     (data) => receivePayout.mutateAsync({ id: association.id, body: data }),
@@ -510,7 +514,7 @@ export function PayoutFormModal({ association, onClose }: { association: Associa
       busy={busy}
       size="sm"
       title={tl('استلام الجمعية — {0}', [association.name])}
-      description={tl('يدخل المبلغ المحفظة كاسترداد لأقساطك، ولا يُحتسب دخلاً.')}
+      description={tl('يُسجل المبلغ المستلم فعلاً دخلاً تحت «استلام جمعيات» ويدخل المحفظة المختارة.')}
       footer={footer('payout-form', busy, onClose, tl('تسجيل الاستلام'))}
     >
       <form id="payout-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
@@ -540,18 +544,25 @@ export function PayoutFormModal({ association, onClose }: { association: Associa
   );
 }
 
-/** Collect ONE turn: its amount is fixed (one share's pot, or half for a half share). */
+/**
+ * Collect ONE turn (one share's pot, or half for a half share): what is left
+ * of it, or part of it — the rest can be collected later. The amount received
+ * is booked as income (server side, with the collection); requestId is fixed
+ * for the dialog, so a retried submit records nothing twice.
+ */
 export function TurnCollectModal({ association, turn, onClose }: { association: AssociationListItem; turn: CollectionTurn; onClose: () => void }) {
   const wallets = useMasterList('wallets');
   const { collectTurn } = useAssociationMutations();
+  const [requestId] = useState(newRequestId);
   const todayDate = today();
   const { form, set, errors, submit } = useEntityForm({
     date: turn.date <= todayDate ? turn.date : todayDate,
+    amount: turn.remainingAmount,
     walletId: String(association.defaultWalletId ?? ''),
     notes: '',
   });
   const busy = collectTurn.isPending;
-  const prepare = (f: typeof form) => ({ ...f, walletId: f.walletId ? Number(f.walletId) : undefined });
+  const prepare = (f: typeof form) => ({ ...f, walletId: f.walletId ? Number(f.walletId) : undefined, requestId });
   const onSubmit = submit(
     associationTurnCollectSchema,
     (data) => collectTurn.mutateAsync({ id: association.id, turnId: turn.id, body: data }),
@@ -566,22 +577,35 @@ export function TurnCollectModal({ association, turn, onClose }: { association: 
       busy={busy}
       size="sm"
       title={tl('استلام {0} — {1}', [turn.label, association.name])}
-      description={tl('يدخل المبلغ المحفظة كاسترداد لأقساطك، ولا يُحتسب دخلاً.')}
+      description={tl('يُسجل المبلغ المستلم فعلاً دخلاً تحت «استلام جمعيات» ويدخل المحفظة المختارة. يمكنك استلام جزء الآن والباقي لاحقاً.')}
       footer={footer('turn-collect-form', busy, onClose, tl('تسجيل الاستلام'))}
     >
       <form id="turn-collect-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
-        <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-50 px-3 py-2.5 text-xs dark:bg-slate-800/50">
+        <div className="grid grid-cols-3 gap-2 rounded-xl bg-slate-50 px-3 py-2.5 text-xs dark:bg-slate-800/50">
           <div>
-            <p className="text-slate-500">{tl('مبلغ هذا الدور')}</p>
+            <p className="text-slate-500">{tl('المتوقع')}</p>
+            <MoneyText value={turn.amount} className="text-sm font-bold" />
+          </div>
+          <div>
+            <p className="text-slate-500">{tl('المستلم')}</p>
+            <MoneyText value={turn.receivedAmount} className="text-sm font-bold" />
+          </div>
+          <div>
+            <p className="text-slate-500">{tl('المتبقي')}</p>
             <MoneyText value={turn.remainingAmount} className="text-sm font-bold" />
           </div>
-          <div>
-            <p className="text-slate-500">{tl('موعده')}</p>
-            <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
-              {turn.periodLabel} · {formatShortDate(turn.date)}
-            </p>
-          </div>
         </div>
+        <p className="text-xs text-slate-500">
+          {tl('موعده')}: {turn.periodLabel} · {formatShortDate(turn.date)}
+        </p>
+        <MoneyField
+          label={tl('المبلغ المستلم')}
+          required
+          value={form.amount}
+          onChange={(e) => set('amount', e.target.value)}
+          error={errors.amount}
+          hint={tl('حتى {0}', [formatMoney(turn.remainingAmount)])}
+        />
         <TextField label={tl('تاريخ الاستلام')} type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
         <SelectField label={tl('المحفظة المستلم فيها')} required value={form.walletId} onChange={(e) => set('walletId', e.target.value)} error={errors.walletId}>
           <option value="">{tl('اختر المحفظة…')}</option>

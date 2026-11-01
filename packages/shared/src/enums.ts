@@ -315,3 +315,5 @@ export const TRANSFER_FEES_CATEGORY_NAME = t('رسوم التحويل');
 export const ASSOCIATIONS_CATEGORY_NAME = t('جمعيات');
 /** System income source that received certificate returns are booked under. */
 export const CERTIFICATE_RETURNS_SOURCE_NAME = t('عائد شهادات');
+/** System income source that association collections are booked under (created on the first collection). */
+export const ASSOCIATION_PAYOUTS_SOURCE_NAME = t('استلام جمعيات');

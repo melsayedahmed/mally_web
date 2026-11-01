@@ -95,7 +95,7 @@ function Report({ r, netWorth, scope }: { r: FinancialReports; netWorth: string 
         <StatTile label={t('نسبة الادخار الحالية')} hint={t('(الدخل − كل المصروفات) ÷ الدخل — كما في التقرير الشهري')}>
           {percent(s.currentPercent)}
         </StatTile>
-        <StatTile label={t('نسبة الادخار المصححة')} hint={s.incomplete ? t('تقديرية: توجد مصروفات غير مصنّفة') : t('(الدخل − المصروفات عدا أقساط الجمعيات) ÷ الدخل')}>
+        <StatTile label={t('نسبة الادخار المصححة')} hint={s.incomplete ? t('تقديرية: توجد مصروفات غير مصنّفة') : t('(الدخل عدا استلام الجمعيات − المصروفات عدا أقساط الجمعيات) ÷ الدخل عدا استلام الجمعيات')}>
           <span className="inline-flex items-center gap-2">
             {percent(s.correctedPercent)}
             {s.incomplete && <Badge tone="warning">{t('غير مكتملة')}</Badge>}
@@ -177,7 +177,7 @@ function Report({ r, netWorth, scope }: { r: FinancialReports; netWorth: string 
 }
 
 const HEADLINE: { key: keyof Omit<FinancialHeadline, 'correctedSavingsPercent'>; label: string; hint: string; colored?: boolean; lowerIsBetter?: boolean }[] = [
-  { key: 'income', label: 'الدخل', hint: 'سجلات الدخل فقط — لا استلام جمعيات ولا سحب استثمارات ولا ديون' },
+  { key: 'income', label: 'الدخل', hint: 'سجلات الدخل، ومنها استلام الجمعيات — لا سحب استثمارات ولا ديون' },
   { key: 'consumption', label: 'الاستهلاك الفعلي', hint: 'مصروفات عادية وأصل مشتريات التقسيط، بلا جمعيات ولا فوائد ولا رسوم', lowerIsBetter: true },
   { key: 'obligations', label: 'الالتزامات المالية المدفوعة', hint: 'أصل الديون وفوائدها وسداد البطاقات وأقساط الجمعيات (نقداً)' },
   { key: 'investingNet', label: 'صافي حركات الاستثمار', hint: 'المسترد من الاستثمارات − المدفوع فيها؛ سالب = استثمرت أكثر', colored: true },

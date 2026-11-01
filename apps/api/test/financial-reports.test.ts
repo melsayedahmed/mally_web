@@ -130,10 +130,14 @@ describe('the month with every kind of movement', () => {
     expect(Number(kind(r, 'installment_interest').amount)).toBeGreaterThan(0);
     expect(r.accrual.unknown).toEqual({ amount: '0.00', count: 0 });
 
-    expect(r.savingsRate.income).toBe('30000.00');
+    // The collection is income (40,000 in all); the corrected rate leaves it out, as it leaves out the contribution.
+    expect(r.savingsRate.income).toBe('40000.00');
+    expect(r.savingsRate.correctedIncome).toBe('30000.00');
     expect(r.savingsRate.currentExpenses).toBe(raw.s);
     expect(Number(r.savingsRate.correctedExpenses)).toBe(Number(raw.s) - 1000);
-    expect(Number(r.savingsRate.correctedPercent)).toBeGreaterThan(Number(r.savingsRate.currentPercent));
+    // (income without collections − expenses without contributions) ÷ income without collections; the current rate counts the collection.
+    expect(Number(r.savingsRate.correctedPercent)).toBeCloseTo(((30000 - (Number(raw.s) - 1000)) / 30000) * 100, 2);
+    expect(Number(r.savingsRate.currentPercent)).toBeCloseTo(((40000 - Number(raw.s)) / 40000) * 100, 2);
     expect(r.savingsRate.incomplete).toBe(false);
 
     expect(cost(r, 'debt_interest')).toMatchObject({ amount: '100.00' });
