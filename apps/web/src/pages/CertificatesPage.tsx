@@ -21,6 +21,7 @@ import { EmptyState, ErrorState, Skeleton, Spinner } from '../components/ui/Stat
 import { useToast } from '../components/ui/Toast';
 import { CertificateFormModal, RateChangeModal, ReceiveReturnModal, RedeemModal } from '../features/certificates/forms';
 import { useCertificate, useCertificateMutations, useCertificates } from '../features/certificates/hooks';
+import { UpcomingReturnsList } from '../features/certificates/UpcomingReturns';
 import { StatusBadge } from '../features/settings/components';
 import { StatTile } from '../features/transactions/charts';
 import { ApiError } from '../lib/api';
@@ -524,29 +525,15 @@ export function CertificatesPage() {
           {upcomingReturns.length === 0 ? (
             <EmptyState icon={<CalendarClock className="size-7" />} title={t('لا توجد عوائد قادمة')} />
           ) : (
-            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-              {upcomingReturns.map((r) => {
-                const cert = certificates.find((c) => c.id === r.certificateId)!;
-                return (
-                  <li key={r.returnId} className="flex items-center gap-3 px-5 py-3 text-sm">
-                    <span className="min-w-0 flex-1">
-                      <span className="block font-medium text-slate-800 dark:text-slate-100">
-                        {t('{0} · العائد {1}', [r.certificateNumber, r.sequence])}
-                        {r.destinationWalletName && <span className="ms-1 text-xs font-normal text-slate-500">← {r.destinationWalletName}</span>}
-                      </span>
-                      <span className="flex items-center gap-1.5 text-xs text-slate-500">
-                        {formatShortDate(r.dueDate)}
-                        {r.overdue && <Badge tone="warning">{t('لم يُستلم')}</Badge>}
-                      </span>
-                    </span>
-                    <MoneyText value={r.expectedAmount} className="font-semibold" />
-                    <Button size="sm" variant="secondary" onClick={() => setReceiving({ certificate: cert, ret: { id: r.returnId, sequence: r.sequence, dueDate: r.dueDate, amount: r.expectedAmount, destinationWalletId: r.destinationWalletId } })}>
-                      {t('استلام')}
-                    </Button>
-                  </li>
-                );
-              })}
-            </ul>
+            <UpcomingReturnsList
+              returns={upcomingReturns}
+              onReceive={(r) =>
+                setReceiving({
+                  certificate: certificates.find((c) => c.id === r.certificateId)!,
+                  ret: { id: r.returnId, sequence: r.sequence, dueDate: r.dueDate, amount: r.expectedAmount, destinationWalletId: r.destinationWalletId },
+                })
+              }
+            />
           )}
         </Card>
       </div>

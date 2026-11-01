@@ -316,22 +316,22 @@
       }
     },
     "certificates": {
-      "sourceHash": "989d47d70f7dafe4",
-      "capturedAt": "2026-10-31T23:07:53.927Z",
-      "appVersion": "0.1.0+4e40339+changes",
+      "sourceHash": "dceb48dfbe8cda4b",
+      "capturedAt": "2026-11-01T11:50:00.385Z",
+      "appVersion": "0.1.0+cccdc59+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/certificates.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 91801
+            "bytes": 91106
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/certificates.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 84867
+            "bytes": 84893
           }
         },
         "en": {
@@ -339,13 +339,13 @@
             "src": "/guide/shots/en/desktop/certificates.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 94795
+            "bytes": 92180
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/certificates.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 93262
+            "bytes": 99930
           }
         }
       }

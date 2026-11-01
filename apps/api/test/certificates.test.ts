@@ -169,4 +169,33 @@ describe('summary', () => {
     expect([...dates].sort()).toEqual(dates);
     expect(o.upcomingTotal).toBe('7750.00'); // both next quarterly returns are within 90 days: 6750 + 1000
   });
+
+  it('lists overdue returns first (oldest first), then the upcoming ones nearest first — across certificates, dates untouched', async () => {
+    const t = today();
+    // Issued 7 and 8 months ago: each has quarterly returns already due and not received, interleaved by date.
+    await create({ certificateNumber: 'P', maturityDate: addMonths(t, 29), durationYears: 3 });
+    await create({ certificateNumber: 'Q', maturityDate: addMonths(t, 28), durationYears: 3 });
+    const o = (await ctx.get('/api/certificates')).body.data;
+    const list = o.upcomingReturns as { dueDate: string; overdue: boolean; certificateNumber: string }[];
+    const overdue = list.filter((r) => r.overdue);
+    const upcoming = list.filter((r) => !r.overdue);
+    expect(overdue.length).toBeGreaterThanOrEqual(4);
+    expect(new Set(overdue.map((r) => r.certificateNumber))).toEqual(new Set(['P', 'Q']));
+    expect(upcoming.length).toBeGreaterThan(0);
+    // Overdue first, then upcoming; each group by date ascending.
+    expect(list).toEqual([...overdue, ...upcoming]);
+    for (const group of [overdue, upcoming]) {
+      const dates = group.map((r) => r.dueDate);
+      expect([...dates].sort()).toEqual(dates);
+    }
+    expect(overdue.every((r) => r.dueDate < t)).toBe(true);
+    expect(upcoming.every((r) => r.dueDate >= t)).toBe(true);
+    // The stored schedule, as listed for the certificates: the same dates, full ISO dates with their year.
+    const stored = new Set<string>();
+    for (const c of o.certificates as { id: number }[]) {
+      const d = (await ctx.get(`/api/certificates/${c.id}`)).body.data;
+      for (const r of d.returns as { dueDate: string; status: string }[]) if (r.status === 'expected') stored.add(r.dueDate);
+    }
+    expect(list.every((r) => /^\d{4}-\d{2}-\d{2}$/.test(r.dueDate) && stored.has(r.dueDate))).toBe(true);
+  });
 });

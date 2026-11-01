@@ -92,6 +92,7 @@ export const INVEST_TOPICS: GuideTopic[] = [
     elements: [
       L('بطاقة لكل شهادة: الأصل، العائد السنوي، دورية الصرف، تاريخ الاستحقاق، الأيام المتبقية، الحالة.', 'A card per certificate: principal, annual rate, payout frequency, maturity date, days left, status.'),
       L('جدول العوائد: الموعد، المبلغ المتوقع، المستلم فعلاً، والفرق.', 'The returns table: date, expected amount, actually received, and the difference.'),
+      L('«العوائد القادمة»: المتأخرة أولاً بشارة «متأخر»، ثم الأقرب فالأبعد، كل عائد بتاريخه كاملاً (اليوم والشهر والسنة) وزر لاستلامه.', '“Upcoming returns”: overdue ones first, marked “Overdue”, then the nearest onwards, each with its full date (day, month and year) and a button to receive it.'),
     ],
     workflows: [
       {
