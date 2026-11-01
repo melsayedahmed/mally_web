@@ -86,7 +86,7 @@ export const ACCOUNT_TOPICS: GuideTopic[] = [
       'When you keep a wallet or card in another currency (such as the dollar), you need a rate to move money between it and your pound wallets, or to see reports consolidated in one currency. Save your bank’s rates here to pick them in one tap instead of typing them every time.',
     ),
     elements: [
-      L('في الإعدادات ← «اللغة والعملات»، بعد لغة الواجهة وعملة الحساب.', 'In Settings → “Language and currencies”, after the interface language and the account currency.'),
+      L('في الإعدادات ← «اللغة والعملات»، بعد لغة الواجهة وعملة الحساب؛ أو من رابط «أسعار الصرف» في شريط «عرض الأرقام بـ» بلوحة التحكم والتقارير.', 'In Settings → “Language and currencies”, after the interface language and the account currency; or from the “Exchange rates” link in the “Show figures in” bar of the dashboard and reports.'),
       L('بطاقة لكل زوج عملات (مثل USD/EGP): السعر الساري اليوم — شراء البنك وبيعه والمرجعي — وتاريخ سريانه.', 'A card per currency pair (such as USD/EGP): today’s rate — the bank’s buy, sell and reference rates — and its effective date.'),
       L('سجل الأسعار: كل سعر بتاريخه ووقت تسجيله وتعديله، وعدد التحويلات التي طُبق عليها.', 'The rate history: each rate with its date, when it was recorded and edited, and how many transfers applied it.'),
       L('إضافة سعر، وتعديل سعر، وحذف سعر لم يُطبق على أي تحويل.', 'Add a rate, edit a rate, and delete one no transfer applied.'),
