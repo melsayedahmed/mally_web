@@ -12,7 +12,8 @@
  * - associations: each installment to pay and each turn to collect;
  * - certificates: each return and the maturity (the principal comes back);
  * - debts and loans with a due date; freelance payments expected from
- *   clients; savings goals' target dates.
+ *   clients; life events' planned payments and target dates (Pro; planned
+ *   amounts only — never counted as income or expenses).
  *
  * One event per record and date (the key), so a record reached through two
  * paths is listed once. Amounts are in the event's own currency (its
@@ -27,7 +28,7 @@ import { t } from './i18n';
 import type { MoneyString } from './money';
 import { MSG, isoDate } from './validation/primitives';
 
-export const CALENDAR_TYPES = ['recurring', 'salary', 'installments', 'cards', 'associations', 'certificates', 'debts', 'loans', 'freelance', 'goals'] as const;
+export const CALENDAR_TYPES = ['recurring', 'salary', 'installments', 'cards', 'associations', 'certificates', 'debts', 'loans', 'freelance', 'life_events'] as const;
 export type CalendarType = (typeof CALENDAR_TYPES)[number];
 export const CALENDAR_TYPE_LABELS: Record<CalendarType, () => string> = {
   recurring: () => t('المعاملات المتكررة'),
@@ -39,7 +40,7 @@ export const CALENDAR_TYPE_LABELS: Record<CalendarType, () => string> = {
   debts: () => t('الديون'),
   loans: () => t('السلف'),
   freelance: () => t('الفريلانس'),
-  goals: () => t('أهداف الادخار'),
+  life_events: () => t('المناسبات الكبرى'),
 };
 
 export const CALENDAR_SOURCES = [
@@ -56,7 +57,8 @@ export const CALENDAR_SOURCES = [
   'debt_due',
   'loan_due',
   'freelance_payment',
-  'goal_target',
+  'life_event_payment',
+  'life_event_target',
 ] as const;
 export type CalendarSource = (typeof CALENDAR_SOURCES)[number];
 
@@ -75,7 +77,8 @@ export const CALENDAR_SOURCE_LABELS: Record<CalendarSource, () => string> = {
   debt_due: () => t('موعد سداد دين'),
   loan_due: () => t('موعد استرداد سلفة'),
   freelance_payment: () => t('دفعة فريلانس'),
-  goal_target: () => t('موعد هدف ادخار'),
+  life_event_payment: () => t('دفعة مخططة لمناسبة'),
+  life_event_target: () => t('موعد مناسبة'),
 };
 
 export const CALENDAR_SOURCE_TYPE: Record<CalendarSource, CalendarType> = {
@@ -92,7 +95,8 @@ export const CALENDAR_SOURCE_TYPE: Record<CalendarSource, CalendarType> = {
   debt_due: 'debts',
   loan_due: 'loans',
   freelance_payment: 'freelance',
-  goal_target: 'goals',
+  life_event_payment: 'life_events',
+  life_event_target: 'life_events',
 };
 
 export type CalendarFlow = 'income' | 'expense' | 'neutral';
@@ -111,7 +115,9 @@ export const CALENDAR_SOURCE_FLOW: Record<CalendarSource, CalendarFlow> = {
   debt_due: 'expense',
   loan_due: 'neutral',
   freelance_payment: 'income',
-  goal_target: 'neutral',
+  // Planned, not yet money: never added to the expected income or expenses.
+  life_event_payment: 'neutral',
+  life_event_target: 'neutral',
 };
 
 /**

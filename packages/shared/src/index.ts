@@ -41,5 +41,5 @@ export * from './mcp';
 export * from './search';
 export * from './activity';
 export * from './getting-started';
-export * from './goals';
+export * from './life-events';
 export * from './calendar';

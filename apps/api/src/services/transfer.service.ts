@@ -59,6 +59,7 @@ import { findNameConflict, getSystemCategory } from '../repositories/reference.r
 import * as repo from '../repositories/transfers.repo';
 import { type Conversion, conversionAt, feeChoiceOf, listConversionSettings, recordedFee, resolveConversion } from './currency.service';
 import { requireWallet, requireWalletForEdit } from './guards';
+import { assertNotLifeEventMoney } from './life-event-links';
 import { assertWalletCovers } from './wallet.service';
 
 const SAME_WALLET = () =>
@@ -239,6 +240,12 @@ export function updateTransfer(db: Database, id: number, patch: TransferUpdate):
     const date = patch.date ?? existing.date;
     const amount = patch.amount ?? existing.amount;
     if (fromId === toId) throw SAME_WALLET();
+    await assertNotLifeEventMoney(
+      tx,
+      'transfer',
+      id,
+      !Money.of(amount).eq(existing.amount) || date !== existing.date || fromId !== existing.fromWalletId || toId !== existing.toWalletId || (patch.applyFee !== undefined && patch.applyFee !== existing.applyFee),
+    );
     const from = await requireWalletForEdit(tx, fromId, date, fromId !== existing.fromWalletId, 'any');
     const to = await requireWalletForEdit(tx, toId, date, toId !== existing.toWalletId, 'any');
     const conversion = await conversionAfterEdit(tx, existing, from, to, amount, date, patch);

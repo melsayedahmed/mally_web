@@ -44,6 +44,8 @@ export interface GuideShot {
   signedOut?: boolean;
   /** Taken with a brand-new account (the first-run wizard). */
   freshAccount?: boolean;
+  /** Taken with the Pro demo account (Pro-only screens; the main demo account stays Free). */
+  pro?: boolean;
 }
 
 export interface GuideWorkflow {

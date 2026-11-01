@@ -126,6 +126,19 @@ try {
     sessions[lang] = { cookies: await ctx.cookies(), ids };
     await ctx.close();
   }
+  // The Pro demo accounts, only when a Pro-only screen is captured.
+  const proSessions = {} as Partial<Record<Lang, (typeof sessions)[Lang]>>;
+  if (targets.some((t) => t.shot.pro)) {
+    for (const lang of LANGS) {
+      const ctx = await newContext(lang, 'desktop');
+      const page = await ctx.newPage();
+      await page.goto(`${BASE}/login`, { waitUntil: 'load' });
+      const { ids, problems } = await seedDemo(page, lang, PASSWORD, { pro: true });
+      for (const p of problems) console.warn(`  seed pro (${lang}): ${p}`);
+      proSessions[lang] = { cookies: await ctx.cookies(), ids };
+      await ctx.close();
+    }
+  }
 
   for (const topic of targets) {
     const files = {} as Record<Lang, Record<ViewportName, { src: string; width: number; height: number; bytes: number }>>;
@@ -134,7 +147,7 @@ try {
       files[lang] = {} as Record<ViewportName, { src: string; width: number; height: number; bytes: number }>;
       for (const vp of Object.keys(VIEWPORTS) as ViewportName[]) {
         try {
-          files[lang][vp] = await capture(topic, lang, vp, sessions[lang]);
+          files[lang][vp] = await capture(topic, lang, vp, (topic.shot.pro ? proSessions[lang] : undefined) ?? sessions[lang]);
         } catch (e) {
           ok = false;
           failures.push(`${topic.id} (${lang} ${vp}): ${(e as Error).message.split('\n')[0]}`);

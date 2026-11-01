@@ -1,43 +1,122 @@
-import { calendarQuerySchema, goalActionSchema, goalCreateSchema, goalEntrySchema, goalUpdateSchema, idParamSchema, today } from '@pfm/shared';
-import type { FastifyInstance } from 'fastify';
+import {
+  FinancialRuleError,
+  calendarQuerySchema,
+  idParamSchema,
+  lifeEntrySchema,
+  lifeEventActionSchema,
+  lifeEventCreateSchema,
+  lifeEventUpdateSchema,
+  lifeItemSchema,
+  lifePlanSchema,
+  today,
+} from '@pfm/shared';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Database } from '../db/client';
 import { validate } from '../lib/validate';
+import { type MarketData, NO_MARKET_DATA } from '../market-data/provider';
+import { planState } from '../services/billing.service';
 import { getCalendar } from '../services/calendar.service';
-import * as goals from '../services/goals.service';
+import * as life from '../services/life-events.service';
 
-const entryParamsSchema = z.object({ id: z.coerce.number().int().positive(), entryId: z.coerce.number().int().positive() });
+const positiveId = z.coerce.number().int().positive();
+const itemParams = z.object({ id: positiveId, itemId: positiveId });
+const planParams = z.object({ id: positiveId, planId: positiveId });
+const entryParams = z.object({ id: positiveId, entryId: positiveId });
 
-/** The financial calendar and savings goals: the signed-in user's own (each request runs as that user). */
-export function planningRoutes(app: FastifyInstance, db: Database) {
+export const LIFE_EVENTS_PRO_REQUIRED = 'مخطط المناسبات الكبرى متاح لمشتركي Pro فقط. اشترك في Pro من صفحة «الاشتراك» — ما خططته يبقى محفوظاً كما هو.';
+
+/**
+ * The financial calendar and the Life Events Planner (Financial Lab): the
+ * signed-in user's own (each request runs as that user). The planner is Pro:
+ * every one of its routes checks the plan on the server, reads included — an
+ * account whose Pro ended keeps its plans untouched until it renews.
+ *
+ * The retired savings goals (/api/goals) have no routes: their rows stay in
+ * the database as they are, unreachable from the app.
+ */
+export function planningRoutes(app: FastifyInstance, db: Database, market: MarketData = NO_MARKET_DATA) {
+  const isPro = async (req: FastifyRequest) => (await planState(db, req.auth!.userId)).pro;
+  const requirePro = async (req: FastifyRequest) => {
+    if (!(await isPro(req))) throw new FinancialRuleError('PLAN_LIMIT', LIFE_EVENTS_PRO_REQUIRED, { feature: 'life_events' });
+  };
+
   /** Every dated money event between two dates, with filters and per-currency totals (read only). */
-  app.get('/api/calendar', async (req) => ({ data: await getCalendar(db, validate(calendarQuerySchema, req.query), today()) }));
+  app.get('/api/calendar', async (req) => ({ data: await getCalendar(db, validate(calendarQuerySchema, req.query), today(), { lifeEvents: await isPro(req) }) }));
 
-  app.get('/api/goals', async () => ({ data: await goals.overview(db, today()) }));
-  app.get('/api/goals/:id', async (req) => ({ data: await goals.getGoal(db, validate(idParamSchema, req.params).id, today()) }));
-  app.post('/api/goals', async (req, reply) => reply.status(201).send({ data: await goals.createGoal(db, validate(goalCreateSchema, req.body), today()) }));
-  app.put('/api/goals/:id', async (req) => {
-    const { id } = validate(idParamSchema, req.params);
-    return { data: await goals.updateGoal(db, id, validate(goalUpdateSchema, req.body), today()) };
+  app.get('/api/life-events', async (req) => {
+    await requirePro(req);
+    return { data: await life.overview(db, today(), market) };
+  });
+  app.get('/api/life-events/:id', async (req) => {
+    await requirePro(req);
+    return { data: await life.getEvent(db, validate(idParamSchema, req.params).id, today()) };
+  });
+  app.post('/api/life-events', async (req, reply) => {
+    await requirePro(req);
+    return reply.status(201).send({ data: await life.createEvent(db, validate(lifeEventCreateSchema, req.body), today()) });
+  });
+  app.put('/api/life-events/:id', async (req) => {
+    await requirePro(req);
+    return { data: await life.updateEvent(db, validate(idParamSchema, req.params).id, validate(lifeEventUpdateSchema, req.body), today()) };
   });
   /** Pause, resume, complete, cancel or reopen. */
-  app.post('/api/goals/:id/status', async (req) => {
-    const { id } = validate(idParamSchema, req.params);
-    return { data: await goals.setGoalStatus(db, id, validate(goalActionSchema, req.body).action, today()) };
+  app.post('/api/life-events/:id/status', async (req) => {
+    await requirePro(req);
+    return { data: await life.setEventStatus(db, validate(idParamSchema, req.params).id, validate(lifeEventActionSchema, req.body).action, today()) };
   });
-  /** Only a goal with no contributions or withdrawals. */
-  app.delete('/api/goals/:id', async (req, reply) => {
-    await goals.deleteGoal(db, validate(idParamSchema, req.params).id);
+  /** Only an event with no recorded entries. */
+  app.delete('/api/life-events/:id', async (req, reply) => {
+    await requirePro(req);
+    await life.deleteEvent(db, validate(idParamSchema, req.params).id);
     return reply.status(204).send();
   });
-  /** A contribution or withdrawal (with a wallet: a transfer to or from the goal's wallet). */
-  app.post('/api/goals/:id/entries', async (req, reply) => {
-    const { id } = validate(idParamSchema, req.params);
-    return reply.status(201).send({ data: await goals.addEntry(db, id, validate(goalEntrySchema, req.body), today()) });
+
+  app.post('/api/life-events/:id/items', async (req, reply) => {
+    await requirePro(req);
+    return reply.status(201).send({ data: await life.addItem(db, validate(idParamSchema, req.params).id, validate(lifeItemSchema, req.body), today()) });
   });
-  /** Correct a mistake: the entry goes, with the transfer it recorded. */
-  app.delete('/api/goals/:id/entries/:entryId', async (req) => {
-    const { id, entryId } = validate(entryParamsSchema, req.params);
-    return { data: await goals.deleteEntry(db, id, entryId, today()) };
+  app.put('/api/life-events/:id/items/:itemId', async (req) => {
+    await requirePro(req);
+    const { id, itemId } = validate(itemParams, req.params);
+    return { data: await life.updateItem(db, id, itemId, validate(lifeItemSchema, req.body), today()) };
+  });
+  app.delete('/api/life-events/:id/items/:itemId', async (req) => {
+    await requirePro(req);
+    const { id, itemId } = validate(itemParams, req.params);
+    return { data: await life.deleteItem(db, id, itemId, today()) };
+  });
+
+  /** Funding plans: assumptions to compare — nothing in them moves money. */
+  app.post('/api/life-events/:id/plans', async (req, reply) => {
+    await requirePro(req);
+    return reply.status(201).send({ data: await life.createPlan(db, validate(idParamSchema, req.params).id, validate(lifePlanSchema, req.body), today()) });
+  });
+  app.put('/api/life-events/:id/plans/:planId', async (req) => {
+    await requirePro(req);
+    const { id, planId } = validate(planParams, req.params);
+    return { data: await life.updatePlan(db, id, planId, validate(lifePlanSchema, req.body), today()) };
+  });
+  app.post('/api/life-events/:id/plans/:planId/activate', async (req) => {
+    await requirePro(req);
+    const { id, planId } = validate(planParams, req.params);
+    return { data: await life.activatePlan(db, id, planId, today()) };
+  });
+  app.delete('/api/life-events/:id/plans/:planId', async (req) => {
+    await requirePro(req);
+    const { id, planId } = validate(planParams, req.params);
+    return { data: await life.deletePlan(db, id, planId, today()) };
+  });
+
+  /** What actually happened: a contribution, withdrawal or payment — with its real transaction only when confirmed. */
+  app.post('/api/life-events/:id/entries', async (req, reply) => {
+    await requirePro(req);
+    return reply.status(201).send({ data: await life.addEntry(db, validate(idParamSchema, req.params).id, validate(lifeEntrySchema, req.body), today()) });
+  });
+  /** Correct a mistake: the entry goes, with the transfer or expense it created. */
+  app.delete('/api/life-events/:id/entries/:entryId', async (req) => {
+    await requirePro(req);
+    const { id, entryId } = validate(entryParams, req.params);
+    return { data: await life.deleteEntry(db, id, entryId, today()) };
   });
 }

@@ -41,6 +41,7 @@ import * as repo from '../repositories/transactions.repo';
 import { assertNotOnClosedStatement } from './credit-card-guards';
 import { requireCategory, requireWallet, requireWalletForEdit } from './guards';
 import { type ReportView, currencyOnly, isAccountView } from './currency.service';
+import { assertNotLifeEventMoney } from './life-event-links';
 import { transferFeesCategory } from './transfer.service';
 
 function assertEditable(row: ExpenseListItem): void {
@@ -153,6 +154,12 @@ export function updateExpense(db: Database, id: number, patch: ExpenseUpdate): P
     const walletId = patch.walletId ?? existing.walletId;
     const date = patch.date ?? existing.date;
     const amount = patch.amount ?? existing.amount;
+    await assertNotLifeEventMoney(
+      tx,
+      'expense',
+      id,
+      !Money.of(amount).eq(existing.amount) || date !== existing.date || walletId !== existing.walletId || (patch.applyFee !== undefined && patch.applyFee !== existing.applyFee),
+    );
     // Another wallet must be in the expense's currency: its amount never changes currency.
     const wallet = await requireWalletForEdit(tx, walletId, date, walletId !== existing.walletId, existing.currency);
     if (patch.categoryId !== undefined && patch.categoryId !== existing.categoryId) {

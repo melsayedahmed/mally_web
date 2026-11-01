@@ -4,7 +4,7 @@
  * Read only: every event comes from the service or table that already owns
  * its schedule — recurring rules and their occurrences, the payday plan, the
  * card dues, the association timeline, the certificate returns, the loan
- * installments, debts and loans, freelance obligations and goals — so the
+ * installments, debts and loans, freelance obligations and life events — so the
  * calendar always agrees with each feature's own page. Each event is keyed
  * by its record and date; a key seen twice is kept once.
  */
@@ -35,7 +35,6 @@ import type { Queryable } from '../db/client';
 import { getAssociation, listAssociations } from './associations.service';
 import { allCardDues } from './credit-card.service';
 import { accountCurrency } from './currency.service';
-import { targetDatesBetween } from './goals.service';
 import { paymentsBetween } from './salary.service';
 
 interface Wallets {
@@ -350,21 +349,62 @@ async function freelanceEvents(q: Queryable, from: IsoDate, to: IsoDate, today: 
   });
 }
 
-async function goalEvents(q: Queryable, from: IsoDate, to: IsoDate, today: IsoDate): Promise<Draft[]> {
-  return (await targetDatesBetween(q, from, to, today)).map((g) => ({
-    source: 'goal_target',
-    record: g.id,
-    date: g.targetDate!,
-    name: g.name,
-    number: null,
-    count: null,
-    amount: g.figures.reached ? money(g.targetAmount) : g.figures.remaining,
-    total: !g.figures.reached && Money.of(g.figures.saved).isPositive() ? money(g.targetAmount) : null,
-    currency: g.currency,
-    walletId: g.walletId,
-    url: `/goals?goal=${g.id}`,
-    state: g.figures.reached ? 'done' : null,
-  }));
+/**
+ * Life events (Pro): each unpaid cost item on its expected date and each open
+ * event on its target date — what is still to pay, at today's prices. Planned
+ * amounts only: their flow is neutral, so they are never added to the
+ * expected income or expenses.
+ */
+async function lifeEventEvents(q: Queryable, from: IsoDate, to: IsoDate): Promise<Draft[]> {
+  const [{ rows: items }, { rows: events }] = await Promise.all([
+    q.query<{ id: number; event_id: number; name: string; event_name: string; date: string; planned: string; paid: string; currency: string; wallet_id: number | null }>(
+      `SELECT i.id, i.event_id, i.name, e.name AS event_name, coalesce(i.due_date, e.target_date)::text AS date, i.planned_amount AS planned,
+              coalesce((SELECT sum(x.amount) FROM life_event_entries x WHERE x.item_id = i.id AND x.kind = 'payment'), 0)::numeric(20,2)::text AS paid,
+              e.currency, e.wallet_id
+         FROM life_event_items i JOIN life_events e ON e.id = i.event_id AND e.user_id = i.user_id
+        WHERE e.status IN ('active', 'paused') AND e.mode = 'advanced' AND coalesce(i.due_date, e.target_date) BETWEEN $1 AND $2`,
+      [from, to],
+    ),
+    q.query<{ id: number; name: string; date: string; target_amount: string; currency: string; wallet_id: number | null }>(
+      `SELECT id, name, target_date::text AS date, target_amount, currency, wallet_id FROM life_events WHERE status IN ('active', 'paused') AND target_date BETWEEN $1 AND $2`,
+      [from, to],
+    ),
+  ]);
+  return [
+    ...items.map((i): Draft => {
+      const left = Money.of(i.planned).minus(i.paid);
+      return {
+        source: 'life_event_payment',
+        record: i.id,
+        date: i.date,
+        name: `${i.event_name} — ${i.name}`,
+        number: null,
+        count: null,
+        amount: left.isPositive() ? left.toString() : money(i.planned),
+        total: left.isPositive() && Money.of(i.paid).isPositive() ? money(i.planned) : null,
+        currency: i.currency.trim(),
+        walletId: i.wallet_id,
+        url: `/life-events?event=${i.event_id}`,
+        state: left.isPositive() ? null : 'done',
+      };
+    }),
+    ...events.map(
+      (e): Draft => ({
+        source: 'life_event_target',
+        record: e.id,
+        date: e.date,
+        name: e.name,
+        number: null,
+        count: null,
+        amount: money(e.target_amount),
+        total: null,
+        currency: e.currency.trim(),
+        walletId: e.wallet_id,
+        url: `/life-events?event=${e.id}`,
+        state: null,
+      }),
+    ),
+  ];
 }
 
 // ---------------------------------------------------------------- assembling
@@ -428,7 +468,8 @@ function summarize(events: CalendarEvent[]): CalendarCurrencySummary[] {
   return [...out.values()];
 }
 
-export async function getCalendar(q: Queryable, query: CalendarQuery, today: IsoDate): Promise<CalendarResponse> {
+/** `lifeEvents`: include the Life Events Planner's dates (a Pro feature — the route says whether the account has it). */
+export async function getCalendar(q: Queryable, query: CalendarQuery, today: IsoDate, { lifeEvents = false }: { lifeEvents?: boolean } = {}): Promise<CalendarResponse> {
   // One pass over the range and the lookback before it (for what is overdue there).
   const start = query.from <= today ? addDays(query.from, -CALENDAR_OVERDUE_LOOKBACK_DAYS) : query.from;
   const end = query.to;
@@ -443,7 +484,7 @@ export async function getCalendar(q: Queryable, query: CalendarQuery, today: Iso
     certificateEvents(q, start, end),
     dueDateEvents(q, start, end),
     freelanceEvents(q, start, end, today),
-    goalEvents(q, start, end, today),
+    lifeEvents ? lifeEventEvents(q, start, end) : Promise.resolve([]),
   ]);
   const seen = new Map<string, CalendarEvent>();
   for (const d of lists.flat()) {

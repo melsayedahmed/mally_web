@@ -1,18 +1,19 @@
 /**
- * The wallet pickers of savings goals: every wallet and card of the account
+ * The wallet pickers of life events: every wallet and card of the account
  * (the full /api/wallets list — any currency, any type), each with its name,
  * type and currency, and whether it can be chosen here and why not. Nothing is
  * hidden: what the rules don't allow is shown disabled with its reason.
  *
- * The goal's own wallet: active, not a credit card (a card's balance is what
- * is owed on it), and of the goal's currency — choosing one of the other
- * currency switches the goal to it, unless the goal already has entries (its
- * currency is then fixed). A wallet already linked stays selectable even if
- * archived since (the API keeps it).
+ * The event's own wallet: active, not a credit card (a card's balance is what
+ * is owed on it), and of the event's currency — choosing one of the other
+ * currency switches the event to it, unless its currency is fixed (it has
+ * items, plans or entries). A wallet already linked stays selectable even if
+ * archived since.
  *
- * A contribution's or withdrawal's wallet: active, of the goal's currency
- * (no money moves between currencies without an exchange rate), and not the
- * goal's own wallet. The server checks the same rules.
+ * An entry's wallet: active and of the event's currency (no money moves
+ * between currencies without an exchange rate). A transfer never uses the
+ * event's own wallet on both ends; a payment may be paid from it (or a card).
+ * The server checks the same rules.
  */
 import { MASTER_STATUS_LABELS, type MasterStatus, WALLET_TYPE_LABELS, type WalletType, foldSearchText, t } from '@pfm/shared';
 
@@ -39,7 +40,7 @@ const labelOf = (w: WalletLike) => `${w.name} · ${WALLET_TYPE_LABELS[w.type]} �
 
 const choice = (w: WalletLike, reason: string | null): WalletChoice => ({ id: w.id, name: w.name, currency: w.currency, label: labelOf(w), disabled: reason !== null, reason });
 
-export function goalWalletChoices(wallets: readonly WalletLike[] | undefined, o: { currency: string; currencyLocked: boolean; keepId: number | null }): WalletChoice[] {
+export function eventWalletChoices(wallets: readonly WalletLike[] | undefined, o: { currency: string; currencyLocked: boolean; keepId: number | null }): WalletChoice[] {
   return (wallets ?? []).map((w) =>
     choice(
       w,
@@ -48,15 +49,16 @@ export function goalWalletChoices(wallets: readonly WalletLike[] | undefined, o:
         : w.status !== 'active' && w.id !== o.keepId
           ? MASTER_STATUS_LABELS[w.status]
           : o.currencyLocked && w.currency !== o.currency
-            ? t('بعملة أخرى — عملة الهدف ثابتة')
+            ? t('بعملة أخرى — عملة المناسبة ثابتة')
             : null,
     ),
   );
 }
 
-export function entryWalletChoices(wallets: readonly WalletLike[] | undefined, o: { currency: string; goalWalletId: number | null }): WalletChoice[] {
+/** `includeEventWallet`: a payment may come from the event's wallet; a transfer to or from it never uses it twice. */
+export function entryWalletChoices(wallets: readonly WalletLike[] | undefined, o: { currency: string; eventWalletId: number | null; includeEventWallet?: boolean }): WalletChoice[] {
   return (wallets ?? [])
-    .filter((w) => w.id !== o.goalWalletId)
+    .filter((w) => o.includeEventWallet || w.id !== o.eventWalletId)
     .map((w) => choice(w, w.status !== 'active' ? MASTER_STATUS_LABELS[w.status] : w.currency !== o.currency ? t('بعملة أخرى — حوّلها أولاً من «التحويلات»') : null));
 }
 

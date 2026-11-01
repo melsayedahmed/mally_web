@@ -1,7 +1,7 @@
 /**
  * The financial calendar: every dated money event of the account — recurring
  * transactions, salary, loan installments, card payments, associations,
- * certificate returns, debts, loans, freelance payments and goals — in a month,
+ * certificate returns, debts, loans, freelance payments and life events — in a month,
  * week or agenda view. Each event opens its own record; totals are per
  * currency (never converted). Read only: the events come from each feature.
  */
@@ -30,7 +30,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CreditCard,
-  Goal,
+  FlaskConical,
   HandCoins,
   Landmark,
   type LucideIcon,
@@ -45,6 +45,7 @@ import { Button, buttonClass } from '../components/ui/Button';
 import { Badge, type BadgeTone, Card, MoneyText } from '../components/ui/Card';
 import { filterControl, segment, segmented } from '../components/ui/Filters';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
+import { useLifeEventsAccess } from '../features/life-events/hooks';
 import { useMasterList } from '../features/settings/hooks';
 import { optionLabel } from '../features/settings/options';
 import { api } from '../lib/api';
@@ -83,7 +84,7 @@ const TYPE_ICONS: Record<CalendarType, LucideIcon> = {
   debts: Landmark,
   loans: HandCoins,
   freelance: Briefcase,
-  goals: Goal,
+  life_events: FlaskConical,
 };
 
 const STATUS_TONE: Record<CalendarStatus, BadgeTone> = { done: 'success', skipped: 'neutral', overdue: 'danger', today: 'warning', soon: 'brand', scheduled: 'neutral' };
@@ -241,6 +242,8 @@ export function CalendarPage() {
   const [types, setTypes] = useState<CalendarType[]>([]);
   const [walletId, setWalletId] = useState('');
   const [status, setStatus] = useState<CalendarStatusFilter>('all');
+  // Life events are a Pro feature: their filter is offered only to Pro accounts.
+  const { pro } = useLifeEventsAccess();
   const wallets = useMasterList('wallets');
   const { from, to } = rangeOf(view, anchor);
   const filtered = types.length > 0 || walletId !== '' || status !== 'all';
@@ -286,7 +289,7 @@ export function CalendarPage() {
   return (
     <div className="flex flex-col gap-5">
       <p className="max-w-3xl text-sm leading-6 text-slate-500">
-        {t('كل مواعيدك المالية في مكان واحد: الأقساط، الجمعيات، عوائد الشهادات، المعاملات المتكررة، المرتب، الديون والسلف، وأهداف الادخار. اضغط أي موعد لتفتح سجله.')}
+        {t('كل مواعيدك المالية في مكان واحد: الأقساط، الجمعيات، عوائد الشهادات، المعاملات المتكررة، المرتب، الديون والسلف، ومدفوعات المناسبات الكبرى المخططة. اضغط أي موعد لتفتح سجله.')}
       </p>
 
       {/* Totals per currency for the range shown. */}
@@ -369,7 +372,7 @@ export function CalendarPage() {
         {/* Filters: kind of event, wallet, status. */}
         <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
           <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" role="group" aria-label={t('نوع الموعد')}>
-            {CALENDAR_TYPES.map((type) => {
+            {CALENDAR_TYPES.filter((type) => pro || type !== 'life_events').map((type) => {
               const Icon = TYPE_ICONS[type];
               const on = types.includes(type);
               return (
@@ -436,7 +439,7 @@ export function CalendarPage() {
           <EmptyState
             icon={<CalendarRange />}
             title={t('لا مواعيد مالية في هذه الفترة')}
-            description={t('تظهر هنا تلقائياً أقساط الجمعيات والقروض، وعوائد الشهادات، والمعاملات المتكررة، ومواعيد سداد البطاقات والديون، والمرتب، وأهداف الادخار — من سجلاتك نفسها.')}
+            description={t('تظهر هنا تلقائياً أقساط الجمعيات والقروض، وعوائد الشهادات، والمعاملات المتكررة، ومواعيد سداد البطاقات والديون، والمرتب، ومواعيد المناسبات الكبرى — من سجلاتك نفسها.')}
             action={
               <div className="flex flex-wrap justify-center gap-2">
                 <Link to="/recurring-transactions" className={buttonClass('secondary', 'sm')}>
@@ -447,9 +450,9 @@ export function CalendarPage() {
                   <Users className="size-4" aria-hidden />
                   {t('الجمعيات')}
                 </Link>
-                <Link to="/goals" className={buttonClass('secondary', 'sm')}>
-                  <Goal className="size-4" aria-hidden />
-                  {t('أهداف الادخار')}
+                <Link to="/life-events" className={buttonClass('secondary', 'sm')}>
+                  <FlaskConical className="size-4" aria-hidden />
+                  {t('المناسبات الكبرى')}
                 </Link>
               </div>
             }

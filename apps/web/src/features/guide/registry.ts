@@ -46,6 +46,7 @@ export const UNDOCUMENTED_ROUTES: { pattern: string; reason: string }[] = [
   { pattern: '*', reason: 'The "page not found" fallback.' },
   { pattern: '/guide', reason: 'The guide itself.' },
   { pattern: '/guide/:topicId', reason: 'The guide itself.' },
+  { pattern: '/goals', reason: 'Retired savings goals: forwards to the Life Events Planner (/life-events), which is documented.' },
 ];
 
 const BY_ID = new Map(GUIDE_TOPICS.map((t) => [t.id, t]));

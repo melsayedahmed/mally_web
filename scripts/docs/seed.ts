@@ -65,9 +65,16 @@ const N = {
     flat: 'شقة التجمع',
     car: 'سيارة العائلة',
     shop: 'حصة في محل بقالة',
-    goalFund: 'صندوق الطوارئ',
-    goalCar: 'سيارة جديدة',
-    goalCarNote: 'مقدم سيارة عائلية',
+    wedding: 'زواج أحمد وسارة',
+    weddingNote: 'الفرح في الربيع',
+    lifeCar: 'سيارة جديدة للعائلة',
+    venue: 'قاعة الفرح',
+    jewelry: 'الشبكة',
+    furniture: 'الأثاث والأجهزة',
+    honeymoon: 'شهر العسل',
+    cashPlan: 'شراء نقدي',
+    loanPlan: 'مقدم وتقسيط 24 شهراً',
+    laterPlan: 'تأجيل 6 شهور',
     portfolio: 'محفظة البورصة',
     stockA: 'البنك التجاري الدولي',
     stockB: 'طلعت مصطفى',
@@ -102,9 +109,16 @@ const N = {
     flat: 'New Cairo apartment',
     car: 'Family car',
     shop: 'Share in a grocery shop',
-    goalFund: 'Emergency fund',
-    goalCar: 'New car',
-    goalCarNote: 'Down payment for a family car',
+    wedding: 'Ahmed and Sara’s wedding',
+    weddingNote: 'The wedding is in spring',
+    lifeCar: 'A new family car',
+    venue: 'Wedding venue',
+    jewelry: 'Engagement jewelry',
+    furniture: 'Furniture and appliances',
+    honeymoon: 'Honeymoon',
+    cashPlan: 'Cash purchase',
+    loanPlan: 'Down payment, 24 installments',
+    laterPlan: 'Postpone 6 months',
     portfolio: 'EGX portfolio',
     stockA: 'Commercial International Bank',
     stockB: 'Talaat Moustafa',
@@ -119,7 +133,8 @@ const N = {
   },
 } as const;
 
-export async function seedDemo(page: Page, lang: Lang, password: string): Promise<{ ids: DemoIds; problems: string[] }> {
+/** `pro`: a second demo account with a Pro trial and life events (the Pro-only screens); the main one stays Free. */
+export async function seedDemo(page: Page, lang: Lang, password: string, { pro = false }: { pro?: boolean } = {}): Promise<{ ids: DemoIds; problems: string[] }> {
   const n = N[lang];
   const problems: string[] = [];
   const ids: DemoIds = {};
@@ -139,7 +154,13 @@ export async function seedDemo(page: Page, lang: Lang, password: string): Promis
     return r.text ? (JSON.parse(r.text).data as T) : undefined;
   };
 
-  await api('POST', '/api/auth/register', { email: `guide.demo.${lang}@example.com`, phone: lang === 'ar' ? '01000000101' : '01000000202', password, confirmPassword: password, language: lang });
+  await api('POST', '/api/auth/register', {
+    email: `guide.demo${pro ? '.pro' : ''}.${lang}@example.com`,
+    phone: pro ? (lang === 'ar' ? '01000000303' : '01000000404') : lang === 'ar' ? '01000000101' : '01000000202',
+    password,
+    confirmPassword: password,
+    language: lang,
+  });
   await api('PUT', '/api/onboarding', { step: 2, profile: { fullName: lang === 'ar' ? 'سارة محمود' : 'Sara Mahmoud', displayName: lang === 'ar' ? 'سارة' : 'Sara', country: 'EG' } });
   await api('POST', '/api/onboarding/complete', {});
 
@@ -266,16 +287,39 @@ export async function seedDemo(page: Page, lang: Lang, password: string): Promis
   // Recurring rent.
   await api('POST', '/api/recurring-transactions', { kind: 'expense', name: n.rent, amount: '7000', walletId: bank, categoryId: other, frequency: 'monthly', startDate: nextMonthStart(), autoCreate: false });
 
-  // Savings goals: an emergency fund kept in the savings account (each contribution a transfer from the bank),
-  // and a car recorded without a wallet.
-  const fund = await api('POST', '/api/goals', { name: n.goalFund, targetAmount: '60000', currency: 'EGP', targetDate: daysFromToday(240), walletId: savings });
-  if (fund && bank) {
-    for (const [d, amount] of [[-75, '8000'], [-45, '6000'], [-15, '7000']] as const) {
-      await api('POST', `/api/goals/${fund.id}/entries`, { kind: 'contribution', amount, date: daysFromToday(d), walletId: bank, requestId: crypto.randomUUID() });
+  // Life events (Pro): a wedding planned item by item with three funding plans, and a car planned simply.
+  if (pro) {
+    await api('POST', '/api/billing/trial', {});
+    const wedding = await api<{ id: number }>('POST', '/api/life-events', {
+      name: n.wedding,
+      description: n.weddingNote,
+      template: 'marriage',
+      mode: 'advanced',
+      targetAmount: '420000',
+      currency: 'EGP',
+      targetDate: daysFromToday(300),
+      initialAmount: '60000',
+      walletId: savings,
+      priority: 'high',
+      inflationRate: '12',
+      items: [
+        { name: n.jewelry, plannedAmount: '150000', priority: 'essential', dueDate: daysFromToday(45) },
+        { name: n.venue, plannedAmount: '90000', priority: 'essential', dueDate: daysFromToday(280) },
+        { name: n.furniture, plannedAmount: '160000', priority: 'important', dueDate: daysFromToday(240) },
+        { name: n.honeymoon, plannedAmount: '40000', priority: 'optional', dueDate: daysFromToday(310) },
+      ],
+    });
+    if (wedding && bank) {
+      for (const [d, amount] of [[-60, '8000'], [-30, '9000']] as const) {
+        await api('POST', `/api/life-events/${wedding.id}/entries`, { kind: 'contribution', amount, date: daysFromToday(d), walletId: bank, createTransaction: true, confirm: true, requestId: crypto.randomUUID() });
+      }
+      const monthly = { kind: 'monthly_income', amount: '12000', currency: 'EGP', frequency: 'monthly', startDate: daysFromToday(30) };
+      await api('POST', `/api/life-events/${wedding.id}/plans`, { name: n.cashPlan, strategy: 'cash', sources: [monthly, { kind: 'bonus', amount: '1500', currency: 'USD', rate: '48.7', frequency: 'once', startDate: daysFromToday(120) }] });
+      await api('POST', `/api/life-events/${wedding.id}/plans`, { name: n.loanPlan, strategy: 'installment', downPayment: '150000', installmentMonths: 24, financingRate: '18', sources: [monthly] });
+      await api('POST', `/api/life-events/${wedding.id}/plans`, { name: n.laterPlan, strategy: 'postpone', postponeMonths: 6, sources: [monthly] });
     }
+    await api('POST', '/api/life-events', { name: n.lifeCar, template: 'car', targetAmount: '650000', currency: 'EGP', targetDate: daysFromToday(380), initialAmount: '120000', priority: 'medium', inflationRate: '15' });
   }
-  const carGoal = await api('POST', '/api/goals', { name: n.goalCar, description: n.goalCarNote, targetAmount: '450000', currency: 'EGP', targetDate: daysFromToday(540) });
-  if (carGoal) await api('POST', `/api/goals/${carGoal.id}/entries`, { kind: 'contribution', amount: '90000', date: daysFromToday(-60), requestId: crypto.randomUUID() });
 
   // Freelance: a client and a project.
   const client = await api('POST', '/api/freelance/clients', { name: n.client });

@@ -27,8 +27,8 @@ describe('documentation completeness', () => {
     expect(report.errors).toEqual([]);
   });
   it('documents every user-facing route; only admin, the settings shell, the fallback, the landing page, the /app/* alias and the guide itself are left out', () => {
-    // 17: the admin pages (two more since /admin/updates and /admin/billing) and the other exclusions named above.
-    expect(report.coverage.excluded).toBeLessThanOrEqual(17);
+    // 18: the admin pages (two more since /admin/updates and /admin/billing), the other exclusions named above, and the retired /goals redirect.
+    expect(report.coverage.excluded).toBeLessThanOrEqual(18);
     expect(report.coverage.documented + report.coverage.excluded).toBe(report.coverage.routes);
   });
   it('has no image file that no topic uses', () => {

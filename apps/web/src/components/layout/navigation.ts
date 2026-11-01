@@ -14,7 +14,7 @@ import {
   CreditCard,
   CircleHelp,
   FileSpreadsheet,
-  Goal,
+  FlaskConical,
   Coins,
   HandCoins,
   HandHeart,
@@ -105,10 +105,21 @@ export const NAVIGATION: NavGroup[] = [
     title: t('التخطيط'),
     items: [
       { path: '/budget', label: t('الميزانية الشهرية'), icon: PiggyBank, description: t('تحديد ميزانية لكل تصنيف ومتابعة الصرف الفعلي.'), usesPeriod: true, ready: true },
-      { path: '/goals', label: t('أهداف الادخار'), icon: Goal, description: t('أهداف تدخر لها — سيارة أو هاتف أو صندوق طوارئ — بتقدمها وما تحتاجه شهرياً لتصل في موعدك.'), ready: true },
       { path: '/income-planning', label: t('تخطيط الدخل'), icon: Target, description: t('الدخل المتوقع لكل شهر مقارنة بالفعلي.'), usesPeriod: true, ready: true },
       { path: '/payday', label: t('تخطيط يوم القبض'), icon: CalendarClock, description: t('يوم القبض القادم ومبلغه المتوقع بعد خصم الجمعيات.'), ready: true },
       { path: '/calendar', label: t('التقويم المالي'), icon: CalendarRange, description: t('كل مواعيدك المالية في مكان واحد: الأقساط والجمعيات وعوائد الشهادات والمعاملات المتكررة والمرتب.'), ready: true },
+    ],
+  },
+  {
+    title: t('المختبر المالي'),
+    items: [
+      {
+        path: '/life-events',
+        label: t('مخطط المناسبات الكبرى'),
+        icon: FlaskConical,
+        description: t('خطط للزواج أو شقة أو سيارة أو سفر أو مشروع: بنود التكلفة، خطط التمويل ومقارنتها، والتعارض مع دخلك والتزاماتك (Pro).'),
+        ready: true,
+      },
     ],
   },
   {

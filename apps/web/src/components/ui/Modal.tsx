@@ -13,12 +13,12 @@ export interface ModalProps {
   footer?: ReactNode;
   /** `dialog` = centred modal (bottom sheet on phones), `drawer` = side panel from the inline-end side. */
   variant?: 'dialog' | 'drawer';
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'sm' | 'md' | 'lg' | 'xl';
   /** Prevent closing while a mutation is in flight. */
   busy?: boolean;
 }
 
-const widths = { sm: 'sm:max-w-sm', md: 'sm:max-w-lg', lg: 'sm:max-w-2xl' };
+const widths = { sm: 'sm:max-w-sm', md: 'sm:max-w-lg', lg: 'sm:max-w-2xl', xl: 'sm:max-w-4xl' };
 
 export function Modal({ open, onClose, title, description, children, footer, variant = 'dialog', size = 'md', busy }: ModalProps) {
   const titleId = useId();
@@ -85,7 +85,7 @@ export function Modal({ open, onClose, title, description, children, footer, var
           // Phones: every dialog is a bottom sheet that fits the viewport (safe-area aware).
           'max-h-[92dvh] animate-sheet-in rounded-t-2xl pb-[env(safe-area-inset-bottom)]',
           isDrawer
-            ? cn('sm:h-full sm:max-h-none sm:animate-slide-in sm:rounded-none sm:pb-0', size === 'lg' ? 'sm:max-w-2xl' : 'sm:max-w-md')
+            ? cn('sm:h-full sm:max-h-none sm:animate-slide-in sm:rounded-none sm:pb-0', size === 'lg' || size === 'xl' ? 'sm:max-w-2xl' : 'sm:max-w-md')
             : cn('sm:max-h-[88dvh] sm:animate-pop-in sm:rounded-2xl sm:pb-0', widths[size]),
         )}
       >

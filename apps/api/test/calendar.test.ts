@@ -2,7 +2,7 @@
  * The financial calendar:
  * - recurring transactions on their own schedule (a recorded occurrence is
  *   listed once, as done — never again as scheduled), associations,
- *   certificates, debts, loans and goals, each with its amount, currency,
+ *   certificates, debts, loans and life events (Pro), each with its amount, currency,
  *   wallet and a link to the record;
  * - statuses from the date (overdue / today / soon / scheduled / done), and
  *   overdue events before the range listed apart;
@@ -43,8 +43,12 @@ async function scenario() {
   await ok(ctx.post('/api/certificates', { certificateNumber: 'CD-55', bankName: 'بنك مصر', principal: '100000', annualRatePercent: '24', maturityDate: addDays(now, 20), durationYears: 1, payoutFrequency: 'at_maturity', walletId: bank }));
   const loan = await ok(ctx.post('/api/loans', { date: addDays(now, -40), borrowerName: 'سامي', walletId: bank, principal: '700', dueDate: addDays(now, -10) }));
   const debt = await ok(ctx.post('/api/debts', { date: addDays(now, -5), lenderName: 'عمي', principal: '3000', walletId: bank, dueDate: addDays(now, 20) }));
-  const goal = await ok(ctx.post('/api/goals', { name: 'سيارة', targetAmount: '90000', currency: 'EGP', targetDate: addDays(now, 40) }));
-  return { bank, usd, rent, subscription, pay, loan, debt, goal };
+  // A life event (Pro): its target date, and a cost item still to pay on its own date.
+  await ctx.rawDb.query(`INSERT INTO user_plans (user_id, source, starts_at, ends_at) VALUES ($1, 'admin', now() - interval '1 day', now() + interval '30 days')`, [ctx.user.id]);
+  const event = await ok(
+    ctx.post('/api/life-events', { name: 'سيارة', template: 'car', mode: 'advanced', targetAmount: '90000', currency: 'EGP', targetDate: addDays(now, 40), items: [{ name: 'مقدم السيارة', plannedAmount: '30000', dueDate: addDays(now, 25) }] }),
+  );
+  return { bank, usd, rent, subscription, pay, loan, debt, event };
 }
 
 describe('financial calendar', () => {
@@ -71,7 +75,9 @@ describe('financial calendar', () => {
     expect(cal.events.find((e) => e.source === 'certificate_maturity')).toMatchObject({ date: addDays(now, 20), amount: '100000.00', flow: 'neutral', url: expect.stringMatching(/^\/certificates\?certificate=\d+$/) });
     expect(cal.events.some((e) => e.source === 'certificate_return' && e.flow === 'income')).toBe(true);
     expect(cal.events.find((e) => e.source === 'debt_due')).toMatchObject({ date: addDays(now, 20), amount: '3000.00', flow: 'expense', url: `/debts?id=${s.debt.id}` });
-    expect(cal.events.find((e) => e.source === 'goal_target')).toMatchObject({ date: addDays(now, 40), amount: '90000.00', flow: 'neutral', url: `/goals?goal=${s.goal.id}` });
+    expect(cal.events.find((e) => e.source === 'life_event_target')).toMatchObject({ date: addDays(now, 40), amount: '90000.00', flow: 'neutral', url: `/life-events?event=${s.event.id}` });
+    // A planned payment is shown, but as planned only: never an expected expense.
+    expect(cal.events.find((e) => e.source === 'life_event_payment')).toMatchObject({ date: addDays(now, 25), name: 'سيارة — مقدم السيارة', amount: '30000.00', flow: 'neutral', type: 'life_events' });
 
     // Overdue before the range is listed apart, not lost.
     expect(cal.overdueBefore).toEqual([expect.objectContaining({ source: 'loan_due', date: addDays(now, -10), status: 'overdue', amount: '700.00', url: `/loans?id=${s.loan.id}` })]);
@@ -85,7 +91,7 @@ describe('financial calendar', () => {
     const egp = cal.summary.find((x) => x.currency === 'EGP')!;
     const egpExpense = cal.events.filter((e) => e.currency === 'EGP' && e.flow === 'expense' && e.amount).reduce((t, e) => t + Number(e.amount), 0);
     expect(Number(egp.expense)).toBeCloseTo(egpExpense, 2);
-    // The certificate's principal coming back and the goal are neither income nor expense.
+    // The certificate's principal coming back and the life event's planned amounts are neither income nor expense.
     const egpIncome = cal.events.filter((e) => e.currency === 'EGP' && e.flow === 'income' && e.amount).reduce((t, e) => t + Number(e.amount), 0);
     expect(Number(egp.income)).toBeCloseTo(egpIncome, 2);
     expect(Number(egp.income)).toBeLessThan(100000);
@@ -136,6 +142,14 @@ describe('financial calendar', () => {
     ]);
     expect(lines[0]).toMatchObject({ amount: '1160.00', flow: 'expense', url: `/debts?id=${loan.id}` });
     expect(cal.events.filter((e) => e.source === 'debt_due')).toEqual([]);
+  });
+
+  it('shows life events only while the account is Pro (the plans themselves stay)', async () => {
+    await scenario();
+    expect((await calendar('&types=life_events')).events).toHaveLength(2);
+    await ctx.rawDb.query(`UPDATE user_plans SET starts_at = now() - interval '60 days', ends_at = now() - interval '30 days' WHERE user_id = $1`, [ctx.user.id]);
+    expect((await calendar()).events.some((e) => e.type === 'life_events')).toBe(false);
+    expect((await ctx.rawDb.query('SELECT count(*)::int AS n FROM life_events')).rows[0]).toEqual({ n: 1 });
   });
 
   it('checks the range and keeps each account’s calendar to itself', async () => {
