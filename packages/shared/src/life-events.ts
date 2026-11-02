@@ -28,7 +28,7 @@ import { z } from 'zod';
 import { type IsoDate, addDays, addMonths, daysBetween } from './dates';
 import { t } from './i18n';
 import { FinanceDecimal, Money, type MoneyString, toPercentString } from './money';
-import { currencyCode, isoDate, optionalEntityId, optionalIsoDate, optionalText, positiveMoney, rateValue, requiredText } from './validation/primitives';
+import { currencyCode, entityId, isoDate, optionalEntityId, optionalIsoDate, optionalText, positiveMoney, rateValue, requiredText } from './validation/primitives';
 
 // ---------------------------------------------------------------- vocabulary
 
@@ -193,6 +193,16 @@ export const lifeItemSchema = z.object({
   notes: optionalText(500),
 });
 export type LifeItemInput = z.output<typeof lifeItemSchema>;
+
+/** The event's items in a new order: every one of its items, each once (only their positions change). */
+export const lifeItemOrderSchema = z.object({
+  ids: z
+    .array(entityId)
+    .min(1)
+    .max(50)
+    .refine((ids) => new Set(ids).size === ids.length, { error: t('قيمة غير صالحة') }),
+});
+export type LifeItemOrder = z.output<typeof lifeItemOrderSchema>;
 
 export const lifeEventCreateSchema = z.object({
   ...eventFields,

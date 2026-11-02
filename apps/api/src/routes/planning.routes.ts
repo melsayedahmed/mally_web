@@ -4,6 +4,7 @@ import {
   idParamSchema,
   lifeEntrySchema,
   lifeEntryUpdateSchema,
+  lifeItemOrderSchema,
   lifeEventActionSchema,
   lifeEventCreateSchema,
   lifeEventUpdateSchema,
@@ -73,6 +74,11 @@ export function planningRoutes(app: FastifyInstance, db: Database, market: Marke
     return reply.status(204).send();
   });
 
+  /** The user's own order of the items (positions only). */
+  app.put('/api/life-events/:id/items/order', async (req) => {
+    await requirePro(req);
+    return { data: await life.reorderItems(db, validate(idParamSchema, req.params).id, validate(lifeItemOrderSchema, req.body), today()) };
+  });
   app.post('/api/life-events/:id/items', async (req, reply) => {
     await requirePro(req);
     return reply.status(201).send({ data: await life.addItem(db, validate(idParamSchema, req.params).id, validate(lifeItemSchema, req.body), today()) });

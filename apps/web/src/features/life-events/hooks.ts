@@ -1,4 +1,4 @@
-import type { LifeEntryInput, LifeEntryUpdate, LifeEventAction, LifeEventCreate, LifeEventDetail, LifeEventUpdate, LifeEventsOverview, LifeItemInput, LifePlanInput } from '@pfm/shared';
+import type { LifeEntryInput, LifeEntryUpdate, LifeEventAction, LifeEventCreate, LifeEventDetail, LifeEventUpdate, LifeEventsOverview, LifeItemInput, LifeItemOrder, LifePlanInput } from '@pfm/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { useMyBilling } from '../billing/hooks';
@@ -31,6 +31,20 @@ export function useLifeEventMutations() {
     saveItem: useMutation({
       mutationFn: ({ id, itemId, ...v }: LifeItemInput & { id: number; itemId?: number }) => (itemId ? api.put<LifeEventDetail>(`${base(id)}/items/${itemId}`, v) : api.post<LifeEventDetail>(`${base(id)}/items`, v)),
       onSuccess,
+    }),
+    // Shown in the new order at once; back to the saved order if the server refuses it.
+    reorderItems: useMutation({
+      mutationFn: ({ id, ...v }: LifeItemOrder & { id: number }) => api.put<LifeEventDetail>(`${base(id)}/items/order`, v),
+      onMutate: async ({ id, ids }) => {
+        await qc.cancelQueries({ queryKey: ['life-events', id] });
+        const previous = qc.getQueryData<LifeEventDetail>(['life-events', id]);
+        if (previous) qc.setQueryData<LifeEventDetail>(['life-events', id], { ...previous, items: ids.map((x) => previous.items.find((i) => i.id === x)!).filter(Boolean) });
+        return { previous };
+      },
+      onError: (_e, { id }, context) => {
+        if (context?.previous) qc.setQueryData(['life-events', id], context.previous);
+      },
+      onSuccess: (detail, { id }) => qc.setQueryData(['life-events', id], detail),
     }),
     removeItem: useMutation({ mutationFn: ({ id, itemId }: { id: number; itemId: number }) => api.delete<LifeEventDetail>(`${base(id)}/items/${itemId}`), onSuccess }),
     savePlan: useMutation({

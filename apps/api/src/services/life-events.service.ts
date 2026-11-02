@@ -31,6 +31,7 @@ import {
   type LifeEntry,
   type LifeEntryInput,
   type LifeEntryUpdate,
+  type LifeItemOrder,
   type LifeEntryKind,
   type LifeEventAction,
   type LifeEventCreate,
@@ -632,6 +633,27 @@ async function itemOf(q: Queryable, eventId: number, itemId: number): Promise<{ 
   const { rows } = await q.query<{ id: number; name: string }>('SELECT id, name FROM life_event_items WHERE id = $1 AND event_id = $2', [itemId, eventId]);
   if (!rows[0]) throw new NotFoundError('البند غير موجود');
   return rows[0];
+}
+
+/**
+ * The user's own order of the event's items: `ids` must be exactly its items, each once (a list
+ * that is stale or names another event's or account's item is refused). Only positions change.
+ */
+export function reorderItems(db: Database, eventId: number, input: LifeItemOrder, today: IsoDate): Promise<LifeEventDetail> {
+  return db.transaction(async (tx) => {
+    await eventRow(tx, eventId, true);
+    const { rows } = await tx.query<{ id: number }>('SELECT id FROM life_event_items WHERE event_id = $1', [eventId]);
+    const own = new Set(rows.map((r) => r.id));
+    if (input.ids.length !== own.size || input.ids.some((id) => !own.has(id))) {
+      throw new FinancialRuleError('INVALID_INPUT', 'تغيّرت بنود المناسبة — حدّث الصفحة ثم رتّبها من جديد', { field: 'ids' });
+    }
+    await tx.query(
+      `UPDATE life_event_items i SET position = o.n - 1 FROM unnest($2::int[]) WITH ORDINALITY AS o(id, n)
+        WHERE i.id = o.id AND i.event_id = $1 AND i.position <> o.n - 1`,
+      [eventId, input.ids],
+    );
+    return getEvent(tx, eventId, today);
+  });
 }
 
 export function updateItem(db: Database, eventId: number, itemId: number, input: LifeItemInput, today: IsoDate): Promise<LifeEventDetail> {

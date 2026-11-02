@@ -236,6 +236,64 @@ describe('life events planner', () => {
     expect([await balanceOf(ctx, bank), await balanceOf(ctx, box)]).toEqual(['50000.00', '0.00']);
   });
 
+  describe('reordering items (drag ⠿)', () => {
+    const items3 = [
+      { name: 'الشبكة', plannedAmount: '60000', priority: 'essential', dueDate: addDays(now, 60) },
+      { name: 'القاعة', plannedAmount: '40000', priority: 'important' },
+      { name: 'التصوير', plannedAmount: '8000', priority: 'optional', paymentMethod: 'installment' },
+    ];
+    const fields = (list: any[]) => list.map(({ id, name, plannedAmount, priority, dueDate, paymentMethod, notes }) => ({ id, name, plannedAmount, priority, dueDate, paymentMethod, notes }));
+
+    it('saves the new order, kept after reloading; only positions change — no amounts, dates, payments, duplicates or XP', async () => {
+      await pro(ctx.user.id);
+      const e = await ok(ctx.post('/api/life-events', simple({ initialAmount: '0', mode: 'advanced', items: items3 })));
+      const [ring, hall, photo] = e.items;
+      await ok(ctx.post(`/api/life-events/${e.id}/entries`, { kind: 'contribution', amount: '9000', date: now, requestId: uuid() }));
+      const paid = await ok(ctx.post(`/api/life-events/${e.id}/entries`, { kind: 'payment', amount: '3000', date: now, itemId: hall.id, requestId: uuid() }));
+      const xp = await ctx.rawDb.query('SELECT id, action, xp FROM xp_transactions WHERE user_id = $1 ORDER BY id', [ctx.user.id]);
+      const counts = [await count(ctx, 'life_event_items'), await count(ctx, 'life_event_entries')];
+
+      const saved = await ok(ctx.put(`/api/life-events/${e.id}/items/order`, { ids: [photo.id, ring.id, hall.id] }));
+      expect(saved.items.map((i: { id: number }) => i.id)).toEqual([photo.id, ring.id, hall.id]);
+      // After a reload (a new request, as after a refresh or signing in again): the same order.
+      const again = await ok(ctx.get(`/api/life-events/${e.id}`));
+      expect(again.items.map((i: { id: number }) => i.id)).toEqual([photo.id, ring.id, hall.id]);
+      // Every item's own data, the history and the figures are as they were; nothing added; no XP.
+      const byId = (list: any[]) => fields(list).sort((a, b) => a.id - b.id);
+      expect(byId(again.items)).toEqual(byId(paid.items));
+      expect(again.history).toEqual(paid.history);
+      expect({ ...again.figures, items: [...again.figures.items].sort((a: any, b: any) => a.id - b.id) }).toEqual({ ...paid.figures, items: [...paid.figures.items].sort((a: any, b: any) => a.id - b.id) });
+      expect([await count(ctx, 'life_event_items'), await count(ctx, 'life_event_entries')]).toEqual(counts);
+      expect((await ctx.rawDb.query('SELECT id, action, xp FROM xp_transactions WHERE user_id = $1 ORDER BY id', [ctx.user.id])).rows).toEqual(xp.rows);
+
+      // A new item goes last; the custom order is kept.
+      const added = await ok(ctx.post(`/api/life-events/${e.id}/items`, { name: 'الفستان', plannedAmount: '5000', priority: 'important' }));
+      expect(added.items.map((i: { name: string }) => i.name)).toEqual(['التصوير', 'الشبكة', 'القاعة', 'الفستان']);
+    });
+
+    it('refuses a list that is not exactly the event’s items; another account gets 404; nothing changes', async () => {
+      await pro(ctx.user.id);
+      const e = await ok(ctx.post('/api/life-events', simple({ initialAmount: '0', mode: 'advanced', items: items3 })));
+      const other = await ok(ctx.post('/api/life-events', simple({ name: 'السيارة', template: 'car', initialAmount: '0', mode: 'advanced', items: [{ name: 'المقدم', plannedAmount: '50000', priority: 'essential' }] })));
+      const [a, b, c] = e.items.map((i: { id: number }) => i.id);
+      const put = (ids: unknown) => ctx.put(`/api/life-events/${e.id}/items/order`, { ids });
+      await refused(put([a, b]), 422, /تغيّرت بنود المناسبة/);
+      await refused(put([a, b, c, other.items[0].id]), 422, /تغيّرت بنود المناسبة/);
+      await refused(put([a, b, other.items[0].id]), 422, /تغيّرت بنود المناسبة/);
+      await refused(put([a, a, b]), 400);
+      await refused(put([]), 400);
+      await refused(put('1,2,3'), 400);
+
+      const intruder = await ctx.registerUser('order.other@example.com', testPhone());
+      await pro(intruder.id);
+      expect((await ctx.request('PUT', `/api/life-events/${e.id}/items/order`, { ids: [c, b, a] }, intruder.cookie)).status).toBe(404);
+      const theirs = (await ctx.request('POST', '/api/life-events', simple({ name: 'زواجي', initialAmount: '0', mode: 'advanced', items: items3 }), intruder.cookie)).body.data;
+      // Their own event with my item ids: refused too.
+      await refused(ctx.request('PUT', `/api/life-events/${theirs.id}/items/order`, { ids: [c, b, a] }, intruder.cookie), 422);
+      expect((await ok(ctx.get(`/api/life-events/${e.id}`))).items.map((i: { id: number }) => i.id)).toEqual([a, b, c]);
+    });
+  });
+
   describe('editing a recorded entry (History → ✎)', () => {
     const rows = async (sql: string, params: unknown[] = []) => (await ctx.rawDb.query(sql, params)).rows as any[];
     const rewards = async () => ({

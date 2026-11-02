@@ -51,6 +51,7 @@ import { Modal } from '../components/ui/Modal';
 import { EmptyState, ErrorState, Skeleton, SkeletonCards } from '../components/ui/States';
 import { useToast } from '../components/ui/Toast';
 import { COPY_SUCCESS, copyText } from '../features/billing/checkout';
+import { DropBar, Grip, useItemReorder } from '../features/life-events/item-order';
 import { EntryEditModal, EntryFormModal, EventFormModal, ItemFormModal, Note, PlanFormModal, TEMPLATE_ICONS } from '../features/life-events/forms';
 import { useLifeEvent, useLifeEventMutations, useLifeEvents, useLifeEventsAccess } from '../features/life-events/hooks';
 import { Segmented } from '../features/payday/forms';
@@ -543,6 +544,12 @@ function EventDetailsModal({ id, onClose }: { id: number; onClose: () => void })
   const [confirm, setConfirm] = useState<{ kind: 'event' } | { kind: 'entry'; entryId: number } | { kind: 'item'; itemId: number } | { kind: 'plan'; planId: number } | null>(null);
   const e = q.data;
   const fail = (err: unknown) => toast.error(err instanceof ApiError ? err.message : t('تعذر الحفظ'));
+  // Dropping saves the new order at once (shown straight away; back to the saved one if refused).
+  const order = useItemReorder(
+    e?.items.map((i) => i.id) ?? [],
+    (itemId) => e?.items.find((i) => i.id === itemId)?.name ?? '',
+    (ids) => m.reorderItems.mutate({ id, ids }, { onError: fail }),
+  );
   const act = (action: LifeEventAction) => m.setStatus.mutate({ id, action }, { onSuccess: () => toast.success(t('تم تحديث حالة المناسبة')), onError: fail });
   const busy = m.remove.isPending || m.removeEntry.isPending || m.removeItem.isPending || m.removePlan.isPending;
 
@@ -695,11 +702,26 @@ function EventDetailsModal({ id, onClose }: { id: number; onClose: () => void })
               {e.items.length === 0 ? (
                 <EmptyState compact icon={<Receipt />} title={t('لا بنود بعد')} description={t('قسّم التكلفة إلى بنود لكل منها مبلغ وأولوية وموعد.')} />
               ) : (
-                <ul className="divide-y divide-slate-100 rounded-xl ring-1 ring-inset ring-slate-200 dark:divide-slate-800 dark:ring-slate-800">
-                  {e.items.map((i) => {
+                <ul
+                  ref={order.list}
+                  aria-label={t('ترتيب البنود')}
+                  className={cn('divide-y divide-slate-100 rounded-xl ring-1 ring-inset ring-slate-200 dark:divide-slate-800 dark:ring-slate-800', order.dragId !== null && 'cursor-grabbing select-none')}
+                >
+                  {e.items.map((i, n) => {
                     const f = e.figures.items.find((x) => x.id === i.id);
                     return (
-                      <li key={i.id} className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center">
+                      <li
+                        key={i.id}
+                        data-item-id={i.id}
+                        className={cn('relative flex gap-1 p-3 ps-1.5', order.dragId === i.id && 'bg-brand-50/60 opacity-60 dark:bg-brand-500/10')}
+                      >
+                        <DropBar side={order.dropSide(i.id)} />
+                        {e.items.length > 1 && (
+                          <button {...order.handle(i.id, n)}>
+                            <Grip />
+                          </button>
+                        )}
+                        <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center">
                         <div className="min-w-0 flex-1">
                           <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100">
                             {i.name}
@@ -736,11 +758,15 @@ function EventDetailsModal({ id, onClose }: { id: number; onClose: () => void })
                             <Trash2 className="size-4" />
                           </Button>
                         </div>
+                        </div>
                       </li>
                     );
                   })}
                 </ul>
               )}
+              <p className="sr-only" aria-live="polite">
+                {order.announcement}
+              </p>
               <div>
                 <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setForm({ kind: 'item' })}>
                   {t('إضافة بند')}
