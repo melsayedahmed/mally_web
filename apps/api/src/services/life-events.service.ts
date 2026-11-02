@@ -30,6 +30,7 @@ import {
   LIFE_EVENT_ACTIONS_BY_STATUS,
   type LifeEntry,
   type LifeEntryInput,
+  type LifeEntryUpdate,
   type LifeEntryKind,
   type LifeEventAction,
   type LifeEventCreate,
@@ -121,6 +122,7 @@ interface EntryRow {
   expense_id: number | null;
   wallet_name: string | null;
   created_at: Date;
+  updated_at: Date | null;
 }
 
 interface PlanRow {
@@ -173,7 +175,7 @@ async function entriesOf(q: Queryable, ids: number[]): Promise<EntryRow[]> {
   if (!ids.length) return [];
   const { rows } = await q.query<EntryRow>(
     `SELECT x.id, x.event_id, x.kind, x.amount, x.date::text AS date, x.item_id, i.name AS item_name, x.from_savings, x.notes, x.transfer_id, x.expense_id,
-            CASE WHEN x.expense_id IS NOT NULL THEN ew.name WHEN x.kind = 'contribution' THEN fw.name ELSE tw.name END AS wallet_name, x.created_at
+            CASE WHEN x.expense_id IS NOT NULL THEN ew.name WHEN x.kind = 'contribution' THEN fw.name ELSE tw.name END AS wallet_name, x.created_at, x.updated_at
        FROM life_event_entries x
        LEFT JOIN life_event_items i ON i.id = x.item_id AND i.user_id = x.user_id
        LEFT JOIN wallet_transfers t ON t.id = x.transfer_id AND t.user_id = x.user_id
@@ -327,6 +329,7 @@ export async function getEvent(q: Queryable, id: number, today: IsoDate): Promis
       expenseId: x.expense_id,
       walletName: x.wallet_name,
       createdAt: new Date(x.created_at).toISOString(),
+      updatedAt: x.updated_at === null ? null : new Date(x.updated_at).toISOString(),
     }))
     .reverse();
   const ctx = simulationContext(item, item.figures);
@@ -829,6 +832,60 @@ export function addEntry(db: Database, eventId: number, input: LifeEntryInput, t
       `INSERT INTO life_event_entries (event_id, kind, amount, date, item_id, from_savings, notes, transfer_id, expense_id, request_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
       [eventId, input.kind, input.amount, input.date, item?.id ?? null, input.kind === 'payment' ? fromSavings : true, input.notes, transferId, expenseId, input.requestId],
     );
+    return getEvent(tx, eventId, today);
+  });
+}
+
+/**
+ * Correct an entry in place: the same row (id, kind, created_at), with updated_at set and its old
+ * and new values in the audit log. One that created a real transfer or expense keeps its amount,
+ * date and occasion (those change by deleting it and recording it again); its item and notes may
+ * change. The figures are worked out from the entries, so totals and progress follow. Money on hand
+ * may not fall below zero in the occasion it leaves or the one it joins. Nothing else is created.
+ */
+export function updateEntry(db: Database, eventId: number, entryId: number, input: LifeEntryUpdate, today: IsoDate): Promise<LifeEventDetail> {
+  return db.transaction(async (tx) => {
+    const from = await eventRow(tx, eventId, true);
+    const { rows } = await tx.query<{ kind: LifeEntryKind; amount: string; date: string; transfer_id: number | null; expense_id: number | null }>(
+      'SELECT kind, amount, date::text AS date, transfer_id, expense_id FROM life_event_entries WHERE id = $1 AND event_id = $2 FOR UPDATE',
+      [entryId, eventId],
+    );
+    const x = rows[0];
+    if (!x) throw new NotFoundError('العملية غير موجودة');
+    const moving = input.eventId !== eventId;
+    if (x.transfer_id !== null || x.expense_id !== null) {
+      const changed = !Money.of(input.amount).eq(x.amount) || input.date !== x.date || moving;
+      if (changed) {
+        throw new FinancialRuleError(
+          'LINKED_RECORD',
+          x.transfer_id !== null
+            ? 'هذه العملية أنشأت تحويلاً فعلياً — مبلغها وتاريخها ومناسبتها تتغير بحذفها وتسجيلها من جديد. يمكنك تعديل البند والملاحظات'
+            : 'هذه العملية أنشأت مصروفاً فعلياً — مبلغها وتاريخها ومناسبتها تتغير بحذفها وتسجيلها من جديد. يمكنك تعديل البند والملاحظات',
+          { field: moving ? 'eventId' : 'amount' },
+        );
+      }
+    }
+    if (input.date > today) throw new FinancialRuleError('INVALID_INPUT', 'لا يمكن تسجيل عملية فعلية بتاريخ في المستقبل — الخطط للمستقبل، والعمليات لما حدث', { field: 'date' });
+    const to = moving ? await eventRow(tx, input.eventId, true) : from;
+    if (moving) {
+      if (to.currency.trim() !== from.currency.trim()) {
+        throw new FinancialRuleError('CURRENCY_MISMATCH', `«${to.name}» بعملة ${to.currency.trim()} وهذه العملية بعملة ${from.currency.trim()} — انقلها إلى مناسبة بالعملة نفسها`, { field: 'eventId' });
+      }
+      if (x.kind === 'contribution' && to.status !== 'active') throw new FinancialRuleError('INVALID_STATE', `«${to.name}» ليست نشطة — أعد فتحها أو استأنفها أولاً`, { field: 'eventId' });
+      if (x.kind === 'payment' && to.status === 'cancelled') throw new FinancialRuleError('INVALID_STATE', `«${to.name}» ملغاة — أعد فتحها أولاً`, { field: 'eventId' });
+    }
+    if (x.kind !== 'payment' && input.itemId !== null) throw new FinancialRuleError('INVALID_INPUT', 'البند للدفعات فقط', { field: 'itemId' });
+    const item = x.kind === 'payment' && input.itemId !== null ? await itemOf(tx, to.id, input.itemId) : null;
+    await tx.query('UPDATE life_event_entries SET event_id = $2, amount = $3, date = $4, item_id = $5, notes = $6, updated_at = now() WHERE id = $1', [
+      entryId,
+      to.id,
+      input.amount,
+      input.date,
+      item?.id ?? null,
+      input.notes,
+    ]);
+    await assertOnHand(tx, from.id, from.name);
+    if (moving) await assertOnHand(tx, to.id, to.name);
     return getEvent(tx, eventId, today);
   });
 }

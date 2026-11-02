@@ -1,4 +1,4 @@
-import type { LifeEntryInput, LifeEventAction, LifeEventCreate, LifeEventDetail, LifeEventUpdate, LifeEventsOverview, LifeItemInput, LifePlanInput } from '@pfm/shared';
+import type { LifeEntryInput, LifeEntryUpdate, LifeEventAction, LifeEventCreate, LifeEventDetail, LifeEventUpdate, LifeEventsOverview, LifeItemInput, LifePlanInput } from '@pfm/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { useMyBilling } from '../billing/hooks';
@@ -40,6 +40,11 @@ export function useLifeEventMutations() {
     activatePlan: useMutation({ mutationFn: ({ id, planId }: { id: number; planId: number }) => api.post<LifeEventDetail>(`${base(id)}/plans/${planId}/activate`, {}), onSuccess }),
     removePlan: useMutation({ mutationFn: ({ id, planId }: { id: number; planId: number }) => api.delete<LifeEventDetail>(`${base(id)}/plans/${planId}`), onSuccess }),
     addEntry: useMutation({ mutationFn: ({ id, ...v }: LifeEntryInput & { id: number }) => api.post<LifeEventDetail>(`${base(id)}/entries`, v), onSuccess: onMoney }),
+    // A correction changes no wallet: the planner (both occasions when it moves) and the calendar reload.
+    updateEntry: useMutation({
+      mutationFn: ({ id, entryId, ...v }: LifeEntryUpdate & { id: number; entryId: number }) => api.put<LifeEventDetail>(`${base(id)}/entries/${entryId}`, v),
+      onSuccess,
+    }),
     removeEntry: useMutation({ mutationFn: ({ id, entryId }: { id: number; entryId: number }) => api.delete<LifeEventDetail>(`${base(id)}/entries/${entryId}`), onSuccess: onMoney }),
   };
 }

@@ -19,6 +19,7 @@ import {
   LIFE_EVENT_TEMPLATE_LABELS,
   PLANNED_PAYMENT_METHOD_LABELS,
   PLAN_STRATEGY_LABELS,
+  type LifeEntry,
   type LifeEntryKind,
   type LifeEventAction,
   type LifeEventDetail,
@@ -50,7 +51,7 @@ import { Modal } from '../components/ui/Modal';
 import { EmptyState, ErrorState, Skeleton, SkeletonCards } from '../components/ui/States';
 import { useToast } from '../components/ui/Toast';
 import { COPY_SUCCESS, copyText } from '../features/billing/checkout';
-import { EntryFormModal, EventFormModal, ItemFormModal, Note, PlanFormModal, TEMPLATE_ICONS } from '../features/life-events/forms';
+import { EntryEditModal, EntryFormModal, EventFormModal, ItemFormModal, Note, PlanFormModal, TEMPLATE_ICONS } from '../features/life-events/forms';
 import { useLifeEvent, useLifeEventMutations, useLifeEvents, useLifeEventsAccess } from '../features/life-events/hooks';
 import { Segmented } from '../features/payday/forms';
 import { ApiError } from '../lib/api';
@@ -537,7 +538,7 @@ function EventDetailsModal({ id, onClose }: { id: number; onClose: () => void })
   const m = useLifeEventMutations();
   const [tab, setTab] = useState<Tab>('overview');
   const [form, setForm] = useState<
-    { kind: 'edit' } | { kind: 'item'; item?: LifeItem } | { kind: 'plan'; plan?: LifePlan; strategy?: PlanStrategy } | { kind: 'entry'; entry: LifeEntryKind; itemId?: number } | null
+    { kind: 'edit' } | { kind: 'item'; item?: LifeItem } | { kind: 'plan'; plan?: LifePlan; strategy?: PlanStrategy } | { kind: 'entry'; entry: LifeEntryKind; itemId?: number } | { kind: 'entry-edit'; entry: LifeEntry } | null
   >(null);
   const [confirm, setConfirm] = useState<{ kind: 'event' } | { kind: 'entry'; entryId: number } | { kind: 'item'; itemId: number } | { kind: 'plan'; planId: number } | null>(null);
   const e = q.data;
@@ -799,6 +800,9 @@ function EventDetailsModal({ id, onClose }: { id: number; onClose: () => void })
                       </p>
                     </div>
                     <MoneyText value={h.amount} currency={e.currency} className="text-sm font-bold" />
+                    <Button size="icon-sm" variant="ghost" aria-label={t('تعديل')} title={t('تعديل')} onClick={() => setForm({ kind: 'entry-edit', entry: h })}>
+                      <Pencil className="size-4" />
+                    </Button>
                     <Button size="icon-sm" variant="ghost" aria-label={t('حذف')} title={t('حذف')} onClick={() => setConfirm({ kind: 'entry', entryId: h.id })}>
                       <Trash2 className="size-4" />
                     </Button>
@@ -828,6 +832,7 @@ function EventDetailsModal({ id, onClose }: { id: number; onClose: () => void })
       {e && form?.kind === 'item' && <ItemFormModal event={e} item={form.item} onClose={() => setForm(null)} />}
       {e && form?.kind === 'plan' && <PlanFormModal event={e} plan={form.plan} strategy={form.strategy} onClose={() => setForm(null)} />}
       {e && form?.kind === 'entry' && <EntryFormModal event={e} kind={form.entry} itemId={form.itemId} onClose={() => setForm(null)} />}
+      {e && form?.kind === 'entry-edit' && <EntryEditModal event={e} entry={form.entry} onClose={() => setForm(null)} />}
     </>
   );
 }

@@ -3,6 +3,7 @@ import {
   calendarQuerySchema,
   idParamSchema,
   lifeEntrySchema,
+  lifeEntryUpdateSchema,
   lifeEventActionSchema,
   lifeEventCreateSchema,
   lifeEventUpdateSchema,
@@ -112,6 +113,12 @@ export function planningRoutes(app: FastifyInstance, db: Database, market: Marke
   app.post('/api/life-events/:id/entries', async (req, reply) => {
     await requirePro(req);
     return reply.status(201).send({ data: await life.addEntry(db, validate(idParamSchema, req.params).id, validate(lifeEntrySchema, req.body), today()) });
+  });
+  /** Correct an entry in place (same record; no new transaction, no XP). */
+  app.put('/api/life-events/:id/entries/:entryId', async (req) => {
+    await requirePro(req);
+    const { id, entryId } = validate(entryParams, req.params);
+    return { data: await life.updateEntry(db, id, entryId, validate(lifeEntryUpdateSchema, req.body), today()) };
   });
   /** Correct a mistake: the entry goes, with the transfer or expense it created. */
   app.delete('/api/life-events/:id/entries/:entryId', async (req) => {

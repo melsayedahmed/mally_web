@@ -17,6 +17,7 @@ import {
   LIFE_EVENT_TEMPLATES,
   LIFE_EVENT_TEMPLATE_ITEMS,
   LIFE_EVENT_TEMPLATE_LABELS,
+  type LifeEntry,
   type LifeEntryKind,
   type LifeEventDetail,
   type LifeEventMode,
@@ -31,6 +32,7 @@ import {
   type PlanStrategy,
   addMonths,
   lifeEntrySchema,
+  lifeEntryUpdateSchema,
   lifeEventCreateSchema,
   lifeItemSchema,
   lifePlanSchema,
@@ -55,7 +57,7 @@ import { useCurrencies } from '../currency/hooks';
 import { Segmented } from '../payday/forms';
 import { useMasterList } from '../settings/hooks';
 import { useEntityForm } from '../settings/useEntityForm';
-import { useLifeEventMutations } from './hooks';
+import { useLifeEvent, useLifeEventMutations, useLifeEvents } from './hooks';
 import { WALLET_SEARCH_FROM, type WalletChoice, entryWalletChoices, eventWalletChoices, searchChoices } from './wallet-options';
 
 export const TEMPLATE_ICONS: Record<LifeEventTemplate, typeof Heart> = {
@@ -755,6 +757,91 @@ export function EntryFormModal({ event, kind: initialKind, itemId, onClose }: { 
           });
         }}
       />
+    </Modal>
+  );
+}
+
+const ENTRY_EDIT_TITLES: Record<LifeEntryKind, () => string> = {
+  contribution: () => t('تعديل ادخار'),
+  withdrawal: () => t('تعديل سحب'),
+  payment: () => t('تعديل دفعة'),
+};
+
+/**
+ * Correct a recorded entry in place (its kind stays). One that created a real transfer or expense
+ * keeps its amount, date and occasion — only its item and note change here.
+ */
+export function EntryEditModal({ event, entry, onClose }: { event: LifeEventDetail; entry: LifeEntry; onClose: () => void }) {
+  const { updateEntry } = useLifeEventMutations();
+  const overview = useLifeEvents(true);
+  const linked = entry.transferId !== null || entry.expenseId !== null;
+  const payment = entry.kind === 'payment';
+  const { form, set, errors, submit } = useEntityForm({
+    amount: entry.amount,
+    date: entry.date,
+    eventId: String(event.id),
+    itemId: entry.itemId === null ? '' : String(entry.itemId),
+    notes: entry.notes ?? '',
+  });
+  const moving = form.eventId !== String(event.id);
+  // Another occasion's items (a payment moved there may pay one of them).
+  const target = useLifeEvent(moving && payment ? Number(form.eventId) : null);
+  const items = moving ? (target.data?.items ?? []) : event.items;
+  // Same currency only; a saving goes to an active occasion, a payment to one not cancelled.
+  const occasions = (overview.data?.events ?? []).filter(
+    (o) => o.id === event.id || (o.currency === event.currency && (entry.kind === 'contribution' ? o.status === 'active' : o.status !== 'cancelled')),
+  );
+
+  const onSubmit = submit(
+    lifeEntryUpdateSchema,
+    (d) => updateEntry.mutateAsync({ ...d, id: event.id, entryId: entry.id }),
+    t('تم حفظ التعديل'),
+    onClose,
+    (f) => ({ amount: f.amount, date: f.date, eventId: Number(f.eventId), itemId: payment && f.itemId ? Number(f.itemId) : null, notes: f.notes || null }),
+  );
+
+  return (
+    <Modal open onClose={onClose} busy={updateEntry.isPending} title={ENTRY_EDIT_TITLES[entry.kind]()} description={event.name} footer={footer('life-entry-edit', updateEntry.isPending, onClose)}>
+      <form id="life-entry-edit" onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
+        {linked && (
+          <Note>
+            {entry.transferId !== null
+              ? t('أنشأت هذه العملية تحويلاً فعلياً، فمبلغها وتاريخها ومناسبتها ثابتة — لتغييرها احذفها وسجّلها من جديد.')
+              : t('أنشأت هذه العملية مصروفاً فعلياً، فمبلغها وتاريخها ومناسبتها ثابتة — لتغييرها احذفها وسجّلها من جديد.')}
+          </Note>
+        )}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <MoneyField label={t('المبلغ')} value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount || undefined} currency={event.currency} disabled={linked} required />
+          <TextField type="date" label={t('التاريخ')} value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date || undefined} max={today()} disabled={linked} required />
+        </div>
+        <SelectField
+          label={t('المناسبة')}
+          value={form.eventId}
+          onChange={(e) => {
+            set('eventId', e.target.value);
+            set('itemId', '');
+          }}
+          error={errors.eventId || undefined}
+          disabled={linked || occasions.length < 2}
+        >
+          {(occasions.length ? occasions : [event]).map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.name}
+            </option>
+          ))}
+        </SelectField>
+        {payment && items.length > 0 && (
+          <SelectField label={t('البند (اختياري)')} value={form.itemId} onChange={(e) => set('itemId', e.target.value)} error={errors.itemId || undefined}>
+            <option value="">{t('المناسبة كلها')}</option>
+            {items.map((i) => (
+              <option key={i.id} value={i.id}>
+                {i.name}
+              </option>
+            ))}
+          </SelectField>
+        )}
+        <TextField label={t('ملاحظة (اختياري)')} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes || undefined} maxLength={500} />
+      </form>
     </Modal>
   );
 }

@@ -236,6 +236,132 @@ describe('life events planner', () => {
     expect([await balanceOf(ctx, bank), await balanceOf(ctx, box)]).toEqual(['50000.00', '0.00']);
   });
 
+  describe('editing a recorded entry (History → ✎)', () => {
+    const rows = async (sql: string, params: unknown[] = []) => (await ctx.rawDb.query(sql, params)).rows as any[];
+    const rewards = async () => ({
+      xp: await rows('SELECT action, xp, dedupe_key FROM xp_transactions WHERE user_id = $1 ORDER BY id', [ctx.user.id]),
+      total: await rows('SELECT total_xp FROM gamification_profiles WHERE user_id = $1', [ctx.user.id]),
+      achievements: await rows('SELECT * FROM user_achievements WHERE user_id = $1 ORDER BY 1', [ctx.user.id]),
+      referralRewards: await rows('SELECT * FROM referral_rewards ORDER BY 1'),
+      notifications: await rows('SELECT type FROM notifications WHERE user_id = $1 ORDER BY id', [ctx.user.id]),
+    });
+
+    it('updates the same row (id, created_at kept, updated_at set, audited old → new); totals and progress follow; nothing new is created and no XP is given', async () => {
+      await pro(ctx.user.id);
+      const e = await ok(ctx.post('/api/life-events', simple({ initialAmount: '0', mode: 'advanced', items: [{ name: 'الشبكة', plannedAmount: '60000', priority: 'essential' }, { name: 'القاعة', plannedAmount: '60000', priority: 'important' }] })));
+      const [ring, hall] = e.items;
+      await ok(ctx.post(`/api/life-events/${e.id}/entries`, { kind: 'contribution', amount: '10000', date: addDays(now, -3), requestId: uuid() }));
+      const paid = await ok(ctx.post(`/api/life-events/${e.id}/entries`, { kind: 'payment', amount: '2000', date: addDays(now, -2), itemId: ring.id, requestId: uuid() }));
+      const entry = paid.history.find((h: { kind: string }) => h.kind === 'contribution');
+      const [before] = await rows('SELECT id, created_at, updated_at FROM life_event_entries WHERE id = $1', [entry.id]);
+      expect(before.updated_at).toBeNull();
+      expect(paid.figures).toMatchObject({ onHand: '8000.00', paid: '2000.00' });
+      const counts = { entries: await count(ctx, 'life_event_entries'), transfers: await count(ctx, 'wallet_transfers'), expenses: await count(ctx, 'expense_transactions'), income: await count(ctx, 'income_transactions') };
+      const rewardsBefore = await rewards();
+
+      const edited = await ok(ctx.put(`/api/life-events/${e.id}/entries/${entry.id}`, { amount: '30000', date: addDays(now, -1), itemId: null, notes: 'من المكافأة', eventId: e.id }));
+      // The totals, progress and history are worked out again from the corrected entry.
+      expect(edited.figures).toMatchObject({ onHand: '28000.00', paid: '2000.00' });
+      expect(Number(edited.figures.percent)).toBeGreaterThan(Number(paid.figures.percent));
+      expect(edited.history.find((h: { id: number }) => h.id === entry.id)).toMatchObject({ id: entry.id, kind: 'contribution', amount: '30000.00', date: addDays(now, -1), notes: 'من المكافأة', updatedAt: expect.any(String) });
+      const overview = await ok(ctx.get('/api/life-events'));
+      expect(overview.events[0].figures.onHand).toBe('28000.00');
+      // The payment moves to another item of the same event.
+      const payment = paid.history.find((h: { kind: string }) => h.kind === 'payment');
+      const moved = await ok(ctx.put(`/api/life-events/${e.id}/entries/${payment.id}`, { amount: '2000', date: payment.date, itemId: hall.id, notes: null, eventId: e.id }));
+      expect(moved.figures.items.map((i: { id: number; paid: string }) => [i.id, i.paid])).toEqual([
+        [ring.id, '0.00'],
+        [hall.id, '2000.00'],
+      ]);
+
+      // The same row: same id and created_at; updated_at set; old and new values in the audit log.
+      const [after] = await rows('SELECT id, created_at, updated_at, amount FROM life_event_entries WHERE id = $1', [entry.id]);
+      expect([after.id, new Date(after.created_at).toISOString(), after.amount]).toEqual([before.id, new Date(before.created_at).toISOString(), '30000.00']);
+      expect(after.updated_at).not.toBeNull();
+      const audit = await rows(`SELECT old_data->>'amount' AS old, new_data->>'amount' AS new FROM audit_log WHERE table_name = 'life_event_entries' AND row_id = $1 AND action = 'UPDATE'`, [entry.id]);
+      expect(audit).toEqual([{ old: '10000.00', new: '30000.00' }]);
+      // Nothing created; no XP, achievement, referral reward or notification.
+      expect({ entries: await count(ctx, 'life_event_entries'), transfers: await count(ctx, 'wallet_transfers'), expenses: await count(ctx, 'expense_transactions'), income: await count(ctx, 'income_transactions') }).toEqual(counts);
+      expect(await rewards()).toEqual(rewardsBefore);
+      // Saving the same values again (a double submission) changes nothing more.
+      const twice = await ok(ctx.put(`/api/life-events/${e.id}/entries/${entry.id}`, { amount: '30000', date: addDays(now, -1), itemId: null, notes: 'من المكافأة', eventId: e.id }));
+      expect(twice.figures).toEqual(moved.figures);
+      expect(await count(ctx, 'life_event_entries')).toBe(counts.entries);
+    });
+
+    it('validates: amount, date (not in the future), item only for payments and of the same event; on hand never below zero', async () => {
+      await pro(ctx.user.id);
+      const e = await ok(ctx.post('/api/life-events', simple({ initialAmount: '0', mode: 'advanced', items: [{ name: 'الشبكة', plannedAmount: '60000', priority: 'essential' }] })));
+      const other = await ok(ctx.post('/api/life-events', simple({ name: 'السيارة', template: 'car', initialAmount: '0', mode: 'advanced', items: [{ name: 'المقدم', plannedAmount: '50000', priority: 'essential' }] })));
+      await ok(ctx.post(`/api/life-events/${e.id}/entries`, { kind: 'contribution', amount: '5000', date: now, requestId: uuid() }));
+      const d = await ok(ctx.post(`/api/life-events/${e.id}/entries`, { kind: 'payment', amount: '4000', date: now, requestId: uuid() }));
+      const [payment, saving] = d.history;
+      const put = (id: number, body: Record<string, unknown>) => ctx.put(`/api/life-events/${e.id}/entries/${id}`, { amount: '5000', date: now, itemId: null, notes: null, eventId: e.id, ...body });
+      await refused(put(saving.id, { amount: '0' }), 400);
+      await refused(put(saving.id, { amount: '-5' }), 400);
+      await refused(put(saving.id, { date: 'غداً' }), 400);
+      await refused(put(saving.id, { date: addDays(now, 1) }), 422, /المستقبل/);
+      await refused(put(saving.id, { itemId: e.items[0].id }), 422, /للدفعات/);
+      await refused(put(payment.id, { amount: '4000', itemId: other.items[0].id }), 404);
+      // Lowering the saving below what was paid from it would leave less than nothing on hand.
+      await refused(put(saving.id, { amount: '3000' }), 422, /لا يكفي/);
+      const unchanged = await ok(ctx.get(`/api/life-events/${e.id}`));
+      expect(unchanged.history.map((h: { amount: string }) => h.amount)).toEqual(['4000.00', '5000.00']);
+      expect(unchanged.figures.onHand).toBe('1000.00');
+    });
+
+    it('moves an entry to another occasion in the same currency only; both occasions follow', async () => {
+      await pro(ctx.user.id);
+      const wedding = await ok(ctx.post('/api/life-events', simple({ initialAmount: '0' })));
+      const car = await ok(ctx.post('/api/life-events', simple({ name: 'السيارة', template: 'car', initialAmount: '0' })));
+      const trip = await ok(ctx.post('/api/life-events', simple({ name: 'رحلة', template: 'travel', initialAmount: '0', currency: 'USD', targetAmount: '3000' })));
+      const d = await ok(ctx.post(`/api/life-events/${wedding.id}/entries`, { kind: 'contribution', amount: '7000', date: now, requestId: uuid() }));
+      const id = d.history[0].id;
+      await refused(ctx.put(`/api/life-events/${wedding.id}/entries/${id}`, { amount: '7000', date: now, itemId: null, notes: null, eventId: trip.id }), 422, /بالعملة نفسها/);
+      const left = await ok(ctx.put(`/api/life-events/${wedding.id}/entries/${id}`, { amount: '7000', date: now, itemId: null, notes: null, eventId: car.id }));
+      expect([left.history.length, left.figures.onHand]).toEqual([0, '0.00']);
+      const joined = await ok(ctx.get(`/api/life-events/${car.id}`));
+      expect(joined.history.map((h: { id: number }) => h.id)).toEqual([id]);
+      expect(joined.figures.onHand).toBe('7000.00');
+    });
+
+    it('an entry that created a real transfer or expense keeps its amount, date and occasion; its item and note can change', async () => {
+      await pro(ctx.user.id);
+      const bank = await createWallet(ctx, 'البنك', '50000.00', '2024-01-01');
+      const food = await idOf(ctx, 'expense_categories', 'أكل');
+      const e = await ok(ctx.post('/api/life-events', simple({ initialAmount: '0', mode: 'advanced', items: [{ name: 'الشبكة', plannedAmount: '60000', priority: 'essential' }] })));
+      const other = await ok(ctx.post('/api/life-events', simple({ name: 'السيارة', template: 'car', initialAmount: '0' })));
+      const d = await ok(ctx.post(`/api/life-events/${e.id}/entries`, { kind: 'payment', amount: '1500', date: now, fromSavings: false, createTransaction: true, confirm: true, walletId: bank, categoryId: food, requestId: uuid() }));
+      const x = d.history[0];
+      const put = (body: Record<string, unknown>) => ctx.put(`/api/life-events/${e.id}/entries/${x.id}`, { amount: '1500', date: now, itemId: null, notes: null, eventId: e.id, ...body });
+      await refused(put({ amount: '1600' }), 422, /أنشأت مصروفاً فعلياً/);
+      await refused(put({ date: addDays(now, -1) }), 422, /أنشأت مصروفاً فعلياً/);
+      await refused(put({ eventId: other.id }), 422, /أنشأت مصروفاً فعلياً/);
+      const ok2 = await ok(put({ itemId: e.items[0].id, notes: 'دفعة الشبكة' }));
+      expect(ok2.history[0]).toMatchObject({ id: x.id, amount: '1500.00', itemId: e.items[0].id, notes: 'دفعة الشبكة', expenseId: x.expenseId });
+      const [expense] = await rows('SELECT amount FROM expense_transactions WHERE id = $1', [x.expenseId]);
+      expect(expense.amount).toBe('1500.00');
+      expect(await balanceOf(ctx, bank)).toBe('48500.00');
+    });
+
+    it('another account can neither edit nor move an entry (404, nothing changes)', async () => {
+      await pro(ctx.user.id);
+      const mine = await ok(ctx.post('/api/life-events', simple({ initialAmount: '0' })));
+      const d = await ok(ctx.post(`/api/life-events/${mine.id}/entries`, { kind: 'contribution', amount: '1000', date: now, requestId: uuid() }));
+      const entryId = d.history[0].id;
+      const b = await ctx.registerUser('other.life@example.com', testPhone());
+      await pro(b.id);
+      const theirs = (await ctx.request('POST', '/api/life-events', simple({ name: 'زواجي', initialAmount: '0' }), b.cookie)).body.data;
+      const body = { amount: '9999', date: now, itemId: null, notes: null };
+      expect((await ctx.request('PUT', `/api/life-events/${mine.id}/entries/${entryId}`, { ...body, eventId: mine.id }, b.cookie)).status).toBe(404);
+      expect((await ctx.request('PUT', `/api/life-events/${theirs.id}/entries/${entryId}`, { ...body, eventId: theirs.id }, b.cookie)).status).toBe(404);
+      // Nor can the owner move it into the other account's event.
+      expect((await ctx.put(`/api/life-events/${mine.id}/entries/${entryId}`, { ...body, eventId: theirs.id })).status).toBe(404);
+      const [row] = await rows('SELECT event_id, amount, updated_at FROM life_event_entries WHERE id = $1', [entryId]);
+      expect(row).toEqual({ event_id: mine.id, amount: '1000.00', updated_at: null });
+    });
+  });
+
   it('shares each currency’s actual capacity between several events by priority, and flags conflicts and overlaps', async () => {
     await pro(ctx.user.id);
     const bank = await createWallet(ctx, 'البنك', '30000.00', '2024-01-01');

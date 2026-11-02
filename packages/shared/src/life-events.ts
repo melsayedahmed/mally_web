@@ -272,6 +272,21 @@ export const lifeEntrySchema = z
   .refine((e) => !e.createTransaction || e.kind !== 'payment' || e.categoryId !== null, { path: ['categoryId'], error: t('اختر تصنيف المصروف') });
 export type LifeEntryInput = z.output<typeof lifeEntrySchema>;
 
+/**
+ * Correct a recorded entry in place (same id, its kind unchanged). One linked to
+ * a real transfer or expense keeps its amount, date and occasion.
+ */
+export const lifeEntryUpdateSchema = z.object({
+  amount: positiveMoney,
+  date: isoDate,
+  /** Payment: the cost item it pays (optional). */
+  itemId: optionalEntityId,
+  notes: optionalText(500),
+  /** The occasion it belongs to (another one in the same currency moves it there). */
+  eventId: z.coerce.number().int().positive({ error: t('قيمة غير صالحة') }),
+});
+export type LifeEntryUpdate = z.output<typeof lifeEntryUpdateSchema>;
+
 // ---------------------------------------------------------------- facts (what the figures are worked out from)
 
 export interface LifeEventFacts {
@@ -800,6 +815,8 @@ export interface LifeEntry {
   expenseId: number | null;
   walletName: string | null;
   createdAt: string;
+  /** When it was last corrected (null: never). */
+  updatedAt: string | null;
 }
 
 export interface LifeEventItem {
