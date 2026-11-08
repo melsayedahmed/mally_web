@@ -8,6 +8,7 @@
  */
 import {
   type BenchmarkStatus,
+  type Drawdown,
   type InvestmentPerformanceAnalysis,
   type InvestmentPeriodComparison,
   type InvestmentPortfolioDetail,
@@ -60,7 +61,7 @@ export function BenchmarkNote({ b }: { b: BenchmarkStatus }) {
 
 const periodName = (r: InvestmentPeriodComparison) => (r.period === 'custom' ? tl('الفترة المحددة') : RETURN_PERIOD_LABELS[r.period]);
 
-function PeriodsTable({ rows, benchmark }: { rows: InvestmentPeriodComparison[]; benchmark: BenchmarkStatus }) {
+export function PeriodsTable({ rows, benchmark }: { rows: InvestmentPeriodComparison[]; benchmark: BenchmarkStatus }) {
   const withBenchmark = benchmark.state === 'active';
   return (
     <div className="relative -mx-4 overflow-x-auto sm:mx-0">
@@ -113,13 +114,13 @@ function PeriodsTable({ rows, benchmark }: { rows: InvestmentPeriodComparison[];
   );
 }
 
-const volReason = (v: Volatility) =>
+export const volReason = (v: Volatility) =>
   v.reason === 'irregular'
     ? tl('التسجيلات متباعدة (كل {0} يوم في المتوسط)؛ التقلب اليومي يحتاج أسعاراً يومية', [v.medianGapDays])
     : tl('يحتاج {0} تغيراً مسجلاً على الأقل (المتاح {1})', [MIN_VOLATILITY_OBSERVATIONS, v.observations]);
 
 /** Fall from the running peak (≤ 0 %) over time; RTL time (newest on the left), one percent axis. */
-function DrawdownChart({ series }: { series: InvestmentPerformanceAnalysis['risk']['series'] }) {
+export function DrawdownChart({ series }: { series: InvestmentPerformanceAnalysis['risk']['series'] }) {
   const [ref, width] = useWidth();
   const [active, setActive] = useState<number | null>(null);
   const height = 160;
@@ -200,6 +201,38 @@ export function PerformanceAnalysisPanel({ detail }: { detail: InvestmentPortfol
   );
 }
 
+/** Volatility, maximum drawdown and data coverage, each available or with its reason. Shared with Portfolio Intelligence. */
+export function RiskReadings({ volatility: v, maxDrawdown: dd, coverage }: { volatility: Volatility; maxDrawdown: Drawdown; coverage: InvestmentPerformanceAnalysis['coverage'] }) {
+  return (
+    <>
+    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+      <Kpi label={tl('التقلب السنوي (تاريخي)')} hint={v.available ? tl('انحراف معياري للتغير اليومي {0}% × √{1} · {2} تغيراً', [v.stepStdev, TRADING_DAYS_PER_YEAR, v.observations]) : volReason(v)}>
+        {v.available ? <span className="num">{v.annualized}%</span> : <span className="text-base text-slate-400">{tl('غير متاح')}</span>}
+      </Kpi>
+      <Kpi label={tl('أقصى انخفاض من قمة')} hint={dd.available ? (dd.troughDate ? tl('من {0} إلى {1} · {2}', [formatShortDate(dd.peakDate!), formatShortDate(dd.troughDate), dd.recoveryDate ? tl('تعافى {0}', [formatShortDate(dd.recoveryDate)]) : tl('لم يتعافَ بعد')]) : tl('لم تنخفض القيمة عن أي قمة سابقة في الفترة')) : tl('لا توجد قيمتان مسجلتان في الفترة')}>
+        {dd.available ? (
+          <span className={cn('num', Number(dd.percent) < 0 && 'text-rose-600 dark:text-rose-400')} dir="ltr">
+            {dd.percent}%
+          </span>
+        ) : (
+          <span className="text-base text-slate-400">{tl('غير متاح')}</span>
+        )}
+      </Kpi>
+      <Kpi label={tl('تغطية البيانات')} hint={`${coverage.firstDate ? tl('من {0}', [formatShortDate(coverage.firstDate)]) : ''}${coverage.lastUpdate ? tl(' · آخر تحديث للأسعار {0}', [formatTimestamp(coverage.lastUpdate)]) : ''}`}>
+        <span className="num">{coverage.points}</span> <span className="text-sm font-medium">{tl('قيمة مسجلة')}</span>
+      </Kpi>
+    </div>
+    {(coverage.manualPrices || coverage.unpricedHoldings > 0 || coverage.staleHoldings > 0) && (
+      <ul className="list-disc space-y-0.5 rounded-lg bg-amber-50 py-2 ps-7 pe-3 text-xs leading-5 text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
+        {coverage.manualPrices && <li>{tl('القيم مبنية على أسعار أدخلتها يدوياً في تواريخ متفرقة؛ الانخفاضات بين التسجيلات لا تظهر، فالمخاطر الفعلية قد تكون أكبر.')}</li>}
+        {coverage.unpricedHoldings > 0 && <li>{tl('{0} سهم بدون سعر محسوب بتكلفته (لا يظهر له أي تغير).', [coverage.unpricedHoldings])}</li>}
+        {coverage.staleHoldings > 0 && <li>{tl('{0} سهم سعره قديم.', [coverage.staleHoldings])}</li>}
+      </ul>
+    )}
+    </>
+  );
+}
+
 function AnalysisBody({ a, range, setRange }: { a: InvestmentPerformanceAnalysis; range: { from?: string; to?: string; preset?: (typeof PRESETS)[number] }; setRange: (r: { from?: string; to?: string; preset?: (typeof PRESETS)[number] }) => void }) {
   const v = a.risk.volatility;
   const dd = a.risk.maxDrawdown;
@@ -243,30 +276,7 @@ function AnalysisBody({ a, range, setRange }: { a: InvestmentPerformanceAnalysis
           <input type="date" aria-label={tl('من تاريخ')} className={cn(filterControl, 'w-auto py-1')} value={range.from ?? ''} max={today()} onChange={(e) => setRange({ ...range, from: e.target.value || undefined, preset: undefined })} />
           <input type="date" aria-label={tl('إلى تاريخ')} className={cn(filterControl, 'w-auto py-1')} value={range.to ?? ''} max={today()} onChange={(e) => setRange({ ...range, to: e.target.value || undefined, preset: undefined })} />
         </div>
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-          <Kpi label={tl('التقلب السنوي (تاريخي)')} hint={v.available ? tl('انحراف معياري للتغير اليومي {0}% × √{1} · {2} تغيراً', [v.stepStdev, TRADING_DAYS_PER_YEAR, v.observations]) : volReason(v)}>
-            {v.available ? <span className="num">{v.annualized}%</span> : <span className="text-base text-slate-400">{tl('غير متاح')}</span>}
-          </Kpi>
-          <Kpi label={tl('أقصى انخفاض من قمة')} hint={dd.available ? (dd.troughDate ? tl('من {0} إلى {1} · {2}', [formatShortDate(dd.peakDate!), formatShortDate(dd.troughDate), dd.recoveryDate ? tl('تعافى {0}', [formatShortDate(dd.recoveryDate)]) : tl('لم يتعافَ بعد')]) : tl('لم تنخفض القيمة عن أي قمة سابقة في الفترة')) : tl('لا توجد قيمتان مسجلتان في الفترة')}>
-            {dd.available ? (
-              <span className={cn('num', Number(dd.percent) < 0 && 'text-rose-600 dark:text-rose-400')} dir="ltr">
-                {dd.percent}%
-              </span>
-            ) : (
-              <span className="text-base text-slate-400">{tl('غير متاح')}</span>
-            )}
-          </Kpi>
-          <Kpi label={tl('تغطية البيانات')} hint={`${a.coverage.firstDate ? tl('من {0}', [formatShortDate(a.coverage.firstDate)]) : ''}${a.coverage.lastUpdate ? tl(' · آخر تحديث للأسعار {0}', [formatTimestamp(a.coverage.lastUpdate)]) : ''}`}>
-            <span className="num">{a.coverage.points}</span> <span className="text-sm font-medium">{tl('قيمة مسجلة')}</span>
-          </Kpi>
-        </div>
-        {(a.coverage.manualPrices || a.coverage.unpricedHoldings > 0 || a.coverage.staleHoldings > 0) && (
-          <ul className="list-disc space-y-0.5 rounded-lg bg-amber-50 py-2 ps-7 pe-3 text-xs leading-5 text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
-            {a.coverage.manualPrices && <li>{tl('القيم مبنية على أسعار أدخلتها يدوياً في تواريخ متفرقة؛ الانخفاضات بين التسجيلات لا تظهر، فالمخاطر الفعلية قد تكون أكبر.')}</li>}
-            {a.coverage.unpricedHoldings > 0 && <li>{tl('{0} سهم بدون سعر محسوب بتكلفته (لا يظهر له أي تغير).', [a.coverage.unpricedHoldings])}</li>}
-            {a.coverage.staleHoldings > 0 && <li>{tl('{0} سهم سعره قديم.', [a.coverage.staleHoldings])}</li>}
-          </ul>
-        )}
+        <RiskReadings volatility={v} maxDrawdown={dd} coverage={a.coverage} />
         {a.risk.series.length >= 2 && (
           <div>
             <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">

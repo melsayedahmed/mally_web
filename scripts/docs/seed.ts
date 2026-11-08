@@ -12,6 +12,7 @@ export interface DemoIds {
   card?: number;
   plan?: number;
   portfolio?: number;
+  asset?: number;
   client?: number;
   project?: number;
 }
@@ -273,6 +274,7 @@ export async function seedDemo(page: Page, lang: Lang, password: string, { pro =
     const a = await api<{ assetId: number }>('POST', `/api/investments/portfolios/${pid}/assets`, { name: n.stockA, symbol: 'COMI' });
     const b = await api<{ assetId: number }>('POST', `/api/investments/portfolios/${pid}/assets`, { name: n.stockB, symbol: 'TMGH' });
     if (a) {
+      ids.asset = a.assetId;
       await api('POST', `/api/investments/portfolios/${pid}/transactions`, { type: 'buy', tradeDate: daysFromToday(-100), assetId: a.assetId, quantity: '500', unitPrice: '82.5', fees: '60' });
       await api('PUT', `/api/investments/assets/${a.assetId}/price`, { price: '96.4', priceDate: daysFromToday(-1) });
     }

@@ -313,6 +313,16 @@ export async function quotesFor(q: Queryable, securityIds: readonly number[]): P
   return mapRows(rows);
 }
 
+/** A security's traded volume per market date, where the provider supplied one (kept in the quote's metadata). */
+export async function quoteVolumes(q: Queryable, securityId: number, provider: string): Promise<Map<string, number>> {
+  const { rows } = await q.query<{ market_date: string; volume: string }>(
+    `SELECT market_date::text AS market_date, metadata->>'volume' AS volume FROM market_quotes
+      WHERE security_id = $1 AND provider = $2 AND jsonb_typeof(metadata->'volume') = 'number'`,
+    [securityId, provider],
+  );
+  return new Map(rows.map((r) => [r.market_date, Number(r.volume)]));
+}
+
 export async function lastRun(q: Queryable, provider: string): Promise<{ kind: string; status: 'ok' | 'partial' | 'failed'; finishedAt: string; detail: string | null } | null> {
   const { rows } = await q.query('SELECT kind, status, finished_at, detail FROM market_data_runs WHERE provider = $1 ORDER BY finished_at DESC, id DESC LIMIT 1', [provider]);
   return rows[0] ? mapRow(rows[0]) : null;

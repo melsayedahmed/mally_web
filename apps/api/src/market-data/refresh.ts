@@ -40,7 +40,7 @@ export interface RefreshOutcome {
 
 const message = (err: unknown) => (err instanceof MarketDataError ? `${err.kind}: ${err.message}` : 'خطأ غير متوقع أثناء التحديث');
 
-async function logRun(db: Database, provider: string, kind: 'symbols' | 'quotes' | 'benchmarks' | 'news', status: 'ok' | 'partial' | 'failed', startedAt: Date, detail: string | null, counts: Record<string, number>) {
+export async function logRun(db: Database, provider: string, kind: 'symbols' | 'quotes' | 'benchmarks' | 'news', status: 'ok' | 'partial' | 'failed', startedAt: Date, detail: string | null, counts: Record<string, number>) {
   await db.query('INSERT INTO market_data_runs (provider, kind, status, detail, counts, started_at) VALUES ($1, $2, $3, $4, $5::jsonb, $6)', [
     provider,
     kind,

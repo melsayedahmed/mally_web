@@ -42,6 +42,7 @@ import * as gold from '../services/gold.service';
 import * as income from '../services/income.service';
 import * as master from '../services/master-data.service';
 import * as transfers from '../services/transfer.service';
+import * as strategyLab from '../services/strategy-lab.service';
 import * as wallets from '../services/wallet.service';
 import { type Prepared, type PreparedRow, buildPreview, willImport } from './validate';
 
@@ -299,6 +300,13 @@ export async function previousImports(q: Queryable, hash: string) {
 const blocked = (message: string) => new HttpError(409, 'CONFLICT', `لا يمكن التراجع عن هذا الاستيراد: ${message}`);
 
 export async function undoImport(db: Database, id: number): Promise<ImportBatchItem> {
+  // Historical prices (Strategy Lab) have their own undo: it removes exactly the import's bars and is refused while a saved experiment uses them.
+  const kind = await db.query<{ dataset: string }>('SELECT dataset FROM import_batches WHERE id = $1', [id]);
+  if (kind.rows[0]?.dataset === 'price_history') {
+    await strategyLab.undoPriceImport(db, id);
+    const { errorRows: _, ...item } = await getBatch(db, id);
+    return item;
+  }
   return db.transaction(async (tx) => {
     const { rows } = await tx.query<{ status: ImportBatchStatus }>('SELECT status FROM import_batches WHERE id = $1 FOR UPDATE', [id]);
     if (!rows[0]) throw new NotFoundError('عملية الاستيراد غير موجودة');

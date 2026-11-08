@@ -51,7 +51,7 @@ export function ImportHistory() {
                   <Badge tone={STATUS[b.status].tone}>{STATUS[b.status].label}</Badge>
                 </div>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  {formatTimestamp(b.createdAt)} · {translateText(DATASETS[b.dataset].label)} · {b.fileType.toUpperCase()} · {formatBytes(b.fileSize)}
+                  {formatTimestamp(b.createdAt)} · {b.dataset === 'price_history' ? t('أسعار تاريخية (مختبر الاستراتيجيات)') : translateText(DATASETS[b.dataset].label)} · {b.fileType.toUpperCase()} · {formatBytes(b.fileSize)}
                   {b.undoneAt && <>{' '}{t('· تم التراجع {0}', [formatTimestamp(b.undoneAt)])}</>}
                 </p>
                 {b.errorMessage && <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{b.errorMessage}</p>}

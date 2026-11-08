@@ -6,6 +6,7 @@
  * back as a whole on failure, and audited (append-only) every time.
  */
 import { randomUUID } from 'node:crypto';
+import { addDays, today } from '@pfm/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type TestContext, type TestUser, TEST_PASSWORD, balanceOf, count, createTestContext, createWallet, testPhone } from './helpers';
 
@@ -37,6 +38,8 @@ async function run(action: string, entityId: number, extra: Record<string, unkno
 const audit = async () => (await ctx.rawDb.query<{ action: string; outcome: string; error_code: string | null; reason: string; admin_id: number; target_user_id: number; entity_id: number; summary: any; request_id: string | null }>('SELECT * FROM admin_actions ORDER BY id')).rows;
 
 const TODAY = '2026-10-25';
+// The real clock, not TODAY: the app refuses a recurring rule that starts in the past, and it reads today's date itself.
+const RULE_START = addDays(today(), 1);
 const newCard = async (name = 'بطاقة الدعم') => {
   const res = await ctx.post('/api/credit-cards', { name, creditLimit: '30000', repaymentMode: 'purchase_days', repaymentDays: 55, openingDate: '2025-01-01' });
   expect(res.status, JSON.stringify(res.body)).toBe(201);
@@ -269,7 +272,7 @@ describe('diagnostics', () => {
   it('read-only findings; the card-wallet repair runs through the card rules and clears the finding; nothing financial changes', async () => {
     const card = await newCard();
     const money = await createWallet(ctx, 'محفظة مخفية', '300.00');
-    await ctx.post('/api/recurring-transactions', { kind: 'expense', name: 'اشتراك شهري', amount: '20', walletId: money, categoryId: food, frequency: 'monthly', startDate: '2026-11-01', autoCreate: false });
+    await ctx.post('/api/recurring-transactions', { kind: 'expense', name: 'اشتراك شهري', amount: '20', walletId: money, categoryId: food, frequency: 'monthly', startDate: RULE_START, autoCreate: false });
     // Drift that the app's own screens would never produce.
     await ctx.rawDb.query(`UPDATE wallets SET status = 'archived' WHERE id IN ($1, $2)`, [card.walletId, money]);
     const before = await ledger([money, card.walletId]);

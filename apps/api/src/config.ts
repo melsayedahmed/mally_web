@@ -51,6 +51,8 @@ export interface AppConfig {
   marketData: MarketDataConfig | null;
   /** Secret Vercel Cron sends to the daily wealth-snapshot endpoint (CRON_SECRET); unset disables it. */
   cronSecret: string | undefined;
+  /** NEWS_SOURCES: unset = the approved default sources, "off" = none, "all", or a comma list of source ids. */
+  newsSources: string | undefined;
   /**
    * The single application timezone (IANA name). Defined only here, from
    * APP_TIMEZONE; applied at startup to the shared date helpers, every
@@ -140,6 +142,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     vapid,
     marketData,
     cronSecret: env.CRON_SECRET?.trim() || undefined,
+    newsSources: env.NEWS_SOURCES,
     timezone,
   };
 }

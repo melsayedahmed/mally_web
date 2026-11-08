@@ -378,6 +378,8 @@ export interface NewsRow {
   url: string;
   publishedAt: string;
   symbols: string[];
+  /** When the app fetched it (kept apart from the publication time). */
+  retrievedAt: string;
 }
 
 export async function newsFor(q: Queryable, provider: string, symbols: readonly string[], f: { from?: IsoDate; to?: IsoDate; limit: number }): Promise<NewsRow[]> {
@@ -386,7 +388,7 @@ export async function newsFor(q: Queryable, provider: string, symbols: readonly 
   const where = ['provider = $1', 'symbols && $2::text[]'];
   if (f.from) where.push(`published_at >= $${params.push(f.from)}::date`);
   if (f.to) where.push(`published_at < ($${params.push(f.to)}::date + 1)`);
-  const { rows } = await q.query(`SELECT id, headline, source_name, url, published_at, symbols FROM market_news WHERE ${where.join(' AND ')} ORDER BY published_at DESC, id DESC LIMIT ${f.limit}`, params);
+  const { rows } = await q.query(`SELECT id, headline, source_name, url, published_at, symbols, retrieved_at FROM market_news WHERE ${where.join(' AND ')} ORDER BY published_at DESC, id DESC LIMIT ${f.limit}`, params);
   return mapRows(rows);
 }
 

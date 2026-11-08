@@ -147,6 +147,20 @@ export const PLANNING_TOPICS: GuideTopic[] = [
           L('اترك «أنشئ عملية فعلية» غير محدد لتسجّل المبلغ فقط، أو حدده واختر المحفظة ثم أكّد في نافذة التأكيد لينشأ تحويل أو مصروف حقيقي.', 'Leave “create a real transaction” unticked to record the amount only, or tick it, pick the wallet and confirm in the confirmation window to create a real transfer or expense.'),
         ],
       },
+      {
+        title: L('تصحيح ما سجلته', 'Correct what you recorded'),
+        steps: [
+          L('في «السجل» اضغط زر التعديل بجانب الادخار أو السحب أو الدفعة، وصحّح المبلغ أو التاريخ أو البند أو الملاحظة، أو انقله إلى مناسبة أخرى لك بالعملة نفسها.', 'In “History”, press the edit button beside a saving, withdrawal or payment and correct its amount, date, item or note, or move it to another of your events in the same currency.'),
+          L('يُصحَّح السجل نفسه ولا يُنشأ سجل جديد ولا تُمنح نقاط. والعملية التي أنشأت تحويلاً أو مصروفاً حقيقياً تبقى بمبلغها وتاريخها ومناسبتها (احذفها وسجّلها من جديد لتغييرها)، ويمكن تغيير بندها وملاحظتها.', 'The same record is corrected: no new record is made and no points are earned. An entry that created a real transfer or expense keeps its amount, date and event (delete it and record it again to change them); its item and note can still change.'),
+        ],
+      },
+      {
+        title: L('ترتيب البنود', 'Reorder the items'),
+        steps: [
+          L('في تبويب «البنود» اسحب البند من مقبضه (⠿) إلى مكانه الجديد بالفأرة أو باللمس، أو حركه بمفاتيح الأسهم وأنت على المقبض.', 'In the Items tab, drag an item by its handle (⠿) to its new place with the mouse or by touch, or move it with the arrow keys on the handle.'),
+          L('يُحفظ الترتيب فوراً. يتغير الترتيب فقط: المبالغ والمواعيد والمدفوعات كما هي، والبنود الجديدة تُضاف في النهاية.', 'The order is saved at once. Only the order changes: amounts, dates and payments stay as they are, and new items are added at the end.'),
+        ],
+      },
     ],
     rules: [
       L('المدخر للمناسبة = ما كان لديك + الادخار − السحب − ما دُفع منه؛ والمتبقي = تكلفة ما لم يُدفع (بأسعار موعده المتوقعة) − المدخر. لا يُحسب مبلغ مرتين.', 'Saved for the event = what you had + savings − withdrawals − what was paid from it; what is left = the cost of what is unpaid (at its date’s projected prices) − saved. No amount is counted twice.'),

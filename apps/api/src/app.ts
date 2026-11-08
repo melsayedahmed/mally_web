@@ -42,6 +42,8 @@ import { investmentRewardsRoutes } from './routes/investment-rewards.routes';
 import { investmentSubscriptionRoutes } from './routes/investment-subscriptions.routes';
 import { adminMarketRoutes } from './routes/admin-market.routes';
 import { investmentInsightsRoutes } from './routes/investment-insights.routes';
+import { investmentIntelligenceRoutes } from './routes/investment-intelligence.routes';
+import { strategyLabRoutes } from './routes/strategy-lab.routes';
 import { investmentPlanningRoutes } from './routes/investment-planning.routes';
 import { investmentRoutes } from './routes/investments.routes';
 import { type MarketData, NO_MARKET_DATA } from './market-data/provider';
@@ -383,6 +385,8 @@ export async function buildApp({
   freelanceRoutes(app, tenantDb);
   investmentRoutes(app, tenantDb, marketData);
   investmentInsightsRoutes(app, tenantDb, marketData);
+  investmentIntelligenceRoutes(app, tenantDb, marketData);
+  strategyLabRoutes(app, tenantDb);
   investmentPlanningRoutes(app, tenantDb, marketData);
   investmentActionRoutes(app, tenantDb, marketData);
   investmentSubscriptionRoutes(app, tenantDb);

@@ -1,6 +1,8 @@
 /** Long-running local server (development, or self-hosting on one machine). Vercel uses src/vercel.ts. */
 import { createApplication } from './bootstrap';
 import { loadConfig } from './config';
+import { enabledSources } from './market-data/news-sources';
+import { startNewsSchedule } from './market-data/news-schedule';
 
 const config = loadConfig();
 const { app, db, migrations } = await createApplication(config);
@@ -10,7 +12,17 @@ app.log.info(
   'Database ready',
 );
 
+// Connected news sources every 20 minutes (NEWS_SOURCES=off disables them; NEWS_SCHEDULE=off keeps them readable
+// but never fetched by this process). Writes only market_news and market_data_runs.
+const sources = process.env.NEWS_SCHEDULE?.trim().toLowerCase() === 'off' ? [] : enabledSources(config.newsSources);
+const news = startNewsSchedule(db, sources, {
+  onRun: (o) => app.log.info({ news: o.skipped ?? o.sources.map((s) => `${s.source}:${s.status}:+${s.counts.new ?? 0}`) }, 'News sources refreshed'),
+  onError: (err) => app.log.error({ err: err instanceof Error ? err.name : 'error' }, 'News sources refresh failed'),
+});
+if (sources.length) app.log.info({ sources: sources.map((s) => s.id) }, 'News schedule started (every 20 minutes)');
+
 const shutdown = async () => {
+  news.stop();
   await app.close();
   await db.close();
   process.exit(0);

@@ -37,6 +37,10 @@ const UNIQUE_MESSAGES: Record<string, string> = {
   uq_investment_transactions_reference: 'هذا المرجع مسجل بالفعل لهذا الطلب',
   uq_investment_offerings_same: 'هذا الطرح مسجل بالفعل (نفس الشركة والنوع والتاريخ)',
   uq_investment_offerings_catalog: 'تتابع هذا الطرح بالفعل',
+  uq_price_sources_name: 'يوجد مصدر آخر بنفس الاسم',
+  uq_strategies_name: 'توجد استراتيجية أخرى بنفس الاسم',
+  uq_price_instruments_isin: 'رقم ISIN مسجل لسهم آخر',
+  uq_price_instruments_symbol_period: 'الرمز مسجل لسهم آخر بنفس تاريخ الإدراج',
 };
 
 interface PgError {

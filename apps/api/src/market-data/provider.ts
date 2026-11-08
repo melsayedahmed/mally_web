@@ -13,6 +13,7 @@
  * short message, never the request URL).
  */
 import { FinanceDecimal, type IsoDate, MARKET_BENCHMARKS, type MarketBenchmarkId, type MarketDataState } from '@pfm/shared';
+import type { NewsSource } from './news-sources';
 
 export type ProviderDataType = 'real_time' | 'delayed' | 'end_of_day';
 
@@ -158,6 +159,8 @@ export interface MarketData {
   benchmarks?: { id: MarketBenchmarkId; symbol: string }[];
   /** Headlines: a separate state, since news rights are licensed separately. */
   news?: NewsData;
+  /** Connected news sources (RSS / listing pages), refreshed on their own schedule — independent of the price provider. */
+  newsSources?: readonly NewsSource[];
 }
 
 export interface NewsData {

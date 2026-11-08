@@ -1,4 +1,13 @@
 import type {
+  CommandCenter,
+  ScannerResult,
+  SignalDetail,
+  PortfolioIntelligence,
+  ProposalImpact,
+  RiskReport,
+  MarketIntelDetail,
+  MarketIntelView,
+  StockAnalysis,
   CloudDetail,
   CloudsOverview,
   CorporateActionDetail,
@@ -111,6 +120,51 @@ export const useNews = (f: { portfolioId?: number; symbol?: string; from?: strin
   });
 
 /** Investment goals, each measured from the current figures. */
+export const useCommandCenter = () => useQuery({ queryKey: [INVESTMENTS_KEY, 'intelligence'], queryFn: () => api.get<CommandCenter>('/investments/intelligence') });
+
+export const usePortfolioIntelligence = (id: number | null) =>
+  useQuery({ queryKey: [INVESTMENTS_KEY, 'intelligence', 'portfolio', id], queryFn: () => api.get<PortfolioIntelligence>(`/investments/portfolios/${id}/intelligence`), enabled: id !== null });
+
+export const useStockAnalysis = (assetId: number, enabled = true) =>
+  useQuery({ queryKey: [INVESTMENTS_KEY, 'intelligence', 'asset', assetId], queryFn: () => api.get<StockAnalysis>(`/investments/assets/${assetId}/intelligence`), enabled });
+
+/** The market scanner: computed on request from recorded prices; reading it records nothing. */
+export const useScanner = () => useQuery({ queryKey: [INVESTMENTS_KEY, 'intelligence', 'scanner'], queryFn: () => api.get<ScannerResult>('/investments/intelligence/scanner') });
+export const useSignalDetail = (assetId: number, enabled = true) =>
+  useQuery({ queryKey: [INVESTMENTS_KEY, 'intelligence', 'signals', assetId], queryFn: () => api.get<SignalDetail>(`/investments/assets/${assetId}/intelligence/signals`), enabled });
+
+/** Market Intelligence & News: computed on request; reading it records nothing and earns nothing. */
+/** The news page; with a search, the API also returns every stored story it finds (not only the newest ones). */
+export const useMarketIntel = (search = '') =>
+  useQuery({
+    queryKey: search ? [INVESTMENTS_KEY, 'intelligence', 'news', 'search', search] : [INVESTMENTS_KEY, 'intelligence', 'news'],
+    queryFn: () => api.get<MarketIntelView>('/investments/intelligence/news', search ? { q: search } : undefined),
+    // While a search loads, keep showing the current list (still filtered on the page), never an empty flash.
+    placeholderData: (prev) => prev,
+  });
+export const useMarketIntelDetail = (key: string | null) =>
+  useQuery({ queryKey: [INVESTMENTS_KEY, 'intelligence', 'news', key], queryFn: () => api.get<MarketIntelDetail>(`/investments/intelligence/news/${key}`), enabled: key !== null });
+
+/** Risk & Exit Manager: one portfolio's risk report, computed on request; reading it records nothing. */
+export const useRiskReport = (portfolioId: number | null) =>
+  useQuery({ queryKey: [INVESTMENTS_KEY, 'intelligence', 'risk', portfolioId], queryFn: () => api.get<RiskReport>(`/investments/portfolios/${portfolioId}/intelligence/risk`), enabled: portfolioId !== null });
+
+export interface ProposalQuery {
+  assetId?: number;
+  name?: string;
+  quantity: string;
+  price: string;
+  fees?: string;
+}
+
+export const useInvestmentProposal = (portfolioId: number, query: ProposalQuery | null) =>
+  useQuery({
+    queryKey: [INVESTMENTS_KEY, 'intelligence', 'proposal', portfolioId, query],
+    queryFn: () => api.get<ProposalImpact>(`/investments/portfolios/${portfolioId}/intelligence/proposal`, { ...query }),
+    enabled: query !== null,
+    retry: false,
+  });
+
 export const useGoals = () => useQuery({ queryKey: [INVESTMENTS_KEY, 'goals'], queryFn: () => api.get<InvestmentGoal[]>('/investments/goals') });
 
 export interface RealizedFilters {

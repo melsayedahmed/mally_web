@@ -119,7 +119,8 @@ export interface ImportResult {
 
 export interface ImportBatchItem {
   id: number;
-  dataset: ImportDatasetKey;
+  /** price_history: a Strategy Lab price import (its own undo, refused while a saved experiment uses it). */
+  dataset: ImportDatasetKey | 'price_history';
   fileName: string;
   fileType: ImportFileType;
   fileSize: number;

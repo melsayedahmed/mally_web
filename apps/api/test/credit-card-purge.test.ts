@@ -11,6 +11,7 @@
  * card back: reminders, recurring jobs, the AI assistant, a retry.
  */
 import { randomUUID } from 'node:crypto';
+import { addDays, today } from '@pfm/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cardNotifications, creditCardReminders } from '../src/services/credit-card.service';
 import { type TestContext, type TestUser, TEST_CRON_SECRET, TEST_PASSWORD, balanceOf, count, createTestContext, createWallet, testPhone } from './helpers';
@@ -23,6 +24,8 @@ let food: number;
 let bank: number;
 
 const TODAY = '2026-10-25';
+// The real clock, not TODAY: the app refuses a recurring rule that starts in the past, and it reads today's date itself.
+const RULE_START = addDays(today(), 1);
 const REASON = 'طلب دعم رقم 7781: المستخدم طلب حذف البطاقة نهائياً';
 
 async function setup(poolMax?: number) {
@@ -100,7 +103,7 @@ async function fullCard(name = 'بطاقة للحذف') {
   // One installment paid from money the app doesn't track (no wallet: it belongs to the card alone).
   const paid = await ctx.post(`/api/credit-cards/installment-lines/${lines[0].id}/pay?date=${TODAY}`, { method: 'external', date: '2026-10-12', notes: 'من حساب خارج التطبيق' });
   expect(paid.status, JSON.stringify(paid.body)).toBe(201);
-  const rule = await ctx.post('/api/recurring-transactions', { kind: 'expense', name: 'اشتراك على البطاقة', amount: '200', walletId: c.walletId, categoryId: food, frequency: 'monthly', startDate: '2026-11-01' });
+  const rule = await ctx.post('/api/recurring-transactions', { kind: 'expense', name: 'اشتراك على البطاقة', amount: '200', walletId: c.walletId, categoryId: food, frequency: 'monthly', startDate: RULE_START });
   expect(rule.status, JSON.stringify(rule.body)).toBe(201);
   await creditCardReminders(ctx.rawDb, '2026-11-01', user.id);
   // Its due reminder and an alert, as the reminder job writes them (keyed by card, due date and stage).

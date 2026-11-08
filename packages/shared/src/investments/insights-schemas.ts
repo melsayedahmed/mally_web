@@ -489,6 +489,8 @@ export interface MarketNewsArticle {
   source: string | null;
   url: string;
   publishedAt: string;
+  /** When the app fetched it (not the publication time). */
+  retrievedAt: string;
   symbols: string[];
   /** Your stocks the article is about. */
   related: { assetId: number; name: string; symbol: string; portfolioId: number; portfolioName: string }[];

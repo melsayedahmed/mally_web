@@ -4,6 +4,7 @@ import { configureTimeZone } from '@pfm/shared';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from './app';
 import { eodhdNews, eodhdProvider } from './market-data/eodhd';
+import { enabledSources } from './market-data/news-sources';
 import { marketDataFrom } from './market-data/provider';
 import type { AppConfig } from './config';
 import { type Database, openDatabase } from './db/client';
@@ -54,11 +55,15 @@ export async function createApplication(config: AppConfig, { trustProxy = false 
       aiLimits: config.ai ?? undefined,
       vapid: config.vapid,
       privacyFacts: privacyFactsFrom(config, { vercel: process.env.VERCEL === '1' }),
-      marketData: marketDataFrom(
-        config.marketData,
-        (c) => eodhdProvider(c),
-        (c) => eodhdNews(c),
-      ),
+      marketData: {
+        ...marketDataFrom(
+          config.marketData,
+          (c) => eodhdProvider(c),
+          (c) => eodhdNews(c),
+        ),
+        // Connected news sources: independent of the price provider (refreshed by server.ts's schedule or the news cron path).
+        newsSources: enabledSources(config.newsSources),
+      },
     });
     return { app, db, migrations };
   } catch (err) {

@@ -26,6 +26,8 @@ import { creditCardReminders } from '../services/credit-card.service';
 import { generateReminders } from '../services/reminders.service';
 import { finalizeLeagues, gamificationStats } from '../gamification/platform';
 import { type MarketData, NO_MARKET_DATA } from '../market-data/provider';
+import { refreshSourceNews } from '../market-data/news-refresh';
+import { createPoliteHttp } from '../market-data/polite-http';
 import { refreshMarketData } from '../market-data/refresh';
 import { evaluateAllConcentration } from '../services/investment-planning.service';
 import { evaluateAllAlerts } from '../services/investments.service';
@@ -258,6 +260,19 @@ export function adminRoutes(
       await finishJobRun(db, run, steps, true);
       throw err;
     }
+  });
+
+  /**
+   * Connected news sources, for a scheduler outside this process (the
+   * long-running server refreshes them itself every 20 minutes). Overlapping
+   * calls are refused (skipped: running). Writes only market_news and
+   * market_data_runs.
+   */
+  const newsHttp = createPoliteHttp();
+  app.get('/api/internal/news-refresh', { config: { public: true } }, async (req, reply) => {
+    if (!cronAuthorized(req.headers.authorization)) return reply.status(404).send(notFound);
+    const outcome = await refreshSourceNews(db, marketData.newsSources ?? [], newsHttp);
+    return { data: outcome };
   });
 
   /** Older cron path (wealth snapshot only). */

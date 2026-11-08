@@ -25,6 +25,7 @@ export * from './recurring';
 export * from './salary';
 export * from './credit-cards';
 export * from './investments';
+export * from './strategy-lab';
 export * from './ai';
 export * from './push';
 export * from './zakat';

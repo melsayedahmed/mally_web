@@ -11,6 +11,7 @@ import {
   CONCENTRATION_ALERT_STATE_LABELS,
   CONCENTRATION_LEVEL_LABELS,
   type ConcentrationLevel,
+  type ConcentrationReport,
   type InvestmentConcentrationAlert,
   type InvestmentPortfolioDetail,
   investmentConcentrationSettingsSchema,
@@ -125,6 +126,88 @@ function AlertRow({ a, onAck, busy }: { a: InvestmentConcentrationAlert; onAck: 
   );
 }
 
+/**
+ * Per-stock and per-sector weights with the limit markers. Shared by the
+ * portfolio page and Portfolio Intelligence (which has no alerts or editing).
+ */
+export function ConcentrationBreakdown({ report: r, ofStocks }: { report: ConcentrationReport; ofStocks?: ReadonlyMap<number, string | null> }) {
+  const s = r.settings;
+  return (
+    <>
+      <ul className="flex flex-col gap-3" aria-label={t('نسبة كل سهم')}>
+        {r.items.map((i) => (
+          <li key={i.assetId} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1">
+            <span className="flex min-w-0 items-baseline gap-1.5 text-sm">
+              <span className="truncate font-semibold text-slate-800 dark:text-slate-100">{i.name}</span>
+              {i.symbol && (
+                <span className="num text-xs text-slate-500" dir="ltr">
+                  {i.symbol}
+                </span>
+              )}
+            </span>
+            <span className="flex items-baseline gap-2 text-sm">
+              <span className="num font-bold text-slate-900 dark:text-white">{pct(i.weight)}</span>
+              <span className="hidden text-xs text-slate-500 sm:inline">
+                <MoneyText value={i.value} />
+              </span>
+            </span>
+            <div className="col-span-2">
+              <Bar weight={i.weight} limit={s.stockWarning} level={i.level} />
+            </div>
+            <p className="col-span-2 flex flex-wrap gap-x-3 text-[11px] text-slate-500">
+              <span className="sm:hidden">
+                <MoneyText value={i.value} />
+              </span>
+              {ofStocks?.get(i.assetId) && (
+                <span>
+                  {t('من الأسهم')}{' '}<span className="num">{pct(ofStocks.get(i.assetId)!)}</span>
+                </span>
+              )}
+              {i.sector && <span>{i.sector}</span>}
+              {i.stale && <span className="text-amber-700 dark:text-amber-300">{t('سعر قديم{0}', [i.priceDate ? ` (${formatShortDate(i.priceDate)})` : ''])}</span>}
+              {i.level && <LevelNote level={i.level} threshold={i.level === 'high' ? s.stockHigh : s.stockWarning} />}
+            </p>
+          </li>
+        ))}
+      </ul>
+
+      {r.sectors.length > 0 && (
+        <div className="border-t border-slate-100 pt-4 dark:border-slate-800">
+          <h3 className="mb-2 text-sm font-bold text-slate-800 dark:text-slate-100">
+            {t('القطاعات')}{' '}<span className="text-xs font-normal text-slate-500">{t('(حسب تصنيفك)')}</span>
+          </h3>
+          <ul className="flex flex-col gap-3" aria-label={t('نسبة كل قطاع')}>
+            {r.sectors.map((sec) => (
+              <li key={sec.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1">
+                <span className="truncate text-sm font-semibold text-slate-800 dark:text-slate-100">
+                  {sec.label} <span className="text-xs font-normal text-slate-500">{t('({0} سهم)', [sec.holdings])}</span>
+                </span>
+                <span className="num text-sm font-bold text-slate-900 dark:text-white">{pct(sec.weight)}</span>
+                <div className="col-span-2">
+                  <Bar weight={sec.weight} limit={s.sectorWarning} level={sec.level} />
+                </div>
+                {sec.level && (
+                  <p className="col-span-2 text-[11px]">
+                    <LevelNote level={sec.level} threshold={s.sectorWarning} />
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+          {!r.sectorsComplete && r.unclassified.weight && (
+            <p className="mt-2 text-[11px] text-slate-500">
+              {t('{0} سهم بدون قطاع (', [r.unclassified.holdings])}<span className="num">{pct(r.unclassified.weight)}</span>{' '}{t('من المحفظة) — نسب القطاعات قد تكون أقل من الحقيقة. أضف القطاع من «تعديل» السهم.')}
+            </p>
+          )}
+        </div>
+      )}
+      <p className="flex items-center gap-2 text-[11px] text-slate-500">
+        <span className="inline-block h-3 w-0 border-s-2 border-dashed border-slate-500 dark:border-slate-300" aria-hidden />{' '}{t('الخط المتقطع = حد التنبيه.')}
+      </p>
+    </>
+  );
+}
+
 export function AllocationSection({ detail }: { detail: InvestmentPortfolioDetail }) {
   const al = detail.allocation;
   const r = detail.concentration;
@@ -211,76 +294,7 @@ export function AllocationSection({ detail }: { detail: InvestmentPortfolioDetai
               </div>
             </div>
 
-            <ul className="flex flex-col gap-3" aria-label={t('نسبة كل سهم')}>
-              {r.items.map((i) => (
-                <li key={i.assetId} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1">
-                  <span className="flex min-w-0 items-baseline gap-1.5 text-sm">
-                    <span className="truncate font-semibold text-slate-800 dark:text-slate-100">{i.name}</span>
-                    {i.symbol && (
-                      <span className="num text-xs text-slate-500" dir="ltr">
-                        {i.symbol}
-                      </span>
-                    )}
-                  </span>
-                  <span className="flex items-baseline gap-2 text-sm">
-                    <span className="num font-bold text-slate-900 dark:text-white">{pct(i.weight)}</span>
-                    <span className="hidden text-xs text-slate-500 sm:inline">
-                      <MoneyText value={i.value} />
-                    </span>
-                  </span>
-                  <div className="col-span-2">
-                    <Bar weight={i.weight} limit={s.stockWarning} level={i.level} />
-                  </div>
-                  <p className="col-span-2 flex flex-wrap gap-x-3 text-[11px] text-slate-500">
-                    <span className="sm:hidden">
-                      <MoneyText value={i.value} />
-                    </span>
-                    {ofStocks.get(i.assetId) && (
-                      <span>
-                        {t('من الأسهم')}{' '}<span className="num">{pct(ofStocks.get(i.assetId)!)}</span>
-                      </span>
-                    )}
-                    {i.sector && <span>{i.sector}</span>}
-                    {i.stale && <span className="text-amber-700 dark:text-amber-300">{t('سعر قديم{0}', [i.priceDate ? ` (${formatShortDate(i.priceDate)})` : ''])}</span>}
-                    {i.level && <LevelNote level={i.level} threshold={i.level === 'high' ? s.stockHigh : s.stockWarning} />}
-                  </p>
-                </li>
-              ))}
-            </ul>
-
-            {r.sectors.length > 0 && (
-              <div className="border-t border-slate-100 pt-4 dark:border-slate-800">
-                <h3 className="mb-2 text-sm font-bold text-slate-800 dark:text-slate-100">
-                  {t('القطاعات')}{' '}<span className="text-xs font-normal text-slate-500">{t('(حسب تصنيفك)')}</span>
-                </h3>
-                <ul className="flex flex-col gap-3" aria-label={t('نسبة كل قطاع')}>
-                  {r.sectors.map((sec) => (
-                    <li key={sec.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1">
-                      <span className="truncate text-sm font-semibold text-slate-800 dark:text-slate-100">
-                        {sec.label} <span className="text-xs font-normal text-slate-500">{t('({0} سهم)', [sec.holdings])}</span>
-                      </span>
-                      <span className="num text-sm font-bold text-slate-900 dark:text-white">{pct(sec.weight)}</span>
-                      <div className="col-span-2">
-                        <Bar weight={sec.weight} limit={s.sectorWarning} level={sec.level} />
-                      </div>
-                      {sec.level && (
-                        <p className="col-span-2 text-[11px]">
-                          <LevelNote level={sec.level} threshold={s.sectorWarning} />
-                        </p>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-                {!r.sectorsComplete && r.unclassified.weight && (
-                  <p className="mt-2 text-[11px] text-slate-500">
-                    {t('{0} سهم بدون قطاع (', [r.unclassified.holdings])}<span className="num">{pct(r.unclassified.weight)}</span>{' '}{t('من المحفظة) — نسب القطاعات قد تكون أقل من الحقيقة. أضف القطاع من «تعديل» السهم.')}
-                  </p>
-                )}
-              </div>
-            )}
-            <p className="flex items-center gap-2 text-[11px] text-slate-500">
-              <span className="inline-block h-3 w-0 border-s-2 border-dashed border-slate-500 dark:border-slate-300" aria-hidden />{' '}{t('الخط المتقطع = حد التنبيه.')}
-            </p>
+            <ConcentrationBreakdown report={r} ofStocks={ofStocks} />
           </div>
 
           <dl className="grid h-fit grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3 text-sm lg:grid-cols-1 dark:bg-slate-800/50">

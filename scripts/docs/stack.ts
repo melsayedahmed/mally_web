@@ -46,12 +46,15 @@ export async function startStack({
   dataDir: parent,
   label,
   prepare,
+  newsSources = 'off',
 }: {
   apiPort: number;
   webPort: number;
   dataDir?: string;
   label: string;
   prepare?: (db: Database) => Promise<void>;
+  /** NEWS_SOURCES for the API (default off). The API never runs its own news schedule here (NEWS_SCHEDULE=off). */
+  newsSources?: string;
 }): Promise<Stack> {
   const dataDir = parent ? join(parent, `${label}-${Date.now()}`) : mkdtempSync(join(tmpdir(), `mali-${label}-`));
   mkdirSync(dataDir, { recursive: true });
@@ -98,7 +101,8 @@ export async function startStack({
     await prep.query('UPDATE billing_settings SET free_limits = $1::jsonb', [JSON.stringify(DEMO_FREE_LIMITS)]);
     await prepare?.(prep);
     await prep.close();
-    start(`npx tsx src/server.ts`, join(ROOT, 'apps', 'api'), { ...baseEnv, PFM_DATA_DIR: dataDir, PORT: String(apiPort), NODE_ENV: 'development' }, 'API');
+    // NEWS_SCHEDULE=off: a throwaway stack never fetches the real news sites by itself (repeatable, no outside requests).
+    start(`npx tsx src/server.ts`, join(ROOT, 'apps', 'api'), { ...baseEnv, PFM_DATA_DIR: dataDir, PORT: String(apiPort), NODE_ENV: 'development', NEWS_SOURCES: newsSources, NEWS_SCHEDULE: 'off' }, 'API');
     await waitFor(`http://127.0.0.1:${apiPort}/api/health`, 'The API');
     start(`npx vite --port ${webPort} --strictPort`, join(ROOT, 'apps', 'web'), { ...baseEnv, API_PROXY_TARGET: `http://127.0.0.1:${apiPort}` }, 'Web');
     await waitFor(`http://localhost:${webPort}/login`, 'The web server');

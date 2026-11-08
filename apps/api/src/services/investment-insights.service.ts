@@ -743,6 +743,7 @@ export async function getNews(q: Queryable, market: MarketData, f: { portfolioId
       source: r.sourceName,
       url: r.url,
       publishedAt: r.publishedAt,
+      retrievedAt: r.retrievedAt,
       symbols: r.symbols,
       related: tracked
         .filter((a) => r.symbols.includes(a.symbol!))

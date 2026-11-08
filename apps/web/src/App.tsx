@@ -47,6 +47,16 @@ import { InvestmentActionsPage } from './pages/InvestmentActionsPage';
 import { InvestmentCloudsPage } from './pages/InvestmentCloudsPage';
 import { InvestmentDetailPage } from './pages/InvestmentDetailPage';
 import { InvestmentGoalsPage } from './pages/InvestmentGoalsPage';
+import { InvestmentIntelligencePage } from './pages/InvestmentIntelligencePage';
+import { IntelligencePortfolioPage } from './pages/IntelligencePortfolioPage';
+import { IntelligenceNewsItemPage } from './pages/IntelligenceNewsItemPage';
+import { IntelligenceNewsPage } from './pages/IntelligenceNewsPage';
+import { IntelligenceRiskPage } from './pages/IntelligenceRiskPage';
+import { IntelligenceStrategyLabPage } from './pages/IntelligenceStrategyLabPage';
+import { IntelligenceScannerPage } from './pages/IntelligenceScannerPage';
+import { IntelligenceSettingsPage } from './pages/IntelligenceSettingsPage';
+import { IntelligenceSignalPage } from './pages/IntelligenceSignalPage';
+import { IntelligenceStockPage } from './pages/IntelligenceStockPage';
 import { InvestmentRewardsPage } from './pages/InvestmentRewardsPage';
 import { InvestmentSubscriptionsPage } from './pages/InvestmentSubscriptionsPage';
 import { OfferingDetailPage } from './pages/OfferingDetailPage';
@@ -191,6 +201,16 @@ export function App() {
                 <Route path="zakat" element={<ZakatPage />} />
                 <Route path="investments" element={<InvestmentsPage />} />
                 <Route path="investments/goals" element={<InvestmentGoalsPage />} />
+                <Route path="investments/intelligence" element={<InvestmentIntelligencePage />} />
+                <Route path="investments/intelligence/portfolios/:id" element={<IntelligencePortfolioPage />} />
+                <Route path="investments/intelligence/stocks/:id" element={<IntelligenceStockPage />} />
+                <Route path="investments/intelligence/settings" element={<IntelligenceSettingsPage />} />
+                <Route path="investments/intelligence/scanner" element={<IntelligenceScannerPage />} />
+                <Route path="investments/intelligence/scanner/stocks/:id" element={<IntelligenceSignalPage />} />
+                <Route path="investments/intelligence/risk" element={<IntelligenceRiskPage />} />
+                <Route path="investments/intelligence/strategy-lab" element={<IntelligenceStrategyLabPage />} />
+                <Route path="investments/intelligence/news" element={<IntelligenceNewsPage />} />
+                <Route path="investments/intelligence/news/:key" element={<IntelligenceNewsItemPage />} />
                 <Route path="investments/rewards" element={<InvestmentRewardsPage />} />
                 <Route path="investments/realized" element={<RealizedReportPage />} />
                 <Route path="investments/actions" element={<InvestmentActionsPage />} />
