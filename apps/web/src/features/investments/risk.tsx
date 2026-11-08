@@ -46,6 +46,7 @@ import { segment, segmented } from '../../components/ui/Filters';
 import { cn } from '../../lib/cn';
 import { formatShortDate, formatTimestamp } from '../../lib/format';
 import { DrawdownChart, volReason } from './analysis';
+import { DecisionPanel } from './decisions';
 import { GAP_TEXT, ProvenanceLine, intelligenceHeading, intelligencePanel } from './intelligence';
 import { intelligenceStockPath } from './intelligence-nav';
 import { Kpi, MarketStatusLine, PriceText, formatQty } from './ui';
@@ -785,6 +786,7 @@ export function RiskView({ data }: { data: RiskReport }) {
       <p className="flex items-start gap-1.5 text-xs leading-5 text-slate-500">
         {t('الأرقام الفعلية من سجلاتك. أقسام التخطيط افتراضية ومميزة بلون مختلف. لا توصية بالشراء أو البيع، ولا ينفذ التطبيق أي صفقة.')}
       </p>
+      <DecisionPanel portfolioId={data.portfolioId} />
       <Overview data={data} />
       <ScoreBreakdown data={data} />
       <HoldingsPanel data={data} onPlan={plan} />

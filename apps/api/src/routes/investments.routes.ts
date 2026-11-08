@@ -24,6 +24,7 @@ import { z } from 'zod';
 import type { Database } from '../db/client';
 import { validate } from '../lib/validate';
 import type { MarketData } from '../market-data/provider';
+import * as decisions from '../services/investment-decisions.service';
 import * as inv from '../services/investments.service';
 import { recordInteraction } from '../services/stock-rewards.service';
 
@@ -105,11 +106,17 @@ export function investmentRoutes(app: FastifyInstance, db: Database, market: Mar
   }));
   app.get('/api/investments/transactions/:id/history', async (req) => ({ data: await inv.history(db, 'investment_transactions', validate(idParamSchema, req.params).id) }));
 
+  // A saved price re-evaluates the portfolio's decisions (notifying only real changes). The price is
+  // already committed: a failure here is logged and never undoes it.
+  const monitor = async (req: { log: { error: (o: object, m: string) => void } }, portfolioId: number) => {
+    await db.transaction((tx) => decisions.monitorDecisions(tx, market, portfolioId, today())).catch((err: unknown) => req.log.error({ err }, 'Decision check failed'));
+    return portfolioId;
+  };
   app.put('/api/investments/assets/:id/price', async (req) => ({
-    data: await detail(await inv.setPrice(db, market, validate(idParamSchema, req.params).id, validate(investmentPriceSchema, req.body), today())),
+    data: await detail(await monitor(req, await inv.setPrice(db, market, validate(idParamSchema, req.params).id, validate(investmentPriceSchema, req.body), today()))),
   }));
   app.put('/api/investments/prices/:id', async (req) => ({
-    data: await detail(await inv.updatePrice(db, market, validate(idParamSchema, req.params).id, validate(investmentPriceSchema, req.body), today())),
+    data: await detail(await monitor(req, await inv.updatePrice(db, market, validate(idParamSchema, req.params).id, validate(investmentPriceSchema, req.body), today()))),
   }));
   app.delete('/api/investments/prices/:id', async (req) => ({ data: await detail(await inv.deletePrice(db, validate(idParamSchema, req.params).id)) }));
   app.get('/api/investments/prices/:id/history', async (req) => ({ data: await inv.history(db, 'investment_prices', validate(idParamSchema, req.params).id) }));

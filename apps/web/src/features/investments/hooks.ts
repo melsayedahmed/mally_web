@@ -1,4 +1,5 @@
 import type {
+  DecisionReport,
   CommandCenter,
   ScannerResult,
   SignalDetail,
@@ -149,6 +150,9 @@ export const useMarketIntelDetail = (key: string | null) =>
 export const useRiskReport = (portfolioId: number | null) =>
   useQuery({ queryKey: [INVESTMENTS_KEY, 'intelligence', 'risk', portfolioId], queryFn: () => api.get<RiskReport>(`/investments/portfolios/${portfolioId}/intelligence/risk`), enabled: portfolioId !== null });
 
+export const useDecisionReport = (portfolioId: number | null) =>
+  useQuery({ queryKey: [INVESTMENTS_KEY, 'intelligence', 'decisions', portfolioId], queryFn: () => api.get<DecisionReport>(`/investments/portfolios/${portfolioId}/intelligence/decisions`), enabled: portfolioId !== null });
+
 export interface ProposalQuery {
   assetId?: number;
   name?: string;
@@ -287,6 +291,8 @@ export function useInvestmentMutations() {
     removeGoal: useRefreshingMutation((id: number) => api.delete(`/investments/goals/${id}`)),
     // Concentration: thresholds and acknowledging an alert.
     setConcentrationSettings: useRefreshingMutation(({ id, body }: { id: number; body: unknown }) => api.put<InvestmentConcentrationView>(`/investments/portfolios/${id}/concentration-settings`, body)),
+    // Your exit rules only: never a trade, a quantity or a price.
+    setExitRules: useRefreshingMutation(({ id, body }: { id: number; body: unknown }) => api.put<DecisionReport>(`/investments/portfolios/${id}/exit-rules`, body)),
     acknowledgeConcentration: useRefreshingMutation((id: number) => api.post<InvestmentConcentrationView>(`/investments/concentration-alerts/${id}/acknowledge`, {})),
     // Corporate actions: each change re-checks the whole history on the server.
     createAction: useRefreshingMutation((body: unknown) => api.post<{ actionId: number; created: boolean; action: CorporateActionDetail }>('/investments/corporate-actions', body)),

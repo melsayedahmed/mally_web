@@ -13,6 +13,7 @@ import {
   type InvestmentAsset,
   type InvestmentProposal,
   type ScannedStock,
+  type SignalCode,
   type ScannerResult,
   type SignalDetail,
   liquidity,
@@ -339,7 +340,7 @@ export async function riskReport(q: Queryable, market: MarketData, portfolioId: 
 }
 
 /** The risk report and the performance analysis it was built from (one run, so Portfolio Intelligence reuses both). */
-async function riskWithPerformance(q: Queryable, market: MarketData, portfolioId: number, today: IsoDate, now: Date): Promise<{ report: RiskReport; perf: InvestmentPerformanceAnalysis }> {
+export async function riskWithPerformance(q: Queryable, market: MarketData, portfolioId: number, today: IsoDate, now: Date): Promise<{ report: RiskReport; perf: InvestmentPerformanceAnalysis; l: Loaded; c: Computed; bars: Map<number, PriceBar[]>; bullish: Map<number, SignalCode[]> }> {
   const portfolio = await requirePortfolio(q, portfolioId);
   const { l, c } = await loadComputed(q, market, portfolio, today);
   const holdings = holdingsOf(l, c, today, now);
@@ -351,6 +352,8 @@ async function riskWithPerformance(q: Queryable, market: MarketData, portfolioId
       .map((a) => ({ alertId: a.id, condition: a.condition, price: alertTargetPrice(a), enabled: a.enabled, triggered: a.triggeredAt !== null }));
 
   const rows: RiskHolding[] = [];
+  const barsOfAsset = new Map<number, PriceBar[]>();
+  const bullishOf = new Map<number, SignalCode[]>();
   for (const h of holdings) {
     const asset = l.assets.find((a) => a.id === h.assetId)!;
     const { stock, bars } = await scanAsset(q, market, l, c, asset, today, now);
@@ -360,6 +363,8 @@ async function riskWithPerformance(q: Queryable, market: MarketData, portfolioId
     const levels = supportResistance(bars);
     const liq = liquidity(bars);
     const bearish = stock.signals.filter((s) => s.direction === 'bearish').map((s) => s.code);
+    barsOfAsset.set(h.assetId, bars);
+    bullishOf.set(h.assetId, stock.signals.filter((s) => s.direction === 'bullish').map((s) => s.code));
     const technicalAssessed = bars.length >= TECHNICAL_MIN_PRICES && !stock.unavailable.some((u) => u.check === 'rsi');
     const liquidityDays: RiskHolding['liquidityDays'] =
       liq.available && liq.value.averageDailyValue > 0
@@ -447,7 +452,7 @@ async function riskWithPerformance(q: Queryable, market: MarketData, portfolioId
     },
     market: status,
   };
-  return { report: out, perf };
+  return { report: out, perf, l, c, bars: barsOfAsset, bullish: bullishOf };
 }
 
 // ---------------------------------------------------------------- market intelligence & news

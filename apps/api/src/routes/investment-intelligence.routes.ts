@@ -1,9 +1,10 @@
-import { ITEM_KEY, idParamSchema, investmentProposalQuerySchema, marketIntelQuerySchema, today } from '@pfm/shared';
+import { ITEM_KEY, exitRulesSchema, idParamSchema, investmentProposalQuerySchema, marketIntelQuerySchema, today } from '@pfm/shared';
 import type { FastifyInstance } from 'fastify';
 import type { Database } from '../db/client';
 import { NotFoundError } from '../lib/errors';
 import { validate } from '../lib/validate';
 import type { MarketData } from '../market-data/provider';
+import * as decisions from '../services/investment-decisions.service';
 import * as intelligence from '../services/investment-intelligence.service';
 
 /**
@@ -35,6 +36,15 @@ export function investmentIntelligenceRoutes(app: FastifyInstance, db: Database,
   app.get('/api/investments/portfolios/:id/intelligence/risk', async (req) => ({
     data: await intelligence.riskReport(db, market, validate(idParamSchema, req.params).id, today()),
   }));
+  // Decision Intelligence: read-only report; saving your exit rules changes only those rules (never a trade). No XP.
+  app.get('/api/investments/portfolios/:id/intelligence/decisions', async (req) => ({
+    data: await decisions.decisionReport(db, market, validate(idParamSchema, req.params).id, today()),
+  }));
+  app.put('/api/investments/portfolios/:id/exit-rules', async (req) => {
+    const { id } = validate(idParamSchema, req.params);
+    await decisions.setExitRules(db, id, validate(exitRulesSchema, req.body));
+    return { data: await decisions.decisionReport(db, market, id, today()) };
+  });
   app.get('/api/investments/assets/:id/intelligence', async (req) => ({
     data: await intelligence.stockAnalysis(db, market, validate(idParamSchema, req.params).id, today()),
   }));

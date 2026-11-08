@@ -30,6 +30,7 @@ import { refreshSourceNews } from '../market-data/news-refresh';
 import { createPoliteHttp } from '../market-data/polite-http';
 import { refreshMarketData } from '../market-data/refresh';
 import { evaluateAllConcentration } from '../services/investment-planning.service';
+import { evaluateAllDecisions } from '../services/investment-decisions.service';
 import { evaluateAllAlerts } from '../services/investments.service';
 
 export interface AdminRouteDeps {
@@ -238,6 +239,11 @@ export function adminRoutes(
         req.log.error({ err }, 'Concentration check failed');
         return null;
       });
+      // Decisions of portfolios valued by refreshed quotes (in-app notifications only on a material change, target or stop).
+      const decisions = await evaluateAllDecisions(db, marketData, today(), (userId, err) => req.log.error({ err, userId }, 'Decision check failed for an account')).catch((err: unknown) => {
+        req.log.error({ err }, 'Decision check failed');
+        return null;
+      });
       const recurringRun = await processAllDue(db, today(), (userId, err) => req.log.error({ err, userId }, 'Recurring transactions failed for an account'));
       // Last: wake devices of accounts with new unread notifications (reminders and schedules above included).
       const push = await pushNewNotifications(db, vapid).catch((err: unknown) => {
@@ -251,6 +257,7 @@ export function adminRoutes(
       step('market', market, market !== null && 'skipped' in market);
       step('alerts', alerts);
       step('concentration', concentration);
+      step('decisions', decisions);
       steps.recurring = 'ok';
       step('push', push, vapid === null);
       step('email', email, !mailer);

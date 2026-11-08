@@ -6,6 +6,7 @@ export * from './insights-schemas';
 export * from './intelligence';
 export * from './scanner';
 export * from './risk';
+export * from './decision';
 export * from './market-intel';
 export * from './news-time';
 export * from './news-match';

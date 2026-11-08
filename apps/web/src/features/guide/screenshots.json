@@ -1261,16 +1261,16 @@
       }
     },
     "intelligence-portfolio": {
-      "sourceHash": "5d0cf1c03a934527",
-      "capturedAt": "2026-11-08T06:54:31.205Z",
-      "appVersion": "0.1.0+75802da+changes",
+      "sourceHash": "f65c774e8258a20b",
+      "capturedAt": "2026-11-08T10:11:10.103Z",
+      "appVersion": "0.1.0+625f2de+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/intelligence-portfolio.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 96117
+            "bytes": 96154
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/intelligence-portfolio.jpg",
@@ -1284,7 +1284,7 @@
             "src": "/guide/shots/en/desktop/intelligence-portfolio.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 103046
+            "bytes": 103034
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/intelligence-portfolio.jpg",
@@ -1296,22 +1296,22 @@
       }
     },
     "intelligence-risk": {
-      "sourceHash": "ec243bba0c9dee09",
-      "capturedAt": "2026-11-07T22:24:55.696Z",
-      "appVersion": "0.1.0+75802da+changes",
+      "sourceHash": "27f42a0dc7ac7414",
+      "capturedAt": "2026-11-08T10:11:42.442Z",
+      "appVersion": "0.1.0+625f2de+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/intelligence-risk.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 95015
+            "bytes": 105805
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/intelligence-risk.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 113585
+            "bytes": 108918
           }
         },
         "en": {
@@ -1319,13 +1319,13 @@
             "src": "/guide/shots/en/desktop/intelligence-risk.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 104000
+            "bytes": 118681
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/intelligence-risk.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 122545
+            "bytes": 125461
           }
         }
       }
@@ -1366,9 +1366,9 @@
       }
     },
     "intelligence-settings": {
-      "sourceHash": "d1a4465a3382fd7e",
-      "capturedAt": "2026-11-08T06:54:51.367Z",
-      "appVersion": "0.1.0+75802da+changes",
+      "sourceHash": "250cee55dc3f3e4c",
+      "capturedAt": "2026-11-08T10:11:30.956Z",
+      "appVersion": "0.1.0+625f2de+changes",
       "files": {
         "ar": {
           "desktop": {
@@ -1401,22 +1401,22 @@
       }
     },
     "intelligence-stock": {
-      "sourceHash": "70d3ec939b449b12",
-      "capturedAt": "2026-11-08T06:54:41.236Z",
-      "appVersion": "0.1.0+75802da+changes",
+      "sourceHash": "22376f432d00c589",
+      "capturedAt": "2026-11-08T10:11:20.314Z",
+      "appVersion": "0.1.0+625f2de+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/intelligence-stock.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 88848
+            "bytes": 88867
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/intelligence-stock.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 95115
+            "bytes": 95049
           }
         },
         "en": {
@@ -1424,13 +1424,13 @@
             "src": "/guide/shots/en/desktop/intelligence-stock.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 94896
+            "bytes": 94779
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/intelligence-stock.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 108150
+            "bytes": 108080
           }
         }
       }
@@ -1541,16 +1541,16 @@
       }
     },
     "investments": {
-      "sourceHash": "69b25fb7d4d3b32c",
-      "capturedAt": "2026-11-08T08:09:28.803Z",
-      "appVersion": "0.1.0+5123974+changes",
+      "sourceHash": "421226c2477bcb98",
+      "capturedAt": "2026-11-08T10:10:49.517Z",
+      "appVersion": "0.1.0+625f2de+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/investments.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 104314
+            "bytes": 104322
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/investments.jpg",
@@ -1891,9 +1891,9 @@
       }
     },
     "portfolio": {
-      "sourceHash": "3293320e9290508a",
-      "capturedAt": "2026-11-08T08:09:38.972Z",
-      "appVersion": "0.1.0+5123974+changes",
+      "sourceHash": "86ae1bd2e560d68f",
+      "capturedAt": "2026-11-08T10:10:59.802Z",
+      "appVersion": "0.1.0+625f2de+changes",
       "files": {
         "ar": {
           "desktop": {

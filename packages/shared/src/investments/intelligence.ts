@@ -290,6 +290,31 @@ export interface LevelsValue {
 
 const LEVEL_TOLERANCE = INDICATOR_SETTINGS.levels.tolerancePercent / 100;
 
+/** Swing points grouped when within 1.5% of the group's first point: unrounded average and touches, lowest first. */
+function groupLevels(points: readonly number[]): { price: number; touches: number }[] {
+  const groups: number[][] = [];
+  for (const p of [...points].sort((a, b) => a - b)) {
+    const g = groups.at(-1);
+    if (g && p <= g[0]! * (1 + LEVEL_TOLERANCE)) g.push(p);
+    else groups.push([p]);
+  }
+  return groups.map((g) => ({ price: g.reduce((a, b) => a + b, 0) / g.length, touches: g.length }));
+}
+
+/** Every grouped swing low and swing high of the closes (a close below / above the `swing` closes on each side), lowest first. */
+export function swingLevels(bars: readonly PriceBar[], swing: number = INDICATOR_SETTINGS.levels.swing): { lows: PriceLevel[]; highs: PriceLevel[] } {
+  const lows: number[] = [];
+  const highs: number[] = [];
+  for (let i = swing; i < bars.length - swing; i++) {
+    const around = [...bars.slice(i - swing, i), ...bars.slice(i + 1, i + swing + 1)].map((b) => b.close);
+    const c = bars[i]!.close;
+    if (around.every((x) => x > c)) lows.push(c);
+    if (around.every((x) => x < c)) highs.push(c);
+  }
+  const out = (g: { price: number; touches: number }[]) => g.map((x) => ({ price: round(x.price, 4), touches: x.touches }));
+  return { lows: out(groupLevels(lows)), highs: out(groupLevels(highs)) };
+}
+
 /** The nearest swing lows below and swing highs above the last close, grouped when within 1.5%. Closes only. */
 export function supportResistance(bars: readonly PriceBar[], swing: number = INDICATOR_SETTINGS.levels.swing, needed: number = INDICATOR_SETTINGS.levels.needed): Reading<LevelsValue> {
   const missing = closeSeriesGap(bars, needed);
@@ -304,16 +329,9 @@ export function supportResistance(bars: readonly PriceBar[], swing: number = IND
     if (around.every((x) => x < c)) highs.push(c);
   }
   const nearest = (points: number[], pick: (level: number) => boolean, better: (a: number, b: number) => boolean): PriceLevel | null => {
-    const groups: number[][] = [];
-    for (const p of [...points].sort((a, b) => a - b)) {
-      const g = groups.at(-1);
-      if (g && p <= g[0]! * (1 + LEVEL_TOLERANCE)) g.push(p);
-      else groups.push([p]);
-    }
     let best: PriceLevel | null = null;
-    for (const g of groups) {
-      const price = g.reduce((a, b) => a + b, 0) / g.length;
-      if (pick(price) && (!best || better(price, best.price))) best = { price: round(price, 4), touches: g.length };
+    for (const g of groupLevels(points)) {
+      if (pick(g.price) && (!best || better(g.price, best.price))) best = { price: round(g.price, 4), touches: g.touches };
     }
     return best;
   };

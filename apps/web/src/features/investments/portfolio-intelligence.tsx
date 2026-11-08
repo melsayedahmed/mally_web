@@ -14,6 +14,7 @@ import { EmptyState } from '../../components/ui/States';
 import { cn } from '../../lib/cn';
 import { formatMoney } from '../../lib/money';
 import { ConcentrationBreakdown } from './allocation';
+import { DecisionCounts } from './decisions';
 import { BenchmarkNote, PeriodsTable, RiskReadings } from './analysis';
 import { intelligenceHeading, intelligencePanel } from './intelligence';
 import { intelligenceRiskPath } from './intelligence-nav';
@@ -64,6 +65,7 @@ export function PortfolioRiskPanel({ data }: { data: PortfolioIntelligence }) {
         <Kpi label={t('الأسهم المملوكة')} hint={t('{0} بمخاطر مرتفعة أو حرجة', [r.elevatedHoldings])}>{r.openHoldings}</Kpi>
         <Kpi label={t('العوامل المتاحة')} hint={t('من {0} عوامل', [r.score.factors.length])}>{r.score.factors.filter((f) => f.available).length}</Kpi>
       </div>
+      <DecisionCounts portfolioId={data.portfolioId} />
       <details className="text-sm">
         <summary className="cursor-pointer text-xs font-semibold text-slate-600 dark:text-slate-300">{t('كيف تُحسب الدرجة')}</summary>
         <RiskFactorList score={r.score} />

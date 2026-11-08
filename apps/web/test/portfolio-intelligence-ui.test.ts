@@ -16,6 +16,7 @@ import {
   setMoneyDisplayResolver,
 } from '@pfm/shared';
 import { en } from '@pfm/shared/i18n/en';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { type ReactElement, createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
@@ -25,7 +26,8 @@ import { FreshnessStrip, PortfolioAllocationPanel, PortfolioPerformancePanel, Po
 
 afterEach(() => setMoneyDisplayResolver(() => ({ currency: 'EGP', lang: 'ar' })));
 
-const render = (el: ReactElement) => renderToStaticMarkup(createElement(MemoryRouter, null, el));
+// The risk panel also reads the decision counts (a query; nothing is fetched while rendering statically).
+const render = (el: ReactElement) => renderToStaticMarkup(createElement(MemoryRouter, null, createElement(QueryClientProvider, { client: new QueryClient() }, el)));
 
 const noVol = { available: false as const, reason: 'too_few' as const, observations: 1, medianGapDays: null, stepStdev: null, annualized: null };
 const noDd = { available: false as const, reason: 'too_few' as const, percent: null, peakDate: null, troughDate: null, recoveryDate: null };
