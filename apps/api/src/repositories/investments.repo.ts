@@ -186,20 +186,38 @@ export async function linkedWallets(q: Queryable, portfolioId?: number): Promise
 
 // ---------------------------------------------------------------- manual prices and valuations
 
-const PRICE = 'id, asset_id, price, price_date, note, created_at, updated_at';
+const PRICE = "id, asset_id, price, price_date, to_char(price_time, 'HH24:MI') AS price_time, note, created_at, updated_at";
+/** Chronological: by day, then time (a day has either one untimed price or timed readings), then entry order. */
+const PRICE_ORDER = 'price_date, price_time NULLS FIRST, id';
 
 export async function listPrices(q: Queryable, assetIds: readonly number[]): Promise<InvestmentPriceRecord[]> {
   if (!assetIds.length) return [];
-  const { rows } = await q.query(`SELECT ${PRICE} FROM investment_prices WHERE asset_id = ANY($1::int[]) ORDER BY asset_id, price_date`, [assetIds]);
+  const { rows } = await q.query(`SELECT ${PRICE} FROM investment_prices WHERE asset_id = ANY($1::int[]) ORDER BY asset_id, ${PRICE_ORDER}`, [assetIds]);
   return mapRows<InvestmentPriceRecord>(rows);
 }
 
-/** Save a day's price (new, or replacing that day's); `priceChanged` = a new price or a different value (a note alone is not). */
-export async function upsertPrice(q: Queryable, assetId: number, v: { price: string; priceDate: string; note: string | null }): Promise<{ id: number; priceChanged: boolean }> {
-  const before = await q.query<{ price: string }>('SELECT price::text FROM investment_prices WHERE asset_id = $1 AND price_date = $2', [assetId, v.priceDate]);
+type PriceValues = { price: string; priceDate: string; priceTime: string | null; note: string | null };
+
+/**
+ * Save a price. Without a time it is the day's price (new, or replacing that day's untimed price, as before);
+ * with a time it is a new reading (the service refuses an exact duplicate first).
+ * `priceChanged` = a new price or a different value (a note alone is not).
+ */
+export async function upsertPrice(q: Queryable, assetId: number, v: PriceValues): Promise<{ id: number; priceChanged: boolean }> {
+  if (v.priceTime !== null) {
+    const { rows } = await q.query<{ id: number }>('INSERT INTO investment_prices (asset_id, price, price_date, price_time, note) VALUES ($1, $2, $3, $4, $5) RETURNING id', [
+      assetId,
+      v.price,
+      v.priceDate,
+      v.priceTime,
+      v.note,
+    ]);
+    return { id: rows[0]!.id, priceChanged: true };
+  }
+  const before = await q.query<{ price: string }>('SELECT price::text FROM investment_prices WHERE asset_id = $1 AND price_date = $2 AND price_time IS NULL', [assetId, v.priceDate]);
   const { rows } = await q.query<{ id: number; changed: boolean }>(
     `INSERT INTO investment_prices (asset_id, price, price_date, note) VALUES ($1, $2, $3, $4)
-     ON CONFLICT (asset_id, price_date) DO UPDATE SET price = EXCLUDED.price, note = EXCLUDED.note
+     ON CONFLICT (asset_id, price_date) WHERE price_time IS NULL DO UPDATE SET price = EXCLUDED.price, note = EXCLUDED.note
      RETURNING id, $5::numeric IS NULL OR price <> $5::numeric AS changed`,
     [assetId, v.price, v.priceDate, v.note, before.rows[0]?.price ?? null],
   );
@@ -207,17 +225,21 @@ export async function upsertPrice(q: Queryable, assetId: number, v: { price: str
 }
 
 /** Change a manual price record in place (its stock stays); the old values stay in audit_log. */
-/** Returns whether the price value changed (a date or note edit alone is not a new price). */
-export async function updatePrice(q: Queryable, id: number, v: { price: string; priceDate: string; note: string | null }): Promise<boolean> {
+/** Returns whether the price value changed (a date, time or note edit alone is not a new price). */
+export async function updatePrice(q: Queryable, id: number, v: PriceValues): Promise<boolean> {
   const before = await q.query<{ price: string }>('SELECT price::text FROM investment_prices WHERE id = $1', [id]);
-  await q.query('UPDATE investment_prices SET price = $1, price_date = $2, note = $3 WHERE id = $4', [v.price, v.priceDate, v.note, id]);
+  await q.query('UPDATE investment_prices SET price = $1, price_date = $2, price_time = $3, note = $4 WHERE id = $5', [v.price, v.priceDate, v.priceTime, v.note, id]);
   const after = await q.query<{ changed: boolean }>('SELECT price <> $2::numeric AS changed FROM investment_prices WHERE id = $1', [id, before.rows[0]?.price ?? null]);
   return after.rows[0]?.changed === true;
 }
 
-export async function priceOnDate(q: Queryable, assetId: number, date: string, exceptId: number): Promise<number | null> {
-  const { rows } = await q.query<{ id: number }>('SELECT id FROM investment_prices WHERE asset_id = $1 AND price_date = $2 AND id <> $3', [assetId, date, exceptId]);
-  return rows[0]?.id ?? null;
+/** The other prices of a stock on a date: their times ("HH:MM", or null for an untimed price). */
+export async function pricesOnDate(q: Queryable, assetId: number, date: string, exceptId: number): Promise<{ id: number; time: string | null }[]> {
+  const { rows } = await q.query<{ id: number; time: string | null }>(
+    "SELECT id, to_char(price_time, 'HH24:MI') AS time FROM investment_prices WHERE asset_id = $1 AND price_date = $2 AND id <> $3",
+    [assetId, date, exceptId],
+  );
+  return rows;
 }
 
 export async function getPrice(q: Queryable, id: number): Promise<InvestmentPriceRecord | null> {

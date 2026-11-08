@@ -46,3 +46,10 @@ export function appTimeZone(): string {
 export function today(now: Date = new Date()): IsoDate {
   return todayIn(configured, now);
 }
+
+/** The time of day now in the application timezone, "HH:MM" (24-hour). `now` is injectable for tests. */
+export function currentTime(now: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: configured, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now);
+  const part = (type: string) => parts.find((x) => x.type === type)?.value ?? '00';
+  return `${part('hour')}:${part('minute')}`;
+}

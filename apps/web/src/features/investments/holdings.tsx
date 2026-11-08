@@ -16,6 +16,7 @@ import { Modal } from '../../components/ui/Modal';
 import { EmptyState } from '../../components/ui/States';
 import { cn } from '../../lib/cn';
 import { formatShortDate } from '../../lib/format';
+import { priceStamp } from './price-stamp';
 import { AlertsPanel } from './alerts';
 import { PriceChartPanel } from './price-chart';
 import { ActionsMenu, ChangeText, type MenuAction, Monogram, PercentPill, PriceMeta, PriceSource, PriceText, formatPrice, formatQty } from './ui';
@@ -610,7 +611,7 @@ export function HoldingDetails({ detail, assetId, onAction, onClose }: { detail:
               {prices.map((p) => (
                 <li key={p.id} className="flex items-center justify-between gap-3 py-2">
                   <span className="text-slate-500">
-                    {formatShortDate(p.priceDate)}
+                    {priceStamp(p)}
                     {p.note ? ` · ${p.note}` : ''}
                   </span>
                   <PriceText value={p.price} className="font-semibold" />

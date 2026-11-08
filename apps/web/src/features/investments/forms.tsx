@@ -21,6 +21,7 @@ import {
   investmentTransactionNotesSchema,
   investmentTransactionSchema,
   investmentValuationSchema,
+  currentTime,
   today,
   tradeGross,
   transactionNet,
@@ -632,8 +633,11 @@ export function PriceModal({ detail, assetId, record, onClose }: { detail: Inves
     assetId: record ? String(record.assetId) : assetId ? String(assetId) : String(detail.holdings.find((h) => h.open)?.asset.id ?? ''),
     price: record ? record.price.replace(/\.?0+$/, '') : '',
     priceDate: record?.priceDate ?? today(),
+    // A new reading today gets the current time (several readings a day are kept apart by their time); empty = the day's price.
+    priceTime: record ? (record.priceTime ?? '') : currentTime(),
     note: record?.note ?? '',
   });
+  const [timeTouched, setTimeTouched] = useState(Boolean(record));
   const holding = detail.holdings.find((h) => String(h.asset.id) === form.assetId);
   const busy = setPrice.isPending || updatePrice.isPending;
   const onSubmit = submit(
@@ -641,7 +645,7 @@ export function PriceModal({ detail, assetId, record, onClose }: { detail: Inves
     (data) => (record ? updatePrice.mutateAsync({ id: record.id, body: data }) : setPrice.mutateAsync({ assetId: Number(form.assetId), body: data })),
     record ? tl('تم تعديل السعر') : tl('تم تحديث السعر'),
     onClose,
-    (f) => ({ price: f.price, priceDate: f.priceDate, note: f.note }),
+    (f) => ({ price: f.price, priceDate: f.priceDate, priceTime: f.priceTime, note: f.note }),
   );
   return (
     <Modal
@@ -652,7 +656,7 @@ export function PriceModal({ detail, assetId, record, onClose }: { detail: Inves
       description={
         record
           ? tl('يتغير هذا السجل فقط (القيمة أو التاريخ أو الملاحظة) ويُحفظ القديم في سجل التعديلات. لا تتغير أي عملية أو كمية أو تكلفة أو رصيد.')
-          : tl('السعر اليدوي يُقيّم السهم ولا يغيّر أي عملية أو كمية أو تكلفة أو رصيد محفظة. إدخال سعر لنفس التاريخ يعدّله ويُحفظ القديم في السجل.')
+          : tl('السعر اليدوي يُقيّم السهم ولا يغيّر أي عملية أو كمية أو تكلفة أو رصيد محفظة. يمكن تسجيل أكثر من قراءة في اليوم بأوقات مختلفة، ويُقيَّم السهم بأحدثها. بدون وقت يكون سعر اليوم، وإدخاله مرة أخرى لنفس التاريخ يعدّله ويُحفظ القديم في السجل.')
       }
       footer={<Footer onClose={onClose} busy={busy} form="price-form" label={tl('حفظ السعر')} />}
     >
@@ -672,8 +676,32 @@ export function PriceModal({ detail, assetId, record, onClose }: { detail: Inves
         )}
         <div className="grid gap-3 sm:grid-cols-2">
           <TextField money label={tl('السعر (ج.م)')} required inputMode="decimal" dir="ltr" value={form.price} onChange={(e) => set('price', e.target.value)} error={errors.price} hint={tl('حتى 4 منازل عشرية')} />
-          <TextField label={tl('تاريخ السعر')} type="date" required max={today()} value={form.priceDate} onChange={(e) => set('priceDate', e.target.value)} error={errors.priceDate} />
+          <TextField
+            label={tl('تاريخ السعر')}
+            type="date"
+            required
+            max={today()}
+            value={form.priceDate}
+            onChange={(e) => {
+              set('priceDate', e.target.value);
+              // An untouched time follows the date: now for today, none for an earlier day.
+              if (!timeTouched) set('priceTime', e.target.value === today() ? currentTime() : '');
+            }}
+            error={errors.priceDate}
+          />
         </div>
+        <TextField
+          label={tl('وقت القراءة (اختياري)')}
+          type="time"
+          dir="ltr"
+          value={form.priceTime}
+          onChange={(e) => {
+            setTimeTouched(true);
+            set('priceTime', e.target.value);
+          }}
+          error={errors.priceTime}
+          hint={tl('بتوقيت القاهرة. سجّل أكثر من قراءة في اليوم بأوقات مختلفة؛ اتركه فارغًا لسعر اليوم بدون وقت.')}
+        />
         <TextField label={tl('ملاحظة (اختياري)')} maxLength={300} value={form.note} onChange={(e) => set('note', e.target.value)} error={errors.note} placeholder={tl('مثال: سعر الإغلاق من تطبيق السمسرة')} />
       </form>
     </Modal>

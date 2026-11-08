@@ -41,6 +41,8 @@ const UNIQUE_MESSAGES: Record<string, string> = {
   uq_strategies_name: 'توجد استراتيجية أخرى بنفس الاسم',
   uq_price_instruments_isin: 'رقم ISIN مسجل لسهم آخر',
   uq_price_instruments_symbol_period: 'الرمز مسجل لسهم آخر بنفس تاريخ الإدراج',
+  uq_investment_prices_reading: 'توجد قراءة لهذا السهم في نفس الوقت',
+  uq_investment_prices_day: 'يوجد سعر آخر لهذا السهم في نفس التاريخ؛ عدّله هو أو احذفه أولاً',
 };
 
 interface PgError {

@@ -1541,16 +1541,16 @@
       }
     },
     "investments": {
-      "sourceHash": "1af5fdd7abdbfbf0",
-      "capturedAt": "2026-11-08T06:54:01.217Z",
-      "appVersion": "0.1.0+75802da+changes",
+      "sourceHash": "69b25fb7d4d3b32c",
+      "capturedAt": "2026-11-08T08:09:28.803Z",
+      "appVersion": "0.1.0+5123974+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/investments.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 104322
+            "bytes": 104314
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/investments.jpg",
@@ -1891,9 +1891,9 @@
       }
     },
     "portfolio": {
-      "sourceHash": "969c0fb6aa91c3ba",
-      "capturedAt": "2026-11-08T06:54:11.216Z",
-      "appVersion": "0.1.0+75802da+changes",
+      "sourceHash": "3293320e9290508a",
+      "capturedAt": "2026-11-08T08:09:38.972Z",
+      "appVersion": "0.1.0+5123974+changes",
       "files": {
         "ar": {
           "desktop": {

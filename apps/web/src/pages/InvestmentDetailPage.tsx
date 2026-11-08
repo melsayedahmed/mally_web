@@ -32,6 +32,7 @@ import { ActionsMenu, FundingExplainer, MarketStatusLine, MarketStatusNote, Port
 import { ApiError } from '../lib/api';
 import { cn } from '../lib/cn';
 import { formatShortDate } from '../lib/format';
+import { priceStamp } from '../features/investments/price-stamp';
 import { t as tl } from '@pfm/shared';
 
 type Dialog =
@@ -337,18 +338,18 @@ export function InvestmentDetailPage() {
                         <div className="min-w-0 flex-1">
                           <p className="truncate font-semibold">{assetName(p.assetId)}</p>
                           <p className="text-xs text-slate-500">
-                            {formatShortDate(p.priceDate)}
+                            {priceStamp(p)}
                             {p.note ? ` · ${p.note}` : ''}
                           </p>
                         </div>
                         <PriceText value={p.price} className="font-semibold" />
-                        <Button size="icon-sm" variant="ghost" aria-label={tl('سجل تعديلات سعر {0} بتاريخ {1}', [assetName(p.assetId), formatShortDate(p.priceDate)])} title={tl('سجل التعديلات')} onClick={() => setDialog({ type: 'history', target: { kind: 'prices', id: p.id, title: tl('سعر {0} · {1}', [assetName(p.assetId), formatShortDate(p.priceDate)]) } })}>
+                        <Button size="icon-sm" variant="ghost" aria-label={tl('سجل تعديلات سعر {0} بتاريخ {1}', [assetName(p.assetId), priceStamp(p)])} title={tl('سجل التعديلات')} onClick={() => setDialog({ type: 'history', target: { kind: 'prices', id: p.id, title: tl('سعر {0} · {1}', [assetName(p.assetId), priceStamp(p)]) } })}>
                           <History className="size-4" />
                         </Button>
-                        <Button size="icon-sm" variant="ghost" aria-label={tl('تعديل سعر {0} بتاريخ {1}', [assetName(p.assetId), formatShortDate(p.priceDate)])} title={tl('تعديل')} onClick={() => setDialog({ type: 'price', record: p })}>
+                        <Button size="icon-sm" variant="ghost" aria-label={tl('تعديل سعر {0} بتاريخ {1}', [assetName(p.assetId), priceStamp(p)])} title={tl('تعديل')} onClick={() => setDialog({ type: 'price', record: p })}>
                           <Pencil className="size-4" />
                         </Button>
-                        <Button size="icon-sm" variant="ghost" aria-label={tl('حذف سعر {0} بتاريخ {1}', [assetName(p.assetId), formatShortDate(p.priceDate)])} title={tl('حذف')} onClick={() => setDialog({ type: 'deletePrice', record: p })}>
+                        <Button size="icon-sm" variant="ghost" aria-label={tl('حذف سعر {0} بتاريخ {1}', [assetName(p.assetId), priceStamp(p)])} title={tl('حذف')} onClick={() => setDialog({ type: 'deletePrice', record: p })}>
                           <Trash2 className="size-4" />
                         </Button>
                       </li>
@@ -471,7 +472,7 @@ export function InvestmentDetailPage() {
       <ConfirmDialog
         open={dialog?.type === 'deletePrice'}
         title={tl('حذف السعر؟')}
-        message={dialog?.type === 'deletePrice' ? tl('يُحذف سعر {0} بتاريخ {1} (ويبقى في سجل التعديلات). يُقيَّم السهم بآخر سعر قبله إن وُجد؛ لا تتغير أي عملية أو تكلفة.', [assetName(dialog.record.assetId), formatShortDate(dialog.record.priceDate)]) : ''}
+        message={dialog?.type === 'deletePrice' ? tl('يُحذف سعر {0} بتاريخ {1} (ويبقى في سجل التعديلات). يُقيَّم السهم بآخر سعر قبله إن وُجد؛ لا تتغير أي عملية أو تكلفة.', [assetName(dialog.record.assetId), priceStamp(dialog.record)]) : ''}
         confirmLabel={tl('حذف')}
         busy={removePrice.isPending}
         onCancel={close}

@@ -146,7 +146,13 @@ export const investmentTransactionNotesSchema = z.object({ notes: optionalText(5
 /** Correct a transaction: reverse it and record the corrected one, atomically. */
 export const investmentCorrectSchema = z.object({ reason: requiredText(300), transaction: investmentTransactionSchema });
 
-export const investmentPriceSchema = z.object({ price: sharePrice, priceDate: isoDate, note: optionalText(300) });
+/** A reading's time of day, "HH:MM" (24-hour, application timezone); empty = no time (the day's price). */
+const readingTime = z.preprocess(
+  (v) => (v === '' || v === undefined ? null : v),
+  z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, { error: t('الوقت بصيغة HH:MM') }).nullable(),
+);
+/** A manual price: one per stock and day without a time, or any number of readings with different times. */
+export const investmentPriceSchema = z.object({ price: sharePrice, priceDate: isoDate, priceTime: readingTime, note: optionalText(300) });
 export type InvestmentPriceInput = z.output<typeof investmentPriceSchema>;
 
 export const investmentValuationSchema = z.object({ valuationDate: isoDate, value: nonNegativeMoney, note: optionalText(300) });
@@ -287,6 +293,8 @@ export interface InvestmentPriceRecord {
   assetId: number;
   price: string;
   priceDate: IsoDate;
+  /** The reading's time of day ("HH:MM", application timezone), or null for a day's price without a time. */
+  priceTime: string | null;
   note: string | null;
   createdAt: string;
   updatedAt: string;

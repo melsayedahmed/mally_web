@@ -655,6 +655,8 @@ export interface PricePoint {
   provider: string | null;
   /** When the provider quote was fetched (provider prices only). */
   retrievedAt: string | null;
+  /** A manual reading's time of day ("HH:MM", application timezone), when one was recorded. */
+  time?: string | null;
 }
 
 export interface ResolvedPrice extends PricePoint {
@@ -677,6 +679,20 @@ export function resolvePrice(p: PricePoint | null, today: IsoDate): ResolvedPric
   if (!p) return null;
   const ageDays = Math.max(0, dayDiff(p.date, today));
   return { ...p, ageDays, stale: ageDays > (p.source === 'provider' ? PROVIDER_QUOTE_STALE_DAYS : MANUAL_PRICE_STALE_DAYS) };
+}
+
+/**
+ * One point per date, the day's last reading (input in chronological order). Several manual readings
+ * on one day are intraday prices, not separate days: daily indicators, charts, day changes and
+ * performance use this, and the last point is still the latest reading.
+ */
+export function dailyPoints<T extends { date: IsoDate }>(points: readonly T[]): T[] {
+  const out: T[] = [];
+  for (const p of points) {
+    if (out.length && out[out.length - 1]!.date === p.date) out[out.length - 1] = p;
+    else out.push(p);
+  }
+  return out;
 }
 
 export interface HoldingFigures {

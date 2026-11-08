@@ -27,7 +27,7 @@ function rebalanceHoldings(detail: InvestmentPortfolioDetail): RebalanceHolding[
   const held = new Map(detail.holdings.map((h) => [h.asset.id, h]));
   return detail.assets.map((a) => {
     const h = held.get(a.id);
-    const latest = detail.prices.filter((p) => p.assetId === a.id).sort((x, y) => y.priceDate.localeCompare(x.priceDate))[0];
+    const latest = detail.prices.filter((p) => p.assetId === a.id).sort((x, y) => y.priceDate.localeCompare(x.priceDate) || (y.priceTime ?? '').localeCompare(x.priceTime ?? '') || y.id - x.id)[0];
     return { assetId: a.id, name: a.name, symbol: a.symbol, quantity: h?.quantity ?? '0', price: h?.open ? (h.price?.price ?? null) : (h?.price?.price ?? latest?.price ?? null) };
   });
 }

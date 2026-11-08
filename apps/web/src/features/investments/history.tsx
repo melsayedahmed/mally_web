@@ -40,6 +40,7 @@ const FIELDS: Record<string, string> = {
   corrects_id: t('تصحيح للعملية'),
   price: t('السعر'),
   price_date: t('تاريخ السعر'),
+  price_time: t('وقت القراءة'),
   note: t('الملاحظة'),
   value: 'القيمة',
   valuation_date: t('تاريخ التقييم'),

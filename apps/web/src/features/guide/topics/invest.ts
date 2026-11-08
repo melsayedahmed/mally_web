@@ -217,7 +217,7 @@ export const INVEST_TOPICS: GuideTopic[] = [
         steps: [
           L('أنشئ محفظة باسم ورأس مال أولي وتاريخه.', 'Create a portfolio with a name, an initial capital and its date.'),
           L('أضف السهم ثم سجّل الشراء: الكمية والسعر والرسوم والضرائب.', 'Add the stock, then record the buy: quantity, price, fees and taxes.'),
-          L('سجّل سعر السهم من وقت لآخر لتُحدَّث القيمة والأرباح غير المحققة.', 'Record the stock’s price from time to time to update the value and unrealised gains.'),
+          L('سجّل سعر السهم من وقت لآخر لتُحدَّث القيمة والأرباح غير المحققة. يمكنك تسجيل أكثر من قراءة في نفس اليوم بأوقات مختلفة (بتوقيت القاهرة)، ويُقيَّم السهم بأحدثها.', 'Record the stock’s price from time to time to update the value and unrealised gains. You can record several readings on the same day at different times (Cairo time); the stock is valued at the latest.'),
         ],
       },
     ],
@@ -263,6 +263,10 @@ export const INVEST_TOPICS: GuideTopic[] = [
     rules: [
       L('الأداء الموزون زمنياً يستبعد أثر الإيداع والسحب، فلا يُحتسب ضخ رأس المال عائداً.', 'Time-weighted performance removes deposits and withdrawals, so new capital isn’t counted as return.'),
       L('«ماذا لو؟» وإعادة التوازن تقديرات فقط — لا تُنفَّذ أي صفقة.', '“What if?” and rebalancing are estimates only — no trade is executed.'),
+      L(
+        'الأسعار اليدوية: لكل يوم إما سعر واحد بدون وقت أو قراءات بأوقات مختلفة، ولا تتكرر قراءة بنفس التاريخ والوقت. القيمة الحالية والتنبيهات تستخدم أحدث قراءة، أما الرسم البياني والمؤشرات اليومية (RSI وMACD والمتوسطات) والتغير اليومي فتستخدم سعرًا واحدًا لكل يوم هو آخر قراءة فيه. كل القراءات تبقى في «الأسعار اليدوية المسجلة» بترتيبها الزمني.',
+        'Manual prices: each day has either one price without a time or readings at different times, and no two readings share the same date and time. The current value and alerts use the latest reading; the chart, daily indicators (RSI, MACD, averages) and the day’s change use one price per day, its last reading. Every reading stays in “Recorded manual prices” in time order.',
+      ),
       L('الإيداع في المحفظة الاستثمارية والسحب منها من محافظ عملة حسابك فقط.', 'Deposits to and withdrawals from the portfolio use wallets in your account’s currency only.'),
     ],
     cautions: [L('لا يوجد ربط بأي شركة سمسرة: كل صفقة تسجلها بنفسك.', 'There is no broker connection: you record every trade yourself.')],

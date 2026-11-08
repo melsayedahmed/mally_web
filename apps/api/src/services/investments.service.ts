@@ -33,6 +33,8 @@ import {
   corporateEvent,
   priceAdjustment,
   concentrationReport,
+  currentTime,
+  dailyPoints,
   dayChange,
   portfolioAllocation,
   FinancialRuleError,
@@ -142,7 +144,7 @@ async function load(q: Queryable, market: MarketData, portfolio: InvestmentPortf
   return { portfolio, assets: raw.map((a) => ({ ...a, security: a.securityId ? (byId.get(a.securityId) ?? null) : null })), transactions, manual, quotes, valuations, actions, events };
 }
 
-const manualPoint = (p: InvestmentPriceRecord): PricePoint => ({ price: p.price, date: p.priceDate, source: 'manual', dataType: 'manual', provider: null, retrievedAt: null });
+const manualPoint = (p: InvestmentPriceRecord): PricePoint => ({ price: p.price, date: p.priceDate, source: 'manual', dataType: 'manual', provider: null, retrievedAt: null, time: p.priceTime });
 const quotePoint = (q: MarketQuote): PricePoint => ({ price: q.price, date: q.marketDate, source: 'provider', dataType: q.dataType, provider: q.provider, retrievedAt: q.retrievedAt });
 
 /**
@@ -150,11 +152,15 @@ const quotePoint = (q: MarketQuote): PricePoint => ({ price: q.price, date: q.ma
  * - priceSource "manual": the latest manual price; provider quotes are shown for reference only.
  * - priceSource "provider": the latest provider quote; until one exists, the latest manual price.
  */
+/**
+ * One point per day (the day's last reading): several manual readings on a day are intraday prices,
+ * so valuation uses the latest one and daily consumers (indicators, charts, changes) see daily data.
+ */
 function priceSeries(l: Loaded): Map<number, PricePoint[]> {
   const out = new Map<number, PricePoint[]>();
   for (const a of l.assets) {
-    const manual = l.manual.filter((p) => p.assetId === a.id).map(manualPoint);
-    const quotes = a.securityId ? (l.quotes.get(a.securityId) ?? []).map(quotePoint) : [];
+    const manual = dailyPoints(l.manual.filter((p) => p.assetId === a.id).map(manualPoint));
+    const quotes = a.securityId ? dailyPoints((l.quotes.get(a.securityId) ?? []).map(quotePoint)) : [];
     out.set(a.id, a.priceSource === 'provider' && quotes.length ? quotes : manual);
   }
   return out;
@@ -340,7 +346,8 @@ export async function getPortfolioDetail(q: Queryable, market: MarketData, id: n
     holdings: c.holdings,
     transactions: l.transactions,
     valuations: l.valuations,
-    prices: [...l.manual].sort((a, b) => b.priceDate.localeCompare(a.priceDate) || b.id - a.id),
+    // Newest first: by day, then the reading's time, then entry order.
+    prices: [...l.manual].sort((a, b) => b.priceDate.localeCompare(a.priceDate) || (b.priceTime ?? '').localeCompare(a.priceTime ?? '') || b.id - a.id),
     performance: performanceSeries(
       l.portfolio.valuationMode,
       l.transactions,
@@ -368,8 +375,9 @@ export async function priceHistory(q: Queryable, market: MarketData, assetId: nu
   const l = await load(q, market, portfolio);
   const asset = l.assets.find((x) => x.id === assetId)!;
   const since = addDays(today, -400);
-  const manual = l.manual.filter((p) => p.assetId === assetId).map(manualPoint);
-  const quotes = asset.securityId ? (l.quotes.get(asset.securityId) ?? []).map(quotePoint) : [];
+  // The chart is daily: a day with several readings shows its last one.
+  const manual = dailyPoints(l.manual.filter((p) => p.assetId === assetId).map(manualPoint));
+  const quotes = asset.securityId ? dailyPoints((l.quotes.get(asset.securityId) ?? []).map(quotePoint)) : [];
   const valuedBy = asset.priceSource === 'provider' && quotes.length ? 'provider' : 'manual';
   const recent = (list: PricePoint[]) => list.filter((p) => p.date >= since && p.date <= today).map(chartPoint);
   const holding = replayInvestments(l.transactions, { events: l.events }).state.holdings.get(assetId);
@@ -752,14 +760,41 @@ export async function updateTransactionNotes(db: Database, id: number, notes: st
 
 // ---------------------------------------------------------------- manual prices and valuations
 
-export async function setPrice(db: Database, market: MarketData, assetId: number, input: InvestmentPriceInput, today: IsoDate): Promise<number> {
+/**
+ * A price's date and time: not in the future, and no clash with the stock's other prices that day.
+ * A day has either one untimed price (the day's price, replaced when saved again) or readings at
+ * different times; an exact duplicate time is refused, and the two kinds are never mixed on one day,
+ * so the latest price of a day is never ambiguous.
+ */
+async function checkPriceSlot(tx: Queryable, assetId: number, input: InvestmentPriceInput, today: IsoDate, now: Date, exceptId: number, replaceUntimed: boolean) {
   notFuture(input.priceDate, today, 'priceDate');
+  if (input.priceTime !== null && input.priceDate === today && input.priceTime > currentTime(now)) {
+    throw new FinancialRuleError('INVALID_INPUT', 'الوقت لا يمكن أن يكون في المستقبل', { field: 'priceTime' });
+  }
+  const others = await repo.pricesOnDate(tx, assetId, input.priceDate, exceptId);
+  if (input.priceTime === null) {
+    if (others.some((o) => o.time !== null)) {
+      throw new FinancialRuleError('DUPLICATE', 'لهذا السهم قراءات بأوقات في هذا التاريخ؛ أدخل وقت القراءة', { field: 'priceTime' });
+    }
+    if (!replaceUntimed && others.length) throw new FinancialRuleError('DUPLICATE', 'يوجد سعر آخر لهذا السهم في نفس التاريخ؛ عدّله هو أو احذفه أولاً', { field: 'priceDate' });
+    return;
+  }
+  if (others.some((o) => o.time === null)) {
+    throw new FinancialRuleError('DUPLICATE', 'لهذا السهم سعر بدون وقت في هذا التاريخ؛ أضف له وقتًا أو احذفه أولاً', { field: 'priceTime' });
+  }
+  if (others.some((o) => o.time === input.priceTime)) {
+    throw new FinancialRuleError('DUPLICATE', 'توجد قراءة لهذا السهم في نفس التاريخ والوقت؛ عدّلها هي أو اختر وقتًا آخر', { field: 'priceTime' });
+  }
+}
+
+export async function setPrice(db: Database, market: MarketData, assetId: number, input: InvestmentPriceInput, today: IsoDate, now: Date = new Date()): Promise<number> {
   return db.transaction(async (tx) => {
     const a = await requireAsset(tx, assetId);
     await requirePortfolio(tx, a.portfolioId, true);
+    await checkPriceSlot(tx, assetId, input, today, now, 0, true);
     // Price records only: transactions, quantities, cost basis and wallets are untouched.
     const { priceChanged } = await repo.upsertPrice(tx, assetId, input);
-    // A stock price that changed earns the day's XP (once a day however many stocks).
+    // A stock price that changed earns the day's XP (once a day however many stocks or readings).
     if (priceChanged) await awardWithSave(tx, 'daily_stock_prices');
     // A new current price may meet a price alert of this stock.
     await evaluateAlerts(tx, market, today, [assetId]);
@@ -767,17 +802,14 @@ export async function setPrice(db: Database, market: MarketData, assetId: number
   });
 }
 
-/** Edit a manual price (value, date or note) in place; its stock stays and the previous values stay in the audit history. */
-export async function updatePrice(db: Database, market: MarketData, priceId: number, input: InvestmentPriceInput, today: IsoDate): Promise<number> {
-  notFuture(input.priceDate, today, 'priceDate');
+/** Edit a manual price (value, date, time or note) in place; its stock stays and the previous values stay in the audit history. */
+export async function updatePrice(db: Database, market: MarketData, priceId: number, input: InvestmentPriceInput, today: IsoDate, now: Date = new Date()): Promise<number> {
   return db.transaction(async (tx) => {
     const p = await repo.getPrice(tx, priceId);
     if (!p) throw new NotFoundError('السعر غير موجود');
     const a = await requireAsset(tx, p.assetId);
     await requirePortfolio(tx, a.portfolioId, true);
-    if (await repo.priceOnDate(tx, p.assetId, input.priceDate, priceId)) {
-      throw new FinancialRuleError('DUPLICATE', 'يوجد سعر آخر لهذا السهم في نفس التاريخ؛ عدّله هو أو احذفه أولاً', { field: 'priceDate' });
-    }
+    await checkPriceSlot(tx, p.assetId, input, today, now, priceId, false);
     // Price records only: transactions, quantities, cost basis and wallets are untouched.
     if (await repo.updatePrice(tx, priceId, input)) await awardWithSave(tx, 'daily_stock_prices');
     await evaluateAlerts(tx, market, today, [p.assetId]);
