@@ -29,6 +29,7 @@ import { useAsset, useAssetMutations, useAssets } from '../features/assets/hooks
 import { Segmented } from '../features/payday/forms';
 import { ApiError } from '../lib/api';
 import { formatDate } from '../lib/format';
+import { orDash } from '../lib/display';
 
 /** One colour per category, in a fixed order (the app's validated categorical palette). */
 const CATEGORY_STYLE: Record<AssetCategory, { color: string; icon: typeof Building2 }> = {
@@ -217,7 +218,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   return (
     <div className="flex items-center justify-between gap-3 border-b border-slate-100 py-1.5 text-sm last:border-0 dark:border-slate-800/70">
       <dt className="text-slate-500">{label}</dt>
-      <dd className="min-w-0 truncate text-end font-medium text-slate-900 dark:text-white">{children}</dd>
+      <dd className="min-w-0 truncate text-end font-medium text-slate-900 dark:text-white">{orDash(children)}</dd>
     </div>
   );
 }

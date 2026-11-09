@@ -43,10 +43,11 @@ import { optionLabel, selectableOptions, inCurrency } from '../settings/options'
 import { useEntityForm } from '../settings/useEntityForm';
 import { useAssociationMutations } from './hooks';
 import { t as tl } from '@pfm/shared';
+import { orDash } from '../../lib/display';
 
 const footer = (formId: string, busy: boolean, onClose: () => void, label: string) => (
   <>
-    <Button variant="secondary" onClick={onClose} disabled={busy}>
+    <Button data-cancel variant="secondary" onClick={onClose} disabled={busy}>
       {tl('إلغاء')}
     </Button>
     <Button type="submit" form={formId} loading={busy}>
@@ -659,7 +660,7 @@ export function ReversePaymentModal({
       title={tl('التراجع عن الدفعة')}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={busy}>
             {tl('إلغاء')}
           </Button>
           <Button type="submit" form="reverse-payment-form" variant="danger" loading={busy}>
@@ -679,7 +680,7 @@ export function ReversePaymentModal({
           <dt className="text-slate-500">{tl('تاريخ الدفع')}</dt>
           <dd className="num text-end">{formatDate(payment.date)}</dd>
           <dt className="text-slate-500">{tl('المحفظة')}</dt>
-          <dd className="text-end">{payment.walletName}</dd>
+          <dd className="text-end">{orDash(payment.walletName)}</dd>
           <dt className="text-slate-500">{tl('المبلغ')}</dt>
           <dd className="text-end">
             <MoneyText value={payment.amount} className="font-bold" />

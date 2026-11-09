@@ -11,6 +11,7 @@ import { Modal } from '../../components/ui/Modal';
 import { formatDate, formatTimestamp, formatWeekday } from '../../lib/format';
 import { TX_CONFIG, type TxKind, type TxRow, refOf } from './config';
 import { t } from '@pfm/shared';
+import { orDash } from '../../lib/display';
 
 const LINK_TEXT: Record<'association' | 'certificate' | 'freelance' | 'transfer' | 'expense_fee' | 'installment_plan' | 'debt', string> = {
   expense_fee: t('هذه رسوم عملية على مصروف وتُدار مع المصروف الأصلي: تتغير أو تُحذف معه.'),
@@ -26,7 +27,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex items-start justify-between gap-4 py-3">
       <dt className="text-sm text-slate-500">{label}</dt>
-      <dd className="text-end text-sm font-medium text-slate-800 dark:text-slate-100">{children}</dd>
+      <dd className="text-end text-sm font-medium text-slate-800 dark:text-slate-100">{orDash(children)}</dd>
     </div>
   );
 }

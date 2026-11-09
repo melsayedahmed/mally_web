@@ -55,6 +55,7 @@ import { PurchaseModal } from './forms';
 import { useInstallmentMutations, useInstallmentPreview, useSettlementPreview } from './hooks';
 import { newRequestId } from '../../lib/request-id';
 import { t } from '@pfm/shared';
+import { orDash } from '../../lib/display';
 
 const errorText = (e: unknown) => (e instanceof ApiError ? e.message : t('تعذر الحساب'));
 
@@ -125,7 +126,7 @@ function Row({ label, value, strong, hint }: { label: string; value: ReactNode; 
         {label}
         {hint && <span className="block text-[11px] text-slate-400">{hint}</span>}
       </dt>
-      <dd className={cn('text-end', strong ? 'text-base font-bold text-slate-900 dark:text-white' : 'font-semibold text-slate-800 dark:text-slate-100')}>{value}</dd>
+      <dd className={cn('text-end', strong ? 'text-base font-bold text-slate-900 dark:text-white' : 'font-semibold text-slate-800 dark:text-slate-100')}>{orDash(value)}</dd>
     </div>
   );
 }
@@ -340,7 +341,7 @@ export function InstallmentPurchaseModal({
         description={t('يُسجَّل الشراء مصروفاً واحداً على البطاقة، ويُقسَّم سداده حسب شروط اتفاقك مع البنك — لا يُخصم شيء من محافظك الآن.')}
         footer={
           <>
-            <Button variant="secondary" onClick={onClose} disabled={create.isPending}>
+            <Button data-cancel variant="secondary" onClick={onClose} disabled={create.isPending}>
               {t('إلغاء')}
             </Button>
             <Button type="submit" form="installment-form" loading={create.isPending} disabled={!usable.length || blocked}>
@@ -512,7 +513,7 @@ export function PayInstallmentsModal({ plan, walletIdOfCard, preselected, onClos
         description={t('سداد للبطاقة من محفظتك (ليس مصروفاً جديداً). مثل أي سداد للبطاقة، يُخصم من الأقدم استحقاقاً عليها أولاً.')}
         footer={
           <>
-            <Button variant="secondary" onClick={onClose} disabled={pay.isPending}>
+            <Button data-cancel variant="secondary" onClick={onClose} disabled={pay.isPending}>
               {t('إلغاء')}
             </Button>
             <Button type="submit" form="installment-pay-form" variant="success" loading={pay.isPending}>
@@ -615,7 +616,7 @@ export function EditPlanModal({ plan, onClose }: { plan: InstallmentPlanDetail; 
         description={t('الوصف والتصنيف والملاحظات فقط — المبالغ والأقساط لا تتغير من هنا.')}
         footer={
           <>
-            <Button variant="secondary" onClick={onClose} disabled={update.isPending}>
+            <Button data-cancel variant="secondary" onClick={onClose} disabled={update.isPending}>
               {t('إلغاء')}
             </Button>
             <Button type="submit" form="installment-edit-form" loading={update.isPending}>
@@ -681,7 +682,7 @@ export function RescheduleModal({ plan, onClose }: { plan: InstallmentPlanDetail
         description={t('تُعاد جدولة الأقساط التي لم تُفوتر بعد فقط. الأقساط المفوترة أو المدفوعة وكشوف الحساب المغلقة تبقى كما هي، والأقساط القديمة تُحفظ في السجل.')}
         footer={
           <>
-            <Button variant="secondary" onClick={onClose} disabled={reschedule.isPending}>
+            <Button data-cancel variant="secondary" onClick={onClose} disabled={reschedule.isPending}>
               {t('إلغاء')}
             </Button>
             <Button type="submit" form="installment-reschedule-form" loading={reschedule.isPending}>
@@ -746,7 +747,7 @@ export function SettleModal({ plan, walletIdOfCard, onClose }: { plan: Installme
         }
         footer={
           <>
-            <Button variant="secondary" onClick={onClose} disabled={settle.isPending}>
+            <Button data-cancel variant="secondary" onClick={onClose} disabled={settle.isPending}>
               {t('إلغاء')}
             </Button>
             <Button type="submit" form="installment-settle-form" loading={settle.isPending} disabled={!q}>

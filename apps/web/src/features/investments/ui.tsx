@@ -22,10 +22,12 @@ import { Badge, MoneyText } from '../../components/ui/Card';
 import { menuKeyTarget } from '../../components/ui/FloatingActionMenu';
 import { PrivacyBlur } from '../../components/ui/PrivateChart';
 import { cn } from '../../lib/cn';
+import { useDismissable } from '../../lib/dismissable';
 import { MASK, amountsHidden, usePrivacy } from '../../lib/privacy';
 import { formatShortDate, formatTimestamp } from '../../lib/format';
 import { t as tl } from '@pfm/shared';
 import { formatCompact, formatNumber, formatPercent } from '@pfm/shared';
+import { orDash } from '../../lib/display';
 
 /** Shares, e.g. "1,250" or "10.5". */
 export const formatQty = (q: string) => formatNumber(q, { maximumFractionDigits: 4 });
@@ -287,7 +289,7 @@ export function SummaryPanel({
           {stats.map((s) => (
             <div key={s.label} className="min-w-0 lg:px-5 lg:last:pe-0">
               <dt className="text-xs text-slate-500">{s.label}</dt>
-              <dd className="mt-0.5 font-bold text-slate-900 dark:text-white">{s.value}</dd>
+              <dd className="mt-0.5 font-bold text-slate-900 dark:text-white">{orDash(s.value)}</dd>
             </div>
           ))}
         </dl>
@@ -301,7 +303,7 @@ export function SummaryPanel({
 export function Detail({ label, children }: { label: string; children: ReactNode }) {
   return (
     <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
-      {label} <span className="font-semibold text-slate-700 dark:text-slate-200">{children}</span>
+      {label} <span className="font-semibold text-slate-700 dark:text-slate-200">{orDash(children)}</span>
     </span>
   );
 }
@@ -345,26 +347,15 @@ export function ActionsMenu({ label, actions, trigger, className }: { label: str
   useEffect(() => {
     if (isOpen) items.current.find((b) => b && !b.disabled)?.focus({ preventScroll: true });
   }, [isOpen]);
+  // A press outside (mouse or touch) or Escape closes it; Escape returns focus to the button.
+  useDismissable(isOpen, (reason) => close(reason === 'escape'), list, button);
   useEffect(() => {
     if (!isOpen) return;
-    const onPointer = (e: PointerEvent) => {
-      if (!list.current?.contains(e.target as Node) && !button.current?.contains(e.target as Node)) close();
-    };
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        close(true);
-      }
-    };
     // Follow the button while the page scrolls; close once it is off screen.
     const onMove = () => setPos(placeMenu(button.current, count));
-    document.addEventListener('pointerdown', onPointer);
-    document.addEventListener('keydown', onKey);
     window.addEventListener('resize', onMove);
     window.addEventListener('scroll', onMove, true);
     return () => {
-      document.removeEventListener('pointerdown', onPointer);
-      document.removeEventListener('keydown', onKey);
       window.removeEventListener('resize', onMove);
       window.removeEventListener('scroll', onMove, true);
     };

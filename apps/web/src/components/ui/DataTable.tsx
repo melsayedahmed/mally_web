@@ -6,6 +6,7 @@
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
 import { cn } from '../../lib/cn';
+import { orDash } from '../../lib/display';
 import { filterControl } from './Filters';
 import { EmptyState, Skeleton } from './States';
 import { t } from '@pfm/shared';
@@ -211,7 +212,8 @@ export function DataTable<T>({
                         key={c.key}
                         className={cn('border-b border-slate-100 px-4 py-3 first:ps-5 last:pe-5 dark:border-slate-800/70', alignClass[c.align ?? 'start'], c.hideOnMobile && 'hidden md:table-cell', c.className)}
                       >
-                        {c.render(row)}
+                        {/* A missing value shows "—"; action columns (no header) stay empty when a row has no actions. */}
+                        {c.header.trim() ? orDash(c.render(row)) : c.render(row)}
                       </td>
                     ))}
                   </tr>

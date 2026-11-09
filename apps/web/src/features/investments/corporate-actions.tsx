@@ -50,6 +50,7 @@ import { formatShortDate, formatTimestamp, trimDecimal } from '../../lib/format'
 import { type CorporateActionFilters, heldOnDate, previewCorporateAction, useCorporateAction, useCorporateActions, useInvestmentMutations } from './hooks';
 import { newRequestId } from '../../lib/request-id';
 import { t as tl } from '@pfm/shared';
+import { orDash } from '../../lib/display';
 
 const PAGE = 20;
 const STATE_TONES: Record<CorporateActionGroup, BadgeTone> = { pending: 'info', completed: 'success', partial: 'warning', cancelled: 'neutral' };
@@ -291,7 +292,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="min-w-0">
       <dt className="text-xs text-slate-500">{label}</dt>
-      <dd className="text-sm font-semibold text-slate-900 dark:text-white">{children}</dd>
+      <dd className="text-sm font-semibold text-slate-900 dark:text-white">{orDash(children)}</dd>
     </div>
   );
 }
@@ -461,7 +462,7 @@ function ExerciseModal({ d, onClose }: { d: CorporateActionDetail; onClose: () =
       description={tl('يُسجَّل شراء بسعر الاكتتاب {0} ج.م للسهم ويُخصم من نقدية المحفظة. الحد الأقصى {1} سهم.', [formatPrice(price), q4(max)])}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={actionStep.isPending}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={actionStep.isPending}>
             {tl('إلغاء')}
           </Button>
           <Button loading={actionStep.isPending} onClick={submit}>
@@ -509,7 +510,7 @@ function AllocationModal({ d, onClose }: { d: CorporateActionDetail; onClose: ()
       description={tl('النسبة من تكلفة السهم الأصلي التي تنتقل إلى الأصل الموزَّع، كما في إفصاح الشركة أو إرشادات جهة موثوقة. لا نفترض نسبة.')}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={actionStep.isPending}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={actionStep.isPending}>
             {tl('إلغاء')}
           </Button>
           <Button loading={actionStep.isPending} onClick={save}>
@@ -867,7 +868,7 @@ export function ActionFormModal({
       }
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={busy}>
             {tl('إلغاء')}
           </Button>
           <Button loading={busy} onClick={submit}>

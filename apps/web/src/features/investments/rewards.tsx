@@ -51,6 +51,7 @@ import { cn } from '../../lib/cn';
 import { formatShortDate, formatTimestamp } from '../../lib/format';
 import { useStockPointsHistory } from './hooks';
 import { t as tl } from '@pfm/shared';
+import { orDash } from '../../lib/display';
 
 const ACHIEVEMENT_ICONS: Record<string, LucideIcon> = {
   flag: Flag,
@@ -139,7 +140,7 @@ export function RewardsSummary({ v }: { v: StockRewardsView }) {
           {stats.map((x) => (
             <div key={x.label} className="min-w-0">
               <dt className="text-xs text-slate-500">{x.label}</dt>
-              <dd className="num mt-0.5 font-bold text-slate-900 dark:text-white">{x.value}</dd>
+              <dd className="num mt-0.5 font-bold text-slate-900 dark:text-white">{orDash(x.value)}</dd>
             </div>
           ))}
         </dl>

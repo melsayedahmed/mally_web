@@ -22,6 +22,7 @@ import { cn } from '../../lib/cn';
 import { formatShortDate, formatTimestamp } from '../../lib/format';
 import { formatMoney } from '../../lib/money';
 import { t as tl } from '@pfm/shared';
+import { orDash } from '../../lib/display';
 
 const TABS = [
   { key: 'overview', label: tl('نظرة عامة') },
@@ -44,7 +45,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex justify-between gap-3 py-1.5 text-sm">
       <dt className="text-slate-500">{label}</dt>
-      <dd className="text-end">{children}</dd>
+      <dd className="text-end">{orDash(children)}</dd>
     </div>
   );
 }

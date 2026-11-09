@@ -18,12 +18,13 @@ import { useToast } from '../../components/ui/Toast';
 import { ApiError } from '../../lib/api';
 import { useCardDeletePreview, useCardMutations } from './hooks';
 import { t } from '@pfm/shared';
+import { orDash } from '../../lib/display';
 
 function Row({ label, children, tone }: { label: string; children: ReactNode; tone?: 'danger' }) {
   return (
     <div className="flex items-center justify-between gap-3">
       <dt className="text-amber-900/80 dark:text-amber-100/80">{label}</dt>
-      <dd className={tone === 'danger' ? 'font-bold text-rose-700 dark:text-rose-300' : 'font-bold text-amber-950 dark:text-amber-50'}>{children}</dd>
+      <dd className={tone === 'danger' ? 'font-bold text-rose-700 dark:text-rose-300' : 'font-bold text-amber-950 dark:text-amber-50'}>{orDash(children)}</dd>
     </div>
   );
 }
@@ -62,7 +63,7 @@ export function DeleteCardDialog({ card, onClose, onDeleted }: { card: { id: num
         title={t('حذف البطاقة «{0}»', [card.name])}
         footer={
           <>
-            <Button variant="secondary" onClick={onClose} disabled={remove.isPending}>
+            <Button data-cancel variant="secondary" onClick={onClose} disabled={remove.isPending}>
               {t('إلغاء')}
             </Button>
             <Button variant="danger" icon={<Trash2 className="size-4" />} loading={remove.isPending} disabled={!v || (owes && !understood)} onClick={confirm}>

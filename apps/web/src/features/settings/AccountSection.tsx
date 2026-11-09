@@ -4,11 +4,12 @@
  */
 import { type AccountProfile, changePasswordSchema, nameUpdateSchema, profileUpdateSchema } from '@pfm/shared';
 import { BadgeCheck, CalendarDays, KeyRound, LogOut, Mail, Smartphone, UserRound } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardHeader } from '../../components/ui/Card';
 import { PasswordField, TextField } from '../../components/ui/Field';
 import { useToast } from '../../components/ui/Toast';
+import { useFormGuard } from '../../components/ui/UnsavedChanges';
 import { formatTimestamp } from '../../lib/format';
 import { api } from '../../lib/api';
 import { useAuth } from '../../state/auth';
@@ -17,6 +18,7 @@ import { DeleteAccountCard, EmailVerificationStatus, SessionsCard } from './Acco
 import { WidgetCard } from './WidgetCard';
 import { FormAlert, PasswordRules, useAuthForm } from '../auth/components';
 import { t } from '@pfm/shared';
+import { orDash } from '../../lib/display';
 
 function InfoRow({ icon: Icon, label, children }: { icon: typeof Mail; label: string; children: React.ReactNode }) {
   return (
@@ -26,7 +28,7 @@ function InfoRow({ icon: Icon, label, children }: { icon: typeof Mail; label: st
       </span>
       <div className="min-w-0 flex-1">
         <p className="text-xs text-slate-500">{label}</p>
-        <div className="mt-0.5 text-sm font-semibold text-slate-900 dark:text-white">{children}</div>
+        <div className="mt-0.5 text-sm font-semibold text-slate-900 dark:text-white">{orDash(children)}</div>
       </div>
     </div>
   );
@@ -39,6 +41,8 @@ function NameRow({ user }: { user: AccountProfile }) {
   const [editing, setEditing] = useState(false);
   const initial = { fullName: user.fullName ?? '', displayName: user.displayName ?? '' };
   const { form, set, errors, formError, pending, submit, setForm } = useAuthForm(initial);
+  const formRef = useRef<HTMLFormElement>(null);
+  const guard = useFormGuard(formRef, { enabled: editing, onDiscard: () => setEditing(false) });
 
   const onSave = submit(nameUpdateSchema, async (data) => {
     updateUser(await api.patch<AccountProfile>('/account/name', data));
@@ -49,7 +53,7 @@ function NameRow({ user }: { user: AccountProfile }) {
   return (
     <InfoRow icon={BadgeCheck} label={t('الاسم')}>
       {editing ? (
-        <form onSubmit={onSave} className="mt-1 flex flex-col gap-3" noValidate>
+        <form ref={formRef} onSubmit={onSave} className="mt-1 flex flex-col gap-3" noValidate>
           <div className="grid gap-3 sm:grid-cols-2">
             <TextField label={t('الاسم الكامل')} autoComplete="name" autoFocus maxLength={100} value={form.fullName} onChange={set('fullName')} error={errors.fullName} />
             <TextField
@@ -69,10 +73,12 @@ function NameRow({ user }: { user: AccountProfile }) {
             </Button>
             <Button
               variant="secondary"
-              onClick={() => {
-                setEditing(false);
-                setForm(initial);
-              }}
+              onClick={() =>
+                guard.cancel(() => {
+                  setEditing(false);
+                  setForm(initial);
+                })
+              }
             >
               {t('إلغاء')}
             </Button>
@@ -98,6 +104,8 @@ function ProfileCard({ user }: { user: AccountProfile }) {
   const toast = useToast();
   const [editing, setEditing] = useState(false);
   const { form, set, errors, formError, pending, submit, setForm } = useAuthForm({ phone: user.phone ?? '' });
+  const formRef = useRef<HTMLFormElement>(null);
+  const guard = useFormGuard(formRef, { enabled: editing, onDiscard: () => setEditing(false) });
 
   const onSave = submit(profileUpdateSchema, async (data) => {
     updateUser(await api.patch<AccountProfile>('/account', data));
@@ -120,7 +128,7 @@ function ProfileCard({ user }: { user: AccountProfile }) {
         </InfoRow>
         <InfoRow icon={Smartphone} label={t('رقم الموبايل')}>
           {editing ? (
-            <form onSubmit={onSave} className="mt-1 flex flex-col gap-3 sm:flex-row sm:items-start" noValidate>
+            <form ref={formRef} onSubmit={onSave} className="mt-1 flex flex-col gap-3 sm:flex-row sm:items-start" noValidate>
               <div className="flex-1">
                 <TextField
                   label={t('رقم الموبايل الجديد')}
@@ -141,10 +149,12 @@ function ProfileCard({ user }: { user: AccountProfile }) {
                 </Button>
                 <Button
                   variant="secondary"
-                  onClick={() => {
-                    setEditing(false);
-                    setForm({ phone: user.phone ?? '' });
-                  }}
+                  onClick={() =>
+                    guard.cancel(() => {
+                      setEditing(false);
+                      setForm({ phone: user.phone ?? '' });
+                    })
+                  }
                 >
                   {t('إلغاء')}
                 </Button>
@@ -180,10 +190,13 @@ function ChangePasswordCard() {
   const toast = useToast();
   const [done, setDone] = useState(false);
   const { form, set, errors, formError, pending, submit, setForm } = useAuthForm({ currentPassword: '', password: '', confirmPassword: '' });
+  const formRef = useRef<HTMLFormElement>(null);
+  const { markSaved } = useFormGuard(formRef);
 
   const onSubmit = submit(changePasswordSchema, async (data) => {
     updateUser(await api.post<AccountProfile>('/account/change-password', data));
     setForm({ currentPassword: '', password: '', confirmPassword: '' });
+    markSaved();
     setDone(true);
     toast.success(t('تم تغيير كلمة المرور'));
   });
@@ -191,7 +204,7 @@ function ChangePasswordCard() {
   return (
     <Card>
       <CardHeader title={t('تغيير كلمة المرور')} subtitle={t('سيتم تسجيل الخروج من كل الأجهزة الأخرى')} icon={<KeyRound className="size-4" />} />
-      <form onSubmit={onSubmit} className="flex flex-col gap-4 p-5" noValidate>
+      <form ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-4 p-5" noValidate>
         {done && <FormAlert tone="success">{t('تم تغيير كلمة المرور بنجاح، وتم تسجيل الخروج من الأجهزة الأخرى. ستظل مسجلاً على هذا الجهاز.')}</FormAlert>}
         {formError && <FormAlert>{formError}</FormAlert>}
         <PasswordField

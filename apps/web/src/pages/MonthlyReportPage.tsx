@@ -20,6 +20,7 @@ import { CurrencyViewBar, useCurrencyView } from '../features/currency/view';
 import { MoneyCurrency } from '../lib/currency';
 import { t } from '@pfm/shared';
 import { FirstUseHint } from '../features/hints/FirstUseHint';
+import { orDash } from '../lib/display';
 
 /** One labelled figure in a report section. */
 function Row({ label, hint, children, strong }: { label: string; hint?: string; children: ReactNode; strong?: boolean }) {
@@ -29,7 +30,7 @@ function Row({ label, hint, children, strong }: { label: string; hint?: string; 
         <dt className={cn('text-sm', strong ? 'font-semibold text-slate-900 dark:text-white' : 'text-slate-600 dark:text-slate-300')}>{label}</dt>
         {hint && <p className="mt-0.5 text-[11px] text-slate-400">{hint}</p>}
       </div>
-      <dd className={cn('text-sm', strong ? 'font-bold text-slate-900 dark:text-white' : 'font-semibold text-slate-800 dark:text-slate-100')}>{children}</dd>
+      <dd className={cn('text-sm', strong ? 'font-bold text-slate-900 dark:text-white' : 'font-semibold text-slate-800 dark:text-slate-100')}>{orDash(children)}</dd>
     </div>
   );
 }

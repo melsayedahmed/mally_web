@@ -11,6 +11,7 @@ import { WarningList, count } from '../../features/admin/ui';
 import { JOB_STEPS as STEPS } from '../../features/admin/warnings';
 import { formatTimestamp } from '../../lib/format';
 import { formatNumber, t } from '@pfm/shared';
+import { orDash } from '../../lib/display';
 
 const RUN_STATUS: Record<AdminJobRun['status'], { label: string; tone: BadgeTone }> = {
   ok: { label: t('اكتمل بنجاح'), tone: 'success' },
@@ -31,7 +32,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-3 border-b border-slate-100 py-2 last:border-0 dark:border-slate-800/80">
       <dt className="text-slate-500">{label}</dt>
-      <dd className="text-end font-semibold text-slate-900 dark:text-white">{children}</dd>
+      <dd className="text-end font-semibold text-slate-900 dark:text-white">{orDash(children)}</dd>
     </div>
   );
 }

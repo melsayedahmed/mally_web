@@ -25,6 +25,7 @@ import { Badge } from '../../components/ui/Card';
 import { cn } from '../../lib/cn';
 import { formatTimestamp } from '../../lib/format';
 import { intelligenceHeading, intelligencePanel } from './intelligence';
+import { orDash } from '../../lib/display';
 
 /** A source that may still be loading or have failed: each section says so on its own instead of guessing. */
 export type Loadable<T> = { state: 'ready'; data: T } | { state: 'loading' } | { state: 'error' };
@@ -48,7 +49,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5 py-2 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
       <dt className="text-sm text-slate-600 dark:text-slate-300">{label}</dt>
-      <dd className="text-sm font-semibold text-slate-900 sm:text-end dark:text-white">{children}</dd>
+      <dd className="text-sm font-semibold text-slate-900 sm:text-end dark:text-white">{orDash(children)}</dd>
     </div>
   );
 }

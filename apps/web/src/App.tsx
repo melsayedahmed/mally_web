@@ -7,6 +7,8 @@ import { ALL_NAV_ITEMS, APP_HOME } from './components/layout/navigation';
 import { Card } from './components/ui/Card';
 import { EmptyState, Spinner } from './components/ui/States';
 import { ToastProvider } from './components/ui/Toast';
+import { UnsavedChangesGuard } from './components/ui/UnsavedChanges';
+import { IconTooltips } from './components/ui/IconTooltips';
 import { ApiError } from './lib/api';
 import { ComingSoonPage } from './pages/ComingSoonPage';
 import { ActivityPage } from './pages/ActivityPage';
@@ -143,6 +145,8 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
         <AuthProvider>
+          <IconTooltips />
+          <UnsavedChangesGuard />
           <ScrollManager />
           <Routes>
             {/* Public: sign-in flows only. Signed-in visitors are sent to the app. */}

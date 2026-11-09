@@ -20,6 +20,8 @@ function useCollapsedTip(collapsed: boolean, label: string) {
   const tip = useContext(TipContext);
   if (!collapsed || !tip) return {};
   return {
+    // The collapsed sidebar has its own side tooltips: the app-wide icon tooltip stays out of the way.
+    'data-no-tooltip': '',
     onMouseEnter: (e: MouseEvent<HTMLElement>) => tip.show(e, label),
     onFocus: (e: FocusEvent<HTMLElement>) => tip.show(e, label),
     onMouseLeave: tip.hide,

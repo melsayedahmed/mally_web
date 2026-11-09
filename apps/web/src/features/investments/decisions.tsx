@@ -35,6 +35,7 @@ import { useDecisionReport, useInvestmentMutations } from './hooks';
 import { ProvenanceLine, intelligenceHeading, intelligencePanel } from './intelligence';
 import { intelligenceStockPath } from './intelligence-nav';
 import { Kpi, PriceText, formatQty } from './ui';
+import { orDash } from '../../lib/display';
 
 type Row = DecisionReport['holdings'][number];
 
@@ -256,7 +257,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <span className="flex min-w-0 flex-col gap-0.5">
       <dt className="text-slate-500">{label}</dt>
-      <dd className="min-w-0 break-words font-semibold text-slate-800 dark:text-slate-100">{children}</dd>
+      <dd className="min-w-0 break-words font-semibold text-slate-800 dark:text-slate-100">{orDash(children)}</dd>
     </span>
   );
 }
@@ -460,7 +461,7 @@ function RulesModal({ data, onClose }: { data: DecisionReport; onClose: () => vo
       description={t('قواعدك أنت لهذه المحفظة. تُستخدم لحساب الكميات والمستويات المقترحة فقط؛ لا ينفّذ التطبيق أي بيع.')}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>{t('إلغاء')}</Button>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={busy}>{t('إلغاء')}</Button>
           <Button type="submit" form="exit-rules-form" loading={busy}>{t('حفظ')}</Button>
         </>
       }

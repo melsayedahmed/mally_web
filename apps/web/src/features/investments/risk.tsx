@@ -51,6 +51,7 @@ import { DecisionPanel } from './decisions';
 import { GAP_TEXT, ProvenanceLine, intelligenceHeading, intelligencePanel } from './intelligence';
 import { intelligenceStockPath } from './intelligence-nav';
 import { Kpi, MarketStatusLine, PriceText, formatQty } from './ui';
+import { orDash } from '../../lib/display';
 
 export const alertsTabPath = (portfolioId: number) => `/investments/${portfolioId}?tab=alerts`;
 
@@ -341,7 +342,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <span className="flex min-w-0 flex-col gap-0.5">
       <dt className="text-slate-500">{label}</dt>
-      <dd className="min-w-0 break-words font-semibold text-slate-800 dark:text-slate-100">{children}</dd>
+      <dd className="min-w-0 break-words font-semibold text-slate-800 dark:text-slate-100">{orDash(children)}</dd>
     </span>
   );
 }

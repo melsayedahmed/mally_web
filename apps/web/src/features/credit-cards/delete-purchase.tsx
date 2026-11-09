@@ -21,6 +21,7 @@ import { formatShortDate } from '../../lib/format';
 import { useEntityForm } from '../settings/useEntityForm';
 import { useDeletePreview, useDownPaymentUndoPreview, useInstallmentMutations } from './hooks';
 import { t } from '@pfm/shared';
+import { orDash } from '../../lib/display';
 
 export function DeletePurchaseModal({ plan, onClose }: { plan: InstallmentPlanDetail; onClose: () => void }) {
   const formatMoney = (v: MoneyInput) => formatAmount(v, { currency: plan.currency });
@@ -232,7 +233,7 @@ function Item({ label, children }: { label: string; children: React.ReactNode })
   return (
     <div className="min-w-0">
       <dt className="text-xs text-slate-500">{label}</dt>
-      <dd className="break-words font-semibold">{children}</dd>
+      <dd className="break-words font-semibold">{orDash(children)}</dd>
     </div>
   );
 }

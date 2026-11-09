@@ -38,6 +38,7 @@ import { useInvestmentMutations } from './hooks';
 import { GAP_TEXT, ProvenanceLine, intelligenceHeading, intelligencePanel } from './intelligence';
 import { INTELLIGENCE_BASE, intelligenceStockPath } from './intelligence-nav';
 import { Kpi, PriceText } from './ui';
+import { orDash } from '../../lib/display';
 
 export const scannerStockPath = (assetId: number) => `${INTELLIGENCE_BASE}/scanner/stocks/${assetId}`;
 
@@ -220,7 +221,7 @@ function SignalFull({ s }: { s: ScannerSignal }) {
         {s.indicators.map((i) => (
           <div key={i.name} className="rounded-lg bg-slate-50 px-3 py-2 dark:bg-slate-800/50">
             <dt className="text-xs text-slate-500">{i.name}</dt>
-            <dd className="num text-sm font-bold text-slate-900 dark:text-white">{i.value}</dd>
+            <dd className="num text-sm font-bold text-slate-900 dark:text-white">{orDash(i.value)}</dd>
           </div>
         ))}
       </dl>

@@ -34,6 +34,7 @@ import { cn } from '../../../lib/cn';
 import { formatShortDate } from '../../../lib/format';
 import { PriceText } from '../ui';
 import { t } from '@pfm/shared';
+import { orDash } from '../../../lib/display';
 
 export const panel = 'rounded-2xl bg-white shadow-xs ring-1 ring-slate-200/80 dark:bg-slate-900 dark:ring-slate-800';
 /** A quantity without trailing zeros ("300.0000" → "300"). */
@@ -145,7 +146,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-3 border-b border-slate-100 py-1.5 last:border-0 dark:border-slate-800">
       <dt className="text-xs text-slate-500">{label}</dt>
-      <dd className="text-end text-sm font-medium text-slate-800 dark:text-slate-100">{children}</dd>
+      <dd className="text-end text-sm font-medium text-slate-800 dark:text-slate-100">{orDash(children)}</dd>
     </div>
   );
 }
