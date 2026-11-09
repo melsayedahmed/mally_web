@@ -61,7 +61,7 @@ function MonthPlanModal({ year, month, onClose }: { year: number; month: IncomeP
       description={t('الدخل الفعلي حتى الآن: {0} (من عمليات الدخل المسجلة)', [formatMoney(month.actual)])}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={setMonth.isPending}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={setMonth.isPending}>
             {t('إلغاء')}
           </Button>
           <Button type="submit" form="plan-form" loading={setMonth.isPending}>
@@ -127,7 +127,7 @@ function FillModal({ data, selectedMonth, onClose }: { data: IncomePlanYear; sel
       title={t('تعبئة الدخل المتوقع — {0}', [data.year])}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={setMany.isPending}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={setMany.isPending}>
             {t('إلغاء')}
           </Button>
           <Button onClick={save} loading={setMany.isPending}>

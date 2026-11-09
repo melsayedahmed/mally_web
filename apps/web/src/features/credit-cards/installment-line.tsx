@@ -239,7 +239,7 @@ export function InstallmentLineModal({ plan, lineId, walletIdOfCard, onClose }: 
                           <Button type="submit" loading={m.correctLinePayment.isPending} disabled={busy}>
                             {t('حفظ التصحيح')}
                           </Button>
-                          <Button variant="secondary" onClick={() => setEditing(null)} disabled={busy}>
+                          <Button data-cancel variant="secondary" onClick={() => setEditing(null)} disabled={busy}>
                             {t('إلغاء')}
                           </Button>
                         </div>
@@ -262,7 +262,7 @@ export function InstallmentLineModal({ plan, lineId, walletIdOfCard, onClose }: 
                       <Button variant="danger" icon={<Undo2 className="size-4" />} loading={m.unpayLine.isPending} disabled={busy} onClick={unpay}>
                         {t('تأكيد: غير مدفوع')}
                       </Button>
-                      <Button variant="secondary" onClick={() => setUnpaying(false)} disabled={busy}>
+                      <Button data-cancel variant="secondary" onClick={() => setUnpaying(false)} disabled={busy}>
                         {t('إلغاء')}
                       </Button>
                     </div>

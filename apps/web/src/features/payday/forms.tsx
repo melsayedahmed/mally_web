@@ -156,7 +156,7 @@ export function ScheduleFormModal({ schedule, onClose }: { schedule: SalarySched
       description={tl('متى يصلك المرتب وكم يصلك في كل مرة. تغيير الجدول لا يغيّر أي مرتب أو عملية سُجّلت من قبل.')}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={saveSchedule.isPending}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={saveSchedule.isPending}>
             {tl('إلغاء')}
           </Button>
           <Button type="submit" form="salary-schedule-form" loading={saveSchedule.isPending}>
@@ -407,7 +407,7 @@ export function DeductionFormModal({ item, recurring, onClose }: { item?: Salary
       description={tl('مبلغ تخطط لخصمه من المرتب. لا يُسجَّل أي شيء ولا يتغير رصيد إلا عندما تؤكد الدفع.')}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={busy}>
             {tl('إلغاء')}
           </Button>
           <Button type="submit" form="salary-deduction-form" loading={busy}>

@@ -8,10 +8,11 @@
 import { MAX_TAGS_PER_TRANSACTION, TAG_COLORS, type TagColor, type TagRef, type TaggableKind, type TransactionTag, type TransactionTagInput, currentLanguage, t } from '@pfm/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Plus, Search, Tag as TagIcon, X } from 'lucide-react';
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { api } from '../../lib/api';
 import { cn } from '../../lib/cn';
+import { useDismissable } from '../../lib/dismissable';
 
 // ---------------------------------------------------------------- palette
 
@@ -151,6 +152,7 @@ export function TagPicker({
           <Search className="pointer-events-none absolute inset-y-0 start-2.5 my-auto size-4 text-slate-400" aria-hidden />
           <input
             id={searchId}
+            data-guard-ignore
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={onCreate ? t('ابحث أو اكتب اسم وسم جديد…') : t('ابحث في الوسوم…')}
@@ -214,22 +216,18 @@ export function TagFilter({ value, onChange }: { value: number[]; onChange: (ids
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const panelId = useId();
-  useEffect(() => {
-    if (!open) return;
-    const outside = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
-    document.addEventListener('pointerdown', outside);
-    return () => document.removeEventListener('pointerdown', outside);
-  }, [open]);
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Escape' && open) {
-      e.stopPropagation();
+  // A press outside (mouse or touch) or Escape closes it; ticking tags keeps it open (several can be chosen).
+  useDismissable(
+    open,
+    (reason) => {
       setOpen(false);
-      box.current?.querySelector<HTMLButtonElement>('button')?.focus();
-    }
-  };
+      if (reason === 'escape') box.current?.querySelector<HTMLButtonElement>('button')?.focus();
+    },
+    box,
+  );
   const chosen = (tags.data ?? []).filter((x) => value.includes(x.id));
   return (
-    <div ref={box} className="relative" onKeyDown={onKeyDown}>
+    <div ref={box} className="relative">
       <button
         type="button"
         aria-expanded={open}

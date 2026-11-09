@@ -8,6 +8,10 @@ export interface ConfirmDialogProps {
   title: string;
   message: string;
   confirmLabel?: string;
+  /** The label of the button that backs out (default "Cancel"). */
+  cancelLabel?: string;
+  /** Focus the backing-out button first (for a question where the safe answer should be the default). */
+  focusCancel?: boolean;
   tone?: 'danger' | 'primary';
   busy?: boolean;
   onConfirm: () => void;
@@ -19,6 +23,8 @@ export function ConfirmDialog({
   title,
   message,
   confirmLabel = t('تأكيد'),
+  cancelLabel,
+  focusCancel,
   tone = 'danger',
   busy,
   onConfirm,
@@ -33,10 +39,10 @@ export function ConfirmDialog({
       busy={busy}
       footer={
         <>
-          <Button variant="secondary" onClick={onCancel} disabled={busy}>
-            {t('إلغاء')}
+          <Button variant="secondary" onClick={onCancel} disabled={busy} data-autofocus={focusCancel || undefined}>
+            {cancelLabel ?? t('إلغاء')}
           </Button>
-          <Button variant={tone} onClick={onConfirm} loading={busy} data-autofocus>
+          <Button variant={tone} onClick={onConfirm} loading={busy} data-autofocus={focusCancel ? undefined : true}>
             {confirmLabel}
           </Button>
         </>

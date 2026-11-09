@@ -264,7 +264,7 @@ function IndexCloseModal({ id, name, manual, onClose }: { id: MarketBenchmarkId;
       title={t('قيمة مؤشر {0}', [name])}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={busy}>
             {t('إلغاء')}
           </Button>
           <Button type="submit" form="index-close-form" loading={setClose.isPending} disabled={removeClose.isPending}>

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { SkeletonList } from '../../components/ui/States';
 import { cn } from '../../lib/cn';
+import { useDismissable } from '../../lib/dismissable';
 import { useNotificationActions, useNotificationSummary } from './hooks';
 import { NotificationItemView } from './NotificationItemView';
 import { t } from '@pfm/shared';
@@ -17,21 +18,21 @@ export function NotificationBell({ buttonClass }: { buttonClass: string }) {
   const unread = summary.data?.unreadCount ?? 0;
 
   useEffect(() => setOpen(false), [location.pathname]);
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => !panel.current?.contains(e.target as Node) && setOpen(false);
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
+  // A press outside (mouse or touch) or Escape closes it; Escape returns focus to the bell.
+  const bell = useRef<HTMLButtonElement>(null);
+  useDismissable(
+    open,
+    (reason) => {
+      setOpen(false);
+      if (reason === 'escape') bell.current?.focus();
+    },
+    panel,
+  );
 
   return (
     <div ref={panel} className="relative">
       <button
+        ref={bell}
         type="button"
         onClick={() => setOpen((o) => !o)}
         className={cn(buttonClass, 'relative')}
@@ -50,6 +51,8 @@ export function NotificationBell({ buttonClass }: { buttonClass: string }) {
         <div
           role="dialog"
           aria-label={t('الإشعارات')}
+          // Choosing a notification (a link) closes the panel, even when it points to the page already open.
+          onClick={(e) => (e.target as Element).closest('a[href]') && setOpen(false)}
           className="fixed inset-x-3 top-16 z-50 animate-fade-in overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-raised sm:absolute sm:inset-x-auto sm:end-0 sm:top-12 sm:w-[400px] dark:border-slate-800 dark:bg-slate-900"
         >
           <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3 dark:border-slate-800">

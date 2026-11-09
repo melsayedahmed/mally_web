@@ -32,7 +32,7 @@ import { t } from '@pfm/shared';
 
 const formFooter = (formId: string, busy: boolean, onClose: () => void, label: string) => (
   <>
-    <Button variant="secondary" onClick={onClose} disabled={busy}>
+    <Button data-cancel variant="secondary" onClick={onClose} disabled={busy}>
       {t('إلغاء')}
     </Button>
     <Button type="submit" form={formId} loading={busy}>

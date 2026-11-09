@@ -229,7 +229,7 @@ export function GoalModal({ goal, portfolios, onClose }: { goal?: InvestmentGoal
       description={tl('الهدف للمتابعة فقط: لا يسجّل عمليات ولا يحرّك أي رصيد.')}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={busy}>
             {tl('إلغاء')}
           </Button>
           <Button type="submit" form="goal-form" loading={busy}>

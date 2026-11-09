@@ -77,7 +77,7 @@ function ThresholdsModal({ detail, onClose }: { detail: InvestmentPortfolioDetai
       description={t('نسب تختارها أنت للتنبيه، وليست قواعد استثمار عامة. التنبيه يعني أن المركز كبير نسبياً، لا أن السهم سيئ.')}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={busy}>
             {t('إلغاء')}
           </Button>
           <Button type="submit" form="thresholds-form" loading={busy}>

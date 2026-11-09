@@ -45,7 +45,7 @@ export function BudgetFormModal({ line, period, onClose }: { line: MonthlyBudget
               {t('إزالة ميزانية الشهر')}
             </Button>
           )}
-          <Button variant="secondary" onClick={onClose} disabled={setBudget.isPending}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={setBudget.isPending}>
             {t('إلغاء')}
           </Button>
           <Button type="submit" form="budget-form" loading={setBudget.isPending}>

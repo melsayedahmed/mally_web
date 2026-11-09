@@ -1,6 +1,7 @@
 import { type AdminAnnouncement, type AnnouncementInput, announcementSchema } from '@pfm/shared';
 import { Megaphone, Send } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useRef, useState } from 'react';
+import { useFormGuard } from '../../components/ui/UnsavedChanges';
 import { Button } from '../../components/ui/Button';
 import { Badge, type BadgeTone, Card, CardHeader } from '../../components/ui/Card';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
@@ -34,6 +35,8 @@ export function AdminAnnouncementsPage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [pending, setPending] = useState<AnnouncementInput | null>(null);
   const set = <K extends keyof typeof EMPTY>(k: K, v: (typeof EMPTY)[K]) => setForm((f) => ({ ...f, [k]: v }));
+  const formRef = useRef<HTMLFormElement>(null);
+  const guard = useFormGuard(formRef);
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -51,6 +54,7 @@ export function AdminAnnouncementsPage() {
       (r) => {
         setPending(null);
         setForm(EMPTY);
+        guard.markSaved();
         toast.success(t('أُرسل الإعلان إلى {0} حساب', [count(r.delivered)]));
       },
       (err: unknown) => {
@@ -63,7 +67,7 @@ export function AdminAnnouncementsPage() {
     <div className="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       <Card>
         <CardHeader title={t('إعلان جديد')} subtitle={t('يظهر في إشعارات كل حساب نشط')} icon={<Megaphone className="size-4" />} />
-        <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4 p-5">
+        <form ref={formRef} noValidate onSubmit={onSubmit} className="flex flex-col gap-4 p-5">
           <SelectField label={t('النوع')} value={form.kind} onChange={(e) => set('kind', e.target.value as AdminAnnouncement['kind'])} hint={KIND[form.kind].hint}>
             {Object.entries(KIND).map(([k, v]) => (
               <option key={k} value={k}>

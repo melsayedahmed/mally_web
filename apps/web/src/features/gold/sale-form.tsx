@@ -137,7 +137,7 @@ export function GoldSaleModal({
       description={t('البيع من قطعة اشتريتها. تكلفة المباع = تكلفة القطعة × الوزن المباع ÷ وزنها، والربح المحقق = صافي المتحصل − هذه التكلفة.')}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={busy}>
             {t('إلغاء')}
           </Button>
           <Button type="submit" form="gold-sale-form" loading={busy}>

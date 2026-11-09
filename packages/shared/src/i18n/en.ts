@@ -10786,4 +10786,8 @@ export const en: Dictionary = {
   "تعذر إنشاء الوسم": "Couldn’t create the tag",
   "الوسم غير موجود": "The tag doesn’t exist",
   "يمكن إنشاء {0} وسماً على الأكثر": "You can create at most {0} tags",
+  "تغييرات غير محفوظة": "Unsaved changes",
+  "لديك تغييرات لم تُحفظ بعد، وستضيع إذا غادرت الآن.": "You have changes that haven’t been saved. They’ll be lost if you leave now.",
+  "تجاهل التغييرات": "Discard changes",
+  "البقاء": "Stay",
 };

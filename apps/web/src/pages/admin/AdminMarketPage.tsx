@@ -326,7 +326,7 @@ function ExchangeModal({ exchange, onClose }: { exchange?: MarketExchange; onClo
       description={tl('أدخل البيانات من مصدر رسمي. اترك أيام وساعات التداول فارغة إن لم تكن متأكداً.')}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={busy}>
             {tl('إلغاء')}
           </Button>
           <Button type="submit" form="exchange-form" loading={busy}>
@@ -556,7 +556,7 @@ function SecurityModal({ security, exchanges, onClose }: { security?: AdminMarke
       }
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={busy}>
             {tl('إلغاء')}
           </Button>
           <Button type="submit" form="security-form" loading={busy}>

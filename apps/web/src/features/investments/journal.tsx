@@ -351,7 +351,7 @@ function JournalModal({ detail, entry, initial, onClose }: { detail: InvestmentP
       description={tl('كل الحقول اختيارية عدا العنوان. تقديراتك هنا افتراضات شخصية وليست توقعات.')}
       footer={
         <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={busy}>
             {tl('إلغاء')}
           </Button>
           <Button type="submit" form="journal-form" loading={busy}>

@@ -140,7 +140,7 @@ export function TransferFormModal({
               {t('رجوع للتعديل')}
             </Button>
           ) : (
-            <Button variant="secondary" onClick={onClose} disabled={busy}>
+            <Button data-cancel variant="secondary" onClick={onClose} disabled={busy}>
               {t('إلغاء')}
             </Button>
           )}

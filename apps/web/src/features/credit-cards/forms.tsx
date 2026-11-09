@@ -170,7 +170,7 @@ export function CardFormModal({ card, onClose, onSaved }: { card?: CreditCardSum
       description={t('إعدادات كل بطاقة مستقلة تماماً عن غيرها. لا تُدخل رقم البطاقة كاملاً أو الرقم السري أو CVV.')}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={busy}>
             {t('إلغاء')}
           </Button>
           <Button type="submit" form="credit-card-form" loading={busy}>
@@ -384,7 +384,7 @@ export function PurchaseModal({
       description={t('يُسجَّل مصروفاً على البطاقة ويزيد المستحق عليها — لا يُخصم شيء من محافظك الآن.')}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={purchase.isPending}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={purchase.isPending}>
             {t('إلغاء')}
           </Button>
           <Button type="submit" form="card-purchase-form" loading={purchase.isPending} disabled={!usable.length}>
@@ -497,7 +497,7 @@ export function RepaymentModal({ card, onClose }: { card: CreditCardSummary; onC
                 {t('رجوع للتعديل')}
               </Button>
             ) : (
-              <Button variant="secondary" onClick={onClose} disabled={repay.isPending}>
+              <Button data-cancel variant="secondary" onClick={onClose} disabled={repay.isPending}>
                 {t('إلغاء')}
               </Button>
             )}
@@ -608,7 +608,7 @@ export function ReverseRepaymentModal({
         title={t('التراجع عن السداد')}
         footer={
           <>
-            <Button variant="secondary" onClick={onClose} disabled={busy}>
+            <Button data-cancel variant="secondary" onClick={onClose} disabled={busy}>
               {t('إلغاء')}
             </Button>
             <Button type="submit" form="reverse-repayment-form" variant="danger" loading={busy}>

@@ -95,7 +95,7 @@ function CalculatorRowModal({ row, onClose }: { row?: GoldCalculatorRowItem; onC
       description={t('سعرا الشراء والبيع يُحسبان من سعر الذهب اليوم. تعديل الصف يغيّر القيمة الحالية لمشترياتك بهذا الوزن، ولا يغيّر تكلفتها.')}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={busy}>
             {t('إلغاء')}
           </Button>
           <Button type="submit" form="calculator-row-form" loading={busy}>

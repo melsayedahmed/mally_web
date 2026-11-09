@@ -77,7 +77,7 @@ export function ZakatSettingsModal({ settings, onClose }: { settings: ZakatSetti
       description={t('كل قيمة هنا اختيار منك؛ القيم الافتراضية مأخوذة من فتاوى دار الإفتاء المصرية المذكورة في الصفحة.')}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={busy}>
             {t('إلغاء')}
           </Button>
           <Button type="submit" form="zakat-settings-form" loading={busy}>
@@ -201,7 +201,7 @@ export function SaveCalculationModal({ result, request, onClose }: { result: Zak
       description={t('يُحفظ الحساب كما هو الآن (الأصول والأسعار والإعدادات وتأكيداتك) ولا يتغير لاحقاً إذا تغيرت الأسعار أو الأصول.')}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={busy}>
             {t('إلغاء')}
           </Button>
           <Button type="submit" form="zakat-save-form" loading={busy}>
@@ -271,7 +271,7 @@ export function ZakatPaymentModal({
       title={payment ? t('تعديل دفعة زكاة') : t('تسجيل دفعة زكاة')}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={busy}>
             {t('إلغاء')}
           </Button>
           <Button type="submit" form="zakat-payment-form" loading={busy}>

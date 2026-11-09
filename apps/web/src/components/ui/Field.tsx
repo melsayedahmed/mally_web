@@ -143,6 +143,7 @@ export function PasswordField({ label, error, hint, className, required, ...rest
             onClick={() => setVisible((v) => !v)}
             aria-label={visible ? t('إخفاء كلمة المرور') : t('إظهار كلمة المرور')}
             aria-pressed={visible}
+            data-guard-ignore // showing the password isn't a change to the form
             className="absolute inset-y-0 left-1 my-auto grid size-9 place-items-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
           >
             {visible ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}

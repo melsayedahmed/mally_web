@@ -152,7 +152,7 @@ function CreateTokenModal({ endpoint, onClose }: { endpoint: string; onClose: ()
           <Button onClick={onClose}>{t('تم')}</Button>
         ) : (
           <>
-            <Button variant="secondary" onClick={onClose} disabled={createToken.isPending}>
+            <Button data-cancel variant="secondary" onClick={onClose} disabled={createToken.isPending}>
               {t('إلغاء')}
             </Button>
             <Button type="submit" form="mcp-token-form" loading={createToken.isPending}>

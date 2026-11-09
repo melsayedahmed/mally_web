@@ -136,7 +136,7 @@ export function TransactionFormModal({
       }
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={busy}>
             {t('إلغاء')}
           </Button>
           <Button type="submit" form="tx-form" loading={busy}>

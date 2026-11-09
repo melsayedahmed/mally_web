@@ -39,7 +39,7 @@ import { t as tl } from '@pfm/shared';
 
 const footer = (formId: string, busy: boolean, onClose: () => void, label = tl('حفظ')) => (
   <>
-    <Button variant="secondary" onClick={onClose} disabled={busy}>
+    <Button data-cancel variant="secondary" onClick={onClose} disabled={busy}>
       {tl('إلغاء')}
     </Button>
     <Button type="submit" form={formId} loading={busy}>

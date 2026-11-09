@@ -1,6 +1,7 @@
 import { APP_UPDATE_CATEGORIES, type AdminAppUpdate, type AppUpdateCategory, appUpdateCreateSchema, appUpdateEditSchema, currentLanguage, localizeUpdate } from '@pfm/shared';
 import { Megaphone, Pencil, Send, Trash2, Undo2 } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useRef, useState } from 'react';
+import { useFormGuard } from '../../components/ui/UnsavedChanges';
 import { Button } from '../../components/ui/Button';
 import { Badge, Card, CardHeader } from '../../components/ui/Card';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
@@ -43,8 +44,12 @@ export function AdminUpdatesPage() {
   // One id per new form: a double-sent save creates one update.
   const [requestId, setRequestId] = useState(newRequestId);
   const set = <K extends keyof typeof EMPTY>(k: K, v: (typeof EMPTY)[K]) => setForm((f) => ({ ...f, [k]: v }));
+  const formRef = useRef<HTMLFormElement>(null);
+  const guard = useFormGuard(formRef);
   const fail = (err: unknown) => toast.error(err instanceof ApiError ? err.message : t('تعذر تنفيذ العملية'));
+  // After a save or a cancel the form starts clean.
   const reset = () => {
+    guard.markSaved();
     setForm(EMPTY);
     setEditing(null);
     setErrors({});
@@ -85,7 +90,10 @@ export function AdminUpdatesPage() {
     if (editing) m.edit.mutateAsync({ id: editing.id, patch: parsed.data }).then(done(t('تم حفظ التحديث')), fail);
     else m.create.mutateAsync({ ...input, publish: form.publish, requestId }).then(done(form.publish ? t('تم نشر التحديث') : t('تم حفظ المسودة')), fail);
   };
-  const startEdit = (u: AdminAppUpdate) => {
+  // Opening another update replaces what's in the form: ask first if it holds unsaved edits.
+  const startEdit = (u: AdminAppUpdate) => guard.cancel(() => fill(u));
+  const fill = (u: AdminAppUpdate) => {
+    guard.markSaved();
     setEditing(u);
     setErrors({});
     // An update written before translations existed: its text goes in the language it is in.
@@ -128,7 +136,7 @@ export function AdminUpdatesPage() {
           subtitle={editing ? (editing.status === 'published' ? t('منشور — يبقى تاريخ نشره ويظهر «عُدّل»') : t('مسودة — لا يراها أحد')) : t('اختياري: كل نشر جديد للتطبيق يُضيف تحديثاته تلقائياً')}
           icon={<Megaphone className="size-4" />}
         />
-        <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4 p-5">
+        <form ref={formRef} noValidate onSubmit={onSubmit} className="flex flex-col gap-4 p-5">
           <SelectField label={t('التصنيف')} value={form.category} onChange={(e) => set('category', e.target.value as AppUpdateCategory)} error={errors.category}>
             {APP_UPDATE_CATEGORIES.map((c) => (
               <option key={c} value={c}>
@@ -167,7 +175,7 @@ export function AdminUpdatesPage() {
               {editing ? t('حفظ التعديلات') : form.publish ? t('نشر') : t('حفظ كمسودة')}
             </Button>
             {editing && (
-              <Button variant="secondary" onClick={reset} disabled={busy}>
+              <Button data-cancel variant="secondary" onClick={() => guard.cancel(reset)} disabled={busy}>
                 {t('إلغاء')}
               </Button>
             )}

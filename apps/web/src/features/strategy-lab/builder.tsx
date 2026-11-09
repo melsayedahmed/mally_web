@@ -17,7 +17,8 @@ import {
   t,
 } from '@pfm/shared';
 import { Plus, Trash2 } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useRef, useState } from 'react';
+import { useFormGuard } from '../../components/ui/UnsavedChanges';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Card';
 import { SelectField, TextField } from '../../components/ui/Field';
@@ -105,6 +106,9 @@ export function StrategyEditor({ strategy, onDone }: { strategy: Strategy | null
   const [description, setDescription] = useState(strategy?.description ?? '');
   const [def, setDef] = useState<StrategyDefinition>(strategy?.definition ?? EMPTY);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  // Leaving with unsaved edits (another tab, a link, Back, Cancel) asks first; conditions added or removed count.
+  const formRef = useRef<HTMLFormElement>(null);
+  const guard = useFormGuard(formRef, { onDiscard: onDone });
   const numOrNull = (v: string) => (v.trim() === '' ? null : Number(v));
   const list = (side: 'entry' | 'exit') => (
     <div className="flex flex-col gap-2">
@@ -124,12 +128,12 @@ export function StrategyEditor({ strategy, onDone }: { strategy: Strategy | null
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const body = { name, description: description || null, definition: def };
-    const opts = { onSuccess: () => (toast.success(t('حُفظت الاستراتيجية')), onDone()), onError: (err: unknown) => (err instanceof ApiError && err.fields ? setErrors(err.fields) : toast.error(errMsg(err))) };
+    const opts = { onSuccess: () => (guard.markSaved(), toast.success(t('حُفظت الاستراتيجية')), onDone()), onError: (err: unknown) => (err instanceof ApiError && err.fields ? setErrors(err.fields) : toast.error(errMsg(err))) };
     if (strategy) updateStrategy.mutate({ id: strategy.id, ...body }, opts);
     else createStrategy.mutate(body, opts);
   };
   return (
-    <form onSubmit={submit} className={cn(intelligencePanel, 'flex flex-col gap-4')}>
+    <form ref={formRef} onSubmit={submit} className={cn(intelligencePanel, 'flex flex-col gap-4')}>
       <h2 className={intelligenceHeading}>{strategy ? t('تعديل الاستراتيجية (مراجعة {0})', [strategy.revision]) : t('استراتيجية جديدة')}</h2>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <TextField label={t('الاسم')} required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} error={errors['name']} />
@@ -152,7 +156,7 @@ export function StrategyEditor({ strategy, onDone }: { strategy: Strategy | null
       <UnavailableIndicators />
       <div className="flex gap-2">
         <Button type="submit" loading={createStrategy.isPending || updateStrategy.isPending}>{t('حفظ')}</Button>
-        <Button type="button" variant="ghost" onClick={onDone}>{t('إلغاء')}</Button>
+        <Button data-cancel type="button" variant="ghost" onClick={() => guard.cancel(onDone)}>{t('إلغاء')}</Button>
       </div>
     </form>
   );

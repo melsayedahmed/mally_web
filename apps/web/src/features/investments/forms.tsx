@@ -127,7 +127,7 @@ export const fundingWalletId = (useWallet: boolean, walletId: string): number | 
 function Footer({ onClose, busy, form, label, variant = 'primary' }: { onClose: () => void; busy: boolean; form: string; label: string; variant?: 'primary' | 'danger' | 'success' }) {
   return (
     <>
-      <Button variant="secondary" onClick={onClose} disabled={busy}>
+      <Button data-cancel variant="secondary" onClick={onClose} disabled={busy}>
         {tl('إلغاء')}
       </Button>
       <Button type="submit" form={form} variant={variant} loading={busy}>
@@ -754,7 +754,7 @@ export function ValuationModeModal({ detail, onClose }: { detail: InvestmentPort
       title={next === 'manual' ? tl('التحويل إلى التقييم اليدوي؟') : tl('التحويل إلى القيمة من الأسهم؟')}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={busy}>
             {tl('إلغاء')}
           </Button>
           <Button loading={busy} onClick={() => setValuationMode.mutateAsync({ id: detail.portfolio.id, valuationMode: next }).then(onClose, () => undefined)}>

@@ -147,7 +147,7 @@ export function WalletsPage() {
           <div className="flex gap-2">
             {draft ? (
               <>
-                <Button size="sm" variant="secondary" onClick={() => setDraft(null)} disabled={saveOrder.isPending}>
+                <Button data-cancel size="sm" variant="secondary" onClick={() => setDraft(null)} disabled={saveOrder.isPending}>
                   {t('إلغاء')}
                 </Button>
                 <Button size="sm" icon={<Check className="size-4" />} loading={saveOrder.isPending} onClick={saveDraft}>

@@ -365,7 +365,7 @@ export function DividendModal({ detail, record, assetId, onClose }: { detail: In
       }
       footer={
         <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={busy}>
             {tl('إلغاء')}
           </Button>
           <Button type="submit" form="dividend-form" loading={busy}>
@@ -456,7 +456,7 @@ function ReceiveModal({ record, view, onClose }: { record: InvestmentDividendRec
       description={tl('الصافي {0} ج.م (إجمالي {1} − رسوم وضرائب {2}).', [formatAmount(record.net), formatAmount(record.gross), formatAmount(Money.of(record.fees).plus(record.taxes).toString())])}
       footer={
         <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose} disabled={receiveDividend.isPending}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={receiveDividend.isPending}>
             {tl('إلغاء')}
           </Button>
           <Button onClick={save} loading={receiveDividend.isPending} disabled={mode === 'link' && !link}>

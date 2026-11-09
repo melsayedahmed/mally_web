@@ -37,7 +37,7 @@ export function IncomeSourceFormModal({ source, onClose }: { source?: IncomeSour
       description={tl('تغيير اسم المصدر لا يؤثر على الدخل المسجل سابقاً.')}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={busy}>
             {tl('إلغاء')}
           </Button>
           <Button type="submit" form="source-form" loading={busy}>

@@ -110,7 +110,7 @@ export function ReceiveSalaryModal({
       description={t('قبض {0} — يُسجَّل كدخل عادي في المحفظة التي تختارها.', [formatDate(payment.expectedDate)])}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={receive.isPending}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={receive.isPending}>
             {t('إلغاء')}
           </Button>
           <Button type="submit" form="salary-receive-form" variant="success" loading={receive.isPending}>
@@ -222,7 +222,7 @@ export function PayDeductionModal({ line, deduction, onClose }: { line: SalaryPl
       description={t('مستحق {0} · {1}', [formatDate(line.dueDate), SALARY_DEDUCTION_ACTION_LABELS[deduction.action]])}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={payDeduction.isPending}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={payDeduction.isPending}>
             {t('إلغاء')}
           </Button>
           <Button type="submit" form="salary-pay-form" loading={payDeduction.isPending}>
@@ -300,7 +300,7 @@ export function AdjustPaymentModal({ payment, onClose }: { payment: SalaryPaymen
               {t('استعادة الجدول')}
             </Button>
           )}
-          <Button variant="secondary" onClick={onClose} disabled={adjustPayment.isPending}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={adjustPayment.isPending}>
             {t('إلغاء')}
           </Button>
           <Button type="submit" form="salary-adjust-form" loading={adjustPayment.isPending}>
@@ -341,7 +341,7 @@ export function VariableAmountModal({ line, onClose }: { line: SalaryPlanLine; o
       description={t('لقبض {0} فقط.', [formatDate(line.dueDate)])}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={setDeductionAmount.isPending}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={setDeductionAmount.isPending}>
             {t('إلغاء')}
           </Button>
           <Button type="submit" form="salary-amount-form" loading={setDeductionAmount.isPending}>

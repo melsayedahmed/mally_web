@@ -73,7 +73,7 @@ export const TEMPLATE_ICONS: Record<LifeEventTemplate, typeof Heart> = {
 
 const footer = (formId: string, busy: boolean, onClose: () => void, label = t('حفظ')) => (
   <>
-    <Button variant="secondary" onClick={onClose} disabled={busy}>
+    <Button data-cancel variant="secondary" onClick={onClose} disabled={busy}>
       {t('إلغاء')}
     </Button>
     <Button type="submit" form={formId} loading={busy}>

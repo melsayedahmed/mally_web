@@ -135,7 +135,7 @@ function FormModal({
       description={description}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={busy}>
             {tl('إلغاء')}
           </Button>
           <Button loading={busy} onClick={onSubmit}>

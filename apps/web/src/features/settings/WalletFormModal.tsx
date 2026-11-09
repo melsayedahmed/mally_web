@@ -66,7 +66,7 @@ export function WalletFormModal({ wallet, cardName, onClose }: { wallet?: Wallet
       description={tl('الرصيد الحالي يُحسب تلقائياً من الرصيد الافتتاحي وكل العمليات المسجلة. تغيير الاسم لا يغيّر أي عملية سابقة.')}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={busy}>
             {tl('إلغاء')}
           </Button>
           <Button type="submit" form="wallet-form" loading={busy}>

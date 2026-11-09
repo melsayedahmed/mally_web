@@ -407,7 +407,7 @@ export function CloudFormModal({
       description={cloud ? tl('تغيير النسبة السنوية من تفاصيل السحابة («تغيير النسبة»): تسري من اليوم ولا تغيّر العائد السابق.') : tl('أدخل الاسم والمبلغ والنسبة السنوية التي تتوقعها؛ تظهر المعاينة فوراً.')}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={busy}>
             {tl('إلغاء')}
           </Button>
           <Button type="submit" form="cloud-form" loading={busy}>
@@ -629,7 +629,7 @@ export function CloudMoveModal({ view, type, onClose }: { view: CloudView; type:
       description={tl('الرصيد الحالي {0}{1}.', [formatMoney(view.replay.balance), c.returnMode === 'simulated' ? tl(' (شامل العائد التقديري)') : ''])}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={cloudMove.isPending}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={cloudMove.isPending}>
             {tl('إلغاء')}
           </Button>
           <Button type="submit" form="cloud-move-form" loading={cloudMove.isPending}>
@@ -674,7 +674,7 @@ function RateForm({ id, current, onDone }: { id: number; current: string; onDone
       </div>
       <p className="text-xs leading-5 text-slate-500">{tl('تسري من اليوم أو بعده فقط؛ الأيام السابقة تبقى بنسبتها ولا يُعاد حساب عائدها.')}</p>
       <div className="flex justify-end gap-2">
-        <Button size="sm" variant="secondary" onClick={onDone} disabled={cloudRate.isPending}>
+        <Button data-cancel size="sm" variant="secondary" onClick={onDone} disabled={cloudRate.isPending}>
           {tl('إلغاء')}
         </Button>
         <Button size="sm" type="submit" loading={cloudRate.isPending}>
@@ -699,7 +699,7 @@ function ReverseModal({ tx, onClose }: { tx: CloudTransaction; onClose: () => vo
       description={tl('{0} · {1}. تبقى في السجل مع السبب ولا تُحتسب{2}.', [formatShortDate(tx.date), formatMoney(tx.amount), tx.walletName ? tl('، ويُعاد أثرها على «{0}»', [tx.walletName]) : ''])}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={reverseCloudMove.isPending}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={reverseCloudMove.isPending}>
             {tl('إلغاء')}
           </Button>
           <Button type="submit" form="cloud-reverse-form" variant="danger" loading={reverseCloudMove.isPending}>

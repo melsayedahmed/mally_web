@@ -1,8 +1,9 @@
 import { X } from 'lucide-react';
-import { type ReactNode, useEffect, useId, useRef } from 'react';
+import { type MouseEvent, type ReactNode, createContext, useContext, useEffect, useId, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from '../../lib/cn';
 import { t } from '@pfm/shared';
+import { FIRST_INPUT_EVENTS, confirmDiscard, createChangeTracker, readFields, registerGuard, serializeFields } from '../../lib/unsaved-changes';
 
 export interface ModalProps {
   open: boolean;
@@ -16,13 +17,26 @@ export interface ModalProps {
   size?: 'sm' | 'md' | 'lg' | 'xl';
   /** Prevent closing while a mutation is in flight. */
   busy?: boolean;
+  /**
+   * Ask before closing when the dialog's form has unsaved changes (default
+   * true; only fields inside a <form> count, so dialogs without a form never
+   * ask). The X, Escape, the backdrop and footer buttons marked `data-cancel`
+   * ask; closing it from code (after a successful save) never does.
+   */
+  guard?: boolean;
 }
+
+/** Inside a guarded dialog: `markSaved()` after a save that keeps the dialog open makes its form clean again. */
+const ModalGuardContext = createContext<{ markSaved: () => void }>({ markSaved: () => undefined });
+export const useModalGuard = () => useContext(ModalGuardContext);
 
 const widths = { sm: 'sm:max-w-sm', md: 'sm:max-w-lg', lg: 'sm:max-w-2xl', xl: 'sm:max-w-4xl' };
 
-export function Modal({ open, onClose, title, description, children, footer, variant = 'dialog', size = 'md', busy }: ModalProps) {
+export function Modal({ open, onClose, title, description, children, footer, variant = 'dialog', size = 'md', busy, guard = true }: ModalProps) {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
+  const tracker = useMemo(() => createChangeTracker(() => (panelRef.current ? serializeFields(readFields(panelRef.current, true)) : null)), []);
+  const guardContext = useMemo(() => ({ markSaved: tracker.reset }), [tracker]);
   // Latest callbacks in refs so the effect below runs only when `open` changes
   // (re-running it would steal focus from the field being typed in).
   const onCloseRef = useRef(onClose);
@@ -32,6 +46,40 @@ export function Modal({ open, onClose, title, description, children, footer, var
     busyRef.current = busy;
   });
 
+  /** A close the user asked for: asks first when the form has unsaved changes. */
+  const requestCloseRef = useRef(() => {
+    if (busyRef.current) return;
+    if (!tracker.isDirty()) return onCloseRef.current();
+    void confirmDiscard().then((discard) => {
+      if (!discard) return;
+      tracker.reset();
+      onCloseRef.current();
+    });
+  });
+  const requestClose = () => requestCloseRef.current();
+
+  // Unsaved changes: snapshot the form on the user's first input, register while open.
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!open || !guard || !panel) return;
+    const arm = () => tracker.arm();
+    for (const ev of FIRST_INPUT_EVENTS) panel.addEventListener(ev, arm, true);
+    const off = registerGuard({ isDirty: tracker.isDirty, container: () => panelRef.current, discard: () => (tracker.reset(), onCloseRef.current()) });
+    return () => {
+      for (const ev of FIRST_INPUT_EVENTS) panel.removeEventListener(ev, arm, true);
+      off();
+      tracker.reset();
+    };
+  }, [open, guard, tracker]);
+
+  /** Footer "Cancel" buttons (marked data-cancel) close through the same question. */
+  const onFooterClick = (e: MouseEvent) => {
+    if (!(e.target as Element).closest('[data-cancel]') || !tracker.isDirty()) return;
+    e.preventDefault();
+    e.stopPropagation();
+    requestClose();
+  };
+
   useEffect(() => {
     if (!open) return;
     const previouslyFocused = document.activeElement as HTMLElement | null;
@@ -39,7 +87,7 @@ export function Modal({ open, onClose, title, description, children, footer, var
       // With stacked dialogs only the top-most one reacts to the keyboard.
       const dialogs = document.querySelectorAll('[role="dialog"]');
       if (dialogs[dialogs.length - 1] !== panelRef.current) return;
-      if (e.key === 'Escape' && !busyRef.current) onCloseRef.current();
+      if (e.key === 'Escape' && !busyRef.current) requestCloseRef.current();
       if (e.key === 'Tab' && panelRef.current) {
         const focusables = panelRef.current.querySelectorAll<HTMLElement>(
           'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
@@ -73,7 +121,7 @@ export function Modal({ open, onClose, title, description, children, footer, var
   const isDrawer = variant === 'drawer';
   return createPortal(
     <div className={cn('fixed inset-0 z-50 flex', isDrawer ? 'items-end justify-end sm:items-stretch' : 'items-end justify-center sm:items-center sm:p-4')}>
-      <div className="absolute inset-0 animate-fade-in bg-slate-950/55 backdrop-blur-[3px]" onClick={() => !busy && onClose()} aria-hidden />
+      <div className="absolute inset-0 animate-fade-in bg-slate-950/55 backdrop-blur-[3px]" onClick={requestClose} aria-hidden />
       <div
         ref={panelRef}
         role="dialog"
@@ -99,7 +147,7 @@ export function Modal({ open, onClose, title, description, children, footer, var
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={requestClose}
             disabled={busy}
             className="-m-1 grid size-9 shrink-0 place-items-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40 dark:hover:bg-slate-800 dark:hover:text-slate-200"
             aria-label={t('إغلاق')}
@@ -107,12 +155,16 @@ export function Modal({ open, onClose, title, description, children, footer, var
             <X className="size-5" />
           </button>
         </header>
-        <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-4">{children}</div>
-        {footer && (
-          <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 bg-slate-50/60 px-5 py-3 dark:border-slate-800 dark:bg-slate-950/30 sm:rounded-b-2xl [&>*]:flex-1 sm:[&>*]:flex-none">
-            {footer}
-          </footer>
-        )}
+        <ModalGuardContext.Provider value={guardContext}>
+          <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-4">{children}</div>
+          {footer && (
+            <footer
+              onClickCapture={onFooterClick}
+              className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 bg-slate-50/60 px-5 py-3 dark:border-slate-800 dark:bg-slate-950/30 sm:rounded-b-2xl [&>*]:flex-1 sm:[&>*]:flex-none">
+              {footer}
+            </footer>
+          )}
+        </ModalGuardContext.Provider>
       </div>
     </div>,
     document.body,

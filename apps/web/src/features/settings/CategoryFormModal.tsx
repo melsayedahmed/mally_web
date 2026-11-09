@@ -38,7 +38,7 @@ export function CategoryFormModal({ category, onClose }: { category?: ExpenseCat
       description={t('تعديل الميزانية الشهرية ينعكس فوراً على حسابات الميزانية.')}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={busy}>
             {t('إلغاء')}
           </Button>
           <Button type="submit" form="category-form" loading={busy}>

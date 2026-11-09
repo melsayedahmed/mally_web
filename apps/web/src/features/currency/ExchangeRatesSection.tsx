@@ -85,7 +85,7 @@ function RateFormModal({ pair, entry, onClose }: { pair: CurrencyPair; entry?: E
       description={t('1 {0} = كم {1}. السعر يُستخدم فقط عندما تختاره، والتحويلات المسجلة تحتفظ بالسعر الذي طُبق عليها.', [pair.base, pair.quote])}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={busy}>
             {t('إلغاء')}
           </Button>
           <Button type="submit" form="exchange-rate-form" loading={busy}>

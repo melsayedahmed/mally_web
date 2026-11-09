@@ -1,6 +1,7 @@
 import { Plus } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { cn } from '../../lib/cn';
+import { useDismissable } from '../../lib/dismissable';
 import { t } from '@pfm/shared';
 
 export interface FloatingAction {
@@ -43,25 +44,17 @@ export function FloatingActionMenu({ label, actions, hidden }: { label: string; 
   }, [hidden]);
 
   useEffect(() => {
-    if (!open) return;
-    itemsRef.current[0]?.focus({ preventScroll: true });
-    const onPointer = (e: PointerEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        setOpen(false);
-        buttonRef.current?.focus();
-      }
-    };
-    document.addEventListener('pointerdown', onPointer);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('pointerdown', onPointer);
-      document.removeEventListener('keydown', onKey);
-    };
+    if (open) itemsRef.current[0]?.focus({ preventScroll: true });
   }, [open]);
+  // A press outside (mouse or touch) or Escape closes it; Escape returns focus to the button.
+  useDismissable(
+    open,
+    (reason) => {
+      setOpen(false);
+      if (reason === 'escape') buttonRef.current?.focus();
+    },
+    rootRef,
+  );
 
   const move = (e: KeyboardEvent, index: number) => {
     const to = menuKeyTarget(e.key, index, actions.length);

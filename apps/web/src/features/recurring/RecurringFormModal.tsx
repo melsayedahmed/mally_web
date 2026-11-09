@@ -127,7 +127,7 @@ export function RecurringFormModal({ item, onClose }: { item?: RecurringItem; on
       description={t('تُسجَّل تلقائياً في مواعيدها (أو تذكّرك لتؤكدها) — مثل المرتب والإيجار والاشتراكات.')}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={busy}>
             {t('إلغاء')}
           </Button>
           <Button type="submit" form="recurring-form" loading={busy}>

@@ -932,7 +932,7 @@ function RowEditor({
       description={t('التعديل هنا على نسخة المعاينة فقط؛ ملفك الأصلي لا يتغير.')}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button data-cancel variant="secondary" onClick={onClose}>
             {t('إلغاء')}
           </Button>
           <Button onClick={() => onSave({ row: row.row, cells })}>{t('حفظ وإعادة التحقق')}</Button>

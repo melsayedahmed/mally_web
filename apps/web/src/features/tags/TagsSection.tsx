@@ -148,7 +148,7 @@ function TagFormModal({ tag, used, onClose }: { tag: TransactionTag | null; used
       title={tag ? t('تعديل الوسم') : t('وسم جديد')}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={busy}>
             {t('إلغاء')}
           </Button>
           <Button type="submit" form="tag-form" loading={busy}>

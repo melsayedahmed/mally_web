@@ -230,7 +230,7 @@ export function AlertModal({ detail, alert, assetId, onClose }: { detail: Invest
       description={t('إشعار داخل التطبيق عند تحقق الشرط على سعر جديد يُسجَّل بعد الحفظ. ليس تنبيهاً لحظياً.')}
       footer={
         <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={busy}>
             {t('إلغاء')}
           </Button>
           <Button type="submit" form="alert-form" loading={busy}>

@@ -215,7 +215,7 @@ function SavingsGoalsCard({ s }: { s: GamificationSummary }) {
               hint={t('يُحسب ما تدّخره بعد تحديده.')}
             />
             <div className="flex justify-end gap-2">
-              <Button variant="secondary" size="sm" onClick={() => setEditing(false)} disabled={save.isPending}>
+              <Button data-cancel variant="secondary" size="sm" onClick={() => setEditing(false)} disabled={save.isPending}>
                 {t('إلغاء')}
               </Button>
               <Button type="submit" size="sm" loading={save.isPending}>

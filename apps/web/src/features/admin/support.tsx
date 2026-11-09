@@ -279,7 +279,7 @@ function ActionDialog({ userId, pending, onClose }: { userId: number; pending: P
       description={t('معاينة من قواعد التطبيق نفسها قبل التنفيذ. لا يُنفَّذ شيء قبل التأكيد.')}
       footer={
         <div className="flex flex-wrap justify-end gap-2">
-          <Button variant="secondary" onClick={onClose} disabled={execute.isPending}>
+          <Button data-cancel variant="secondary" onClick={onClose} disabled={execute.isPending}>
             {t('إلغاء')}
           </Button>
           <Button variant={def.sensitive ? 'danger' : 'primary'} disabled={!ready || execute.isPending} onClick={submit} data-support-confirm>
