@@ -7,6 +7,7 @@
  * classification. These are concentration measures, never a forecast of
  * loss or a judgement of a stock.
  */
+import { formatPercent } from '@pfm/shared';
 import {
   CONCENTRATION_ALERT_STATE_LABELS,
   CONCENTRATION_LEVEL_LABELS,
@@ -31,10 +32,9 @@ import { formatShortDate } from '../../lib/format';
 import { useEntityForm } from '../settings/useEntityForm';
 import { useConcentration, useInvestmentMutations } from './hooks';
 import { t } from '@pfm/shared';
-import { appLocale } from '@pfm/shared';
 
-const pct = (v: string) => `${Number(v).toFixed(2)}%`;
-const short = (v: string) => `${Number(v).toLocaleString(appLocale(), { maximumFractionDigits: 2 })}%`;
+const pct = (v: string) => formatPercent(v, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const short = (v: string) => formatPercent(v);
 
 const LEVEL_TEXT: Record<ConcentrationLevel, string> = { warning: 'text-amber-700 dark:text-amber-300', high: 'text-rose-700 dark:text-rose-300' };
 const LEVEL_BAR: Record<ConcentrationLevel, string> = { warning: 'bg-amber-500', high: 'bg-rose-500' };

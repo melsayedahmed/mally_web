@@ -5,6 +5,7 @@
  * than held). Estimates only: nothing is executed, and no fees are assumed
  * because no fee rules are recorded.
  */
+import { formatNumber, formatPercent } from '@pfm/shared';
 import { FinanceDecimal, type InvestmentPortfolioDetail, type RebalanceHolding, type RebalancePlan, investmentRebalancePlanSchema, rebalance } from '@pfm/shared';
 import { AlertTriangle, ArrowDownLeft, ArrowUpLeft, CheckCircle2, Scale } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -101,8 +102,8 @@ export function RebalancePanel({ detail }: { detail: InvestmentPortfolioDetail }
       <div className="flex flex-wrap items-center gap-2">
         <span className={cn('inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-semibold', sum.gt(100) ? 'bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300' : sum.eq(100) || draft.remainderToCash ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300' : 'bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-200')}>
           {sum.gt(100) || (!sum.eq(100) && !draft.remainderToCash) ? <AlertTriangle className="size-4" aria-hidden /> : <CheckCircle2 className="size-4" aria-hidden />}
-          {tl('مجموع النسب')}{' '}<span className="num">{sum.toFixed(2)}%</span>
-          {draft.remainderToCash && !draft.cash && sum.lt(100) && <span className="font-normal">{tl('· الباقي {0}% نقدية', [new FinanceDecimal(100).minus(sum).toFixed(2)])}</span>}
+          {tl('مجموع النسب')}{' '}<span className="num">{formatPercent(sum.toFixed(2), { keepDecimals: true })}</span>
+          {draft.remainderToCash && !draft.cash && sum.lt(100) && <span className="font-normal">{tl('· الباقي {0}% نقدية', [formatNumber(new FinanceDecimal(100).minus(sum).toFixed(2), { keepDecimals: true })])}</span>}
         </span>
         <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
           <input type="checkbox" className="size-4 rounded accent-brand-600" checked={draft.remainderToCash} disabled={draft.cash.trim() !== ''} onChange={(e) => set({ remainderToCash: e.target.checked })} />
@@ -236,7 +237,7 @@ function Diff({ points, value }: { points: string; value: string }) {
   return (
     <span className="inline-flex flex-col items-end">
       <span className={cn('num text-xs font-semibold', n > 0 ? 'text-sky-700 dark:text-sky-300' : n < 0 ? 'text-amber-700 dark:text-amber-300' : 'text-slate-500')} dir="ltr">
-        {tl('{0}{1} نقطة', [n > 0 ? '+' : n < 0 ? '−' : '', Math.abs(n).toFixed(2)])}
+        {tl('{0}{1} نقطة', ['', formatNumber(n, { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'exceptZero' })])}
       </span>
       <ChangeText value={value} bare className="text-[11px]" />
     </span>

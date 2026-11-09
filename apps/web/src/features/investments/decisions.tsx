@@ -6,6 +6,7 @@
  * text in your language. Nothing here records or executes a trade: saving the
  * rules changes only the rules.
  */
+import { formatPercent } from '@pfm/shared';
 import {
   DECISION_LABELS,
   DECISION_SETTINGS,
@@ -56,8 +57,7 @@ export function DecisionBadge({ decision }: { decision: Decision }) {
 /** A percent figure, read left to right in both languages. */
 function Pct({ value, signed = false }: { value: string | null; signed?: boolean }) {
   if (value === null) return <span className="text-slate-400">—</span>;
-  const n = Number(value);
-  return <span dir="ltr" className="num whitespace-nowrap">{`${signed && n > 0 ? '+' : ''}${value}%`}</span>;
+  return <span dir="ltr" className="num whitespace-nowrap">{formatPercent(value, { keepDecimals: true, signDisplay: signed ? 'exceptZero' : 'auto' })}</span>;
 }
 
 const Qty = ({ value }: { value: string }) => <span className="num" dir="ltr">{formatQty(value)}</span>;
@@ -76,7 +76,7 @@ export const reasonText = (r: DecisionReason, row: Row): string => {
     case 'irregular_prices':
       return t('الأسعار المسجلة متباعدة وليست يومية، فلا تصلح للمؤشرات اليومية.');
     case 'max_loss_hit':
-      return t('السعر عند حد أقصى خسارة حددته أنت ({0} من متوسط التكلفة) أو تحته.', [row.maxLossStop ? `${row.maxLossStop.returnFromCost}%` : '—']);
+      return t('السعر عند حد أقصى خسارة حددته أنت ({0} من متوسط التكلفة) أو تحته.', [row.maxLossStop ? formatPercent(row.maxLossStop.returnFromCost, { keepDecimals: true }) : '—']);
     case 'trailing_stop_hit':
       return t('السعر نزل إلى الوقف المتحرك تحت أعلى إغلاق منذ شرائك.');
     case 'support_stop_hit':

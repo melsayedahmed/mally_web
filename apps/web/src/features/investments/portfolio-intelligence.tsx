@@ -6,6 +6,7 @@
  * portfolio page's and the Risk & Exit Manager's components. A metric that
  * cannot be calculated shows its reason, never zero.
  */
+import { formatPercent } from '@pfm/shared';
 import { type FreshnessCounts, type NotOfferedMetric, PRICE_FRESHNESS_LABELS, type PortfolioIntelligence, t } from '@pfm/shared';
 import { PieChart } from 'lucide-react';
 import { Link } from 'react-router';
@@ -22,7 +23,7 @@ import { RiskFactorList, RiskScoreLine } from './risk';
 import { Kpi, MarketStatusLine } from './ui';
 
 const linkClass = 'inline-flex min-h-6 items-center text-xs font-semibold text-brand-700 hover:underline dark:text-brand-300';
-const pct = (v: string) => `${Number(v).toFixed(2)}%`;
+const pct = (v: string) => formatPercent(v, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 // Built at render time, in the reader's language.
 const notOfferedText = (m: NotOfferedMetric): string =>

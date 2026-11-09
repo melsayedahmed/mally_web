@@ -1,4 +1,5 @@
-import { type AssetYearValue, appLocale, t } from '@pfm/shared';
+import { formatCompact } from '@pfm/shared';
+import { type AssetYearValue, t } from '@pfm/shared';
 import { HiddenAmount, MoneyText } from '../../components/ui/Card';
 import { cn } from '../../lib/cn';
 import { formatDate } from '../../lib/format';
@@ -12,7 +13,6 @@ import { usePrivacy } from '../../lib/privacy';
  */
 export function AssetYearsChart({ years }: { years: AssetYearValue[] }) {
   const hidden = usePrivacy();
-  const compact = new Intl.NumberFormat(appLocale(), { notation: 'compact', maximumFractionDigits: 1 });
   const max = Math.max(0, ...years.map((y) => (y.value === null ? 0 : Number(y.value))));
   const height = (v: number) => (max > 0 ? Math.max((v / max) * 100, v > 0 ? 3 : 0) : 0);
   return (
@@ -24,7 +24,7 @@ export function AssetYearsChart({ years }: { years: AssetYearValue[] }) {
           return (
             <li key={y.year} className="flex h-full min-w-0 flex-col items-center justify-end gap-1.5" data-year={y.year} data-unavailable={unavailable || undefined} data-partial={partial || undefined}>
               <span className={cn('num max-w-full text-center text-[11px] font-semibold leading-tight', unavailable ? 'text-slate-400' : 'text-slate-700 dark:text-slate-200')}>
-                {unavailable ? t('لا توجد بيانات') : hidden ? <HiddenAmount shape="0.0K" /> : compact.format(Number(y.value))}
+                {unavailable ? t('لا توجد بيانات') : hidden ? <HiddenAmount shape="0.0K" /> : formatCompact(y.value)}
               </span>
               <div className="flex w-full max-w-14 flex-1 items-end">
                 {unavailable ? (

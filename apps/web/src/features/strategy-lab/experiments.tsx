@@ -6,6 +6,7 @@
  * without the data for it is "not available", never zero; Sharpe and beta
  * are not offered.
  */
+import { formatPercent } from '@pfm/shared';
 import {
   type BacktestAssumptions,
   type ComparisonDifference,
@@ -411,7 +412,7 @@ export function ComparisonView({ data, onClose }: { data: { experiments: Experim
     [t('المصدر'), (e) => e.sourceName],
     [t('الفترة'), (e) => `${e.periodFrom} – ${e.periodTo}`],
     [t('أساس التسعير'), (e) => basisText(e.priceBasis)],
-    [t('العمولة'), (e) => `${e.assumptions.feePercent}%`],
+    [t('العمولة'), (e) => formatPercent(e.assumptions.feePercent, { maximumFractionDigits: 4 })],
     [t('رأس المال النهائي'), (e) => money(e.results.metrics.finalCapital)],
     [t('صافي العائد'), (e) => pct(e.results.metrics.netReturnPercent)],
     [t('الصفقات'), (e) => e.results.metrics.trades],

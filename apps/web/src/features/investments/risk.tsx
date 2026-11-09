@@ -8,6 +8,7 @@
  * trade, a price, an alert or XP; saving a level is done on the portfolio's
  * existing Alerts tab.
  */
+import { formatPercent } from '@pfm/shared';
 import {
   HOLDING_RISK,
   type HoldingRiskFlag,
@@ -73,7 +74,7 @@ export function RiskLevelBadge({ level }: { level: RiskLevel }) {
 /** A percent figure, read left to right in both languages. */
 function Pct({ value, className }: { value: string | number | null; className?: string }) {
   if (value === null) return <span className="text-slate-400">—</span>;
-  return <span dir="ltr" className={cn('num whitespace-nowrap', className)}>{`${value}%`}</span>;
+  return <span dir="ltr" className={cn('num whitespace-nowrap', className)}>{formatPercent(value, { keepDecimals: true })}</span>;
 }
 
 const title = (h: Pick<RiskHolding, 'name' | 'symbol'>) => (h.symbol ? `${h.name} · ${h.symbol}` : h.name);
@@ -547,7 +548,7 @@ function ExitPlanner({ data, assetId, onSelect }: { data: RiskReport; assetId: n
           <ResultRows
             rows={[
               [t('سعر الوقف'), <PriceText key="s" value={stopPlan.stop} />],
-              [t('المسافة من السعر الحالي'), <Pct key="p" value={`−${stopPlan.percentBelow}`} />],
+              [t('المسافة من السعر الحالي'), <Pct key="p" value={`-${stopPlan.percentBelow}`} />],
               [t('الخسارة المقدرة للسهم الواحد'), <PriceText key="l" value={stopPlan.lossPerShare} />],
               [t('الخسارة المقدرة للمركز'), <MoneyText key="m" value={`-${stopPlan.positionLoss}`} signed colored />],
               [t('النتيجة مقابل تكلفتك'), stopPlan.resultVsCost === null ? '—' : <MoneyText key="c" value={stopPlan.resultVsCost} signed colored />],
@@ -718,7 +719,7 @@ function StressPanel({ data }: { data: RiskReport }) {
             <Kpi label={t('القيمة الآن')}><MoneyText value={r.before} /></Kpi>
             <Kpi label={t('القيمة المقدرة بعد الانخفاض')}><MoneyText value={r.after} /></Kpi>
             <Kpi label={t('الخسارة المقدرة')}><MoneyText value={`-${r.loss}`} signed colored /></Kpi>
-            <Kpi label={t('نسبة الخسارة من المحفظة')}><Pct value={r.lossPercent === null ? null : `−${r.lossPercent}`} /></Kpi>
+            <Kpi label={t('نسبة الخسارة من المحفظة')}><Pct value={r.lossPercent === null ? null : `-${r.lossPercent}`} /></Kpi>
           </div>
           <div className="relative -mx-4 overflow-x-auto sm:mx-0">
             <table className="w-full min-w-[480px] text-sm">

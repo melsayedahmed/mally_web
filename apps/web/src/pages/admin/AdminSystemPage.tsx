@@ -10,7 +10,7 @@ import { KINDS } from '../../features/admin/security';
 import { WarningList, count } from '../../features/admin/ui';
 import { JOB_STEPS as STEPS } from '../../features/admin/warnings';
 import { formatTimestamp } from '../../lib/format';
-import { t } from '@pfm/shared';
+import { formatNumber, t } from '@pfm/shared';
 
 const RUN_STATUS: Record<AdminJobRun['status'], { label: string; tone: BadgeTone }> = {
   ok: { label: t('اكتمل بنجاح'), tone: 'success' },
@@ -179,7 +179,7 @@ export function AdminSystemPage() {
             <Row label={t('زمن الاستجابة')}>
               <span className="num">{t('{0} مللي ثانية', [s.database.latencyMs])}</span>
             </Row>
-            <Row label={t('الحجم')}>{s.database.sizeBytes === null ? t('غير متاح') : <span className="num">{t('{0} ميجابايت', [(s.database.sizeBytes / 1024 / 1024).toFixed(1)])}</span>}</Row>
+            <Row label={t('الحجم')}>{s.database.sizeBytes === null ? t('غير متاح') : <span className="num">{t('{0} ميجابايت', [formatNumber(s.database.sizeBytes / 1024 / 1024, { minimumFractionDigits: 1, maximumFractionDigits: 1 })])}</span>}</Row>
             <Row label={t('الترحيلات المطبقة')}>
               <span className="num">
                 {count(s.migrations.applied)} / {count(s.migrations.known)}

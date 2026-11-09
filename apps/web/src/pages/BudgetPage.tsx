@@ -1,3 +1,4 @@
+import { formatPercent } from '@pfm/shared';
 import { BUDGET_STATUS_LABELS, type BudgetStatus, type MonthlyBudgetLine, Money } from '@pfm/shared';
 import { Info, Pencil, PiggyBank } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -106,7 +107,7 @@ export function BudgetPage() {
           <span className="text-xs text-slate-400">—</span>
         ) : (
           <div className="flex min-w-28 flex-col gap-1">
-            <span className="num text-xs text-slate-600 dark:text-slate-300">{l.usagePercent === null ? t('غير محسوب') : `${l.usagePercent}%`}</span>
+            <span className="num text-xs text-slate-600 dark:text-slate-300">{l.usagePercent === null ? t('غير محسوب') : formatPercent(l.usagePercent, { keepDecimals: true })}</span>
             <UsageBar usagePercent={l.usagePercent} status={l.status} />
           </div>
         ),

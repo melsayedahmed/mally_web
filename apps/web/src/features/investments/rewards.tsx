@@ -5,6 +5,7 @@
  * nothing here can award points. Points are not money: they never touch a
  * balance, a holding or a return.
  */
+import { formatCount } from '@pfm/shared';
 import {
   STOCK_CHALLENGE_CADENCE_LABELS,
   STOCK_TASK_GROUPS,
@@ -50,7 +51,6 @@ import { cn } from '../../lib/cn';
 import { formatShortDate, formatTimestamp } from '../../lib/format';
 import { useStockPointsHistory } from './hooks';
 import { t as tl } from '@pfm/shared';
-import { appLocale } from '@pfm/shared';
 
 const ACHIEVEMENT_ICONS: Record<string, LucideIcon> = {
   flag: Flag,
@@ -77,7 +77,7 @@ export function AchievementIcon({ icon, className }: { icon: string; className?:
 }
 
 const panel = 'rounded-2xl bg-white shadow-xs ring-1 ring-slate-200/80 dark:bg-slate-900 dark:ring-slate-800';
-const count = (n: number) => new Intl.NumberFormat(appLocale()).format(n);
+const count = (n: number) => formatCount(n);
 
 export function PointsPill({ points, earned = false, className }: { points: number; earned?: boolean; className?: string }) {
   if (points <= 0) return null;

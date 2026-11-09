@@ -170,7 +170,8 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
   );
 }
 
-const Ltr = (props: Parameters<typeof TextField>[0]) => <TextField inputMode="decimal" dir="ltr" {...props} />;
+/** Share quantities and prices of this form: left to right, grouped while typing. */
+const Ltr = (props: Parameters<typeof TextField>[0]) => <TextField inputMode="decimal" dir="ltr" grouped {...props} />;
 
 function TriSelect({ label, value, onChange, hint }: { label: string; value: '' | 'yes' | 'no'; onChange: (v: '' | 'yes' | 'no') => void; hint?: string }) {
   return (

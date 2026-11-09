@@ -187,7 +187,7 @@ export function AssetForm({ asset, onClose }: { asset?: AssetItem; onClose: () =
         {form.category === 'real_estate' && <TextField label={t('الموقع أو العنوان')} value={detail('location')} onChange={(e) => setDetail('location', e.target.value)} error={err('details.location')} maxLength={200} />}
         {form.category === 'real_estate' && (
           <div className="grid gap-4 sm:grid-cols-3">
-            <TextField label={t('المساحة')} inputMode="decimal" value={detail('area')} onChange={(e) => setDetail('area', e.target.value)} error={err('details.area')} />
+            <TextField grouped label={t('المساحة')} inputMode="decimal" value={detail('area')} onChange={(e) => setDetail('area', e.target.value)} error={err('details.area')} />
             <SelectField label={t('وحدة المساحة')} value={detail('areaUnit')} onChange={(e) => setDetail('areaUnit', e.target.value)} error={err('details.areaUnit')}>
               <option value="">—</option>
               {Object.entries(AREA_UNITS).map(([k, label]) => (
@@ -211,7 +211,7 @@ export function AssetForm({ asset, onClose }: { asset?: AssetItem; onClose: () =
             <TextField label={t('الماركة')} value={detail('make')} onChange={(e) => setDetail('make', e.target.value)} error={err('details.make')} maxLength={60} />
             <TextField label={t('الموديل')} value={detail('model')} onChange={(e) => setDetail('model', e.target.value)} error={err('details.model')} maxLength={60} />
             <TextField label={t('سنة الصنع')} inputMode="numeric" value={detail('year')} onChange={(e) => setDetail('year', e.target.value)} error={err('details.year')} />
-            <TextField label={t('عدد الكيلومترات')} inputMode="numeric" value={detail('mileage')} onChange={(e) => setDetail('mileage', e.target.value)} error={err('details.mileage')} />
+            <TextField grouped label={t('عدد الكيلومترات')} inputMode="numeric" value={detail('mileage')} onChange={(e) => setDetail('mileage', e.target.value)} error={err('details.mileage')} />
           </div>
         )}
         {form.category === 'business' && (

@@ -25,6 +25,7 @@ import {
   type PaymentStatus,
   REFUND_STATUS_LABELS,
   type RefundStatus,
+  formatNumber,
 } from '@pfm/shared';
 import { BadgeCheck, CircleDashed, ExternalLink, ShieldAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -36,7 +37,8 @@ import { t } from '@pfm/shared';
 
 export const panel = 'rounded-2xl bg-white shadow-xs ring-1 ring-slate-200/80 dark:bg-slate-900 dark:ring-slate-800';
 /** A quantity without trailing zeros ("300.0000" → "300"). */
-export const q4 = (v: string | null | undefined) => (v ? (v.includes('.') ? v.replace(/\.?0+$/, '') : v) : '—');
+/** A quantity or ratio up to 4 decimals, grouped, trailing zeros dropped (display only). */
+export const q4 = (v: string | null | undefined) => (v ? formatNumber(v, { maximumFractionDigits: 4 }) : '—');
 export const dateText = (d: string | null | undefined) => (d ? formatShortDate(d) : '—');
 
 const APP_TONES: Record<ApplicationState, BadgeTone> = {

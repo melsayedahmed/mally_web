@@ -7,6 +7,7 @@
  * apart). Nothing here is AI-generated, nothing is stored, no notification
  * or XP is produced.
  */
+import { formatPercent } from '@pfm/shared';
 import {
   type EventType,
   type ImpactConfidence,
@@ -720,7 +721,7 @@ export function NewsDetailView({ data }: { data: MarketIntelDetail }) {
                     <td className="px-3 py-2">{x.portfolioName}</td>
                     <td className="px-3 py-2 text-end"><span className="num" dir="ltr">{formatQty(x.quantity)}</span></td>
                     <td className="px-3 py-2 text-end">{x.priced ? <MoneyText value={x.marketValue} /> : '—'}</td>
-                    <td className="px-3 py-2 text-end"><span className="num" dir="ltr">{x.weight === null ? '—' : `${x.weight}%`}</span></td>
+                    <td className="px-3 py-2 text-end"><span className="num" dir="ltr">{formatPercent(x.weight, { keepDecimals: true })}</span></td>
                   </tr>
                 ))}
               </tbody>

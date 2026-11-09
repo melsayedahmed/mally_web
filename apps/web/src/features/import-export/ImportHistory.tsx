@@ -1,3 +1,4 @@
+import { formatCount } from '@pfm/shared';
 import { DATASETS, type ImportBatchItem, type ImportBatchStatus } from '@pfm/shared';
 import { Download, History, Undo2 } from 'lucide-react';
 import { useState } from 'react';
@@ -18,7 +19,7 @@ const STATUS: Record<ImportBatchStatus, { label: string; tone: BadgeTone }> = {
   failed: { label: t('فشل'), tone: 'danger' },
   undone: { label: t('تم التراجع'), tone: 'neutral' },
 };
-const n = (v: number) => v.toLocaleString('en');
+const n = (v: number) => formatCount(v);
 
 export function ImportHistory() {
   const toast = useToast();

@@ -1,4 +1,5 @@
 /** Credit-card installment plans: forms, dialogs and shared pieces. */
+import { formatPercent } from '@pfm/shared';
 import {
   type CardBillingRules,
   type CreditCardSummary,
@@ -101,7 +102,7 @@ export function PlanProgress({ plan, className }: { plan: Pick<InstallmentPlanSu
         <span>
           <span className="num font-semibold text-slate-700 dark:text-slate-200">{plan.installmentsPaid}</span>{' '}{t('من')}{' '}<span className="num">{plan.installmentsTotal}</span>{' '}{t('مدفوعة')}
         </span>
-        <span className="num">{pct.toFixed(0)}%</span>
+        <span className="num">{formatPercent(pct, { maximumFractionDigits: 0 })}</span>
       </div>
       <div
         role="progressbar"

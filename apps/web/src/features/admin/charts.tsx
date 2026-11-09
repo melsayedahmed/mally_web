@@ -6,15 +6,14 @@
  * in text colours (never the series colour). Exact money values are shown
  * from the decimal strings; numbers are used for geometry only.
  */
+import { formatCompact, formatCount, formatPercent } from '@pfm/shared';
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { MoneyText } from '../../components/ui/Card';
 import { cn } from '../../lib/cn';
 import { t as tl } from '@pfm/shared';
-import { appLocale } from '@pfm/shared';
 
-const compact = new Intl.NumberFormat(appLocale(), { notation: 'compact', maximumFractionDigits: 1 });
-const integer = new Intl.NumberFormat(appLocale());
-const percent = new Intl.NumberFormat(appLocale(), { maximumFractionDigits: 1 });
+const compact = { format: (v: number) => formatCompact(v) };
+const integer = { format: (v: number) => formatCount(v) };
 
 function useWidth(min = 300) {
   const ref = useRef<HTMLDivElement>(null);
@@ -384,7 +383,7 @@ export function AssetDonut({ slices, centerLabel, centerValue }: { slices: Donut
           >
             <span className="size-2.5 shrink-0 rounded-[3px]" style={{ background: s.color }} aria-hidden />
             <span className="flex-1 text-slate-600 dark:text-slate-300">{s.label}</span>
-            <span className="num w-12 text-end text-xs font-semibold text-slate-500">{total > 0 ? `${percent.format((values[i]! / total) * 100)}%` : '—'}</span>
+            <span className="num w-12 text-end text-xs font-semibold text-slate-500">{total > 0 ? formatPercent((values[i]! / total) * 100, { maximumFractionDigits: 1 }) : '—'}</span>
             <span className="text-end font-bold text-slate-900 dark:text-white">
               <MoneyText value={s.value} />
             </span>

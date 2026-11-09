@@ -1,3 +1,4 @@
+import { formatPercent } from '@pfm/shared';
 import {
   BILLING_PERIOD_LABELS,
   type BillingPeriod,
@@ -36,7 +37,7 @@ import { useQueryClient } from '@tanstack/react-query';
 
 const egp = (v: string) => formatMoney(v, { currency: 'EGP' });
 /** A fee's rule as configured: "5%" or "EGP 20.00". */
-const feeRule = (f: { type: string; value: string }) => (f.type === 'percentage' ? `${Number(f.value)}%` : egp(f.value));
+const feeRule = (f: { type: string; value: string }) => (f.type === 'percentage' ? formatPercent(f.value, { maximumFractionDigits: 4 }) : egp(f.value));
 const STATUS_TONE: Record<PaymentRequest['status'], BadgeTone> = { pending: 'warning', approved: 'success', rejected: 'danger', cancelled: 'neutral' };
 const fail = (toast: ReturnType<typeof useToast>) => (err: unknown) => toast.error(err instanceof ApiError ? err.message : t('تعذر تنفيذ العملية'));
 

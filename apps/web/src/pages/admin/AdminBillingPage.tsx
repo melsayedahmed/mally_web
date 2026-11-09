@@ -1,3 +1,4 @@
+import { formatPercent } from '@pfm/shared';
 import {
   type AdminPaymentRequest,
   BILLING_PERIOD_LABELS,
@@ -188,7 +189,7 @@ function Requests() {
                 <p className="text-xs text-slate-500">
                   {BILLING_PERIOD_LABELS[r.billingPeriod]} · {PAYMENT_METHOD_LABELS[r.method]} · {t('السعر {0}', [egp(r.listPrice)])}
                   {r.couponCode && ` · ${t('كوبون {0} (−{1})', [r.couponCode, egp(r.discount)])}`}
-                  {r.fee && ` · ${t('رسوم {0} ({1})', [egp(r.feeAmount), r.fee.type === 'percentage' ? `${Number(r.fee.value)}%` : t('ثابتة')])}`}
+                  {r.fee && ` · ${t('رسوم {0} ({1})', [egp(r.feeAmount), r.fee.type === 'percentage' ? formatPercent(r.fee.value, { maximumFractionDigits: 4 }) : t('ثابتة')])}`}
                   {r.payerReference && ` · ${t('مرجع الدافع: {0}', [r.payerReference])}`} · {t('أُرسل {0}', [formatTimestamp(r.createdAt)])}
                 </p>
                 {r.rejectionReason && <p className="text-xs text-rose-600">{t('سبب الرفض: {0}', [r.rejectionReason])}</p>}
@@ -302,16 +303,16 @@ function Coupons() {
               <option value="percent">{t('نسبة مئوية')}</option>
               <option value="fixed">{t('مبلغ ثابت')}</option>
             </SelectField>
-            <TextField label={form.kind === 'percent' ? t('نسبة الخصم %') : t('المبلغ (ج.م)')} inputMode="decimal" dir="ltr" required value={form.value} onChange={(e) => set('value', e.target.value)} error={errors.value} />
+            <TextField grouped={form.kind !== 'percent'} label={form.kind === 'percent' ? t('نسبة الخصم %') : t('المبلغ (ج.م)')} inputMode="decimal" dir="ltr" required value={form.value} onChange={(e) => set('value', e.target.value)} error={errors.value} />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <TextField label={t('يبدأ (اختياري)')} type="datetime-local" value={form.startsAt} onChange={(e) => set('startsAt', e.target.value)} error={errors.startsAt} />
             <TextField label={t('ينتهي (اختياري)')} type="datetime-local" value={form.endsAt} onChange={(e) => set('endsAt', e.target.value)} error={errors.endsAt} />
           </div>
           <div className="grid grid-cols-3 gap-3">
-            <TextField label={t('الحد الكلي')} inputMode="numeric" dir="ltr" placeholder={t('بلا حد')} value={form.maxRedemptions} onChange={(e) => set('maxRedemptions', e.target.value.replace(/\D/g, ''))} error={errors.maxRedemptions} />
+            <TextField grouped label={t('الحد الكلي')} inputMode="numeric" dir="ltr" placeholder={t('بلا حد')} value={form.maxRedemptions} onChange={(e) => set('maxRedemptions', e.target.value.replace(/\D/g, ''))} error={errors.maxRedemptions} />
             <TextField label={t('لكل حساب')} inputMode="numeric" dir="ltr" value={form.perUserLimit} onChange={(e) => set('perUserLimit', e.target.value.replace(/\D/g, ''))} error={errors.perUserLimit} />
-            <TextField label={t('حد أدنى للسعر')} inputMode="decimal" dir="ltr" placeholder={t('بلا')} value={form.minAmount} onChange={(e) => set('minAmount', e.target.value)} error={errors.minAmount} />
+            <TextField grouped label={t('حد أدنى للسعر')} inputMode="decimal" dir="ltr" placeholder={t('بلا')} value={form.minAmount} onChange={(e) => set('minAmount', e.target.value)} error={errors.minAmount} />
           </div>
           <fieldset className="flex flex-wrap gap-4 text-sm">
             <legend className="mb-1 text-sm font-medium text-slate-700 dark:text-slate-200">{t('ينطبق على')}</legend>
@@ -352,7 +353,7 @@ function Coupons() {
                   <Badge tone={c.active ? 'success' : 'neutral'} dot={false}>
                     {c.active ? t('مفعّل') : t('معطّل')}
                   </Badge>
-                  <span className="text-slate-600 dark:text-slate-300">{c.kind === 'percent' ? `${Number(c.value)}%` : egp(c.value)}</span>
+                  <span className="text-slate-600 dark:text-slate-300">{c.kind === 'percent' ? formatPercent(c.value, { maximumFractionDigits: 4 }) : egp(c.value)}</span>
                   <span className="num text-xs text-slate-500">{t('استُخدم {0} من {1}', [c.redeemed, c.maxRedemptions ?? '∞'])}</span>
                   <span className="ms-auto flex gap-0.5">
                     <Button size="sm" variant="ghost" onClick={() => setUsageOf(c)}>
@@ -620,8 +621,8 @@ function SettingsEditor({ initial }: { initial: SettingsForm }) {
         <CardHeader title={t('الأسعار والتجربة')} subtitle={t('بالجنيه المصري. لا يتجدد أي اشتراك تلقائياً.')} />
         <div className="flex flex-col gap-3 p-5">
           <div className="grid grid-cols-2 gap-3">
-            <TextField label={t('Pro شهري')} inputMode="decimal" dir="ltr" value={f.proMonthlyPrice} onChange={(e) => setF({ ...f, proMonthlyPrice: e.target.value })} error={errors.proMonthlyPrice} />
-            <TextField label={t('Pro سنوي')} inputMode="decimal" dir="ltr" value={f.proAnnualPrice} onChange={(e) => setF({ ...f, proAnnualPrice: e.target.value })} error={errors.proAnnualPrice} />
+            <TextField grouped label={t('Pro شهري')} inputMode="decimal" dir="ltr" value={f.proMonthlyPrice} onChange={(e) => setF({ ...f, proMonthlyPrice: e.target.value })} error={errors.proMonthlyPrice} />
+            <TextField grouped label={t('Pro سنوي')} inputMode="decimal" dir="ltr" value={f.proAnnualPrice} onChange={(e) => setF({ ...f, proAnnualPrice: e.target.value })} error={errors.proAnnualPrice} />
           </div>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" className="size-4 accent-brand-600" checked={f.trialEnabled} onChange={(e) => setF({ ...f, trialEnabled: e.target.checked })} />

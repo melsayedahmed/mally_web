@@ -5,6 +5,7 @@
  * a goal is "completed" while it is reached and returns to active if the
  * figure falls again — unless you lock it as achieved.
  */
+import { formatPercent } from '@pfm/shared';
 import {
   DIVIDEND_GOAL_PERIOD_LABELS,
   DIVIDEND_GOAL_PERIODS,
@@ -33,13 +34,12 @@ import { useEntityForm } from '../settings/useEntityForm';
 import { useInvestmentMutations } from './hooks';
 import { ActionsMenu, type MenuAction } from './ui';
 import { t as tl } from '@pfm/shared';
-import { appLocale } from '@pfm/shared';
 
 const TYPE_ICONS: Record<InvestmentGoalType, typeof Wallet> = { portfolio_value: Wallet, combined_value: PieChart, realized_profit: TrendingUp, dividend_income: Coins };
 const STATE_TONES: Record<InvestmentGoal['state'], BadgeTone> = { active: 'brand', completed: 'success', archived: 'neutral' };
 
 /** "80%" / "104.5%" — up to one decimal. */
-export const goalPercent = (p: string | null) => (p === null ? '—' : `${Number(p).toLocaleString(appLocale(), { maximumFractionDigits: 1 })}%`);
+export const goalPercent = (p: string | null) => formatPercent(p, { maximumFractionDigits: 1 });
 
 /** Time left until the target date, in words. */
 export function timeLeft(days: number | null): string | null {

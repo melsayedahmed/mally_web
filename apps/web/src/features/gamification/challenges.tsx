@@ -5,6 +5,7 @@
  * review. Progress is computed on the server from real records — nothing
  * here can complete a challenge.
  */
+import { formatPercent } from '@pfm/shared';
 import {
   CHALLENGE_CATEGORIES,
   CHALLENGE_CATEGORY_LABELS,
@@ -81,7 +82,7 @@ export function ChallengeCard({ c }: { c: ChallengeState }) {
       </div>
       <p className="text-[13px] leading-6 text-slate-600 dark:text-slate-400">{c.description}</p>
       <div className="mt-auto">
-        <Progress value={pct} tone={c.completed ? 'brand' : 'amber'} label={`${c.title}: ${pct}%`} />
+        <Progress value={pct} tone={c.completed ? 'brand' : 'amber'} label={`${c.title}: ${formatPercent(pct, { maximumFractionDigits: 0 })}`} />
         <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-slate-500">
           {c.completed ? (
             <span className="inline-flex items-center gap-1 font-bold text-brand-700 dark:text-brand-400">

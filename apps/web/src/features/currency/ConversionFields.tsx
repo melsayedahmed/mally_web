@@ -14,6 +14,7 @@
  * this operation (in the source's currency). An edit keeps the rate and fee
  * rule its transfer recorded unless others are chosen.
  */
+import { formatPercent } from '@pfm/shared';
 import {
   type ConversionParty,
   type ConversionQuote,
@@ -207,7 +208,7 @@ export function conversionPayload(v: ConversionValue, state: ConversionState, ed
 function feeRuleText(rule: TransferFeeRule | null, currency: string): string | null {
   if (!rule) return null;
   const parts: string[] = [];
-  if (rule.percent && new FinanceDecimal(rule.percent).gt(0)) parts.push(`${new FinanceDecimal(rule.percent).toFixed()}%`);
+  if (rule.percent && new FinanceDecimal(rule.percent).gt(0)) parts.push(formatPercent(new FinanceDecimal(rule.percent).toFixed(), { maximumFractionDigits: 6 }));
   if (rule.fixedFee && Money.of(rule.fixedFee).isPositive()) parts.push(formatMoney(rule.fixedFee, { currency }));
   return parts.length ? parts.join(' + ') : null;
 }

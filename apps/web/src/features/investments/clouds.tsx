@@ -5,6 +5,7 @@
  * functions. Estimated returns are projections of the user's assumption —
  * labelled as such, never shown as money received.
  */
+import { formatPercent } from '@pfm/shared';
 import {
   CLOUD_DISPLAY_MODE_LABELS,
   CLOUD_ICONS,
@@ -97,7 +98,7 @@ const ICON_LABELS: Readonly<Record<CloudIcon, string>> = {
 };
 
 const panel = 'rounded-2xl bg-white shadow-xs ring-1 ring-slate-200/80 dark:bg-slate-900 dark:ring-slate-800';
-const pct = (v: string) => `${Number(v).toLocaleString('en-US', { maximumFractionDigits: 4 })}%`;
+const pct = (v: string) => formatPercent(v, { maximumFractionDigits: 4 });
 const failText = (err: unknown) => (err instanceof ApiError ? err.message : tl('تعذر التنفيذ'));
 const SIMULATED_NOTE = tl('تقدير حسب النسبة السنوية التي أدخلتها — ليس مالاً مستلماً ولا ربحاً مضموناً.');
 

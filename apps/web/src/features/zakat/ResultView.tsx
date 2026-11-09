@@ -4,13 +4,13 @@ import { AlertTriangle, CheckCircle2, CircleHelp, ExternalLink, XCircle } from '
 import { Badge, type BadgeTone, Card, CardHeader, ExactAmountText, MoneyText } from '../../components/ui/Card';
 import { StatTile } from '../transactions/charts';
 import { cn } from '../../lib/cn';
-import { formatDate, formatShortDate, trimDecimal } from '../../lib/format';
+import { formatDate, formatDecimal, formatShortDate } from '../../lib/format';
 import { t } from '@pfm/shared';
 
 export const STATUS_TONE: Record<ZakatStatus, BadgeTone> = { estimate: 'info', conditions_met: 'success', needs_review: 'warning', not_due: 'neutral' };
 
 const none = <span className="text-xs text-slate-400">—</span>;
-const grams = (g: string) => <span className="num whitespace-nowrap">{t('{0} جم', [trimDecimal(g)])}</span>;
+const grams = (g: string) => <span className="num whitespace-nowrap">{t('{0} جم', [formatDecimal(g)])}</span>;
 
 const CONDITION_ICON = {
   met: <CheckCircle2 className="size-4 shrink-0 text-emerald-600" aria-hidden />,
@@ -76,7 +76,7 @@ export function ZakatResultView({ result: r, saved = false }: { result: ZakatRes
           <MoneyText value={r.combinedBase} />
         </StatTile>
         <StatTile
-          label={t('النصاب ({0} جم عيار {1})', [trimDecimal(r.nisab.grams), r.nisab.karat])}
+          label={t('النصاب ({0} جم عيار {1})', [formatDecimal(r.nisab.grams), r.nisab.karat])}
           hint={r.nisab.price ? t('{0} {1} · {2} ج.م/جم', [PRICE_METHOD[r.nisab.price.method], formatShortDate(r.nisab.price.date), formatPrice(r.nisab.price.pricePerGram)]) : t('لا يوجد سعر — النصاب غير معروف')}
         >
           {r.nisab.value ? <MoneyText value={r.nisab.value} /> : <span className="text-sm text-amber-600">{t('غير معروف')}</span>}
@@ -157,12 +157,12 @@ export function ZakatResultView({ result: r, saved = false }: { result: ZakatRes
                   <td className={td}>{grams(r.gold.totals.grossGrams)}</td>
                   <td className={td}>
                     {grams(r.gold.totals.pureGrams)}
-                    <span className="block text-[11px] font-normal text-slate-500">{t('= {0} جم عيار {1}', [trimDecimal(r.gold.totals.nisabKaratGrams), r.nisab.karat])}</span>
+                    <span className="block text-[11px] font-normal text-slate-500">{t('= {0} جم عيار {1}', [formatDecimal(r.gold.totals.nisabKaratGrams), r.nisab.karat])}</span>
                   </td>
                   <td className={td} />
                   <td className={td}>
                     <MoneyText value={r.gold.totals.valuedTotal} />
-                    {r.gold.totals.missingPriceCount > 0 && <span className="block text-[11px] font-normal text-amber-600">{t('{0} جم بدون قيمة', [trimDecimal(r.gold.totals.unvaluedGrams)])}</span>}
+                    {r.gold.totals.missingPriceCount > 0 && <span className="block text-[11px] font-normal text-amber-600">{t('{0} جم بدون قيمة', [formatDecimal(r.gold.totals.unvaluedGrams)])}</span>}
                   </td>
                 </tr>
               </tfoot>
@@ -265,23 +265,23 @@ export function ZakatResultView({ result: r, saved = false }: { result: ZakatRes
         <dl className="grid gap-x-6 gap-y-1.5 text-xs leading-5 text-slate-600 sm:grid-cols-[auto_1fr] dark:text-slate-300">
           <dt className="font-semibold">{t('الذهب')}</dt>
           <dd>
-            <MoneyText value={r.gold.base} /> × {trimDecimal(r.gold.ratePercent)}% = <MoneyText value={r.gold.amount} /> ({DUE[r.gold.due]})
+            <MoneyText value={r.gold.base} /> × {formatDecimal(r.gold.ratePercent)}% = <MoneyText value={r.gold.amount} /> ({DUE[r.gold.due]})
           </dd>
           <dt className="font-semibold">{t('الشهادات')}</dt>
           <dd>
             {c.tenth ? (
               <>
-                {t('عوائد الفترة')}{' '}<MoneyText value={c.tenth.base} /> × {trimDecimal(c.tenth.ratePercent)}% = <MoneyText value={c.tenth.amount} />{' '}{t('(خارج النصاب والحول حسب نص الفتوى المذكورة)')}
+                {t('عوائد الفترة')}{' '}<MoneyText value={c.tenth.base} /> × {formatDecimal(c.tenth.ratePercent)}% = <MoneyText value={c.tenth.amount} />{' '}{t('(خارج النصاب والحول حسب نص الفتوى المذكورة)')}
               </>
             ) : (
               <>
-                <MoneyText value={c.base} /> × {trimDecimal(c.ratePercent)}% = <MoneyText value={c.amount} /> ({DUE[c.due]})
+                <MoneyText value={c.base} /> × {formatDecimal(c.ratePercent)}% = <MoneyText value={c.amount} /> ({DUE[c.due]})
               </>
             )}
           </dd>
           <dt className="font-semibold">{t('النصاب')}</dt>
           <dd>
-            {t('{0} جم × سعر جرام عيار {1}', [trimDecimal(r.nisab.grams), r.nisab.karat])}{' '}{r.nisab.price ? t('({0} ج.م، {1}، {2})', [formatPrice(r.nisab.price.pricePerGram), r.nisab.price.source, formatShortDate(r.nisab.price.date)]) : t('(غير متاح)')}
+            {t('{0} جم × سعر جرام عيار {1}', [formatDecimal(r.nisab.grams), r.nisab.karat])}{' '}{r.nisab.price ? t('({0} ج.م، {1}، {2})', [formatPrice(r.nisab.price.pricePerGram), r.nisab.price.source, formatShortDate(r.nisab.price.date)]) : t('(غير متاح)')}
           </dd>
           <dt className="font-semibold">{t('الحول')}</dt>
           <dd>

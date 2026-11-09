@@ -17,10 +17,10 @@ import { GoldSaleModal, pieceLabel } from '../features/gold/sale-form';
 import { StatTile } from '../features/transactions/charts';
 import { ApiError } from '../lib/api';
 import { cn } from '../lib/cn';
-import { formatDate, formatShortDate, trimDecimal } from '../lib/format';
+import { formatDate, formatDecimal, formatShortDate } from '../lib/format';
 import { t as tl } from '@pfm/shared';
 
-const grams = (g: string) => <span className="num">{tl('{0} جم', [trimDecimal(g)])}</span>;
+const grams = (g: string) => <span className="num">{tl('{0} جم', [formatDecimal(g)])}</span>;
 const none = <span className="text-xs text-slate-400">—</span>;
 
 /**
@@ -149,7 +149,7 @@ function MetalPage({ metal }: { metal: Metal }) {
           {t.saleCount > 0 &&
             (isHeld(t) ? (
               <span className="text-[11px] text-amber-700 dark:text-amber-300">
-                {tl('بِيع {0} جم · يتبقى {1} جم', [trimDecimal(t.soldGrams), trimDecimal(t.remainingGrams)])}
+                {tl('بِيع {0} جم · يتبقى {1} جم', [formatDecimal(t.soldGrams), formatDecimal(t.remainingGrams)])}
               </span>
             ) : (
               <span className="mt-0.5">
@@ -221,7 +221,7 @@ function MetalPage({ metal }: { metal: Metal }) {
       render: (t) => (
         <div className="flex justify-end gap-0.5" onClick={(e) => e.stopPropagation()}>
           {isHeld(t) && (
-            <Button size="sm" variant="ghost" aria-label={tl('بيع من {0} جم', [trimDecimal(t.weightGrams)])} title={tl('بيع')} onClick={() => setSaleForm({ pieceId: t.id })} icon={<HandCoins className="size-4" />} />
+            <Button size="sm" variant="ghost" aria-label={tl('بيع من {0} جم', [formatDecimal(t.weightGrams)])} title={tl('بيع')} onClick={() => setSaleForm({ pieceId: t.id })} icon={<HandCoins className="size-4" />} />
           )}
           <Button size="sm" variant="ghost" aria-label={tl('تعديل')} title={tl('تعديل')} onClick={() => setPurchaseForm({ purchase: t })} icon={<Pencil className="size-4" />} />
           <Button
@@ -327,7 +327,7 @@ function MetalPage({ metal }: { metal: Metal }) {
         </StatTile>
         <StatTile
           label={tl('القيمة الحالية التقديرية')}
-          hint={s.unvaluedCount ? tl('منها {0} بسعر الشراء لـ {1} عملية ({2} جم) بلا سعر', [formatMoney(s.unpricedCost), s.unvaluedCount, trimDecimal(s.unvaluedGrams)]) : undefined}
+          hint={s.unvaluedCount ? tl('منها {0} بسعر الشراء لـ {1} عملية ({2} جم) بلا سعر', [formatMoney(s.unpricedCost), s.unvaluedCount, formatDecimal(s.unvaluedGrams)]) : undefined}
         >
           <MoneyText value={s.estimatedCurrentValue} />
         </StatTile>
@@ -473,7 +473,7 @@ function MetalPage({ metal }: { metal: Metal }) {
         title={tl('حذف عملية البيع')}
         message={
           saleToDelete
-            ? tl('سيتم حذف بيع {0} جم بصافي {1}، ويعود الوزن إلى القطعة.{2}', [trimDecimal(saleToDelete.weightGrams), formatMoney(saleToDelete.netProceeds), saleToDelete.walletName ? tl('\nسيُخصم صافي المتحصل من "{0}".', [saleToDelete.walletName]) : ''])
+            ? tl('سيتم حذف بيع {0} جم بصافي {1}، ويعود الوزن إلى القطعة.{2}', [formatDecimal(saleToDelete.weightGrams), formatMoney(saleToDelete.netProceeds), saleToDelete.walletName ? tl('\nسيُخصم صافي المتحصل من "{0}".', [saleToDelete.walletName]) : ''])
             : ''
         }
         confirmLabel={tl('حذف')}
@@ -486,7 +486,7 @@ function MetalPage({ metal }: { metal: Metal }) {
         title={silver ? tl('حذف عملية الفضة') : tl('حذف عملية الذهب')}
         message={
           toDelete
-            ? tl('سيتم حذف شراء {0} جم بمبلغ {1}.{2}', [trimDecimal(toDelete.weightGrams), formatMoney(toDelete.purchasePrice), toDelete.walletName ? tl('\nسيعود المبلغ إلى "{0}".', [toDelete.walletName]) : ''])
+            ? tl('سيتم حذف شراء {0} جم بمبلغ {1}.{2}', [formatDecimal(toDelete.weightGrams), formatMoney(toDelete.purchasePrice), toDelete.walletName ? tl('\nسيعود المبلغ إلى "{0}".', [toDelete.walletName]) : ''])
             : ''
         }
         confirmLabel={tl('حذف')}
@@ -497,7 +497,7 @@ function MetalPage({ metal }: { metal: Metal }) {
       <ConfirmDialog
         open={!!weightToDelete}
         title={tl('حذف سعر الوزن')}
-        message={weightToDelete ? tl('المشتريات بوزن {0} جم لن يكون لها قيمة بيع حتى تضيف سعراً جديداً.', [trimDecimal(weightToDelete.weightGrams)]) : ''}
+        message={weightToDelete ? tl('المشتريات بوزن {0} جم لن يكون لها قيمة بيع حتى تضيف سعراً جديداً.', [formatDecimal(weightToDelete.weightGrams)]) : ''}
         confirmLabel={tl('حذف')}
         busy={removeWeightPrice.isPending}
         onConfirm={() => weightToDelete && run(() => removeWeightPrice.mutateAsync(weightToDelete.id), tl('تم حذف سعر الوزن')).then(() => setWeightToDelete(null))}

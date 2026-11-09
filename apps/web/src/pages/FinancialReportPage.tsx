@@ -1,3 +1,4 @@
+import { formatPercent } from '@pfm/shared';
 import {
   CASH_FLOW_LINE_LABELS,
   CASH_FLOW_SECTION_LABELS,
@@ -23,7 +24,7 @@ import { cn } from '../lib/cn';
 import { formatDate } from '../lib/format';
 import { usePeriod } from '../state/period';
 
-const percent = (v: string | null) => (v === null ? '—' : `${v}%`);
+const percent = (v: string | null) => formatPercent(v, { keepDecimals: true });
 
 /**
  * Financial reports beside the monthly and annual ones (which keep their own

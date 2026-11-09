@@ -8,6 +8,7 @@
  * period is measured between two actual values. The indices are market
  * reference data: they never enter a portfolio, a holding or a wallet.
  */
+import { formatPercent } from '@pfm/shared';
 import {
   INDEX_CHART_RANGES,
   INDEX_VERIFICATION_LABELS,
@@ -109,7 +110,7 @@ function IndexChartCard({ id }: { id: MarketBenchmarkId }) {
       <>
         {change !== null && (
           <span className={cn('num block', change > 0 ? 'text-emerald-300' : change < 0 ? 'text-rose-300' : '')} dir="ltr">
-            {change === 0 ? t('بدون تغيير') : `${signed(change)} ${UNIT} (${((change / prev!) * 100).toFixed(2)}%)`}
+            {change === 0 ? t('بدون تغيير') : `${signed(change)} ${UNIT} (${formatPercent((change / prev!) * 100, { minimumFractionDigits: 2, maximumFractionDigits: 2 })})`}
           </span>
         )}
         {o?.open && (

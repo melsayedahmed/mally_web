@@ -1,3 +1,4 @@
+import { formatNumber } from '@pfm/shared';
 import { type MoneyInput, Money } from '@pfm/shared';
 import { currencyText, useMoneyCurrency } from '../../lib/currency';
 import { formatMoney } from '../../lib/money';
@@ -5,7 +6,6 @@ import type { HTMLAttributes, ReactNode } from 'react';
 import { cn } from '../../lib/cn';
 import { decoyFigure, usePrivacy } from '../../lib/privacy';
 import { t as tl } from '@pfm/shared';
-import { appLocale } from '@pfm/shared';
 import { isRtl } from '../../lib/locale';
 
 /** Surface for every panel. `interactive` adds the hover lift used by linked cards. */
@@ -137,7 +137,7 @@ export function MoneyText({
   );
 }
 
-const exactFormatter = new Intl.NumberFormat(appLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 8 });
+const exactFigure = (value: string) => formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 8 });
 
 /**
  * An exact engine amount that may carry more than 2 decimals (e.g. a
@@ -148,18 +148,17 @@ export function ExactAmountText({ value, className, currency }: { value: string;
   const hidden = usePrivacy();
   const screen = useMoneyCurrency();
   const label = currencyText(currency ?? screen);
-  if (hidden) return <HiddenAmount shape={exactFormatter.format(value as Intl.StringNumericLiteral)} className={className} label={label} />;
+  if (hidden) return <HiddenAmount shape={exactFigure(value)} className={className} label={label} />;
   return (
     <span dir={isRtl() ? 'rtl' : 'ltr'} className={cn('inline-flex items-baseline gap-1 whitespace-nowrap', !isRtl() && 'flex-row-reverse justify-end', className)}>
-      <span className="num">{exactFormatter.format(value as Intl.StringNumericLiteral)}</span>
+      <span className="num">{exactFigure(value)}</span>
       <span className="text-[0.72em] font-medium opacity-60">{label}</span>
     </span>
   );
 }
 
 /** The figure as it would be formatted (its shape only: never rendered as is while hidden). */
-const shapeFormatter = new Intl.NumberFormat(appLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const formatShape = (m: Money) => shapeFormatter.format(m.toString() as Intl.StringNumericLiteral);
+const formatShape = (m: Money) => formatNumber(m.toString(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /**
  * A hidden amount: a blurred stand-in with the shape of the figure (every

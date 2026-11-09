@@ -6,6 +6,7 @@
  * request: the stock page's totals). This page only lays them out; bar
  * widths and ring arcs are presentation geometry, never financial maths.
  */
+import { formatPercent } from '@pfm/shared';
 import {
   ASSET_CATEGORIES,
   type AssetsSummary,
@@ -66,7 +67,7 @@ import { useMonthlyReport } from '../features/reports/hooks';
 import { BreakdownBars, pct } from '../features/transactions/charts';
 import { ApiError } from '../lib/api';
 import { cn } from '../lib/cn';
-import { formatShortDate, formatWeekday, trimDecimal } from '../lib/format';
+import { formatDecimal, formatShortDate, formatWeekday } from '../lib/format';
 import { usePeriod } from '../state/period';
 import { t as tl } from '@pfm/shared';
 
@@ -286,7 +287,7 @@ function SavingsCard({ data }: { data: DashboardOverview }) {
           </svg>
           <div className="absolute inset-0 grid place-items-center text-center">
             <div>
-              <p className="num text-xl font-extrabold text-slate-900 dark:text-white">{savings.ratePercent === null ? '—' : `${savings.ratePercent}%`}</p>
+              <p className="num text-xl font-extrabold text-slate-900 dark:text-white">{formatPercent(savings.ratePercent, { keepDecimals: true })}</p>
               <p className="text-[10px] font-semibold text-slate-400">{tl('نسبة الادخار')}</p>
             </div>
           </div>
@@ -830,7 +831,7 @@ export function DashboardPage() {
                   <span>
                     {tl('الصرف')}{' '}<MoneyText value={budget.totalActual} className="font-bold text-slate-800 dark:text-slate-100" />{' '}{tl('من')}{' '}<MoneyText value={budget.totalBudget} />
                   </span>
-                  <span className="num font-bold text-slate-700 dark:text-slate-200">{budget.overallUsagePercent === null ? '—' : `${budget.overallUsagePercent}%`}</span>
+                  <span className="num font-bold text-slate-700 dark:text-slate-200">{formatPercent(budget.overallUsagePercent, { keepDecimals: true })}</span>
                 </div>
                 <UsageBar usagePercent={budget.overallUsagePercent} status={budget.overallStatus} />
               </div>
@@ -879,13 +880,13 @@ export function DashboardPage() {
                 </p>
                 <p className="mt-2 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
                   <span>{tl('ذهب')}</span>
-                  <span className="num">{tl('{0} جم', [trimDecimal(investments.gold.totalGrams)])}</span>·<span>{tl('ربح')}</span>
+                  <span className="num">{tl('{0} جم', [formatDecimal(investments.gold.totalGrams)])}</span>·<span>{tl('ربح')}</span>
                   <MoneyText value={investments.gold.totalProfit} signed colored className="font-bold" />
                 </p>
                 {investments.silver.transactionCount > 0 && (
                   <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
                     <span>{tl('فضة')}</span>
-                    <span className="num">{tl('{0} جم', [trimDecimal(investments.silver.totalGrams)])}</span>·<span>{tl('ربح')}</span>
+                    <span className="num">{tl('{0} جم', [formatDecimal(investments.silver.totalGrams)])}</span>·<span>{tl('ربح')}</span>
                     <MoneyText value={investments.silver.totalProfit} signed colored className="font-bold" />
                   </p>
                 )}

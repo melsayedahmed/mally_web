@@ -382,7 +382,7 @@ export function GoldCalculatorPanel({
         }
       />
       <div className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-5">
-        <TextField label={t('الوزن (جرام)')} dir="ltr" inputMode="decimal" placeholder="0.000" value={weight} onChange={(e) => setWeight(e.target.value)} />
+        <TextField grouped label={t('الوزن (جرام)')} dir="ltr" inputMode="decimal" placeholder="0.000" value={weight} onChange={(e) => setWeight(e.target.value)} />
         <MoneyField compact label={t('سعر جرام الشراء')} value={shown.purchaseGoldPrice} onChange={setPrice('purchaseGoldPrice')} />
         <MoneyField compact label={t('العمولة/جرام')} value={shown.commission} onChange={setPrice('commission')} />
         <MoneyField compact label={t('سعر جرام البيع')} value={shown.saleGoldPrice} onChange={setPrice('saleGoldPrice')} />

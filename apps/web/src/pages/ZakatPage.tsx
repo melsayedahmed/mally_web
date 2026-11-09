@@ -25,7 +25,7 @@ import { Check, SaveCalculationModal, ZakatPaymentModal, ZakatSettingsModal } fr
 import { useZakat, useZakatCalculation, useZakatMutations, useZakatPreview } from '../features/zakat/hooks';
 import { STATUS_TONE, ZakatResultView } from '../features/zakat/ResultView';
 import { ApiError } from '../lib/api';
-import { formatDate, formatShortDate, trimDecimal } from '../lib/format';
+import { formatDate, formatDecimal, formatShortDate } from '../lib/format';
 import { t } from '@pfm/shared';
 import { appLocale } from '@pfm/shared';
 
@@ -113,7 +113,7 @@ export function ZakatPage() {
           <div>
             <dt className="inline text-slate-500">{t('النصاب:')}{' '}</dt>
             <dd className="inline font-semibold">
-              {t('{0} جم عيار {1} · {2}', [trimDecimal(s.nisabGrams), s.nisabKarat, ZAKAT_NISAB_MODE_LABELS[s.nisabMode]])}
+              {t('{0} جم عيار {1} · {2}', [formatDecimal(s.nisabGrams), s.nisabKarat, ZAKAT_NISAB_MODE_LABELS[s.nisabMode]])}
             </dd>
           </div>
           <div>

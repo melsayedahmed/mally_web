@@ -1,3 +1,4 @@
+import { formatPercent } from '@pfm/shared';
 import {
   CERTIFICATE_RATE_TYPE_LABELS,
   CERTIFICATE_RECORDED_RATE_TYPES,
@@ -26,7 +27,7 @@ import { StatusBadge } from '../features/settings/components';
 import { StatTile } from '../features/transactions/charts';
 import { ApiError } from '../lib/api';
 import { cn } from '../lib/cn';
-import { formatDate, formatShortDate, trimDecimal } from '../lib/format';
+import { formatDate, formatDecimal, formatShortDate } from '../lib/format';
 import { t } from '@pfm/shared';
 
 function daysText(days: number) {
@@ -72,8 +73,8 @@ function RateTimeline({ c, onRemove }: { c: CertificateDetail; onRemove: (change
           {rows.map((r) => (
             <tr key={r.id} className="border-t border-slate-100 dark:border-slate-800">
               <td className="num px-3 py-2">{formatShortDate(r.from)}</td>
-              {floating && <td className="num px-3 py-2 text-end">{r.reference ? `${trimDecimal(r.reference)}%` : '—'}</td>}
-              <td className="num px-3 py-2 text-end font-semibold">{trimDecimal(r.rate)}%</td>
+              {floating && <td className="num px-3 py-2 text-end">{r.reference ? formatPercent(r.reference, { maximumFractionDigits: 6 }) : '—'}</td>}
+              <td className="num px-3 py-2 text-end font-semibold">{formatDecimal(r.rate)}%</td>
               <td className="px-3 py-2 text-xs text-slate-500">{r.notes}</td>
               {recorded && (
                 <td className="px-3 py-2 text-end">
@@ -168,17 +169,17 @@ function DetailsModal({ id, onClose, onEdit, onDelete }: { id: number; onClose: 
               <dt className="text-slate-500">{t('نوع العائد')}</dt>
               <dd>{CERTIFICATE_RATE_TYPE_LABELS[c.rateType]}</dd>
               <dt className="text-slate-500">{c.rateType === 'fixed' ? t('العائد السنوي') : t('العائد الحالي')}</dt>
-              <dd className="num">{trimDecimal(c.currentRatePercent)}%</dd>
+              <dd className="num">{formatDecimal(c.currentRatePercent)}%</dd>
               {c.rateType !== 'fixed' && (
                 <>
                   <dt className="text-slate-500">{t('متوسط العائد على المدة')}</dt>
-                  <dd className="num">{trimDecimal(c.averageRatePercent)}%</dd>
+                  <dd className="num">{formatDecimal(c.averageRatePercent)}%</dd>
                 </>
               )}
               {c.rateType === 'floating' && (
                 <>
                   <dt className="text-slate-500">{t('الهامش فوق السعر المرجعي')}</dt>
-                  <dd className="num">{trimDecimal(c.rateMarginPercent!)}%</dd>
+                  <dd className="num">{formatDecimal(c.rateMarginPercent!)}%</dd>
                 </>
               )}
               <dt className="text-slate-500">{t('المدة')}</dt>
@@ -393,7 +394,7 @@ export function CertificatesPage() {
         <span className="flex flex-col">
           <span className="font-medium text-slate-800 dark:text-slate-100">{c.certificateNumber}</span>
           <span className="text-[11px] text-slate-400">
-            {c.bankName ?? '—'} · {trimDecimal(c.currentRatePercent)}%{c.rateType === 'fixed' ? '' : ` ${CERTIFICATE_RATE_TYPE_LABELS[c.rateType].replace('عائد ', '')}`}{' '}{t('· {0} سنة', [c.durationYears])}
+            {c.bankName ?? '—'} · {formatDecimal(c.currentRatePercent)}%{c.rateType === 'fixed' ? '' : ` ${CERTIFICATE_RATE_TYPE_LABELS[c.rateType].replace('عائد ', '')}`}{' '}{t('· {0} سنة', [c.durationYears])}
           </span>
         </span>
       ),

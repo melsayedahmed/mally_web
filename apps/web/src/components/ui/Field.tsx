@@ -1,7 +1,8 @@
 import { AlertCircle, ChevronDown, Eye, EyeOff } from 'lucide-react';
-import { type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes, useId, useState } from 'react';
+import { type ChangeEvent, type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes, useId, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../../lib/cn';
 import { currencyText, useMoneyCurrency } from '../../lib/currency';
+import { applyNumberEdit, groupNumber, skipSeparator } from '../../lib/number-input';
 import { usePrivacy } from '../../lib/privacy';
 import { t } from '@pfm/shared';
 
@@ -50,9 +51,57 @@ export function FieldShell({ label, error, hint, required, children }: FieldShel
 
 type Common = { label: string; error?: string; hint?: string };
 
-/** `money`: a price / amount typed as text (e.g. 4 decimals) — shown as discs in privacy mode until focused, its value untouched. */
-export function TextField({ label, error, hint, className, required, money = false, ...rest }: Common & InputHTMLAttributes<HTMLInputElement> & { money?: boolean }) {
+type InputProps = InputHTMLAttributes<HTMLInputElement>;
+
+/**
+ * Thousands separators while typing (lib/number-input): the input shows the
+ * value grouped, the form's onChange still receives the raw value in
+ * `e.target.value` ("1234.50", never "1,234.50"), and the caret keeps its
+ * place among the digits. Only for a controlled text value; anything else is
+ * passed through untouched.
+ */
+export function useGroupedInput(enabled: boolean, props: InputProps): InputProps {
+  const ref = useRef<HTMLInputElement>(null);
+  const caret = useRef<number | null>(null);
+  const active = enabled && typeof props.value === 'string' && props.type !== 'number';
+  const display = active ? groupNumber(props.value as string) : props.value;
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (caret.current !== null && el && el === document.activeElement) el.setSelectionRange(caret.current, caret.current);
+    caret.current = null;
+  });
+  if (!active) return props;
+  const { onChange, onKeyDown } = props;
+  return {
+    ...props,
+    ref,
+    value: display,
+    onChange: (e: ChangeEvent<HTMLInputElement>) => {
+      const el = e.target;
+      const edit = applyNumberEdit(el.value, el.selectionStart ?? el.value.length);
+      // The form sees the raw value; the input then shows it grouped, caret in place.
+      el.value = edit.raw;
+      onChange?.(e);
+      el.value = edit.display;
+      el.setSelectionRange(edit.caret, edit.caret);
+      caret.current = edit.caret;
+    },
+    onKeyDown: (e: KeyboardEvent<HTMLInputElement>) => {
+      const el = e.currentTarget;
+      const to = skipSeparator(el.value, el.selectionStart ?? 0, el.selectionEnd ?? 0, e.key);
+      if (to !== null) el.setSelectionRange(to, to);
+      onKeyDown?.(e);
+    },
+  } as InputProps;
+}
+
+/**
+ * `money`: a price / amount typed as text (e.g. 4 decimals) — shown as discs in privacy mode until focused, its value untouched.
+ * `grouped`: thousands separators while typing (on for `money`); for amounts and quantities, never for percentages, counts of days or ids.
+ */
+export function TextField({ label, error, hint, className, required, money = false, grouped, ...props }: Common & InputProps & { money?: boolean; grouped?: boolean }) {
   const hidden = usePrivacy();
+  const rest = useGroupedInput(grouped ?? money, props);
   return (
     <FieldShell label={label} error={error} hint={hint} required={required}>
       {(id, describedBy) => (
@@ -110,7 +159,9 @@ export function PasswordField({ label, error, hint, className, required, ...rest
  * left-aligned digits with the currency as a fixed chip — `currency`: the
  * amount's (the chosen wallet's), else the screen's (MoneyCurrency).
  */
-export function MoneyField({ label, error, hint, required, compact = false, currency, ...rest }: Common & InputHTMLAttributes<HTMLInputElement> & { compact?: boolean; currency?: string | null }) {
+export function MoneyField({ label, error, hint, required, compact = false, currency, grouped = true, ...props }: Common & InputProps & { compact?: boolean; currency?: string | null; grouped?: boolean }) {
+  // Thousands separators while typing; the form still holds the raw amount.
+  const rest = useGroupedInput(grouped, props);
   // Privacy mode: the value stays real (never masked text); it shows as discs until focused.
   const hidden = usePrivacy();
   const screen = useMoneyCurrency();

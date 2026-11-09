@@ -1,7 +1,7 @@
+import { formatCount } from '@pfm/shared';
 import type { AdminWarning } from '@pfm/shared';
 import { formatTimestamp } from '../../lib/format';
 import { t } from '@pfm/shared';
-import { appLocale } from '@pfm/shared';
 
 /** Steps of the daily scheduled job, as recorded in each run. */
 export const JOB_STEPS: Record<string, string> = {
@@ -17,7 +17,7 @@ export const JOB_STEPS: Record<string, string> = {
   email: t('رسائل البريد'),
 };
 
-const n = (v: number) => new Intl.NumberFormat(appLocale()).format(v);
+const n = (v: number) => formatCount(v);
 
 /** Wording and destination of a warning the API reported (the rule itself is adminWarnings in @pfm/shared). */
 export function warningText(w: AdminWarning): { title: string; detail: string; to: string } {

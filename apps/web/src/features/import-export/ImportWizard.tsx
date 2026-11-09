@@ -1,3 +1,4 @@
+import { formatCount, formatNumber } from '@pfm/shared';
 import {
   type ColumnMapping,
   DATASETS,
@@ -69,7 +70,7 @@ const DATA_PAGE: Record<ImportDatasetKey, { path: string; label: string }> = {
   income_sources: { path: '/settings', label: t('الإعدادات') },
 };
 
-export const formatBytes = (n: number) => (n < 1024 ? t('{0} بايت', [n]) : n < 1024 * 1024 ? t('{0} كيلوبايت', [(n / 1024).toFixed(1)]) : t('{0} ميجابايت', [(n / 1024 / 1024).toFixed(2)]));
+export const formatBytes = (n: number) => (n < 1024 ? t('{0} بايت', [n]) : n < 1024 * 1024 ? t('{0} كيلوبايت', [formatNumber(n / 1024, { minimumFractionDigits: 1, maximumFractionDigits: 1 })]) : t('{0} ميجابايت', [formatNumber(n / 1024 / 1024, { minimumFractionDigits: 2, maximumFractionDigits: 2 })]));
 const FILE_LABEL = { xlsx: 'Excel (.xlsx)', xls: 'Excel 97-2003 (.xls)', csv: 'CSV' } as const;
 
 const STATUS: Record<PreviewRow['status'], { label: string; tone: BadgeTone }> = {
@@ -112,7 +113,7 @@ function Stat({ label, value, tone }: { label: string; value: number; tone?: 'su
   return (
     <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 px-4 py-3 dark:border-slate-800 dark:bg-slate-950/40">
       <p className="text-xs font-semibold text-slate-500">{label}</p>
-      <p className={cn('mt-1 text-2xl font-extrabold tabular-nums text-slate-900 dark:text-white', tone && color[tone])}>{value.toLocaleString('en')}</p>
+      <p className={cn('mt-1 text-2xl font-extrabold tabular-nums text-slate-900 dark:text-white', tone && color[tone])}>{formatCount(value)}</p>
     </div>
   );
 }
@@ -327,7 +328,7 @@ export function ImportWizard() {
           setResult(r);
           setStep('result');
           if (r.status === 'failed') toast.error(t('فشل الاستيراد ولم يُحفظ أي سجل'));
-          else toast.success(t('تم استيراد {0} سجل', [r.imported.toLocaleString('en')]));
+          else toast.success(t('تم استيراد {0} سجل', [formatCount(r.imported)]));
         },
         onError: (e) => toast.error(errorMessage(e)),
       },
@@ -461,20 +462,20 @@ export function ImportWizard() {
               </span>
               <span>{formatBytes(analysis.file.size)}</span>
               <span>{FILE_LABEL[analysis.file.type]}</span>
-              <span>{t('{0} صف', [sheet.rows.length.toLocaleString('en')])}</span>
+              <span>{t('{0} صف', [formatCount(sheet.rows.length)])}</span>
             </div>
             {analysis.previousImports.length > 0 && (
               <Notice tone="warning">
                 <AlertTriangle className="mt-1 size-4 shrink-0" aria-hidden />
                 <span>
-                  {t('تم استيراد هذا الملف من قبل ({0} — {1} سجل). السجلات الموجودة بالفعل ستظهر كمكررة ولن تُضاف مرة أخرى.', [formatTimestamp(analysis.previousImports[0]!.createdAt), analysis.previousImports[0]!.rowsImported.toLocaleString('en')])}
+                  {t('تم استيراد هذا الملف من قبل ({0} — {1} سجل). السجلات الموجودة بالفعل ستظهر كمكررة ولن تُضاف مرة أخرى.', [formatTimestamp(analysis.previousImports[0]!.createdAt), formatCount(analysis.previousImports[0]!.rowsImported)])}
                 </span>
               </Notice>
             )}
             {sheet.tooManyRows && (
               <Notice tone="danger">
                 <XCircle className="mt-1 size-4 shrink-0" aria-hidden />
-                <span>{t('الورقة تحتوي على أكثر من {0} صف؛ تُستورد أول {1} صف فقط. قسّم الملف لاستيراد الباقي.', [IMPORT_LIMITS.maxRows.toLocaleString('en'), IMPORT_LIMITS.maxRows.toLocaleString('en')])}</span>
+                <span>{t('الورقة تحتوي على أكثر من {0} صف؛ تُستورد أول {1} صف فقط. قسّم الملف لاستيراد الباقي.', [formatCount(IMPORT_LIMITS.maxRows), formatCount(IMPORT_LIMITS.maxRows)])}</span>
               </Notice>
             )}
             <div className="grid gap-3 sm:grid-cols-2">
@@ -768,7 +769,7 @@ export function ImportWizard() {
               {filtered.length > visible && (
                 <div className="p-3 text-center">
                   <Button variant="secondary" size="sm" onClick={() => setVisible((v) => v + 500)}>
-                    {t('عرض المزيد ({0} صف آخر)', [(filtered.length - visible).toLocaleString('en')])}
+                    {t('عرض المزيد ({0} صف آخر)', [formatCount(filtered.length - visible)])}
                   </Button>
                 </div>
               )}
@@ -777,8 +778,8 @@ export function ImportWizard() {
 
           <div className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-raised backdrop-blur dark:border-slate-700 dark:bg-slate-900/95">
             <p className="text-[13px] text-slate-600 dark:text-slate-300">
-              {t('سيتم استيراد')}{' '}<b className="tabular-nums text-slate-900 dark:text-white">{toImport.toLocaleString('en')}</b>{' '}{t('سجل')}
-              {preview.errors > 0 && <>{' '}{t('· {0} صف به أخطاء لن يُستورد', [preview.errors.toLocaleString('en')])}</>}
+              {t('سيتم استيراد')}{' '}<b className="tabular-nums text-slate-900 dark:text-white">{formatCount(toImport)}</b>{' '}{t('سجل')}
+              {preview.errors > 0 && <>{' '}{t('· {0} صف به أخطاء لن يُستورد', [formatCount(preview.errors)])}</>}
             </p>
             <div className="flex gap-2">
               <Button variant="secondary" onClick={reset} disabled={commit.isPending}>
@@ -788,7 +789,7 @@ export function ImportWizard() {
                 {t('الأعمدة')}
               </Button>
               <Button onClick={doImport} loading={commit.isPending} disabled={toImport === 0 || previewM.isPending}>
-                {t('استيراد السجلات الصالحة ({0})', [toImport.toLocaleString('en')])}
+                {t('استيراد السجلات الصالحة ({0})', [formatCount(toImport)])}
               </Button>
             </div>
           </div>
@@ -866,7 +867,7 @@ export function ImportWizard() {
           <ConfirmDialog
             open={confirmUndo}
             title={t('التراجع عن الاستيراد؟')}
-            message={t('سيتم حذف {0} سجل أنشأها هذا الاستيراد فقط (حتى لو عدّلتها لاحقاً). بياناتك السابقة لن تتأثر.', [result.imported.toLocaleString('en')])}
+            message={t('سيتم حذف {0} سجل أنشأها هذا الاستيراد فقط (حتى لو عدّلتها لاحقاً). بياناتك السابقة لن تتأثر.', [formatCount(result.imported)])}
             confirmLabel={t('تراجع')}
             busy={undo.isPending}
             onCancel={() => setConfirmUndo(false)}

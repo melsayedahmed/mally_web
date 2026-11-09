@@ -1,3 +1,4 @@
+import { formatPercent } from '@pfm/shared';
 import { type MonthlyReport, type Period, addMonths, today } from '@pfm/shared';
 import { Link } from 'react-router';
 import { CalendarCheck2, Download, Printer } from 'lucide-react';
@@ -42,7 +43,7 @@ function Section({ title, subtitle, children }: { title: string; subtitle?: stri
 }
 
 // Same 2-decimal percent format as the dashboard (engine strings shown as-is).
-const percent = (v: string | null) => (v === null ? '—' : `${v}%`);
+const percent = (v: string | null) => formatPercent(v, { keepDecimals: true });
 
 function ReportBody({ r }: { r: MonthlyReport }) {
   const top = r.statistics.highestSpendingCategory;

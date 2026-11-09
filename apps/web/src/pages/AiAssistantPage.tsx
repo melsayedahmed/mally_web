@@ -1,3 +1,4 @@
+import { formatPercent } from '@pfm/shared';
 import {
   AI_LIMITS,
   AI_SUGGESTED_PROMPTS,
@@ -206,11 +207,11 @@ function SnapshotPanel() {
                   [t('دخل هذا الشهر'), <MoneyText key="i" value={s.currentMonth.income} />],
                   [t('مصروفات هذا الشهر'), <MoneyText key="e" value={s.currentMonth.expenses} />],
                   [t('الصافي'), <MoneyText key="n" value={s.currentMonth.net} colored />],
-                  [t('نسبة الادخار'), s.currentMonth.savingsRatePercent === null ? '—' : `${s.currentMonth.savingsRatePercent}%`],
+                  [t('نسبة الادخار'), formatPercent(s.currentMonth.savingsRatePercent, { keepDecimals: true })],
                   [t('إجمالي الأرصدة'), <MoneyText key="b" value={s.totalBalance} />],
                   [t('متوقع صرفه هذا الشهر'), <MoneyText key="p" value={s.currentMonth.projectedMonthExpenses} />],
                   [t('متكررة خلال 30 يوماً'), t('{0} موعد', [s.recurring.next30Days.count])],
-                  [t('استخدام الميزانية'), s.budget?.usagePercent ? `${s.budget.usagePercent}%` : t('لا توجد ميزانية')],
+                  [t('استخدام الميزانية'), s.budget?.usagePercent ? formatPercent(s.budget.usagePercent, { keepDecimals: true }) : t('لا توجد ميزانية')],
                   [t('سلف مستحقة لك'), <MoneyText key="l" value={s.loans.outstanding} />],
                 ].map(([label, value]) => (
                   <div key={String(label)}>

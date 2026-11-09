@@ -5,6 +5,7 @@
  * (total − capital). Figures come from the server (investmentAccount); this
  * only lays them out.
  */
+import { formatPercent } from '@pfm/shared';
 import type { InvestmentAccountFigures } from '@pfm/shared';
 import { Money } from '@pfm/shared';
 import { Info } from 'lucide-react';
@@ -63,7 +64,7 @@ export function AccountBreakdown({ account, title = t('حساب البورصة �
               {total && values[p.key] !== null && (
                 <>
                   <span className="num" dir="ltr">
-                    {share(values[p.key]!, total).toFixed(1)}%
+                    {formatPercent(share(values[p.key]!, total), { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
                   </span>
                   {' · '}
                 </>

@@ -5,6 +5,7 @@
  * outcomes; a stock to watch (added to an investment portfolio with no shares);
  * a note saved to the existing decision journal. Reading records nothing.
  */
+import { formatCount, formatNumber, formatPercent } from '@pfm/shared';
 import {
   type CommandCenter,
   type IndicatorGap,
@@ -237,11 +238,11 @@ function PastRow({ p }: { p: PastSignal }) {
     <li className="flex flex-col gap-0.5 py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
       <span className="flex flex-col gap-0.5">
         <span className="text-sm font-semibold text-slate-900 dark:text-white">{SIGNAL_LABELS[p.code]} <Badge tone={directionTone[p.direction]}>{SIGNAL_DIRECTION_LABELS[p.direction]}</Badge></span>
-        <span className="text-xs text-slate-500">{t('في {0} عند {1} · بعدها {2} سعرًا مسجلًا', [formatShortDate(p.date), p.closeThen.toFixed(2), p.pricesSince])}</span>
+        <span className="text-xs text-slate-500">{t('في {0} عند {1} · بعدها {2} سعرًا مسجلًا', [formatShortDate(p.date), formatNumber(p.closeThen, { minimumFractionDigits: 2, maximumFractionDigits: 2 }), formatCount(p.pricesSince)])}</span>
       </span>
       <span className="flex flex-col gap-0.5 sm:items-end">
         <span className={cn('num text-sm font-bold', p.changePercent > 0 ? 'text-emerald-600' : p.changePercent < 0 ? 'text-rose-600' : 'text-slate-700 dark:text-slate-200')}>
-          {`${p.changePercent > 0 ? '+' : ''}${p.changePercent.toFixed(2)}%`}
+          {formatPercent(p.changePercent, { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'exceptZero' })}
         </span>
         <span className="text-xs text-slate-500">{verdict}</span>
       </span>

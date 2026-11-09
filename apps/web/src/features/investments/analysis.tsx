@@ -6,6 +6,7 @@
  * states its period, data coverage, currency and the reason when it cannot
  * be calculated reliably.
  */
+import { formatNumber, formatPercent } from '@pfm/shared';
 import {
   type BenchmarkStatus,
   type Drawdown,
@@ -103,7 +104,7 @@ export function PeriodsTable({ rows, benchmark }: { rows: InvestmentPeriodCompar
               )}
               {withBenchmark && (
                 <td className={cn('num [direction:rtl] px-3 py-2.5 text-end font-semibold', r.difference === null ? 'text-slate-400' : Number(r.difference) >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400')}>
-                  {r.difference === null ? '—' : <span dir="ltr">{`${Number(r.difference) > 0 ? '+' : Number(r.difference) < 0 ? '−' : ''}${Math.abs(Number(r.difference)).toFixed(2)}`}</span>}
+                  {r.difference === null ? '—' : <span dir="ltr">{formatNumber(r.difference, { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'exceptZero' })}</span>}
                 </td>
               )}
             </tr>
@@ -320,7 +321,7 @@ function AnalysisBody({ a, range, setRange }: { a: InvestmentPerformanceAnalysis
                       <p className="font-semibold">{s.name}</p>
                       <p className="text-[11px] text-slate-500">{s.priceSource === 'manual' ? tl('أسعار يدوية') : tl('أسعار المزود')}</p>
                     </td>
-                    <td className="num [direction:rtl] px-3 py-2.5 text-end">{s.weight ? `${s.weight}%` : '—'}</td>
+                    <td className="num [direction:rtl] px-3 py-2.5 text-end">{s.weight ? formatPercent(s.weight, { keepDecimals: true }) : '—'}</td>
                     <td className="num [direction:rtl] px-3 py-2.5 text-end">{s.observations + (s.observations ? 1 : 0)}</td>
                     <td className="px-3 py-2.5 text-end">{s.volatility.available ? <span className="num">{s.volatility.annualized}%</span> : <span className="text-[11px] text-slate-500">{s.volatility.reason === 'irregular' ? tl('تسجيلات متباعدة') : tl('بيانات غير كافية')}</span>}</td>
                     <td className="px-3 py-2.5 text-end">

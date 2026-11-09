@@ -20,7 +20,7 @@ import { Button } from '../../components/ui/Button';
 import { MoneyText } from '../../components/ui/Card';
 import { MoneyField, SelectField, TextAreaField, TextField } from '../../components/ui/Field';
 import { Modal } from '../../components/ui/Modal';
-import { formatShortDate, trimDecimal } from '../../lib/format';
+import { formatDecimal, formatShortDate } from '../../lib/format';
 import { newRequestId } from '../../lib/request-id';
 import { useMasterList } from '../settings/hooks';
 import { useEntityForm } from '../settings/useEntityForm';
@@ -31,7 +31,7 @@ import { t } from '@pfm/shared';
 
 /** "5 جم عيار 24 · 2026-05-07 · سبيكة" (silver: "100 جم فضة 999 · …") */
 export const pieceLabel = (p: Pick<GoldTransactionItem, 'metal' | 'weightGrams' | 'karat' | 'date' | 'description'>) =>
-  t('{0} جم {1} · {2}{3}', [trimDecimal(p.weightGrams), purityLabel(p.metal, p.karat), formatShortDate(p.date), p.description ? ` · ${p.description}` : '']);
+  t('{0} جم {1} · {2}{3}', [formatDecimal(p.weightGrams), purityLabel(p.metal, p.karat), formatShortDate(p.date), p.description ? ` · ${p.description}` : '']);
 
 const money = (v: string) => {
   try {
@@ -159,7 +159,7 @@ export function GoldSaleModal({
           <option value="">{t('اختر القطعة…')}</option>
           {choices.map((p) => (
             <option key={p.id} value={p.id}>
-              {t('{0} — متاح {1} جم', [pieceLabel(p), trimDecimal(p.id === sale?.sourcePurchaseId ? goldPieceAvailableGrams(p, records, sale.id) : p.remainingGrams)])}
+              {t('{0} — متاح {1} جم', [pieceLabel(p), formatDecimal(p.id === sale?.sourcePurchaseId ? goldPieceAvailableGrams(p, records, sale.id) : p.remainingGrams)])}
             </option>
           ))}
         </SelectField>
@@ -175,11 +175,11 @@ export function GoldSaleModal({
               value={form.weightGrams}
               onChange={(e) => set('weightGrams', e.target.value)}
               error={errors.weightGrams}
-              hint={available !== null ? t('المتاح من القطعة {0} جم', [trimDecimal(available)]) : t('حتى 3 منازل عشرية')}
+              hint={available !== null ? t('المتاح من القطعة {0} جم', [formatDecimal(available)]) : t('حتى 3 منازل عشرية')}
             />
             {available !== null && !new FinanceDecimal(available).isZero() && form.weightGrams !== available && (
               <button type="button" className="w-fit text-xs font-semibold text-brand-700 hover:underline dark:text-brand-400" onClick={() => set('weightGrams', available)}>
-                {t('بيع كل المتاح ({0} جم)', [trimDecimal(available)])}
+                {t('بيع كل المتاح ({0} جم)', [formatDecimal(available)])}
               </button>
             )}
           </div>
@@ -209,7 +209,7 @@ export function GoldSaleModal({
           ))}
           <div>
             <dt className="text-slate-500">{t('يتبقى من القطعة')}</dt>
-            <dd className="num text-sm font-semibold">{preview ? t('{0} جم', [trimDecimal(preview.remainingGrams)]) : <span className="text-slate-400">—</span>}</dd>
+            <dd className="num text-sm font-semibold">{preview ? t('{0} جم', [formatDecimal(preview.remainingGrams)]) : <span className="text-slate-400">—</span>}</dd>
           </div>
         </dl>
 

@@ -1,3 +1,4 @@
+import { formatNumber, formatPercent } from '@pfm/shared';
 import { Money, type RealizedGroup, type RealizedSale, addMonths, today } from '@pfm/shared';
 import { formatMoney } from '../lib/money';
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Coins, Download, Receipt } from 'lucide-react';
@@ -38,7 +39,7 @@ function periodRange(key: PeriodKey, from: string, to: string): { from?: string;
   return {};
 }
 
-const pct = (p: string | null) => (p === null ? '—' : `${Number(p) > 0 ? '+' : Number(p) < 0 ? '−' : ''}${Math.abs(Number(p)).toFixed(2)}%`);
+const pct = (p: string | null) => formatPercent(p, { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'exceptZero' });
 const monthLabel = (key: string) => new Intl.DateTimeFormat(appLocale(), { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${key}-01T00:00:00Z`));
 
 type SortKey = 'date' | 'realized' | 'returnPercent' | 'proceeds';
@@ -306,7 +307,7 @@ export function RealizedReportPage() {
             <Kpi label={tl('إجمالي الخسائر')}>
               <MoneyText value={t.loss} className="text-rose-600 dark:text-rose-400" />
             </Kpi>
-            <Kpi label={tl('رسوم وضرائب البيع')} hint={tl('رسوم {0} · ضرائب {1}', [Number(t.fees).toFixed(2), Number(t.taxes).toFixed(2)])}>
+            <Kpi label={tl('رسوم وضرائب البيع')} hint={tl('رسوم {0} · ضرائب {1}', [formatNumber(t.fees, { minimumFractionDigits: 2 }), formatNumber(t.taxes, { minimumFractionDigits: 2 })])}>
               <MoneyText value={Money.of(t.fees).plus(t.taxes).toString()} />
             </Kpi>
             <Kpi label={tl('عمليات البيع')} hint={tl('إجمالي البيع {0}', [formatMoney(t.gross)])}>

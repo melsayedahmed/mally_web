@@ -1,4 +1,5 @@
 /** Shared visual pieces of the financial journey: icons, progress, league and rarity marks. */
+import { formatCount } from '@pfm/shared';
 import { type League, type LevelInfo, RARITY_LABELS, type Rarity } from '@pfm/shared';
 import {
   Banknote,
@@ -44,7 +45,8 @@ export const ICONS: Record<string, LucideIcon> = {
 };
 export const iconOf = (key: string): LucideIcon => ICONS[key] ?? Trophy;
 
-export const n = (v: number) => v.toLocaleString('en');
+/** XP and other counters, grouped in the interface language. */
+export const n = (v: number) => formatCount(v);
 
 /** Slim progress bar (brand gradient); `value` 0–100. */
 export function Progress({ value, className, tone = 'brand', label }: { value: number; className?: string; tone?: 'brand' | 'amber' | 'muted'; label?: string }) {

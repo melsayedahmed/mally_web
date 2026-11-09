@@ -25,23 +25,21 @@ import { cn } from '../../lib/cn';
 import { MASK, amountsHidden, usePrivacy } from '../../lib/privacy';
 import { formatShortDate, formatTimestamp } from '../../lib/format';
 import { t as tl } from '@pfm/shared';
-import { appLocale } from '@pfm/shared';
-
-const qtyFormat = new Intl.NumberFormat(appLocale(), { maximumFractionDigits: 4 });
-const priceFormat = new Intl.NumberFormat(appLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+import { formatCompact, formatNumber, formatPercent } from '@pfm/shared';
 
 /** Shares, e.g. "1,250" or "10.5". */
-export const formatQty = (q: string) => qtyFormat.format(q as Intl.StringNumericLiteral);
+export const formatQty = (q: string) => formatNumber(q, { maximumFractionDigits: 4 });
 /** A share price without the currency (2–4 decimals). */
+const priceText = (p: string) => formatNumber(p, { minimumFractionDigits: 2, maximumFractionDigits: 4 });
 /** Index points (not money): never masked. */
-export const formatIndexPoints = (p: string) => priceFormat.format(p as Intl.StringNumericLiteral);
+export const formatIndexPoints = priceText;
 /** A share / gold price (money): masked in privacy mode. */
 export const formatPrice = (p: string) => (amountsHidden() ? MASK : formatIndexPoints(p));
 
 export function PriceText({ value, className }: { value: string; className?: string }) {
   return (
     <span dir="rtl" className={cn('inline-flex items-baseline gap-1 whitespace-nowrap', className)}>
-      <span className="num">{priceFormat.format(value as Intl.StringNumericLiteral)}</span>
+      <span className="num">{priceText(value)}</span>
       <span className="text-[0.72em] font-medium opacity-60">{tl('ج.م')}</span>
     </span>
   );
@@ -143,7 +141,7 @@ export function PortfolioSwitcher({ portfolios, currentId, onAdd }: { portfolios
   );
 }
 
-const pctFormat = (p: string) => `${Number(p) > 0 ? '+' : Number(p) < 0 ? '−' : ''}${Math.abs(Number(p)).toFixed(2)}%`;
+const pctFormat = (p: string) => formatPercent(p, { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'exceptZero' });
 const direction = (value: string | null) => (value === null ? 0 : Money.of(value).isPositive() ? 1 : Money.of(value).isNegative() ? -1 : 0);
 
 /** A gain / loss in EGP: arrow + sign + colour (never colour alone). */
@@ -524,7 +522,8 @@ export function niceTicks(min: number, max: number, count = 4): number[] {
   return ticks;
 }
 
-export const compact = new Intl.NumberFormat(appLocale(), { notation: 'compact', maximumFractionDigits: 1 });
+/** Chart axis labels (compact, in the interface language). */
+export const compact = { format: (v: number) => formatCompact(v) };
 const M = { top: 14, bottom: 26, left: 6, right: 48 };
 const VALUE = 'var(--color-chart-income)';
 const INVESTED = 'var(--color-chart-expense)';

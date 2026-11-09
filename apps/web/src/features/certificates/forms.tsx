@@ -29,7 +29,7 @@ import { Button } from '../../components/ui/Button';
 import { ExactAmountText } from '../../components/ui/Card';
 import { MoneyField, SelectField, TextAreaField, TextField } from '../../components/ui/Field';
 import { Modal } from '../../components/ui/Modal';
-import { formatDate, trimDecimal } from '../../lib/format';
+import { formatDate, formatDecimal, trimDecimal } from '../../lib/format';
 import { Segmented } from '../payday/forms';
 import { useMasterList } from '../settings/hooks';
 import { optionLabel, selectableOptions, inCurrency } from '../settings/options';
@@ -222,7 +222,7 @@ export function CertificateFormModal({ certificate, onClose }: { certificate?: C
               error={errors.rateMarginPercent ?? rateError ?? undefined}
               hint={
                 form.referenceRatePercent && form.rateMarginPercent && !rateError
-                  ? tl('العائد = {0}%', [trimDecimal(floatingRate(form.referenceRatePercent, form.rateMarginPercent))])
+                  ? tl('العائد = {0}%', [formatDecimal(floatingRate(form.referenceRatePercent, form.rateMarginPercent))])
                   : tl('يُضاف للسعر المرجعي، ويمكن أن يكون سالباً')
               }
             />
@@ -305,7 +305,7 @@ export function CertificateFormModal({ certificate, onClose }: { certificate?: C
               )}
               {declining && (
                 <>
-                  {tl('{0}متوسط العائد على المدة', [' '])}{' '}<span className="num">{trimDecimal(preview.averageRatePercent)}%</span>.
+                  {tl('{0}متوسط العائد على المدة', [' '])}{' '}<span className="num">{formatDecimal(preview.averageRatePercent)}%</span>.
                 </>
               )}
               {(form.rateType === 'variable' || floating) && <>{' '}{tl('الإجمالي محسوب على آخر نسبة معروفة، ويُعاد حسابه مع كل تغيير.')}</>}
@@ -409,7 +409,7 @@ export function RateChangeModal({ certificate, onClose }: { certificate: Certifi
             value={form.rate}
             onChange={(v) => set('rate', v)}
             error={errors.ratePercent ?? errors.referenceRatePercent}
-            hint={floating ? (applied ? tl('العائد = {0}% (الهامش {1}%)', [trimDecimal(applied), trimDecimal(certificate.rateMarginPercent!)]) : tl('يُضاف الهامش {0}%', [trimDecimal(certificate.rateMarginPercent!)])) : undefined}
+            hint={floating ? (applied ? tl('العائد = {0}% (الهامش {1}%)', [formatDecimal(applied), formatDecimal(certificate.rateMarginPercent!)]) : tl('يُضاف الهامش {0}%', [formatDecimal(certificate.rateMarginPercent!)])) : undefined}
           />
         </div>
         <TextAreaField label={tl('ملاحظات')} maxLength={200} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />

@@ -1,4 +1,5 @@
 export * from './money';
+export * from './number-format';
 export * from './currency';
 export * from './i18n';
 export * from './dates';

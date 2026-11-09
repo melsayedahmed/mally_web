@@ -5,6 +5,7 @@
  * form with a preview computed by the server's engine before saving.
  * Every figure comes from the server; nothing is calculated in the browser.
  */
+import { formatPercent, formatNumber } from '@pfm/shared';
 import {
   CORPORATE_ACTION_GROUP_LABELS,
   CORPORATE_ACTION_LABELS,
@@ -45,7 +46,7 @@ import { EmptyState, ErrorState, Skeleton } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
 import { ApiError } from '../../lib/api';
 import { cn } from '../../lib/cn';
-import { formatShortDate, formatTimestamp } from '../../lib/format';
+import { formatShortDate, formatTimestamp, trimDecimal } from '../../lib/format';
 import { type CorporateActionFilters, heldOnDate, previewCorporateAction, useCorporateAction, useCorporateActions, useInvestmentMutations } from './hooks';
 import { newRequestId } from '../../lib/request-id';
 import { t as tl } from '@pfm/shared';
@@ -53,7 +54,8 @@ import { t as tl } from '@pfm/shared';
 const PAGE = 20;
 const STATE_TONES: Record<CorporateActionGroup, BadgeTone> = { pending: 'info', completed: 'success', partial: 'warning', cancelled: 'neutral' };
 const panel = 'rounded-2xl bg-white shadow-xs ring-1 ring-slate-200/80 dark:bg-slate-900 dark:ring-slate-800';
-const q4 = (v: string | null | undefined) => (v ? (v.includes('.') ? v.replace(/\.?0+$/, '') : v) : '—');
+/** A quantity or ratio up to 4 decimals, grouped, trailing zeros dropped (display only). */
+const q4 = (v: string | null | undefined) => (v ? formatNumber(v, { maximumFractionDigits: 4 }) : '—');
 
 export function ActionStateBadge({ state }: { state: CorporateActionState }) {
   return <Badge tone={STATE_TONES[CORPORATE_ACTION_STATE_GROUPS[state]]}>{CORPORATE_ACTION_STATE_LABELS[state]}</Badge>;
@@ -470,7 +472,7 @@ function ExerciseModal({ d, onClose }: { d: CorporateActionDetail; onClose: () =
     >
       <div className="flex flex-col gap-4">
         <div className="grid gap-3 sm:grid-cols-2">
-          <TextField label={tl('عدد الأسهم المكتتب فيها')} required inputMode="decimal" dir="ltr" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} error={errors.quantity} hint={tl('القيمة ≈ {0} ج.م', [cost])} />
+          <TextField grouped label={tl('عدد الأسهم المكتتب فيها')} required inputMode="decimal" dir="ltr" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} error={errors.quantity} hint={tl('القيمة ≈ {0} ج.م', [cost])} />
           <TextField label={tl('تاريخ الدفع')} required type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} error={errors.date} />
           <MoneyField label={tl('رسوم')} value={form.fees} onChange={(e) => setForm({ ...form, fees: e.target.value })} error={errors.fees} />
           <MoneyField label={tl('ضرائب')} value={form.taxes} onChange={(e) => setForm({ ...form, taxes: e.target.value })} error={errors.taxes} />
@@ -619,7 +621,7 @@ export function ActionDetailModal({ id, onClose, onEdit }: { id: number; onClose
                 </Field>
               )}
               {a.targetAssetName && <Field label={tl('الأصل الموزَّع')}>{a.targetAssetName}</Field>}
-              {a.actionType === 'spinoff' && <Field label={tl('التكلفة المنقولة')}>{a.allocationPercent ? `${q4(a.allocationPercent)}%` : tl('معلّقة')}</Field>}
+              {a.actionType === 'spinoff' && <Field label={tl('التكلفة المنقولة')}>{a.allocationPercent ? formatPercent(a.allocationPercent, { maximumFractionDigits: 4 }) : tl('معلّقة')}</Field>}
               {a.announcementDate && <Field label={tl('الإعلان')}>{formatShortDate(a.announcementDate)}</Field>}
               {a.exDate && <Field label={tl('الاستحقاق (Ex-date)')}>{formatShortDate(a.exDate)}</Field>}
               {a.recordDate && <Field label={tl('القيد')}>{formatShortDate(a.recordDate)}</Field>}
@@ -816,7 +818,7 @@ export function ActionFormModal({
     if (!form.assetId || !date) return setErrors((e) => ({ ...e, eligibleQuantity: tl('اختر السهم وتاريخ الاستحقاق أو القيد أولاً') }));
     try {
       const h = await heldOnDate(Number(form.assetId), date);
-      set('eligibleQuantity', q4(h.quantity));
+      set('eligibleQuantity', trimDecimal(h.quantity)); // an input's value: raw, never grouped
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : tl('تعذر قراءة الرصيد'));
     }
@@ -958,7 +960,7 @@ export function ActionFormModal({
         {t !== 'split' && (
           <div className="flex items-end gap-2">
             <div className="flex-1">
-              <TextField label={tl('الأسهم المستحقة')} required inputMode="decimal" dir="ltr" value={form.eligibleQuantity} onChange={(e) => set('eligibleQuantity', e.target.value)} error={errors.eligibleQuantity} hint={tl('رصيدك في نهاية اليوم السابق لتاريخ الاستحقاق (أو تاريخ القيد).')} />
+              <TextField grouped label={tl('الأسهم المستحقة')} required inputMode="decimal" dir="ltr" value={form.eligibleQuantity} onChange={(e) => set('eligibleQuantity', e.target.value)} error={errors.eligibleQuantity} hint={tl('رصيدك في نهاية اليوم السابق لتاريخ الاستحقاق (أو تاريخ القيد).')} />
             </div>
             <Button variant="secondary" size="sm" className="mb-6" onClick={fillEligible}>
               {tl('من رصيدي')}

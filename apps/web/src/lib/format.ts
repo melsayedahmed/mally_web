@@ -9,7 +9,7 @@
  *   (day before month, as dates are written in Egypt). Only the display
  *   changes — never a stored date or the business day.
  */
-import { appTimeZone, currentLanguage } from '@pfm/shared';
+import { appTimeZone, currentLanguage, formatNumber } from '@pfm/shared';
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
 function formatter(kind: string, ar: string, en: string, opts: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
@@ -32,6 +32,13 @@ const timestampFormatter = () => formatter('timestamp', 'ar-EG-u-nu-latn', 'en-G
 
 /** Drop trailing fraction zeros of a decimal string: "8.500" → "8.5", "27.0000" → "27". No float conversion. */
 export const trimDecimal = (value: string) => (value.includes('.') ? value.replace(/0+$/, '').replace(/\.$/, '') : value);
+
+/**
+ * An exact decimal for display (grams, rates, factors): grouped thousands in
+ * the interface language, trailing fraction zeros dropped, no precision lost
+ * ("1250.500" → "1,250.5"). Never for an input's value: those stay trimDecimal.
+ */
+export const formatDecimal = (value: string) => formatNumber(value, { maximumFractionDigits: 8 });
 
 /** An instant (UTC ISO-8601) shown in the application timezone. */
 export const formatTimestamp = (ts: string) => timestampFormatter().format(new Date(ts));

@@ -1,3 +1,4 @@
+import { formatCount } from '@pfm/shared';
 import type { ActivityItem, AdminRange, AdminFinancialPrivacy, AdminWarning, SecurityEventItem } from '@pfm/shared';
 import {
   Activity,
@@ -28,7 +29,6 @@ import { cn } from '../../lib/cn';
 import { adminActionText } from './security';
 import { warningText } from './warnings';
 import { t as tl } from '@pfm/shared';
-import { appLocale } from '@pfm/shared';
 
 export const ACCENTS = {
   brand: 'bg-brand-500/10 text-brand-600 dark:text-brand-400',
@@ -94,7 +94,7 @@ export function PrivacyNotice({ privacy }: { privacy: AdminFinancialPrivacy }) {
   );
 }
 
-export const count = (n: number) => new Intl.NumberFormat(appLocale()).format(n);
+export const count = (n: number) => formatCount(n);
 
 const RANGE_LABELS: Record<AdminRange, string> = { '7d': tl('7 أيام'), '30d': tl('30 يوماً'), '90d': tl('90 يوماً'), '1y': tl('سنة') };
 

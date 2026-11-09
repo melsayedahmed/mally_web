@@ -6,6 +6,7 @@
  * Colours are the validated chart tokens; identity is never colour-alone
  * (legend + bar vs line shape). RTL: January is on the right.
  */
+import { formatCompact } from '@pfm/shared';
 import type { AnnualReportMonth } from '@pfm/shared';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { MoneyText } from '../../components/ui/Card';
@@ -14,12 +15,10 @@ import { cn } from '../../lib/cn';
 import { useFormatMoney } from '../../lib/currency';
 import { MASK, amountsHidden, usePrivacy } from '../../lib/privacy';
 import { t as tl } from '@pfm/shared';
-import { appLocale } from '@pfm/shared';
 
 const HEIGHT = 280;
 const M = { top: 16, bottom: 28, left: 8, right: 64 };
 
-const compact = new Intl.NumberFormat(appLocale(), { notation: 'compact', maximumFractionDigits: 1 });
 
 /** Geometry only — exact money values are always displayed from the strings. */
 const n = (v: string) => Number(v);
@@ -112,7 +111,7 @@ function AnnualChartPlot({ months }: { months: AnnualReportMonth[] }) {
           <g key={t}>
             <line x1={M.left} x2={M.left + plotW} y1={y(t)} y2={y(t)} className="stroke-slate-100 dark:stroke-slate-800" strokeDasharray={t === 0 ? undefined : '3 3'} />
             <text x={M.left + plotW + 8} y={y(t)} dy="0.32em" className="fill-slate-400 text-[11px]" textAnchor="start" direction="ltr">
-              {amountsHidden() ? MASK : compact.format(t)}
+              {amountsHidden() ? MASK : formatCompact(t)}
             </text>
           </g>
         ))}

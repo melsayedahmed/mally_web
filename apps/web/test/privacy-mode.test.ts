@@ -208,7 +208,8 @@ describe('rendered amounts', () => {
     bindPrivacyAccount(1);
     setAmountsHidden(true);
     const money = html(createElement(MoneyField, { label: 'المبلغ', value: '2500.00', onChange: () => undefined }));
-    expect(money).toContain('value="2500.00"');
+    // The real value (shown with thousands separators while typing; the form still holds "2500.00").
+    expect(money).toContain('value="2,500.00"');
     expect(money).toContain('privacy-mask');
     const price = html(createElement(TextField, { label: 'سعر السهم (ج.م)', money: true, value: '41.2500', onChange: () => undefined }));
     expect(price).toContain('value="41.2500"');

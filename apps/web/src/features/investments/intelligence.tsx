@@ -273,9 +273,9 @@ export function ProposalPanel({ portfolio }: { portfolio: PortfolioIntelligence 
           <option value={NEW_STOCK}>{tl('سهم غير موجود في المحفظة')}</option>
         </SelectField>
         {target === NEW_STOCK && <TextField label={tl('اسم السهم')} value={name} onChange={(e) => setName(e.target.value)} required maxLength={120} />}
-        <TextField label={tl('الكمية')} inputMode="decimal" value={quantity} onChange={(e) => setQuantity(e.target.value)} required />
-        <TextField label={tl('السعر المفترض')} inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} required />
-        <TextField label={tl('الرسوم (اختياري)')} inputMode="decimal" value={fees} onChange={(e) => setFees(e.target.value)} />
+        <TextField grouped label={tl('الكمية')} inputMode="decimal" value={quantity} onChange={(e) => setQuantity(e.target.value)} required />
+        <TextField grouped label={tl('السعر المفترض')} inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} required />
+        <TextField grouped label={tl('الرسوم (اختياري)')} inputMode="decimal" value={fees} onChange={(e) => setFees(e.target.value)} />
         <div className="flex items-end">
           <Button type="submit" className="w-full">{tl('احسب الأثر')}</Button>
         </div>

@@ -1,3 +1,4 @@
+import { formatPercent } from '@pfm/shared';
 import { Card, CardHeader, MoneyText } from '../components/ui/Card';
 import { buttonClass } from '../components/ui/Button';
 import { Link } from 'react-router';
@@ -14,7 +15,7 @@ import { MoneyCurrency } from '../lib/currency';
 import { t } from '@pfm/shared';
 
 // Same 2-decimal percent format as the dashboard (engine strings shown as-is).
-const percent = (v: string | null) => (v === null ? '—' : `${v}%`);
+const percent = (v: string | null) => formatPercent(v, { keepDecimals: true });
 
 /**
  * Annual financial summary for the selected year. Every month row and the

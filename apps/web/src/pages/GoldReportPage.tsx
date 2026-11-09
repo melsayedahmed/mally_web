@@ -13,7 +13,7 @@ import { useMasterList } from '../features/settings/hooks';
 import { StatTile } from '../features/transactions/charts';
 import { ApiError } from '../lib/api';
 import { cn } from '../lib/cn';
-import { formatDate, formatShortDate, trimDecimal } from '../lib/format';
+import { formatDate, formatDecimal, formatShortDate } from '../lib/format';
 import { t as tl } from '@pfm/shared';
 import { appLocale } from '@pfm/shared';
 
@@ -31,7 +31,7 @@ const GRANULARITY: { key: GoldReportGranularity; label: string }[] = [
 ];
 
 const none = <span className="text-xs text-slate-400">—</span>;
-const grams = (g: string) => <span className="num">{tl('{0} جم', [trimDecimal(g)])}</span>;
+const grams = (g: string) => <span className="num">{tl('{0} جم', [formatDecimal(g)])}</span>;
 const monthName = new Intl.DateTimeFormat(appLocale('ar-EG'), { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const periodLabel = (key: string) => (key.length === 4 ? key : key.length === 7 ? monthName.format(new Date(`${key}-01T00:00:00Z`)) : formatShortDate(key));
 
@@ -214,13 +214,13 @@ export function GoldReportPage() {
       key: 'buy',
       header: tl('المشتريات'),
       align: 'end',
-      render: (p) => (p.purchaseCount === 0 ? none : <span className="flex flex-col items-end"><MoneyText value={p.purchaseCost} /><span className="text-[11px] text-slate-400">{tl('{0} جم', [trimDecimal(p.purchaseGrams)])}</span></span>),
+      render: (p) => (p.purchaseCount === 0 ? none : <span className="flex flex-col items-end"><MoneyText value={p.purchaseCost} /><span className="text-[11px] text-slate-400">{tl('{0} جم', [formatDecimal(p.purchaseGrams)])}</span></span>),
     },
     {
       key: 'sell',
       header: tl('صافي المبيعات'),
       align: 'end',
-      render: (p) => (p.saleCount === 0 ? none : <span className="flex flex-col items-end"><MoneyText value={p.netProceeds} /><span className="text-[11px] text-slate-400">{tl('{0} جم', [trimDecimal(p.saleGrams)])}</span></span>),
+      render: (p) => (p.saleCount === 0 ? none : <span className="flex flex-col items-end"><MoneyText value={p.netProceeds} /><span className="text-[11px] text-slate-400">{tl('{0} جم', [formatDecimal(p.saleGrams)])}</span></span>),
     },
     { key: 'cost', header: tl('تكلفة المباع'), align: 'end', hideOnMobile: true, render: (p) => (p.saleCount === 0 ? none : <MoneyText value={p.costOfSold} />) },
     { key: 'profit', header: tl('الربح المحقق'), align: 'end', render: (p) => (p.saleCount === 0 ? none : <MoneyText value={p.realizedProfit} signed colored className="font-semibold" />) },
@@ -234,13 +234,13 @@ export function GoldReportPage() {
       <section className="flex flex-col gap-3">
         <SectionTitle title={tl('في الفترة المحددة')} subtitle={tl('حسب عوامل التصفية أعلاه')} />
         <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4">
-          <StatTile label={tl('المشتريات')} hint={tl('{0} عملية · {1} جم', [t.purchaseCount, trimDecimal(t.purchaseGrams)])}>
+          <StatTile label={tl('المشتريات')} hint={tl('{0} عملية · {1} جم', [t.purchaseCount, formatDecimal(t.purchaseGrams)])}>
             <MoneyText value={t.purchaseCost} />
           </StatTile>
           <StatTile label={tl('صافي المبيعات')} hint={tl('{0} عملية · إجمالي {1} − خصومات {2}', [t.saleCount, formatMoney(t.grossProceeds), formatMoney(t.saleFees)])}>
             <MoneyText value={t.netProceeds} />
           </StatTile>
-          <StatTile label={silver ? tl('تكلفة الفضة المباعة') : tl('تكلفة الذهب المباع')} hint={tl('{0} جم مباع', [trimDecimal(t.saleGrams)])}>
+          <StatTile label={silver ? tl('تكلفة الفضة المباعة') : tl('تكلفة الذهب المباع')} hint={tl('{0} جم مباع', [formatDecimal(t.saleGrams)])}>
             <MoneyText value={t.costOfSold} />
           </StatTile>
           <StatTile label={tl('الربح المحقق')} hint={t.unavailableCount ? tl('{0} بيع بلا قطعة معروفة غير محسوب', [t.unavailableCount]) : tl('صافي المتحصل − تكلفة المباع')}>

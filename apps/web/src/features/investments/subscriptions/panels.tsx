@@ -566,7 +566,7 @@ export function RightsCard({ v }: { v: RightsPositionView }) {
       </div>
       <dl className="grid grid-cols-3 gap-2 sm:grid-cols-6">
         <Figure label={tl('الأحقية')} note={new FinanceDecimal(p.adjustments).isZero() ? tl('عن {0} سهم', [q4(a.eligibleQuantity)]) : tl('تعديل {0}', [p.adjustments])}>
-          <span className="num">{new FinanceDecimal(p.entitled).plus(p.adjustments).toFixed(4).replace(/\.?0+$/, '')}</span>
+          <span className="num">{q4(new FinanceDecimal(p.entitled).plus(p.adjustments).toFixed(4))}</span>
         </Figure>
         <Figure label={tl('مكتتب بها')} note={new FinanceDecimal(p.pendingExercise).gt(0) ? tl('{0} بطلب لم يُستلم', [p.pendingExercise]) : undefined}>
           <span className="num">{p.exercised}</span>
