@@ -83,6 +83,22 @@ export async function movementTotals(
   return mapRows<MovementTotalRow>(rows);
 }
 
+/**
+ * Per-wallet, per-day, per-kind movement totals for the days after `after`
+ * up to and including `upTo` — one grouped query for every wallet (the
+ * wallet cards' trends). Only sums: no record details are read.
+ */
+export async function dailyMovementTotals(q: Queryable, after: IsoDate, upTo: IsoDate): Promise<{ walletId: number; date: IsoDate; kind: WalletMovementKind; total: string }[]> {
+  const { rows } = await q.query<Row>(
+    `SELECT wallet_id, date, kind, sum(amount) AS total
+       FROM wallet_movements
+      WHERE date > $1 AND date <= $2
+      GROUP BY wallet_id, date, kind`,
+    [after, upTo],
+  );
+  return mapRows(rows);
+}
+
 export interface LedgerEntry {
   kind: WalletMovementKind;
   sourceId: number;

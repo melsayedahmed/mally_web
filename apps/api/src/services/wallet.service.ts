@@ -5,7 +5,11 @@ import {
   type MasterListQuery,
   type Period,
   type WalletStatementResponse,
+  type WalletTrend,
+  WALLET_TREND_DAYS,
   buildWalletStatement,
+  buildWalletTrend,
+  walletTrendRange,
   periodLabel,
   periodRange,
   type WalletCreate,
@@ -27,7 +31,7 @@ import {
 } from '@pfm/shared';
 import type { Database, Queryable } from '../db/client';
 import { NotFoundError } from '../lib/errors';
-import { movementTotals, walletMovementsDetailed } from '../repositories/ledger.repo';
+import { dailyMovementTotals, movementTotals, walletMovementsDetailed } from '../repositories/ledger.repo';
 import * as ref from '../repositories/reference.repo';
 import { cardOfWallet } from './credit-card-guards';
 import { assertWalletCurrency } from './currency.service';
@@ -106,6 +110,25 @@ export async function getWalletStatement(q: Queryable, id: number, period: Perio
     range: { start: range.start, end: range.end },
     statement: buildWalletStatement(wallet.openingBalance, movements, range),
   };
+}
+
+/**
+ * Every wallet's balance trend over the last WALLET_TREND_DAYS days ending
+ * `end` (today in the app's timezone), for the wallet cards: three queries
+ * for all wallets together (the wallets, their totals up to the start, and
+ * their per-day totals since), then the engine rebuilds each day's balance
+ * with the current balance's own rules. Read-only.
+ */
+export async function getWalletTrends(q: Queryable, end: IsoDate, days = WALLET_TREND_DAYS): Promise<WalletTrend[]> {
+  const { start } = walletTrendRange(end, days);
+  const [wallets, baseline, daily] = await Promise.all([ref.listWallets(q, 'all'), movementTotals(q, { asOf: start }), dailyMovementTotals(q, start, end)]);
+  const baselineOf = new Map<number, WalletMovementTotals>();
+  for (const t of baseline) baselineOf.set(t.walletId, { ...baselineOf.get(t.walletId), [t.kind]: t.total });
+  const dailyOf = new Map<number, typeof daily>();
+  for (const d of daily) dailyOf.set(d.walletId, [...(dailyOf.get(d.walletId) ?? []), d]);
+  return wallets.map((w) =>
+    buildWalletTrend({ walletId: w.id, currency: w.currency, openingBalance: w.openingBalance, openingDate: w.openingDate, baseline: baselineOf.get(w.id) ?? {}, daily: dailyOf.get(w.id) ?? [], end, days }),
+  );
 }
 
 // ---------------------------------------------------------------- display order

@@ -10,6 +10,7 @@ import {
   masterListQuerySchema,
   periodQuerySchema,
   settingsUpdateSchema,
+  today,
   walletCreateSchema,
   walletOrderSchema,
   walletUpdateSchema,
@@ -67,6 +68,8 @@ export function referenceRoutes(app: FastifyInstance, db: Database, features: { 
   // The account's wallet order (custom order + how the wallets page sorts).
   app.get('/api/wallets/order', async () => ({ data: await walletService.getWalletOrder(db) }));
   app.put('/api/wallets/order', async (req) => ({ data: await walletService.saveWalletOrder(db, validate(walletOrderSchema, req.body)) }));
+  /** Every wallet's balance over the last 30 days (end of each day, today in the app's timezone), for the wallet cards. */
+  app.get('/api/wallets/trends', async () => ({ data: await walletService.getWalletTrends(db, today()) }));
   app.get('/api/wallets/:id', async (req) => {
     const { id } = validate(idParamSchema, req.params);
     const { asOf } = validate(walletListQuery, req.query);

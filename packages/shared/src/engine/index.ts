@@ -1,6 +1,7 @@
 export * from './aggregate';
 export * from './daily';
 export * from './wallet';
+export * from './wallet-trend';
 export * from './cashflow';
 export * from './income';
 export * from './income-plan';

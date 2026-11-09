@@ -1,7 +1,8 @@
 /**
  * Wallet cards and their order on the wallets page.
  * - WalletCard: one compact card (type icon tinted with the wallet's colour,
- *   name, type, balance, opening balance when it isn't zero).
+ *   name, type, balance, opening balance when it isn't zero, and on the
+ *   wallets page its 30-day mini trend).
  * - The order: the account's custom order (saved on the server, so it follows
  *   the user to every device and every wallet list) and how this page sorts
  *   (custom / name / balance). Choosing a sort never changes the custom order.
@@ -12,12 +13,13 @@
 import { MoneyText } from '../../components/ui/Card';
 import { MoneyCurrency } from '../../lib/currency';
 import { CurrencyTag } from '../currency/ui';
-import { type WalletListItem, type WalletOrder, type WalletSortMode, Money, WALLET_SORT_MODES, WALLET_TYPE_LABELS, dropWallet, moveWallet, t } from '@pfm/shared';
+import { type WalletListItem, type WalletOrder, type WalletTrend, type WalletSortMode, Money, WALLET_SORT_MODES, WALLET_TYPE_LABELS, dropWallet, moveWallet, t } from '@pfm/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banknote, ChevronDown, ChevronUp, CreditCard, GripVertical, Landmark, type LucideIcon, Smartphone, Wallet as WalletIcon } from 'lucide-react';
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { StatusBadge } from '../settings/components';
+import { MiniTrend } from './MiniTrend';
 import { api } from '../../lib/api';
 import { cn } from '../../lib/cn';
 
@@ -107,7 +109,8 @@ const CARD =
   'relative min-w-0 overflow-hidden rounded-2xl border bg-white p-4 text-start shadow-card transition-[border-color,box-shadow,transform] duration-150 dark:bg-slate-900';
 
 /** A wallet card you can select (shows its details below). */
-export function WalletCard({ w, active, onSelect }: { w: WalletListItem; active: boolean; onSelect: () => void }) {
+/** `trend`: the wallet's mini trend (the wallets page passes it; loading while the trends load). */
+export function WalletCard({ w, active, onSelect, trend }: { w: WalletListItem; active: boolean; onSelect: () => void; trend?: { data: WalletTrend | undefined; loading: boolean } }) {
   return (
     <button
       type="button"
@@ -122,7 +125,7 @@ export function WalletCard({ w, active, onSelect }: { w: WalletListItem; active:
       )}
     >
       <span className="absolute inset-x-0 top-0 h-0.5" style={{ backgroundColor: w.color }} aria-hidden />
-      <CardBody w={w} />
+      <CardBody w={w} footer={trend && <MiniTrend trend={trend.data} loading={trend.loading} />} />
     </button>
   );
 }

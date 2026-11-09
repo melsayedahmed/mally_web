@@ -12,11 +12,13 @@ import { useMasterList } from '../features/settings/hooks';
 import { TransferFormModal } from '../features/transfers/TransferFormModal';
 import { ReorderGrid, SORT_LABELS, WALLET_GRID, WALLET_SORT_MODES, WalletCard, inSavedOrder, useSaveWalletOrder, useWalletOrder } from '../features/wallets/order';
 import { WalletBreakdown } from '../features/wallets/WalletBreakdown';
+import { useWalletTrends } from '../features/wallets/MiniTrend';
 import { WalletSettingsCard } from '../features/wallets/WalletSettingsCard';
 import { WalletStatement } from '../features/wallets/WalletStatement';
 import { ApiError } from '../lib/api';
 import { usePeriod } from '../state/period';
 import { t } from '@pfm/shared';
+import { FirstUseHint } from '../features/hints/FirstUseHint';
 
 export function WalletsPage() {
   const { period } = usePeriod();
@@ -28,6 +30,9 @@ export function WalletsPage() {
   const [showArchived, setShowArchived] = useState(false);
   const [transferFrom, setTransferFrom] = useState<number | 'new' | null>(null);
   const order = useWalletOrder();
+  // Every card's 30-day trend, in one request (cards show their balance without it if it fails).
+  const trends = useWalletTrends();
+  const trendOf = new Map((trends.data ?? []).map((x) => [x.walletId, x]));
   const saveOrder = useSaveWalletOrder();
   const toast = useToast();
   /** Reorder mode: the draft custom order (wallet ids) until it is saved or cancelled. */
@@ -99,6 +104,7 @@ export function WalletsPage() {
 
   return (
     <div className="flex flex-col gap-6">
+      <FirstUseHint id="wallets" />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-sm text-slate-500">{totals.length > 1 ? t('إجمالي أموالك في كل المحافظ — لكل عملة وحدها') : t('إجمالي أموالك في كل المحافظ')}</p>
@@ -165,7 +171,7 @@ export function WalletsPage() {
         ) : (
           <div className={WALLET_GRID}>
             {wallets.map((w) => (
-              <WalletCard key={w.id} w={w} active={w.id === selected?.id} onSelect={() => setSelectedId(w.id)} />
+              <WalletCard key={w.id} w={w} active={w.id === selected?.id} onSelect={() => setSelectedId(w.id)} trend={{ data: trendOf.get(w.id), loading: trends.isPending }} />
             ))}
           </div>
         )}
