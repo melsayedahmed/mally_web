@@ -27,7 +27,8 @@ export function useEntityForm<F extends Record<string, unknown>>(initial: F) {
     <S extends z.ZodType>(
       schema: S,
       save: (data: z.output<S>) => Promise<unknown>,
-      success: string,
+      /** The success message, or one built from what the server saved (only after the save succeeded). */
+      success: string | ((saved: unknown) => string),
       onDone: () => void,
       /** Map form state to the API payload (e.g. select strings → ids) before validation. */
       prepare: (form: F) => unknown = (f) => f,
@@ -42,8 +43,8 @@ export function useEntityForm<F extends Record<string, unknown>>(initial: F) {
       }
       saving.current = true;
       try {
-        await save(parsed.data);
-        toast.success(success);
+        const saved = await save(parsed.data);
+        toast.success(typeof success === 'function' ? success(saved) : success);
         onDone();
       } catch (err) {
         if (err instanceof ApiError && Object.keys(err.fields).length) setErrors(err.fields);

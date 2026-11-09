@@ -1,10 +1,10 @@
-import { Money, type TransferListItem, periodLabel } from '@pfm/shared';
+import { Money, type TransferListItem, periodLabel, formatCount } from '@pfm/shared';
 import { formatMoney } from '../lib/money';
 import { ArrowLeft, ArrowLeftRight, Info, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '../components/ui/Button';
 import { Card, MoneyText } from '../components/ui/Card';
-import { CurrencyAmounts, CurrencyFilter, currenciesOf } from '../features/currency/ui';
+import { CurrencyFilter, currenciesOf } from '../features/currency/ui';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { type Column, DataTable } from '../components/ui/DataTable';
 import {
@@ -21,6 +21,8 @@ import { useToast } from '../components/ui/Toast';
 import { useMasterList } from '../features/settings/hooks';
 import { useTransferMutations, useTransfers } from '../features/transfers/hooks';
 import { TransferFormModal } from '../features/transfers/TransferFormModal';
+import { ResultsSummary } from '../features/transactions/ResultsSummary';
+import { transferDeletedMessage } from '../features/transactions/messages';
 import { ApiError } from '../lib/api';
 import { cn } from '../lib/cn';
 import { formatDate, formatShortDate } from '../lib/format';
@@ -65,7 +67,7 @@ export function TransfersPage() {
     if (!toDelete) return;
     try {
       await remove.mutateAsync(toDelete.id);
-      toast.success(tl('تم حذف التحويل وإرجاع الأرصدة'));
+      toast.success(transferDeletedMessage(toDelete));
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : tl('تعذر الحذف'));
     }
@@ -184,16 +186,16 @@ export function TransfersPage() {
         </div>
 
         {list.data && list.data.total > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/60 px-4 py-2 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-800/30">
-            <span>
-              {dates.mode === 'month' ? periodLabel(period) : dates.mode === 'year' ? tl('سنة {0}', [period.year]) : tl('النطاق المحدد')} ·{' '}
-              <span className="num">{list.data.total}</span>{' '}{tl('تحويل')}
-            </span>
-            <span>
-              {tl('إجمالي المبالغ المحوَّلة:')}{' '}
-              <CurrencyAmounts amounts={list.data.totals.map((x) => ({ currency: x.currency, amount: x.amount }))} className="font-semibold text-slate-800 dark:text-slate-100" />
-            </span>
-          </div>
+          <ResultsSummary
+            scope={dates.mode === 'month' ? periodLabel(period) : dates.mode === 'year' ? tl('سنة {0}', [period.year]) : tl('النطاق المحدد')}
+            count={tl('{0} تحويل', [formatCount(list.data.total)])}
+            total={list.data.total}
+            page={list.data.page}
+            pageSize={list.data.pageSize}
+            shown={list.data.items.length}
+            totals={list.data.totals}
+            note={tl('المبالغ المحوَّلة ·')}
+          />
         )}
 
         {list.isError ? (

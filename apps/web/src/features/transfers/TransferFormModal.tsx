@@ -20,6 +20,7 @@ import { useMasterList } from '../settings/hooks';
 import { selectableOptions, walletOptionLabel } from '../settings/options';
 import { useEntityForm } from '../settings/useEntityForm';
 import { useTransferMutations } from './hooks';
+import { transferSavedMessage } from '../transactions/messages';
 import { newRequestId } from '../../lib/request-id';
 import { t } from '@pfm/shared';
 import { type ConversionValue, ConversionFields, ConversionReview, conversionOf, conversionPayload, emptyConversion, useConversion } from '../currency/ConversionFields';
@@ -72,8 +73,8 @@ export function TransferFormModal({
     return { ...base, ...conversionPayload(conversion, converting, !!transfer) };
   };
   const save = transfer
-    ? submit(transferUpdateSchema, (data) => update.mutateAsync({ id: transfer.id, patch: data }), t('تم حفظ التحويل'), onClose, prepare)
-    : submit(transferCreateSchema, (data) => create.mutateAsync(data), t('تم تنفيذ التحويل'), onClose, prepare);
+    ? submit(transferUpdateSchema, (data) => update.mutateAsync({ id: transfer.id, patch: data }), (saved) => transferSavedMessage('updated', saved as TransferListItem), onClose, prepare)
+    : submit(transferCreateSchema, (data) => create.mutateAsync(data), (saved) => transferSavedMessage('created', saved as TransferListItem), onClose, prepare);
   // A conversion is reviewed first (every figure), then confirmed; a refusal goes back to the form.
   const onSubmit = async (e: FormEvent) => {
     if (isConversion && !reviewing && converting.quote) {
