@@ -1,7 +1,7 @@
 import { t } from '@pfm/shared';
 import { useState } from 'react';
 import { useDebounced } from '../components/ui/Filters';
-import { ErrorState, Skeleton } from '../components/ui/States';
+import { ErrorState, SkeletonList } from '../components/ui/States';
 import { useMarketIntel } from '../features/investments/hooks';
 import { IntelligenceShell } from '../features/investments/intelligence-shell';
 import { NewsCenterView } from '../features/investments/market-intel';
@@ -21,7 +21,7 @@ export function IntelligenceNewsPage() {
   return (
     <IntelligenceShell>
       {q.isPending ? (
-        <Skeleton className="h-64 rounded-2xl" />
+        <SkeletonList rows={6} card />
       ) : q.isError ? (
         <ErrorState message={q.error instanceof ApiError ? q.error.message : t('تعذر تحميل الأخبار')} onRetry={() => void q.refetch()} />
       ) : (

@@ -30,7 +30,7 @@ import { Badge, MoneyText } from '../../../components/ui/Card';
 import { type Column, DataTable } from '../../../components/ui/DataTable';
 import { SearchBox, filterControl } from '../../../components/ui/Filters';
 import { Modal } from '../../../components/ui/Modal';
-import { EmptyState, ErrorState, Skeleton } from '../../../components/ui/States';
+import { EmptyState, ErrorState, LoadingRegion, Skeleton, SkeletonCards, SkeletonTable } from '../../../components/ui/States';
 import { useToast } from '../../../components/ui/Toast';
 import { ApiError } from '../../../lib/api';
 import { cn } from '../../../lib/cn';
@@ -59,10 +59,10 @@ import {
 import { t as tl } from '@pfm/shared';
 
 const Loading = () => (
-  <div className="flex flex-col gap-3" aria-busy="true" aria-label={tl('جارٍ التحميل')}>
-    <Skeleton className="h-24 rounded-2xl" />
-    <Skeleton className="h-64 rounded-2xl" />
-  </div>
+  <LoadingRegion className="flex flex-col gap-3">
+    <SkeletonCards count={3} className="xl:grid-cols-3" cardClassName="h-24" />
+    <SkeletonTable rows={4} columns={4} />
+  </LoadingRegion>
 );
 const Failed = ({ error, retry }: { error: unknown; retry: () => void }) => (
   <div className={panel}>

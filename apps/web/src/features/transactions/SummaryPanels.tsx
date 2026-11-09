@@ -4,7 +4,7 @@ import { Card, CardHeader, MoneyText } from '../../components/ui/Card';
 import { MoneyCurrency } from '../../lib/currency';
 import { type CurrencyViewState, CurrencyViewBar, useCurrencyView } from '../currency/view';
 import { BudgetStatusBadge } from '../budget/BudgetStatusBadge';
-import { EmptyState, ErrorState, Skeleton } from '../../components/ui/States';
+import { EmptyState, ErrorState, Skeleton, SkeletonChart } from '../../components/ui/States';
 import { ApiError } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { formatShortDate } from '../../lib/format';
@@ -24,9 +24,7 @@ function PanelSkeleton() {
           </Card>
         ))}
       </div>
-      <Card className="h-64 p-5">
-        <Skeleton className="h-full" />
-      </Card>
+      <SkeletonChart variant="donut" height="h-44" />
     </div>
   );
 }

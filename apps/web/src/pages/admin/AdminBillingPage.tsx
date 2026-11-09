@@ -31,7 +31,7 @@ import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { SelectField, TextAreaField, TextField } from '../../components/ui/Field';
 import { segment, segmented } from '../../components/ui/Filters';
 import { Modal } from '../../components/ui/Modal';
-import { EmptyState, ErrorState, Skeleton } from '../../components/ui/States';
+import { EmptyState, ErrorState, Skeleton, SkeletonForm } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
 import { AdminReferrals } from '../../features/referrals/admin';
 import {
@@ -582,7 +582,7 @@ const toForm = (s: BillingSettings): SettingsForm => ({
 function Settings() {
   const q = useBillingSettings();
   if (q.isError) return <ErrorState message={t('تعذر التحميل')} onRetry={() => q.refetch()} />;
-  if (q.isPending) return <Skeleton className="h-96" />;
+  if (q.isPending) return <SkeletonForm fields={6} toggles={2} />;
   return <SettingsEditor key={q.data.updatedAt} initial={toForm(q.data)} />;
 }
 

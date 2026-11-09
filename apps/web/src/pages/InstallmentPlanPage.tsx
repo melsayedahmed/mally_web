@@ -6,7 +6,7 @@ import { type ReactNode, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { Button } from '../components/ui/Button';
 import { Badge, Card, CardHeader, MoneyText } from '../components/ui/Card';
-import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
+import { EmptyState, ErrorState, SkeletonPage } from '../components/ui/States';
 import { type RepaymentToReverse, ReverseRepaymentModal } from '../features/credit-cards/forms';
 import { useCreditCard, useInstallmentPlan } from '../features/credit-cards/hooks';
 import { DeletePurchaseModal, UndoDownPaymentModal } from '../features/credit-cards/delete-purchase';
@@ -365,7 +365,7 @@ function Body({ p }: { p: InstallmentPlanDetail }) {
 export function InstallmentPlanPage() {
   const id = Number(useParams().id);
   const q = useInstallmentPlan(id);
-  if (q.isPending) return <Skeleton className="h-96" />;
+  if (q.isPending) return <SkeletonPage stats={4} panels={0} />;
   if (q.isError) return <Card><ErrorState message={errorText(q.error)} onRetry={() => q.refetch()} /></Card>;
   // Every amount of the plan is in its card's currency.
   return (

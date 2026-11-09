@@ -13,7 +13,7 @@ import { Button } from '../../components/ui/Button';
 import { MoneyText } from '../../components/ui/Card';
 import { MoneyCurrency } from '../../lib/currency';
 import { Modal } from '../../components/ui/Modal';
-import { ErrorState, Skeleton } from '../../components/ui/States';
+import { ErrorState, SkeletonDetails } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
 import { ApiError } from '../../lib/api';
 import { useCardDeletePreview, useCardMutations } from './hooks';
@@ -72,7 +72,7 @@ export function DeleteCardDialog({ card, onClose, onDeleted }: { card: { id: num
         }
       >
         {preview.isLoading ? (
-          <Skeleton className="h-40" />
+          <SkeletonDetails lines={2} />
         ) : preview.isError || !v ? (
           <ErrorState message={preview.error instanceof ApiError ? preview.error.message : t('تعذر تحميل تفاصيل الحذف')} onRetry={() => void preview.refetch()} />
         ) : v.mode === 'remove' ? (

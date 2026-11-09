@@ -139,7 +139,7 @@ export function DataTable<T>({
       )}
 
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[520px] border-separate border-spacing-0 text-sm">
+        <table className="w-full min-w-[520px] border-separate border-spacing-0 text-sm" aria-busy={loading || undefined}>
           <thead>
             <tr className="text-xs text-slate-500 dark:text-slate-400">
               {columns.map((c) => {
@@ -175,11 +175,12 @@ export function DataTable<T>({
           </thead>
           <tbody>
             {loading
-              ? Array.from({ length: 4 }, (_, i) => (
-                  <tr key={i}>
-                    {columns.map((c) => (
+              ? Array.from({ length: Math.min(size, 6) }, (_, i) => (
+                  <tr key={i} data-state="loading" aria-hidden>
+                    {columns.map((c, ci) => (
                       <td key={c.key} className={cn('border-b border-slate-100 px-4 py-4 first:ps-5 last:pe-5 dark:border-slate-800/70', c.hideOnMobile && 'hidden md:table-cell')}>
-                        <Skeleton className="h-4 w-full max-w-[140px]" />
+                        {/* Widths vary by column and row, and follow the column's alignment, like the real cells. */}
+                        <Skeleton className={cn('h-4', c.align === 'end' ? 'ms-auto' : c.align === 'center' && 'mx-auto', ci === 0 ? (i % 2 ? 'w-3/5' : 'w-4/5') + ' max-w-[180px]' : (i + ci) % 2 ? 'w-14' : 'w-20')} />
                       </td>
                     ))}
                   </tr>
@@ -219,6 +220,7 @@ export function DataTable<T>({
         </table>
       </div>
 
+      {loading && <span role="status" className="sr-only">{t('جارٍ التحميل…')}</span>}
       {!loading && totalRows === 0 &&
         (query ? <EmptyState title={t('لا توجد نتائج')} description={t('لا شيء يطابق «{0}». جرّب كلمة أخرى أو امسح البحث.', [query])} /> : empty ?? <EmptyState title={t('لا توجد بيانات')} />)}
 

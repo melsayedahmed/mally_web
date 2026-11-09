@@ -1,7 +1,7 @@
 import { t } from '@pfm/shared';
 import { Link, useNavigate, useParams } from 'react-router';
 import { SelectField } from '../components/ui/Field';
-import { ErrorState, Skeleton } from '../components/ui/States';
+import { ErrorState, SkeletonPage } from '../components/ui/States';
 import { usePortfolioIntelligence, useStockAnalysis } from '../features/investments/hooks';
 import { StockAnalysisView } from '../features/investments/intelligence';
 import { intelligencePortfolioPath, intelligenceStockPath } from '../features/investments/intelligence-nav';
@@ -45,7 +45,7 @@ export function IntelligenceStockPage() {
         </div>
       )}
       {q.isPending ? (
-        <Skeleton className="h-64 rounded-2xl" />
+        <SkeletonPage stats={4} panels={2} chart="line" table={false} />
       ) : q.isError ? (
         q.error instanceof ApiError && q.error.status === 404 ? <IntelligenceNotFound title={t('السهم غير موجود')} /> : <ErrorState message={q.error instanceof ApiError ? q.error.message : t('تعذر تحميل تحليل السهم')} onRetry={() => void q.refetch()} />
       ) : (

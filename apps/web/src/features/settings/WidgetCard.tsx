@@ -8,7 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CirclePlus, Link2Off, Smartphone } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Badge, Card, CardHeader } from '../../components/ui/Card';
-import { ErrorState, Spinner } from '../../components/ui/States';
+import { ErrorState, SkeletonList } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
 import { ApiError, api } from '../../lib/api';
 import { formatTimestamp } from '../../lib/format';
@@ -116,7 +116,7 @@ export function WidgetCard() {
           </p>
         )}
         {devices.isPending ? (
-          <Spinner />
+          <SkeletonList rows={2} className="-mx-5" />
         ) : devices.isError ? (
           <ErrorState message={errorText(devices.error)} onRetry={() => devices.refetch()} />
         ) : devices.data.length === 0 ? (

@@ -7,7 +7,7 @@ import { useSearchParams } from 'react-router';
 import { buttonClass } from '../components/ui/Button';
 import { MoneyText } from '../components/ui/Card';
 import { SearchBox, filterControl, segment, segmented } from '../components/ui/Filters';
-import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
+import { EmptyState, ErrorState, Skeleton, SkeletonCards, SkeletonTable } from '../components/ui/States';
 import { type RealizedFilters, realizedCsvUrl, useRealized } from '../features/investments/hooks';
 import { InvestmentSectionNav } from '../features/investments/section-nav';
 import { ChangeText, formatPrice, formatQty } from '../features/investments/ui';
@@ -185,8 +185,8 @@ export function RealizedReportPage() {
       <div className="flex flex-col gap-5" aria-busy="true" aria-label={tl('جارٍ تحميل التقرير')}>
         {header}
         <Skeleton className="h-12 rounded-2xl" />
-        <Skeleton className="h-24 rounded-2xl" />
-        <Skeleton className="h-72 rounded-2xl" />
+        <SkeletonCards count={4} cardClassName="h-24" />
+        <SkeletonTable rows={6} columns={5} />
       </div>
     );
   }

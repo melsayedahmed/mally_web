@@ -1,6 +1,6 @@
 import { t } from '@pfm/shared';
 import { useParams } from 'react-router';
-import { ErrorState, Skeleton } from '../components/ui/States';
+import { ErrorState, SkeletonPage } from '../components/ui/States';
 import { useSignalDetail } from '../features/investments/hooks';
 import { IntelligenceNotFound, IntelligenceShell, routeId } from '../features/investments/intelligence-shell';
 import { RelatedNewsPanel } from '../features/investments/market-intel';
@@ -19,7 +19,7 @@ export function IntelligenceSignalPage() {
   return (
     <IntelligenceShell portfolioId={q.data?.stock.portfolioId ?? null} assetId={id}>
       {q.isPending ? (
-        <Skeleton className="h-64 rounded-2xl" />
+        <SkeletonPage stats={3} panels={1} table={false} />
       ) : q.isError ? (
         q.error instanceof ApiError && q.error.status === 404 ? <IntelligenceNotFound title={t('السهم غير موجود')} /> : <ErrorState message={q.error instanceof ApiError ? q.error.message : t('تعذر تحميل إشارات السهم')} onRetry={() => void q.refetch()} />
       ) : (

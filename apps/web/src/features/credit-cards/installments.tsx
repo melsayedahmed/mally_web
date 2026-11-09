@@ -43,7 +43,7 @@ import { type BadgeTone, MoneyText } from '../../components/ui/Card';
 import { MoneyField, SelectField, TextAreaField, TextField } from '../../components/ui/Field';
 import { useDebounced } from '../../components/ui/Filters';
 import { Modal } from '../../components/ui/Modal';
-import { Skeleton } from '../../components/ui/States';
+import { Skeleton, SkeletonTable } from '../../components/ui/States';
 import { ApiError } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { formatDate, formatShortDate } from '../../lib/format';
@@ -433,7 +433,7 @@ export function InstallmentPurchaseModal({
               {!valid ? (
                 <p className="rounded-xl border border-dashed border-slate-300 p-4 text-center text-xs leading-5 text-slate-500 dark:border-slate-700">{t('أكمل المبلغ والتاريخ والتصنيف والوصف وشروط التقسيط لتظهر المعاينة.')}</p>
               ) : preview.isPending ? (
-                <Skeleton className="h-72" />
+                <SkeletonTable rows={5} columns={4} title={false} />
               ) : preview.isError ? (
                 <p className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">{errorText(preview.error)}</p>
               ) : (

@@ -1,6 +1,6 @@
 import { ITEM_KEY, t } from '@pfm/shared';
 import { Link, useParams } from 'react-router';
-import { ErrorState, Skeleton } from '../components/ui/States';
+import { ErrorState, SkeletonCard } from '../components/ui/States';
 import { useMarketIntelDetail } from '../features/investments/hooks';
 import { INTELLIGENCE_NEWS_PATH } from '../features/investments/intelligence-nav';
 import { IntelligenceNotFound, IntelligenceShell } from '../features/investments/intelligence-shell';
@@ -22,7 +22,7 @@ export function IntelligenceNewsItemPage() {
       {key === null ? (
         <IntelligenceNotFound title={title} />
       ) : q.isPending ? (
-        <Skeleton className="h-64 rounded-2xl" />
+        <SkeletonCard lines={8} />
       ) : q.isError ? (
         q.error instanceof ApiError && q.error.status === 404 ? <IntelligenceNotFound title={title} /> : <ErrorState message={q.error instanceof ApiError ? q.error.message : t('تعذر تحميل الخبر')} onRetry={() => void q.refetch()} />
       ) : (

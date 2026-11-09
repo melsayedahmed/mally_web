@@ -10,7 +10,7 @@ import { useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { Badge, Card, CardHeader } from '../../components/ui/Card';
 import { PasswordField, TextField } from '../../components/ui/Field';
-import { ErrorState, Spinner } from '../../components/ui/States';
+import { ErrorState, SkeletonList } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
 import { ApiError, api } from '../../lib/api';
 import { formatTimestamp } from '../../lib/format';
@@ -84,9 +84,7 @@ export function SessionsCard() {
     <Card>
       <CardHeader title={t('الأجهزة المسجّلة')} subtitle={t('كل جهاز دخلت منه إلى حسابك ولم تسجّل خروجه')} icon={<MonitorSmartphone className="size-4" />} />
       {sessions.isPending ? (
-        <div className="p-5">
-          <Spinner />
-        </div>
+        <SkeletonList rows={3} />
       ) : sessions.isError ? (
         <div className="p-5">
           <ErrorState message={errorText(sessions.error)} onRetry={() => sessions.refetch()} />

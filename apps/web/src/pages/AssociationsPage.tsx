@@ -19,7 +19,7 @@ import { Button } from '../components/ui/Button';
 import { Badge, Card, CardHeader, MoneyText } from '../components/ui/Card';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { Modal } from '../components/ui/Modal';
-import { EmptyState, ErrorState, Skeleton, Spinner } from '../components/ui/States';
+import { EmptyState, ErrorState, Skeleton, SkeletonDetails, SkeletonList } from '../components/ui/States';
 import { useToast } from '../components/ui/Toast';
 import { AssociationFormModal, PaymentFormModal, PayoutFormModal, ReversePaymentModal, TurnCollectModal } from '../features/associations/forms';
 import { useAssociationDetail, useAssociationMutations, useAssociations, useObligations } from '../features/associations/hooks';
@@ -90,7 +90,7 @@ function ObligationsCard({ associations, onPay }: { associations: AssociationLis
         }
       />
       {q.isPending ? (
-        <Spinner />
+        <SkeletonList rows={4} avatar={false} />
       ) : q.isError ? (
         <ErrorState message={tl('تعذر تحميل الالتزامات')} onRetry={() => q.refetch()} />
       ) : q.data.items.length === 0 ? (
@@ -352,7 +352,7 @@ function DetailsModal({
         }
       >
         {q.isPending ? (
-          <Spinner />
+          <SkeletonDetails />
         ) : q.isError || !a ? (
           <ErrorState message={tl('تعذر التحميل')} onRetry={() => q.refetch()} />
         ) : (

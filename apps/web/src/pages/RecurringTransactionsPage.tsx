@@ -14,7 +14,7 @@ import { Button } from '../components/ui/Button';
 import { Badge, type BadgeTone, Card, MoneyText } from '../components/ui/Card';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { Modal } from '../components/ui/Modal';
-import { EmptyState, ErrorState, Skeleton, Spinner } from '../components/ui/States';
+import { EmptyState, ErrorState, Skeleton, SkeletonDetails } from '../components/ui/States';
 import { useToast } from '../components/ui/Toast';
 import { useRecurringDetail, useRecurringList, useRecurringMutations } from '../features/recurring/hooks';
 import { RecurringFormModal } from '../features/recurring/RecurringFormModal';
@@ -92,7 +92,7 @@ function DetailsModal({ id, onClose, onEdit }: { id: number; onClose: () => void
       }
     >
       {q.isPending ? (
-        <Spinner />
+        <SkeletonDetails />
       ) : q.isError ? (
         <ErrorState message={errorText(q.error)} onRetry={() => q.refetch()} />
       ) : (

@@ -1,5 +1,5 @@
 import { t } from '@pfm/shared';
-import { ErrorState, Skeleton } from '../components/ui/States';
+import { ErrorState, SkeletonTable } from '../components/ui/States';
 import { useCommandCenter, useScanner } from '../features/investments/hooks';
 import { NoPortfolios } from '../features/investments/intelligence';
 import { IntelligenceShell } from '../features/investments/intelligence-shell';
@@ -18,7 +18,7 @@ export function IntelligenceScannerPage() {
   return (
     <IntelligenceShell>
       {scan.isPending || center.isPending ? (
-        <Skeleton className="h-64 rounded-2xl" />
+        <SkeletonTable rows={6} columns={5} />
       ) : scan.isError ? (
         <ErrorState message={scan.error instanceof ApiError ? scan.error.message : t('تعذر تشغيل الفحص')} onRetry={() => void scan.refetch()} />
       ) : center.data && center.data.portfolios.length === 0 ? (

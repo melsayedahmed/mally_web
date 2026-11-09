@@ -1,9 +1,9 @@
-import { Money, type Period, WALLET_MOVEMENT_LABELS, type WalletStatementResponse } from '@pfm/shared';
+import { Money, type Period, WALLET_MOVEMENT_LABELS, type WalletStatementResponse, formatCount } from '@pfm/shared';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Card, CardHeader, MoneyText } from '../../components/ui/Card';
 import { SearchBox, segment, segmented } from '../../components/ui/Filters';
-import { EmptyState, ErrorState, Skeleton } from '../../components/ui/States';
+import { EmptyState, ErrorState, SkeletonTable } from '../../components/ui/States';
 import { api, ApiError } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { formatShortDate } from '../../lib/format';
@@ -27,6 +27,22 @@ const DIRECTIONS: { key: Direction; label: string }[] = [
 const normalize = (s: string) => s.toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').trim();
 
 /**
+ * The total of the movements a search or filter leaves visible: money in and
+ * money out kept apart, and their net (in − out). All in the wallet's own
+ * currency, from the same rows the table shows.
+ */
+export function visibleTotals(rows: readonly { signedAmount: string }[]): { inflow: string; outflow: string; net: string } {
+  let inflow = Money.zero();
+  let outflow = Money.zero();
+  for (const r of rows) {
+    const m = Money.of(r.signedAmount);
+    if (m.isNegative()) outflow = outflow.plus(m.abs());
+    else inflow = inflow.plus(m);
+  }
+  return { inflow: inflow.toString(), outflow: outflow.toString(), net: inflow.minus(outflow).toString() };
+}
+
+/**
  * Monthly statement (كشف حساب): carried-forward balance, movements with
  * running balance, closing balance. Search and the in / out filter only hide
  * rows; each row keeps the balance after it computed over every movement.
@@ -38,9 +54,7 @@ export function WalletStatement({ walletId, period }: { walletId: number; period
 
   if (q.isPending) {
     return (
-      <Card className="p-5">
-        <Skeleton className="h-64" />
-      </Card>
+      <SkeletonTable rows={6} columns={4} />
     );
   }
   if (q.isError) {
@@ -59,6 +73,7 @@ export function WalletStatement({ walletId, period }: { walletId: number; period
     return !term || normalize(`${WALLET_MOVEMENT_LABELS[e.kind]} ${e.counterpart ?? ''} ${e.notes ?? ''} ${e.amount}`).includes(term);
   });
   const filtered = term !== '' || direction !== 'all';
+  const visible = visibleTotals(rows);
   return (
     <Card className={cn('transition-opacity', q.isPlaceholderData && 'opacity-60')}>
       <CardHeader title={t('كشف حساب {0}', [label])} subtitle={t('كل حركة على المحفظة مع الرصيد بعدها')} />
@@ -87,9 +102,17 @@ export function WalletStatement({ walletId, period }: { walletId: number; period
             ))}
           </div>
           {filtered && (
-            <p className="w-full text-[11px] text-slate-500" aria-live="polite">
-              {t('{0} من {1} حركة · الرصيد بعد كل حركة محسوب على كل حركات الشهر', [rows.length, s.entries.length])}
-            </p>
+            <div className="flex w-full flex-col gap-0.5 text-[11px] text-slate-500" aria-live="polite">
+              <p>{t('{0} من {1} حركة · الرصيد بعد كل حركة محسوب على كل حركات الشهر', [formatCount(rows.length), formatCount(s.entries.length)])}</p>
+              {rows.length > 0 && (
+                <p className="flex flex-wrap items-baseline gap-x-1.5">
+                  <span>{t('إجمالي النتائج (ليس رصيد المحفظة):')}</span>
+                  <span>{t('داخل')} <MoneyText value={visible.inflow} className="font-semibold text-slate-700 dark:text-slate-200" /></span>
+                  <span>· {t('خارج')} <MoneyText value={visible.outflow} className="font-semibold text-slate-700 dark:text-slate-200" /></span>
+                  <span>· {t('الصافي')} <MoneyText value={visible.net} signed colored className="font-semibold" /></span>
+                </p>
+              )}
+            </div>
           )}
         </div>
       )}

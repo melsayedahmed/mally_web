@@ -30,7 +30,7 @@ import { Card, CardHeader } from '../../components/ui/Card';
 import { TextField } from '../../components/ui/Field';
 import { segment, segmented } from '../../components/ui/Filters';
 import { Modal } from '../../components/ui/Modal';
-import { EmptyState, ErrorState, Skeleton } from '../../components/ui/States';
+import { EmptyState, ErrorState, SkeletonChart } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
 import { ApiError } from '../../lib/api';
 import { cn } from '../../lib/cn';
@@ -143,7 +143,7 @@ function IndexChartCard({ id }: { id: MarketBenchmarkId }) {
       />
       <section aria-label={t('رسم مؤشر {0}', [meta.name])} className="flex flex-col gap-3 p-4 sm:p-5">
         {q.isPending ? (
-          <Skeleton className="h-64 rounded-xl" />
+          <SkeletonChart variant="line" title={false} card={false} height="h-64" />
         ) : q.isError ? (
           <ErrorState message={q.error instanceof ApiError ? q.error.message : t('تعذر تحميل بيانات {0}', [meta.name])} onRetry={() => q.refetch()} />
         ) : source === null ? (

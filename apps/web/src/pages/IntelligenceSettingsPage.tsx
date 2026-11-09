@@ -1,6 +1,6 @@
 import { type AiStatus, t } from '@pfm/shared';
 import { useQuery } from '@tanstack/react-query';
-import { ErrorState, Skeleton } from '../components/ui/States';
+import { ErrorState, SkeletonForm } from '../components/ui/States';
 import { useCommandCenter } from '../features/investments/hooks';
 import { type Loadable, IntelligenceSettingsView } from '../features/investments/intelligence-settings';
 import { IntelligenceShell } from '../features/investments/intelligence-shell';
@@ -24,7 +24,7 @@ export function IntelligenceSettingsPage() {
   return (
     <IntelligenceShell>
       {center.isPending ? (
-        <Skeleton className="h-64 rounded-2xl" />
+        <div className="rounded-2xl border border-slate-200/80 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"><SkeletonForm fields={4} /></div>
       ) : center.isError ? (
         <ErrorState message={center.error instanceof ApiError ? center.error.message : t('تعذر تحميل إعدادات الذكاء')} onRetry={() => void center.refetch()} />
       ) : (

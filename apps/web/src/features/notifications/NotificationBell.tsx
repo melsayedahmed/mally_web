@@ -1,7 +1,7 @@
 import { Bell, CheckCheck } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
-import { Spinner } from '../../components/ui/States';
+import { SkeletonList } from '../../components/ui/States';
 import { cn } from '../../lib/cn';
 import { useNotificationActions, useNotificationSummary } from './hooks';
 import { NotificationItemView } from './NotificationItemView';
@@ -71,7 +71,7 @@ export function NotificationBell({ buttonClass }: { buttonClass: string }) {
           </div>
           <div className="max-h-[min(28rem,70dvh)] overflow-y-auto p-2">
             {summary.isPending ? (
-              <Spinner />
+              <SkeletonList rows={4} trailing={false} className="divide-y-0" />
             ) : !summary.data?.latest.length ? (
               <div className="px-4 py-10 text-center">
                 <p className="text-2xl" aria-hidden>

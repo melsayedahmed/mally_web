@@ -50,7 +50,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { buttonClass } from '../components/ui/Button';
 import { Badge, Card, CardHeader, MoneyText, SectionTitle } from '../components/ui/Card';
-import { EmptyState, ErrorState, Skeleton, SkeletonCards } from '../components/ui/States';
+import { EmptyState, ErrorState, Skeleton, SkeletonCards, SkeletonChart } from '../components/ui/States';
 import { useObligations } from '../features/associations/hooks';
 import { StockMarketWidget } from '../features/investments/dashboard-widget';
 import { GamificationWidget } from '../features/gamification/GamificationWidget';
@@ -206,8 +206,8 @@ function DashboardSkeleton() {
       <Skeleton className="h-[76px] w-full rounded-2xl" />
       <SkeletonCards count={8} className="grid-cols-2" cardClassName="h-[118px]" />
       <div className="grid gap-4 lg:grid-cols-3">
-        <Skeleton className="h-72 rounded-2xl lg:col-span-2" />
-        <Skeleton className="h-72 rounded-2xl" />
+        <SkeletonChart className="lg:col-span-2" />
+        <SkeletonChart variant="donut" />
       </div>
     </div>
   );

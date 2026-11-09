@@ -10,7 +10,7 @@ import { LineChart } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Card, CardHeader } from '../../components/ui/Card';
 import { segment, segmented } from '../../components/ui/Filters';
-import { EmptyState, ErrorState, Skeleton } from '../../components/ui/States';
+import { EmptyState, ErrorState, SkeletonChart } from '../../components/ui/States';
 import { ApiError } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { formatShortDate, formatTimestamp } from '../../lib/format';
@@ -108,7 +108,7 @@ export function GoldPriceHistoryPanel({ metal = 'gold' }: { metal?: Metal }) {
         </div>
 
         {q.isPending ? (
-          <Skeleton className="h-64 rounded-xl" />
+          <SkeletonChart variant="line" title={false} card={false} height="h-64" />
         ) : q.isError ? (
           <ErrorState message={q.error instanceof ApiError ? q.error.message : silver ? t('تعذر تحميل أسعار الفضة') : t('تعذر تحميل أسعار الذهب')} onRetry={() => q.refetch()} />
         ) : series.length === 0 ? (

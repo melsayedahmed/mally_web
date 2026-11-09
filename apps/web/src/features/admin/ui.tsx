@@ -23,7 +23,7 @@ import { Link } from 'react-router';
 import { APP_HOME } from '../../components/layout/navigation';
 import { Badge, Card } from '../../components/ui/Card';
 import { segment, segmented } from '../../components/ui/Filters';
-import { EmptyState, Skeleton } from '../../components/ui/States';
+import { EmptyState, SkeletonChart } from '../../components/ui/States';
 import { formatTimestamp } from '../../lib/format';
 import { cn } from '../../lib/cn';
 import { adminActionText } from './security';
@@ -245,7 +245,7 @@ export function AdminActionList({ items }: { items: SecurityEventItem[] }) {
 }
 
 export function ChartSkeleton() {
-  return <Skeleton className="h-60 w-full" />;
+  return <SkeletonChart title={false} card={false} height="h-60" />;
 }
 
 /** Shown when a signed-in non-admin opens an admin URL (the API refuses it too). */

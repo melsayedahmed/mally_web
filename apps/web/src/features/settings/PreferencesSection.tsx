@@ -19,7 +19,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { Check, Coins, Languages, Lock, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Badge, Card, CardHeader } from '../../components/ui/Card';
-import { ErrorState, Spinner } from '../../components/ui/States';
+import { ErrorState, SkeletonForm } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
 import { ApiError, api } from '../../lib/api';
 import { cn } from '../../lib/cn';
@@ -98,7 +98,7 @@ export function PreferencesSection() {
         />
         <div className="flex flex-col gap-4 p-5">
           {q.isPending ? (
-            <Spinner />
+            <SkeletonForm fields={3} />
           ) : q.isError ? (
             <ErrorState message={t('تعذر تحميل الإعدادات')} onRetry={() => q.refetch()} />
           ) : (

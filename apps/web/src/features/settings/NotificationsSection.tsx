@@ -2,7 +2,7 @@ import { BellRing } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardHeader } from '../../components/ui/Card';
-import { ErrorState, Spinner } from '../../components/ui/States';
+import { ErrorState, SkeletonForm } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
 import { useNotificationPreferences, useSaveNotificationPreferences } from '../notifications/hooks';
 import { DEFAULT_PREFS, type Prefs, PreferencesForm } from '../notifications/PreferencesForm';
@@ -29,7 +29,7 @@ export function NotificationsSection() {
         <CardHeader title={t('تفضيلات الإشعارات')} subtitle={t('اختر ما يصلك من تذكيرات وتنبيهات')} icon={<BellRing className="size-4" />} />
         <div className="p-5">
           {q.isPending ? (
-            <Spinner />
+            <SkeletonForm fields={0} toggles={5} />
           ) : q.isError ? (
             <ErrorState message={t('تعذر تحميل التفضيلات')} onRetry={() => q.refetch()} />
           ) : (

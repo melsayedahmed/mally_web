@@ -1,7 +1,7 @@
 import { t } from '@pfm/shared';
 import { useNavigate, useSearchParams } from 'react-router';
 import { SelectField } from '../components/ui/Field';
-import { ErrorState, Skeleton } from '../components/ui/States';
+import { ErrorState, SkeletonPage } from '../components/ui/States';
 import { useCommandCenter, useRiskReport } from '../features/investments/hooks';
 import { NoPortfolios } from '../features/investments/intelligence';
 import { intelligenceRiskPath } from '../features/investments/intelligence-nav';
@@ -26,7 +26,7 @@ export function IntelligenceRiskPage() {
   const q = useRiskReport(id);
 
   if (asked !== null && askedId === null) return <IntelligenceShell><IntelligenceNotFound title={t('المحفظة الاستثمارية غير موجودة')} /></IntelligenceShell>;
-  if (asked === null && center.isPending) return <IntelligenceShell><Skeleton className="h-64 rounded-2xl" /></IntelligenceShell>;
+  if (asked === null && center.isPending) return <IntelligenceShell><SkeletonPage stats={4} panels={2} table={false} /></IntelligenceShell>;
   if (asked === null && center.isError) return <IntelligenceShell><ErrorState message={t('تعذر تحميل المحافظ الاستثمارية')} onRetry={() => void center.refetch()} /></IntelligenceShell>;
   if (id === null) return <IntelligenceShell><NoPortfolios /></IntelligenceShell>;
 
@@ -40,7 +40,7 @@ export function IntelligenceRiskPage() {
         </div>
       )}
       {q.isPending ? (
-        <Skeleton className="h-64 rounded-2xl" />
+        <SkeletonPage stats={4} panels={2} table={false} />
       ) : q.isError ? (
         q.error instanceof ApiError && q.error.status === 404 ? <IntelligenceNotFound title={t('المحفظة الاستثمارية غير موجودة')} /> : <ErrorState message={q.error instanceof ApiError ? q.error.message : t('تعذر تحميل تحليل المخاطر')} onRetry={() => void q.refetch()} />
       ) : (

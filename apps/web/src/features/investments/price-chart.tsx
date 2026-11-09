@@ -10,7 +10,7 @@ import { PRICE_CHART_RANGES, PRICE_CHART_RANGE_LABELS, type PriceChartPoint, typ
 import { LineChart } from 'lucide-react';
 import { type PointerEvent, type ReactNode, useMemo, useState } from 'react';
 import { segment, segmented } from '../../components/ui/Filters';
-import { EmptyState, ErrorState, Skeleton } from '../../components/ui/States';
+import { EmptyState, ErrorState, SkeletonChart } from '../../components/ui/States';
 import { ApiError } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { formatShortDate } from '../../lib/format';
@@ -39,7 +39,7 @@ export function PriceChartPanel({ assetId }: { assetId: number }) {
   const [picked, setPicked] = useState<PriceChartRange | null>(null);
   const range = picked ?? firstAvailable;
 
-  if (q.isPending) return <Skeleton className="h-64 rounded-xl" />;
+  if (q.isPending) return <SkeletonChart variant="line" title={false} card={false} height="h-64" />;
   if (q.isError) return <ErrorState message={q.error instanceof ApiError ? q.error.message : tl('تعذر تحميل الأسعار')} onRetry={() => q.refetch()} />;
   const h = q.data;
   const w = windows[range];

@@ -25,7 +25,7 @@ import { Badge, type BadgeTone, Card, CardHeader } from '../components/ui/Card';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { TextField } from '../components/ui/Field';
 import { segment, segmented } from '../components/ui/Filters';
-import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
+import { EmptyState, ErrorState, SkeletonCard } from '../components/ui/States';
 import { useToast } from '../components/ui/Toast';
 import { CopyNumber, InstapayLink, TelegramPromo } from '../features/billing/checkout';
 import { fileToBase64, openProof, submitPaymentRequest, useBillingActions, useMyBilling } from '../features/billing/hooks';
@@ -55,7 +55,7 @@ export function SubscriptionPage() {
     return (
       <div className="mx-auto flex max-w-5xl flex-col gap-4">
         {[0, 1, 2].map((i) => (
-          <Skeleton key={i} className="h-40" />
+          <SkeletonCard key={i} lines={3} />
         ))}
       </div>
     );

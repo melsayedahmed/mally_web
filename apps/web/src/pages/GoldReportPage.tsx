@@ -7,7 +7,7 @@ import { Badge, Card, CardHeader, MoneyText, SectionTitle } from '../components/
 import { type Column, DataTable } from '../components/ui/DataTable';
 import { TextField } from '../components/ui/Field';
 import { filterControl, segment, segmented } from '../components/ui/Filters';
-import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
+import { EmptyState, ErrorState, SkeletonTable } from '../components/ui/States';
 import { useGoldReport } from '../features/gold/hooks';
 import { useMasterList } from '../features/settings/hooks';
 import { StatTile } from '../features/transactions/charts';
@@ -133,7 +133,7 @@ export function GoldReportPage() {
       <div className="flex flex-col gap-4">
         {back}
         {filters}
-        <Skeleton className="h-64 w-full rounded-2xl" />
+        <SkeletonTable rows={5} columns={5} />
       </div>
     );
   }

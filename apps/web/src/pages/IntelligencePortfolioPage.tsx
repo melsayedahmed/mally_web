@@ -1,7 +1,7 @@
 import { t } from '@pfm/shared';
 import { useNavigate, useParams } from 'react-router';
 import { SelectField } from '../components/ui/Field';
-import { ErrorState, Skeleton } from '../components/ui/States';
+import { ErrorState, SkeletonPage } from '../components/ui/States';
 import { useCommandCenter, usePortfolioIntelligence } from '../features/investments/hooks';
 import { PortfolioPanel, ProposalPanel } from '../features/investments/intelligence';
 import { intelligencePortfolioPath } from '../features/investments/intelligence-nav';
@@ -38,7 +38,7 @@ export function IntelligencePortfolioPage() {
         </div>
       )}
       {q.isPending ? (
-        <Skeleton className="h-64 rounded-2xl" />
+        <SkeletonPage stats={4} panels={2} />
       ) : q.isError ? (
         q.error instanceof ApiError && q.error.status === 404 ? <IntelligenceNotFound title={t('المحفظة الاستثمارية غير موجودة')} /> : <ErrorState message={q.error instanceof ApiError ? q.error.message : t('تعذر تحميل تحليل المحفظة')} onRetry={() => void q.refetch()} />
       ) : (

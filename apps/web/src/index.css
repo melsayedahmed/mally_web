@@ -155,12 +155,23 @@
 }
 
 @layer components {
-  /* Skeleton shimmer: a soft highlight sweeping across the placeholder. */
+  /*
+   * Skeleton shimmer: a soft highlight sweeping across the placeholder. The
+   * placeholder keeps its space from the first frame but only becomes visible
+   * after a short delay, so data that arrives almost instantly never flashes
+   * a skeleton (no timers, and the layout doesn't move either way).
+   */
   .skeleton {
     background-image: linear-gradient(90deg, transparent 0%, rgb(255 255 255 / 0.55) 50%, transparent 100%);
     background-size: 200% 100%;
     background-repeat: no-repeat;
-    @apply animate-shimmer;
+    animation:
+      skeleton-appear 200ms ease-out 150ms both,
+      shimmer 1.4s ease-in-out 150ms infinite;
+  }
+  @keyframes skeleton-appear {
+    from { opacity: 0; }
+    to { opacity: 1; }
   }
   [data-theme='dark'] .skeleton {
     background-image: linear-gradient(90deg, transparent 0%, rgb(255 255 255 / 0.05) 50%, transparent 100%);
@@ -216,6 +227,11 @@
     animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
     scroll-behavior: auto !important;
+  }
+  /* Skeletons stay still: a plain block after the same short delay, no sweeping highlight. */
+  .skeleton {
+    background-image: none !important;
+    animation: skeleton-appear 1ms linear 150ms both !important;
   }
 }
 

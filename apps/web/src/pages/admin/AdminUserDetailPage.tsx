@@ -6,7 +6,7 @@ import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { useToast } from '../../components/ui/Toast';
 import { useAuth } from '../../state/auth';
 import { Card, CardHeader } from '../../components/ui/Card';
-import { EmptyState, ErrorState, SkeletonCards } from '../../components/ui/States';
+import { EmptyState, ErrorState, LoadingRegion, SkeletonCards, SkeletonUserRows } from '../../components/ui/States';
 import { useAdminMutations, useAdminUser } from '../../features/admin/hooks';
 import { SupportPanel } from '../../features/admin/support';
 import { ActivityList, AdminStat, count } from '../../features/admin/ui';
@@ -40,7 +40,13 @@ export function AdminUserDetailPage() {
     }
     return <ErrorState message={t('تعذر تحميل بيانات المستخدم')} onRetry={() => q.refetch()} />;
   }
-  if (q.isPending) return <SkeletonCards count={8} />;
+  if (q.isPending)
+    return (
+      <LoadingRegion className="flex flex-col gap-4">
+        <SkeletonUserRows rows={1} className="rounded-2xl border border-slate-200/80 bg-white py-2 dark:border-slate-800 dark:bg-slate-900" />
+        <SkeletonCards count={8} />
+      </LoadingRegion>
+    );
 
   const { user, finances, recentActivity } = q.data;
 

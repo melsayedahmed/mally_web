@@ -36,7 +36,7 @@ import { Badge, type BadgeTone, MoneyText } from '../../components/ui/Card';
 import { MoneyField, SelectField, TextAreaField, TextField } from '../../components/ui/Field';
 import { useDebounced } from '../../components/ui/Filters';
 import { Modal } from '../../components/ui/Modal';
-import { Spinner } from '../../components/ui/States';
+import { SkeletonTable } from '../../components/ui/States';
 import { ApiError, api } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { formatShortDate } from '../../lib/format';
@@ -246,7 +246,7 @@ export function LoanSchedulePreview({ principal, date, terms }: { principal: str
   });
   const [open, setOpen] = useState(false);
   if (!ready) return <p className="rounded-xl bg-slate-50 p-3 text-xs text-slate-500 dark:bg-slate-800/50">{t('اكتب أصل القرض وتاريخ أول قسط لعرض جدول الأقساط.')}</p>;
-  if (q.isPending) return <Spinner />;
+  if (q.isPending) return <SkeletonTable rows={4} columns={4} title={false} />;
   if (q.isError) {
     return <p className="rounded-xl bg-amber-50 p-3 text-sm leading-6 text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">{q.error instanceof ApiError ? q.error.message : t('تعذر حساب الجدول')}</p>;
   }

@@ -15,7 +15,7 @@ import { Button } from '../../components/ui/Button';
 import { MoneyText } from '../../components/ui/Card';
 import { TextField } from '../../components/ui/Field';
 import { Modal } from '../../components/ui/Modal';
-import { ErrorState, Skeleton } from '../../components/ui/States';
+import { ErrorState, SkeletonDetails } from '../../components/ui/States';
 import { ApiError } from '../../lib/api';
 import { formatShortDate } from '../../lib/format';
 import { useEntityForm } from '../settings/useEntityForm';
@@ -53,7 +53,7 @@ export function DeletePurchaseModal({ plan, onClose }: { plan: InstallmentPlanDe
         }
       >
         {preview.isLoading ? (
-          <Skeleton className="h-40" />
+          <SkeletonDetails lines={2} />
         ) : preview.isError || !v ? (
           <ErrorState message={preview.error instanceof ApiError ? preview.error.message : t('تعذر تحميل تفاصيل الحذف')} onRetry={() => void preview.refetch()} />
         ) : (
@@ -175,7 +175,7 @@ export function UndoDownPaymentModal({ plan, onClose }: { plan: InstallmentPlanD
         }
       >
         {preview.isLoading ? (
-          <Skeleton className="h-40" />
+          <SkeletonDetails lines={2} />
         ) : preview.isError || !v ? (
           <ErrorState message={preview.error instanceof ApiError ? preview.error.message : t('تعذر تحميل التفاصيل')} onRetry={() => void preview.refetch()} />
         ) : (

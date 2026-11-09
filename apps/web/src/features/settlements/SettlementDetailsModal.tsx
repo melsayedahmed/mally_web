@@ -6,7 +6,7 @@ import { Button } from '../../components/ui/Button';
 import { Badge, MoneyText } from '../../components/ui/Card';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { Modal } from '../../components/ui/Modal';
-import { ErrorState, Spinner } from '../../components/ui/States';
+import { ErrorState, SkeletonDetails } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
 import { ApiError } from '../../lib/api';
 import { formatDate, formatShortDate } from '../../lib/format';
@@ -92,7 +92,7 @@ export function SettlementDetailsModal({
         }
       >
         {q.isPending ? (
-          <Spinner />
+          <SkeletonDetails />
         ) : q.isError || !r ? (
           <ErrorState message={q.error instanceof ApiError ? q.error.message : t('تعذر التحميل')} onRetry={() => q.refetch()} />
         ) : (

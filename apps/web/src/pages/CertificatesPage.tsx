@@ -18,7 +18,7 @@ import { Badge, Card, CardHeader, ExactAmountText, MoneyText } from '../componen
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { type Column, DataTable } from '../components/ui/DataTable';
 import { Modal } from '../components/ui/Modal';
-import { EmptyState, ErrorState, Skeleton, Spinner } from '../components/ui/States';
+import { EmptyState, ErrorState, Skeleton, SkeletonDetails } from '../components/ui/States';
 import { useToast } from '../components/ui/Toast';
 import { CertificateFormModal, RateChangeModal, ReceiveReturnModal, RedeemModal } from '../features/certificates/forms';
 import { useCertificate, useCertificateMutations, useCertificates } from '../features/certificates/hooks';
@@ -147,7 +147,7 @@ function DetailsModal({ id, onClose, onEdit, onDelete }: { id: number; onClose: 
         }
       >
         {q.isPending ? (
-          <Spinner />
+          <SkeletonDetails />
         ) : q.isError || !c ? (
           <ErrorState message={t('تعذر التحميل')} onRetry={() => q.refetch()} />
         ) : (

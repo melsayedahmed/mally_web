@@ -30,7 +30,7 @@ import { useNavigate } from 'react-router';
 import { MoneyText } from '../../components/ui/Card';
 import { segment, segmented, useDebounced } from '../../components/ui/Filters';
 import { Modal } from '../../components/ui/Modal';
-import { EmptyState, ErrorState, Spinner } from '../../components/ui/States';
+import { EmptyState, ErrorState, SkeletonList } from '../../components/ui/States';
 import { api } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { formatDate } from '../../lib/format';
@@ -144,9 +144,7 @@ export function SearchDialog({ open, onClose }: { open: boolean; onClose: () => 
           ) : search.isError ? (
             <ErrorState message={t('تعذر البحث الآن')} onRetry={() => search.refetch()} />
           ) : search.isPending ? (
-            <div className="grid place-items-center py-10">
-              <Spinner />
-            </div>
+            <SkeletonList rows={5} trailing={false} />
           ) : results.length === 0 ? (
             <EmptyState compact icon={<Search />} title={t('لا توجد نتائج')} description={t('لا شيء يطابق «{0}». جرّب كلمة أخرى أو اختر «الكل».', [query.trim()])} />
           ) : (
