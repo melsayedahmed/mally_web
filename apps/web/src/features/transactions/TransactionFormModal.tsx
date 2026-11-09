@@ -1,4 +1,4 @@
-import { Money, type Period, type TransferFeeQuote, isInPeriod, periodRange, quoteTransferFee, today, walletTransferFeeRule } from '@pfm/shared';
+import { Money, TAG_COLORS, type Period, type TransferFeeQuote, isInPeriod, periodRange, quoteTransferFee, today, walletTransferFeeRule } from '@pfm/shared';
 import { useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { MoneyText } from '../../components/ui/Card';
@@ -11,6 +11,10 @@ import { type PickerOption, optionLabel, selectableOptions, inCurrency, walletOp
 import { useEntityForm } from '../settings/useEntityForm';
 import { TX_CONFIG, type TxKind, type TxRow, refOf } from './config';
 import { useTxMutations } from './hooks';
+import { txSavedMessage } from './messages';
+import { TagPicker, useSetTransactionTags, useTagMutations, useTransactionTags } from '../tags/ui';
+import { useToast } from '../../components/ui/Toast';
+import { ApiError } from '../../lib/api';
 import { newRequestId } from '../../lib/request-id';
 import { t } from '@pfm/shared';
 
@@ -49,7 +53,24 @@ export function TransactionFormModal({
     // "تطبيق رسوم العملية": on for a new expense from a wallet with fees; an edit starts from what it recorded.
     applyFee: row && 'applyFee' in row ? row.applyFee : true,
   });
-  const busy = create.isPending || update.isPending;
+  // Tags (organising only): saved after the record, as the record's own small change; never part of the record itself.
+  const allTags = useTransactionTags();
+  const setTags = useSetTransactionTags(kind);
+  const { create: createTag } = useTagMutations();
+  const initialTags = row?.tags.map((x) => x.id) ?? [];
+  const [tagIds, setTagIds] = useState<number[]>(initialTags);
+  const toast = useToast();
+  const tagsChanged = tagIds.length !== initialTags.length || tagIds.some((id) => !initialTags.includes(id));
+  const withTags = async <T extends { id: number }>(saved: T): Promise<T> => {
+    if (!tagsChanged) return saved;
+    try {
+      await setTags.mutateAsync({ id: saved.id, tagIds });
+    } catch (e) {
+      toast.error(e instanceof ApiError ? t('حُفظت العملية لكن تعذر حفظ الوسوم: {0}', [e.message]) : t('حُفظت العملية لكن تعذر حفظ الوسوم'));
+    }
+    return saved;
+  };
+  const busy = create.isPending || update.isPending || setTags.isPending;
   // One key per record being entered: a retried or double-sent request returns the same record (and fee).
   const [requestId] = useState(() => newRequestId());
 
@@ -93,8 +114,8 @@ export function TransactionFormModal({
   });
 
   const onSubmit = row
-    ? submit(cfg.updateSchema, (data) => update.mutateAsync({ id: row.id, patch: data }), t('تم حفظ {0}', [cfg.noun]), onClose, prepare)
-    : submit(cfg.createSchema, (data) => create.mutateAsync(data), kind === 'income' ? t('تم تسجيل الدخل') : t('تم تسجيل المصروف'), onClose, prepare);
+    ? submit(cfg.updateSchema, async (data) => withTags(await update.mutateAsync({ id: row.id, patch: data })), (saved) => txSavedMessage(kind, 'updated', saved as TxRow), onClose, prepare)
+    : submit(cfg.createSchema, async (data) => withTags(await create.mutateAsync(data)), (saved) => txSavedMessage(kind, 'created', saved as TxRow), onClose, prepare);
 
   // A record stays in its currency: an edit can move it only to another wallet of that currency.
   const walletOptions = selectableOptions(row ? inCurrency(wallets.data, row.currency) : wallets.data, row?.walletId);
@@ -223,6 +244,34 @@ export function TransactionFormModal({
           error={errors.notes}
           placeholder={kind === 'income' ? t('مثال: قبض اليوم') : t('مثال: تفويل العربية')}
         />
+
+        <div>
+          <p className="mb-1.5 text-sm font-medium text-slate-700 dark:text-slate-300">
+            {t('الوسوم')} <span className="font-normal text-slate-400">{t('(اختياري، للتنظيم فقط)')}</span>
+          </p>
+          {allTags.isError ? (
+            <p className="text-xs text-rose-600 dark:text-rose-400">{t('تعذر تحميل الوسوم')}</p>
+          ) : (
+            <TagPicker
+              tags={allTags.data ?? []}
+              selected={tagIds}
+              onChange={setTagIds}
+              busy={allTags.isPending || createTag.isPending}
+              onCreate={(name) =>
+                createTag.mutate(
+                  { name, color: TAG_COLORS[(allTags.data?.length ?? 0) % TAG_COLORS.length]! },
+                  {
+                    onSuccess: (list) => {
+                      const made = list.find((x) => x.name.trim() === name.trim());
+                      if (made) setTagIds((ids) => [...ids, made.id]);
+                    },
+                    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('تعذر إنشاء الوسم')),
+                  },
+                )
+              }
+            />
+          )}
+        </div>
       </form>
     </Modal>
   );

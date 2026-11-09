@@ -28,7 +28,14 @@ interface TxSpec {
   refColumn: string;
   sortColumns: Record<string, string>;
   searchColumns: string[];
+  /** The record kind's tag links (transaction colour tags). */
+  tagTable: 'income_transaction_tags' | 'expense_transaction_tags';
 }
+
+/** The record's tags as [{ id, name, color }], by name (organising only: read here, never summed). */
+const tagsOf = (tagTable: TxSpec['tagTable']) =>
+  `coalesce((SELECT json_agg(json_build_object('id', g.id, 'name', g.name, 'color', g.color) ORDER BY normalize_name(g.name), g.id)
+              FROM ${tagTable} tl JOIN transaction_tags g ON g.id = tl.tag_id WHERE tl.transaction_id = t.id), '[]'::json) AS tags`;
 
 const INCOME: TxSpec = {
   table: 'income_transactions',
@@ -37,13 +44,15 @@ const INCOME: TxSpec = {
            OR EXISTS (SELECT 1 FROM bank_certificates bc WHERE bc.maturity_income_transaction_id = t.id)
          THEN 'certificate'
          WHEN EXISTS (SELECT 1 FROM freelance_receipts fr WHERE fr.income_transaction_id = t.id) THEN 'freelance'
-         WHEN EXISTS (SELECT 1 FROM association_payouts ap WHERE ap.income_transaction_id = t.id) THEN 'association' END AS linked_to`,
+         WHEN EXISTS (SELECT 1 FROM association_payouts ap WHERE ap.income_transaction_id = t.id) THEN 'association' END AS linked_to,
+    ${tagsOf('income_transaction_tags')}`,
   from: `income_transactions t
     JOIN wallets w ON w.id = t.wallet_id
     JOIN income_sources s ON s.id = t.income_source_id`,
   refColumn: 't.income_source_id',
   sortColumns: { date: 't.date', amount: 't.amount', wallet: 'w.name', source: 's.name', createdAt: 't.created_at' },
   searchColumns: ['t.notes', 't.description', 'w.name', 's.name', 't.amount::text'],
+  tagTable: 'income_transaction_tags',
 };
 
 const EXPENSE: TxSpec = {
@@ -56,7 +65,8 @@ const EXPENSE: TxSpec = {
          WHEN EXISTS (SELECT 1 FROM debt_repayments dr WHERE dr.cost_expense_id = t.id) THEN 'debt' END AS linked_to,
     fe.id AS fee_expense_id, pe.amount AS parent_amount,
     tr.amount AS transfer_amount, tr.fee_payer AS transfer_fee_payer,
-    CASE WHEN tr.fee_payer = 'source' THEN (tr.amount + t.amount)::numeric(14,2) END AS outgoing_total`,
+    CASE WHEN tr.fee_payer = 'source' THEN (tr.amount + t.amount)::numeric(14,2) END AS outgoing_total,
+    ${tagsOf('expense_transaction_tags')}`,
   // A transfer fee shows the whole operation (transfer + fee); `amount` — what is summed — stays the fee.
   from: `expense_transactions t
     JOIN wallets w ON w.id = t.wallet_id
@@ -67,6 +77,7 @@ const EXPENSE: TxSpec = {
   refColumn: 't.category_id',
   sortColumns: { date: 't.date', amount: 't.amount', wallet: 'w.name', category: 'c.name', createdAt: 't.created_at' },
   searchColumns: ['t.notes', 't.description', 'w.name', 'c.name', 't.amount::text'],
+  tagTable: 'expense_transaction_tags',
 };
 
 export interface TxFilter {
@@ -75,6 +86,8 @@ export interface TxFilter {
   currency?: string;
   refId?: number;
   search?: string;
+  /** Only records carrying any of these tags. */
+  tagIds?: readonly number[];
   sortBy: string;
   sortDir: 'asc' | 'desc';
   page: number;
@@ -94,6 +107,7 @@ function whereClause(spec: TxSpec, f: Omit<TxFilter, 'sortBy' | 'sortDir' | 'pag
   if (f.currency) add((p) => `w.currency = ${p}`, f.currency);
   if (f.refId) add((p) => `${spec.refColumn} = ${p}`, f.refId);
   if (f.search) add((p) => `(${spec.searchColumns.map((c) => `${c} ILIKE ${p}`).join(' OR ')})`, likePattern(f.search));
+  if (f.tagIds?.length) add((p) => `EXISTS (SELECT 1 FROM ${spec.tagTable} tl WHERE tl.transaction_id = t.id AND tl.tag_id = ANY(${p}::int[]))`, f.tagIds);
   return { where: conds.length ? conds.join(' AND ') : 'TRUE', params };
 }
 

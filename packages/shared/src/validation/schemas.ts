@@ -10,6 +10,7 @@ import { DEBT_TYPES, LOAN_FEES_TIMINGS, LOAN_FREQUENCIES, LOAN_INTEREST_METHODS,
 import { exactDecimal, isValidCalculatorAmount } from '../engine/gold';
 import { type WalletTransferFeeFields, transferFeeRuleProblem, walletTransferFeeRule } from '../engine/transfer-fee';
 import { WALLET_SORT_MODES } from '../engine/wallet';
+import { tagIdsQuery } from '../transaction-tags';
 import { CONVERSION_RATE_SIDES, parsePairRates } from '../currency/fx';
 import { FinanceDecimal, Money } from '../money';
 import {
@@ -483,6 +484,8 @@ export const incomeListQuerySchema = z
     /** Only records of wallets in this currency. */
     currency: currencyCode.optional(),
     incomeSourceId: optionalId,
+    /** Only records carrying any of these tags ("3,7"). */
+    tagIds: tagIdsQuery,
     sortBy: z.enum(INCOME_SORT_FIELDS).default('date'),
   })
   .superRefine(refineDateFilter);
@@ -496,6 +499,8 @@ export const expenseListQuerySchema = z
     /** Only records of wallets in this currency. */
     currency: currencyCode.optional(),
     categoryId: optionalId,
+    /** Only records carrying any of these tags ("3,7"). */
+    tagIds: tagIdsQuery,
     sortBy: z.enum(EXPENSE_SORT_FIELDS).default('date'),
   })
   .superRefine(refineDateFilter);

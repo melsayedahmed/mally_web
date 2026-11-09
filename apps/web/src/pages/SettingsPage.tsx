@@ -1,4 +1,4 @@
-import { Banknote, BellRing, Bot, Info, Languages, ListChecks, Tags, UserRound, Wallet } from 'lucide-react';
+import { Banknote, BellRing, Bot, Info, Languages, ListChecks, Tag, Tags, UserRound, Wallet } from 'lucide-react';
 import { Fragment, useEffect, useRef } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router';
 import { McpSection } from '../features/mcp/McpSection';
@@ -9,6 +9,7 @@ import { AccountSection } from '../features/settings/AccountSection';
 import { NotificationsSection } from '../features/settings/NotificationsSection';
 import { PreferencesSection } from '../features/settings/PreferencesSection';
 import { StatusesSection } from '../features/settings/StatusesSection';
+import { TagsSection } from '../features/tags/TagsSection';
 import { cn } from '../lib/cn';
 import { t as tl } from '@pfm/shared';
 
@@ -31,6 +32,7 @@ const GROUPS = [
       { path: 'wallets', label: tl('المحافظ'), icon: Wallet, element: <WalletsSection /> },
       { path: 'income-sources', label: tl('مصادر الدخل'), icon: Banknote, element: <IncomeSourcesSection /> },
       { path: 'statuses', label: tl('الحالات المالية'), icon: ListChecks, element: <StatusesSection /> },
+      { path: 'transaction-tags', label: tl('وسوم العمليات'), icon: Tag, element: <TagsSection /> },
     ],
   },
   {

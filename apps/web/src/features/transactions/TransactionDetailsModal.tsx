@@ -1,6 +1,9 @@
 import { Money } from '@pfm/shared';
-import { Lock, Pencil, Trash2 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { Lock, Pencil, Tag as TagIcon, Trash2 } from 'lucide-react';
+import { type ReactNode, useState } from 'react';
+import type { TagRef } from '@pfm/shared';
+import { RecordTagsDialog } from '../tags/RecordTagsDialog';
+import { TagList } from '../tags/ui';
 import { Button } from '../../components/ui/Button';
 import { MoneyText } from '../../components/ui/Card';
 import { MoneyCurrency } from '../../lib/currency';
@@ -43,6 +46,9 @@ export function TransactionDetailsModal({
 }) {
   const cfg = TX_CONFIG[kind];
   const ref = refOf(row);
+  // The record's tags (kept here so a change shows at once) and the quick tags menu.
+  const [tags, setTags] = useState<TagRef[]>(row.tags);
+  const [tagging, setTagging] = useState(false);
   // A transfer fee: the operation it belongs to (transfer + fee); only the fee is an expense.
   const fee = 'transferAmount' in row && row.transferAmount !== null ? row : null;
   // An expense with its fee (the fee is its own linked expense row).
@@ -117,6 +123,14 @@ export function TransactionDetailsModal({
             </span>
           </Row>
           <Row label={t('المحفظة')}>{row.walletName}</Row>
+          <Row label={t('الوسوم')}>
+            <span className="flex flex-wrap items-center justify-end gap-1.5">
+              {tags.length ? <TagList tags={tags} max={10} className="justify-end" /> : <span className="text-slate-400">{t('بدون وسوم')}</span>}
+              <Button size="sm" variant="ghost" icon={<TagIcon className="size-3.5" />} onClick={() => setTagging(true)}>
+                {tags.length ? t('تعديل') : t('إضافة')}
+              </Button>
+            </span>
+          </Row>
           <Row label={t('ملاحظات')}>{row.notes ?? row.description ?? <span className="text-slate-400">—</span>}</Row>
           <Row label={t('تاريخ التسجيل')}>
             <span className="num text-xs">{formatTimestamp(row.createdAt)}</span>
@@ -134,6 +148,7 @@ export function TransactionDetailsModal({
           </p>
         )}
       </Modal>
+      {tagging && <RecordTagsDialog kind={kind} record={{ id: row.id, tags }} onClose={() => setTagging(false)} onChange={setTags} />}
     </MoneyCurrency>
   );
 }

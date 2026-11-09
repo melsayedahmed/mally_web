@@ -12,12 +12,16 @@ import {
   periodQuerySchema,
   yearMonthParamsSchema,
   yearQuerySchema,
+  transactionTagSchema,
+  transactionTagsSetSchema,
+  suggestedTagsSchema,
 } from '@pfm/shared';
 import type { FastifyInstance } from 'fastify';
 import type { Database } from '../db/client';
 import { validate } from '../lib/validate';
 import { resolveView } from '../services/currency.service';
 import * as expenses from '../services/expense.service';
+import * as tags from '../services/transaction-tags.service';
 import * as incomePlans from '../services/income-plan.service';
 import * as income from '../services/income.service';
 import { enforceLimit } from '../services/billing.service';
@@ -65,6 +69,12 @@ export function incomeExpenseRoutes(app: FastifyInstance, db: Database) {
     return reply.status(204).send();
   });
 
+  /** Replace the tags on an income record (organising only: the record itself is not written). */
+  app.put('/api/income/:id/tags', async (req) => {
+    const { id } = validate(idParamSchema, req.params);
+    return { data: await tags.setTransactionTags(db, 'income', id, validate(transactionTagsSetSchema, req.body).tagIds) };
+  });
+
   // ---------------------------------------------------------- expenses
   /** Monthly summary: total, annual total, daily totals, by category (with budget), by wallet, top 5. */
   app.get('/api/expenses/summary', async (req) => {
@@ -87,6 +97,19 @@ export function incomeExpenseRoutes(app: FastifyInstance, db: Database) {
     const { id } = validate(idParamSchema, req.params);
     return { data: await expenses.updateExpense(db, id, validate(expenseUpdateSchema, req.body)) };
   });
+  /** Replace the tags on an expense (organising only: the record itself is not written). */
+  app.put('/api/expenses/:id/tags', async (req) => {
+    const { id } = validate(idParamSchema, req.params);
+    return { data: await tags.setTransactionTags(db, 'expense', id, validate(transactionTagsSetSchema, req.body).tagIds) };
+  });
+
+  // ---------------------------------------------------------- transaction colour tags
+  app.get('/api/transaction-tags', async () => ({ data: await tags.listTags(db) }));
+  app.post('/api/transaction-tags', async (req, reply) => reply.status(201).send({ data: await tags.createTag(db, validate(transactionTagSchema, req.body)) }));
+  /** Adds the suggested tags the account doesn't have yet. */
+  app.post('/api/transaction-tags/suggested', async (req, reply) => reply.status(201).send({ data: await tags.addSuggestedTags(db, validate(suggestedTagsSchema, req.body ?? {}).language) }));
+  app.put('/api/transaction-tags/:id', async (req) => ({ data: await tags.updateTag(db, validate(idParamSchema, req.params).id, validate(transactionTagSchema, req.body)) }));
+  app.delete('/api/transaction-tags/:id', async (req) => ({ data: await tags.deleteTag(db, validate(idParamSchema, req.params).id) }));
   app.delete('/api/expenses/:id', async (req, reply) => {
     await expenses.deleteExpense(db, validate(idParamSchema, req.params).id);
     return reply.status(204).send();

@@ -17,7 +17,7 @@ describe('route discovery', () => {
     for (const r of ['/', '/wallets', '/credit-cards/:id', '/investments/subscriptions/offerings/:id', '/settings/categories', '/settings/account', '/settings/preferences', '/settings/ai-clients', '/oauth/authorize', '/admin', '/admin/users/:id', '/privacy', '/guide/:topicId', '*']) {
       expect(routes, r).toContain(r);
     }
-    expect(routes.filter((r) => r.startsWith('/settings/') && r !== '/settings/*')).toHaveLength(9);
+    expect(routes.filter((r) => r.startsWith('/settings/') && r !== '/settings/*')).toHaveLength(10);
   });
 });
 

@@ -1,12 +1,12 @@
-import { Money, periodLabel } from '@pfm/shared';
+import { Money, formatCount, periodLabel } from '@pfm/shared';
 import { formatMoney } from '../../lib/money';
-import { Lock, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Lock, Pencil, Plus, Tag as TagIcon, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { Button } from '../../components/ui/Button';
 import { Card, MoneyText } from '../../components/ui/Card';
 import { MoneyCurrency } from '../../lib/currency';
-import { CurrencyAmounts, CurrencyFilter, CurrencyTag, currenciesOf } from '../currency/ui';
+import { CurrencyFilter, CurrencyTag, currenciesOf } from '../currency/ui';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { type Column, DataTable } from '../../components/ui/DataTable';
 import {
@@ -29,7 +29,12 @@ import { TX_CONFIG, type TxKind, type TxRow, refOf } from './config';
 import { type TxQuery, useTxList, useTxMutations } from './hooks';
 import { TransactionDetailsModal } from './TransactionDetailsModal';
 import { TransactionFormModal } from './TransactionFormModal';
+import { ResultsSummary } from './ResultsSummary';
+import { TagFilter, TagList } from '../tags/ui';
+import { RecordTagsDialog } from '../tags/RecordTagsDialog';
+import { txDeletedMessage } from './messages';
 import { t } from '@pfm/shared';
+import { FirstUseHint } from '../hints/FirstUseHint';
 
 const PAGE_SIZE = 15;
 const control = filterControl;
@@ -114,6 +119,7 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
     if (c && walletId && wallets.data?.find((w) => String(w.id) === walletId)?.currency !== c) setWalletId('');
   };
   const [refId, setRefId] = useState('');
+  const [tagIds, setTagIds] = useState<number[]>([]);
   const [searchInput, setSearchInput] = useState('');
   const search = useDebounced(searchInput.trim());
   const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' }>({ key: 'date', dir: 'desc' });
@@ -126,26 +132,28 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
       currency: currency || undefined,
       [cfg.refField]: refId || undefined,
       search: search || undefined,
+      tagIds: tagIds.length ? tagIds.join(',') : undefined,
       sortBy: sort.key,
       sortDir: sort.dir,
       page,
       pageSize: PAGE_SIZE,
     }),
-    [dates, period, walletId, currency, refId, search, sort, page, cfg.refField],
+    [dates, period, walletId, currency, refId, tagIds, search, sort, page, cfg.refField],
   );
 
   // Any filter change goes back to page 1.
-  useEffect(() => setPage(1), [dates, period, walletId, currency, refId, search]);
+  useEffect(() => setPage(1), [dates, period, walletId, currency, refId, tagIds, search]);
 
   const list = useTxList(kind, query);
   const mode = dates.mode;
-  const filtersActive = !!(walletId || currency || refId || searchInput || mode !== 'month');
+  const filtersActive = !!(walletId || currency || refId || tagIds.length || searchInput || mode !== 'month');
 
   const clearFilters = () => {
     setDates(initialDateFilter);
     setWalletId('');
     setCurrency('');
     setRefId('');
+    setTagIds([]);
     setSearchInput('');
   };
 
@@ -153,6 +161,7 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
   const [form, setForm] = useState<{ row?: TxRow } | null>(null);
   const [details, setDetails] = useState<TxRow | null>(null);
   const [toDelete, setToDelete] = useState<TxRow | null>(null);
+  const [tagging, setTagging] = useState<TxRow | null>(null);
 
   // ?open=<id> (from search or the activity log): that record's details, wherever its date falls; the link is then dropped.
   const [params, setParams] = useSearchParams();
@@ -180,7 +189,7 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
     if (!toDelete) return;
     try {
       await remove.mutateAsync(toDelete.id);
-      toast.success(kind === 'income' ? t('تم حذف الدخل') : t('تم حذف المصروف'));
+      toast.success(txDeletedMessage(kind, toDelete));
       setToDelete(null);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : t('تعذر الحذف'));
@@ -207,10 +216,14 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
       render: (r) => {
         const ref = refOf(r);
         return (
-          <span className="inline-flex items-center gap-2 font-medium text-slate-800 dark:text-slate-100">
-            {ref.color && <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: ref.color }} aria-hidden />}
-            {ref.name}
-            {r.linkedTo && <Lock className="size-3.5 text-slate-400" aria-label={t('مرتبط بوحدة أخرى')} />}
+          <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="inline-flex items-center gap-2 font-medium text-slate-800 dark:text-slate-100">
+              {ref.color && <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: ref.color }} aria-hidden />}
+              {ref.name}
+              {r.linkedTo && <Lock className="size-3.5 text-slate-400" aria-label={t('مرتبط بوحدة أخرى')} />}
+            </span>
+            {/* A few tags beside the name, then "+N". */}
+            <TagList tags={r.tags} />
           </span>
         );
       },
@@ -244,13 +257,18 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
       key: 'actions',
       header: '',
       align: 'end',
-      render: (r) =>
-        r.linkedTo ? null : (
-          <div className="flex justify-end gap-0.5" onClick={(e) => e.stopPropagation()}>
-            <Button size="sm" variant="ghost" aria-label={t('تعديل')} title={t('تعديل')} onClick={() => setForm({ row: r })} icon={<Pencil className="size-4" />} />
-            <Button size="sm" variant="ghost" aria-label={t('حذف')} title={t('حذف')} onClick={() => setToDelete(r)} icon={<Trash2 className="size-4" />} />
-          </div>
-        ),
+      render: (r) => (
+        <div className="flex justify-end gap-0.5" onClick={(e) => e.stopPropagation()}>
+          {/* Tags are only labels: even a record managed elsewhere can carry them. */}
+          <Button size="sm" variant="ghost" aria-label={t('الوسوم')} title={t('الوسوم')} onClick={() => setTagging(r)} icon={<TagIcon className="size-4" />} />
+          {!r.linkedTo && (
+            <>
+              <Button size="sm" variant="ghost" aria-label={t('تعديل')} title={t('تعديل')} onClick={() => setForm({ row: r })} icon={<Pencil className="size-4" />} />
+              <Button size="sm" variant="ghost" aria-label={t('حذف')} title={t('حذف')} onClick={() => setToDelete(r)} icon={<Trash2 className="size-4" />} />
+            </>
+          )}
+        </div>
+      ),
     },
   ];
 
@@ -264,12 +282,14 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
           {cfg.addLabel}
         </Button>
       </div>
+      {/* Filtering helps once there are records to filter. */}
+      <FirstUseHint id="transactions" ready={!!list.data && list.data.total > 0} />
 
       <Card>
         {/* Filters — one row above the table */}
         <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
           {!lockPeriod && <DateModeFilter value={dates} onChange={setDates} period={period} idPrefix={kind} />}
-          <div className={cn('grid gap-2', currencies.length > 1 ? 'sm:grid-cols-[1fr_auto_auto_auto_auto]' : 'sm:grid-cols-[1fr_auto_auto_auto]')}>
+          <div className={cn('grid gap-2', currencies.length > 1 ? 'sm:grid-cols-[1fr_auto_auto_auto_auto_auto]' : 'sm:grid-cols-[1fr_auto_auto_auto_auto]')}>
             <SearchBox value={searchInput} onChange={setSearchInput} placeholder={t('بحث في الملاحظات أو الأسماء أو المبلغ…')} />
             <select aria-label={cfg.refLabel} value={refId} onChange={(e) => setRefId(e.target.value)} className={control}>
               <option value="">{cfg.refPlaceholder}</option>
@@ -287,6 +307,7 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
                 </option>
               ))}
             </select>
+            <TagFilter value={tagIds} onChange={setTagIds} />
             <CurrencyFilter currencies={currencies} value={currency} onChange={chooseCurrency} />
             {filtersActive && (
               <Button variant="ghost" size="sm" className="h-9" icon={<X className="size-4" />} onClick={clearFilters}>
@@ -297,16 +318,16 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
         </div>
 
         {list.data && list.data.total > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/60 px-4 py-2 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-800/30">
-            <span>
-              {scopeLabel} · <span className="num">{list.data.total}</span>{' '}{t('عملية')}
-            </span>
-            <span>
-              {list.data.items.some(isTransferFee) && <span className="me-2 text-slate-400">{t('رسوم التحويل تُحتسب في الإجمالي بقيمة الرسوم فقط ·')}</span>}
-              {t('الإجمالي:')}{' '}
-              <CurrencyAmounts amounts={list.data.totals.map((x) => ({ currency: x.currency, amount: x.amount }))} className="font-semibold text-slate-800 dark:text-slate-100" />
-            </span>
-          </div>
+          <ResultsSummary
+            scope={scopeLabel}
+            count={t('{0} عملية', [formatCount(list.data.total)])}
+            total={list.data.total}
+            page={list.data.page}
+            pageSize={list.data.pageSize}
+            shown={list.data.items.length}
+            totals={list.data.totals}
+            note={list.data.items.some(isTransferFee) ? t('رسوم التحويل تُحتسب في الإجمالي بقيمة الرسوم فقط ·') : undefined}
+          />
         )}
 
         {list.isError ? (
@@ -348,6 +369,7 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
       </Card>
 
       {form && <TransactionFormModal key={form.row?.id ?? 'new'} kind={kind} row={form.row} period={period} onClose={() => setForm(null)} />}
+      {tagging && <RecordTagsDialog kind={kind} record={tagging} onClose={() => setTagging(null)} />}
       {details && (
         <TransactionDetailsModal
           kind={kind}

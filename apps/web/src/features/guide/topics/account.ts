@@ -39,6 +39,43 @@ export const ACCOUNT_TOPICS: GuideTopic[] = [
     keywords: L('تصنيف مصدر محفظة أرشفة', 'category source wallet archive'),
   },
   {
+    id: 'transaction-tags',
+    category: 'account',
+    routes: ['/settings/transaction-tags'],
+    title: L('وسوم العمليات', 'Transaction tags'),
+    summary: L('وسوم ملوّنة شخصية لتنظيم الدخل والمصروفات وتصفيتها، دون تغيير التصنيف أو أي رقم.', 'Your own colour tags to organise and filter income and expenses, without changing the category or any figure.'),
+    purpose: L(
+      'علِّم العمليات بما يهمك أنت: «عمل» لما يُسترد من الشركة، «عائلة»، «مناسبة»… ثم صفِّ سجل الدخل أو المصروفات بها. الوسم مجرد علامة: التصنيف والمبلغ والأرصدة والميزانيات والتقارير كما هي.',
+      'Mark records with what matters to you: “Work” for what the company pays back, “Family”, “Occasion”… then filter the income or expenses record by them. A tag is only a label: categories, amounts, balances, budgets and reports stay as they are.',
+    ),
+    elements: [
+      L('قائمة وسومك بلونها وعدد العمليات التي تحملها (دخل ومصروفات).', 'Your tags with their colour and how many records carry each (income and expenses).'),
+      L('«وسم جديد» وتعديل الاسم واللون من لوحة ألوان ثابتة تناسب الوضع الفاتح والداكن، والحذف.', '“New tag”, renaming and recolouring from a fixed palette that suits light and dark mode, and deleting.'),
+      L('«إضافة الوسوم المقترحة»: أساسي، شخصي، عمل، عائلة، قابل للاسترداد، مناسبة — باللغة التي تستخدمها.', '“Add the suggested tags”: Essential, Personal, Work, Family, Reimbursable, Occasion — in the language you use.'),
+    ],
+    workflows: [
+      {
+        title: L('تتبع ما يُسترد من العمل', 'Track what work pays back'),
+        steps: [
+          L('أنشئ وسم «قابل للاسترداد».', 'Create a “Reimbursable” tag.'),
+          L('في المصروفات اضغط زر الوسم في صف العملية واختره (أو من نموذج الإضافة).', 'In expenses, press the tag button on the record’s row and pick it (or in the add form).'),
+          L('صفِّ السجل بالوسم لترى العمليات وإجماليها لكل عملة.', 'Filter the record by the tag to see those records and their total per currency.'),
+        ],
+      },
+    ],
+    rules: [
+      L('حتى 50 وسماً للحساب و10 وسوم على العملية الواحدة؛ الأسماء لا تتكرر بعد توحيد الكتابة.', 'Up to 50 tags per account and 10 on one record; names can’t repeat after normalising the spelling.'),
+      L('التصفية بعدة وسوم تعرض العمليات التي تحمل أيّاً منها.', 'Filtering by several tags shows records carrying any of them.'),
+      L('حذف وسم يزيله من عملياته فقط؛ العمليات نفسها لا تتغير.', 'Deleting a tag only removes it from its records; the records themselves don’t change.'),
+      L('وسومك خاصة بحسابك وحده.', 'Your tags belong to your account alone.'),
+    ],
+    cautions: [L('التحويلات بين المحافظ لا تحمل وسوماً حالياً.', 'Transfers between wallets can’t carry tags for now.')],
+    related: ['income', 'expenses', 'master-data'],
+    sources: ['apps/web/src/features/tags/TagsSection.tsx', 'apps/web/src/features/tags/ui.tsx', 'apps/web/src/features/tags/RecordTagsDialog.tsx'],
+    shot: { path: '/settings/transaction-tags' },
+    keywords: L('وسم وسوم علامة لون تصفية', 'tag tags label colour filter'),
+  },
+  {
     id: 'notification-settings',
     category: 'account',
     routes: ['/settings/notifications'],

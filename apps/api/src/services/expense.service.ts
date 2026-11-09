@@ -102,6 +102,7 @@ export function listExpenses(q: Queryable, query: ExpenseListQuery) {
     currency: query.currency,
     refId: query.categoryId,
     search: query.search,
+    tagIds: query.tagIds,
     sortBy: query.sortBy,
     sortDir: query.sortDir,
     page: query.page,

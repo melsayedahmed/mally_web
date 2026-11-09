@@ -13,9 +13,10 @@ export const DAILY_TOPICS: GuideTopic[] = [
     ),
     elements: [
       L('بطاقة لكل محفظة بنوعها وعملتها ورصيدها الحالي (والافتتاحي إن لم يكن صفراً)، وإجمالي المحافظ لكل عملة وحدها.', 'A card per wallet with its type, currency and current balance (and its opening balance when it isn’t zero), plus the wallets’ total for each currency on its own.'),
+      L('على كل بطاقة اتجاه الرصيد في آخر 30 يومًا: خط صغير ونسبة التغير بسهم (أخضر للارتفاع، أحمر للانخفاض، محايد بلا تغيير)، محسوب من رصيد نهاية كل يوم بنفس قواعد الرصيد الحالي ولكل محفظة بعملتها. المحفظة المفتوحة خلال الفترة يبدأ خطها من تاريخ فتحها بلا نسبة.', 'Each card shows its balance trend over the last 30 days: a small line and the change in percent with an arrow (green rising, red falling, neutral unchanged), worked out from each day’s end-of-day balance with the current balance’s own rules, each wallet in its own currency. A wallet opened during the period has a shorter line from its opening date and no percentage.'),
       L('«عرض حسب»: ترتيبك المخصص، أو الاسم، أو الرصيد من الأعلى أو الأقل.', '“Sort by”: your custom order, by name, or by balance highest or lowest first.'),
       L('تفصيل الرصيد: الرصيد الافتتاحي + الدخل − المصروفات ± التحويلات ± السلف والديون والذهب والفضة والشهادات.', 'The balance breakdown: opening balance + income − expenses ± transfers ± loans, debts, gold, silver and certificates.'),
-      L('كشف الحساب الشهري: الرصيد المرحّل، كل حركة برصيدها الجاري، والرصيد الختامي، مع بحث وتصفية (داخل / خارج).', 'The monthly statement: the balance carried in, every movement with its running balance, and the closing balance, with search and an in / out filter.'),
+      L('كشف الحساب الشهري: الرصيد المرحّل، كل حركة برصيدها الجاري، والرصيد الختامي، مع بحث وتصفية (داخل / خارج)، وعند البحث أو التصفية عدد الحركات الظاهرة وإجماليها: الداخل والخارج والصافي (وليس رصيد المحفظة).', 'The monthly statement: the balance carried in, every movement with its running balance, and the closing balance, with search and an in / out filter; while searching or filtering, how many movements are shown and their total: in, out and net (not the wallet balance).'),
       L('لوحة الإعدادات: النوع والعملة وتاريخ الافتتاح وعلامة «محفظة ادخار» وقاعدة رسوم التحويل وإعدادات التحويل بين العملات.', 'The settings panel: type, currency, opening date, the “savings wallet” flag, the transfer-fee rule and the currency conversion settings.'),
     ],
     workflows: [
@@ -75,6 +76,9 @@ export const DAILY_TOPICS: GuideTopic[] = [
       L('جدول دخل الشهر: التاريخ والمبلغ والمصدر والمحفظة والوصف، مع بحث وترتيب وتصفية — وحسب العملة عند وجود محافظ بأكثر من عملة.', 'The month’s income table: date, amount, source, wallet and description, with search, sorting and filters — by currency too when your wallets are in more than one.'),
       L('إجمالي الشهر، والتوزيع حسب المصدر، والإجمالي اليومي لكل أيام الشهر.', 'The month’s total, the split by source, and a daily total for every day of the month.'),
       L('زر «إضافة دخل».', 'The “Add income” button.'),
+      L('الوسوم الملوّنة: تظهر بجانب الاسم في الجدول (اثنان ثم «+عدد»)، وتُضاف أو تُزال من زر الوسم في الصف أو من التفاصيل أو من نموذج الإضافة والتعديل، ويُصفّى بها من «كل الوسوم» مع باقي الفلاتر. للتنظيم فقط: لا تغيّر التصنيف أو المبلغ أو أي رصيد أو تقرير.', 'Colour tags: shown beside the name in the table (two, then “+N”), added or removed from the row’s tag button, the details, or the add / edit form, and used as a filter from “All tags” together with the other filters. For organising only: they never change the category, the amount, a balance or a report.'),
+      L('فوق الجدول: عدد العمليات المطابقة للبحث والفلاتر، والمعروض منها في الصفحة الحالية عند وجود أكثر من صفحة، و«إجمالي النتائج» لكل الصفحات بكل عملة وحدها.', 'Above the table: how many records match the search and filters, which of them the current page shows when there is more than one page, and the “Filtered total” over all pages, per currency.'),
+      L('بعد الحفظ تظهر رسالة بنوع العملية ومبلغها كما حُفظ، مثل «تم تسجيل مصروف 350.00 ج.م»، وبعد الحذف رسالة بالمبلغ المحذوف.', 'After saving, a message names the record and its saved amount, such as “Expense of EGP 350.00 recorded successfully.”, and after deleting, the amount deleted.'),
       L('عند وجود محافظ بعملتين: شريط «عرض الأرقام بـ» لاختيار العملة، أو عرض موحد بعملة واحدة بسعر تختاره بنفسك.', 'With wallets in two currencies: a “Show figures in” bar to pick the currency, or a consolidated view in one currency at a rate you choose yourself.'),
     ],
     workflows: [
@@ -117,6 +121,9 @@ export const DAILY_TOPICS: GuideTopic[] = [
       L('جدول مصروفات الشهر مع البحث والتصفية حسب المحفظة والتصنيف — وحسب العملة عند وجود محافظ بأكثر من عملة.', 'The month’s expenses table with search and filters by wallet and category — and by currency when your wallets are in more than one.'),
       L('إجمالي الشهر، والتوزيع حسب التصنيف، والإجمالي اليومي، وأكبر المصروفات.', 'The month’s total, the split by category, the daily totals and the largest expenses.'),
       L('زر «إضافة مصروف» وزر الإضافة السريعة (+) في كل الصفحات.', 'The “Add an expense” button, and the quick-add (+) button on every page.'),
+      L('الوسوم الملوّنة: تظهر بجانب الاسم في الجدول (اثنان ثم «+عدد»)، وتُضاف أو تُزال من زر الوسم في الصف أو من التفاصيل أو من نموذج الإضافة والتعديل، ويُصفّى بها من «كل الوسوم» مع باقي الفلاتر. للتنظيم فقط: لا تغيّر التصنيف أو المبلغ أو أي رصيد أو تقرير.', 'Colour tags: shown beside the name in the table (two, then “+N”), added or removed from the row’s tag button, the details, or the add / edit form, and used as a filter from “All tags” together with the other filters. For organising only: they never change the category, the amount, a balance or a report.'),
+      L('فوق الجدول: عدد العمليات المطابقة للبحث والفلاتر، والمعروض منها في الصفحة الحالية عند وجود أكثر من صفحة، و«إجمالي النتائج» لكل الصفحات بكل عملة وحدها.', 'Above the table: how many records match the search and filters, which of them the current page shows when there is more than one page, and the “Filtered total” over all pages, per currency.'),
+      L('بعد الحفظ تظهر رسالة بنوع العملية ومبلغها كما حُفظ، مثل «تم تسجيل مصروف 350.00 ج.م»، وبعد الحذف رسالة بالمبلغ المحذوف.', 'After saving, a message names the record and its saved amount, such as “Expense of EGP 350.00 recorded successfully.”, and after deleting, the amount deleted.'),
       L('عند وجود محافظ بعملتين: شريط «عرض الأرقام بـ» لاختيار العملة، أو عرض موحد بعملة واحدة بسعر تختاره بنفسك.', 'With wallets in two currencies: a “Show figures in” bar to pick the currency, or a consolidated view in one currency at a rate you choose yourself.'),
     ],
     workflows: [
@@ -158,6 +165,8 @@ export const DAILY_TOPICS: GuideTopic[] = [
       L('جدول تحويلات الشهر: من، إلى، المبلغ بعملة المصدر، الرسوم ومن دفعها — وللتحويل بين عملتين ما وصل بعملة الهدف والسعر.', 'The month’s transfers table: from, to, the amount in the source’s currency, and the fee and who paid it — and for a transfer between two currencies, what arrived in the destination’s currency and the rate.'),
       L('بحث وتصفية حسب المحفظة، وحسب العملة عند وجود محافظ بأكثر من عملة (التحويل بين عملتين يظهر تحت كل منهما).', 'Search and a wallet filter, and a currency filter when your wallets are in more than one currency (a transfer between two currencies appears under both).'),
       L('زر «تحويل جديد» مع معاينة الرسوم قبل الحفظ.', 'The “New transfer” button, with the fee previewed before saving.'),
+      L('فوق الجدول: عدد التحويلات المطابقة، والمعروض منها في الصفحة الحالية عند وجود أكثر من صفحة، و«إجمالي النتائج» للمبالغ المحوَّلة لكل عملة وحدها.', 'Above the table: how many transfers match, which of them the current page shows when there is more than one page, and the “Filtered total” of the amounts transferred, per currency.'),
+      L('بعد التنفيذ رسالة بالمبلغ والمحفظتين، مثل «تم تحويل 1,000.00 ج.م من «البنك» إلى «الكاش»».', 'After a transfer, a message with the amount and both wallets, such as “Transferred EGP 1,000.00 from “Bank” to “Cash”.”'),
     ],
     workflows: [
       {

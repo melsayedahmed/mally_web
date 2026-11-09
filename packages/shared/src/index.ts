@@ -43,5 +43,6 @@ export * from './mcp';
 export * from './search';
 export * from './activity';
 export * from './getting-started';
+export * from './transaction-tags';
 export * from './life-events';
 export * from './calendar';

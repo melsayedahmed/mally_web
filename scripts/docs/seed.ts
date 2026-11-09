@@ -5,6 +5,7 @@
  * account (names in each language). Each request goes through the real API
  * (same validation as the app); a failed step is reported, never hidden.
  */
+import { FIRST_USE_HINTS } from '@pfm/shared';
 import type { Page } from 'playwright-core';
 import type { Lang } from './lib';
 
@@ -164,6 +165,8 @@ export async function seedDemo(page: Page, lang: Lang, password: string, { pro =
   });
   await api('PUT', '/api/onboarding', { step: 2, profile: { fullName: lang === 'ar' ? 'سارة محمود' : 'Sara Mahmoud', displayName: lang === 'ar' ? 'سارة' : 'Sara', country: 'EG' } });
   await api('POST', '/api/onboarding/complete', {});
+  // A returning user's view: the one-time first-use hints have already been shown, so screenshots never carry them.
+  for (const hintSeen of FIRST_USE_HINTS) await api('PATCH', '/api/getting-started', { hintSeen });
 
   const wallets = (await api<{ id: number; name: string; type: string }[]>('GET', '/api/wallets')) ?? [];
   const cash = wallets.find((w) => w.type === 'cash')?.id;

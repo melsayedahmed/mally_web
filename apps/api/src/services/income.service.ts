@@ -44,6 +44,7 @@ export function listIncome(q: Queryable, query: IncomeListQuery) {
     currency: query.currency,
     refId: query.incomeSourceId,
     search: query.search,
+    tagIds: query.tagIds,
     sortBy: query.sortBy,
     sortDir: query.sortDir,
     page: query.page,
