@@ -195,4 +195,24 @@ describe('getting started', () => {
     await ok(ctx.patch('/api/getting-started', { dismissed: true }));
     expect((await ok(as(b).get('/api/getting-started'))).dismissed).toBe(false);
   });
+
+  it('remembers first-use hints once each, per account, keeping the other choices; only known ids', async () => {
+    expect((await state()).hintsSeen).toEqual([]);
+    await ok(ctx.patch('/api/getting-started', { dismissed: true }));
+    expect(await ok(ctx.patch('/api/getting-started', { hintSeen: 'wallets' }))).toMatchObject({ hintsSeen: ['wallets'], dismissed: true });
+    await ok(ctx.patch('/api/getting-started', { hintSeen: 'wallets' })); // shown twice (another tab): stored once
+    expect((await ok(ctx.patch('/api/getting-started', { hintSeen: 'strategy-lab' }))).hintsSeen).toEqual(['wallets', 'strategy-lab']);
+    const { rows } = await ctx.rawDb.query<{ d: { hintsSeen: string[] } }>(`SELECT onboarding_data AS d FROM users WHERE email = $1`, [ctx.user.email]);
+    expect(rows[0]!.d.hintsSeen).toEqual(['wallets', 'strategy-lab']); // ids only
+    expect((await ctx.patch('/api/getting-started', { hintSeen: 'balance:5000' })).status).toBe(400);
+
+    const b = await ctx.registerUser('b.hints@example.com', testPhone());
+    expect((await ok(as(b).get('/api/getting-started'))).hintsSeen).toEqual([]);
+    expect((await state()).hintsSeen).toEqual(['wallets', 'strategy-lab']);
+
+    // A damaged stored value is read as nothing seen, and the next hint repairs it.
+    await ctx.rawDb.query(`UPDATE users SET onboarding_data = onboarding_data || '{"hintsSeen": "x"}'::jsonb WHERE email = $1`, [ctx.user.email]);
+    expect((await state()).hintsSeen).toEqual([]);
+    expect((await ok(ctx.patch('/api/getting-started', { hintSeen: 'reports' }))).hintsSeen).toEqual(['reports']);
+  });
 });

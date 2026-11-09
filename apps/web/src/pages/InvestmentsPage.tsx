@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Button, buttonClass } from '../components/ui/Button';
 import { MoneyText } from '../components/ui/Card';
-import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
+import { EmptyState, ErrorState, LoadingRegion, Skeleton, SkeletonCards, SkeletonTable } from '../components/ui/States';
 import { AccountBreakdown } from '../features/investments/account';
 import { PortfolioFormModal } from '../features/investments/forms';
 import { MarketIndexCharts } from '../features/investments/index-charts';
@@ -16,6 +16,7 @@ import { ChangeText, Detail, MarketStatusLine, PercentPill, PortfolioSwitcher, S
 import { ApiError } from '../lib/api';
 import { formatShortDate } from '../lib/format';
 import { t as tl } from '@pfm/shared';
+import { FirstUseHint } from '../features/hints/FirstUseHint';
 
 const amount = (v: string) => formatMoney(v, { withCurrency: false });
 
@@ -165,11 +166,11 @@ export function InvestmentsPage() {
   const [adding, setAdding] = useState(false);
   if (q.isPending) {
     return (
-      <div className="flex flex-col gap-5" aria-busy="true">
+      <LoadingRegion className="flex flex-col gap-5">
         <Skeleton className="h-11" />
-        <Skeleton className="h-44 rounded-2xl" />
-        <Skeleton className="h-64 rounded-2xl" />
-      </div>
+        <SkeletonCards count={4} detail />
+        <SkeletonTable rows={5} columns={5} />
+      </LoadingRegion>
     );
   }
   if (q.isError)
@@ -186,6 +187,7 @@ export function InvestmentsPage() {
   return (
     <div className="flex flex-col gap-5">
       <InvestmentSectionNav />
+      <FirstUseHint id="investments" />
       {portfolios.length > 0 && <PortfolioSwitcher portfolios={portfolios} currentId={null} onAdd={() => setAdding(true)} />}
 
       {portfolios.length === 0 ? (

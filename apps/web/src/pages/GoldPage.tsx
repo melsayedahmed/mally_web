@@ -19,6 +19,7 @@ import { ApiError } from '../lib/api';
 import { cn } from '../lib/cn';
 import { formatDate, formatDecimal, formatShortDate } from '../lib/format';
 import { t as tl } from '@pfm/shared';
+import { FirstUseHint } from '../features/hints/FirstUseHint';
 
 const grams = (g: string) => <span className="num">{tl('{0} جم', [formatDecimal(g)])}</span>;
 const none = <span className="text-xs text-slate-400">—</span>;
@@ -293,6 +294,7 @@ function MetalPage({ metal }: { metal: Metal }) {
 
   return (
     <div className="flex flex-col gap-6">
+      <FirstUseHint id="metals" />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="flex max-w-3xl items-start gap-2 text-sm leading-6 text-slate-500">
           <Info className="mt-1 size-4 shrink-0 text-brand-600" />

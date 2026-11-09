@@ -13,7 +13,7 @@ import {
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { Badge, Card, CardHeader, MoneyText } from '../components/ui/Card';
-import { ErrorState, Skeleton } from '../components/ui/States';
+import { ErrorState, SkeletonPage } from '../components/ui/States';
 import { Explain, ReportsTabs } from '../features/reports/ReportsTabs';
 import { CurrencyViewBar, useCurrencyView } from '../features/currency/view';
 import { MoneyCurrency } from '../lib/currency';
@@ -23,6 +23,7 @@ import { ApiError } from '../lib/api';
 import { cn } from '../lib/cn';
 import { formatDate } from '../lib/format';
 import { usePeriod } from '../state/period';
+import { FirstUseHint } from '../features/hints/FirstUseHint';
 
 const percent = (v: string | null) => formatPercent(v, { keepDecimals: true });
 
@@ -52,6 +53,7 @@ export function FinancialReportPage() {
     <MoneyCurrency currency={r?.view?.currency ?? view.currency}>
       <div className={cn('flex flex-col gap-6 transition-opacity', q.isPlaceholderData && 'opacity-60')} data-financial-report>
         <ReportsTabs />
+        <FirstUseHint id="reports" ready={!!r} />
         <CurrencyViewBar view={view} />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-xl font-bold text-slate-900 dark:text-white">{t('التقارير المالية الدقيقة')}</h2>
@@ -70,7 +72,7 @@ export function FinancialReportPage() {
             ))}
           </div>
         </div>
-        {!r ? <Skeleton className="h-96 rounded-2xl" /> : <Report r={r} netWorth={monthly.data?.money.netFinancialPosition ?? null} scope={scope} />}
+        {!r ? <SkeletonPage stats={4} panels={2} /> : <Report r={r} netWorth={monthly.data?.money.netFinancialPosition ?? null} scope={scope} />}
       </div>
     </MoneyCurrency>
   );

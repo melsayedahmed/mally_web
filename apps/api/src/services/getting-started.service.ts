@@ -4,13 +4,15 @@
  * choices (checklist hidden, tour seen) are kept in the account's onboarding
  * data next to the setup wizard's, so they follow it to every device.
  */
-import { GETTING_STARTED_STEPS, type GettingStartedState, type GettingStartedStep, type GettingStartedUpdate, TOUR_AUTO_DAYS } from '@pfm/shared';
+import { FIRST_USE_HINTS, type FirstUseHintId, GETTING_STARTED_STEPS, type GettingStartedState, type GettingStartedStep, type GettingStartedUpdate, TOUR_AUTO_DAYS } from '@pfm/shared';
 import type { Database } from '../db/client';
 import { runAsTenant } from '../db/tenant';
 
 interface Stored {
   gettingStartedDismissed?: boolean;
   tourSeenAt?: string;
+  /** First-use hint ids already shown (nothing else). */
+  hintsSeen?: unknown;
 }
 
 /** A wallet of the user's own: an opening balance, or one added after the account's starter wallets. */
@@ -53,10 +55,12 @@ export async function getState(db: Database, userId: number): Promise<GettingSta
     showChecklist: setUp && !dismissed && done < total,
     showTour: recent && !tourSeen,
     tourSeen,
+    // Only known ids, whatever the stored value holds.
+    hintsSeen: Array.isArray(stored.hintsSeen) ? FIRST_USE_HINTS.filter((h): h is FirstUseHintId => (stored.hintsSeen as unknown[]).includes(h)) : [],
   };
 }
 
-/** Hide or show the checklist again; mark the tour seen, or unseen to replay it. */
+/** Hide or show the checklist again; mark the tour seen, or unseen to replay it; remember a first-use hint as shown (once, idempotent). */
 export async function update(db: Database, userId: number, input: GettingStartedUpdate): Promise<GettingStartedState> {
   const patch: Record<string, unknown> = {};
   if (input.dismissed !== undefined) patch.gettingStartedDismissed = input.dismissed;
@@ -64,8 +68,14 @@ export async function update(db: Database, userId: number, input: GettingStarted
     `UPDATE users
         SET onboarding_data = (coalesce(onboarding_data, '{}'::jsonb) || $2::jsonb)
                               ${input.tourSeen === undefined ? '' : input.tourSeen ? `|| jsonb_build_object('tourSeenAt', now())` : `- 'tourSeenAt'`}
+                              ${
+                                input.hintSeen === undefined
+                                  ? ''
+                                  : `|| CASE WHEN jsonb_typeof(onboarding_data->'hintsSeen') = 'array' AND onboarding_data->'hintsSeen' ? $3::text THEN '{}'::jsonb
+                                             ELSE jsonb_build_object('hintsSeen', (CASE WHEN jsonb_typeof(onboarding_data->'hintsSeen') = 'array' THEN onboarding_data->'hintsSeen' ELSE '[]'::jsonb END) || to_jsonb($3::text)) END`
+                              }
       WHERE id = $1`,
-    [userId, JSON.stringify(patch)],
+    input.hintSeen === undefined ? [userId, JSON.stringify(patch)] : [userId, JSON.stringify(patch), input.hintSeen],
   );
   return getState(db, userId);
 }

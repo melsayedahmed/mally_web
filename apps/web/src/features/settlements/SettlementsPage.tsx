@@ -22,6 +22,7 @@ import { RepaymentFormModal, SettlementFormModal } from './forms';
 import { useSettlementDetail, useSettlementList, useSettlementMutations, useSettlementOverview } from './hooks';
 import { ProgressBar, SettlementDetailsModal } from './SettlementDetailsModal';
 import { t } from '@pfm/shared';
+import { FirstUseHint } from '../hints/FirstUseHint';
 
 const PAGE_SIZE = 15;
 // Outstanding records can be from any month, so the list starts unfiltered by date.
@@ -232,6 +233,7 @@ export function SettlementsPage({ kind }: { kind: SettlementKind }) {
 
   return (
     <div className="flex flex-col gap-6">
+      {kind === 'loan' && <FirstUseHint id="loans" ready={list.isSuccess} />}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="flex max-w-3xl items-start gap-2 text-sm leading-6 text-slate-500">
           <Info className="mt-1 size-4 shrink-0 text-brand-600" />

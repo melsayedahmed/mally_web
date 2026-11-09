@@ -15,6 +15,7 @@ import { ApiError } from '../lib/api';
 import { cn } from '../lib/cn';
 import { formatShortDate } from '../lib/format';
 import { t } from '@pfm/shared';
+import { FirstUseHint } from '../features/hints/FirstUseHint';
 
 function Total({ label, value, tone, hint }: { label: string; value: string; tone?: 'danger'; hint?: string }) {
   return (
@@ -149,6 +150,7 @@ export function CreditCardInstallmentsPage() {
         </Card>
       ) : (
         <>
+          <FirstUseHint id="installments" />
           <Card className="flex flex-col gap-4 p-4 sm:p-5">
             {/* One group per currency: plans on cards of different currencies are never added together. */}
             {q.data.totalsByCurrency.map((x) => (

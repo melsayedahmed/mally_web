@@ -7,7 +7,7 @@
  *   replayed from Settings (/app?tour=1).
  * Both are kept on the account, so they resume on any device.
  */
-import { GETTING_STARTED_STEPS, type GettingStartedState, type GettingStartedStep, type GettingStartedUpdate, t } from '@pfm/shared';
+import { type FirstUseHintId, GETTING_STARTED_STEPS, type GettingStartedState, type GettingStartedStep, type GettingStartedUpdate, t } from '@pfm/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeftRight,
@@ -28,7 +28,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Button, buttonClass } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
@@ -47,6 +47,28 @@ export function useGettingStartedUpdate() {
     mutationFn: (input: GettingStartedUpdate) => api.patch<GettingStartedState>('/getting-started', input),
     onSuccess: (state) => qc.setQueryData(KEY, state),
   });
+}
+
+/**
+ * First-use hints: remember one as shown — in the cache at once (a quick
+ * return to the page doesn't show it again), then on the account. Calling it
+ * again for the same hint does nothing. If saving fails, the hint stays
+ * hidden for this session and may appear once more next time.
+ */
+export function useRememberHint() {
+  const qc = useQueryClient();
+  return useCallback(
+    (id: FirstUseHintId) => {
+      const current = qc.getQueryData<GettingStartedState>(KEY);
+      if (!current || current.hintsSeen.includes(id)) return;
+      qc.setQueryData<GettingStartedState>(KEY, { ...current, hintsSeen: [...current.hintsSeen, id] });
+      api
+        .patch<GettingStartedState>('/getting-started', { hintSeen: id })
+        .then((state) => qc.setQueryData(KEY, state))
+        .catch(() => undefined);
+    },
+    [qc],
+  );
 }
 
 const STEPS: Record<GettingStartedStep, { icon: LucideIcon; title: string; hint: string; to: string; action: string }> = {

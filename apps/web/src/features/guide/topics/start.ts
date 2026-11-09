@@ -79,6 +79,7 @@ export const START_TOPICS: GuideTopic[] = [
       L('الذهب يُسجّل كحيازة بتاريخ اليوم بقيمته الحالية.', 'Gold is recorded as a holding dated today at its current value.'),
       L('تُنشأ هذه السجلات مرة واحدة فقط حتى لو أعدت إرسال الخطوة.', 'These records are created once only, even if the step is sent again.'),
       L('بعد المعالج: جولة سريعة في المزايا تظهر مرة واحدة للحساب الجديد (تخطَّها أو تنقّل بين خطواتها)، وقائمة «ابدأ هنا» في لوحة التحكم.', 'After the wizard: a quick tour of the features shows once for a new account (skip it or step through it), and a “Getting started” list on the dashboard.'),
+      L('تلميحات أول استخدام: أول مرة تفتح فيها المحافظ أو الميزانية أو العمليات أو الأقساط أو السلف أو الذهب والفضة أو الاستثمارات أو تحليلات الاستثمار أو مختبر الاستراتيجيات أو التقارير يظهر سطر قصير يشرح القسم، تغلقه بـ«فهمت». يظهر كل تلميح مرة واحدة للحساب على كل أجهزتك، وبعد الجولة لا معها.', 'First-use hints: the first time you open wallets, the budget, transactions, installments, loans, gold and silver, investments, investment intelligence, the Strategy Lab or the reports, a short line explains the section; close it with “Got it”. Each hint shows once per account, across all your devices, and after the tour, never with it.'),
     ],
     cautions: [L('حتى تُكمل المعالج تعيدك كل صفحات التطبيق إليه.', 'Until you finish the wizard, every app page brings you back to it.')],
     related: ['account-access', 'wallets', 'dashboard'],

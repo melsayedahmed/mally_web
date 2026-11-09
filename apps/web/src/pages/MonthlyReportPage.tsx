@@ -19,6 +19,7 @@ import { ReportsTabs } from '../features/reports/ReportsTabs';
 import { CurrencyViewBar, useCurrencyView } from '../features/currency/view';
 import { MoneyCurrency } from '../lib/currency';
 import { t } from '@pfm/shared';
+import { FirstUseHint } from '../features/hints/FirstUseHint';
 
 /** One labelled figure in a report section. */
 function Row({ label, hint, children, strong }: { label: string; hint?: string; children: ReactNode; strong?: boolean }) {
@@ -243,6 +244,7 @@ export function MonthlyReportPage() {
     <MoneyCurrency currency={r?.view?.currency ?? view.currency}>
       <div className="flex flex-col gap-6">
         <div className="print:hidden"><ReportsTabs /></div>
+        <FirstUseHint id="reports" ready={!!r} />
         <CurrencyViewBar view={view} />
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>

@@ -17,6 +17,7 @@ import { cn } from '../lib/cn';
 import { segment, segmented } from '../components/ui/Filters';
 import { usePeriod } from '../state/period';
 import { t } from '@pfm/shared';
+import { FirstUseHint } from '../features/hints/FirstUseHint';
 
 type Filter = 'all' | BudgetStatus;
 const FILTERS: Filter[] = ['all', 'over_budget', 'near_limit', 'normal', 'unbudgeted'];
@@ -129,6 +130,7 @@ export function BudgetPage() {
 
   return (
     <div className={cn('flex flex-col gap-6 transition-opacity', q.isPlaceholderData && 'opacity-60')}>
+      <FirstUseHint id="budgets" />
       {firstPick && (
         <Card>
           <EmptyState

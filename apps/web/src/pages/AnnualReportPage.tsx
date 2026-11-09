@@ -2,7 +2,7 @@ import { formatPercent } from '@pfm/shared';
 import { Card, CardHeader, MoneyText } from '../components/ui/Card';
 import { buttonClass } from '../components/ui/Button';
 import { Link } from 'react-router';
-import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
+import { EmptyState, ErrorState, Skeleton, SkeletonChart, SkeletonTable } from '../components/ui/States';
 import { AnnualChart, AnnualChartLegend } from '../features/reports/AnnualChart';
 import { useAnnualReport } from '../features/reports/hooks';
 import { StatTile } from '../features/transactions/charts';
@@ -13,6 +13,7 @@ import { ReportsTabs } from '../features/reports/ReportsTabs';
 import { CurrencyViewBar, useCurrencyView } from '../features/currency/view';
 import { MoneyCurrency } from '../lib/currency';
 import { t } from '@pfm/shared';
+import { FirstUseHint } from '../features/hints/FirstUseHint';
 
 // Same 2-decimal percent format as the dashboard (engine strings shown as-is).
 const percent = (v: string | null) => formatPercent(v, { keepDecimals: true });
@@ -43,8 +44,8 @@ export function AnnualReportPage() {
             <Skeleton key={i} className="h-[88px] rounded-2xl" />
           ))}
         </div>
-        <Skeleton className="h-80 rounded-2xl" />
-        <Skeleton className="h-96 rounded-2xl" />
+        <SkeletonChart height="h-64" />
+        <SkeletonTable rows={8} columns={5} />
       </div>
     );
   }
@@ -55,6 +56,7 @@ export function AnnualReportPage() {
     <MoneyCurrency currency={r.view?.currency ?? view.currency}>
       <div className={cn('flex flex-col gap-6 transition-opacity', report.isPlaceholderData && 'opacity-60')}>
         <ReportsTabs />
+        <FirstUseHint id="reports" />
         <CurrencyViewBar view={view} />
         <h2 className="text-xl font-bold text-slate-900 dark:text-white">{t('الملخص المالي لسنة {0}', [r.year])}</h2>
 
