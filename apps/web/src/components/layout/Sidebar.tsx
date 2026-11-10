@@ -1,4 +1,4 @@
-import { LogOut, PanelRightClose, PanelRightOpen, Search } from 'lucide-react';
+import { LogOut, Moon, PanelRightClose, PanelRightOpen, Search, Sun } from 'lucide-react';
 import { type FocusEvent, type MouseEvent, type ReactNode, createContext, useCallback, useContext, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { NavLink } from 'react-router';
@@ -56,7 +56,7 @@ function TipLayer({ children }: { children: ReactNode }) {
 
 export function Brand({ collapsed = false }: { collapsed?: boolean }) {
   return (
-    <div className={cn('flex items-center gap-3', collapsed ? 'justify-center' : 'px-2')}>
+    <div className={cn('flex min-w-0 items-center gap-3', collapsed ? 'justify-center' : 'px-2')}>
       <div className="relative grid size-9 shrink-0 place-items-center overflow-hidden rounded-xl bg-gradient-to-br from-brand-400 to-brand-700 text-lg font-extrabold text-white shadow-xs ring-1 ring-inset ring-white/15">
         {t('م')}
       </div>
@@ -202,12 +202,15 @@ export function SidebarContent({
   onNavigate,
   onToggleCollapsed,
   onSearch,
+  theme,
 }: {
   collapsed?: boolean;
   onNavigate?: () => void;
   onToggleCollapsed?: () => void;
   /** Shows a search row under the brand (the phone menu, where the header has no room for it). */
   onSearch?: () => void;
+  /** With onSearch: a light/dark switch beside it, for phones under 400px whose header has no room for one. */
+  theme?: { dark: boolean; onToggle: () => void };
 }) {
   return (
     <TipLayer>
@@ -217,14 +220,26 @@ export function SidebarContent({
           {onToggleCollapsed && <CollapseToggle collapsed={collapsed} onToggle={onToggleCollapsed} />}
         </div>
         {onSearch && (
-          <button
-            type="button"
-            onClick={onSearch}
-            className="flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-500 transition hover:border-slate-300 hover:text-slate-800 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400 dark:hover:text-white"
-          >
-            <Search className="size-4" aria-hidden />
-            {t('ابحث في حسابك…')}
-          </button>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={onSearch}
+              className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-500 transition hover:border-slate-300 hover:text-slate-800 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400 dark:hover:text-white"
+            >
+              <Search className="size-4 shrink-0" aria-hidden />
+              <span className="truncate">{t('ابحث في حسابك…')}</span>
+            </button>
+            {theme && (
+              <button
+                type="button"
+                onClick={theme.onToggle}
+                className="grid size-11 shrink-0 place-items-center rounded-xl border border-slate-200 bg-slate-50 text-slate-500 transition hover:border-slate-300 hover:text-slate-800 min-[400px]:hidden dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400 dark:hover:text-white"
+                aria-label={theme.dark ? t('الوضع الفاتح') : t('الوضع الداكن')}
+              >
+                {theme.dark ? <Sun className="size-[18px]" /> : <Moon className="size-[18px]" />}
+              </button>
+            )}
+          </div>
         )}
         <div className={cn('-mx-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-1 pb-1', collapsed && 'overflow-x-hidden')}>
           <SidebarNav collapsed={collapsed} onNavigate={onNavigate} />

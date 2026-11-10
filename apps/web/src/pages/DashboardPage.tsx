@@ -152,7 +152,8 @@ function Kpi({
 
 function CardLink({ to, children }: { to: string; children: ReactNode }) {
   return (
-    <Link to={to} className="inline-flex items-center gap-0.5 rounded-md text-xs font-bold text-brand-700 hover:text-brand-800 dark:text-brand-400 dark:hover:text-brand-300">
+    // -my-1 py-1: a 24px tap target (WCAG 2.5.8) without moving the card header.
+    <Link to={to} className="-my-1 inline-flex items-center gap-0.5 rounded-md py-1 text-xs font-bold text-brand-700 hover:text-brand-800 dark:text-brand-400 dark:hover:text-brand-300">
       {children}
       <ChevronLeft className="size-3.5" />
     </Link>
@@ -270,7 +271,8 @@ function SavingsCard({ data }: { data: DashboardOverview }) {
   return (
     <Card className="flex flex-col">
       <CardHeader title={tl('الادخار')} subtitle={tl('الصافي = الدخل − المصروفات')} icon={<PiggyBank className="size-4" />} />
-      <div className="flex flex-1 items-center gap-5 p-5">
+      {/* The figures sit beside the ring when they have 12rem, else under it (a third of a laptop screen, small phones). */}
+      <div className="flex flex-1 flex-wrap items-center gap-5 p-5">
         <div className="relative size-28 shrink-0">
           <svg viewBox="0 0 100 100" className="size-full -rotate-90" aria-hidden>
             <circle cx="50" cy="50" r={r} fill="none" strokeWidth="9" className="stroke-slate-100 dark:stroke-slate-800" />
@@ -292,7 +294,7 @@ function SavingsCard({ data }: { data: DashboardOverview }) {
             </div>
           </div>
         </div>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1 basis-48">
           <Badge tone={deficit ? 'danger' : savings.state === 'break_even' ? 'neutral' : 'success'}>
             {deficit ? tl('عجز') : savings.state === 'break_even' ? tl('متعادل') : tl('ادخار')}
           </Badge>
@@ -331,6 +333,9 @@ function level(day: CalendarDay, max: string): number {
   return 4;
 }
 
+/** Phones: a day's cell is ~30px wide, so whole amounts drop their ".00" (the full amount is in the cell's title and label). */
+const withoutZeroCents = (formatted: string) => formatted.replace(/[.٫]0+$/, '');
+
 function ExpenseCalendar({ data }: { data: DashboardOverview }) {
   const formatMoney = useFormatMoney();
   const { calendar } = data;
@@ -362,7 +367,12 @@ function ExpenseCalendar({ data }: { data: DashboardOverview }) {
                 className={cn('flex aspect-square flex-col justify-between rounded-md p-1 transition-transform hover:scale-105 sm:p-1.5 lg:aspect-auto lg:h-16', LEVELS[level(d, calendar.max)]!.cell)}
               >
                 <span className="num text-[11px] font-bold sm:text-xs">{d.day}</span>
-                {d.count > 0 && <span className="num truncate text-end text-[9px] leading-tight sm:text-[11px]">{formatMoney(d.total, { withCurrency: false })}</span>}
+                {d.count > 0 && (
+                  <span className="num truncate text-end text-[9px] leading-tight sm:text-[11px]">
+                    <span className="sm:hidden">{withoutZeroCents(formatMoney(d.total, { withCurrency: false }))}</span>
+                    <span className="hidden sm:inline">{formatMoney(d.total, { withCurrency: false })}</span>
+                  </span>
+                )}
               </div>
             ),
           )}
@@ -720,10 +730,10 @@ export function DashboardPage() {
               <MoneyText value={kpis.outstandingDebts} />
             </Kpi>
             <Kpi label={tl('الاستثمارات')} to="/gold" icon={Coins} accent="invest" footer={tl('الذهب + الشهادات + البورصة وسحابات الادخار')}>
-              {money ? <MoneyText value={money.investmentValue} /> : <Skeleton className="h-7 w-32" />}
+              {money ? <MoneyText value={money.investmentValue} /> : <Skeleton className="h-7 w-32 max-w-full" />}
             </Kpi>
             <Kpi label={tl('صافي الثروة')} to="/reports/monthly" icon={Gem} accent="worth" footer={tl('المحافظ + السلف + الاستثمارات + الأصول − الديون')}>
-              {money ? <MoneyText value={money.netFinancialPosition} colored={money.netFinancialPosition.startsWith('-')} /> : <Skeleton className="h-7 w-32" />}
+              {money ? <MoneyText value={money.netFinancialPosition} colored={money.netFinancialPosition.startsWith('-')} /> : <Skeleton className="h-7 w-32 max-w-full" />}
             </Kpi>
           </div>
         </section>
@@ -876,7 +886,7 @@ export function DashboardPage() {
                   </span>
                 </div>
                 <p className="mt-2.5 text-[22px] font-extrabold tracking-tight text-slate-900 sm:text-2xl dark:text-white">
-                  {money ? <MoneyText value={money.preciousMetalsValue} /> : <Skeleton className="h-7 w-32" />}
+                  {money ? <MoneyText value={money.preciousMetalsValue} /> : <Skeleton className="h-7 w-32 max-w-full" />}
                 </p>
                 <p className="mt-2 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
                   <span>{tl('ذهب')}</span>
@@ -901,7 +911,7 @@ export function DashboardPage() {
                   </span>
                 </div>
                 <p className="mt-2.5 text-[22px] font-extrabold tracking-tight text-slate-900 sm:text-2xl dark:text-white">
-                  {money ? <MoneyText value={money.certificatesValue} /> : <Skeleton className="h-7 w-32" />}
+                  {money ? <MoneyText value={money.certificatesValue} /> : <Skeleton className="h-7 w-32 max-w-full" />}
                 </p>
                 <p className="mt-2 text-xs text-slate-500">
                   <span className="num">{investments.certificates.count}</span>{' '}{tl('شهادة ·')}{' '}<span className="num">{investments.certificates.nearMaturityCount}</span>{' '}{tl('قريبة الاستحقاق')}

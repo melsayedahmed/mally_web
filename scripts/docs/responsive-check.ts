@@ -61,6 +61,7 @@ export const SIZES: Record<string, Size> = {
   'phone-375': { width: 375, height: 667, touch: true },
   'phone-390': { width: 390, height: 844, touch: true },
   'phone-412': { width: 412, height: 915, touch: true },
+  'phone-430': { width: 430, height: 932, touch: true },
   'phone-480': { width: 480, height: 854, touch: true },
   'tablet-600': { width: 600, height: 960, touch: true },
   'tablet-768': { width: 768, height: 1024, touch: true },

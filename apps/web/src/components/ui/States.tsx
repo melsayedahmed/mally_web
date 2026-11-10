@@ -187,8 +187,9 @@ export function SkeletonChart({ variant = 'bars', height = 'h-56', title = true,
       <div className="p-5">
         {variant === 'donut' ? (
           <div className={cn('flex items-center justify-center gap-6', height)}>
-            <div className="skeleton aspect-square h-[80%] max-h-44 rounded-full border-[18px] border-slate-200/70 dark:border-slate-800/80" data-state="loading" aria-hidden />
-            <div className="flex flex-col gap-3">
+            {/* Sized by width (at most 45% of the card), so ring + legend fit a phone or a third of a laptop screen. */}
+            <div className="skeleton aspect-square w-[45%] max-w-44 shrink-0 rounded-full border-[18px] border-slate-200/70 dark:border-slate-800/80" data-state="loading" aria-hidden />
+            <div className="flex min-w-0 flex-col gap-3">
               {[0, 1, 2, 3].map((i) => (
                 <div key={i} className="flex items-center gap-2">
                   <Skeleton shape="circle" className="size-2.5" />

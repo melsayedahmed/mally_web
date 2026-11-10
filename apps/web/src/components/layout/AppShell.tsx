@@ -35,8 +35,9 @@ function useSidebarCollapsed(): [boolean, () => void] {
   return [collapsed, () => setCollapsed((c) => !c)];
 }
 
+// Under 400px the header row (menu, month/year, bell, amounts) only fits with 32px buttons.
 const iconButton =
-  'grid size-9 shrink-0 place-items-center rounded-xl sm:size-10 text-slate-500 transition-colors hover:bg-slate-200/60 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white';
+  'grid size-9 max-[399px]:size-8 shrink-0 place-items-center rounded-xl sm:size-10 text-slate-500 transition-colors hover:bg-slate-200/60 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white';
 
 export function AppShell() {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -110,6 +111,7 @@ export function AppShell() {
             </button>
             <SidebarContent
               onNavigate={() => setMobileOpen(false)}
+              theme={{ dark: theme === 'dark', onToggle: toggleTheme }}
               onSearch={() => {
                 setMobileOpen(false);
                 setSearchOpen(true);
@@ -152,7 +154,8 @@ export function AppShell() {
               >
                 {amountsHidden ? <EyeOff className="size-[18px]" /> : <Eye className="size-[18px]" />}
               </button>
-              <button type="button" onClick={toggleTheme} className={iconButton} aria-label={theme === 'dark' ? tl('الوضع الفاتح') : tl('الوضع الداكن')}>
+              {/* Under 400px the theme switch lives in the menu (next to search): the header has no room. */}
+              <button type="button" onClick={toggleTheme} className={cn(iconButton, 'max-[399px]:hidden')} aria-label={theme === 'dark' ? tl('الوضع الفاتح') : tl('الوضع الداكن')}>
                 {theme === 'dark' ? <Sun className="size-[18px]" /> : <Moon className="size-[18px]" />}
               </button>
             </div>

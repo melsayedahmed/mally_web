@@ -189,7 +189,7 @@ export function BreakdownBars<T extends BarItem>({
             <span className="flex min-w-0 items-center gap-2 text-slate-700 dark:text-slate-200">
               {item.color && <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: item.color }} aria-hidden />}
               <span className="truncate">{item.name}</span>
-              <span className="num shrink-0 text-xs text-slate-400">({item.count})</span>
+              {item.count > 0 && <span className="num shrink-0 text-xs text-slate-400">({item.count})</span>}
             </span>
             <span className="flex shrink-0 items-center gap-3">
               <span className="num text-xs text-slate-400">{item.sharePercent ?? '0.00'}%</span>

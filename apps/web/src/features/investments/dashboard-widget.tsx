@@ -62,7 +62,7 @@ export function StockMarketWidget() {
         subtitle={tl('محافظ الأسهم في البورصة المصرية')}
         icon={<CandlestickChart className="size-4" />}
         actions={
-          <Link to="/investments" className="inline-flex items-center gap-0.5 text-xs font-semibold text-brand-700 hover:underline dark:text-brand-400">
+          <Link to="/investments" className="-my-1 inline-flex items-center gap-0.5 py-1 text-xs font-semibold text-brand-700 hover:underline dark:text-brand-400">
             {tl('صفحة الأسهم')}{' '}<ChevronLeft className="size-3.5" aria-hidden />
           </Link>
         }
@@ -130,8 +130,9 @@ function WidgetBody({ d }: { d: InvestmentDashboard }) {
         {d.performanceExcluded > 0 && tl(' {0} محفظة بتقييم يدوي غير مكتمل خارج حساب الأداء.', [d.performanceExcluded])}
       </p>
 
-      <div className="grid gap-4 lg:grid-cols-5">
-        <section aria-labelledby="dash-holdings" className="lg:col-span-3">
+      {/* grid-cols-1 / min-w-0: the columns take the card's width (a long stock name or note truncates or wraps instead of widening the card). */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
+        <section aria-labelledby="dash-holdings" className="min-w-0 lg:col-span-3">
           <h3 id="dash-holdings" className="mb-1 text-sm font-bold text-slate-800 dark:text-slate-100">
             {tl('أكبر أسهمي')}
           </h3>
@@ -186,7 +187,7 @@ function WidgetBody({ d }: { d: InvestmentDashboard }) {
           </p>
         </section>
 
-        <div className="flex flex-col gap-4 lg:col-span-2">
+        <div className="flex min-w-0 flex-col gap-4 lg:col-span-2">
           <section aria-labelledby="dash-market">
             <h3 id="dash-market" className="mb-1 text-sm font-bold text-slate-800 dark:text-slate-100">
               {tl('نظرة على السوق')}
@@ -226,9 +227,9 @@ function WidgetBody({ d }: { d: InvestmentDashboard }) {
         </div>
       </div>
       <RewardsStrip />
-      <p className="flex items-center gap-1 text-[11px] text-slate-500">
-        <Info className="size-3" aria-hidden />{' '}{tl('للتحليلات الكاملة (التوزيعات، المخاطر، المحاكاة، إعادة التوازن، سجل القرارات):{0}', [' '])}
-        <Link to="/investments" className="font-semibold text-brand-700 hover:underline dark:text-brand-400">
+      <p className="text-[11px] text-slate-500">
+        <Info className="me-1 inline size-3 align-[-2px]" aria-hidden />{tl('للتحليلات الكاملة (التوزيعات، المخاطر، المحاكاة، إعادة التوازن، سجل القرارات):{0}', [' '])}
+        <Link to="/investments" className="inline-block whitespace-nowrap py-1 font-semibold text-brand-700 hover:underline dark:text-brand-400">
           {tl('صفحة الأسهم')}
         </Link>
       </p>
@@ -260,7 +261,7 @@ function RewardsStrip() {
           <span className="truncate">{tl('آخر إنجاز: {0}', [last.title])}</span>
         </span>
       )}
-      <Link to="/investments/rewards" className="ms-auto inline-flex items-center gap-0.5 font-semibold text-brand-700 hover:underline dark:text-brand-400">
+      <Link to="/investments/rewards" className="-my-1 ms-auto inline-flex items-center gap-0.5 py-1 font-semibold text-brand-700 hover:underline dark:text-brand-400">
         {tl('المهام والنقاط')}{' '}<ChevronLeft className="size-3.5" aria-hidden />
       </Link>
     </section>

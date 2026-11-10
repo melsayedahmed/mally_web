@@ -235,13 +235,13 @@ export function CurrencyViewBar({ view, className }: { view: CurrencyViewState; 
   const { choice: c, set } = view;
   const base = c.base && view.currencies.includes(c.base) ? c.base : view.account;
   const pick = (currency: string) => set({ ...c, currency, consolidated: false });
-  const option = (active: boolean) => cn(segment(active), 'min-h-9 justify-center px-3 sm:min-h-8');
+  const option = (active: boolean) => cn(segment(active), 'min-h-9 justify-center px-2.5 sm:min-h-8 sm:px-3');
   const missing = view.missing.length > 0;
   return (
     <Card data-currency-view className={cn('flex flex-col gap-2.5 px-3 py-2.5 sm:px-4', className)}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <span className="hidden text-xs font-semibold text-slate-500 sm:inline dark:text-slate-400">{t('عرض الأرقام بـ')}</span>
-        <div role="radiogroup" aria-label={t('عملة التقرير')} className={cn(segmented, 'flex-wrap')}>
+        <div role="radiogroup" aria-label={t('عملة التقرير')} className={cn(segmented, 'max-w-full flex-wrap')}>
           {view.currencies.map((cur) => (
             <button key={cur} type="button" role="radio" aria-checked={!c.consolidated && view.currency === cur} onClick={() => pick(cur)} className={cn(option(!c.consolidated && view.currency === cur), 'num')}>
               {cur}

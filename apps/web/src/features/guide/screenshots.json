@@ -596,22 +596,22 @@
       }
     },
     "dashboard": {
-      "sourceHash": "44c17fcad7bab07e",
-      "capturedAt": "2026-11-09T10:38:31.700Z",
-      "appVersion": "0.1.0+015f784+changes",
+      "sourceHash": "ecb5e2a5e81d49a1",
+      "capturedAt": "2026-11-10T22:41:54.631Z",
+      "appVersion": "0.1.0+47fee6f+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/dashboard.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 88373
+            "bytes": 87279
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/dashboard.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 69019
+            "bytes": 68080
           }
         },
         "en": {
@@ -619,13 +619,13 @@
             "src": "/guide/shots/en/desktop/dashboard.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 89524
+            "bytes": 89574
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/dashboard.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 73023
+            "bytes": 73342
           }
         }
       }
@@ -666,22 +666,22 @@
       }
     },
     "exchange-rates": {
-      "sourceHash": "4bd8400335a4dc56",
-      "capturedAt": "2026-11-09T23:23:31.588Z",
-      "appVersion": "0.1.0+eddfafa+changes",
+      "sourceHash": "ef7ad7ec61eff0ab",
+      "capturedAt": "2026-11-10T22:42:51.011Z",
+      "appVersion": "0.1.0+47fee6f+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/exchange-rates.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 67456
+            "bytes": 67417
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/exchange-rates.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 79842
+            "bytes": 79284
           }
         },
         "en": {
@@ -689,34 +689,34 @@
             "src": "/guide/shots/en/desktop/exchange-rates.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 73440
+            "bytes": 73207
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/exchange-rates.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 86896
+            "bytes": 85695
           }
         }
       }
     },
     "expenses": {
-      "sourceHash": "1d0fa92e5e1a05fe",
-      "capturedAt": "2026-11-09T23:17:31.944Z",
-      "appVersion": "0.1.0+eddfafa+changes",
+      "sourceHash": "f710bf8ee35523a2",
+      "capturedAt": "2026-11-10T22:42:17.289Z",
+      "appVersion": "0.1.0+47fee6f+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/expenses.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 81871
+            "bytes": 82104
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/expenses.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 60474
+            "bytes": 60615
           }
         },
         "en": {
@@ -724,13 +724,13 @@
             "src": "/guide/shots/en/desktop/expenses.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 81486
+            "bytes": 81692
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/expenses.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 60973
+            "bytes": 60312
           }
         }
       }
@@ -1051,22 +1051,22 @@
       }
     },
     "income": {
-      "sourceHash": "d25fad2cd091f37e",
-      "capturedAt": "2026-11-09T23:17:21.946Z",
-      "appVersion": "0.1.0+eddfafa+changes",
+      "sourceHash": "a75f59610a599a4e",
+      "capturedAt": "2026-11-10T22:42:05.777Z",
+      "appVersion": "0.1.0+47fee6f+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/income.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 68062
+            "bytes": 68066
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/income.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 58228
+            "bytes": 57805
           }
         },
         "en": {
@@ -1074,13 +1074,13 @@
             "src": "/guide/shots/en/desktop/income.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 70159
+            "bytes": 70124
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/income.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 63003
+            "bytes": 62542
           }
         }
       }
@@ -1541,22 +1541,22 @@
       }
     },
     "investments": {
-      "sourceHash": "1be004025c593dc6",
-      "capturedAt": "2026-11-09T23:20:45.438Z",
-      "appVersion": "0.1.0+eddfafa+changes",
+      "sourceHash": "da647054b7ad5dc8",
+      "capturedAt": "2026-11-10T22:42:29.443Z",
+      "appVersion": "0.1.0+47fee6f+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/investments.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 104369
+            "bytes": 104300
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/investments.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 89375
+            "bytes": 89006
           }
         },
         "en": {
@@ -1564,13 +1564,13 @@
             "src": "/guide/shots/en/desktop/investments.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 108494
+            "bytes": 108485
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/investments.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 94115
+            "bytes": 93653
           }
         }
       }
@@ -1891,22 +1891,22 @@
       }
     },
     "portfolio": {
-      "sourceHash": "28d902b346e2a8f2",
-      "capturedAt": "2026-11-09T23:20:55.916Z",
-      "appVersion": "0.1.0+eddfafa+changes",
+      "sourceHash": "c3b4bba91e2a30b4",
+      "capturedAt": "2026-11-10T22:42:40.321Z",
+      "appVersion": "0.1.0+47fee6f+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/portfolio.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 95587
+            "bytes": 95586
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/portfolio.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 91233
+            "bytes": 90775
           }
         },
         "en": {
@@ -1914,13 +1914,13 @@
             "src": "/guide/shots/en/desktop/portfolio.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 98455
+            "bytes": 98434
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/portfolio.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 89888
+            "bytes": 89443
           }
         }
       }
