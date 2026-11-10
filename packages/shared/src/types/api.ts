@@ -20,7 +20,8 @@ export interface ApiErrorBody {
       | 'AI_UNAVAILABLE'
       | 'AI_TIMEOUT'
       | 'AI_CONSENT_REQUIRED'
-      | 'AI_LIMIT_REACHED';
+      | 'AI_LIMIT_REACHED'
+      | 'EMAIL_SEND_FAILED';
     /** Human-readable Arabic message. */
     message: string;
     /** Business rule code when code = BUSINESS_RULE. */

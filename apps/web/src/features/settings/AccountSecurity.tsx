@@ -6,7 +6,7 @@
 import { ACCOUNT_DELETE_CONFIRMATION, type AccountSession, deleteAccountSchema } from '@pfm/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Laptop, LogOut, MonitorSmartphone, ShieldAlert, Smartphone, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { Badge, Card, CardHeader } from '../../components/ui/Card';
 import { PasswordField, TextField } from '../../components/ui/Field';
@@ -21,28 +21,57 @@ import { t } from '@pfm/shared';
 
 const errorText = (err: unknown) => (err instanceof ApiError ? err.message : t('حدث خطأ غير متوقع، حاول مرة أخرى'));
 
-/** "مؤكَّد" badge, or a button that (re)sends the verification link — only when the server can send email. */
+/** Seconds left before another link can be asked for (counts down once a second). */
+function useCountdown(): [number, (seconds: number) => void] {
+  const [until, setUntil] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (until <= Date.now()) return;
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [until]);
+  return [Math.max(0, Math.ceil((until - now) / 1000)), (seconds) => (setNow(Date.now()), setUntil(Date.now() + seconds * 1000))];
+}
+
+/**
+ * "مؤكَّد" badge, or a button that (re)sends the verification link — only when
+ * the server can send email. Asking never verifies: the email is confirmed
+ * only when the link in it is opened. After a send (or a "too soon" answer)
+ * the button waits out the cooldown, showing the seconds left.
+ */
 export function EmailVerificationStatus({ verified }: { verified: boolean }) {
   const config = useAppConfig();
   const toast = useToast();
-  const [sent, setSent] = useState(false);
+  const [sentTo, setSentTo] = useState<{ email: string; hours: number } | null>(null);
+  const [wait, startWait] = useCountdown();
   const send = useMutation({
-    mutationFn: () => api.post('/account/email-verification', {}),
-    onSuccess: () => {
-      setSent(true);
-      toast.success(t('تم إرسال رابط التأكيد إلى بريدك'));
+    mutationFn: () => api.post<{ sent: true; email: string; expiresInHours: number; resendAfterSeconds: number }>('/account/email-verification', {}),
+    onSuccess: (res) => {
+      setSentTo({ email: res.email, hours: res.expiresInHours });
+      startWait(res.resendAfterSeconds);
+      toast.success(t('أرسلنا رابط التأكيد إلى {0}', [res.email]));
     },
-    onError: (err) => toast.error(errorText(err)),
+    onError: (err) => {
+      if (err instanceof ApiError && err.status === 429) startWait(60);
+      toast.error(errorText(err));
+    },
   });
 
   if (verified) return <Badge tone="success">{t('مؤكَّد')}</Badge>;
   if (!config?.features.email) return <Badge tone="neutral">{t('غير مؤكَّد')}</Badge>;
   return (
-    <span className="flex flex-wrap items-center gap-2">
-      <Badge tone="warning">{t('غير مؤكَّد')}</Badge>
-      <Button size="sm" variant="secondary" loading={send.isPending} onClick={() => send.mutate()}>
-        {sent ? t('إعادة الإرسال') : t('إرسال رابط التأكيد')}
-      </Button>
+    <span className="flex flex-col gap-1.5">
+      <span className="flex flex-wrap items-center gap-2">
+        <Badge tone="warning">{t('غير مؤكَّد')}</Badge>
+        <Button size="sm" variant="secondary" loading={send.isPending} disabled={wait > 0} onClick={() => send.mutate()}>
+          {wait > 0 ? t('إعادة الإرسال بعد {0} ث', [wait]) : sentTo ? t('إعادة الإرسال') : t('إرسال رابط التأكيد')}
+        </Button>
+      </span>
+      {sentTo && (
+        <span role="status" className="text-xs font-normal leading-5 text-slate-500 dark:text-slate-400">
+          {t('افتح الرسالة واضغط الرابط خلال {0} ساعة. إن لم تجدها فراجع مجلد الرسائل غير المرغوب فيها.', [sentTo.hours])}
+        </span>
+      )}
     </span>
   );
 }

@@ -18,6 +18,7 @@ export type SecurityEventKind =
   | 'password_reset_requested'
   | 'password_reset_completed'
   | 'email_verification_sent'
+  | 'email_verification_failed'
   | 'email_verified'
   | 'session_revoked'
   | 'other_sessions_revoked'

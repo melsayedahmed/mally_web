@@ -12,6 +12,7 @@ export const KINDS: Record<string, { label: string; tone: BadgeTone }> = {
   password_reset_requested: { label: t('طلب استعادة كلمة المرور'), tone: 'neutral' },
   password_reset_completed: { label: t('استعادة كلمة المرور'), tone: 'info' },
   email_verification_sent: { label: t('إرسال رابط تأكيد البريد'), tone: 'neutral' },
+  email_verification_failed: { label: t('تعذر إرسال رابط تأكيد البريد'), tone: 'warning' },
   email_verified: { label: t('تأكيد البريد'), tone: 'success' },
   session_revoked: { label: t('إنهاء جلسة'), tone: 'neutral' },
   other_sessions_revoked: { label: t('إنهاء الجلسات الأخرى'), tone: 'neutral' },

@@ -268,8 +268,34 @@ export function smtpMailer(smtp: SmtpConfig, from: string): Mailer {
     socketTimeout: 20_000,
   });
   return mailerFrom(async (to, { subject, text, html }) => {
-    await transport.sendMail({ from, to, subject, text, html });
+    try {
+      await transport.sendMail({ from, to, subject, text, html });
+    } catch (err) {
+      // A pooled connection can be closed while the server is idle (or a serverless function is frozen):
+      // one more try on a fresh connection. Sign-in and address errors are not retried.
+      if (!isTransientMailError(err)) throw err;
+      await transport.sendMail({ from, to, subject, text, html });
+    }
   });
+}
+
+/** Connection-level SMTP failures worth one retry (not EAUTH / EENVELOPE / a 5xx answer). */
+export function isTransientMailError(err: unknown): boolean {
+  const { code, responseCode } = (err ?? {}) as { code?: string; responseCode?: number };
+  if (typeof responseCode === 'number' && responseCode >= 500) return false;
+  return ['ECONNECTION', 'ESOCKET', 'ETIMEDOUT', 'ECONNRESET', 'EPIPE', 'ECONNREFUSED'].includes(code ?? '') || (typeof responseCode === 'number' && responseCode >= 400 && responseCode < 500);
+}
+
+/**
+ * A mail failure described for the server log, without anything secret: the
+ * error code (EAUTH = the provider refused the sign-in, ECONNECTION / ETIMEDOUT
+ * = couldn't reach it, EENVELOPE = an address was refused…), the SMTP command
+ * and response code, and the provider's answer with addresses removed.
+ */
+export function describeMailError(err: unknown): { code: string; responseCode?: number; command?: string; detail: string } {
+  const e = (err ?? {}) as { code?: string; responseCode?: number; command?: string; message?: string; response?: string };
+  const text = String(e.response ?? e.message ?? err).replace(/[^\s<>"'@]+@[^\s<>"'@]+/g, '<address>').slice(0, 240);
+  return { code: e.code ?? 'UNKNOWN', ...(e.responseCode ? { responseCode: e.responseCode } : {}), ...(e.command ? { command: e.command } : {}), detail: text };
 }
 
 // ---------------------------------------------------------------- Resend (HTTP API)

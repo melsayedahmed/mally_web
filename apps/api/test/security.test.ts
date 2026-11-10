@@ -5,7 +5,7 @@
  * addresses) and upload abuse.
  */
 import JSZip from 'jszip';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { safeFileName } from '../src/import-export/files';
 import { DEFAULT_RATE_LIMITS } from '../src/lib/rate-limit';
 import { TEST_PASSWORD, type TestContext, type TestContextOptions, type TestUser, createTestContext, testPhone } from './helpers';
@@ -223,6 +223,8 @@ describe('sessions', () => {
 
 describe('email verification', () => {
   const tokenOf = (link: string) => link.split('#token=')[1]!;
+  /** As if the last link was asked for over a minute ago (past the resend cooldown). */
+  const ageLinks = () => ctx.rawDb.query("UPDATE email_verifications SET created_at = created_at - interval '2 minutes'");
 
   it('verifies the account’s email with a single-use link', async () => {
     await open();
@@ -238,8 +240,71 @@ describe('email verification', () => {
     const first = await ctx.request('POST', '/api/auth/verify-email', { token: tokenOf(mail.link) });
     expect(first.status).toBe(200);
     expect((await ctx.get('/api/account')).body.data.emailVerified).toBe(true);
-    expect((await ctx.request('POST', '/api/auth/verify-email', { token: tokenOf(mail.link) })).status).toBe(400);
+    // The same link again: already confirmed, nothing changes (and it can't confirm anything else).
+    const again = await ctx.request('POST', '/api/auth/verify-email', { token: tokenOf(mail.link) });
+    expect(again.status).toBe(200);
+    expect(again.body.data).toEqual({ verified: true, alreadyVerified: true });
     expect((await ctx.post('/api/account/email-verification', {})).status).toBe(409);
+  });
+
+  it('a used link of an account that is no longer verified stays refused', async () => {
+    await open();
+    await ctx.post('/api/account/email-verification', {});
+    const token = tokenOf(ctx.verificationMail[0]!.link);
+    expect((await ctx.request('POST', '/api/auth/verify-email', { token })).status).toBe(200);
+    await ctx.rawDb.query('UPDATE users SET email_verified_at = NULL WHERE id = $1', [ctx.user.id]);
+    expect((await ctx.request('POST', '/api/auth/verify-email', { token })).status).toBe(400);
+    expect((await ctx.get('/api/account')).body.data.emailVerified).toBe(false);
+  });
+
+  it('asking for a link says where it went, and waits a minute before another', async () => {
+    await open();
+    const first = await ctx.post('/api/account/email-verification', {});
+    expect(first.body.data).toEqual({ sent: true, email: ctx.user.email, expiresInHours: 48, resendAfterSeconds: 60 });
+    expect((await ctx.get('/api/account')).body.data.emailVerified).toBe(false); // asking never verifies
+    const tooSoon = await ctx.inject({ method: 'POST', url: '/api/account/email-verification', payload: {} });
+    expect(tooSoon.statusCode).toBe(429);
+    expect(tooSoon.json().error.message).toBe('أُرسل إليك رابط تأكيد للتو. يمكنك طلب رابط جديد بعد دقيقة.');
+    expect(Number(tooSoon.headers['retry-after'])).toBeGreaterThan(0);
+    expect(ctx.verificationMail).toHaveLength(1);
+    await ageLinks();
+    expect((await ctx.post('/api/account/email-verification', {})).status).toBe(200);
+    // Only the newest link works.
+    expect((await ctx.request('POST', '/api/auth/verify-email', { token: tokenOf(ctx.verificationMail[0]!.link) })).status).toBe(400);
+    expect((await ctx.request('POST', '/api/auth/verify-email', { token: tokenOf(ctx.verificationMail[1]!.link) })).status).toBe(200);
+  });
+
+  it('a provider failure: a clear message, nothing secret, no new link, the previous link still works', async () => {
+    await open();
+    await ctx.post('/api/account/email-verification', {});
+    const previous = tokenOf(ctx.verificationMail[0]!.link);
+    await ageLinks();
+    const smtpError = Object.assign(new Error('Invalid login: 535-5.7.8 Username and Password not accepted for sara@example.com'), { code: 'EAUTH', responseCode: 535, command: 'AUTH PLAIN' });
+    ctx.failVerificationMail(smtpError);
+    const logged: string[] = [];
+    const spy = vi.spyOn(console, 'error').mockImplementation((m: unknown) => void logged.push(String(m)));
+    try {
+      const res = await ctx.post('/api/account/email-verification', {});
+      expect(res.status).toBe(502);
+      expect(res.body.error).toEqual({ code: 'EMAIL_SEND_FAILED', message: 'تعذر إرسال رسالة التأكيد الآن. حاول مرة أخرى بعد قليل، وإن تكرر ذلك فتواصل مع الدعم.' });
+      expect(JSON.stringify(res.body)).not.toMatch(/535|EAUTH|token|Password/);
+    } finally {
+      spy.mockRestore();
+    }
+    // The server log says why, without the address or a token.
+    const line = logged.find((l) => l.includes('Verification email could not be sent'))!;
+    expect(JSON.parse(line)).toMatchObject({ code: 'EAUTH', responseCode: 535, command: 'AUTH PLAIN' });
+    expect(line).not.toContain('sara@example.com');
+    expect(line).not.toMatch(/#token=/);
+    // No link was kept for the unsent email; the earlier one still confirms the address.
+    const { rows } = await ctx.rawDb.query<{ n: number }>('SELECT count(*)::int AS n FROM email_verifications WHERE user_id = $1', [ctx.user.id]);
+    expect(rows[0]!.n).toBe(1);
+    expect((await ctx.get('/api/account')).body.data.emailVerified).toBe(false);
+    const { rows: ev } = await ctx.rawDb.query<{ kind: string }>('SELECT kind FROM security_events WHERE user_id = $1 ORDER BY id', [ctx.user.id]);
+    expect(ev.map((e) => e.kind)).toContain('email_verification_failed');
+    ctx.failVerificationMail(null);
+    expect((await ctx.request('POST', '/api/auth/verify-email', { token: previous })).status).toBe(200);
+    expect((await ctx.get('/api/account')).body.data.emailVerified).toBe(true);
   });
 
   it('rejects unknown and expired links, and links issued for a previous email', async () => {
@@ -250,6 +315,7 @@ describe('email verification', () => {
     expect((await ctx.request('POST', '/api/auth/verify-email', { token: tokenOf(ctx.verificationMail[0]!.link) })).status).toBe(410);
 
     await ctx.rawDb.query('DELETE FROM login_attempts');
+    await ageLinks();
     await ctx.post('/api/account/email-verification', {});
     await ctx.rawDb.query(`UPDATE users SET email = 'changed@example.com' WHERE id = $1`, [ctx.user.id]);
     expect((await ctx.request('POST', '/api/auth/verify-email', { token: tokenOf(ctx.verificationMail[1]!.link) })).status).toBe(400);
@@ -259,7 +325,9 @@ describe('email verification', () => {
   it('limits verification emails and says so honestly when email is not configured', async () => {
     await open({ rateLimits: { ...DEFAULT_RATE_LIMITS, verifyEmailSend: { max: 2, windowSec: 3600 } } });
     expect((await ctx.post('/api/account/email-verification', {})).status).toBe(200);
+    await ageLinks();
     expect((await ctx.post('/api/account/email-verification', {})).status).toBe(200);
+    await ageLinks();
     expect((await ctx.post('/api/account/email-verification', {})).status).toBe(429);
     expect(ctx.verificationMail).toHaveLength(2);
     await ctx.close();

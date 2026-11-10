@@ -1,7 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { MailCheck, MailX } from 'lucide-react';
-import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { buttonClass } from '../../components/ui/Button';
 import { Spinner } from '../../components/ui/States';
 import { AuthLayout, FormAlert } from '../../features/auth/components';
@@ -10,19 +9,20 @@ import { SESSION_KEY, useAuth } from '../../state/auth';
 import { t } from '@pfm/shared';
 
 /** The token arrives in the URL fragment (#token=…), which browsers never send to a server. */
-function readToken(): string {
-  return new URLSearchParams(window.location.hash.slice(1)).get('token') ?? '';
+function readToken(hash: string): string {
+  return new URLSearchParams(hash.slice(1)).get('token') ?? '';
 }
 
 /** Opened from the verification email; works signed in or out (the link itself proves the address). */
 export function VerifyEmailPage() {
-  const [token] = useState(readToken);
+  // Follows the address: opening another link while this page is open checks that link.
+  const token = readToken(useLocation().hash);
   const { user } = useAuth();
   const qc = useQueryClient();
   const verify = useQuery({
     queryKey: ['auth', 'verify-email', token],
     queryFn: async () => {
-      const res = await api.post<{ verified: true }>('/auth/verify-email', { token });
+      const res = await api.post<{ verified: true; alreadyVerified?: true }>('/auth/verify-email', { token });
       // Refresh the cached profile so the account page shows the new status.
       void qc.invalidateQueries({ queryKey: SESSION_KEY });
       return res;
@@ -55,8 +55,9 @@ export function VerifyEmailPage() {
       </AuthLayout>
     );
   }
+  const already = verify.data?.alreadyVerified === true;
   return (
-    <AuthLayout icon={MailCheck} title={t('تم تأكيد بريدك الإلكتروني')} subtitle={t('شكراً، بريدك مؤكَّد الآن')}>
+    <AuthLayout icon={MailCheck} title={already ? t('بريدك مؤكَّد بالفعل') : t('تم تأكيد بريدك الإلكتروني')} subtitle={already ? t('استُخدم هذا الرابط من قبل، ولا حاجة لفعل شيء') : t('شكراً، بريدك مؤكَّد الآن')}>
       <div className="flex flex-col gap-4">
         <FormAlert tone="success">{t('أصبح بريدك الإلكتروني مؤكَّداً، وستصلك عليه رسائل الأمان واستعادة كلمة المرور.')}</FormAlert>
         <Link to={next} className={buttonClass('primary', 'md', 'h-11')}>

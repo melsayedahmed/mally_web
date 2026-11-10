@@ -228,8 +228,19 @@ export const ACCOUNT_TOPICS: GuideTopic[] = [
         title: L('الخروج من جهاز آخر', 'Sign out of another device'),
         steps: [L('من الأجهزة المسجّلة اضغط تسجيل الخروج بجانب الجهاز.', 'In signed-in devices, press sign out next to that device.')],
       },
+      {
+        title: L('تأكيد البريد الإلكتروني', 'Confirm your email'),
+        steps: [
+          L('بجانب بريدك «غير مؤكَّد» اضغط «إرسال رابط التأكيد»؛ تظهر رسالة بالعنوان الذي أُرسل إليه الرابط.', 'Next to your email marked “Not confirmed”, press “Send the confirmation link”; a message names the address it went to.'),
+          L('افتح الرسالة واضغط الرابط خلال 48 ساعة (راجع مجلد الرسائل غير المرغوب فيها إن لم تجدها).', 'Open the email and click the link within 48 hours (check your spam folder if you can’t find it).'),
+          L('يصبح بريدك «مؤكَّد» بعد فتح الرابط فقط.', 'Your email shows “Confirmed” only once the link is opened.'),
+        ],
+      },
     ],
-    rules: [L('تغيير كلمة المرور يُخرجك من الأجهزة الأخرى.', 'Changing your password signs out your other devices.')],
+    rules: [
+      L('تغيير كلمة المرور يُخرجك من الأجهزة الأخرى.', 'Changing your password signs out your other devices.'),
+      L('رابط التأكيد يعمل مرة واحدة ولمدة 48 ساعة، وأحدث رابط فقط يعمل؛ يمكنك طلب رابط جديد بعد دقيقة، وحتى 3 مرات في الساعة. إن تعذر الإرسال تظهر رسالة بذلك ويبقى الرابط السابق صالحاً.', 'A confirmation link works once and for 48 hours, and only the newest one works; you can ask for a new link after a minute, up to 3 times an hour. If sending fails, a message says so and the previous link still works.'),
+    ],
     cautions: [L('حذف الحساب يحذف كل بياناتك المالية فوراً ولا يمكن التراجع عنه — صدّر بياناتك أولاً.', 'Deleting the account removes all your financial data immediately and can’t be undone — export your data first.')],
     related: ['import-export', 'privacy', 'account-access'],
     sources: ['apps/web/src/features/settings/AccountSection.tsx', 'apps/web/src/features/settings/AccountSecurity.tsx'],

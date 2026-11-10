@@ -26,6 +26,8 @@ export interface TestContext {
   mail: PasswordResetMail[];
   /** Email-verification emails "sent" so far. */
   verificationMail: EmailVerificationMail[];
+  /** Make verification emails fail with this error (as a provider would), or null to deliver again. */
+  failVerificationMail: (error: unknown) => void;
   /** Notification emails "sent" so far. */
   notificationMail: NotificationMail[];
   get: <T = any>(url: string) => Promise<{ status: number; body: T }>;
@@ -81,10 +83,14 @@ export async function createTestContext({ mailerEnabled = true, failNotification
   const mail: PasswordResetMail[] = [];
   const verificationMail: EmailVerificationMail[] = [];
   const notificationMail: NotificationMail[] = [];
+  let verificationFailure: unknown = null;
   const mailer: Mailer = {
     enabled: mailerEnabled,
     sendPasswordReset: async (m) => void mail.push(m),
-    sendEmailVerification: async (m) => void verificationMail.push(m),
+    sendEmailVerification: async (m) => {
+      if (verificationFailure) throw verificationFailure;
+      verificationMail.push(m);
+    },
     sendNotification: async (m) => {
       if (failNotificationMail) throw new Error('email provider unavailable');
       notificationMail.push(m);
@@ -123,6 +129,9 @@ export async function createTestContext({ mailerEnabled = true, failNotification
     user,
     mail,
     verificationMail,
+    failVerificationMail: (error) => {
+      verificationFailure = error;
+    },
     notificationMail,
     request,
     registerUser,

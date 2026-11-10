@@ -10790,4 +10790,12 @@ export const en: Dictionary = {
   "لديك تغييرات لم تُحفظ بعد، وستضيع إذا غادرت الآن.": "You have changes that haven’t been saved. They’ll be lost if you leave now.",
   "تجاهل التغييرات": "Discard changes",
   "البقاء": "Stay",
+  "تعذر إرسال رسالة التأكيد الآن. حاول مرة أخرى بعد قليل، وإن تكرر ذلك فتواصل مع الدعم.": "The verification email couldn’t be sent right now. Please try again in a moment, and contact support if it keeps happening.",
+  "أُرسل إليك رابط تأكيد للتو. يمكنك طلب رابط جديد بعد دقيقة.": "A verification link was just sent to you. You can ask for a new one after a minute.",
+  "أرسلنا رابط التأكيد إلى {0}": "We sent the verification link to {0}",
+  "إعادة الإرسال بعد {0} ث": "Resend in {0}s",
+  "افتح الرسالة واضغط الرابط خلال {0} ساعة. إن لم تجدها فراجع مجلد الرسائل غير المرغوب فيها.": "Open the email and click the link within {0} hours. If you can’t find it, check your spam folder.",
+  "تعذر إرسال رابط تأكيد البريد": "Verification email not sent",
+  "بريدك مؤكَّد بالفعل": "Your email is already confirmed",
+  "استُخدم هذا الرابط من قبل، ولا حاجة لفعل شيء": "This link was used before; there’s nothing more to do",
 };

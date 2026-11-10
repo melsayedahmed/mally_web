@@ -29,7 +29,8 @@ import { createHash } from 'node:crypto';
 import { type AppLanguage, tIn, today } from '@pfm/shared';
 import type { ClientContext } from '../lib/device';
 import { HttpError } from '../lib/errors';
-import { DEFAULT_RATE_LIMITS, type RateLimits, checkLimit, clearHits, consume, pruneHits, recordHit } from '../lib/rate-limit';
+import { describeMailError } from '../lib/mailer';
+import { DEFAULT_RATE_LIMITS, type RateLimits, RateLimitError, checkLimit, clearHits, consume, pruneHits, recordHit } from '../lib/rate-limit';
 import { logSecurityEvent } from '../lib/security-log';
 import { notify } from './notifications.service';
 import * as referrals from './referrals.service';
@@ -56,6 +57,8 @@ export interface AuthDeps {
 const limitsOf = (deps: { rateLimits?: RateLimits }) => deps.rateLimits ?? DEFAULT_RATE_LIMITS;
 export const DEFAULT_SESSION_IDLE_DAYS = 14;
 export const EMAIL_VERIFICATION_TTL_HOURS = 48;
+/** A new verification link can be asked for this long after the previous one (on top of the hourly limit). */
+export const EMAIL_VERIFICATION_COOLDOWN_SECONDS = 60;
 
 interface UserRow {
   id: number;
@@ -117,6 +120,8 @@ const MSG = {
   verifyExpired: 'انتهت صلاحية رابط التحقق. اطلب رابطاً جديداً.',
   alreadyVerified: 'تم التحقق من بريدك الإلكتروني بالفعل.',
   emailUnavailable: 'إرسال البريد الإلكتروني غير مفعّل على هذا الخادم حالياً.',
+  emailSendFailed: 'تعذر إرسال رسالة التأكيد الآن. حاول مرة أخرى بعد قليل، وإن تكرر ذلك فتواصل مع الدعم.',
+  verifyCooldown: 'أُرسل إليك رابط تأكيد للتو. يمكنك طلب رابط جديد بعد دقيقة.',
   wrongPassword: 'كلمة المرور غير صحيحة',
   lastAdmin: 'لا يمكن حذف حساب المدير الوحيد للمنصة. عيّن مديراً آخر أولاً.',
 } as const;
@@ -526,50 +531,76 @@ export async function revokeOtherSessions(db: Queryable, userId: number, current
 
 // ---------------------------------------------------------------- email verification
 
-/** Send a verification link for the account's current email (not required to sign in). */
-export async function sendEmailVerification(deps: AuthDeps, userId: number, client: string): Promise<{ sent: true }> {
+/**
+ * Send a verification link for the account's current email (not required to
+ * sign in). Asking never verifies anything: only opening the link does.
+ *
+ * - One request a minute (the previous link must be at least a minute old),
+ *   and at most a few an hour.
+ * - The new link is stored, sent, and only then replaces the older ones, so a
+ *   failed send leaves the previous link working and stores nothing new.
+ * - A provider failure answers with a clear message (never the provider's
+ *   error or the link); the server log gets a safe description (error code,
+ *   SMTP response code — no address, password or token).
+ */
+export async function sendEmailVerification(deps: AuthDeps, userId: number, client: string): Promise<{ sent: true; email: string; expiresInHours: number; resendAfterSeconds: number }> {
   const { db, mailer, appUrl } = deps;
   if (!mailer.enabled) throw new HttpError(503, 'SERVICE_UNAVAILABLE', MSG.emailUnavailable);
-  const { rows } = await db.query<{ email: string; verified: boolean; language: AppLanguage | null }>(
-    'SELECT u.email, u.email_verified_at IS NOT NULL AS verified, s.language FROM users u LEFT JOIN settings s ON s.user_id = u.id WHERE u.id = $1',
+  const { rows } = await db.query<{ email: string; verified: boolean; language: AppLanguage | null; last_age: number | null }>(
+    `SELECT u.email, u.email_verified_at IS NOT NULL AS verified, s.language,
+            (SELECT extract(epoch FROM now() - max(v.created_at))::float8 FROM email_verifications v WHERE v.user_id = u.id) AS last_age
+       FROM users u LEFT JOIN settings s ON s.user_id = u.id WHERE u.id = $1`,
     [userId],
   );
   const user = rows[0];
   if (!user) throw new HttpError(401, 'UNAUTHORIZED', 'انتهت الجلسة، سجّل الدخول مرة أخرى');
   if (user.verified) throw new HttpError(409, 'CONFLICT', MSG.alreadyVerified);
+  if (user.last_age !== null && user.last_age < EMAIL_VERIFICATION_COOLDOWN_SECONDS) {
+    throw new RateLimitError('verifyEmailCooldown', Math.ceil(EMAIL_VERIFICATION_COOLDOWN_SECONDS - user.last_age), MSG.verifyCooldown);
+  }
   await consume(db, 'verifyEmailSend', `user:${userId}`, limitsOf(deps).verifyEmailSend);
   const { token, hash } = newToken();
-  await db.transaction(async (tx) => {
-    // Only the newest link works.
-    await tx.query('DELETE FROM email_verifications WHERE user_id = $1', [userId]);
-    await tx.query(`INSERT INTO email_verifications (token_hash, user_id, email, expires_at) VALUES ($1, $2, $3, now() + make_interval(hours => $4))`, [
-      hash,
-      userId,
-      user.email,
-      EMAIL_VERIFICATION_TTL_HOURS,
-    ]);
-  });
-  // The token travels in the URL fragment, like reset links: never sent to a server log.
-  await mailer.sendEmailVerification({
-    to: user.email,
-    link: `${appUrl}/verify-email#token=${token}`,
-    expiresInHours: EMAIL_VERIFICATION_TTL_HOURS,
-    lang: user.language ?? 'ar',
-  });
+  await db.query(`INSERT INTO email_verifications (token_hash, user_id, email, expires_at) VALUES ($1, $2, $3, now() + make_interval(hours => $4))`, [
+    hash,
+    userId,
+    user.email,
+    EMAIL_VERIFICATION_TTL_HOURS,
+  ]);
+  try {
+    // The token travels in the URL fragment, like reset links: never sent to a server log.
+    await mailer.sendEmailVerification({
+      to: user.email,
+      link: `${appUrl}/verify-email#token=${token}`,
+      expiresInHours: EMAIL_VERIFICATION_TTL_HOURS,
+      lang: user.language ?? 'ar',
+    });
+  } catch (err) {
+    // Not sent: the new link must not exist (the previous one, if any, still works).
+    await db.query('DELETE FROM email_verifications WHERE token_hash = $1', [hash]);
+    console.error(JSON.stringify({ msg: 'Verification email could not be sent', userId, ...describeMailError(err) }));
+    await logSecurityEvent(db, { kind: 'email_verification_failed', userId, client });
+    throw new HttpError(502, 'EMAIL_SEND_FAILED', MSG.emailSendFailed);
+  }
+  // Sent: only the newest link works.
+  await db.query('DELETE FROM email_verifications WHERE user_id = $1 AND token_hash <> $2', [userId, hash]);
   await logSecurityEvent(db, { kind: 'email_verification_sent', userId, client });
-  return { sent: true };
+  return { sent: true, email: user.email, expiresInHours: EMAIL_VERIFICATION_TTL_HOURS, resendAfterSeconds: EMAIL_VERIFICATION_COOLDOWN_SECONDS };
 }
 
 /** Confirm an email from its link (works from any device; the email must still be the account's email). */
-export async function verifyEmail({ db }: AuthDeps, token: string, client: string): Promise<{ verified: true }> {
+export async function verifyEmail({ db }: AuthDeps, token: string, client: string): Promise<{ verified: true; alreadyVerified?: true }> {
   return db.transaction(async (tx) => {
-    const { rows } = await tx.query<{ user_id: number; email: string; expired: boolean; used: boolean; current_email: string }>(
-      `SELECT v.user_id, v.email, v.expires_at <= now() AS expired, v.used_at IS NOT NULL AS used, u.email AS current_email
+    const { rows } = await tx.query<{ user_id: number; email: string; expired: boolean; used: boolean; current_email: string; verified: boolean }>(
+      `SELECT v.user_id, v.email, v.expires_at <= now() AS expired, v.used_at IS NOT NULL AS used, u.email AS current_email,
+              u.email_verified_at IS NOT NULL AS verified
          FROM email_verifications v JOIN users u ON u.id = v.user_id WHERE v.token_hash = $1 FOR UPDATE OF v`,
       [hashToken(token)],
     );
     const row = rows[0];
-    if (!row || row.used || row.email !== row.current_email) throw new HttpError(400, 'RESET_LINK_INVALID', MSG.verifyInvalid);
+    if (!row || row.email !== row.current_email) throw new HttpError(400, 'RESET_LINK_INVALID', MSG.verifyInvalid);
+    // The same link opened again after it worked: the address is confirmed already (nothing changes).
+    if (row.used && row.verified) return { verified: true as const, alreadyVerified: true as const };
+    if (row.used) throw new HttpError(400, 'RESET_LINK_INVALID', MSG.verifyInvalid);
     if (row.expired) throw new HttpError(410, 'RESET_LINK_EXPIRED', MSG.verifyExpired);
     await tx.query('UPDATE email_verifications SET used_at = now() WHERE token_hash = $1', [hashToken(token)]);
     await tx.query('UPDATE users SET email_verified_at = coalesce(email_verified_at, now()) WHERE id = $1', [row.user_id]);

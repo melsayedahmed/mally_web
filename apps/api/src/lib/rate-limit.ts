@@ -92,8 +92,9 @@ export class RateLimitError extends HttpError {
   constructor(
     readonly bucket: string,
     readonly retryAfter: number,
+    message: string = TOO_MANY,
   ) {
-    super(429, 'TOO_MANY_ATTEMPTS', TOO_MANY);
+    super(429, 'TOO_MANY_ATTEMPTS', message);
   }
 }
 

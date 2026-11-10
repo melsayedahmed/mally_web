@@ -36,16 +36,16 @@
       }
     },
     "account-access": {
-      "sourceHash": "5433c1cf65bbd27d",
-      "capturedAt": "2026-10-31T23:03:49.422Z",
-      "appVersion": "0.1.0+4e40339+changes",
+      "sourceHash": "be0d4f2770ea06f6",
+      "capturedAt": "2026-11-10T16:33:26.167Z",
+      "appVersion": "0.1.0+004789e+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/account-access.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 31229
+            "bytes": 31222
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/account-access.jpg",
@@ -59,7 +59,7 @@
             "src": "/guide/shots/en/desktop/account-access.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 32751
+            "bytes": 32758
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/account-access.jpg",
@@ -71,22 +71,22 @@
       }
     },
     "account-security": {
-      "sourceHash": "ae3fbcd5b7fb3e83",
-      "capturedAt": "2026-11-09T23:23:52.128Z",
-      "appVersion": "0.1.0+eddfafa+changes",
+      "sourceHash": "2b5c506a51ff7e67",
+      "capturedAt": "2026-11-10T16:33:38.408Z",
+      "appVersion": "0.1.0+004789e+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/account-security.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 79979
+            "bytes": 80931
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/account-security.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 72998
+            "bytes": 74657
           }
         },
         "en": {
@@ -94,13 +94,13 @@
             "src": "/guide/shots/en/desktop/account-security.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 83964
+            "bytes": 83222
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/account-security.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 77042
+            "bytes": 75933
           }
         }
       }
