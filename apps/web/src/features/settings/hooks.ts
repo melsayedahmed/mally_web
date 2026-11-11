@@ -1,12 +1,30 @@
-import type {
-  ExpenseCategoryListItem,
-  IncomeSourceListItem,
-  STATUS_CATALOG,
-  StatusCount,
-  WalletListItem,
+import {
+  type AppLanguage,
+  type ExpenseCategoryListItem,
+  type IncomeSourceListItem,
+  type STATUS_CATALOG,
+  type Settings,
+  type StatusCount,
+  type WalletListItem,
+  t,
 } from '@pfm/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api } from '../../lib/api';
+import { useToast } from '../../components/ui/Toast';
+import { ApiError, api } from '../../lib/api';
+import { applyLanguage } from '../../lib/locale';
+
+/**
+ * Change the interface language: saved with the account first, then the page
+ * reloads in it (Settings → اللغة والعملات and the phone's «المزيد» screen).
+ */
+export function useSaveLanguage() {
+  const toast = useToast();
+  return useMutation({
+    mutationFn: (language: AppLanguage) => api.patch<Settings>('/settings', { language }),
+    onSuccess: (s) => applyLanguage(s.language),
+    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('تعذر الحفظ، حاول مرة أخرى')),
+  });
+}
 
 /** Master-data resources share one API shape: list / create / patch / delete. */
 export type MasterResource = 'categories' | 'wallets' | 'income-sources';

@@ -1,5 +1,5 @@
-import { ChevronLeft, Eye, EyeOff, Menu, Moon, Search, Sun, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { ChevronLeft, Eye, EyeOff, Moon, Search, Sun } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { cn } from '../../lib/cn';
 import { bindPrivacyAccount, setAmountsHidden, usePrivacy } from '../../lib/privacy';
@@ -14,19 +14,21 @@ import { FeatureTour } from '../../features/getting-started/GettingStarted';
 import { PageErrorBoundary } from './PageErrorBoundary';
 import { PeriodSelector } from './PeriodSelector';
 import { SidebarContent } from './Sidebar';
+import { BottomNav, MobileHeader } from './mobile/MobileNav';
+import { MorePanel } from './mobile/MorePanel';
 import { t as tl } from '@pfm/shared';
 
 type Theme = 'light' | 'dark';
 
 /** Dark-first: dark unless the user chose light (a per-browser preference). */
-function useTheme(): [Theme, () => void] {
+function useTheme(): [Theme, () => void, (theme: Theme) => void] {
   const [theme, setTheme] = useState<Theme>(() => readStored<Theme | null>('pfm.theme', null) ?? 'dark');
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#0b0d10' : '#f6f7f9');
     writeStored('pfm.theme', theme);
   }, [theme]);
-  return [theme, () => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))];
+  return [theme, () => setTheme((t) => (t === 'dark' ? 'light' : 'dark')), setTheme];
 }
 
 function useSidebarCollapsed(): [boolean, () => void] {
@@ -35,14 +37,21 @@ function useSidebarCollapsed(): [boolean, () => void] {
   return [collapsed, () => setCollapsed((c) => !c)];
 }
 
-// Under 400px the header row (menu, month/year, bell, amounts) only fits with 32px buttons.
+// Desktop header (lg and up) buttons.
 const iconButton =
-  'grid size-9 max-[399px]:size-8 shrink-0 place-items-center rounded-xl sm:size-10 text-slate-500 transition-colors hover:bg-slate-200/60 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white';
+  'grid size-10 shrink-0 place-items-center rounded-xl text-slate-500 transition-colors hover:bg-slate-200/60 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white';
 
+/**
+ * The signed-in app's frame.
+ * - Desktop (lg and up): the sidebar and the top bar, as before.
+ * - Phones and tablets: the mobile header, the bottom navigation (with the
+ *   «إضافة» sheet) and the «المزيد» screen, which lists every sidebar page.
+ */
 export function AppShell() {
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [theme, toggleTheme] = useTheme();
+  const [theme, toggleTheme, setTheme] = useTheme();
   const [collapsed, toggleCollapsed] = useSidebarCollapsed();
   const location = useLocation();
   const { user } = useAuth();
@@ -62,27 +71,26 @@ export function AppShell() {
     if (current) document.title = tl('{0} — مالي', [current.label]);
   }, [current]);
 
+  const openSearch = useCallback(() => {
+    setMoreOpen(false);
+    setSearchOpen(true);
+  }, []);
+  const closeMore = useCallback(() => setMoreOpen(false), []);
+
   // Global search: Ctrl/⌘ + K anywhere in the app.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        setMobileOpen(false);
-        setSearchOpen(true);
+        openSearch();
       }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, []);
+  }, [openSearch]);
 
-  // Close the drawer on navigation and on Escape.
-  useEffect(() => setMobileOpen(false), [location.pathname]);
-  useEffect(() => {
-    if (!mobileOpen) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMobileOpen(false);
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [mobileOpen]);
+  // «المزيد» closes on navigation.
+  useEffect(() => setMoreOpen(false), [location.pathname]);
 
   return (
     <div
@@ -101,35 +109,16 @@ export function AppShell() {
         <SidebarContent collapsed={collapsed} onToggleCollapsed={toggleCollapsed} />
       </aside>
 
-      {/* Mobile drawer */}
-      {mobileOpen && (
-        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label={tl('القائمة')}>
-          <div className="absolute inset-0 animate-fade-in bg-slate-950/55 backdrop-blur-[3px]" onClick={() => setMobileOpen(false)} aria-hidden />
-          <aside className="absolute inset-y-0 right-0 flex w-[min(19rem,86vw)] animate-drawer-in flex-col bg-white px-3 py-5 shadow-pop dark:bg-slate-950 dark:ring-1 dark:ring-slate-800">
-            <button type="button" onClick={() => setMobileOpen(false)} className={cn(iconButton, 'absolute end-3 top-4 size-9')} aria-label={tl('إغلاق القائمة')}>
-              <X className="size-5" />
-            </button>
-            <SidebarContent
-              onNavigate={() => setMobileOpen(false)}
-              theme={{ dark: theme === 'dark', onToggle: toggleTheme }}
-              onSearch={() => {
-                setMobileOpen(false);
-                setSearchOpen(true);
-              }}
-            />
-          </aside>
-        </div>
-      )}
-
       <div className="flex min-w-0 flex-col">
-        <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-slate-50/80 backdrop-blur-md print:hidden dark:border-slate-800/80 dark:bg-slate-950/75">
-          <div className="mx-auto flex h-16 max-w-7xl items-center gap-1 px-2 sm:gap-3 sm:px-6">
-            <button type="button" onClick={() => setMobileOpen(true)} className={cn(iconButton, '-ms-2 lg:hidden')} aria-label={tl('فتح القائمة')} aria-expanded={mobileOpen}>
-              <Menu className="size-5" />
-            </button>
-            <div className={cn('min-w-0', current?.usesPeriod && 'hidden sm:block')}>
+        {/* Phones and tablets */}
+        <MobileHeader current={current} moreOpen={moreOpen} amountsHidden={amountsHidden} onTogglePrivacy={() => setAmountsHidden(!amountsHidden)} onSearch={openSearch} />
+
+        {/* Desktop */}
+        <header className="sticky top-0 z-30 hidden border-b border-slate-200/70 bg-slate-50/80 backdrop-blur-md lg:block print:hidden dark:border-slate-800/80 dark:bg-slate-950/75">
+          <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-6">
+            <div className="min-w-0">
               {group && (
-                <nav aria-label={tl('مسار التنقل')} className="hidden items-center gap-1 text-[11px] font-medium text-slate-400 md:flex">
+                <nav aria-label={tl('مسار التنقل')} className="flex items-center gap-1 text-[11px] font-medium text-slate-400">
                   <span>{group}</span>
                   <ChevronLeft className="size-3" aria-hidden />
                   <span className="text-slate-500 dark:text-slate-400">{current?.label}</span>
@@ -137,10 +126,9 @@ export function AppShell() {
               )}
               <h1 className="truncate text-lg font-extrabold leading-7 tracking-tight text-slate-900 dark:text-white">{current?.label ?? tl('مالي')}</h1>
             </div>
-            <div className="ms-auto flex items-center gap-0.5 sm:gap-2">
+            <div className="ms-auto flex items-center gap-2">
               {current?.usesPeriod && <PeriodSelector mode={current.periodMode ?? 'month'} />}
-              {/* On phones search lives in the menu (the header has no room); Ctrl/⌘ + K works everywhere. */}
-              <button type="button" onClick={() => setSearchOpen(true)} className={cn(iconButton, 'hidden sm:grid')} aria-label={tl('بحث (Ctrl+K)')} title={tl('بحث (Ctrl+K)')}>
+              <button type="button" onClick={openSearch} className={iconButton} aria-label={tl('بحث (Ctrl+K)')} title={tl('بحث (Ctrl+K)')}>
                 <Search className="size-[18px]" />
               </button>
               <NotificationBell buttonClass={iconButton} />
@@ -154,22 +142,34 @@ export function AppShell() {
               >
                 {amountsHidden ? <EyeOff className="size-[18px]" /> : <Eye className="size-[18px]" />}
               </button>
-              {/* Under 400px the theme switch lives in the menu (next to search): the header has no room. */}
-              <button type="button" onClick={toggleTheme} className={cn(iconButton, 'max-[399px]:hidden')} aria-label={theme === 'dark' ? tl('الوضع الفاتح') : tl('الوضع الداكن')}>
+              <button type="button" onClick={toggleTheme} className={iconButton} aria-label={theme === 'dark' ? tl('الوضع الفاتح') : tl('الوضع الداكن')}>
                 {theme === 'dark' ? <Sun className="size-[18px]" /> : <Moon className="size-[18px]" />}
               </button>
             </div>
           </div>
         </header>
-        {/* Bottom padding keeps the end of every page scrollable clear of the quick-action button. */}
+        {/* Bottom padding keeps the end of every page scrollable clear of the bottom navigation (phones, tablets) or the quick-action button (desktop). */}
         {/* Re-keyed on a privacy toggle too: every amount on the page is drawn again, from the cache (no refetch). */}
-        <main key={`${location.pathname}|${amountsHidden ? 'hidden' : 'shown'}`} className="mx-auto w-full max-w-7xl flex-1 animate-fade-up px-4 pb-28 pt-5 sm:px-6 sm:pt-6 print:max-w-none print:animate-none print:p-0">
+        <main
+          key={`${location.pathname}|${amountsHidden ? 'hidden' : 'shown'}`}
+          className="mx-auto w-full max-w-7xl flex-1 animate-fade-up px-4 pb-[calc(var(--mobile-nav-h)+env(safe-area-inset-bottom)+1.5rem)] pt-3 sm:px-6 sm:pt-4 lg:pb-28 lg:pt-6 print:max-w-none print:animate-none print:p-0"
+        >
           <PageErrorBoundary>
             <Outlet />
           </PageErrorBoundary>
           <GamificationListener />
         </main>
-        <QuickActions suspended={mobileOpen || searchOpen} />
+        {moreOpen && <MorePanel onClose={closeMore} onSearch={openSearch} theme={{ dark: theme === 'dark', set: (dark) => setTheme(dark ? 'dark' : 'light') }} />}
+        <BottomNav
+          moreOpen={moreOpen}
+          onMore={() => setMoreOpen((o) => !o)}
+          onAdd={() => {
+            setMoreOpen(false);
+            setAddOpen(true);
+          }}
+          onTab={closeMore}
+        />
+        <QuickActions suspended={moreOpen || searchOpen} sheetOpen={addOpen} onSheetClose={() => setAddOpen(false)} />
         <SearchDialog open={searchOpen} onClose={() => setSearchOpen(false)} />
         <FeatureTour />
       </div>

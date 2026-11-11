@@ -23,8 +23,9 @@ import { ErrorState, SkeletonForm } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
 import { ApiError, api } from '../../lib/api';
 import { cn } from '../../lib/cn';
-import { applyCurrency, applyLanguage, pageLanguage } from '../../lib/locale';
+import { applyCurrency, pageLanguage } from '../../lib/locale';
 import { ExchangeRatesSection } from '../currency/ExchangeRatesSection';
+import { useSaveLanguage } from './hooks';
 
 const LANGUAGES: { code: AppLanguage; name: string }[] = [
   { code: 'ar', name: 'العربية' },
@@ -43,11 +44,7 @@ export function PreferencesSection() {
   const q = useQuery({ queryKey: settingsKey, queryFn: () => api.get<Settings>('/settings') });
   const [search, setSearch] = useState('');
 
-  const saveLanguage = useMutation({
-    mutationFn: (language: AppLanguage) => api.patch<Settings>('/settings', { language }),
-    onSuccess: (s) => applyLanguage(s.language),
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('تعذر الحفظ، حاول مرة أخرى')),
-  });
+  const saveLanguage = useSaveLanguage();
   const saveCurrency = useMutation({
     mutationFn: (currencyCode: string) => api.patch<Settings>('/settings', { currencyCode }),
     onSuccess: (s) => applyCurrency(s.currencyCode),

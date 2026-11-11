@@ -24,6 +24,8 @@
   --color-slate-600: #4f5563;
   --color-slate-700: #363b46;
   --color-slate-800: #22262e;
+  /* Mobile shell: raised surfaces inside a dark card (segmented controls, icon tiles). */
+  --color-slate-850: #1b1f26;
   --color-slate-900: #14171c;
   --color-slate-950: #0b0d10;
 
@@ -117,6 +119,10 @@
 }
 
 @layer base {
+  :root {
+    /* Height of the phone / tablet bottom navigation (without the home-indicator safe area). */
+    --mobile-nav-h: 4rem;
+  }
   html {
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -215,6 +221,18 @@
   a:focus-visible > .card-face {
     transform: translateY(-2px);
     box-shadow: 0 14px 30px -12px rgb(15 23 42 / 0.45);
+  }
+}
+
+/*
+ * Phones and tablets (under the desktop sidebar's 1024px): the signed-in app
+ * has a bottom navigation bar (it sets data-mobile-nav on <html> while shown).
+ * Toasts and the install banner sit above it instead of on top of it.
+ */
+@media (width < 64rem) {
+  :root[data-mobile-nav] [data-toasts],
+  :root[data-mobile-nav] [data-install-prompt] {
+    bottom: calc(var(--mobile-nav-h) + env(safe-area-inset-bottom) + 0.75rem) !important;
   }
 }
 

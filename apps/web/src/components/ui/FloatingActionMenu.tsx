@@ -31,7 +31,7 @@ export function menuKeyTarget(key: string, index: number, count: number): number
  * the caller. Keyboard: Enter/Space/↑/↓ open it, ↑/↓/Home/End move, Escape or
  * Tab closes (Escape returns focus to the button); a click outside closes it.
  */
-export function FloatingActionMenu({ label, actions, hidden }: { label: string; actions: FloatingAction[]; hidden?: boolean }) {
+export function FloatingActionMenu({ label, actions, hidden, className }: { label: string; actions: FloatingAction[]; hidden?: boolean; className?: string }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -71,7 +71,7 @@ export function FloatingActionMenu({ label, actions, hidden }: { label: string; 
   return (
     <div
       ref={rootRef}
-      className="fixed bottom-[max(1.25rem,calc(env(safe-area-inset-bottom)+0.75rem))] end-4 z-40 sm:end-6 lg:bottom-7 lg:end-8 print:hidden"
+      className={cn('fixed bottom-[max(1.25rem,calc(env(safe-area-inset-bottom)+0.75rem))] end-4 z-40 sm:end-6 lg:bottom-7 lg:end-8 print:hidden', className)}
     >
       {open && (
         <div

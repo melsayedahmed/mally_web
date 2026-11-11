@@ -54,6 +54,7 @@ export function InstallPrompt() {
     <div
       role="dialog"
       aria-label={t('تثبيت التطبيق')}
+      data-install-prompt
       className="fixed inset-x-3 bottom-3 z-40 animate-fade-in pb-[env(safe-area-inset-bottom)] sm:inset-x-auto sm:left-4 sm:w-96"
     >
       <div className="flex items-start gap-3 rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-raised dark:border-slate-800 dark:bg-slate-900">
