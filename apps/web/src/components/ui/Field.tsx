@@ -160,7 +160,17 @@ export function PasswordField({ label, error, hint, className, required, ...rest
  * left-aligned digits with the currency as a fixed chip — `currency`: the
  * amount's (the chosen wallet's), else the screen's (MoneyCurrency).
  */
-export function MoneyField({ label, error, hint, required, compact = false, currency, grouped = true, ...props }: Common & InputProps & { compact?: boolean; currency?: string | null; grouped?: boolean }) {
+export function MoneyField({
+  label,
+  error,
+  hint,
+  required,
+  compact = false,
+  hero = false,
+  currency,
+  grouped = true,
+  ...props
+}: Common & InputProps & { compact?: boolean; /** The amount-first form on phones: a large centred figure. */ hero?: boolean; currency?: string | null; grouped?: boolean }) {
   // Thousands separators while typing; the form still holds the raw amount.
   const rest = useGroupedInput(grouped, props);
   // Privacy mode: the value stays real (never masked text); it shows as discs until focused.
@@ -182,9 +192,10 @@ export function MoneyField({ label, error, hint, required, compact = false, curr
             required={required}
             className={cn(
               control,
-              'num text-left font-bold tracking-tight',
+              'num tracking-tight',
+              hero ? 'text-center font-extrabold' : 'text-left font-bold',
               // Compact: for dense rows of several amounts (e.g. the gold calculator).
-              compact ? 'h-10 pe-2 ps-11 text-sm' : 'h-12 pe-3 ps-16 text-lg',
+              compact ? 'h-10 pe-2 ps-11 text-sm' : hero ? 'h-20 px-16 text-[34px] sm:text-[34px]' : 'h-12 pe-3 ps-16 text-lg',
               error ? errBorder : okBorder,
               hidden && 'privacy-mask',
             )}
@@ -193,7 +204,7 @@ export function MoneyField({ label, error, hint, required, compact = false, curr
           <span
             className={cn(
               'pointer-events-none absolute left-2 flex items-center rounded-lg bg-slate-100 text-xs font-semibold text-slate-500 dark:bg-slate-800 dark:text-slate-400',
-              compact ? 'inset-y-1.5 px-1.5 text-[11px]' : 'inset-y-2 px-2',
+              compact ? 'inset-y-1.5 px-1.5 text-[11px]' : hero ? 'inset-y-6 px-2.5 text-sm' : 'inset-y-2 px-2',
             )}
           >
             {chip}

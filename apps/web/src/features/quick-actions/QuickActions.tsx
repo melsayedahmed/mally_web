@@ -8,6 +8,7 @@ import { usePeriod } from '../../state/period';
 import { useMasterList } from '../settings/hooks';
 import { SettlementFormModal } from '../settlements/forms';
 import { TransactionFormModal } from '../transactions/TransactionFormModal';
+import type { TxCarry } from '../transactions/TransactionFormModal';
 import { TransferFormModal } from '../transfers/TransferFormModal';
 import { t } from '@pfm/shared';
 
@@ -48,6 +49,8 @@ function useContextWallet(): number | undefined {
  */
 export function QuickActions({ suspended, sheetOpen = false, onSheetClose }: { suspended?: boolean; sheetOpen?: boolean; onSheetClose?: () => void }) {
   const [active, setActive] = useState<QuickAction | null>(null);
+  // Expense ⇄ income switched inside the phone form: what was entered so far.
+  const [carry, setCarry] = useState<TxCarry | undefined>(undefined);
   const { period } = usePeriod();
   const dialogOpen = useDialogOpen();
   const walletId = useContextWallet();
@@ -63,7 +66,10 @@ export function QuickActions({ suspended, sheetOpen = false, onSheetClose }: { s
   }, [hidden]);
 
   const open = (a: QuickAction) => () => setActive((current) => current ?? a);
-  const close = () => setActive(null);
+  const close = () => {
+    setActive(null);
+    setCarry(undefined);
+  };
   const actions: FloatingAction[] = [
     { key: 'income', label: t('إضافة دخل'), hint: t('مرتب، عائد، أو أي دخل'), icon: <ArrowDownLeft className="size-[18px]" />, tone: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300', onSelect: open('income') },
     { key: 'expense', label: t('إضافة مصروف'), hint: t('من أي محفظة وتصنيف'), icon: <ArrowUpRight className="size-[18px]" />, tone: 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300', onSelect: open('expense') },
@@ -82,7 +88,20 @@ export function QuickActions({ suspended, sheetOpen = false, onSheetClose }: { s
     <>
       <FloatingActionMenu label={t('إضافة سريعة')} actions={actions} hidden={hidden} className="max-lg:hidden" />
       <AddSheet open={sheetOpen && active === null} onClose={() => onSheetClose?.()} onChoose={choose} />
-      {(active === 'income' || active === 'expense') && <TransactionFormModal kind={active} period={period} defaultWalletId={walletId} onClose={close} />}
+      {(active === 'income' || active === 'expense') && (
+        <TransactionFormModal
+          key={active}
+          kind={active}
+          period={period}
+          defaultWalletId={walletId}
+          initial={carry}
+          onSwitchKind={(k, c) => {
+            setCarry(c);
+            setActive(k);
+          }}
+          onClose={close}
+        />
+      )}
       {active === 'transfer' && <TransferFormModal defaultFromId={walletId} onClose={close} />}
       {(active === 'debt' || active === 'loan') && <SettlementFormModal kind={active} defaultWalletId={walletId} onClose={close} />}
     </>

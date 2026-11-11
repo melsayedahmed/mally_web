@@ -7,6 +7,8 @@ import { TransactionsTable } from '../features/transactions/TransactionsTable';
 import { usePeriod } from '../state/period';
 import { CurrencyViewBar, useCurrencyView } from '../features/currency/view';
 import { MoneyCurrency } from '../lib/currency';
+import { DESKTOP_QUERY, useMediaQuery } from '../lib/media';
+import { MobileTransactions } from '../features/transactions/MobileTransactions';
 import { t } from '@pfm/shared';
 
 /**
@@ -15,6 +17,12 @@ import { t } from '@pfm/shared';
  * sort); the totals come from the same engine as the dashboard and reports.
  */
 export function CurrentMonthPage() {
+  // Phones and tablets: «العمليات» — one list grouped by day (same data, same dialogs).
+  const desktop = useMediaQuery(DESKTOP_QUERY);
+  return desktop ? <DesktopCurrentMonth /> : <MobileTransactions />;
+}
+
+function DesktopCurrentMonth() {
   const { period } = usePeriod();
   const view = useCurrencyView();
   const report = useMonthlyReport(period, view.params);

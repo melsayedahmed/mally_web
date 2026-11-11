@@ -1,9 +1,12 @@
-import { Money, TAG_COLORS, type Period, type TransferFeeQuote, isInPeriod, periodRange, quoteTransferFee, today, walletTransferFeeRule } from '@pfm/shared';
-import { useState } from 'react';
+import { Money, TAG_COLORS, type Period, type TransferFeeQuote, addDays, isInPeriod, periodRange, quoteTransferFee, today, walletTransferFeeRule } from '@pfm/shared';
+import { type ReactNode, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { MoneyText } from '../../components/ui/Card';
 import { MoneyCurrency } from '../../lib/currency';
 import { MoneyField, SelectField, TextAreaField, TextField } from '../../components/ui/Field';
+import { Skeleton } from '../../components/ui/States';
+import { DESKTOP_QUERY, useMediaQuery } from '../../lib/media';
+import { CurrencyTag } from '../currency/ui';
 import { Modal } from '../../components/ui/Modal';
 import { cn } from '../../lib/cn';
 import { useMasterList } from '../settings/hooks';
@@ -24,11 +27,22 @@ function defaultDate(period: Period): string {
   return isInPeriod(todayDate, period) ? todayDate : periodRange(period).start;
 }
 
+/** What a new record keeps when its type is switched (expense ⇄ income) on the phone form. */
+export interface TxCarry {
+  amount: string;
+  date: string;
+  walletId: string;
+  notes: string;
+  tagIds: number[];
+}
+
 export function TransactionFormModal({
   kind,
   row,
   period,
   defaultWalletId,
+  initial,
+  onSwitchKind,
   onClose,
 }: {
   kind: TxKind;
@@ -36,8 +50,13 @@ export function TransactionFormModal({
   period: Period;
   /** Preselected wallet for a new record (e.g. the wallet being viewed). */
   defaultWalletId?: number;
+  /** A new record's starting values (after a switch of type). */
+  initial?: TxCarry;
+  /** Phones and tablets, a new record: offer expense ⇄ income at the top of the form. */
+  onSwitchKind?: (kind: TxKind, carry: TxCarry) => void;
   onClose: () => void;
 }) {
+  const desktop = useMediaQuery(DESKTOP_QUERY);
   const cfg = TX_CONFIG[kind];
   const wallets = useMasterList('wallets');
   const refs = useMasterList(cfg.refResource);
@@ -45,11 +64,11 @@ export function TransactionFormModal({
   const ref = row ? refOf(row) : undefined;
 
   const { form, set, errors, submit } = useEntityForm({
-    date: row?.date ?? defaultDate(period),
-    amount: row?.amount ?? '',
-    walletId: row ? String(row.walletId) : defaultWalletId ? String(defaultWalletId) : '',
+    date: row?.date ?? initial?.date ?? defaultDate(period),
+    amount: row?.amount ?? initial?.amount ?? '',
+    walletId: row ? String(row.walletId) : initial?.walletId ? initial.walletId : defaultWalletId ? String(defaultWalletId) : '',
     refId: ref ? String(ref.id) : '',
-    notes: row?.notes ?? '',
+    notes: row?.notes ?? initial?.notes ?? '',
     // "تطبيق رسوم العملية": on for a new expense from a wallet with fees; an edit starts from what it recorded.
     applyFee: row && 'applyFee' in row ? row.applyFee : true,
   });
@@ -58,7 +77,7 @@ export function TransactionFormModal({
   const setTags = useSetTransactionTags(kind);
   const { create: createTag } = useTagMutations();
   const initialTags = row?.tags.map((x) => x.id) ?? [];
-  const [tagIds, setTagIds] = useState<number[]>(initialTags);
+  const [tagIds, setTagIds] = useState<number[]>(initialTags.length ? initialTags : (initial?.tagIds ?? []));
   const toast = useToast();
   const tagsChanged = tagIds.length !== initialTags.length || tagIds.some((id) => !initialTags.includes(id));
   const withTags = async <T extends { id: number }>(saved: T): Promise<T> => {
@@ -122,6 +141,100 @@ export function TransactionFormModal({
   const selected = wallets.data?.find((w) => String(w.id) === form.walletId);
   const refOptions = selectableOptions(refs.data as PickerOption[] | undefined, ref?.id);
 
+  const feeBlock = (
+    <>
+      {showFee && (
+        <MoneyCurrency currency={wallet?.currency}>
+          <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700">
+            <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-brand-600" checked={form.applyFee} onChange={(e) => set('applyFee', e.target.checked)} />
+            <span>
+              <span className="block font-semibold text-slate-800 dark:text-slate-100">{t('تطبيق رسوم العملية')}</span>
+              <span className="block text-xs leading-5 text-slate-500">{t('سيتم تطبيق الرسوم المحددة لمحفظة «{0}» على هذا المصروف. يمكنك إلغاء التحديد لتسجيله بدون رسوم.', [wallet!.name])}</span>
+              {walletHasFee && !form.applyFee && <span className="mt-1 block text-xs text-slate-400">{t('لهذا المصروف فقط — إعدادات رسوم المحفظة لا تتغير.')}</span>}
+              {!walletHasFee && <span className="mt-1 block text-xs text-slate-400">{t('المحفظة لم تعد تفرض رسوماً؛ الرسوم المسجلة تبقى ما لم تلغِ التحديد أو تغيّر المبلغ.')}</span>}
+            </span>
+          </label>
+          {feeError && <p className="rounded-xl bg-rose-50 p-3 text-xs text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">{feeError}</p>}
+          {!fee && !feeError && (
+            <p className="rounded-xl border border-dashed border-slate-200 p-3 text-xs text-slate-500 dark:border-slate-700">{t('أدخل المبلغ لعرض الرسوم وإجمالي الخصم من المحفظة.')}</p>
+          )}
+          {fee && (
+            <div
+              aria-live="polite"
+              className={cn(
+                'rounded-xl border p-3 text-sm',
+                feeCharged ? 'border-amber-200 bg-amber-50 dark:border-amber-900/60 dark:bg-amber-950/30' : 'border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/50',
+              )}
+            >
+              <p className={cn('mb-2 text-xs font-medium', feeCharged ? 'text-amber-800 dark:text-amber-300' : 'text-slate-500')}>
+                {t('ملخص المصروف')}{expenseRow && !refigured ? t(' (الرسوم المسجلة)') : ''}
+              </p>
+              <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 text-[13px]">
+                <dt className="text-slate-600 dark:text-slate-400">{t('مبلغ المصروف')}</dt>
+                <dd className="text-end">
+                  <MoneyText value={form.amount} />
+                </dd>
+                <dt className="text-slate-600 dark:text-slate-400">{t('رسوم العملية')}</dt>
+                <dd className="text-end">{form.applyFee ? t('مطبقة') : t('غير مطبقة')}</dd>
+                <dt className="text-slate-600 dark:text-slate-400">
+                  {t('الرسوم')}
+                  {refigured && fee.limit && <span className="ms-1 text-[11px]">({fee.limit === 'min' ? t('الحد الأدنى') : t('الحد الأقصى')}{t('؛ المحسوب {0})', [fee.calculatedFee])}</span>}
+                </dt>
+                <dd className="text-end font-semibold">
+                  <MoneyText value={fee.fee} />
+                </dd>
+                <dt className="text-slate-600 dark:text-slate-400">{t('إجمالي الخصم من «{0}»', [wallet!.name])}</dt>
+                <dd className="text-end font-semibold">
+                  <MoneyText value={total} />
+                </dd>
+              </dl>
+              {feeCharged && <p className="mt-2 text-[11px] text-slate-500">{t('تُسجل الرسوم مصروفاً منفصلاً تحت «رسوم التحويل»؛ المصروف نفسه يبقى بمبلغه وتصنيفه.')}</p>}
+              {expenseRow && refigured && <p className="mt-1 text-[11px] text-amber-800 dark:text-amber-300">{t('تغيير المبلغ أو المحفظة أو اختيار الرسوم يعيد حساب الرسوم بإعدادات المحفظة الحالية.')}</p>}
+            </div>
+          )}
+        </MoneyCurrency>
+      )}
+    </>
+  );
+  const notesField = (
+    <TextAreaField
+      label={t('ملاحظات')}
+      value={form.notes}
+      onChange={(e) => set('notes', e.target.value)}
+      error={errors.notes}
+      placeholder={kind === 'income' ? t('مثال: قبض اليوم') : t('مثال: تفويل العربية')}
+    />
+  );
+  const tagsBlock = (
+    <div>
+      <p className="mb-1.5 text-sm font-medium text-slate-700 dark:text-slate-300">
+        {t('الوسوم')} <span className="font-normal text-slate-400">{t('(اختياري، للتنظيم فقط)')}</span>
+      </p>
+      {allTags.isError ? (
+        <p className="text-xs text-rose-600 dark:text-rose-400">{t('تعذر تحميل الوسوم')}</p>
+      ) : (
+        <TagPicker
+          tags={allTags.data ?? []}
+          selected={tagIds}
+          onChange={setTagIds}
+          busy={allTags.isPending || createTag.isPending}
+          onCreate={(name) =>
+            createTag.mutate(
+              { name, color: TAG_COLORS[(allTags.data?.length ?? 0) % TAG_COLORS.length]! },
+              {
+                onSuccess: (list) => {
+                  const made = list.find((x) => x.name.trim() === name.trim());
+                  if (made) setTagIds((ids) => [...ids, made.id]);
+                },
+                onError: (e) => toast.error(e instanceof ApiError ? e.message : t('تعذر إنشاء الوسم')),
+              },
+            )
+          }
+        />
+      )}
+    </div>
+  );
+
   return (
     <Modal
       open
@@ -146,133 +259,188 @@ export function TransactionFormModal({
       }
     >
       <form id="tx-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <MoneyField label={t('المبلغ')} required currency={selected?.currency ?? row?.currency} value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} />
-          <TextField label={t('التاريخ')} type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
-        </div>
-        <SelectField
-          label={cfg.refLabel}
-          required
-          value={form.refId}
-          onChange={(e) => set('refId', e.target.value)}
-          error={errors[cfg.refField]}
-          disabled={refs.isPending}
-        >
-          <option value="">{t('اختر {0}…', [cfg.refLabel])}</option>
-          {refOptions.map((o) => (
-            <option key={o.id} value={o.id}>
-              {optionLabel(o)}
-            </option>
-          ))}
-        </SelectField>
-        <SelectField
-          label={t('المحفظة')}
-          required
-          value={form.walletId}
-          onChange={(e) => {
-            set('walletId', e.target.value);
-            // A new expense starts every wallet's fee checked.
-            if (!row) set('applyFee', true);
-          }}
-          error={errors.walletId}
-          disabled={wallets.isPending}
-        >
-          <option value="">{t('اختر المحفظة…')}</option>
-          {walletOptions.map((o) => (
-            <option key={o.id} value={o.id}>
-              {walletOptionLabel(o)}
-            </option>
-          ))}
-        </SelectField>
-
-        {showFee && (
-          <MoneyCurrency currency={wallet?.currency}>
-            <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700">
-              <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-brand-600" checked={form.applyFee} onChange={(e) => set('applyFee', e.target.checked)} />
-              <span>
-                <span className="block font-semibold text-slate-800 dark:text-slate-100">{t('تطبيق رسوم العملية')}</span>
-                <span className="block text-xs leading-5 text-slate-500">{t('سيتم تطبيق الرسوم المحددة لمحفظة «{0}» على هذا المصروف. يمكنك إلغاء التحديد لتسجيله بدون رسوم.', [wallet!.name])}</span>
-                {walletHasFee && !form.applyFee && <span className="mt-1 block text-xs text-slate-400">{t('لهذا المصروف فقط — إعدادات رسوم المحفظة لا تتغير.')}</span>}
-                {!walletHasFee && <span className="mt-1 block text-xs text-slate-400">{t('المحفظة لم تعد تفرض رسوماً؛ الرسوم المسجلة تبقى ما لم تلغِ التحديد أو تغيّر المبلغ.')}</span>}
-              </span>
-            </label>
-            {feeError && <p className="rounded-xl bg-rose-50 p-3 text-xs text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">{feeError}</p>}
-            {!fee && !feeError && (
-              <p className="rounded-xl border border-dashed border-slate-200 p-3 text-xs text-slate-500 dark:border-slate-700">{t('أدخل المبلغ لعرض الرسوم وإجمالي الخصم من المحفظة.')}</p>
-            )}
-            {fee && (
-              <div
-                aria-live="polite"
-                className={cn(
-                  'rounded-xl border p-3 text-sm',
-                  feeCharged ? 'border-amber-200 bg-amber-50 dark:border-amber-900/60 dark:bg-amber-950/30' : 'border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/50',
-                )}
-              >
-                <p className={cn('mb-2 text-xs font-medium', feeCharged ? 'text-amber-800 dark:text-amber-300' : 'text-slate-500')}>
-                  {t('ملخص المصروف')}{expenseRow && !refigured ? t(' (الرسوم المسجلة)') : ''}
-                </p>
-                <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 text-[13px]">
-                  <dt className="text-slate-600 dark:text-slate-400">{t('مبلغ المصروف')}</dt>
-                  <dd className="text-end">
-                    <MoneyText value={form.amount} />
-                  </dd>
-                  <dt className="text-slate-600 dark:text-slate-400">{t('رسوم العملية')}</dt>
-                  <dd className="text-end">{form.applyFee ? t('مطبقة') : t('غير مطبقة')}</dd>
-                  <dt className="text-slate-600 dark:text-slate-400">
-                    {t('الرسوم')}
-                    {refigured && fee.limit && <span className="ms-1 text-[11px]">({fee.limit === 'min' ? t('الحد الأدنى') : t('الحد الأقصى')}{t('؛ المحسوب {0})', [fee.calculatedFee])}</span>}
-                  </dt>
-                  <dd className="text-end font-semibold">
-                    <MoneyText value={fee.fee} />
-                  </dd>
-                  <dt className="text-slate-600 dark:text-slate-400">{t('إجمالي الخصم من «{0}»', [wallet!.name])}</dt>
-                  <dd className="text-end font-semibold">
-                    <MoneyText value={total} />
-                  </dd>
-                </dl>
-                {feeCharged && <p className="mt-2 text-[11px] text-slate-500">{t('تُسجل الرسوم مصروفاً منفصلاً تحت «رسوم التحويل»؛ المصروف نفسه يبقى بمبلغه وتصنيفه.')}</p>}
-                {expenseRow && refigured && <p className="mt-1 text-[11px] text-amber-800 dark:text-amber-300">{t('تغيير المبلغ أو المحفظة أو اختيار الرسوم يعيد حساب الرسوم بإعدادات المحفظة الحالية.')}</p>}
+        {desktop ? (
+          <>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <MoneyField label={t('المبلغ')} required currency={selected?.currency ?? row?.currency} value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} />
+              <TextField label={t('التاريخ')} type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
+            </div>
+            <SelectField
+              label={cfg.refLabel}
+              required
+              value={form.refId}
+              onChange={(e) => set('refId', e.target.value)}
+              error={errors[cfg.refField]}
+              disabled={refs.isPending}
+            >
+              <option value="">{t('اختر {0}…', [cfg.refLabel])}</option>
+              {refOptions.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {optionLabel(o)}
+                </option>
+              ))}
+            </SelectField>
+            <SelectField
+              label={t('المحفظة')}
+              required
+              value={form.walletId}
+              onChange={(e) => {
+                set('walletId', e.target.value);
+                // A new expense starts every wallet's fee checked.
+                if (!row) set('applyFee', true);
+              }}
+              error={errors.walletId}
+              disabled={wallets.isPending}
+            >
+              <option value="">{t('اختر المحفظة…')}</option>
+              {walletOptions.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {walletOptionLabel(o)}
+                </option>
+              ))}
+            </SelectField>
+            {feeBlock}
+            {notesField}
+            {tagsBlock}
+          </>
+        ) : (
+          // Phones and tablets: the amount first (the phone's own keyboard), then choices as chips.
+          <>
+            {onSwitchKind && !row && (
+              <div role="radiogroup" aria-label={t('نوع العملية')} className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800/70">
+                {(['expense', 'income'] as const).map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    role="radio"
+                    aria-checked={kind === k}
+                    onClick={() => k !== kind && onSwitchKind(k, { amount: form.amount, date: form.date, walletId: form.walletId, notes: form.notes, tagIds })}
+                    className={cn(
+                      'h-10 rounded-lg text-sm font-bold transition-colors',
+                      kind === k
+                        ? cn('bg-white shadow-xs dark:bg-slate-900', k === 'expense' ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400')
+                        : 'text-slate-500 dark:text-slate-400',
+                    )}
+                  >
+                    {k === 'expense' ? t('مصروف') : t('دخل')}
+                  </button>
+                ))}
               </div>
             )}
-          </MoneyCurrency>
+            <MoneyField hero label={t('المبلغ')} required currency={selected?.currency ?? row?.currency} value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} />
+            <ChoiceChips label={cfg.refLabel} required error={errors[cfg.refField]} loading={refs.isPending}>
+              {refOptions.map((o) => (
+                <Choice key={o.id} on={form.refId === String(o.id)} onPick={() => set('refId', String(o.id))}>
+                  {'color' in o && typeof o.color === 'string' && <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: o.color }} aria-hidden />}
+                  {optionLabel(o)}
+                </Choice>
+              ))}
+            </ChoiceChips>
+            <ChoiceChips label={t('المحفظة')} required error={errors.walletId} loading={wallets.isPending} scroll>
+              {walletOptions.map((o) => (
+                <Choice
+                  key={o.id}
+                  on={form.walletId === String(o.id)}
+                  onPick={() => {
+                    set('walletId', String(o.id));
+                    // A new expense starts every wallet's fee checked.
+                    if (!row) set('applyFee', true);
+                  }}
+                  card
+                >
+                  <span className="flex items-center gap-1.5 font-bold">
+                    {optionLabel(o)} <CurrencyTag currency={o.currency} />
+                  </span>
+                  <MoneyCurrency currency={o.currency}>
+                    <MoneyText value={o.balance.balance} className="text-xs font-semibold text-slate-500 dark:text-slate-400" />
+                  </MoneyCurrency>
+                </Choice>
+              ))}
+            </ChoiceChips>
+            {feeBlock}
+            <DateChoice value={form.date} onChange={(d) => set('date', d)} error={errors.date} />
+            {notesField}
+            {tagsBlock}
+          </>
         )}
-
-        <TextAreaField
-          label={t('ملاحظات')}
-          value={form.notes}
-          onChange={(e) => set('notes', e.target.value)}
-          error={errors.notes}
-          placeholder={kind === 'income' ? t('مثال: قبض اليوم') : t('مثال: تفويل العربية')}
-        />
-
-        <div>
-          <p className="mb-1.5 text-sm font-medium text-slate-700 dark:text-slate-300">
-            {t('الوسوم')} <span className="font-normal text-slate-400">{t('(اختياري، للتنظيم فقط)')}</span>
-          </p>
-          {allTags.isError ? (
-            <p className="text-xs text-rose-600 dark:text-rose-400">{t('تعذر تحميل الوسوم')}</p>
-          ) : (
-            <TagPicker
-              tags={allTags.data ?? []}
-              selected={tagIds}
-              onChange={setTagIds}
-              busy={allTags.isPending || createTag.isPending}
-              onCreate={(name) =>
-                createTag.mutate(
-                  { name, color: TAG_COLORS[(allTags.data?.length ?? 0) % TAG_COLORS.length]! },
-                  {
-                    onSuccess: (list) => {
-                      const made = list.find((x) => x.name.trim() === name.trim());
-                      if (made) setTagIds((ids) => [...ids, made.id]);
-                    },
-                    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('تعذر إنشاء الوسم')),
-                  },
-                )
-              }
-            />
-          )}
-        </div>
       </form>
     </Modal>
+  );
+}
+
+// ---------------------------------------------------------------- phone layout pieces
+
+/** One required choice shown as chips (a radio group); `scroll`: one row that scrolls sideways (wallet cards). */
+function ChoiceChips({ label, required, error, loading, scroll = false, children }: { label: string; required?: boolean; error?: string; loading?: boolean; scroll?: boolean; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[13px] font-semibold text-slate-700 dark:text-slate-300">
+          {label}
+          {required && (
+            <span className="ms-0.5 text-rose-500" aria-hidden>
+              *
+            </span>
+          )}
+        </span>
+        {error && (
+          <span role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+            {error}
+          </span>
+        )}
+      </div>
+      {loading ? (
+        <Skeleton className="h-11 rounded-xl" />
+      ) : (
+        <div role="radiogroup" aria-label={label} aria-required={required} aria-invalid={!!error} className={cn('flex gap-2', scroll ? '-mx-5 overflow-x-auto px-5 pb-1 [scrollbar-width:none]' : 'flex-wrap')}>
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Choice({ on, onPick, card = false, children }: { on: boolean; onPick: () => void; card?: boolean; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={on}
+      onClick={onPick}
+      className={cn(
+        'shrink-0 border text-sm font-semibold transition-colors',
+        card ? 'flex min-w-[8.5rem] flex-col items-start gap-1 rounded-xl px-3 py-2.5 text-start' : 'inline-flex h-10 items-center gap-1.5 rounded-full px-3.5',
+        on ? 'border-brand-500 bg-brand-500/10 text-brand-800 ring-1 ring-brand-500 dark:text-brand-200' : 'border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200',
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** The date: today, yesterday, or any other day (the phone's own date picker). */
+function DateChoice({ value, onChange, error }: { value: string; onChange: (date: string) => void; error?: string }) {
+  const now = today();
+  const yesterday = addDays(now, -1);
+  const [other, setOther] = useState(value !== now && value !== yesterday);
+  const pick = (d: string) => {
+    setOther(false);
+    onChange(d);
+  };
+  return (
+    <div className="flex flex-col gap-2">
+      <ChoiceChips label={t('التاريخ')} required error={other ? undefined : error}>
+        <Choice on={!other && value === now} onPick={() => pick(now)}>
+          {t('اليوم')}
+        </Choice>
+        <Choice on={!other && value === yesterday} onPick={() => pick(yesterday)}>
+          {t('أمس')}
+        </Choice>
+        <Choice on={other} onPick={() => setOther(true)}>
+          {t('تاريخ آخر')}
+        </Choice>
+      </ChoiceChips>
+      {other && <TextField label={t('اختر التاريخ')} type="date" required value={value} onChange={(e) => onChange(e.target.value)} error={error} />}
+    </div>
   );
 }

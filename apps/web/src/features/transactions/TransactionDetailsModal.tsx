@@ -12,6 +12,8 @@ import { formatDate, formatTimestamp, formatWeekday } from '../../lib/format';
 import { TX_CONFIG, type TxKind, type TxRow, refOf } from './config';
 import { t } from '@pfm/shared';
 import { orDash } from '../../lib/display';
+import { cn } from '../../lib/cn';
+import { DESKTOP_QUERY, useMediaQuery } from '../../lib/media';
 
 const LINK_TEXT: Record<'association' | 'certificate' | 'freelance' | 'transfer' | 'expense_fee' | 'installment_plan' | 'debt', string> = {
   expense_fee: t('هذه رسوم عملية على مصروف وتُدار مع المصروف الأصلي: تتغير أو تُحذف معه.'),
@@ -47,6 +49,7 @@ export function TransactionDetailsModal({
 }) {
   const cfg = TX_CONFIG[kind];
   const ref = refOf(row);
+  const desktop = useMediaQuery(DESKTOP_QUERY);
   // The record's tags (kept here so a change shows at once) and the quick tags menu.
   const [tags, setTags] = useState<TagRef[]>(row.tags);
   const [tagging, setTagging] = useState(false);
@@ -76,6 +79,24 @@ export function TransactionDetailsModal({
         }
       >
         <div className="mb-2 rounded-xl bg-slate-50 px-4 py-4 text-center dark:bg-slate-800/50">
+          {!desktop && (
+            // Phones and tablets (Claude Design): what it is, then the amount.
+            <div className="mb-2 flex flex-col items-center gap-1.5">
+              <span
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold',
+                  kind === 'income' ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-400' : 'bg-rose-500/12 text-rose-700 dark:text-rose-400',
+                )}
+              >
+                <span className={cn('size-1.5 rounded-full', kind === 'income' ? 'bg-emerald-500' : 'bg-rose-500')} aria-hidden />
+                {kind === 'income' ? t('دخل') : t('مصروف')}
+              </span>
+              <p className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
+                {ref.color && <span className="size-2.5 rounded-full" style={{ backgroundColor: ref.color }} aria-hidden />}
+                {ref.name}
+              </p>
+            </div>
+          )}
           <MoneyText value={fee?.outgoingTotal ?? row.amount} className="text-2xl font-bold text-slate-900 dark:text-white" />
           {fee?.outgoingTotal && <p className="mt-0.5 text-xs text-slate-500">{t('إجمالي ما خرج من المحفظة')}</p>}
           {withFee && <p className="mt-0.5 text-xs text-slate-500">{t('مبلغ المصروف (بدون الرسوم)')}</p>}
@@ -87,6 +108,11 @@ export function TransactionDetailsModal({
           <p className="mt-1 text-xs text-slate-500">
             {formatWeekday(row.date)} · {formatDate(row.date)}
           </p>
+          {!desktop && (
+            <p className="mt-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
+              {kind === 'income' ? t('يزيد رصيد «{0}»', [row.walletName]) : t('يقلل رصيد «{0}»', [row.walletName])}
+            </p>
+          )}
         </div>
         {withFee && (
           <dl className="mb-2 divide-y divide-slate-100 rounded-xl border border-slate-100 px-3 dark:divide-slate-800 dark:border-slate-800">

@@ -1,5 +1,5 @@
 import type { ExpenseSummary, IncomeSummary, Period, TransactionPage } from '@pfm/shared';
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import type { ReportViewParams } from '../reports/hooks';
 import { TX_CONFIG, type TxKind, type TxRow } from './config';
@@ -12,6 +12,22 @@ export function useTxList(kind: TxKind, query: TxQuery) {
     queryKey: [path, 'list', query],
     queryFn: () => api.get<TransactionPage<TxRow>>(`/${path}`, query),
     placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * The same list and filters, page after page («عرض المزيد») — the phone layout.
+ * Under the same `path` key, so every change that refreshes the table refreshes this too.
+ */
+export function useTxInfiniteList(kind: TxKind, query: TxQuery, enabled = true) {
+  const { path } = TX_CONFIG[kind];
+  return useInfiniteQuery({
+    queryKey: [path, 'infinite', query],
+    queryFn: ({ pageParam }) => api.get<TransactionPage<TxRow>>(`/${path}`, { ...query, page: pageParam }),
+    initialPageParam: 1,
+    getNextPageParam: (last) => (last.page * last.pageSize < last.total ? last.page + 1 : undefined),
+    placeholderData: keepPreviousData,
+    enabled,
   });
 }
 

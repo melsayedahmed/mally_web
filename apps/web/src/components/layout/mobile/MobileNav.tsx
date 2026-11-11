@@ -70,7 +70,9 @@ export function MobileHeader({
   const back = useBack();
   const home = !moreOpen && pathname === APP_HOME;
   const root = moreOpen || isTabRoot(pathname);
-  const title = moreOpen ? t('المزيد') : (current?.label ?? t('مالي'));
+  // A tab's own page is titled by its tab (Claude Design: «العمليات», not «معاملات الشهر»).
+  const tabTitle = MOBILE_TABS.find((tab) => tab.path === pathname)?.label;
+  const title = moreOpen ? t('المزيد') : (tabTitle ?? current?.label ?? t('مالي'));
   const period = !moreOpen && current?.usesPeriod;
 
   return (
