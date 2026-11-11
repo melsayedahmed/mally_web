@@ -10816,4 +10816,10 @@ export const en: Dictionary = {
   "أقرضت شخصاً": "You lent money",
   "اقترضت من شخص": "You borrowed money",
   "التحويل والسلفة والدين حركات قيمة — لا تُحسب دخلاً أو مصروفاً.": "Transfers, loans and debts move value — they are not counted as income or expenses.",
+  "مزيد من التفاصيل": "More details",
+  "الأعلى: {0}": "Top: {0}",
+  "صافي الشهر = الدخل − المصروفات · لا يشمل التحويلات والسلف والديون": "Net = income − expenses · excludes transfers, loans and debts",
+  "المصروفات من الدخل": "Expenses against income",
+  "8 مؤشرات · مقارنة بـ {0}": "8 indicators · compared with {0}",
+  "المصروفات فقط · الأسبوع يبدأ السبت": "Expenses only · the week starts on Saturday",
 };
