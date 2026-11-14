@@ -223,7 +223,7 @@ export const PLANS: { id: 'free' | 'pro'; name: Localized; body: Localized; poin
     body: L('بلا حدود الخطة المجانية، مع ربط عملاء الذكاء الاصطناعي بحسابك.', 'None of the Free plan’s limits, plus connecting AI clients to your account.'),
     points: [
       L('بلا حد للمحافظ والعمليات والميزانيات والبطاقات والتصدير', 'No limit on wallets, entries, budgets, cards or exports'),
-      L('ربط Claude أو Cursor أو VS Code بحسابك عبر خادم MCP', 'Connect Claude, Cursor or VS Code to your account through the MCP server'),
+      L('ربط Claude أو ChatGPT أو Cursor أو VS Code بحسابك عبر خادم MCP', 'Connect Claude, ChatGPT, Cursor or VS Code to your account through the MCP server'),
       L('تجربة مجانية مرة واحدة، ودفع يدوي بلا تجديد تلقائي', 'A free trial once, and manual payment with no automatic renewal'),
       L('أو اكسب شهور Pro بدعوة أصدقائك', 'Or earn Pro months by inviting friends'),
     ],
@@ -433,10 +433,10 @@ export const FAQ_GROUPS: { id: string; title: Localized; items: FaqItem[] }[] = 
       },
       {
         id: 'mcp',
-        q: L('هل أستطيع استخدام مالي من Claude أو تطبيقات الذكاء الاصطناعي؟', 'Can I use Mali from Claude or other AI apps?'),
+        q: L('هل أستطيع استخدام مالي من Claude أو ChatGPT أو تطبيقات الذكاء الاصطناعي؟', 'Can I use Mali from Claude, ChatGPT or other AI apps?'),
         a: L(
-          'نعم لمشتركي Pro: اربط Claude أو Claude Code أو Cursor أو VS Code بحسابك عبر خادم MCP، بتسجيل الدخول أو برمز وصول من «الإعدادات ← عملاء الذكاء الاصطناعي». يقرأ العميل أرقامك ويجهّز عمليات لا يُحفظ أي منها قبل أن تؤكده، والتجهيز مغلق حتى تسمح به. يصل كل اتصال إلى حسابك وحده، ويمكنك قطعه في أي وقت.',
-          'Yes, on Pro: connect Claude, Claude Code, Cursor or VS Code to your account through the MCP server, by signing in or with an access token from “Settings → AI clients”. The client reads your figures and prepares entries that are never saved until you confirm them, and preparing is off until you allow it. Each connection reaches your account only, and you can disconnect it at any time.',
+          'نعم لمشتركي Pro: اربط Claude أو ChatGPT أو Claude Code أو Cursor أو VS Code بحسابك عبر خادم MCP، بتسجيل الدخول أو برمز وصول من «الإعدادات ← عملاء الذكاء الاصطناعي». يقرأ العميل أرقامك ويجهّز عمليات لا يُحفظ أي منها قبل أن تؤكده، والتجهيز مغلق حتى تسمح به. يصل كل اتصال إلى حسابك وحده، ويمكنك قطعه في أي وقت.',
+          'Yes, on Pro: connect Claude, ChatGPT, Claude Code, Cursor or VS Code to your account through the MCP server, by signing in or with an access token from “Settings → AI clients”. The client reads your figures and prepares entries that are never saved until you confirm them, and preparing is off until you allow it. Each connection reaches your account only, and you can disconnect it at any time.',
         ),
         topic: 'ai-clients',
       },

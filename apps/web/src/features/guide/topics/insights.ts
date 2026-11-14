@@ -13,13 +13,13 @@ export const INSIGHT_TOPICS: GuideTopic[] = [
     ),
     elements: [
       L('ملخص الدخل والمصروفات والادخار، والتوزيع حسب التصنيف والمصدر.', 'Income, expenses and savings, split by category and source.'),
-      L('السيولة (المحافظ − الديون)، وقيمة الاستثمارات (ذهب + فضة + شهادات + أسهم + سحابات)، والأصول والممتلكات (حصتك من قيمتها التقديرية)، وصافي المركز.', 'Liquidity (wallets − debts), investment value (gold + silver + certificates + stocks + clouds), assets and properties (your share of their estimated value) and net position.'),
+      L('السيولة (المحافظ − مديونية البطاقات − الديون)، وقيمة الاستثمارات (ذهب + فضة + شهادات + أسهم + سحابات)، والأصول والممتلكات (حصتك من قيمتها التقديرية)، وإجمالي الأصول وإجمالي الالتزامات (الديون ومديونية البطاقات)، وصافي المركز.', 'Liquidity (wallets − credit card debt − debts), investment value (gold + silver + certificates + stocks + clouds), assets and properties (your share of their estimated value), total assets and total liabilities (debts and credit card debt), and net position.'),
       L('تصدير CSV/Excel وطباعة PDF من المتصفح، وزر «أنهيت مراجعة الشهر».', 'CSV / Excel export, PDF via the browser’s print, and the “I finished reviewing the month” button.'),
       L('عند وجود محافظ بعملتين: شريط «عرض الأرقام بـ» لاختيار العملة، أو عرض موحد بعملة واحدة بسعر تختاره بنفسك.', 'With wallets in two currencies: a “Show figures in” bar to pick the currency, or a consolidated view in one currency at a rate you choose yourself.'),
     ],
     workflows: [{ title: L('تصدير تقرير شهر', 'Export a month’s report'), steps: [L('اختر الشهر ثم اضغط التصدير أو الطباعة.', 'Choose the month, then export or print.')] }],
     rules: [
-      L('صافي المركز = المحافظ + السلف + الاستثمارات + الأصول − الديون.', 'Net position = wallets + loans given + investments + assets − debts.'),
+      L('صافي المركز = إجمالي الأصول − إجمالي الالتزامات = المحافظ + السلف + الاستثمارات + الأصول − الديون − مديونية البطاقات الائتمانية. المحافظ هنا بدون البطاقات الائتمانية.', 'Net position = total assets − total liabilities = wallets + loans given + investments + assets − debts − credit card debt. Wallets here exclude credit cards.'),
       L('لا تُجمع مبالغ عملتين أبداً: الافتراضي عملة حسابك وحدها، والعرض الموحد يحوّل كل عملية بالسعر الذي اخترته — للعرض فقط، وتبقى كل عملية بمبلغها وعملتها.', 'Amounts in two currencies are never added: by default only your account’s currency is shown, and a consolidated view converts each entry at the rate you chose — for display only; every entry keeps its own amount and currency.'),
       L('ملف CSV للتقرير يذكر عملة الأرقام، وسعر التحويل عند العرض الموحد.', 'The report’s CSV states the figures’ currency, and the conversion rate in a consolidated view.'),
     ],

@@ -158,14 +158,14 @@ export const ACCOUNT_TOPICS: GuideTopic[] = [
     category: 'account',
     routes: ['/settings/ai-clients', '/oauth/authorize'],
     title: L('عملاء الذكاء الاصطناعي (MCP)', 'AI clients (MCP)'),
-    summary: L('اربط حسابك بـ Claude و Cursor و VS Code وغيرها لتسأل عن أرقامك وتجهّز عمليات تؤكدها أنت — لمشتركي Pro.', 'Connect your account to Claude, Cursor, VS Code and more to ask about your figures and prepare operations you confirm — for Pro subscribers.'),
+    summary: L('اربط حسابك بـ Claude و ChatGPT و Cursor و VS Code وغيرها لتسأل عن أرقامك وتجهّز عمليات تؤكدها أنت — لمشتركي Pro.', 'Connect your account to Claude, ChatGPT, Cursor, VS Code and more to ask about your figures and prepare operations you confirm — for Pro subscribers.'),
     purpose: L(
       'خادم MCP يتيح لعميل ذكاء اصطناعي تثق به أن يقرأ محافظك وعملياتك وتقاريرك وميزانياتك والتزاماتك واستثماراتك وأصولك، وأن يجهّز لك دخلاً أو مصروفاً أو تحويلاً أو ميزانية — دون أن يُحفظ شيء قبل موافقتك.',
       'The MCP server lets an AI client you trust read your wallets, transactions, reports, budgets, obligations, investments and assets, and prepare income, an expense, a transfer or a budget for you — without anything being saved before you approve it.',
     ),
     elements: [
       L('حالة الاتصال وعنوان خادم MCP مع زر نسخ.', 'The connection status and the MCP server address with a copy button.'),
-      L('خطوات الربط لكل عميل: Claude و Claude Code و Cursor و VS Code وغيرها.', 'Setup steps for each client: Claude, Claude Code, Cursor, VS Code and others.'),
+      L('خطوات الربط لكل عميل: Claude و ChatGPT و Claude Code و Cursor و VS Code وغيرها.', 'Setup steps for each client: Claude, ChatGPT, Claude Code, Cursor, VS Code and others.'),
       L('العملاء المتصلون: الاسم وطريقة الربط وآخر استخدام والانتهاء والصلاحية، مع قطع الاتصال.', 'Connected clients: name, how they connected, last use, expiry and permission, with a disconnect button.'),
       L('رمز وصول جديد للعملاء التي تقبل ترويسة Authorization، يظهر مرة واحدة فقط.', 'A new access token for clients that accept an Authorization header, shown only once.'),
       L('صفحة الموافقة عند الربط بتسجيل الدخول: ما يطلبه العميل، والسماح أو الرفض.', 'The consent page when connecting by sign-in: what the client asks for, and allow or deny.'),
@@ -177,6 +177,15 @@ export const ACCOUNT_TOPICS: GuideTopic[] = [
           L('انسخ عنوان خادم MCP من هذه الصفحة.', 'Copy the MCP server address from this page.'),
           L('في Claude: الإعدادات ← الموصلات ← إضافة موصل مخصص، والصق العنوان.', 'In Claude: Settings → Connectors → Add custom connector, and paste the address.'),
           L('في صفحة الموافقة اختر السماح بتجهيز العمليات أو القراءة فقط، ثم «السماح».', 'On the consent page choose whether to allow preparing operations or read only, then “Allow”.'),
+        ],
+      },
+      {
+        title: L('ربط ChatGPT', 'Connect ChatGPT'),
+        steps: [
+          L('انسخ عنوان خادم MCP من هذه الصفحة.', 'Copy the MCP server address from this page.'),
+          L('في ChatGPT: الإعدادات ← التطبيقات والموصلات ← الإعدادات المتقدمة، وفعّل «وضع المطوّر» (يتطلب اشتراكاً مدفوعاً في ChatGPT).', 'In ChatGPT: Settings → Apps & Connectors → Advanced settings, and turn on Developer mode (it needs a paid ChatGPT plan).'),
+          L('اختر «إنشاء»، واكتب الاسم «مالي»، والصق العنوان، واختر المصادقة OAuth، ثم وافق في صفحة الموافقة في «مالي».', 'Choose “Create”, name it “Mally”, paste the address, choose OAuth authentication, then approve on Mally’s consent page.'),
+          L('في المحادثة اختر «مالي» من زر «+» لتفعيله، ثم اسأله عن أرقامك.', 'In a chat, pick “Mally” from the “+” button to turn it on, then ask it about your figures.'),
         ],
       },
       {

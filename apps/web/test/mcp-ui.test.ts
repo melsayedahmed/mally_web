@@ -43,7 +43,7 @@ describe('Settings → AI clients', () => {
 
   it('Pro: the endpoint, setup steps and each connection with its permission and disconnect', () => {
     const html = render(createElement(McpSection), status({}));
-    for (const s of ['2 متصل', ENDPOINT, 'Claude Code', 'Cursor', 'VS Code', 'تسجيل دخول (OAuth)', 'رمز وصول', 'قراءة وتجهيز عمليات', 'قراءة فقط', 'لم يُستخدم بعد', 'قطع الاتصال', 'قطع الكل']) expect(html).toContain(s);
+    for (const s of ['2 متصل', ENDPOINT, 'Claude Code', 'ChatGPT', 'Cursor', 'VS Code', 'تسجيل دخول (OAuth)', 'رمز وصول', 'قراءة وتجهيز عمليات', 'قراءة فقط', 'لم يُستخدم بعد', 'قطع الاتصال', 'قطع الكل']) expect(html).toContain(s);
     expect(html).not.toContain('الترقية إلى Pro');
     // The endpoint is code, left to right.
     expect(html).toMatch(/<code dir="ltr"[^>]*>https:\/\/mally-finance\.vercel\.app\/api\/mcp<\/code>/);

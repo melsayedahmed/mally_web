@@ -1,6 +1,6 @@
 /**
  * Settings → عملاء الذكاء الاصطناعي (MCP), a Pro feature: connect the account
- * to AI clients (Claude, Cursor, VS Code…) through the app's MCP server.
+ * to AI clients (Claude, ChatGPT, Cursor, VS Code…) through the app's MCP server.
  *
  * - The endpoint to add in the client, with setup steps per client.
  * - OAuth clients connect themselves (the consent page); clients that take a
@@ -61,15 +61,19 @@ export function CopyField({ label, value, secret = false, multiline = false }: {
   );
 }
 
-type ClientKey = 'claude' | 'claude-code' | 'cursor' | 'vscode' | 'other';
+type ClientKey = 'claude' | 'chatgpt' | 'claude-code' | 'cursor' | 'vscode' | 'other';
 /** The clients with setup steps (labels read when shown, in the current language). */
 const CLIENTS: { key: ClientKey; label: () => string }[] = [
   { key: 'claude', label: () => 'Claude' },
+  { key: 'chatgpt', label: () => 'ChatGPT' },
   { key: 'claude-code', label: () => 'Claude Code' },
   { key: 'cursor', label: () => 'Cursor' },
   { key: 'vscode', label: () => 'VS Code' },
   { key: 'other', label: () => t('عميل آخر') },
 ];
+
+/** Clients that connect only by signing in (OAuth), never with a token in a header. */
+const OAUTH_ONLY: ReadonlySet<ClientKey> = new Set(['claude', 'chatgpt']);
 
 /** The configuration a client needs: the endpoint, and — for clients that take a header — the token. */
 function configFor(client: ClientKey, endpoint: string, token: string) {
@@ -87,6 +91,12 @@ function SetupSteps({ endpoint }: { endpoint: string }) {
       t('في Claude (الويب أو تطبيق سطح المكتب): الإعدادات ← الموصلات (Connectors) ← «إضافة موصل مخصص».'),
       t('الصق عنوان الخادم أعلاه، ثم «اتصال».'),
       t('تُفتح صفحة الموافقة في «مالي»: راجع ما يطلبه Claude، واختر السماح بتجهيز العمليات أو لا، ثم «السماح».'),
+    ],
+    chatgpt: [
+      t('في ChatGPT (الويب أو تطبيق سطح المكتب): الإعدادات ← التطبيقات والموصلات (Apps & Connectors) ← الإعدادات المتقدمة، وفعّل «وضع المطوّر» (Developer mode).'),
+      t('ارجع إلى التطبيقات والموصلات واختر «إنشاء» (Create): اكتب الاسم «مالي»، والصق عنوان الخادم أعلاه، واختر المصادقة OAuth، ثم «إنشاء».'),
+      t('تُفتح صفحة الموافقة في «مالي»: راجع ما يطلبه ChatGPT، واختر السماح بتجهيز العمليات أو لا، ثم «السماح».'),
+      t('في المحادثة: من زر «+» اختر «مالي» لتفعيله. يتطلب وضع المطوّر اشتراكاً مدفوعاً في ChatGPT.'),
     ],
     'claude-code': [
       t('في الطرفية: claude mcp add --transport http mally ثم عنوان الخادم.'),
@@ -146,7 +156,7 @@ function CreateTokenModal({ endpoint, onClose }: { endpoint: string; onClose: ()
       onClose={onClose}
       busy={createToken.isPending}
       title={created ? t('انسخ رمز الوصول الآن') : t('رمز وصول جديد')}
-      description={created ? t('يظهر الرمز هذه المرة فقط ولا يُحفظ في التطبيق. عامله ككلمة مرور ولا تشاركه.') : t('للعملاء التي تقبل ترويسة Authorization (Claude Code و Cursor و VS Code…). Claude على الويب وسطح المكتب يتصل بتسجيل الدخول دون رمز.')}
+      description={created ? t('يظهر الرمز هذه المرة فقط ولا يُحفظ في التطبيق. عامله ككلمة مرور ولا تشاركه.') : t('للعملاء التي تقبل ترويسة Authorization (Claude Code و Cursor و VS Code…). Claude و ChatGPT يتصلان بتسجيل الدخول دون رمز.')}
       footer={
         created ? (
           <Button onClick={onClose}>{t('تم')}</Button>
@@ -166,7 +176,7 @@ function CreateTokenModal({ endpoint, onClose }: { endpoint: string; onClose: ()
         <div className="flex flex-col gap-4">
           <CopyField label={t('رمز الوصول')} value={created.token} secret />
           <div className="flex flex-wrap gap-1.5">
-            {CLIENTS.filter((c) => c.key !== 'claude').map((c) => (
+            {CLIENTS.filter((c) => !OAUTH_ONLY.has(c.key)).map((c) => (
               <button
                 key={c.key}
                 type="button"
@@ -278,7 +288,7 @@ export function McpSection() {
               </p>
               <ul className="flex list-disc flex-col gap-1 ps-5 text-xs leading-5 text-slate-700 dark:text-slate-300">
                 <li>{t('مجاني: المساعد الذكي داخل التطبيق.')}</li>
-                <li>{t('Pro: ربط حسابك بـ Claude و Cursor و VS Code وغيرها — قراءة محافظك وعملياتك وتقاريرك وميزانياتك واستثماراتك، وتجهيز عمليات تؤكدها أنت.')}</li>
+                <li>{t('Pro: ربط حسابك بـ Claude و ChatGPT و Cursor و VS Code وغيرها — قراءة محافظك وعملياتك وتقاريرك وميزانياتك واستثماراتك، وتجهيز عمليات تؤكدها أنت.')}</li>
               </ul>
               <Link to="/subscription" className={buttonClass('primary', 'sm', 'self-start')}>
                 {t('الترقية إلى Pro')}

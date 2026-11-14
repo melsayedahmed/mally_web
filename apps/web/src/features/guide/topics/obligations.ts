@@ -100,6 +100,7 @@ export const OBLIGATION_TOPICS: GuideTopic[] = [
     ],
     rules: [
       L('المتاح = الحد − المستحق، ولا يُحسب أبداً كفلوس تملكها.', 'Available = limit − owed, and it is never counted as money you own.'),
+      L('المستحق التزام وليس رصيداً: لا يُخصم من «إجمالي أرصدة المحافظ»، ويظهر في لوحة التحكم «إجمالي مديونية البطاقات» رقماً موجباً، ويُطرح من صافي المركز المالي.', 'What a card owes is a liability, not a balance: it is not taken off the “Wallet balances” total; the dashboard shows it as “Total credit card debt”, a positive number, and it is subtracted from the net financial position.'),
       L('الشراء فوق الحد يُرفض أو يُسمح به مع تحذير، حسب إعداد البطاقة.', 'A purchase above the limit is refused or allowed with a warning, per the card’s setting.'),
       L('لا يُطلب ولا يُخزَّن رقم البطاقة كاملاً أو CVV أو الرقم السري.', 'A full card number, CVV or PIN is never asked for or stored.'),
       L('الحد والمستحق والمشتريات والسداد والرسوم والكشوف كلها بعملة البطاقة (الجنيه أو الدولار)، ولا تتغير العملة بعد تسجيل أي عملية.', 'The limit, amount owed, purchases, payments, fees and statements are all in the card’s currency (pound or dollar), which can’t change once any entry is recorded.'),
