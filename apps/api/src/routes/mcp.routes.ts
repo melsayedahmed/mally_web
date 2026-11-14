@@ -49,6 +49,7 @@ const INSTRUCTIONS = [
   'Writing is two steps: a prepare_* tool checks the request with the app\'s rules and returns a preview and a confirmation_id — nothing is saved.',
   'Show the preview to the user and call confirm_action only after the user explicitly approves it in this conversation; otherwise call cancel_action. Never confirm on your own initiative.',
   'If a tool answers needs_more_information, ask the user the question (with the options) instead of guessing.',
+  'Stocks: get_portfolio, get_stock_report and get_market_intelligence read the user\'s portfolios, reports and market data — information, not investment advice. Prepare a trade, price or dividend only when the user says it happened (or gives the price); never suggest or record trades on your own.',
 ].join('\n');
 
 export function mcpRoutes(app: FastifyInstance, { db, appUrl, rateLimits, marketData }: McpRouteOptions) {

@@ -161,7 +161,7 @@ describe('read tools: the caller’s own data only', () => {
     await created(ctx.post('/api/expenses', { date: '2026-10-05', amount: '250', walletId: bank, categoryId: (await ctx.get('/api/categories')).body.data.find((c: { name: string }) => c.name === 'أكل').id, description: 'غداء' }));
     const client = await connect((await token()).token);
     const names = (await client.listTools()).tools.map((x) => x.name).sort();
-    expect(names).toEqual(['get_assets', 'get_budgets', 'get_financial_report', 'get_investments', 'get_spending_summary', 'list_obligations', 'list_wallets', 'search_transactions']);
+    expect(names).toEqual(['get_assets', 'get_budgets', 'get_financial_report', 'get_investments', 'get_market_intelligence', 'get_portfolio', 'get_spending_summary', 'get_stock_report', 'list_obligations', 'list_wallets', 'search_transactions']);
     expect((await client.listTools()).tools.every((x) => x.annotations?.readOnlyHint === true)).toBe(true);
 
     expect(data(await call(client, 'list_wallets')).wallets).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'البنك', currency: 'EGP', balance: '9750.00' })]));
@@ -181,6 +181,7 @@ describe('read tools: the caller’s own data only', () => {
     expect(unknown.content[0]!.text).toContain('البنك');
     // Writing is not even offered.
     await expect(client.callTool({ name: 'prepare_expense', arguments: { amount: '10' } })).resolves.toMatchObject({ isError: true });
+    await expect(client.callTool({ name: 'prepare_stock_trade', arguments: { side: 'buy', stock: 'COMI', quantity: 1, price: 1 } })).resolves.toMatchObject({ isError: true });
     await client.close();
   });
 
@@ -271,6 +272,86 @@ describe('writes: prepared, then confirmed once through the app’s rules', () =
     expect(data(await call(client, 'confirm_action', { confirmation_id: p.confirmation_id }))).toMatchObject({ status: 'executed' });
     const line = (await ctx.get('/api/budgets?year=2026&month=10')).body.data.lines.find((l: { name: string }) => l.name === 'أكل');
     expect(line.budget).toBe('3000.00');
+    await client.close();
+  });
+});
+
+describe('stocks: portfolio reports and trades, prepared then confirmed', () => {
+  beforeEach(async () => {
+    await start();
+    await pro(ctx.user.id);
+    await created(ctx.post('/api/investments/portfolios', { name: 'محفظة البورصة', initialDate: '2026-01-01', initialCapital: '50000' }));
+  });
+
+  const holding = async (client: Client, symbol: string) => (data(await call(client, 'get_portfolio')).holdings as { symbol: string; quantity: string; marketValue: string }[]).find((h) => h.symbol === symbol);
+  const confirm = async (client: Client, prepared: { confirmation_id: string }) => expect(data(await call(client, 'confirm_action', { confirmation_id: prepared.confirmation_id }))).toMatchObject({ status: 'executed' });
+
+  it('buy (a new stock), price, sell, dividends and cash — each saved only on confirm, through the investment services', async () => {
+    const client = await connect((await token(true)).token);
+    expect((await client.listTools()).tools.map((x) => x.name)).toEqual(
+      expect.arrayContaining(['get_portfolio', 'get_stock_report', 'get_market_intelligence', 'prepare_stock_trade', 'prepare_stock_price', 'prepare_dividend', 'prepare_dividend_receipt', 'prepare_portfolio_cash']),
+    );
+
+    // Buy a stock the portfolio doesn't hold yet: the preview adds it, nothing is saved before confirm.
+    const buy = data(await call(client, 'prepare_stock_trade', { side: 'buy', stock: 'التجاري الدولي', symbol: 'comi', quantity: '100', price: '80', fees: '10', date: '2026-10-01' }));
+    expect(buy.preview).toMatchObject({ newStock: true, stock: 'التجاري الدولي (COMI)', gross: '8000.00', totalCost: '8010.00', holdingBefore: '0', holdingAfter: '100' });
+    expect(await holding(client, 'COMI')).toBeUndefined();
+    await confirm(client, buy);
+    expect(await holding(client, 'COMI')).toMatchObject({ quantity: expect.stringMatching(/^100(\.0+)?$/) });
+
+    // A manual price by ticker; the value follows it.
+    const price = data(await call(client, 'prepare_stock_price', { stock: 'comi', price: '90', date: '2026-10-05' }));
+    expect(price.preview).toMatchObject({ stock: 'التجاري الدولي (COMI)', new: expect.stringMatching(/^90(\.0+)?$/) });
+    await confirm(client, price);
+    expect((await holding(client, 'COMI'))!.marketValue).toBe('9000.00');
+
+    // Selling more than is held is refused before anything is stored; a valid sell runs.
+    const tooMany = await call(client, 'prepare_stock_trade', { side: 'sell', stock: 'COMI', quantity: '150', price: '95' });
+    expect(tooMany.isError).toBe(true);
+    expect(tooMany.content[0]!.text).toContain('100');
+    const sell = data(await call(client, 'prepare_stock_trade', { side: 'sell', stock: 'COMI', quantity: '40', price: '95', fees: '5', date: '2026-10-10' }));
+    expect(sell.preview).toMatchObject({ netProceeds: '3795.00', holdingAfter: '60' });
+    await confirm(client, sell);
+    expect(await holding(client, 'COMI')).toMatchObject({ quantity: expect.stringMatching(/^60(\.0+)?$/) });
+    const realized = data(await call(client, 'get_stock_report', { report: 'realized' }));
+    expect(realized.data.rows).toHaveLength(1);
+
+    // An expected dividend on the current holding, then its receipt.
+    const div = data(await call(client, 'prepare_dividend', { stock: 'COMI', per_share: '1.5', payment_date: '2026-10-20' }));
+    expect(div.preview).toMatchObject({ status: 'expected', gross: '90.00', net: '90.00' });
+    await confirm(client, div);
+    const receipt = data(await call(client, 'prepare_dividend_receipt', { stock: 'COMI', received_on: '2026-10-20' }));
+    expect(receipt.preview).toMatchObject({ net: '90.00' });
+    await confirm(client, receipt);
+    const dividends = data(await call(client, 'get_stock_report', { report: 'dividends' }));
+    expect(dividends.data.records).toEqual([expect.objectContaining({ status: 'received', net: '90.00' })]);
+    expect((await call(client, 'prepare_dividend_receipt', { stock: 'COMI' })).isError).toBe(true);
+
+    // Cash from a wallet into the portfolio.
+    const cash = data(await call(client, 'prepare_portfolio_cash', { kind: 'deposit', amount: '1000', wallet: 'البنك', date: '2026-10-15' }));
+    expect(cash.preview).toMatchObject({ amount: '1000.00', wallet: 'البنك' });
+    expect(await balanceOf(ctx, bank)).toBe('10000.00');
+    await confirm(client, cash);
+    expect(await balanceOf(ctx, bank)).toBe('9000.00');
+
+    // Every report and market view answers.
+    for (const report of ['performance', 'risk', 'decisions', 'concentration']) expect(data(await call(client, 'get_stock_report', { report })).report).toBe(report);
+    for (const view of ['news', 'scanner', 'overview']) expect(data(await call(client, 'get_market_intelligence', { view })).view).toBe(view);
+
+    // Unknown names list the account's own choices.
+    const unknown = await call(client, 'prepare_stock_price', { stock: 'HRHO', price: '10' });
+    expect(unknown.isError).toBe(true);
+    const wrongPortfolio = await call(client, 'get_portfolio', { portfolio: 'محفظة غير موجودة' });
+    expect(wrongPortfolio.content[0]!.text).toContain('محفظة البورصة');
+    await client.close();
+  });
+
+  it('a read-only connection can read the reports but is offered no stock writes', async () => {
+    const client = await connect((await token(false)).token);
+    const names = (await client.listTools()).tools.map((x) => x.name);
+    expect(names).toEqual(expect.arrayContaining(['get_portfolio', 'get_stock_report', 'get_market_intelligence']));
+    expect(names.some((n) => n.startsWith('prepare_'))).toBe(false);
+    expect(data(await call(client, 'get_portfolio')).portfolio).toMatchObject({ name: 'محفظة البورصة' });
     await client.close();
   });
 });

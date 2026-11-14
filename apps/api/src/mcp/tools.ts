@@ -48,6 +48,15 @@ import { getOverview as investmentsOverview } from '../services/investments.serv
 import { getAnnualReport } from '../services/reporting.service';
 import { listWalletsWithBalances } from '../services/wallet.service';
 import type { McpCaller } from './auth';
+import {
+  INVESTMENT_PENDING_TOOLS,
+  type InvestmentPending,
+  type ToolKit,
+  afterPrice,
+  executeInvestment,
+  registerInvestmentReadTools,
+  registerInvestmentWriteTools,
+} from './investment-tools';
 
 export interface ToolContext {
   db: Database;
@@ -287,7 +296,8 @@ async function writeAllowed(ctx: ToolContext): Promise<CallToolResult | null> {
   }
 }
 
-type Pending = { tool: 'set_budget'; categoryId: number; input: ReturnType<typeof budgetSetSchema.parse> } | ActionPayload;
+type Pending = { tool: 'set_budget'; categoryId: number; input: ReturnType<typeof budgetSetSchema.parse> } | InvestmentPending | ActionPayload;
+const isInvestment = (p: Pending): p is InvestmentPending => INVESTMENT_PENDING_TOOLS.has(p.tool);
 
 async function savePending(q: Queryable, ctx: ToolContext, tool: string, payload: Pending, preview: Record<string, unknown>) {
   const id = randomUUID();
@@ -477,11 +487,17 @@ async function decide(ctx: ToolContext, id: string, confirm: boolean): Promise<C
     try {
       const done = await q.transaction(async (tx) => {
         const db = tx as Database;
-        if (row.payload.tool === 'set_budget') {
-          await setCategoryBudget(db, row.payload.categoryId, row.payload.input);
+        const payload = row.payload;
+        if (payload.tool === 'set_budget') {
+          await setCategoryBudget(db, payload.categoryId, payload.input);
           return { message: 'تم حفظ الميزانية' };
         }
-        const e = await execute(db, row.payload, id, ctx.today());
+        if (isInvestment(payload)) {
+          const r = await executeInvestment(db, ctx, payload, id, ctx.today());
+          if (payload.tool === 'stock_price') await afterPrice(ctx, db, r.portfolioId);
+          return { message: r.message };
+        }
+        const e = await execute(db, payload as ActionPayload, id, ctx.today());
         return { message: e.message };
       });
       const out = { status: 'executed', message: translateText(done.message) };
@@ -502,5 +518,20 @@ async function decide(ctx: ToolContext, id: string, confirm: boolean): Promise<C
 /** Every tool of a connection: read tools always, write tools only when it may write. */
 export function registerTools(server: McpServer, ctx: ToolContext) {
   registerReadTools(server, ctx);
-  if (ctx.caller.canWrite) registerWriteTools(server, ctx);
+  registerInvestmentReadTools(server, ctx, KIT);
+  if (ctx.caller.canWrite) {
+    registerWriteTools(server, ctx);
+    registerInvestmentWriteTools(server, ctx, KIT);
+  }
 }
+
+/** What the investment tools borrow from here. */
+const KIT: ToolKit = {
+  ok,
+  fail,
+  asCaller,
+  writeAllowed,
+  savePending: (q, ctx, tool, payload, preview) => savePending(q, ctx, tool, payload, preview),
+  ruleError: (message) => new FinancialRuleError('INVALID_INPUT', message),
+  annotations: { read: READ, prepare: PREPARE },
+};

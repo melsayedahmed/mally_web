@@ -59,7 +59,10 @@ new token, every connection (how it connected, last use, expiry, permission) and
 ## Tools
 
 Read (`readOnlyHint`): `list_wallets`, `search_transactions`, `get_spending_summary`, `get_budgets`,
-`get_financial_report`, `list_obligations`, `get_investments`, `get_assets`.
+`get_financial_report`, `list_obligations`, `get_investments`, `get_assets`, and for the stock exchange
+`get_portfolio` (one portfolio's figures, holdings and latest transactions), `get_stock_report` (realized
+profit/loss, performance, risk, decisions, concentration, dividends) and `get_market_intelligence` (news,
+scanner, command center). Stock tools live in `apps/api/src/mcp/investment-tools.ts`.
 
 Write — only for a connection allowed to write (off by default; chosen on the consent page or per token,
 changeable on the page):
@@ -67,7 +70,11 @@ changeable on the page):
 1. `prepare_expense`, `prepare_income`, `prepare_transfer`, `prepare_debt`, `prepare_loan`,
    `prepare_debt_repayment`, `prepare_loan_repayment`, `prepare_card_purchase`, `prepare_card_repayment`
    (the in-app assistant's planner: names resolved within the user's own records, the app's Zod schemas, a
-   server-computed preview) and `prepare_budget` — each stores a pending action and **saves nothing**.
+   server-computed preview), `prepare_budget`, and for stocks `prepare_stock_trade` (buy or sell; buying a
+   stock not in the portfolio adds it), `prepare_stock_price` (a manual price), `prepare_dividend` (expected
+   or received), `prepare_dividend_receipt` and `prepare_portfolio_cash` (deposit / withdrawal) — each stores
+   a pending action and **saves nothing**. Nothing is deleted, reversed or corrected through MCP: those stay
+   in the app.
 2. `confirm_action` runs it once, within 15 minutes, only from the same connection, through the same
    services, rules, fees and idempotency keys as the forms (a rule that fails at that moment refuses it);
    `cancel_action` discards it.

@@ -160,8 +160,8 @@ export const ACCOUNT_TOPICS: GuideTopic[] = [
     title: L('عملاء الذكاء الاصطناعي (MCP)', 'AI clients (MCP)'),
     summary: L('اربط حسابك بـ Claude و ChatGPT و Cursor و VS Code وغيرها لتسأل عن أرقامك وتجهّز عمليات تؤكدها أنت — لمشتركي Pro.', 'Connect your account to Claude, ChatGPT, Cursor, VS Code and more to ask about your figures and prepare operations you confirm — for Pro subscribers.'),
     purpose: L(
-      'خادم MCP يتيح لعميل ذكاء اصطناعي تثق به أن يقرأ محافظك وعملياتك وتقاريرك وميزانياتك والتزاماتك واستثماراتك وأصولك، وأن يجهّز لك دخلاً أو مصروفاً أو تحويلاً أو ميزانية — دون أن يُحفظ شيء قبل موافقتك.',
-      'The MCP server lets an AI client you trust read your wallets, transactions, reports, budgets, obligations, investments and assets, and prepare income, an expense, a transfer or a budget for you — without anything being saved before you approve it.',
+      'خادم MCP يتيح لعميل ذكاء اصطناعي تثق به أن يقرأ محافظك وعملياتك وتقاريرك وميزانياتك والتزاماتك واستثماراتك وأصولك، وأن يجهّز لك دخلاً أو مصروفاً أو تحويلاً أو ميزانية، أو شراء أسهم وبيعها وتحديث أسعارها وتوزيعات أرباحها وإيداعاً في محفظة الاستثمار أو سحباً منها، ويعرض تقارير البورصة (الأرباح المحققة والأداء والمخاطر والتركز) — دون أن يُحفظ شيء قبل موافقتك، ودون حذف أي سجل.',
+      'The MCP server lets an AI client you trust read your wallets, transactions, reports, budgets, obligations, investments and assets, and prepare income, an expense, a transfer or a budget for you — or a stock buy or sell, a price update, a dividend, or cash in or out of an investment portfolio — and show stock-exchange reports (realized profit, performance, risk, concentration), without anything being saved before you approve it, and without deleting any record.',
     ),
     elements: [
       L('حالة الاتصال وعنوان خادم MCP مع زر نسخ.', 'The connection status and the MCP server address with a copy button.'),
