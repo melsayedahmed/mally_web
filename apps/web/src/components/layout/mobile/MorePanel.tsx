@@ -6,8 +6,8 @@
  */
 import { type AppLanguage, t } from '@pfm/shared';
 import { ChevronLeft, LogOut, Moon, Search, Sun, UserRound } from 'lucide-react';
-import { useEffect, useRef } from 'react';
-import { Link, NavLink } from 'react-router';
+import { type MouseEvent, useEffect, useRef } from 'react';
+import { Link, NavLink, useLocation } from 'react-router';
 import { useMyBilling } from '../../../features/billing/hooks';
 import { useSaveLanguage } from '../../../features/settings/hooks';
 import { useUpdatesUnread } from '../../../features/updates/hooks';
@@ -17,6 +17,8 @@ import { useAuth } from '../../../state/auth';
 import { Skeleton } from '../../ui/States';
 import { ADMIN_NAVIGATION, APP_HOME, NAVIGATION, type NavGroup, type NavItem, SECONDARY_NAVIGATION } from '../navigation';
 import { ADMIN_DISPLAY_ORDER } from '../Sidebar';
+import { MOBILE_TABS } from './MobileNav';
+import { useMobileNav } from './mobileHistory';
 
 const card = 'rounded-2xl border border-slate-200/80 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900';
 const segmentedBox = 'flex gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-850';
@@ -54,6 +56,21 @@ export function MorePanel({
     };
   }, [onClose]);
 
+  // A page opens above «المزيد» (Back returns here); a bottom tab's page opens as the tab does (right above
+  // الرئيسية); the page already under «المزيد» just closes it.
+  const { pathname } = useLocation();
+  const { toTop } = useMobileNav();
+  const follow = (e: MouseEvent, to: string) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (to === pathname) {
+      e.preventDefault();
+      onClose();
+    } else if (MOBILE_TABS.some((tab) => tab.path === to)) {
+      e.preventDefault();
+      toTop(to);
+    }
+  };
+
   const groups: NavGroup[] = [
     ...(user?.role === 'admin' ? [{ ...ADMIN_NAVIGATION, items: ADMIN_DISPLAY_ORDER.map((p) => ADMIN_NAVIGATION.items.find((i) => i.path === p)!) }] : []),
     ...NAVIGATION,
@@ -71,7 +88,7 @@ export function MorePanel({
       </h2>
       <div className="mx-auto flex max-w-xl flex-col gap-4 px-4 pb-[calc(var(--mobile-nav-h)+env(safe-area-inset-bottom)+1.5rem)] pt-2 max-[359px]:px-3 md:max-w-4xl md:px-6">
         <div className="flex flex-col gap-4 md:grid md:grid-cols-2">
-          <AccountCard onNavigate={onClose} />
+          <AccountCard onNavigate={follow} />
           <section className={cn(card, 'flex flex-col gap-3 p-3.5')}>
             <div className="flex flex-col gap-2">
               <span className="text-xs font-bold text-slate-500 dark:text-slate-400">{t('المظهر')}</span>
@@ -106,7 +123,7 @@ export function MorePanel({
               <ul className={cn(card, 'overflow-hidden')}>
                 {g.items.map((item, i) => (
                   <li key={item.path} className={cn(i > 0 && 'border-t border-slate-100 dark:border-slate-800')}>
-                    <MoreLink item={item} onNavigate={onClose} isNew={item.path === '/updates' && (unreadUpdates.data ?? 0) > 0} />
+                    <MoreLink item={item} onNavigate={follow} isNew={item.path === '/updates' && (unreadUpdates.data ?? 0) > 0} />
                   </li>
                 ))}
               </ul>
@@ -129,13 +146,13 @@ export function MorePanel({
   );
 }
 
-function MoreLink({ item, onNavigate, isNew }: { item: NavItem; onNavigate: () => void; isNew: boolean }) {
+function MoreLink({ item, onNavigate, isNew }: { item: NavItem; onNavigate: (e: MouseEvent, to: string) => void; isNew: boolean }) {
   const Icon = item.icon;
   return (
     <NavLink
       to={item.path}
       end={item.path === APP_HOME || item.path === '/admin'}
-      onClick={onNavigate}
+      onClick={(e) => onNavigate(e, item.path)}
       className={({ isActive }) =>
         cn(
           'group flex min-h-[52px] items-center gap-3 px-3.5 text-sm font-semibold outline-none transition-colors focus-visible:bg-slate-100 dark:focus-visible:bg-slate-800',
@@ -164,7 +181,7 @@ function MoreLink({ item, onNavigate, isNew }: { item: NavItem; onNavigate: () =
 }
 
 /** The account, its plan and this month's transactions against the Free limit (the same figures as /subscription). */
-function AccountCard({ onNavigate }: { onNavigate: () => void }) {
+function AccountCard({ onNavigate }: { onNavigate: (e: MouseEvent, to: string) => void }) {
   const { user } = useAuth();
   const billing = useMyBilling();
   const b = billing.data;
@@ -186,7 +203,7 @@ function AccountCard({ onNavigate }: { onNavigate: () => void }) {
         {b?.plan === 'free' && (
           <Link
             to="/subscription"
-            onClick={onNavigate}
+            onClick={(e) => onNavigate(e, '/subscription')}
             className="grid h-9 shrink-0 place-items-center rounded-[10px] border border-brand-200 bg-brand-500/10 px-3 text-[13px] font-extrabold text-brand-700 dark:border-brand-900 dark:bg-brand-400/14 dark:text-brand-400"
           >
             {t('ترقية')}

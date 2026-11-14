@@ -41,6 +41,7 @@ import { ActionsMenu, ChangeText, Kpi, formatPrice, formatQty } from './ui';
 import { newRequestId } from '../../lib/request-id';
 import { t as tl } from '@pfm/shared';
 import { appLocale } from '@pfm/shared';
+import { StackedTable } from '../../components/ui/StackedTable';
 
 const TONE: Record<DividendStatus, BadgeTone> = { expected: 'neutral', announced: 'info', confirmed: 'warning', received: 'success', cancelled: 'neutral' };
 const MONTHS = new Intl.DateTimeFormat(appLocale(), { month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -150,7 +151,7 @@ export function DividendsPanel({ detail }: { detail: InvestmentPortfolioDetail }
         {rows.length === 0 ? (
           <EmptyState compact icon={<Coins />} title={v.entries.length ? tl('لا توجد توزيعات بهذا التصفية') : tl('لا توجد توزيعات بعد')} description={v.entries.length ? undefined : tl('سجّل التوزيعات المعلنة أو المتوقعة لمتابعتها، ثم أكّد الاستلام عند صرفها.')} />
         ) : (
-          <div className="relative -mx-4 overflow-x-auto sm:mx-0">
+          <StackedTable className="relative -mx-4 overflow-x-auto sm:mx-0">
             <table className="w-full min-w-[720px] text-sm">
               <thead>
                 <tr className="border-b border-slate-100 text-xs text-slate-500 dark:border-slate-800">
@@ -222,7 +223,7 @@ export function DividendsPanel({ detail }: { detail: InvestmentPortfolioDetail }
                 })}
               </tbody>
             </table>
-          </div>
+          </StackedTable>
         )}
       </div>
 
@@ -579,7 +580,7 @@ function ReinvestmentSection({ detail }: { detail: InvestmentPortfolioDetail }) 
                 </Kpi>
               </div>
             )}
-            <div className="relative -mx-3 overflow-x-auto sm:mx-0">
+            <StackedTable className="relative -mx-3 overflow-x-auto sm:mx-0">
               <table className="w-full min-w-[640px] text-sm">
                 <thead>
                   <tr className="border-b border-slate-100 text-xs text-slate-500 dark:border-slate-800">
@@ -613,7 +614,7 @@ function ReinvestmentSection({ detail }: { detail: InvestmentPortfolioDetail }) 
                   ))}
                 </tbody>
               </table>
-            </div>
+            </StackedTable>
           </>
         )}
         <ul className="mt-3 list-disc space-y-0.5 ps-5 text-[11px] leading-5 text-slate-500">

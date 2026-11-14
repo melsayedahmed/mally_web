@@ -18,6 +18,7 @@ import { cn } from '../../lib/cn';
 import { useInvestmentMutations, useScenarios } from './hooks';
 import { ChangeText, Kpi, PercentPill, formatPrice, formatQty } from './ui';
 import { t } from '@pfm/shared';
+import { StackedTable } from '../../components/ui/StackedTable';
 
 type Draft = { globalPercent: string; items: Record<number, { kind: 'none' | 'percent' | 'price'; value: string }> };
 const EMPTY: Draft = { globalPercent: '', items: {} };
@@ -107,7 +108,7 @@ export function WhatIfPanel({ detail }: { detail: InvestmentPortfolioDetail }) {
         </div>
       )}
 
-      <div className="relative -mx-4 overflow-x-auto sm:mx-0">
+      <StackedTable className="relative -mx-4 overflow-x-auto sm:mx-0">
         <table className="w-full min-w-[820px] text-sm">
           <thead>
             <tr className="border-b border-slate-100 text-xs text-slate-500 dark:border-slate-800">
@@ -172,7 +173,7 @@ export function WhatIfPanel({ detail }: { detail: InvestmentPortfolioDetail }) {
             })}
           </tbody>
         </table>
-      </div>
+      </StackedTable>
       <p className="-mt-2 text-[11px] text-slate-500">{t('الأوزان من قيمة المحفظة (أسهم مسعّرة + نقدية {0} ج.م، لا تتغير في المحاكاة). الكميات والتكلفة كما هي.', [formatPrice(result?.current.cash ?? '0')])}</p>
 
       <section aria-labelledby="saved-title" className="rounded-xl ring-1 ring-slate-200/70 dark:ring-slate-800">
@@ -191,7 +192,7 @@ export function WhatIfPanel({ detail }: { detail: InvestmentPortfolioDetail }) {
         ) : !scenarios.data?.length ? (
           <p className="px-3 py-3 text-xs text-slate-500">{t('لا توجد سيناريوهات محفوظة. احفظ سيناريو لتقارن عدة احتمالات جنباً إلى جنب.')}</p>
         ) : (
-          <div className="relative overflow-x-auto">
+          <StackedTable className="relative overflow-x-auto">
             <table className="w-full min-w-[560px] text-sm">
               <thead>
                 <tr className="border-b border-slate-100 text-xs text-slate-500 dark:border-slate-800">
@@ -254,7 +255,7 @@ export function WhatIfPanel({ detail }: { detail: InvestmentPortfolioDetail }) {
                 })}
               </tbody>
             </table>
-          </div>
+          </StackedTable>
         )}
       </section>
       <ConfirmDialog

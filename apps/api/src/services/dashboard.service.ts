@@ -33,6 +33,7 @@ import {
   periodRange,
   previousPeriod,
   summarizeCertificates,
+  walletPosition,
   summarizeGoldPortfolio,
   today,
   viewFactor,
@@ -174,6 +175,8 @@ function convertAccountFigures(a: AccountFigures, f: FinanceDecimal): AccountFig
       totalExpectedReturns: m(c.totalExpectedReturns),
       totalMaturityValue: m(c.totalMaturityValue),
       heldPrincipal: m(c.heldPrincipal),
+      remainingReturns: m(c.remainingReturns),
+      remainingValue: m(c.remainingValue),
       totalAnnualReturn: new FinanceDecimal(c.totalAnnualReturn).times(f).toDecimalPlaces(4, FinanceDecimal.ROUND_HALF_UP).toFixed(),
       totalReceivedReturns: m(c.totalReceivedReturns),
       nextReturn: c.nextReturn ? { ...c.nextReturn, expectedAmount: m(c.nextReturn.expectedAmount) } : null,
@@ -231,7 +234,7 @@ export async function getDashboardOverview(q: Queryable, period: Period, todayDa
   // Each wallet in the view's currency (left out when the view doesn't count its currency).
   const activeWallets = wallets.flatMap((w) => {
     const f = viewFactor(v, w.currency);
-    return f ? [{ walletId: w.id, name: w.name, balance: Money.of(w.balance.balance).times(f).toString(), currency: w.currency, originalBalance: w.balance.balance }] : [];
+    return f ? [{ walletId: w.id, name: w.name, isCreditCard: w.isCreditCard, balance: Money.of(w.balance.balance).times(f).toString(), currency: w.currency, originalBalance: w.balance.balance }] : [];
   });
 
   return buildDashboardOverview({
@@ -269,13 +272,15 @@ async function headlines(q: Queryable, view: ReportView, range: ReturnType<typeo
       const own: ReportView = { ...view, currency, rates: null };
       const [income, expenses] = await Promise.all([sumInRange(q, 'income_transactions', range, own), sumInRange(q, 'expense_transactions', range, own)]);
       const inCurrency = wallets.filter((w) => w.currency === currency);
+      const position = walletPosition(inCurrency.map((w) => ({ isCreditCard: w.isCreditCard, balance: w.balance.balance })));
       return {
         currency,
-        walletBalance: Money.sum(inCurrency.map((w) => w.balance.balance)).toString(),
+        walletBalance: position.walletBalance,
+        cardDebt: position.cardDebt,
         income,
         expenses,
         net: Money.of(income).minus(expenses).toString(),
-        wallets: inCurrency.length,
+        wallets: position.wallets,
       };
     }),
   );

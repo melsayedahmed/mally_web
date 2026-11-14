@@ -27,7 +27,7 @@ import { type ReactNode, useState } from 'react';
 import { Link } from 'react-router';
 import { Button, buttonClass } from '../../../components/ui/Button';
 import { Badge, MoneyText } from '../../../components/ui/Card';
-import { type Column, DataTable } from '../../../components/ui/DataTable';
+import { type Column, DataTable, cardFromColumns } from '../../../components/ui/DataTable';
 import { SearchBox, filterControl } from '../../../components/ui/Filters';
 import { Modal } from '../../../components/ui/Modal';
 import { EmptyState, ErrorState, LoadingRegion, Skeleton, SkeletonCards, SkeletonTable } from '../../../components/ui/States';
@@ -516,6 +516,7 @@ export function ApplicationsPanel({ mode, onNew }: { mode: 'active' | 'allocatio
         <DataTable
           rows={rows}
           columns={columns}
+          mobile={cardFromColumns(columns, { title: 'company', subtitle: 'date', value: 'state' })}
           rowKey={(a) => a.id}
           pageSize={15}
           initialSort={{ key: 'date', dir: 'desc' }}
@@ -713,6 +714,42 @@ export function CashPanel() {
   const q = useSubscriptionCash();
   if (q.isPending) return <Loading />;
   if (q.isError) return <Failed error={q.error} retry={() => q.refetch()} />;
+  const ledgerColumns: Column<NonNullable<typeof q.data>[number]>[] = [
+    { key: 'date', header: tl('التاريخ'), render: (r) => dateText(r.date), sortValue: (r) => r.date },
+    {
+      key: 'app',
+      header: tl('الطلب'),
+      render: (r) => (
+        <Link to={`/investments/subscriptions/applications/${r.applicationId}`} className="flex flex-col hover:underline">
+          <span className="max-w-40 truncate font-semibold text-slate-900 dark:text-white">{r.companyName}</span>
+          <span className="text-[11px] text-slate-500">{r.portfolioName}</span>
+        </Link>
+      ),
+    },
+    {
+      key: 'role',
+      header: tl('النوع'),
+      render: (r) => (
+        <span className="flex flex-col gap-0.5">
+          <span className={cn('font-medium', r.reversedAt && 'line-through')}>{SUBSCRIPTION_CASH_ROLE_LABELS[r.role]}</span>
+          <span className="text-[11px] text-slate-500">{ROLE_EFFECT[r.role]}</span>
+        </span>
+      ),
+    },
+    { key: 'amount', header: tl('المبلغ'), render: (r) => <MoneyText value={r.amount} />, align: 'end', sortValue: (r) => Number(r.amount) },
+    {
+      key: 'ref',
+      header: tl('المرجع / المحفظة'),
+      hideOnMobile: true,
+      render: (r) => (
+        <span className="text-xs text-slate-600 dark:text-slate-300">
+          {r.reference ?? ''}
+          {r.walletName ? ` ${r.reference ? '· ' : ''}${r.walletName}` : ''}
+          {r.reversedAt ? tl(' · معكوسة {0}', [formatTimestamp(r.reversedAt)]) : ''}
+        </span>
+      ),
+    },
+  ];
   return (
     <div className={panel}>
       <DataTable
@@ -722,42 +759,8 @@ export function CashPanel() {
         searchText={(r) => `${r.companyName} ${r.symbol ?? ''} ${r.reference ?? ''}`}
         searchPlaceholder={tl('الشركة أو المرجع…')}
         rowClassName={(r) => (r.reversedAt ? 'opacity-60' : undefined)}
-        columns={[
-          { key: 'date', header: tl('التاريخ'), render: (r) => dateText(r.date), sortValue: (r) => r.date },
-          {
-            key: 'app',
-            header: tl('الطلب'),
-            render: (r) => (
-              <Link to={`/investments/subscriptions/applications/${r.applicationId}`} className="flex flex-col hover:underline">
-                <span className="max-w-40 truncate font-semibold text-slate-900 dark:text-white">{r.companyName}</span>
-                <span className="text-[11px] text-slate-500">{r.portfolioName}</span>
-              </Link>
-            ),
-          },
-          {
-            key: 'role',
-            header: tl('النوع'),
-            render: (r) => (
-              <span className="flex flex-col gap-0.5">
-                <span className={cn('font-medium', r.reversedAt && 'line-through')}>{SUBSCRIPTION_CASH_ROLE_LABELS[r.role]}</span>
-                <span className="text-[11px] text-slate-500">{ROLE_EFFECT[r.role]}</span>
-              </span>
-            ),
-          },
-          { key: 'amount', header: tl('المبلغ'), render: (r) => <MoneyText value={r.amount} />, align: 'end', sortValue: (r) => Number(r.amount) },
-          {
-            key: 'ref',
-            header: tl('المرجع / المحفظة'),
-            hideOnMobile: true,
-            render: (r) => (
-              <span className="text-xs text-slate-600 dark:text-slate-300">
-                {r.reference ?? ''}
-                {r.walletName ? ` ${r.reference ? '· ' : ''}${r.walletName}` : ''}
-                {r.reversedAt ? tl(' · معكوسة {0}', [formatTimestamp(r.reversedAt)]) : ''}
-              </span>
-            ),
-          },
-        ]}
+        columns={ledgerColumns}
+        mobile={cardFromColumns(ledgerColumns, { title: 'role', subtitle: 'date', value: 'amount' })}
         initialSort={{ key: 'date', dir: 'desc' }}
         empty={<EmptyState compact icon={<Ticket />} title={tl('لا توجد مدفوعات أو استردادات')} description={tl('تظهر هنا كل حركة نقدية لطلبات الاكتتاب بعد تسجيلها: الدفع، الاسترداد، الرسوم المحتجزة، وشراء الأسهم المستلمة.')} />}
       />

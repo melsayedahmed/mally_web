@@ -99,7 +99,7 @@ export async function generateReminders(q: Queryable, today: IsoDate, userId: nu
             (r.due_date - $1::date) AS days
        FROM certificate_returns r
        JOIN bank_certificates c ON c.id = r.certificate_id AND c.user_id = r.user_id
-      WHERE r.status <> 'received' AND c.redeemed_date IS NULL
+      WHERE r.status <> 'received' AND (c.redeemed_date IS NULL OR r.due_date <= c.redeemed_date) -- certificateReturnOutstanding
         AND r.due_date BETWEEN $1::date - 7 AND $1::date + 7
         AND ($2::int IS NULL OR c.user_id = $2)`,
     [today, userId],

@@ -11,7 +11,7 @@ const TABS = [
 /** The reports side by side: one tap between them (the menu still lists each). */
 export function ReportsTabs() {
   return (
-    <nav aria-label={t('التقارير')} className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1" data-reports-tabs>
+    <nav aria-label={t('التقارير')} className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 max-lg:mx-0 max-lg:grid max-lg:grid-cols-3 max-lg:overflow-visible max-lg:px-0" data-reports-tabs>
       {TABS.map((tab) => (
         <NavLink
           key={tab.to}
@@ -19,6 +19,8 @@ export function ReportsTabs() {
           className={({ isActive }) =>
             cn(
               'shrink-0 rounded-xl px-3 py-1.5 text-sm font-semibold ring-1 ring-inset transition-colors',
+              // Phones and tablets: three equal tabs, a long name on two lines (Claude Design's segmented row).
+              'max-lg:grid max-lg:min-h-11 max-lg:place-items-center max-lg:px-1.5 max-lg:text-center max-lg:text-[13px] max-lg:leading-tight',
               isActive ? 'bg-brand-600 text-white ring-brand-600' : 'bg-white text-slate-600 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700',
             )
           }

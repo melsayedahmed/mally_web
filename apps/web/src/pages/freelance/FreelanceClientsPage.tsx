@@ -6,7 +6,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { Button } from '../../components/ui/Button';
 import { Badge, Card, CardHeader, MoneyText } from '../../components/ui/Card';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
-import { type Column, DataTable } from '../../components/ui/DataTable';
+import { type Column, DataTable, cardFromColumns } from '../../components/ui/DataTable';
 import { filterControl } from '../../components/ui/Filters';
 import { EmptyState, ErrorState, Skeleton } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
@@ -71,6 +71,7 @@ export function FreelanceClientsPage() {
           <DataTable
             rows={rows}
             columns={columns}
+            mobile={cardFromColumns(columns, { title: 'name', value: 'outstanding' })}
             rowKey={(c) => c.id}
             loading={q.isLoading}
             searchText={(c) => `${c.name} ${c.company ?? ''} ${c.email ?? ''} ${c.phone ?? ''} ${c.tags.map((t) => t.name).join(' ')}`}
@@ -188,6 +189,7 @@ export function FreelanceClientDetailPage() {
         <DataTable
           rows={c.projects}
           columns={projectColumns}
+          mobile={cardFromColumns(projectColumns, { title: 'name', value: 'collected' })}
           rowKey={(p) => p.id}
           onRowClick={(p) => navigate(`/freelance/projects/${p.id}`)}
           empty={<EmptyState compact title={tl('لا مشاريع لهذا العميل')} />}

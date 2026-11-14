@@ -181,6 +181,12 @@ function MonthSummary({ data, view, viewCurrency }: { data: DashboardOverview; v
         </span>
       </div>
       <MoneyText value={kpis.totalWalletBalance} className="-mt-1.5 flex-wrap text-[28px] font-extrabold leading-tight tracking-tight text-slate-900 min-[360px]:text-[32px] min-[430px]:text-[36px] dark:text-white" />
+      {Money.of(kpis.creditCardDebt).isPositive() && (
+        <Link to="/credit-cards" className="-mt-2 inline-flex items-center gap-1.5 self-start text-[13px] font-semibold text-orange-700 dark:text-orange-400">
+          {t('مديونية البطاقات')}{' '}<MoneyText value={kpis.creditCardDebt} className="font-extrabold" />
+          <span className="text-[11px] font-normal text-slate-500 dark:text-slate-400">· {t('غير محسوبة في الأرصدة')}</span>
+        </Link>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <span className={cn('inline-flex h-[30px] items-center gap-1.5 rounded-full px-3 text-[13px] font-bold', status.tone)}>
           <span aria-hidden className="size-[7px] rounded-full bg-current" />
@@ -280,7 +286,7 @@ function Details({ data, money, view, viewCurrency }: Omit<Props, 'ledger' | 'di
 
   const top = data.expensesByCategory.reduce<(typeof data.expensesByCategory)[number] | null>((m, c) => (!m || Money.of(c.amount).gt(m.amount) ? c : m), null);
   const sections: { id: string; icon: LucideIcon; title: string; subtitle: string; body: ReactNode; flat?: boolean }[] = [
-    { id: 'kpi', icon: LayoutGrid, title: t('الملخص المالي'), subtitle: t('8 مؤشرات · مقارنة بـ {0}', [data.previousLabel]), body: <KpiGrid data={data} money={money} /> },
+    { id: 'kpi', icon: LayoutGrid, title: t('الملخص المالي'), subtitle: t('9 مؤشرات · مقارنة بـ {0}', [data.previousLabel]), body: <KpiGrid data={data} money={money} /> },
     {
       id: 'compare',
       icon: Scale,
@@ -313,7 +319,7 @@ function Details({ data, money, view, viewCurrency }: Omit<Props, 'ledger' | 'di
       id: 'wallets',
       icon: Wallet,
       title: t('المحافظ'),
-      subtitle: data.topWallet ? `${t('{0} محفظة', [data.wallets.length])} · ${t('أعلى رصيد')}: ${data.topWallet.name}` : t('{0} محفظة', [data.wallets.length]),
+      subtitle: data.topWallet ? `${t('{0} محفظة', [data.wallets.filter((w) => !w.isCard).length])} · ${t('أعلى رصيد')}: ${data.topWallet.name}` : t('{0} محفظة', [data.wallets.filter((w) => !w.isCard).length]),
       flat: true,
       body: <WalletsCard data={data} viewCurrency={viewCurrency} />,
     },

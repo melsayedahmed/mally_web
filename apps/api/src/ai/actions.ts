@@ -27,6 +27,7 @@ import {
   FinancialRuleError,
   type IsoDate,
   Money,
+  isCardWallet,
   creditCardPurchaseSchema,
   creditCardRepaymentSchema,
   debtCreateSchema,
@@ -390,7 +391,8 @@ const monthOf = (raw: unknown, today: IsoDate) => {
 export async function query(q: Queryable, tool: AiQueryTool, args: Record<string, unknown>, dir: Directory, today: IsoDate): Promise<Record<string, unknown>> {
   switch (tool) {
     case 'get_wallet_balances': {
-      const wallets = (await listWalletsWithBalances(q, { status: 'active' })).filter((w) => w.type !== 'card');
+      // Credit cards are owed, not owned: left out by their linked card record (never by the wallet type).
+      const wallets = (await listWalletsWithBalances(q, { status: 'active' })).filter((w) => !isCardWallet(w));
       return {
         wallets: wallets.map((w) => ({ name: w.name, type: w.type, balance: w.balance.balance })),
         total: Money.sum(wallets.map((w) => w.balance.balance)).toString(),

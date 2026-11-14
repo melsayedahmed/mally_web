@@ -8,6 +8,7 @@ import {
   Money,
   PAYOUT_FREQUENCY_LABELS,
   certificateReturnLabel,
+  certificateReturnOutstanding,
 } from '@pfm/shared';
 import { formatMoney } from '../lib/money';
 import { CalendarClock, Info, Landmark, Pencil, Plus, Trash2, Undo2 } from 'lucide-react';
@@ -16,11 +17,12 @@ import { useSearchParams } from 'react-router';
 import { Button } from '../components/ui/Button';
 import { Badge, Card, CardHeader, ExactAmountText, MoneyText } from '../components/ui/Card';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
-import { type Column, DataTable } from '../components/ui/DataTable';
+import { type Column, DataTable, cardFromColumns } from '../components/ui/DataTable';
 import { Modal } from '../components/ui/Modal';
 import { EmptyState, ErrorState, Skeleton, SkeletonDetails } from '../components/ui/States';
 import { useToast } from '../components/ui/Toast';
 import { CertificateFormModal, RateChangeModal, ReceiveReturnModal, RedeemModal } from '../features/certificates/forms';
+import { CertificateStatusBadge, isUnpaidAfterRedemption, returnsToReceive } from '../features/certificates/display';
 import { useCertificate, useCertificateMutations, useCertificates } from '../features/certificates/hooks';
 import { UpcomingReturnsList } from '../features/certificates/UpcomingReturns';
 import { StatusBadge } from '../features/settings/components';
@@ -29,6 +31,7 @@ import { ApiError } from '../lib/api';
 import { cn } from '../lib/cn';
 import { formatDate, formatDecimal, formatShortDate } from '../lib/format';
 import { t } from '@pfm/shared';
+import { StackedTable } from '../components/ui/StackedTable';
 
 function daysText(days: number) {
   if (days < 0) return t('منذ {0} يوم', [-days]);
@@ -58,7 +61,7 @@ function RateTimeline({ c, onRemove }: { c: CertificateDetail; onRemove: (change
     })),
   ];
   return (
-    <div className="overflow-x-auto rounded-xl border border-slate-100 dark:border-slate-800">
+    <StackedTable className="overflow-x-auto rounded-xl border border-slate-100 dark:border-slate-800">
       <table className="w-full min-w-[420px] text-sm">
         <thead className="bg-slate-50 text-xs text-slate-500 dark:bg-slate-800/50">
           <tr>
@@ -94,7 +97,7 @@ function RateTimeline({ c, onRemove }: { c: CertificateDetail; onRemove: (change
           ))}
         </tbody>
       </table>
-    </div>
+    </StackedTable>
   );
 }
 
@@ -189,8 +192,12 @@ function DetailsModal({ id, onClose, onEdit, onDelete }: { id: number; onClose: 
               <dt className="text-slate-500">{t('الاستحقاق')}</dt>
               <dd>{formatDate(c.maturityDate)}</dd>
               <dt className="text-slate-500">{t('المتبقي')}</dt>
-              <dd className="flex items-center gap-2">
-                {daysText(c.daysRemaining)} <StatusBadge domain="certificate" value={c.status} />
+              <dd className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                {daysText(c.daysRemaining)}{' '}
+                {/* A long status (e.g. "Redeemed — return pending") wraps inside a narrow column instead of running past the dialog. */}
+                <span className="max-w-full [&>span]:whitespace-normal">
+                  <CertificateStatusBadge c={c} />
+                </span>
               </dd>
               <dt className="text-slate-500">{t('دورية صرف العائد')}</dt>
               <dd>
@@ -211,13 +218,23 @@ function DetailsModal({ id, onClose, onEdit, onDelete }: { id: number; onClose: 
                   </dd>
                 </>
               )}
+              <dt className="text-slate-500">{t('العوائد المستلمة فعلياً')}</dt>
+              <dd>
+                <MoneyText value={c.receivedTotal} className="font-semibold" />{' '}
+                <span className="text-xs text-slate-500">({t('{0} من {1}', [c.receivedCount, returnsToReceive(c)])})</span>
+              </dd>
+              <dt className="text-slate-500">{t('العوائد المتبقية المستحقة')}</dt>
+              <dd>
+                <MoneyText value={c.outstandingTotal} className={cn('font-semibold', c.outstandingCount > 0 && c.status === 'redeemed' && 'text-amber-700 dark:text-amber-300')} />{' '}
+                <span className="text-xs text-slate-500">({t('{0} عائد', [c.outstandingCount])})</span>
+              </dd>
               <dt className="text-slate-500">{t('محفظة استلام العائد')}</dt>
               <dd>{c.returnWalletName ?? <span className="text-slate-400">{t('تُختار عند الاستلام')}</span>}</dd>
               <dt className="text-slate-500">{t('محفظة استلام الأصل')}</dt>
               <dd>{c.maturityWalletName ?? <span className="text-slate-400">{t('تُختار عند الاسترداد')}</span>}</dd>
             </dl>
             {(() => {
-              const next = c.returns.find((r) => r.status === 'expected');
+              const next = c.returns.find((r) => certificateReturnOutstanding(r, c.redeemedDate));
               if (!next) return null;
               return (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-100 bg-brand-50/60 p-3 dark:border-brand-900/50 dark:bg-brand-950/30">
@@ -251,7 +268,7 @@ function DetailsModal({ id, onClose, onEdit, onDelete }: { id: number; onClose: 
                 <RateTimeline c={c} onRemove={(changeId) => run(() => removeRateChange.mutateAsync({ id: c.id, changeId }), t('تم حذف التغيير وإعادة حساب العوائد'))} />
               </div>
             )}
-            <div className="overflow-x-auto rounded-xl border border-slate-100 dark:border-slate-800">
+            <StackedTable className="overflow-x-auto rounded-xl border border-slate-100 dark:border-slate-800">
               <table className="w-full min-w-[700px] text-sm">
                 <thead className="bg-slate-50 text-xs text-slate-500 dark:bg-slate-800/50">
                   <tr>
@@ -306,10 +323,20 @@ function DetailsModal({ id, onClose, onEdit, onDelete }: { id: number; onClose: 
                         )}
                       </td>
                       <td className="px-3 py-2">
-                        <StatusBadge domain="certificateReturn" value={r.status} />
+                        {isUnpaidAfterRedemption(r, c.redeemedDate) ? (
+                          <Badge tone="neutral" dot={false}>
+                            {t('لا يُصرف — استرداد مبكر')}
+                          </Badge>
+                        ) : (
+                          <StatusBadge domain="certificateReturn" value={r.status} />
+                        )}
                       </td>
                       <td className="px-3 py-2 text-end">
-                        {r.status === 'expected' ? (
+                        {isUnpaidAfterRedemption(r, c.redeemedDate) ? (
+                          <Button size="sm" variant="ghost" title={t('استُرد الأصل قبل موعد هذا العائد، فلا يُتوقع صرفه. سجّله فقط إن دفعه البنك فعلاً.')} onClick={() => setReceiving(r)}>
+                            {t('تسجيل استلام استثنائي')}
+                          </Button>
+                        ) : r.status === 'expected' ? (
                           <Button size="sm" variant="secondary" onClick={() => setReceiving(r)}>
                             {t('استلام')}
                           </Button>
@@ -328,11 +355,13 @@ function DetailsModal({ id, onClose, onEdit, onDelete }: { id: number; onClose: 
                   ))}
                 </tbody>
               </table>
-            </div>
+            </StackedTable>
           </div>
         )}
       </Modal>
-      {receiving && c && <ReceiveReturnModal certificate={c} ret={receiving} onClose={() => setReceiving(null)} />}
+      {receiving && c && (
+        <ReceiveReturnModal certificate={c} ret={receiving} exceptionalAfter={isUnpaidAfterRedemption(receiving, c.redeemedDate) ? c.redeemedDate! : undefined} onClose={() => setReceiving(null)} />
+      )}
       {redeeming && c && <RedeemModal certificate={c} onClose={() => setRedeeming(false)} />}
       {changingRate && c && <RateChangeModal certificate={c} onClose={() => setChangingRate(false)} />}
     </>
@@ -421,8 +450,13 @@ export function CertificatesPage() {
         <span className="flex flex-col items-end">
           <MoneyText value={c.totalReturn} />
           <span className="text-[11px] text-slate-400">
-            {t('مستلم')}{' '}<MoneyText value={c.receivedTotal} /> ({c.receivedCount}/{c.returnsCount})
+            {t('مستلم')}{' '}<MoneyText value={c.receivedTotal} /> ({c.receivedCount}/{returnsToReceive(c)})
           </span>
+          {c.outstandingCount > 0 && (
+            <span className={cn('text-[11px]', c.status === 'redeemed' ? 'font-medium text-amber-700 dark:text-amber-300' : 'text-slate-400')}>
+              {t('متبقٍ مستحق')}{' '}<MoneyText value={c.outstandingTotal} />
+            </span>
+          )}
         </span>
       ),
     },
@@ -438,7 +472,7 @@ export function CertificatesPage() {
         </span>
       ),
     },
-    { key: 'status', header: t('الحالة'), sortValue: (c) => c.status, render: (c) => <StatusBadge domain="certificate" value={c.status} /> },
+    { key: 'status', header: t('الحالة'), sortValue: (c) => c.status, render: (c) => <CertificateStatusBadge c={c} /> },
     {
       key: 'actions',
       header: '',
@@ -465,24 +499,24 @@ export function CertificatesPage() {
       </div>
 
       <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4">
-        <StatTile label={t('إجمالي الأصول')}>
-          <MoneyText value={s.totalPrincipal} />
+        <StatTile label={t('الأصول القائمة')} hint={t('أصل الشهادات التي لم يُستلم أصلها بعد')}>
+          <MoneyText value={s.heldPrincipal} />
         </StatTile>
-        <StatTile label={t('إجمالي العوائد المتوقعة')}>
-          <MoneyText value={s.totalExpectedReturns} />
+        <StatTile label={t('العوائد المتوقعة المتبقية')} hint={t('عوائد لم تُستلم بعد')}>
+          <MoneyText value={s.remainingReturns} />
         </StatTile>
-        <StatTile label={t('إجمالي القيمة عند الاستحقاق')}>
-          <MoneyText value={s.totalMaturityValue} />
+        <StatTile label={t('المتبقي حتى الاستحقاق')} hint={t('الأصول القائمة + العوائد المتبقية')}>
+          <MoneyText value={s.remainingValue} />
         </StatTile>
-        <StatTile label={t('عوائد خلال 90 يوماً')} hint={<><span className="num">{upcomingReturns.filter((r) => !r.overdue).length}</span>{' '}{t('عائد قادم')}</>}>
+        <StatTile label={t('عوائد متوقعة خلال 90 يوماً')} hint={<><span className="num">{upcomingReturns.filter((r) => !r.overdue).length}</span>{' '}{t('عائد قادم')}</>}>
           <MoneyText value={upcomingTotal} />
         </StatTile>
       </div>
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 xl:grid-cols-5">
-        <StatTile label={t('إجمالي العائد السنوي')} hint={t('عائد سنة للشهادات القائمة، أياً كانت دورية الصرف')}>
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 xl:grid-cols-6">
+        <StatTile label={t('العائد السنوي المتوقع')} hint={t('عائد سنة للشهادات السارية التي لم تستحق بعد، أياً كانت دورية الصرف')}>
           <ExactAmountText value={s.totalAnnualReturn} />
         </StatTile>
-        <StatTile label={t('المستلم فعلياً')} hint={t('من العوائد المسجلة كمستلمة')}>
+        <StatTile label={t('العوائد المستلمة فعلياً')} hint={t('كل العوائد المسجلة كمستلمة، ومنها الشهادات المستردة')}>
           <MoneyText value={s.totalReceivedReturns} />
         </StatTile>
         <StatTile label={t('نشطة')}>
@@ -491,8 +525,11 @@ export function CertificatesPage() {
         <StatTile label={t('قريبة الاستحقاق')} hint={t('خلال 90 يوماً')}>
           <span className={cn('num', s.nearMaturityCount > 0 && 'text-amber-600')}>{s.nearMaturityCount}</span>
         </StatTile>
-        <StatTile label={t('مستحقة')}>
-          <span className="num">{s.maturedCount}</span>
+        <StatTile label={t('مستحقة')} hint={t('لم يُستلم أصلها بعد')}>
+          <span className={cn('num', s.maturedCount > 0 && 'text-sky-600')}>{s.maturedCount}</span>
+        </StatTile>
+        <StatTile label={t('مستردة')} hint={t('استُلم أصلها في محفظة')}>
+          <span className="num">{s.redeemedCount}</span>
         </StatTile>
       </div>
 
@@ -502,6 +539,7 @@ export function CertificatesPage() {
           <DataTable
             rows={certificates}
             columns={columns}
+            mobile={cardFromColumns(columns, { title: 'number', value: 'principal' })}
             rowKey={(c) => c.id}
             searchText={(c) => `${c.certificateNumber} ${c.bankName ?? ''}`}
             searchPlaceholder={t('بحث برقم الشهادة أو البنك…')}

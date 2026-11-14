@@ -16,6 +16,7 @@ import { PeriodSelector } from './PeriodSelector';
 import { SidebarContent } from './Sidebar';
 import { BottomNav, MobileHeader } from './mobile/MobileNav';
 import { MorePanel } from './mobile/MorePanel';
+import { isMoreState, useHistoryLevels, useMobileNav } from './mobile/mobileHistory';
 import { t as tl } from '@pfm/shared';
 
 type Theme = 'light' | 'dark';
@@ -48,12 +49,15 @@ const iconButton =
  *   «إضافة» sheet) and the «المزيد» screen, which lists every sidebar page.
  */
 export function AppShell() {
-  const [moreOpen, setMoreOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [theme, toggleTheme, setTheme] = useTheme();
   const [collapsed, toggleCollapsed] = useSidebarCollapsed();
   const location = useLocation();
+  // «المزيد» is a history entry (mobileHistory): Back closes it, and Back from a page opened there shows it again.
+  useHistoryLevels();
+  const { openMore, closeMore } = useMobileNav();
+  const moreOpen = isMoreState(location.state);
   const { user } = useAuth();
   // Privacy mode follows this account's saved choice from the very first render (no flash of amounts).
   bindPrivacyAccount(user?.id ?? null);
@@ -71,11 +75,8 @@ export function AppShell() {
     if (current) document.title = tl('{0} — مالي', [current.label]);
   }, [current]);
 
-  const openSearch = useCallback(() => {
-    setMoreOpen(false);
-    setSearchOpen(true);
-  }, []);
-  const closeMore = useCallback(() => setMoreOpen(false), []);
+  // From «المزيد», search opens over it (a result opens above it, so Back returns there).
+  const openSearch = useCallback(() => setSearchOpen(true), []);
 
   // Global search: Ctrl/⌘ + K anywhere in the app.
   useEffect(() => {
@@ -88,9 +89,6 @@ export function AppShell() {
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [openSearch]);
-
-  // «المزيد» closes on navigation.
-  useEffect(() => setMoreOpen(false), [location.pathname]);
 
   return (
     <div
@@ -162,12 +160,11 @@ export function AppShell() {
         {moreOpen && <MorePanel onClose={closeMore} onSearch={openSearch} theme={{ dark: theme === 'dark', set: (dark) => setTheme(dark ? 'dark' : 'light') }} />}
         <BottomNav
           moreOpen={moreOpen}
-          onMore={() => setMoreOpen((o) => !o)}
+          onMore={moreOpen ? closeMore : openMore}
           onAdd={() => {
-            setMoreOpen(false);
+            closeMore();
             setAddOpen(true);
           }}
-          onTab={closeMore}
         />
         <QuickActions suspended={moreOpen || searchOpen} sheetOpen={addOpen} onSheetClose={() => setAddOpen(false)} />
         <SearchDialog open={searchOpen} onClose={() => setSearchOpen(false)} />

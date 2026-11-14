@@ -6,7 +6,7 @@ import { Link } from 'react-router';
 import { Button } from '../../components/ui/Button';
 import { Badge, Card, MoneyText } from '../../components/ui/Card';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
-import { type Column, DataTable } from '../../components/ui/DataTable';
+import { type Column, DataTable, cardFromColumns } from '../../components/ui/DataTable';
 import { segment, segmented } from '../../components/ui/Filters';
 import { Modal } from '../../components/ui/Modal';
 import { EmptyState, ErrorState, Skeleton } from '../../components/ui/States';
@@ -146,6 +146,7 @@ export function FreelancePaymentsPage() {
           <DataTable
             rows={rows}
             columns={columns}
+            mobile={cardFromColumns(columns, { title: 'description', subtitle: 'due', value: 'amount' })}
             rowKey={(o) => o.id}
             loading={q.isLoading}
             searchText={(o) => `${o.description} ${o.projectName} ${o.clientName}`}

@@ -42,6 +42,7 @@ import {
   certificateDaysRemaining,
   certificateFigures,
   certificateStatus,
+  certificateReturnOutstanding,
   certificateReturnSchedule,
   decliningRateChanges,
   floatingRate,
@@ -81,15 +82,18 @@ function toItem(c: repo.CertificateRow, returns: repo.ReturnRow[], rateChanges: 
   const figures = certificateFigures(planTerms(c, rateChanges), todayDate);
   const days = certificateDaysRemaining(c.maturityDate, todayDate);
   const received = returns.filter((r) => r.status === 'received');
-  const next = returns.find((r) => r.status === 'expected');
+  const outstanding = returns.filter((r) => certificateReturnOutstanding(r, c.redeemedDate));
+  const next = outstanding[0];
   return {
     ...c,
     ...figures,
     daysRemaining: days,
-    status: certificateStatus(days),
+    status: certificateStatus(days, c.redeemedDate !== null),
     returnsCount: returns.length,
     receivedCount: received.length,
     receivedTotal: Money.sum(received.map((r) => r.actualAmount!)).toString(),
+    outstandingCount: outstanding.length,
+    outstandingTotal: Money.sum(outstanding.map((r) => r.amount)).toString(),
     nextReturn: next ? { sequence: next.sequence, dueDate: next.dueDate, expectedAmount: next.amount } : null,
     rateChanges,
   };
@@ -106,8 +110,10 @@ export async function getOverview(q: Queryable, todayDate: IsoDate = today()): P
   const certificates = certs.map((c) => toItem(c, byCert.get(c.id) ?? [], changesByCert.get(c.id) ?? [], todayDate));
 
   const numberOf = new Map(certs.map((c) => [c.id, c.certificateNumber]));
+  const redeemedOn = new Map(certs.map((c) => [c.id, c.redeemedDate]));
+  // Only the returns still owed: a redeemed certificate's returns due after its redemption date never come.
   const pending = returns
-    .filter((r) => r.status === 'expected')
+    .filter((r) => certificateReturnOutstanding(r, redeemedOn.get(r.certificateId) ?? null))
     .map((r) => ({
       certificateId: r.certificateId,
       certificateNumber: numberOf.get(r.certificateId)!,
@@ -123,7 +129,7 @@ export async function getOverview(q: Queryable, todayDate: IsoDate = today()): P
 
   return {
     certificates,
-    summary: summarizeCertificates(certificates.map((c) => ({ ...c, redeemed: c.redeemedDate !== null }))),
+    summary: summarizeCertificates(certificates.map((c) => ({ ...c, redeemed: c.redeemedDate !== null, outstandingReturns: c.outstandingTotal }))),
     upcomingReturns: [...pending.filter((p) => p.overdue), ...pending.filter((p) => !p.overdue).slice(0, 8)],
     upcomingTotal: Money.sum(
       pending.filter((p) => !p.overdue && daysBetween(todayDate, p.dueDate) <= UPCOMING_WINDOW_DAYS).map((p) => p.expectedAmount),

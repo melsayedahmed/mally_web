@@ -172,7 +172,8 @@ export function AssetsPage() {
 function AssetCard({ a, onOpen }: { a: AssetItem; onOpen: () => void }) {
   const Icon = CATEGORY_STYLE[a.category].icon;
   return (
-    <li>
+    // min-w-0 + a wrapping amounts row: two long amounts side by side never widen a narrow phone.
+    <li className="min-w-0">
       <button type="button" onClick={onOpen} className="flex h-full w-full flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 text-start shadow-xs transition hover:border-brand-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:border-slate-800 dark:bg-slate-900" data-asset={a.id}>
         <div className="flex items-start justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -186,7 +187,7 @@ function AssetCard({ a, onOpen }: { a: AssetItem; onOpen: () => void }) {
           </div>
           <Badge tone={STATUS_TONE[a.status]}>{t(ASSET_STATUS_LABELS[a.status])}</Badge>
         </div>
-        <div className="flex items-end justify-between gap-2">
+        <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
             <p className="text-xs text-slate-500">{a.status === 'sold' ? t('سعر البيع') : t('حصتك')}</p>
             <p className="font-bold text-slate-900 dark:text-white">

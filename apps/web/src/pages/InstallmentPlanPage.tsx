@@ -199,8 +199,8 @@ function Body({ p }: { p: InstallmentPlanDetail }) {
               ) : undefined
             }
           />
-          {/* Phones: one row per line. */}
-          <ul className="divide-y divide-slate-100 sm:hidden dark:divide-slate-800">
+          {/* Phones and tablets (under 1024px): the schedule as a list; the table from the desktop up. */}
+          <ul className="divide-y divide-slate-100 lg:hidden dark:divide-slate-800">
             {[...live, ...(showHistory ? superseded : [])].map((l) => (
               <li key={l.id} className={cn('flex flex-col gap-1.5 px-4 py-3 text-sm', l.superseded && 'opacity-60', l.status === 'paid' && 'opacity-70')}>
                 <div className="flex items-center gap-2">
@@ -232,7 +232,7 @@ function Body({ p }: { p: InstallmentPlanDetail }) {
               </li>
             ))}
           </ul>
-          <div className="hidden overflow-x-auto sm:block">
+          <div className="hidden overflow-x-auto lg:block">
             <table className="w-full min-w-[40rem] text-sm">
               <thead className="bg-slate-50 text-xs text-slate-500 dark:bg-slate-800/60">
                 <tr>

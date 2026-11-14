@@ -8,6 +8,7 @@ import { useAnnualReport } from '../features/reports/hooks';
 import { StatTile } from '../features/transactions/charts';
 import { ApiError } from '../lib/api';
 import { cn } from '../lib/cn';
+import { DESKTOP_QUERY, useMediaQuery } from '../lib/media';
 import { usePeriod } from '../state/period';
 import { ReportsTabs } from '../features/reports/ReportsTabs';
 import { CurrencyViewBar, useCurrencyView } from '../features/currency/view';
@@ -27,6 +28,7 @@ export function AnnualReportPage() {
   const { period } = usePeriod();
   const view = useCurrencyView();
   const report = useAnnualReport(period.year, view.params);
+  const desktop = useMediaQuery(DESKTOP_QUERY);
   const r = report.data;
 
   if (report.isError) {
@@ -105,6 +107,33 @@ export function AnnualReportPage() {
 
         <Card>
           <CardHeader title={t('الشهور')} subtitle={t('الصافي = الدخل − المصروفات')} />
+          {!desktop ? (
+            // Phones and tablets: a card per month with the same four figures, then the year's total.
+            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+              {[...r.months.map((m) => ({ key: String(m.month), label: m.label, v: m, total: false })), { key: 'total', label: t('إجمالي {0}', [r.year]), v: r.totals, total: true }].map(({ key, label, v, total }) => {
+                const quiet = !total && v.totalIncome === '0.00' && v.totalExpenses === '0.00';
+                return (
+                  <li key={key} className={cn('px-4 py-2.5', total && 'bg-slate-50/70 dark:bg-slate-800/40', quiet && 'text-slate-400')}>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className={cn('text-sm', total ? 'font-bold text-slate-900 dark:text-white' : 'font-semibold text-slate-800 dark:text-slate-100', quiet && 'text-slate-400 dark:text-slate-500')}>{label}</span>
+                      <MoneyText value={v.net} colored={!quiet} className="text-sm font-bold" />
+                    </div>
+                    <div className="mt-0.5 flex flex-wrap gap-x-4 text-xs text-slate-500">
+                      <span>
+                        {t('الدخل')} <MoneyText value={v.totalIncome} className="font-semibold" />
+                      </span>
+                      <span>
+                        {t('المصروفات')} <MoneyText value={v.totalExpenses} className="font-semibold" />
+                      </span>
+                      <span>
+                        {t('نسبة الادخار')} <span className="num font-semibold">{percent(v.savingsRatePercent)}</span>
+                      </span>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[560px] text-sm">
               <thead className="bg-slate-50 text-xs text-slate-500 dark:bg-slate-800/60">
@@ -153,6 +182,7 @@ export function AnnualReportPage() {
               </tfoot>
             </table>
           </div>
+          )}
         </Card>
       </div>
     </MoneyCurrency>

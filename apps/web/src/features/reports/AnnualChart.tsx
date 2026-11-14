@@ -81,7 +81,8 @@ function AnnualChartPlot({ months }: { months: AnnualReportMonth[] }) {
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const update = () => setWidth(Math.max(320, el.clientWidth));
+    // Never wider than its card: a 320px phone leaves ~262px here.
+    const update = () => setWidth(Math.max(240, el.clientWidth));
     update();
     const ro = new ResizeObserver(update);
     ro.observe(el);
@@ -96,6 +97,8 @@ function AnnualChartPlot({ months }: { months: AnnualReportMonth[] }) {
   const plotH = HEIGHT - M.top - M.bottom;
   const y = (v: number) => M.top + ((yMax - v) / (yMax - yMin || 1)) * plotH;
   const col = plotW / 12;
+  // Narrow phones: every other month label so they never touch (bars, hover and focus stay per month).
+  const sparse = col < 24;
   // RTL: month 1 on the right.
   const cx = (i: number) => M.left + plotW - (i + 0.5) * col;
   const barW = Math.max(3, Math.min(18, (col - 10) / 2));
@@ -125,7 +128,7 @@ function AnnualChartPlot({ months }: { months: AnnualReportMonth[] }) {
               <path d={barPath(center + 1, barW, zero, y(n(m.totalIncome)))} fill="var(--color-chart-income)" />
               <path d={barPath(center - 1 - barW, barW, zero, y(n(m.totalExpenses)))} fill="var(--color-chart-expense)" />
               <text x={center} y={HEIGHT - 8} textAnchor="middle" className={cn('text-[11px]', active === i ? 'fill-slate-700 dark:fill-slate-200' : 'fill-slate-400')}>
-                {width < 560 ? m.label.slice(0, 3) : m.label}
+                {sparse && i % 2 ? '' : width < 560 ? m.label.slice(0, 3) : m.label}
               </text>
             </g>
           );
@@ -148,7 +151,7 @@ function AnnualChartPlot({ months }: { months: AnnualReportMonth[] }) {
         ))}
         {/* Direct label on the last point of the line. */}
         {/* Placed above the last marker so it never sits on the zero axis line. */}
-        <text x={cx(11)} y={y(n(months[11]!.net)) - 10} textAnchor="middle" className="fill-slate-500 text-[11px] dark:fill-slate-400">
+        <text x={Math.max(cx(11), M.left + 22)} y={y(n(months[11]!.net)) - 10} textAnchor="middle" className="fill-slate-500 text-[11px] dark:fill-slate-400">
           {tl('الصافي')}
         </text>
 

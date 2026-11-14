@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
-import { CurrencyAmounts, totalsByCurrency } from '../features/currency/ui';
+import { CurrencyAmounts } from '../features/currency/ui';
+import { CardDebtLine, cardDebtTotals, splitCards, walletTotals } from '../features/wallets/cards';
 import { MoneyCurrency } from '../lib/currency';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
 import { useToast } from '../components/ui/Toast';
@@ -12,6 +13,8 @@ import { useMasterList } from '../features/settings/hooks';
 import { TransferFormModal } from '../features/transfers/TransferFormModal';
 import { ReorderGrid, SORT_LABELS, WALLET_GRID, WALLET_SORT_MODES, WalletCard, inSavedOrder, useSaveWalletOrder, useWalletOrder } from '../features/wallets/order';
 import { WalletBreakdown } from '../features/wallets/WalletBreakdown';
+import { MobileWalletDetail, MobileWalletList } from '../features/wallets/MobileWallets';
+import { DESKTOP_QUERY, useMediaQuery } from '../lib/media';
 import { useWalletTrends } from '../features/wallets/MiniTrend';
 import { WalletSettingsCard } from '../features/wallets/WalletSettingsCard';
 import { WalletStatement } from '../features/wallets/WalletStatement';
@@ -27,6 +30,8 @@ export function WalletsPage() {
   const [params, setParams] = useSearchParams();
   const selectedId = Number(params.get('wallet')) || null;
   const setSelectedId = (id: number) => setParams({ wallet: String(id) }, { replace: true });
+  // Phones and tablets: the list and a wallet's own screen (opening one adds a step to the history, so back returns to the list).
+  const desktop = useMediaQuery(DESKTOP_QUERY);
   const [showArchived, setShowArchived] = useState(false);
   const [transferFrom, setTransferFrom] = useState<number | 'new' | null>(null);
   const order = useWalletOrder();
@@ -68,7 +73,10 @@ export function WalletsPage() {
   );
   const wallets = sortWallets(listed, mode);
   // Per currency: the balances of wallets in different currencies are never added together.
-  const totals = totalsByCurrency(data, (w) => w.currency, (w) => w.balance.balance);
+  // Credit cards are owed, not owned: left out of the wallets' total, their debt shown apart (positive).
+  const totals = walletTotals(data);
+  const cardDebts = cardDebtTotals(data);
+  const { owned: ownedWallets, cards: cardWallets } = splitCards(wallets);
   const selected: WalletListItem | undefined = data.find((w) => w.id === selectedId) ?? wallets[0];
   const drafted = draft ? draft.map((id) => wallets.find((w) => w.id === id)).filter((w): w is WalletListItem => !!w) : [];
   const startReorder = () => setDraft(sortWallets(listed, 'custom').map((w) => w.id));
@@ -84,6 +92,44 @@ export function WalletsPage() {
       },
     );
   const archivedCount = data.filter((w) => w.status === 'archived').length;
+
+  if (!desktop && data.length) {
+    const opened = data.find((w) => w.id === selectedId);
+    const transferModal = transferFrom !== null && (
+      <TransferFormModal defaultFromId={transferFrom === 'new' ? undefined : transferFrom} onClose={() => setTransferFrom(null)} />
+    );
+    return opened ? (
+      <>
+        <MobileWalletDetail wallet={opened} period={period} trend={trendOf.get(opened.id)} trendsLoading={trends.isPending} onTransfer={() => setTransferFrom(opened.id)} />
+        {transferModal}
+      </>
+    ) : (
+      <>
+        <FirstUseHint id="wallets" />
+        <MobileWalletList
+          wallets={wallets}
+          totals={totals}
+          cardDebts={cardDebts}
+          mode={mode}
+          onMode={(m) => saveOrder.mutate({ mode: m }, { onError: fail })}
+          draft={draft}
+          drafted={drafted}
+          onDraft={setDraft}
+          onStartReorder={startReorder}
+          onSaveDraft={saveDraft}
+          saving={saveOrder.isPending}
+          archivedCount={archivedCount}
+          showArchived={showArchived}
+          onShowArchived={setShowArchived}
+          trendOf={trendOf}
+          trendsLoading={trends.isPending}
+          onOpen={(id) => setParams({ wallet: String(id) })}
+          onTransfer={() => setTransferFrom('new')}
+        />
+        {transferModal}
+      </>
+    );
+  }
 
   if (!data.length) {
     return (
@@ -109,6 +155,7 @@ export function WalletsPage() {
         <div>
           <p className="text-sm text-slate-500">{totals.length > 1 ? t('إجمالي أموالك في كل المحافظ — لكل عملة وحدها') : t('إجمالي أموالك في كل المحافظ')}</p>
           <CurrencyAmounts amounts={totals} colored className="mt-1 text-3xl font-bold text-slate-900 dark:text-white" />
+          <CardDebtLine amounts={cardDebts} className="mt-1" />
         </div>
         <div className="flex flex-wrap gap-2">
           <Link
@@ -169,11 +216,26 @@ export function WalletsPage() {
         {draft ? (
           <ReorderGrid wallets={drafted} onChange={setDraft} />
         ) : (
-          <div className={WALLET_GRID}>
-            {wallets.map((w) => (
-              <WalletCard key={w.id} w={w} active={w.id === selected?.id} onSelect={() => setSelectedId(w.id)} trend={{ data: trendOf.get(w.id), loading: trends.isPending }} />
-            ))}
-          </div>
+          <>
+            <div className={WALLET_GRID}>
+              {ownedWallets.map((w) => (
+                <WalletCard key={w.id} w={w} active={w.id === selected?.id} onSelect={() => setSelectedId(w.id)} trend={{ data: trendOf.get(w.id), loading: trends.isPending }} />
+              ))}
+            </div>
+            {cardWallets.length > 0 && (
+              <section aria-label={t('البطاقات الائتمانية')} className="mt-2 flex flex-col gap-2">
+                <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-600 dark:text-slate-300">
+                  {t('البطاقات الائتمانية')}
+                  <span className="text-xs font-normal text-slate-500">{t('مديونيتها التزام عليك — لا تُحسب ضمن أرصدة المحافظ')}</span>
+                </h2>
+                <div className={WALLET_GRID}>
+                  {cardWallets.map((w) => (
+                    <WalletCard key={w.id} w={w} active={w.id === selected?.id} onSelect={() => setSelectedId(w.id)} trend={{ data: trendOf.get(w.id), loading: trends.isPending }} />
+                  ))}
+                </div>
+              </section>
+            )}
+          </>
         )}
         {archivedCount > 0 && (
           <label className="flex items-center gap-2 self-start text-sm text-slate-500">

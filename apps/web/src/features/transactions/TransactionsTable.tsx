@@ -8,7 +8,7 @@ import { Card, MoneyText } from '../../components/ui/Card';
 import { MoneyCurrency } from '../../lib/currency';
 import { CurrencyFilter, CurrencyTag, currenciesOf } from '../currency/ui';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
-import { type Column, DataTable } from '../../components/ui/DataTable';
+import { type Column, DataTable, type MobileCard } from '../../components/ui/DataTable';
 import {
   type DateFilterState,
   DateModeFilter,
@@ -197,6 +197,62 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
     }
   };
 
+  // Tags / edit / delete — icon-only in the desktop table, labelled under a phone card.
+  const rowActions = (r: TxRow, labelled = false) => (
+    <>
+      {/* Tags are only labels: even a record managed elsewhere can carry them. */}
+      <Button size="sm" variant="ghost" aria-label={t('الوسوم')} title={t('الوسوم')} onClick={() => setTagging(r)} icon={<TagIcon className="size-4" />}>
+        {labelled ? t('الوسوم') : undefined}
+      </Button>
+      {!r.linkedTo && (
+        <>
+          <Button size="sm" variant="ghost" aria-label={t('تعديل')} title={t('تعديل')} onClick={() => setForm({ row: r })} icon={<Pencil className="size-4" />}>
+            {labelled ? t('تعديل') : undefined}
+          </Button>
+          <Button size="sm" variant="ghost" aria-label={t('حذف')} title={t('حذف')} onClick={() => setToDelete(r)} icon={<Trash2 className="size-4" />}>
+            {labelled ? t('حذف') : undefined}
+          </Button>
+        </>
+      )}
+    </>
+  );
+
+  // Phones and tablets: one card per record — the same fields, details on tap, actions underneath.
+  const mobileCard: MobileCard<TxRow> = {
+    title: (r) => {
+      const ref = refOf(r);
+      return (
+        <span className="inline-flex min-w-0 items-center gap-2">
+          {ref.color && <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: ref.color }} aria-hidden />}
+          <span className="min-w-0 truncate">{ref.name}</span>
+          {r.linkedTo && <Lock className="size-3.5 shrink-0 text-slate-400" aria-label={t('مرتبط بوحدة أخرى')} />}
+        </span>
+      );
+    },
+    subtitle: (r) => (
+      <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+        <span className="num" title={formatDate(r.date)}>{formatShortDate(r.date)}</span>
+        <span aria-hidden>·</span>
+        <span className="inline-flex items-center gap-1">
+          {r.walletName}
+          <CurrencyTag currency={r.currency} />
+        </span>
+      </span>
+    ),
+    value: (r) => <AmountCell row={r} />,
+    extra: (r) => (
+      <>
+        {(r.notes ?? r.description) && <span className="line-clamp-2 text-xs text-slate-500">{r.notes ?? r.description}</span>}
+        {r.tags.length > 0 && (
+          <span className="mt-0.5 flex flex-wrap gap-1">
+            <TagList tags={r.tags} />
+          </span>
+        )}
+      </>
+    ),
+    actions: (r) => rowActions(r, true),
+  };
+
   // ------------------------------------------------------------ columns
   const columns: Column<TxRow>[] = [
     {
@@ -259,14 +315,7 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
       align: 'end',
       render: (r) => (
         <div className="flex justify-end gap-0.5" onClick={(e) => e.stopPropagation()}>
-          {/* Tags are only labels: even a record managed elsewhere can carry them. */}
-          <Button size="sm" variant="ghost" aria-label={t('الوسوم')} title={t('الوسوم')} onClick={() => setTagging(r)} icon={<TagIcon className="size-4" />} />
-          {!r.linkedTo && (
-            <>
-              <Button size="sm" variant="ghost" aria-label={t('تعديل')} title={t('تعديل')} onClick={() => setForm({ row: r })} icon={<Pencil className="size-4" />} />
-              <Button size="sm" variant="ghost" aria-label={t('حذف')} title={t('حذف')} onClick={() => setToDelete(r)} icon={<Trash2 className="size-4" />} />
-            </>
-          )}
+          {rowActions(r)}
         </div>
       ),
     },
@@ -340,6 +389,7 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
               rowKey={(r) => r.id}
               loading={list.isPending}
               onRowClick={setDetails}
+              mobile={mobileCard}
               server={{
                 total: list.data?.total ?? 0,
                 page,

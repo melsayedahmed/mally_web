@@ -49,15 +49,19 @@ function overview(overrides: Partial<Parameters<typeof buildDashboardOverview>[0
     silver: summarizeGoldPortfolio([], null),
     certificates: {
       count: 2,
+      openCount: 1,
       totalPrincipal: '150000.00',
       totalExpectedReturns: '90000.00',
       totalMaturityValue: '240000.00',
       heldPrincipal: '100000.00',
+      remainingReturns: '0.00',
+      remainingValue: '100000.00',
       totalAnnualReturn: '0.00',
       totalReceivedReturns: '0.00',
-      activeCount: 2,
+      activeCount: 1,
       nearMaturityCount: 0,
       maturedCount: 0,
+      redeemedCount: 1,
       nextReturn: null,
       overdueReturns: 0,
     },
@@ -81,6 +85,8 @@ describe('monthly report', () => {
     expect(r.money.goldValue).toBe(o.investments.gold.estimatedCurrentValue);
     expect(r.money).toEqual({
       totalWalletBalance: '42000.50',
+      creditCardDebt: '0.00', // no credit card in this fixture
+      creditCardCredit: '0.00',
       availableLiquidity: '38000.50', // 42000.50 − 4000 debts
       goldValue: '48900.00',
       silverValue: '0.00',
@@ -90,6 +96,8 @@ describe('monthly report', () => {
       cloudsValue: '0.00',
       investmentValue: '148900.00',
       assetsValue: '0.00',
+      totalAssets: '193400.50', // 42000.50 + 2500 loans + 148900
+      totalLiabilities: '4000.00', // debts (no card debt)
       netFinancialPosition: '189400.50', // 42000.50 + 2500 + 148900 − 4000
     });
   });

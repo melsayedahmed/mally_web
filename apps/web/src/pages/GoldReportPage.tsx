@@ -4,7 +4,7 @@ import { ArrowRight, ChartColumn } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Badge, Card, CardHeader, MoneyText, SectionTitle } from '../components/ui/Card';
-import { type Column, DataTable } from '../components/ui/DataTable';
+import { type Column, DataTable, cardFromColumns } from '../components/ui/DataTable';
 import { TextField } from '../components/ui/Field';
 import { filterControl, segment, segmented } from '../components/ui/Filters';
 import { EmptyState, ErrorState, SkeletonTable } from '../components/ui/States';
@@ -275,7 +275,7 @@ export function GoldReportPage() {
 
       <Card>
         <CardHeader title={granularity === 'day' ? tl('الملخص اليومي') : granularity === 'month' ? tl('الملخص الشهري') : tl('الملخص السنوي')} subtitle={tl('المشتريات والمبيعات والربح المحقق لكل فترة')} icon={<ChartColumn className="size-4" />} />
-        <DataTable rows={r.periods} columns={periodColumns} rowKey={(p) => p.key} pageSize={12} initialSort={{ key: 'key', dir: 'desc' }} empty={<EmptyState compact title={tl('لا توجد عمليات في هذه الفترة')} />} />
+        <DataTable rows={r.periods} columns={periodColumns} mobile={cardFromColumns(periodColumns, { title: 'key', value: 'profit' })} rowKey={(p) => p.key} pageSize={12} initialSort={{ key: 'key', dir: 'desc' }} empty={<EmptyState compact title={tl('لا توجد عمليات في هذه الفترة')} />} />
       </Card>
 
       <Card>
@@ -283,6 +283,7 @@ export function GoldReportPage() {
         <DataTable
           rows={r.rows}
           columns={rowColumns}
+          mobile={cardFromColumns(rowColumns, { title: 'weight', subtitle: 'date', value: 'total' })}
           rowKey={(x) => `${x.kind}-${x.id}`}
           pageSize={20}
           initialSort={{ key: 'date', dir: 'desc' }}

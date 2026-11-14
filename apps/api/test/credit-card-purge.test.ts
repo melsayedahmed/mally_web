@@ -246,10 +246,13 @@ describe('deleting a card permanently', () => {
     expect((await ctx.rawDb.query<{ n: number }>('SELECT count(*)::int AS n FROM expense_transactions WHERE wallet_id <> $1', [c.walletId])).rows[0]!.n).toBe(before.otherExpenses);
     expect((await ctx.rawDb.query(`SELECT (SELECT count(*) FROM credit_cards WHERE user_id = $1) AS c, (SELECT count(*) FROM expense_transactions WHERE user_id = $1) AS e`, [stranger.id])).rows).toEqual(before.stranger.rows);
 
-    // Reports: the card's spending and its (negative) wallet leave them; net position rises by exactly what the card owed.
+    // Reports: the card's spending and its debt leave them; net position rises by exactly what the card owed.
+    // A card's debt is a liability of its own (never inside the wallets' total): the card debt falls by what it
+    // owed, the wallets' total does not move.
     const report = (await ctx.get('/api/reports/monthly?year=2026&month=10')).body.data;
     expect(Number(report.money.netFinancialPosition)).toBeCloseTo(Number(before.report.money.netFinancialPosition) + Number(owed), 2);
-    expect(Number(report.money.totalWalletBalance)).toBeCloseTo(Number(before.report.money.totalWalletBalance) + Number(owed), 2);
+    expect(Number(report.money.creditCardDebt)).toBeCloseTo(Number(before.report.money.creditCardDebt) - Number(owed), 2);
+    expect(report.money.totalWalletBalance).toBe(before.report.money.totalWalletBalance);
 
     // Audited with the reason and what was removed (counts only); the audit row outlives the card.
     const [entry] = await audit();

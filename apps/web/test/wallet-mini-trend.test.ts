@@ -148,3 +148,21 @@ describe('the card row', () => {
     expect(plain(html(undefined))).toContain('Not enough history for a trend');
   });
 });
+
+describe('the wide line (the «اتجاه الرصيد» card on phones)', () => {
+  const wide = (t: WalletTrend | undefined, loading = false) => renderToStaticMarkup(createElement(MiniTrend, { trend: t, loading, wide: true }));
+  it('fills the width with the same line, figure and period; the default stays the small card sparkline', () => {
+    const a = wide(trend());
+    const b = html(trend());
+    expect(a).toMatch(/<svg[^>]*class="[^"]*flex-1/);
+    expect(a).not.toContain('w-24');
+    expect(b).toContain('h-7 w-24 shrink-0');
+    // Same paths, same words: only the size differs.
+    expect(a.match(/ d="[^"]+"/g)).toEqual(b.match(/ d="[^"]+"/g));
+    expect(plain(a)).toBe(plain(b));
+  });
+  it('keeps the loading and not-enough-history states', () => {
+    expect(wide(undefined, true)).toContain('flex-1');
+    expect(plain(wide(undefined))).toBe(plain(html(undefined)));
+  });
+});

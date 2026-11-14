@@ -106,24 +106,7 @@ export function TransfersPage() {
       render: (t) => (
         <span className="flex flex-col items-end">
           <MoneyText value={t.amount} currency={t.fromCurrency} className="font-semibold text-slate-900 dark:text-white" />
-          {t.toAmount && (
-            <span className="text-[11px] text-sky-700 dark:text-sky-300">
-              {tl('وصل')}{' '}<MoneyText value={t.toAmount} currency={t.toCurrency} />{' '}
-              <span className="num">{tl('· بسعر 1 {0} = {1} {2}', [t.rateBase, t.exchangeRate, t.rateQuote])}</span>
-              {t.rateWalletId && <span className="block text-slate-500">{tl('سعر «{0}» الخاص', [t.rateWalletId === t.fromWalletId ? t.fromWalletName : t.toWalletName])}</span>}
-            </span>
-          )}
-          {Money.of(t.feeAmount).isPositive() && t.feePayer === 'source' && (
-            <span className="text-[11px] text-amber-700 dark:text-amber-400">
-              {tl('+ رسوم')}{' '}<MoneyText value={t.feeAmount} currency={t.fromCurrency} />{' '}{tl('· خُصم')}{' '}<MoneyText value={Money.of(t.amount).plus(t.feeAmount).toString()} currency={t.fromCurrency} />
-            </span>
-          )}
-          {Money.of(t.feeAmount).isPositive() && t.feePayer === 'destination' && (
-            <span className="text-[11px] text-amber-700 dark:text-amber-400">
-              {tl('− رسوم')}{' '}<MoneyText value={t.feeAmount} currency={t.toCurrency} />{' '}{tl('· وصل')}{' '}<MoneyText value={Money.of(t.toAmount ?? t.amount).minus(t.feeAmount).toString()} currency={t.toCurrency} />
-            </span>
-          )}
-          {!t.applyFee && !t.toAmount && <span className="text-[11px] text-slate-400">{tl('بدون رسوم')}</span>}
+          <TransferLines t={t} />
         </span>
       ),
     },
@@ -208,6 +191,37 @@ export function TransfersPage() {
               rowKey={(t) => t.id}
               loading={list.isPending}
               onRowClick={(t) => setForm({ transfer: t })}
+              mobile={{
+                title: (t) => (
+                  <span className="inline-flex flex-wrap items-center gap-1.5">
+                    {t.fromWalletName}
+                    <ArrowLeft className="size-3.5 text-slate-400 ltr:rotate-180" aria-label={tl('إلى')} />
+                    {t.toWalletName}
+                  </span>
+                ),
+                subtitle: (t) => (
+                  <>
+                    <span className="num">{formatShortDate(t.date)}</span>
+                    {t.notes && <span> · {t.notes}</span>}
+                  </>
+                ),
+                value: (t) => <MoneyText value={t.amount} currency={t.fromCurrency} />,
+                extra: (t) => (
+                  <span className="mt-0.5 flex flex-col">
+                    <TransferLines t={t} />
+                  </span>
+                ),
+                actions: (t) => (
+                  <>
+                    <Button size="sm" variant="ghost" icon={<Pencil className="size-4" />} onClick={() => setForm({ transfer: t })}>
+                      {tl('تعديل')}
+                    </Button>
+                    <Button size="sm" variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => setToDelete(t)}>
+                      {tl('حذف')}
+                    </Button>
+                  </>
+                ),
+              }}
               server={{ total: list.data?.total ?? 0, page, pageSize: PAGE_SIZE, sort, onSortChange: setSort, onPageChange: setPage }}
               empty={
                 filtersActive ? (
@@ -245,5 +259,31 @@ export function TransfersPage() {
         onCancel={() => setToDelete(null)}
       />
     </div>
+  );
+}
+
+/** Under a transfer's amount: what arrived in a conversion (and at which rate), the fee and who paid it. */
+function TransferLines({ t }: { t: TransferListItem }) {
+  return (
+    <>
+    {t.toAmount && (
+      <span className="text-[11px] text-sky-700 dark:text-sky-300">
+        {tl('وصل')}{' '}<MoneyText value={t.toAmount} currency={t.toCurrency} />{' '}
+        <span className="num">{tl('· بسعر 1 {0} = {1} {2}', [t.rateBase, t.exchangeRate, t.rateQuote])}</span>
+        {t.rateWalletId && <span className="block text-slate-500">{tl('سعر «{0}» الخاص', [t.rateWalletId === t.fromWalletId ? t.fromWalletName : t.toWalletName])}</span>}
+      </span>
+    )}
+    {Money.of(t.feeAmount).isPositive() && t.feePayer === 'source' && (
+      <span className="text-[11px] text-amber-700 dark:text-amber-400">
+        {tl('+ رسوم')}{' '}<MoneyText value={t.feeAmount} currency={t.fromCurrency} />{' '}{tl('· خُصم')}{' '}<MoneyText value={Money.of(t.amount).plus(t.feeAmount).toString()} currency={t.fromCurrency} />
+      </span>
+    )}
+    {Money.of(t.feeAmount).isPositive() && t.feePayer === 'destination' && (
+      <span className="text-[11px] text-amber-700 dark:text-amber-400">
+        {tl('− رسوم')}{' '}<MoneyText value={t.feeAmount} currency={t.toCurrency} />{' '}{tl('· وصل')}{' '}<MoneyText value={Money.of(t.toAmount ?? t.amount).minus(t.feeAmount).toString()} currency={t.toCurrency} />
+      </span>
+    )}
+    {!t.applyFee && !t.toAmount && <span className="text-[11px] text-slate-400">{tl('بدون رسوم')}</span>}
+    </>
   );
 }

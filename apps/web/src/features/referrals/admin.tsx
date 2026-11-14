@@ -10,6 +10,7 @@ import { useToast } from '../../components/ui/Toast';
 import { ApiError } from '../../lib/api';
 import { formatTimestamp } from '../../lib/format';
 import { useAdminReferrals, useLadderBackfill, useReprocessReferrals } from './hooks';
+import { StackedTable } from '../../components/ui/StackedTable';
 
 export function AdminReferrals() {
   const q = useAdminReferrals();
@@ -47,7 +48,7 @@ export function AdminReferrals() {
         {referrers.length === 0 ? (
           <EmptyState compact title={t('لا توجد إحالات بعد')} />
         ) : (
-          <div className="overflow-x-auto">
+          <StackedTable className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="text-xs text-slate-500">
                 <tr className="border-b border-slate-100 dark:border-slate-800">
@@ -83,7 +84,7 @@ export function AdminReferrals() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </StackedTable>
         )}
       </Card>
       <LadderBackfill />
@@ -129,7 +130,7 @@ function LadderBackfill() {
       {rows.length === 0 ? (
         <EmptyState compact title={t('لا توجد مكافآت مستحقة أو حالات للمراجعة')} />
       ) : (
-        <div className="overflow-x-auto">
+        <StackedTable className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="text-xs text-slate-500">
               <tr className="border-b border-slate-100 dark:border-slate-800">
@@ -158,7 +159,7 @@ function LadderBackfill() {
               ))}
             </tbody>
           </table>
-        </div>
+        </StackedTable>
       )}
     </Card>
   );

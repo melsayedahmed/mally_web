@@ -13,7 +13,7 @@
  *   when the paying card's closed statement billed it;
  * - migration 0056 changes no existing row.
  */
-import type { InstallmentLine } from '@pfm/shared';
+import { type InstallmentLine, Money } from '@pfm/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app';
 import { runMigrations } from '../src/db/migrate';
@@ -202,8 +202,11 @@ describe('dashboard, reports and expenses', () => {
     const r2 = await report();
     expect(r2.summary.totalExpenses).toBe('6000.00');
     expect((await overview()).kpis.monthlyExpenses).toBe('6000.00');
-    // The bank gets 2,000 back and the card owes 2,000 more: the net is unchanged.
-    expect(r2.money.totalWalletBalance).toBe(walletsBefore);
+    // The bank gets 2,000 back and the card owes 2,000 more: the net is unchanged. The wallets (assets) and the
+    // card debt (a liability) are apart: both rise by 2,000.
+    expect(r2.money.totalWalletBalance).toBe(Money.of(walletsBefore).plus('2000').toString());
+    expect(r2.money.creditCardDebt).toBe(Money.of(r1.money.creditCardDebt).plus('2000').toString());
+    expect(r2.money.netFinancialPosition).toBe(r1.money.netFinancialPosition);
     const cards = (await ctx.get(`/api/credit-cards?date=${TODAY}`)).body.data;
     expect(cards.totals).toMatchObject({ outstanding: '6000.00', available: '44000.00' });
   });

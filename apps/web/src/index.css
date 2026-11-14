@@ -276,6 +276,75 @@
 }
 
 /*
+ * Phones and tablets (under the 1024px desktop breakpoint): a hand-written table
+ * wrapped in <StackedTable> shows one card per row instead of scrolling sideways.
+ * The first cell is the card's title; the others show their column header
+ * (data-label) above the value, two to a line. The header row stays in the page
+ * for screen readers. Unlayered, so it wins over the cells' padding / alignment
+ * utilities; the desktop is untouched.
+ */
+@media (max-width: 1023.98px) {
+  .stacked-table {
+    overflow: visible;
+  }
+  .stacked-table table {
+    width: 100%;
+    min-width: 0;
+  }
+  .stacked-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .stacked-table :is(tbody, tfoot) {
+    display: block;
+  }
+  .stacked-table :is(tbody, tfoot) > tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem 0.75rem;
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid var(--color-slate-100);
+  }
+  [data-theme='dark'] .stacked-table :is(tbody, tfoot) > tr {
+    border-color: var(--color-slate-800);
+  }
+  .stacked-table :is(tbody, tfoot) > tr:last-child {
+    border-bottom: 0;
+  }
+  .stacked-table :is(tbody, tfoot) > tr > :is(td, th) {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+  .stacked-table :is(tbody, tfoot) > tr > :is(td, th):first-child {
+    grid-column: 1 / -1;
+  }
+  .stacked-table :is(tbody, tfoot) > tr > :is(td, th):empty {
+    display: none;
+  }
+  .stacked-table :is(tbody, tfoot) > tr > :is(td, th)[data-label]:not(:first-child)::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.125rem;
+    font-size: 11px;
+    font-weight: 400;
+    line-height: 1.4;
+    color: var(--color-slate-500);
+  }
+  /* A row's buttons (an action cell without a header) sit on their own line at the end. */
+  .stacked-table :is(tbody, tfoot) > tr > :is(td, th):not([data-label]):not(:first-child) {
+    grid-column: 1 / -1;
+    justify-self: end;
+  }
+}
+
+/*
  * English (left-to-right): the interface was designed right-to-left, so the
  * icons that point along the reading direction (back / forward chevrons and
  * arrows, undo) are mirrored. Trend arrows (up-right / up-left) keep their

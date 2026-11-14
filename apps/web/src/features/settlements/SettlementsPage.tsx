@@ -343,6 +343,56 @@ export function SettlementsPage({ kind }: { kind: SettlementKind }) {
               rowKey={(r) => r.id}
               loading={list.isPending}
               onRowClick={(r) => setDetailsId(r.id)}
+              mobile={{
+                title: (r) => columns[0]!.render(r),
+                subtitle: (r) => (
+                  <>
+                    {cfg.dateLabel} <span className="num">{formatShortDate(r.date)}</span> · {r.walletName ?? t('بدون تأثير على المحافظ')}
+                  </>
+                ),
+                value: (r) => <MoneyText value={r.principal} />,
+                valueSub: (r) => (
+                  <>
+                    {t('المتبقي')} <MoneyText value={r.remaining} className={r.status === 'settled' ? 'text-slate-400' : 'font-semibold text-slate-700 dark:text-slate-200'} />
+                  </>
+                ),
+                extra: (r) => {
+                  const due = r.loan ? (r.loan.nextInstallment?.dueDate ?? null) : r.dueDate;
+                  return (
+                    <span className="mt-1.5 flex flex-col gap-1.5">
+                      <ProgressBar percent={r.settledPercent} settled={r.status === 'settled'} />
+                      <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                        <StatusBadge domain={kind} value={r.status} />
+                        {due && (
+                          <span>
+                            {r.loan ? t('القسط القادم') : cfg.dueLabel} <span className="num font-semibold text-slate-700 dark:text-slate-200">{formatShortDate(due)}</span>
+                          </span>
+                        )}
+                        {r.loan && r.status === 'open' && (
+                          <span>
+                            {t('بالعقد')} <MoneyText value={r.loan.contractRemaining} />
+                          </span>
+                        )}
+                      </span>
+                    </span>
+                  );
+                },
+                actions: (r) => (
+                  <>
+                    {r.status === 'open' && (
+                      <Button size="sm" variant="ghost" icon={<Undo2 className="size-4" />} onClick={() => setRepayFor(r)}>
+                        {cfg.repayAction}
+                      </Button>
+                    )}
+                    <Button size="sm" variant="ghost" icon={<Pencil className="size-4" />} onClick={() => setForm({ record: r })}>
+                      {t('تعديل')}
+                    </Button>
+                    <Button size="sm" variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => setToDelete(r)}>
+                      {t('حذف')}
+                    </Button>
+                  </>
+                ),
+              }}
               server={{ total: list.data?.total ?? 0, page, pageSize: PAGE_SIZE, sort, onSortChange: setSort, onPageChange: setPage }}
               empty={
                 filtersActive ? (

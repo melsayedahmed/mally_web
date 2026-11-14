@@ -5,6 +5,7 @@ import { CalendarRange, Info, Pencil } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '../components/ui/Button';
 import { Card, MoneyText } from '../components/ui/Card';
+import { CardList, Pairs } from '../components/ui/DataTable';
 import { MoneyField } from '../components/ui/Field';
 import { Modal } from '../components/ui/Modal';
 import { ErrorState, Skeleton } from '../components/ui/States';
@@ -14,6 +15,7 @@ import { useEntityForm } from '../features/settings/useEntityForm';
 import { StatTile } from '../features/transactions/charts';
 import { ApiError, api } from '../lib/api';
 import { cn } from '../lib/cn';
+import { DESKTOP_QUERY, useMediaQuery } from '../lib/media';
 import { usePeriod } from '../state/period';
 import { t } from '@pfm/shared';
 
@@ -165,6 +167,8 @@ export function IncomePlanningPage() {
   const q = useIncomePlanYear(period.year);
   const [editing, setEditing] = useState<IncomePlanMonth | null>(null);
   const [filling, setFilling] = useState(false);
+  // Phones and tablets: a card per month instead of the 7-column table.
+  const desktop = useMediaQuery(DESKTOP_QUERY);
 
   if (q.isPending) {
     return (
@@ -231,6 +235,60 @@ export function IncomePlanningPage() {
       </div>
 
       <Card>
+        {!desktop ? (
+          <>
+            <CardList
+              label={t('الشهور')}
+              rows={months}
+              rowKey={(m) => m.month}
+              onRowClick={setEditing}
+              rowClassName={(m) => (m.month === period.month ? 'bg-brand-50/60 dark:bg-brand-500/10' : undefined)}
+              card={{
+                title: (m) => (
+                  <span className="flex flex-wrap items-center gap-2" aria-current={m.month === period.month ? 'date' : undefined}>
+                    {m.label}
+                    <StatusBadge domain="incomePlan" value={m.status} />
+                  </span>
+                ),
+                value: (m) => <MoneyText value={m.actual} />,
+                valueSub: () => t('الفعلي'),
+                details: (m) => (
+                  <>
+                    <Pairs
+                      items={[
+                        [t('المتوقع'), m.expected === null ? null : <MoneyText value={m.expected} />],
+                        [t('الفرق'), m.difference === null ? null : <MoneyText value={m.difference} signed colored />],
+                      ]}
+                    />
+                    {m.achievedPercent !== null && (
+                      <span className="mt-1 flex items-center gap-2">
+                        <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                          <span className={cn('block h-full max-w-full rounded-full', m.status === 'below' ? 'bg-amber-500' : 'bg-emerald-500')} style={{ width: `${m.achievedPercent}%` }} />
+                        </span>
+                        <span className="text-xs text-slate-600 dark:text-slate-300">
+                          {t('التحقق')} <span className="num">{m.achievedPercent}%</span>
+                        </span>
+                      </span>
+                    )}
+                  </>
+                ),
+              }}
+            />
+            <div className="flex flex-col gap-1.5 border-t-2 border-slate-200 px-4 py-3 dark:border-slate-700">
+              <p className="flex flex-wrap items-center justify-between gap-2 font-semibold text-slate-900 dark:text-white">
+                {t('إجمالي {0}', [year])}
+                <StatusBadge domain="incomePlan" value={totals.status} />
+              </p>
+              <Pairs
+                items={[
+                  [t('المتوقع'), <MoneyText value={totals.expectedTotal} />],
+                  [t('الفعلي'), <MoneyText value={totals.actualTotal} />],
+                  [t('الفرق'), <MoneyText value={totals.difference} signed colored />],
+                ]}
+              />
+            </div>
+          </>
+        ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[640px] text-sm">
             <thead>
@@ -313,6 +371,7 @@ export function IncomePlanningPage() {
             </tfoot>
           </table>
         </div>
+        )}
       </Card>
 
       {editing && <MonthPlanModal key={editing.month} year={year} month={editing} onClose={() => setEditing(null)} />}

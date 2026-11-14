@@ -311,7 +311,8 @@ export function HoldingsTable({ detail, onAction, alertCounts }: { detail: Inves
       ) : (
         <>
           {/* Desktop: one dense table, every holding a row. */}
-          <div className="hidden overflow-x-auto lg:block">
+          {/* relative: the sr-only header labels (absolute) stay inside this scroller instead of widening the page. */}
+          <div className="relative hidden overflow-x-auto lg:block">
             <table className="w-full min-w-[920px] border-t border-slate-100 text-sm dark:border-slate-800">
               <caption className="sr-only">{tl('أسهم المحفظة {0} — المبالغ بالجنيه المصري', [detail.portfolio.name])}</caption>
               <thead className="bg-slate-50/80 text-xs text-slate-500 dark:bg-slate-800/40 dark:text-slate-400">

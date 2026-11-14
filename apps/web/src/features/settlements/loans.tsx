@@ -39,6 +39,7 @@ import { Modal } from '../../components/ui/Modal';
 import { SkeletonTable } from '../../components/ui/States';
 import { ApiError, api } from '../../lib/api';
 import { cn } from '../../lib/cn';
+import { DESKTOP_QUERY, useMediaQuery } from '../../lib/media';
 import { formatShortDate } from '../../lib/format';
 import { formatMoney } from '../../lib/money';
 import { newRequestId } from '../../lib/request-id';
@@ -307,6 +308,8 @@ export function LoanScheduleTable({
   /** Mark it paid (the whole remaining amount) or record a partial payment on it. */
   onPay?: (i: LoanInstallmentItem, partial: boolean) => void;
 }) {
+  const desktop = useMediaQuery(DESKTOP_QUERY);
+  if (!desktop) return <LoanScheduleCards items={items} onEdit={onEdit} onPay={onPay} />;
   return (
     <div className="overflow-x-auto rounded-xl border border-slate-100 dark:border-slate-800">
       <table className="w-full min-w-[640px] text-sm">
@@ -345,6 +348,65 @@ export function LoanScheduleTable({
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** Phones and tablets: one card per installment — the same figures and the same actions as the table. */
+function LoanScheduleCards({ items, onEdit, onPay }: { items: LoanInstallmentItem[]; onEdit: (i: LoanInstallmentItem) => void; onPay?: (i: LoanInstallmentItem, partial: boolean) => void }) {
+  return (
+    <ul className="flex flex-col gap-2">
+      {items.map((i) => (
+        <li key={i.id} className={cn('rounded-xl border border-slate-100 px-3 py-2.5 dark:border-slate-800', i.status === 'overdue' && 'border-rose-200 bg-rose-50/40 dark:border-rose-500/20 dark:bg-rose-500/5')}>
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-slate-100">
+              {t('القسط {0}', [i.number])}
+              <span className="num text-xs font-medium text-slate-500">{formatShortDate(i.dueDate)}</span>
+            </span>
+            <InstallmentStatusBadge status={i.status} />
+          </div>
+          <div className="mt-1 flex items-baseline justify-between gap-2">
+            <MoneyText value={i.amount} className="text-base font-extrabold text-slate-900 dark:text-white" />
+            <span className="text-xs text-slate-500">
+              {t('المتبقي')} <MoneyText value={i.remaining} className={i.status === 'paid' ? 'text-slate-400' : 'font-semibold text-slate-700 dark:text-slate-200'} />
+            </span>
+          </div>
+          <dl className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs text-slate-500">
+            {[
+              [t('الأصل'), i.principal],
+              [t('الفائدة'), i.interest],
+              [t('الرسوم'), i.fees],
+              [t('المدفوع'), i.paid],
+            ].map(([label, value]) => (
+              <div key={label} className="flex justify-between gap-2">
+                <dt>{label}</dt>
+                <dd>
+                  <MoneyText value={value!} className={label === t('المدفوع') ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-700 dark:text-slate-200'} />
+                </dd>
+              </div>
+            ))}
+          </dl>
+          {((onPay && i.status !== 'paid') || i.editable) && (
+            <div className="mt-1.5 flex flex-wrap justify-end gap-1">
+              {onPay && i.status !== 'paid' && (
+                <>
+                  <Button size="sm" variant="ghost" aria-label={t('تسجيل القسط {0} كمدفوع', [i.number])} onClick={() => onPay(i, false)} icon={<CheckCircle2 className="size-4 text-emerald-600" />}>
+                    {t('تسجيل كمدفوع')}
+                  </Button>
+                  <Button size="sm" variant="ghost" aria-label={t('دفعة جزئية على القسط {0}', [i.number])} onClick={() => onPay(i, true)} icon={<CirclePlus className="size-4" />}>
+                    {t('دفعة جزئية')}
+                  </Button>
+                </>
+              )}
+              {i.editable && (
+                <Button size="sm" variant="ghost" aria-label={t('تعديل القسط {0}', [i.number])} onClick={() => onEdit(i)} icon={<Pencil className="size-4" />}>
+                  {t('تعديل')}
+                </Button>
+              )}
+            </div>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
 

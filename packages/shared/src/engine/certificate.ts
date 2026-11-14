@@ -415,10 +415,21 @@ export function certificateDaysRemaining(maturityDate: IsoDate, today: IsoDate):
   return daysBetween(today, maturityDate);
 }
 
-export function certificateStatus(daysRemaining: number): CertificateStatus {
+/** 'redeemed' once the principal came back to a wallet; otherwise from the days remaining (matured = due, principal not yet received). */
+export function certificateStatus(daysRemaining: number, redeemed = false): CertificateStatus {
+  if (redeemed) return 'redeemed';
   if (daysRemaining <= 0) return 'matured';
   if (daysRemaining <= CERTIFICATE_NEAR_MATURITY_DAYS) return 'near_maturity';
   return 'active';
+}
+
+/**
+ * A return not yet received that is still owed: every one while the principal is held; once it was redeemed,
+ * those due on or before the redemption date (a payout the bank still owes) — the ones after it never come
+ * (redeemed early). The same rule everywhere: the certificates page, the dashboard, the calendar, the reminders.
+ */
+export function certificateReturnOutstanding(r: { status: 'expected' | 'received'; dueDate: IsoDate }, redeemedDate: IsoDate | null): boolean {
+  return r.status === 'expected' && (redeemedDate === null || r.dueDate <= redeemedDate);
 }
 
 /** Actual − expected for a received return; null until received. */
@@ -437,37 +448,59 @@ export interface CertificateSummaryInput {
   annualReturn?: string;
   /** Returns actually received so far (Σ actual amounts). */
   receivedTotal?: MoneyInput;
+  /** Σ expected amounts of the returns still owed (certificateReturnOutstanding). */
+  outstandingReturns?: MoneyInput;
 }
 
 export interface CertificatesSummary {
+  /** Every certificate, redeemed ones included (history). */
   count: number;
+  /** Certificates whose principal is still held (not redeemed): active, near maturity and matured. */
+  openCount: number;
+  /** Σ principal of every certificate ever recorded, redeemed ones included (history). */
   totalPrincipal: MoneyString;
+  /** Σ whole-term returns of every certificate, redeemed ones included (history). */
   totalExpectedReturns: MoneyString;
-  /** Σ (total return + principal). */
+  /** Σ (whole-term return + principal) of every certificate, redeemed ones included (history). */
   totalMaturityValue: MoneyString;
-  /** Principal of certificates not yet redeemed (still an investment). */
+  /** Principal of certificates not yet redeemed (still an investment, matured-but-unreceived ones included). */
   heldPrincipal: MoneyString;
-  /** Σ exact one-year returns of certificates not yet redeemed — comparable across payout frequencies. */
+  /** Σ expected amounts of the returns still owed (certificateReturnOutstanding): what is left to receive. */
+  remainingReturns: MoneyString;
+  /** Held principal + remaining returns: what is still to come back from the certificates. */
+  remainingValue: MoneyString;
+  /** Σ exact one-year returns of certificates still earning (not redeemed, not yet matured) — comparable across payout frequencies. */
   totalAnnualReturn: string;
-  /** Σ returns actually received and recorded. */
+  /** Σ returns actually received and recorded (every certificate, redeemed ones included). */
   totalReceivedReturns: MoneyString;
   activeCount: number;
   nearMaturityCount: number;
+  /** Matured, principal not yet received: an outstanding receivable. */
   maturedCount: number;
+  /** Principal received back into a wallet. */
+  redeemedCount: number;
 }
 
 export function summarizeCertificates(items: Iterable<CertificateSummaryInput>): CertificatesSummary {
   const list = [...items];
+  const isRedeemed = (c: CertificateSummaryInput) => c.redeemed === true || c.status === 'redeemed';
+  const open = list.filter((c) => !isRedeemed(c));
+  const held = Money.sum(open.map((c) => c.principal));
+  const remaining = Money.sum(list.map((c) => c.outstandingReturns ?? '0'));
   return {
     count: list.length,
+    openCount: open.length,
     totalPrincipal: Money.sum(list.map((c) => c.principal)).toString(),
     totalExpectedReturns: Money.sum(list.map((c) => c.totalReturn)).toString(),
     totalMaturityValue: Money.sum(list.map((c) => c.totalReceived)).toString(),
-    heldPrincipal: Money.sum(list.filter((c) => !c.redeemed).map((c) => c.principal)).toString(),
-    totalAnnualReturn: exactAmountString(list.filter((c) => !c.redeemed).reduce((s, c) => s.plus(c.annualReturn ?? '0'), new FinanceDecimal(0))),
+    heldPrincipal: held.toString(),
+    remainingReturns: remaining.toString(),
+    remainingValue: held.plus(remaining).toString(),
+    totalAnnualReturn: exactAmountString(open.filter((c) => c.status !== 'matured').reduce((s, c) => s.plus(c.annualReturn ?? '0'), new FinanceDecimal(0))),
     totalReceivedReturns: Money.sum(list.map((c) => c.receivedTotal ?? '0')).toString(),
-    activeCount: list.filter((c) => c.status === 'active').length,
-    nearMaturityCount: list.filter((c) => c.status === 'near_maturity').length,
-    maturedCount: list.filter((c) => c.status === 'matured').length,
+    activeCount: open.filter((c) => c.status === 'active').length,
+    nearMaturityCount: open.filter((c) => c.status === 'near_maturity').length,
+    maturedCount: open.filter((c) => c.status === 'matured').length,
+    redeemedCount: list.length - open.length,
   };
 }

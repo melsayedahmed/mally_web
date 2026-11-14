@@ -21,6 +21,8 @@ import { ErrorState, Skeleton } from '../components/ui/States';
 import { useToast } from '../components/ui/Toast';
 import { ApiError, api } from '../lib/api';
 import { cn } from '../lib/cn';
+import { DESKTOP_QUERY, useMediaQuery } from '../lib/media';
+import { Modal } from '../components/ui/Modal';
 import { formatShortDate } from '../lib/format';
 import { newRequestId } from '../lib/request-id';
 import { t } from '@pfm/shared';
@@ -209,6 +211,7 @@ function SnapshotPanel() {
                   [t('الصافي'), <MoneyText key="n" value={s.currentMonth.net} colored />],
                   [t('نسبة الادخار'), formatPercent(s.currentMonth.savingsRatePercent, { keepDecimals: true })],
                   [t('إجمالي الأرصدة'), <MoneyText key="b" value={s.totalBalance} />],
+                  [t('مديونية البطاقات'), <MoneyText key="c" value={s.creditCardDebt} />],
                   [t('متوقع صرفه هذا الشهر'), <MoneyText key="p" value={s.currentMonth.projectedMonthExpenses} />],
                   [t('متكررة خلال 30 يوماً'), t('{0} موعد', [s.recurring.next30Days.count])],
                   [t('استخدام الميزانية'), s.budget?.usagePercent ? formatPercent(s.budget.usagePercent, { keepDecimals: true }) : t('لا توجد ميزانية')],
@@ -326,6 +329,8 @@ function Chat({ status }: { status: AiStatus }) {
   const [question, setQuestion] = useState('');
   const [optimistic, setOptimistic] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<AiConversation | null>(null);
+  const desktop = useMediaQuery(DESKTOP_QUERY);
+  const [listOpen, setListOpen] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
 
   const conversations = useQuery({ queryKey: [KEY, 'conversations'], queryFn: () => api.get<AiConversation[]>('/ai/conversations') });
@@ -380,33 +385,55 @@ function Chat({ status }: { status: AiStatus }) {
     send(question);
   };
   const empty = messages.length === 0 && !optimistic;
+  const conversationList = (
+    <ul className={cn('overflow-y-auto p-2', desktop && 'max-h-72 lg:max-h-[28rem]')}>
+      {(conversations.data ?? []).length === 0 && <li className="px-2 py-3 text-xs text-slate-500">{t('لا توجد محادثات بعد.')}</li>}
+      {(conversations.data ?? []).map((c) => (
+        <li key={c.id} className="group flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => {
+            setConversationId(c.id);
+            setListOpen(false);
+          }}
+            className={cn(
+              'min-w-0 flex-1 truncate rounded-lg px-2.5 py-2 text-start text-[13px]',
+              c.id === conversationId ? 'bg-brand-50 font-semibold text-brand-800 dark:bg-brand-500/10 dark:text-brand-300' : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800',
+            )}
+          >
+            {c.title}
+          </button>
+          <Button size="sm" variant="ghost" icon={<Trash2 className="size-3.5" />} aria-label={t('حذف {0}', [c.title])} title={t('حذف')} onClick={() => setConfirmDelete(c)} />
+        </li>
+      ))}
+    </ul>
+  );
   const over = question.length > AI_LIMITS.maxQuestionChars;
 
   return (
     <div className="grid gap-4 lg:grid-cols-[16rem_1fr]">
-      <Card className="h-fit">
+      {!desktop && (
+        // Phones and tablets: the conversations in a sheet (Claude Design) — the chat takes the screen.
+        <div className="flex items-center justify-between gap-2">
+          <Button variant="secondary" size="sm" onClick={() => setListOpen(true)} aria-haspopup="dialog">
+            {t('المحادثات')} ({(conversations.data ?? []).length})
+          </Button>
+          <Button size="sm" variant="ghost" icon={<MessageSquarePlus className="size-4" />} onClick={() => setConversationId(null)}>
+            {t('محادثة جديدة')}
+          </Button>
+        </div>
+      )}
+      {!desktop && (
+        <Modal open={listOpen} onClose={() => setListOpen(false)} title={t('المحادثات')} guard={false}>
+          {conversationList}
+        </Modal>
+      )}
+      <Card className={cn('h-fit', !desktop && 'hidden')}>
         <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
           <span className="text-sm font-bold text-slate-800 dark:text-slate-100">{t('المحادثات')}</span>
           <Button size="sm" variant="ghost" icon={<MessageSquarePlus className="size-4" />} onClick={() => setConversationId(null)} aria-label={t('محادثة جديدة')} title={t('محادثة جديدة')} />
         </div>
-        <ul className="max-h-72 overflow-y-auto p-2 lg:max-h-[28rem]">
-          {(conversations.data ?? []).length === 0 && <li className="px-2 py-3 text-xs text-slate-500">{t('لا توجد محادثات بعد.')}</li>}
-          {(conversations.data ?? []).map((c) => (
-            <li key={c.id} className="group flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => setConversationId(c.id)}
-                className={cn(
-                  'min-w-0 flex-1 truncate rounded-lg px-2.5 py-2 text-start text-[13px]',
-                  c.id === conversationId ? 'bg-brand-50 font-semibold text-brand-800 dark:bg-brand-500/10 dark:text-brand-300' : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800',
-                )}
-              >
-                {c.title}
-              </button>
-              <Button size="sm" variant="ghost" icon={<Trash2 className="size-3.5" />} aria-label={t('حذف {0}', [c.title])} title={t('حذف')} onClick={() => setConfirmDelete(c)} />
-            </li>
-          ))}
-        </ul>
+        {conversationList}
       </Card>
 
       <Card className="flex min-h-[28rem] flex-col">
@@ -455,7 +482,10 @@ function Chat({ status }: { status: AiStatus }) {
           )}
           <div ref={endRef} />
         </div>
-        <form onSubmit={onSubmit} className="border-t border-slate-100 p-3 dark:border-slate-800">
+        <form
+          onSubmit={onSubmit}
+          className="border-t border-slate-100 p-3 max-lg:sticky max-lg:bottom-[calc(var(--mobile-nav-h)+env(safe-area-inset-bottom))] max-lg:z-10 max-lg:rounded-b-2xl max-lg:bg-white dark:border-slate-800 max-lg:dark:bg-slate-900"
+        >
           <div className="flex items-end gap-2">
             <textarea
               aria-label={t('سؤالك')}

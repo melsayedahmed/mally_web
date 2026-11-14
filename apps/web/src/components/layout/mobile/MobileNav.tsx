@@ -8,11 +8,12 @@
  */
 import { t } from '@pfm/shared';
 import { ChevronRight, Eye, EyeOff, LayoutGrid, List, type LucideIcon, House, Plus, Search, Wallet } from 'lucide-react';
-import { useEffect } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { useEffect, useSyncExternalStore } from 'react';
+import { Link, useLocation } from 'react-router';
 import { cn } from '../../../lib/cn';
 import { NotificationBell } from '../../../features/notifications/NotificationBell';
 import { APP_HOME, type NavItem } from '../navigation';
+import { useMobileBack, useMobileNav } from './mobileHistory';
 import { PeriodPill } from './PeriodSheet';
 
 interface MobileTab {
@@ -37,21 +38,42 @@ export const MOBILE_TABS: MobileTab[] = [
 const matches = (pathname: string, path: string) => pathname === path || pathname.startsWith(`${path}/`);
 /** The tab a page belongs to, if any (other pages belong to «المزيد»). */
 export const tabOf = (pathname: string) => MOBILE_TABS.find((tab) => tab.match.some((p) => matches(pathname, p)));
-/** A tab's own page: no back button there. */
+/** A tab's own page (its back button goes to الرئيسية). */
 const isTabRoot = (pathname: string) => MOBILE_TABS.some((tab) => tab.path === pathname);
 
 export const mobileIconButton =
   'grid size-10 min-[430px]:size-11 shrink-0 place-items-center rounded-xl text-slate-500 transition-colors hover:bg-slate-200/60 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white';
 
-/** Back: to the previous page in this tab's history, or the dashboard when the page was opened directly (a link, a notification). */
-function useBack() {
-  const navigate = useNavigate();
-  return () => {
-    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
-    if (idx > 0) navigate(-1);
-    else navigate(APP_HOME);
-  };
+/**
+ * A screen inside a page (a wallet's details on /wallets?wallet=ID): its own
+ * title in the phone header, with a back button to `fallback` when there is no history.
+ */
+interface SubScreen {
+  title: string;
+  fallback: string;
 }
+let subScreen: SubScreen | null = null;
+const subListeners = new Set<() => void>();
+const setSubScreen = (next: SubScreen | null) => {
+  subScreen = next;
+  subListeners.forEach((l) => l());
+};
+export function useMobileSubScreen(title: string | null, fallback: string) {
+  useEffect(() => {
+    if (title === null) return;
+    setSubScreen({ title, fallback });
+    return () => setSubScreen(null);
+  }, [title, fallback]);
+}
+const useSubScreen = () =>
+  useSyncExternalStore(
+    (l) => {
+      subListeners.add(l);
+      return () => subListeners.delete(l);
+    },
+    () => subScreen,
+    () => null,
+  );
 
 export function MobileHeader({
   current,
@@ -67,19 +89,22 @@ export function MobileHeader({
   onSearch: () => void;
 }) {
   const { pathname } = useLocation();
-  const back = useBack();
-  const home = !moreOpen && pathname === APP_HOME;
-  const root = moreOpen || isTabRoot(pathname);
+  const back = useMobileBack();
+  const shown = useSubScreen();
+  const sub = moreOpen ? null : shown;
+  const home = !moreOpen && !sub && pathname === APP_HOME;
+  const root = moreOpen || (!sub && isTabRoot(pathname));
   // A tab's own page is titled by its tab (Claude Design: «العمليات», not «معاملات الشهر»).
   const tabTitle = MOBILE_TABS.find((tab) => tab.path === pathname)?.label;
-  const title = moreOpen ? t('المزيد') : (tabTitle ?? current?.label ?? t('مالي'));
+  const title = moreOpen ? t('المزيد') : (sub?.title ?? tabTitle ?? current?.label ?? t('مالي'));
   const period = !moreOpen && current?.usesPeriod;
 
   return (
     <header className="sticky top-0 z-30 bg-slate-50 pt-[env(safe-area-inset-top)] lg:hidden print:hidden dark:bg-slate-950">
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-1 px-4 max-[359px]:px-3 min-[430px]:gap-2 sm:px-6">
-        {!root && (
-          <button type="button" onClick={back} className={cn(mobileIconButton, '-ms-1.5 text-slate-900 dark:text-white')} aria-label={t('رجوع')}>
+        {/* Back on every screen but الرئيسية: a tab or «المزيد» goes to الرئيسية, a page to where it was opened from (mobileHistory). */}
+        {!home && (
+          <button type="button" onClick={() => back({ top: root, pathname, tab: tabOf(pathname)?.path, parent: sub?.fallback })} className={cn(mobileIconButton, '-ms-1.5 text-slate-900 dark:text-white')} aria-label={t('رجوع')}>
             <ChevronRight className="size-6" />
           </button>
         )}
@@ -116,8 +141,9 @@ export function MobileHeader({
   );
 }
 
-export function BottomNav({ moreOpen, onMore, onAdd, onTab }: { moreOpen: boolean; onMore: () => void; onAdd: () => void; onTab: () => void }) {
+export function BottomNav({ moreOpen, onMore, onAdd }: { moreOpen: boolean; onMore: () => void; onAdd: () => void }) {
   const { pathname } = useLocation();
+  const { toTop, toHome } = useMobileNav();
   const currentTab = moreOpen ? undefined : tabOf(pathname);
 
   // While it shows, toasts and the install banner sit above it (index.css).
@@ -137,7 +163,17 @@ export function BottomNav({ moreOpen, onMore, onAdd, onTab }: { moreOpen: boolea
     const active = currentTab?.key === tab.key;
     const Icon = tab.icon;
     return (
-      <Link key={tab.key} to={tab.path} onClick={onTab} aria-current={active ? 'page' : undefined} className={item(active)}>
+      <Link
+        key={tab.key}
+        to={tab.path}
+        onClick={(e) => {
+          // A tab sits right above الرئيسية, whatever was open before it (Back from it goes to الرئيسية).
+          if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+          e.preventDefault();
+          if (tab.path === APP_HOME) toHome();
+          else toTop(tab.path);
+        }}
+        aria-current={active ? 'page' : undefined} className={item(active)}>
         <span className={pill(active)}>
           <Icon className="size-[22px]" strokeWidth={active ? 2.2 : 1.9} aria-hidden />
         </span>

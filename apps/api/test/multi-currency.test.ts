@@ -472,7 +472,7 @@ describe('reports: each currency on its own; consolidated only at a chosen rate'
     expect(o.kpis).toMatchObject({ monthlyIncome: '10000.00', monthlyExpenses: '2000.00', net: '8000.00', totalWalletBalance: '108000.00' });
     expect(o.byCurrency).toEqual([
       expect.objectContaining({ currency: 'EGP', walletBalance: '108000.00', income: '10000.00', expenses: '2000.00', net: '8000.00' }),
-      { currency: 'USD', walletBalance: '1389.99', income: '500.00', expenses: '110.01', net: '389.99', wallets: 1 },
+      { currency: 'USD', walletBalance: '1389.99', cardDebt: '0.00', income: '500.00', expenses: '110.01', net: '389.99', wallets: 1 }, // no credit card in USD
     ]);
     expect(o.wallets.map((w: { currency: string }) => w.currency)).not.toContain('USD');
 

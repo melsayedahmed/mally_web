@@ -6,7 +6,7 @@ import { Link, useSearchParams } from 'react-router';
 import { Button } from '../components/ui/Button';
 import { Badge, Card, CardHeader, MoneyText } from '../components/ui/Card';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
-import { type Column, DataTable } from '../components/ui/DataTable';
+import { type Column, DataTable, cardFromColumns } from '../components/ui/DataTable';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
 import { useToast } from '../components/ui/Toast';
 import { GoldCalculatorPanel, GoldCalculatorTable, type PurchaseInitial } from '../features/gold/calculator';
@@ -368,6 +368,7 @@ function MetalPage({ metal }: { metal: Metal }) {
         <DataTable
           rows={transactions}
           columns={columns}
+          mobile={cardFromColumns(columns, { title: 'weight', subtitle: 'date', value: 'sale' })}
           rowKey={(t) => t.id}
           pageSize={15}
           searchText={(t) => `${t.description ?? ''} ${t.weightGrams} ${t.notes ?? ''}`}
@@ -398,6 +399,7 @@ function MetalPage({ metal }: { metal: Metal }) {
           <DataTable
             rows={sales}
             columns={saleColumns}
+            mobile={cardFromColumns(saleColumns, { title: 'weight', subtitle: 'date', value: 'net' })}
             rowKey={(t) => t.id}
             pageSize={10}
             initialSort={{ key: 'date', dir: 'desc' }}

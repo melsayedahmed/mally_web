@@ -149,7 +149,8 @@ export const STATUS_CATALOG = {
     statuses: [
       { value: 'active', label: t('نشطة'), tone: 'success', description: t('متبقٍ على الاستحقاق أكثر من 90 يوماً.') },
       { value: 'near_maturity', label: t('قريبة الاستحقاق'), tone: 'warning', description: t('متبقٍ 90 يوماً أو أقل على الاستحقاق.') },
-      { value: 'matured', label: t('مستحقة'), tone: 'info', description: t('حلّ تاريخ الاستحقاق.') },
+      { value: 'matured', label: t('مستحقة'), tone: 'info', description: t('حلّ تاريخ الاستحقاق ولم يُسجَّل استلام الأصل بعد.') },
+      { value: 'redeemed', label: t('مستردة'), tone: 'neutral', description: t('استُلم أصل الشهادة في محفظة؛ لم تعد أصلاً قائماً. الاسترداد يخص الأصل: قد تبقى عوائد مستحقة لم تُستلم بعد.') },
     ],
   },
   certificateReturn: {
@@ -250,13 +251,14 @@ export const CERTIFICATE_RATE_TYPE_HINTS: Record<CertificateRateType, string> = 
 /** Rate types whose rate changes are recorded during the term (not preset). */
 export const CERTIFICATE_RECORDED_RATE_TYPES: readonly CertificateRateType[] = ['variable', 'floating'];
 
-/** Certificate status, derived from days remaining until maturity. */
-export const CERTIFICATE_STATUSES = ['active', 'near_maturity', 'matured'] as const;
+/** Certificate status: 'redeemed' once its principal came back to a wallet; otherwise from the days remaining until maturity. */
+export const CERTIFICATE_STATUSES = ['active', 'near_maturity', 'matured', 'redeemed'] as const;
 export type CertificateStatus = (typeof CERTIFICATE_STATUSES)[number];
 export const CERTIFICATE_STATUS_LABELS: Record<CertificateStatus, string> = {
   active: t('نشطة'),
   near_maturity: t('قريبة الاستحقاق'),
   matured: t('مستحقة'),
+  redeemed: t('مستردة'),
 };
 /** A certificate is "near maturity" within this many days. */
 export const CERTIFICATE_NEAR_MATURITY_DAYS = 90;

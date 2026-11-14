@@ -142,6 +142,21 @@ describe('read tools: the caller’s own data only', () => {
     await pro(ctx.user.id);
   });
 
+  it('list_wallets: a credit card is known by its linked card record, never by the wallet type', async () => {
+    // A wallet of type "card" without a credit card (kept as "card" for its negative opening balance) is an ordinary wallet.
+    await created(ctx.post('/api/wallets', { name: 'Fawry', type: 'card', openingBalance: '151.00', openingDate: '2026-01-01' }));
+    const card = await created(ctx.post('/api/credit-cards', { name: 'Cleaver', creditLimit: '20000', repaymentMode: 'purchase_days', repaymentDays: 55, openingDate: '2026-01-01' }));
+    const food = (await ctx.get('/api/categories')).body.data.find((c: { name: string }) => c.name === 'أكل').id;
+    await created(ctx.post(`/api/credit-cards/${card.id}/purchases?date=2026-10-15`, { date: '2026-10-01', amount: '4928.05', categoryId: food, description: 'مشتريات' }));
+    const client = await connect((await token()).token);
+    const r = data(await call(client, 'list_wallets'));
+    expect(r.wallets.find((w: { name: string }) => w.name === 'Fawry')).toMatchObject({ type: 'card', creditCard: false, balance: '151.00' });
+    expect(r.wallets.find((w: { name: string }) => w.name === 'Cleaver')).toMatchObject({ creditCard: true, balance: '-4928.05' });
+    // 10,000 + 151: Fawry counted, the credit card's debt left out of the total.
+    expect(r.totalsByCurrency).toEqual([{ currency: 'EGP', total: '10151.00' }]);
+    await client.close();
+  });
+
   it('a read-only connection lists the read tools only, and each answers', async () => {
     await created(ctx.post('/api/expenses', { date: '2026-10-05', amount: '250', walletId: bank, categoryId: (await ctx.get('/api/categories')).body.data.find((c: { name: string }) => c.name === 'أكل').id, description: 'غداء' }));
     const client = await connect((await token()).token);

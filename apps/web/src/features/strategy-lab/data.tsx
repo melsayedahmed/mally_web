@@ -32,6 +32,7 @@ import { formatShortDate, formatTimestamp } from '../../lib/format';
 import { intelligenceHeading, intelligencePanel } from '../investments/intelligence';
 import { fileBase64, newRequestId, previewPriceFile, useInstruments, useLabMutations, usePriceImports, useSeries, useSources } from './api';
 import { adjustmentText, basisOfIdentityText, dateFormatText, evidenceText, identityText, modeText, sourceKindText, statusText } from './labels';
+import { StackedTable } from '../../components/ui/StackedTable';
 
 const errMsg = (e: unknown) => (e instanceof ApiError ? e.message : t('حدث خطأ غير متوقع'));
 const muted = 'text-xs leading-5 text-slate-500';
@@ -283,7 +284,7 @@ function PreviewView({ preview: p, decisions, setDecision, mode, setMode }: { pr
         <details>
           <summary className="cursor-pointer text-sm font-semibold text-rose-700 dark:text-rose-300">{t('الصفوف المرفوضة ({0})', [p.rejectedTotal])}</summary>
           <p className={muted}>{(Object.entries(p.rejectedCounts) as [PriceRowError, number][]).map(([k, n]) => `${priceRowErrorText(k)}: ${n}`).join(' · ')}</p>
-          <div className={tableWrap}>
+          <StackedTable className={tableWrap}>
             <table className="w-full min-w-[480px] text-xs">
               <thead>
                 <tr className="text-slate-500">
@@ -304,7 +305,7 @@ function PreviewView({ preview: p, decisions, setDecision, mode, setMode }: { pr
                 ))}
               </tbody>
             </table>
-          </div>
+          </StackedTable>
           {p.rejectedTotal > p.rejected.length && <p className={muted}>{t('يظهر أول {0} فقط.', [p.rejected.length])}</p>}
         </details>
       )}
@@ -379,7 +380,7 @@ function PreviewInstrumentCard({ item: i, decision, onDecide }: { item: PreviewI
         ))}
       </ul>
       {i.diff && i.diff.changed.length > 0 && (
-        <div className={tableWrap}>
+        <StackedTable className={tableWrap}>
           <table className="w-full min-w-[420px] text-xs">
             <thead>
               <tr className="text-slate-500">
@@ -400,7 +401,7 @@ function PreviewInstrumentCard({ item: i, decision, onDecide }: { item: PreviewI
               ))}
             </tbody>
           </table>
-        </div>
+        </StackedTable>
       )}
     </div>
   );
@@ -515,7 +516,7 @@ function SeriesPanel({ instrumentId, sourceId, onClose }: { instrumentId: number
       <p className={muted}>
         {t('{0} يوم · أيام تداول بلا سعر {1} · فجوات طويلة {2} · قيم مستبدلة بالتصحيح {3}', [s.coverage.bars, s.coverage.missingTradingDays, s.coverage.gaps.length, s.superseded])}
       </p>
-      <div className={tableWrap}>
+      <StackedTable className={tableWrap}>
         <table className="w-full min-w-[520px] text-xs">
           <thead>
             <tr className="text-slate-500">
@@ -540,7 +541,7 @@ function SeriesPanel({ instrumentId, sourceId, onClose }: { instrumentId: number
             ))}
           </tbody>
         </table>
-      </div>
+      </StackedTable>
       {s.bars.length > recent.length && <p className={muted}>{t('أحدث {0} يوم من {1}.', [recent.length, s.bars.length])}</p>}
     </div>
   );

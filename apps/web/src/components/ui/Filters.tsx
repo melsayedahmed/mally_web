@@ -5,8 +5,9 @@ import { useEffect, useState } from 'react';
 import { cn } from '../../lib/cn';
 import { t as tl } from '@pfm/shared';
 
+// max-w-full: a select is as wide as its longest option — never wider than its row on a phone.
 export const filterControl =
-  'h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 shadow-xs transition-[border-color,box-shadow] placeholder:text-slate-400 hover:border-slate-300 focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/15 sm:h-9 dark:border-slate-700/80 dark:bg-slate-950/60 dark:text-slate-200 dark:placeholder:text-slate-500 dark:hover:border-slate-600 dark:focus:border-brand-400';
+  'h-10 max-w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 shadow-xs transition-[border-color,box-shadow] placeholder:text-slate-400 hover:border-slate-300 focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/15 sm:h-9 dark:border-slate-700/80 dark:bg-slate-950/60 dark:text-slate-200 dark:placeholder:text-slate-500 dark:hover:border-slate-600 dark:focus:border-brand-400';
 
 /** Segmented control container + option, shared by every mode / view switch. */
 export const segmented = 'flex rounded-lg bg-slate-100 p-0.5 ring-1 ring-inset ring-slate-200/70 dark:bg-slate-950/60 dark:ring-slate-800';

@@ -6,7 +6,8 @@ import { SearchBox, segment, segmented } from '../../components/ui/Filters';
 import { EmptyState, ErrorState, SkeletonTable } from '../../components/ui/States';
 import { api, ApiError } from '../../lib/api';
 import { cn } from '../../lib/cn';
-import { formatShortDate } from '../../lib/format';
+import { formatShortDate, formatWeekday } from '../../lib/format';
+import { DESKTOP_QUERY, useMediaQuery } from '../../lib/media';
 import { t } from '@pfm/shared';
 
 export function useWalletStatement(walletId: number, period: Period) {
@@ -49,6 +50,7 @@ export function visibleTotals(rows: readonly { signedAmount: string }[]): { infl
  */
 export function WalletStatement({ walletId, period }: { walletId: number; period: Period }) {
   const q = useWalletStatement(walletId, period);
+  const desktop = useMediaQuery(DESKTOP_QUERY);
   const [query, setQuery] = useState('');
   const [direction, setDirection] = useState<Direction>('all');
 
@@ -120,6 +122,8 @@ export function WalletStatement({ walletId, period }: { walletId: number; period
         <EmptyState title={t('لا توجد حركات في {0}', [label])} description={t('الرصيد لم يتغير خلال هذا الشهر.')} />
       ) : rows.length === 0 ? (
         <EmptyState compact title={t('لا توجد حركات مطابقة')} description={t('غيّر البحث أو الاتجاه.')} />
+      ) : !desktop ? (
+        <EntryCards rows={rows} />
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[540px] text-sm">
@@ -140,28 +144,7 @@ export function WalletStatement({ walletId, period }: { walletId: number; period
                       {WALLET_MOVEMENT_LABELS[e.kind]}
                       {e.counterpart && <span className="font-normal text-slate-500"> · {e.counterpart}</span>}
                     </p>
-                    {e.notes && <p className="line-clamp-1 text-xs text-slate-400">{e.notes}</p>}
-                    {e.conversion && (
-                      <p className="text-xs text-sky-700 dark:text-sky-300">
-                        {e.kind === 'transfer_out' ? t('وصل') : t('خرج')}{' '}<MoneyText value={e.conversion.amount} currency={e.conversion.currency} />{' '}
-                        <span className="num">{t('· بسعر 1 {0} = {1} {2}', [e.conversion.rateBase, e.conversion.rate, e.conversion.rateQuote])}</span>
-                      </p>
-                    )}
-                    {e.transferFee && e.kind === 'transfer_out' && e.transferFeePayer === 'source' && (
-                      <p className="text-xs text-amber-700 dark:text-amber-400">
-                        {t('+ رسوم')}{' '}<MoneyText value={e.transferFee} />{' '}{t('(مصروف منفصل) · إجمالي الخارج')}{' '}<MoneyText value={Money.of(e.amount).plus(e.transferFee).toString()} className="font-semibold" />
-                      </p>
-                    )}
-                    {e.expenseFee && e.kind === 'expense' && (
-                      <p className="text-xs text-amber-700 dark:text-amber-400">
-                        {t('+ رسوم')}{' '}<MoneyText value={e.expenseFee} />{' '}{t('(مصروف منفصل) · إجمالي الخصم')}{' '}<MoneyText value={Money.of(e.amount).plus(e.expenseFee).toString()} className="font-semibold" />
-                      </p>
-                    )}
-                    {e.transferFee && e.kind === 'transfer_in' && e.transferFeePayer === 'destination' && (
-                      <p className="text-xs text-amber-700 dark:text-amber-400">
-                        {t('− رسوم')}{' '}<MoneyText value={e.transferFee} />{' '}{t('(مصروف منفصل) · صافي الوارد')}{' '}<MoneyText value={Money.of(e.amount).minus(e.transferFee).toString()} className="font-semibold" />
-                      </p>
-                    )}
+                    <EntryLines e={e} />
                   </td>
                   <td className="px-4 py-2.5 text-end">
                     <MoneyText value={e.signedAmount} signed colored className="font-medium" />
@@ -180,5 +163,77 @@ export function WalletStatement({ walletId, period }: { walletId: number; period
         <MoneyText value={s.closingBalance} colored />
       </div>
     </Card>
+  );
+}
+
+type Entry = WalletStatementResponse['statement']['entries'][number];
+
+/** Notes, a conversion's other side and fees under a movement (table and phone cards alike). */
+function EntryLines({ e }: { e: Entry }) {
+  return (
+    <>
+          {e.notes && <p className="line-clamp-1 text-xs text-slate-400">{e.notes}</p>}
+          {e.conversion && (
+            <p className="text-xs text-sky-700 dark:text-sky-300">
+              {e.kind === 'transfer_out' ? t('وصل') : t('خرج')}{' '}<MoneyText value={e.conversion.amount} currency={e.conversion.currency} />{' '}
+              <span className="num">{t('· بسعر 1 {0} = {1} {2}', [e.conversion.rateBase, e.conversion.rate, e.conversion.rateQuote])}</span>
+            </p>
+          )}
+          {e.transferFee && e.kind === 'transfer_out' && e.transferFeePayer === 'source' && (
+            <p className="text-xs text-amber-700 dark:text-amber-400">
+              {t('+ رسوم')}{' '}<MoneyText value={e.transferFee} />{' '}{t('(مصروف منفصل) · إجمالي الخارج')}{' '}<MoneyText value={Money.of(e.amount).plus(e.transferFee).toString()} className="font-semibold" />
+            </p>
+          )}
+          {e.expenseFee && e.kind === 'expense' && (
+            <p className="text-xs text-amber-700 dark:text-amber-400">
+              {t('+ رسوم')}{' '}<MoneyText value={e.expenseFee} />{' '}{t('(مصروف منفصل) · إجمالي الخصم')}{' '}<MoneyText value={Money.of(e.amount).plus(e.expenseFee).toString()} className="font-semibold" />
+            </p>
+          )}
+          {e.transferFee && e.kind === 'transfer_in' && e.transferFeePayer === 'destination' && (
+            <p className="text-xs text-amber-700 dark:text-amber-400">
+              {t('− رسوم')}{' '}<MoneyText value={e.transferFee} />{' '}{t('(مصروف منفصل) · صافي الوارد')}{' '}<MoneyText value={Money.of(e.amount).minus(e.transferFee).toString()} className="font-semibold" />
+            </p>
+          )}
+    </>
+  );
+}
+
+/** Phones and tablets: the movements as cards, in the statement's own order, grouped by day. */
+function EntryCards({ rows }: { rows: Entry[] }) {
+  const days: { date: string; items: Entry[] }[] = [];
+  for (const e of rows) {
+    const last = days[days.length - 1];
+    if (last && last.date === e.date) last.items.push(e);
+    else days.push({ date: e.date, items: [e] });
+  }
+  return (
+    <div className="flex flex-col gap-3 px-3 py-3">
+      {days.map((d) => (
+        <section key={d.date} aria-label={`${formatWeekday(d.date)} · ${formatShortDate(d.date)}`}>
+          <h3 className="mb-1.5 px-1 text-xs font-bold text-slate-500 dark:text-slate-400">
+            {formatWeekday(d.date)} · <span className="num">{formatShortDate(d.date)}</span>
+          </h3>
+          <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-100 dark:divide-slate-800/70 dark:border-slate-800">
+            {d.items.map((e) => (
+              <li key={`${e.kind}-${e.sourceId}`} className="flex items-start gap-3 px-3 py-2.5">
+                <div className="min-w-0 flex-1 text-sm">
+                  <p className="font-semibold text-slate-800 dark:text-slate-100">
+                    {WALLET_MOVEMENT_LABELS[e.kind]}
+                    {e.counterpart && <span className="font-normal text-slate-500"> · {e.counterpart}</span>}
+                  </p>
+                  <EntryLines e={e} />
+                </div>
+                <div className="flex shrink-0 flex-col items-end gap-0.5">
+                  <MoneyText value={e.signedAmount} signed colored className="text-sm font-bold" />
+                  <span className="text-[11px] text-slate-500">
+                    {t('الرصيد بعدها')} <MoneyText value={e.balanceAfter} className="text-slate-600 dark:text-slate-300" />
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
   );
 }

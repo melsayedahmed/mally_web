@@ -7,6 +7,7 @@ import {
   certificateIssueDate,
   certificateReturnMonths,
   certificateStatus,
+  certificateReturnOutstanding,
   compareMonths,
   dailyTotals,
   pickTopWallet,
@@ -104,12 +105,63 @@ describe('certificate figures', () => {
       totalExpectedReturns: '98500.00',
       totalMaturityValue: '268500.00',
       heldPrincipal: '150000.00', // the redeemed certificate's principal is back in a wallet
+      openCount: 2,
+      remainingReturns: '0.00', // no outstanding returns passed in this fixture
+      remainingValue: '150000.00',
       totalAnnualReturn: '0.00', // no annual figures passed in this fixture
       totalReceivedReturns: '0.00',
       activeCount: 1,
       nearMaturityCount: 1,
-      maturedCount: 1,
+      maturedCount: 0, // redeemed: no longer an outstanding matured certificate
+      redeemedCount: 1,
     });
+  });
+
+  it("status: 'redeemed' once the principal is received, whatever the days remaining", () => {
+    expect(certificateStatus(-5, true)).toBe('redeemed');
+    expect(certificateStatus(200, true)).toBe('redeemed'); // redeemed early
+    expect(certificateStatus(-5, false)).toBe('matured');
+    expect(certificateStatus(200)).toBe('active');
+  });
+
+  it('a return is still owed while the principal is held, and once redeemed only if due on or before the redemption date', () => {
+    const due = (dueDate: string, status: 'expected' | 'received' = 'expected') => ({ dueDate, status });
+    expect(certificateReturnOutstanding(due('2027-01-15'), null)).toBe(true);
+    expect(certificateReturnOutstanding(due('2026-01-15', 'received'), null)).toBe(false);
+    expect(certificateReturnOutstanding(due('2026-06-15'), '2026-06-15')).toBe(true); // due on the redemption date
+    expect(certificateReturnOutstanding(due('2026-06-01'), '2026-06-15')).toBe(true); // due before it, not received: owed
+    expect(certificateReturnOutstanding(due('2026-09-15'), '2026-06-15')).toBe(false); // after it: never comes
+    expect(certificateReturnOutstanding(due('2026-06-01', 'received'), '2026-06-15')).toBe(false);
+  });
+
+  it('active, matured-unreceived and fully received: each counted once, in the right figure', () => {
+    const s = summarizeCertificates([
+      // Active: 100,000, 6,000 received, 18,000 still to come, earning 24,000 a year.
+      { principal: '100000', totalReturn: '24000', totalReceived: '124000', status: 'active', annualReturn: '24000', receivedTotal: '6000', outstandingReturns: '18000' },
+      // Matured, principal and its 10,000 return not received yet: still held, still owed, no longer earning.
+      { principal: '50000', totalReturn: '10000', totalReceived: '60000', status: 'matured', annualReturn: '10000', receivedTotal: '0', outstandingReturns: '10000' },
+      // Fully received: principal and its 8,000 return back in a wallet.
+      { principal: '40000', totalReturn: '8000', totalReceived: '48000', status: 'redeemed', redeemed: true, annualReturn: '8000', receivedTotal: '8000', outstandingReturns: '0' },
+    ]);
+    expect(s).toEqual({
+      count: 3,
+      openCount: 2,
+      totalPrincipal: '190000.00',
+      totalExpectedReturns: '42000.00',
+      totalMaturityValue: '232000.00',
+      heldPrincipal: '150000.00',
+      remainingReturns: '28000.00',
+      remainingValue: '178000.00',
+      totalAnnualReturn: '24000.00', // the active one only
+      totalReceivedReturns: '14000.00', // history: the redeemed certificate's return included
+      activeCount: 1,
+      nearMaturityCount: 0,
+      maturedCount: 1,
+      redeemedCount: 1,
+    });
+    // Nothing counted twice: what is held and still owed, plus what was received, is the whole of the open
+    // certificates' value plus the received certificate's return (its principal is back in the wallet).
+    expect(Number(s.remainingValue) + Number(s.totalReceivedReturns)).toBe(124000 + 60000 + 8000);
   });
 });
 

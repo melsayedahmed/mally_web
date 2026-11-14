@@ -354,7 +354,8 @@ function PaymentDetail({
             {payment.note && <> · {payment.note}</>}
           </p>
         </div>
-        <div className="flex gap-2">
+        {/* Wraps: both actions side by side are wider than a 340px phone in English. */}
+        <div className="flex flex-wrap gap-2">
           {!payment.fromEarlierSchedule && (
             <Button size="sm" variant="secondary" icon={<CalendarDays className="size-4" />} onClick={onAdjust}>
               {t('تعديل الموعد/المبلغ')}

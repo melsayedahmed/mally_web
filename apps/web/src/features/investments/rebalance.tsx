@@ -20,6 +20,7 @@ import { formatShortDate } from '../../lib/format';
 import { useInvestmentMutations, useRebalance } from './hooks';
 import { ChangeText, Kpi, formatPrice, formatQty } from './ui';
 import { t as tl } from '@pfm/shared';
+import { StackedTable } from '../../components/ui/StackedTable';
 
 type Draft = { targets: Record<number, string>; cash: string; remainderToCash: boolean; wholeShares: boolean };
 
@@ -131,7 +132,7 @@ export function RebalancePanel({ detail }: { detail: InvestmentPortfolioDetail }
       {result && !result.available && result.reason === 'not_100' && <p className="text-xs text-amber-700 dark:text-amber-300">{tl('النسب لا تساوي 100%؛ اكمل النسب أو فعّل «الباقي نقدية» لتظهر الكميات المقترحة.')}</p>}
       {result && result.untargeted > 0 && result.available && <p className="text-xs text-amber-700 dark:text-amber-300">{tl('{0} سهم بدون نسبة مستهدفة يُعامل كـ 0% (يُقترح بيعه بالكامل).', [result.untargeted])}</p>}
 
-      <div className="relative -mx-4 overflow-x-auto sm:mx-0">
+      <StackedTable className="relative -mx-4 overflow-x-auto sm:mx-0">
         <table className="w-full min-w-[760px] text-sm">
           <thead>
             <tr className="border-b border-slate-100 text-xs text-slate-500 dark:border-slate-800">
@@ -200,7 +201,7 @@ export function RebalancePanel({ detail }: { detail: InvestmentPortfolioDetail }
             </tr>
           </tbody>
         </table>
-      </div>
+      </StackedTable>
 
       {result?.available && (
         <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">

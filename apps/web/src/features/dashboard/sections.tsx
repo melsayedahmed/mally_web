@@ -29,6 +29,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   Coins,
+  CreditCard,
   Crown,
   Gem,
   HandCoins,
@@ -102,6 +103,7 @@ export const ACCENTS = {
   loans: 'bg-amber-500/10 text-amber-600 dark:text-amber-400',
   debts: 'bg-rose-500/10 text-rose-600 dark:text-rose-400',
   invest: 'bg-violet-500/10 text-violet-600 dark:text-violet-400',
+  cards: 'bg-orange-500/10 text-orange-600 dark:text-orange-400',
   worth: 'bg-brand-500/10 text-brand-600 dark:text-brand-400',
 } as const;
 
@@ -112,6 +114,7 @@ export function Kpi({
   children,
   footer,
   to,
+  className,
 }: {
   label: string;
   icon: LucideIcon;
@@ -119,6 +122,8 @@ export function Kpi({
   children: ReactNode;
   footer?: ReactNode;
   to?: string;
+  /** The tile's place in the grid (e.g. a span). */
+  className?: string;
 }) {
   const body = (
     <Card interactive={!!to} className="flex h-full flex-col p-4 sm:p-5">
@@ -133,9 +138,11 @@ export function Kpi({
     </Card>
   );
   return to ? (
-    <Link to={to} className="block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
+    <Link to={to} className={cn('block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500', className)}>
       {body}
     </Link>
+  ) : className ? (
+    <div className={className}>{body}</div>
   ) : (
     body
   );
@@ -171,6 +178,11 @@ export function CurrencyHeadlines({ rows }: { rows: CurrencyHeadline[] }) {
                 <dd className="truncate font-bold text-slate-900 dark:text-white">
                   <MoneyText value={r.walletBalance} colored={Money.of(r.walletBalance).isNegative()} />
                 </dd>
+                {Money.of(r.cardDebt).isPositive() && (
+                  <dd className="truncate text-[11px] text-orange-700 dark:text-orange-400">
+                    {tl('مديونية البطاقات')}{' '}<MoneyText value={r.cardDebt} />
+                  </dd>
+                )}
               </div>
               <div className="min-w-0">
                 <dt className="text-slate-500">{tl('دخل الشهر')}</dt>
@@ -653,12 +665,15 @@ type ReportMoney = MonthlyReport['money'] | undefined;
 type ReportBudget = MonthlyReport['budget'] | undefined;
 const comparisonByKey = (data: DashboardOverview) => Object.fromEntries(data.comparison.map((c) => [c.key, c])) as Record<ComparisonItem['key'], ComparisonItem>;
 
-/** The 8 headline figures (month and position), each linking to its page. */
+/**
+ * The 9 headline figures (month and position), each linking to its page. Wallets are what is owned (credit cards
+ * left out); the cards' debt is its own figure, owed as a positive amount; the net position subtracts it once.
+ */
 export function KpiGrid({ data, money }: { data: DashboardOverview; money: ReportMoney }) {
   const { kpis, savings } = data;
   const cmp = comparisonByKey(data);
   return (
-    <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4">
+    <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-3">
       <Kpi label={tl('دخل الشهر')} to="/income" icon={TrendingUp} accent="income" footer={<Trend item={cmp.income} />}>
         <MoneyText value={kpis.monthlyIncome} />
       </Kpi>
@@ -678,7 +693,7 @@ export function KpiGrid({ data, money }: { data: DashboardOverview; money: Repor
       >
         <MoneyText value={kpis.net} signed colored />
       </Kpi>
-      <Kpi label={tl('إجمالي أرصدة المحافظ')} to="/wallets" icon={Wallet} accent="wallet" footer={tl('المحافظ النشطة — الرصيد الحالي')}>
+      <Kpi label={tl('إجمالي أرصدة المحافظ')} to="/wallets" icon={Wallet} accent="wallet" footer={tl('المحافظ والحسابات النشطة — بدون البطاقات الائتمانية')}>
         <MoneyText value={kpis.totalWalletBalance} />
       </Kpi>
       <Kpi label={tl('سلف لم تُرد')} to="/loans" icon={HandCoins} accent="loans" footer={tl('مبالغ لك عند الآخرين')}>
@@ -687,10 +702,19 @@ export function KpiGrid({ data, money }: { data: DashboardOverview; money: Repor
       <Kpi label={tl('ديون لسه عليا')} to="/debts" icon={Landmark} accent="debts" footer={tl('مبالغ عليك للآخرين')}>
         <MoneyText value={kpis.outstandingDebts} />
       </Kpi>
+      <Kpi
+        label={tl('إجمالي مديونية البطاقات')}
+        to="/credit-cards"
+        icon={CreditCard}
+        accent="cards"
+        footer={Money.of(kpis.creditCardCredit).isPositive() ? <>{tl('رصيد دائن لك')}{' '}<MoneyText value={kpis.creditCardCredit} /></> : tl('المبلغ المستحق على البطاقات الائتمانية')}
+      >
+        <MoneyText value={kpis.creditCardDebt} />
+      </Kpi>
       <Kpi label={tl('الاستثمارات')} to="/gold" icon={Coins} accent="invest" footer={tl('الذهب + الشهادات + البورصة وسحابات الادخار')}>
         {money ? <MoneyText value={money.investmentValue} /> : <Skeleton className="h-7 w-32 max-w-full" />}
       </Kpi>
-      <Kpi label={tl('صافي الثروة')} to="/reports/monthly" icon={Gem} accent="worth" footer={tl('المحافظ + السلف + الاستثمارات + الأصول − الديون')}>
+      <Kpi className="col-span-2 xl:col-span-1" label={tl('صافي المركز المالي')} to="/reports/monthly" icon={Gem} accent="worth" footer={tl('المحافظ + السلف + الاستثمارات + الأصول − الديون − مديونية البطاقات')}>
         {money ? <MoneyText value={money.netFinancialPosition} colored={money.netFinancialPosition.startsWith('-')} /> : <Skeleton className="h-7 w-32 max-w-full" />}
       </Kpi>
     </div>
@@ -739,7 +763,9 @@ export function TopExpensesCard({ data, viewCurrency }: { data: DashboardOvervie
 
 /** Active wallets with their current balance. */
 export function WalletsCard({ data, viewCurrency }: { data: DashboardOverview; viewCurrency: string }) {
-  const walletMax = data.wallets.reduce((m, w) => Money.max(m, Money.of(w.balance).abs()), Money.zero());
+  const owned = data.wallets.filter((w) => !w.isCard);
+  const cards = data.wallets.filter((w) => w.isCard);
+  const walletMax = owned.reduce((m, w) => Money.max(m, Money.of(w.balance).abs()), Money.zero());
   return (
     <Card>
       <CardHeader title={tl('المحافظ')} subtitle={tl('الرصيد الحالي للمحافظ النشطة')} icon={<Wallet className="size-4" />} actions={<CardLink to="/wallets">{tl('كل المحافظ')}</CardLink>} />
@@ -754,7 +780,7 @@ export function WalletsCard({ data, viewCurrency }: { data: DashboardOverview; v
         </div>
       )}
       <ul className="flex flex-col gap-3 px-5 py-4">
-        {data.wallets.map((w) => (
+        {owned.map((w) => (
           <li key={w.walletId}>
             <div className="mb-1 flex items-center justify-between gap-3 text-sm">
               <span className="flex min-w-0 items-center gap-1.5">
@@ -775,6 +801,37 @@ export function WalletsCard({ data, viewCurrency }: { data: DashboardOverview; v
           </li>
         ))}
       </ul>
+      {cards.length > 0 && (
+        <div className="border-t border-slate-100 px-5 py-4 dark:border-slate-800">
+          <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-slate-500">
+            <CreditCard className="size-3.5" aria-hidden />
+            {tl('البطاقات الائتمانية')}
+            <span className="font-normal">— {tl('المبلغ المستحق')}</span>
+          </p>
+          <ul className="flex flex-col gap-2">
+            {cards.map((w) => {
+              const b = Money.of(w.balance);
+              return (
+                <li key={w.walletId} className="flex items-center justify-between gap-3 text-sm">
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <span className="truncate font-medium text-slate-700 dark:text-slate-200">{w.name}</span>
+                    {w.currency && <CurrencyTag currency={w.currency} />}
+                  </span>
+                  {b.isNegative() ? (
+                    <MoneyText value={b.negated().toString()} className="font-bold text-orange-700 dark:text-orange-400" />
+                  ) : b.isPositive() ? (
+                    <span className="text-xs text-emerald-700 dark:text-emerald-400">
+                      {tl('رصيد دائن لك')}{' '}<MoneyText value={b.toString()} className="font-bold" />
+                    </span>
+                  ) : (
+                    <span className="text-xs text-slate-500">{tl('لا مستحق')}</span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
     </Card>
   );
 }
@@ -880,7 +937,7 @@ export function InvestmentsBlock({ data, money }: { data: DashboardOverview; mon
               {money ? <MoneyText value={money.certificatesValue} /> : <Skeleton className="h-7 w-32 max-w-full" />}
             </p>
             <p className="mt-2 text-xs text-slate-500">
-              <span className="num">{investments.certificates.count}</span>{' '}{tl('شهادة ·')}{' '}<span className="num">{investments.certificates.nearMaturityCount}</span>{' '}{tl('قريبة الاستحقاق')}
+              <span className="num">{investments.certificates.openCount}</span>{' '}{tl('شهادة ·')}{' '}<span className="num">{investments.certificates.nearMaturityCount}</span>{' '}{tl('قريبة الاستحقاق')}
             </p>
           </Card>
         </Link>

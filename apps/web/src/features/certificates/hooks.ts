@@ -18,7 +18,7 @@ export function useCertificate(id: number | null) {
 export function useCertificateMutations() {
   const qc = useQueryClient();
   const invalidate = () =>
-    Promise.all(['certificates', 'income', 'income-plans', 'wallets', 'dashboard'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+    Promise.all(['certificates', 'income', 'income-plans', 'wallets', 'dashboard', 'calendar', 'zakat', 'reports'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
   return {
     create: useMutation({ mutationFn: (body: unknown) => api.post<CertificateDetail>('/certificates', body), onSuccess: invalidate }),
     update: useMutation({

@@ -663,9 +663,10 @@ export function AssociationsPage() {
                 {visible.map((a) => (
                   <Card key={a.id} className="flex flex-col gap-3 p-4">
                     <button type="button" className="flex flex-col gap-3 text-start" onClick={() => setDetailsId(a.id)}>
-                      <div className="flex items-center justify-between gap-2">
+                      {/* Wraps: on a narrow phone the badges move under the name instead of widening the card. */}
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-semibold text-slate-800 dark:text-slate-100">{a.name}</span>
-                        <span className="flex gap-1">
+                        <span className="flex flex-wrap gap-1">
                           {a.installmentsBehind > 0 && <Badge tone="danger">{tl('متأخر {0}', [a.installmentsBehind])}</Badge>}
                           <Badge tone="neutral" dot={false}>
                             {ASSOCIATION_FREQUENCY_LABELS[a.frequency]}

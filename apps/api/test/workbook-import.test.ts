@@ -4,7 +4,7 @@
  * accounting deliberately differs (loans given / debts repaid are not
  * expenses), the difference is asserted to be exactly those rows.
  */
-import { type AssociationTerms, Money, installmentsBehind, today } from '@pfm/shared';
+import { type AssociationTerms, FinanceDecimal, Money, annualReturn, exactAmountString, installmentsBehind, today } from '@pfm/shared';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { type ApiCall, importWorkbook } from '../src/seed/import-workbook';
 import {
@@ -310,10 +310,14 @@ describe('bank certificates (owner-provided figures)', () => {
   });
 
   it('totals: principal 55,000 · quarterly 2,893.75 · returns 34,725 · at maturity 89,725 · received 0', async () => {
+    // The workbook's one-year return (11,575) is that of all nine; the page's counts only those still earning —
+    // a matured certificate (no. 1, 2026-11-12) earns nothing more. Both from the same per-certificate figures.
+    const yearOf = (list: typeof CERTIFICATES) => exactAmountString(list.reduce((sum, c) => sum.plus(annualReturn(c.principal, c.annualRatePercent)), new FinanceDecimal(0)));
+    expect(yearOf(CERTIFICATES)).toBe(CF.totalAnnualReturn);
     expect((await get('/api/certificates')).summary).toMatchObject({
       count: 9,
       totalPrincipal: CF.totalPrincipal,
-      totalAnnualReturn: CF.totalAnnualReturn,
+      totalAnnualReturn: yearOf(CERTIFICATES.filter((c) => c.maturityDate > today())),
       totalExpectedReturns: CF.totalExpectedReturns,
       totalMaturityValue: CF.totalMaturityValue,
       heldPrincipal: CF.maturityPrincipal,

@@ -108,7 +108,11 @@ export interface Directory {
  */
 export async function loadDirectory(q: Queryable): Promise<Directory> {
   const [wallets, totals, categories, sources, cards, debts, loans] = await Promise.all([
-    q.query<Wallet & { id: number }>(`SELECT * FROM wallets WHERE status = 'active' AND type <> 'card' AND currency = account_currency() ORDER BY id`),
+    // Every active wallet except credit cards' ledgers (a linked credit card record — never the wallet type: a
+    // "card" wallet without a credit card is an ordinary wallet the assistant can record on).
+    q.query<Wallet & { id: number }>(
+      `SELECT w.* FROM wallets w WHERE w.status = 'active' AND NOT EXISTS (SELECT 1 FROM credit_cards cc WHERE cc.wallet_id = w.id) AND w.currency = account_currency() ORDER BY w.id`,
+    ),
     movementTotals(q),
     q.query<DirNamed>(`SELECT id, name FROM expense_categories WHERE status = 'active' ORDER BY sort_order, id`),
     q.query<DirNamed>(`SELECT id, name FROM income_sources WHERE status = 'active' ORDER BY id`),

@@ -4,6 +4,8 @@ import { AlertTriangle, CheckCircle2, CircleHelp, ExternalLink, XCircle } from '
 import { Badge, type BadgeTone, Card, CardHeader, ExactAmountText, MoneyText } from '../../components/ui/Card';
 import { StatTile } from '../transactions/charts';
 import { cn } from '../../lib/cn';
+import { CardList, Pairs } from '../../components/ui/DataTable';
+import { DESKTOP_QUERY, useMediaQuery } from '../../lib/media';
 import { formatDate, formatDecimal, formatShortDate } from '../../lib/format';
 import { t } from '@pfm/shared';
 
@@ -50,6 +52,8 @@ const td = 'px-3 py-2 align-top text-[13px]';
 /** A calculation (live or saved): status, figures, conditions and the full breakdown. */
 export function ZakatResultView({ result: r, saved = false }: { result: ZakatResult; saved?: boolean }) {
   const s = r.settings;
+  // Phones and tablets: the gold and certificate lines as cards (same figures) instead of wide tables.
+  const desktop = useMediaQuery(DESKTOP_QUERY);
   const refs = ZAKAT_REFERENCES.filter((x) => r.references.includes(x.id));
   const c = r.certificates;
   return (
@@ -109,6 +113,71 @@ export function ZakatResultView({ result: r, saved = false }: { result: ZakatRes
         />
         {r.gold.lines.length === 0 ? (
           <p className="px-5 py-4 text-sm text-slate-500">{t('لا يوجد ذهب محتفظ به في هذا التاريخ.')}</p>
+        ) : !desktop ? (
+          <>
+            <CardList
+              label={t('الذهب الاستثماري')}
+              rows={r.gold.lines}
+              rowKey={(l) => l.purchaseId}
+              card={{
+                title: (l) => (
+                  <span>
+                    {t('العيار')} {l.karat} · {grams(l.grossGrams)}
+                  </span>
+                ),
+                subtitle: (l) => (
+                  <>
+                    <span className="num">{formatShortDate(l.purchaseDate)}</span>
+                    {l.description && <span className="block">{l.description}</span>}
+                  </>
+                ),
+                value: (l) => (l.value ? <MoneyText value={l.value} /> : none),
+                details: (l) => (
+                  <Pairs
+                    items={[
+                      [t('ذهب خالص (عيار 24)'), grams(l.pureGrams)],
+                      [
+                        t('سعر الجرام'),
+                        l.price ? (
+                          <>
+                            <ExactAmountText value={l.price.pricePerGram} />
+                            <span className={cn('block text-[11px] font-normal', l.price.stale ? 'text-amber-600' : 'text-slate-500')}>
+                              {PRICE_METHOD[l.price.method]} · {formatShortDate(l.price.date)}
+                              {l.price.stale ? t(' · قديم') : ''}
+                            </span>
+                          </>
+                        ) : (
+                          <span className="text-amber-600">{t('لا يوجد سعر')}</span>
+                        ),
+                      ],
+                    ]}
+                  />
+                ),
+              }}
+            />
+            <div className="flex flex-col gap-1 border-t border-slate-100 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-800/50">
+              <p className="text-sm font-semibold text-slate-900 dark:text-white">{t('الإجمالي')}</p>
+              <Pairs
+                items={[
+                  [t('الوزن المتبقي'), grams(r.gold.totals.grossGrams)],
+                  [
+                    t('ذهب خالص (عيار 24)'),
+                    <>
+                      {grams(r.gold.totals.pureGrams)}
+                      <span className="block text-[11px] font-normal text-slate-500">{t('= {0} جم عيار {1}', [formatDecimal(r.gold.totals.nisabKaratGrams), r.nisab.karat])}</span>
+                    </>,
+                  ],
+                  [
+                    t('القيمة'),
+                    <>
+                      <MoneyText value={r.gold.totals.valuedTotal} />
+                      {r.gold.totals.missingPriceCount > 0 && <span className="block text-[11px] font-normal text-amber-600">{t('{0} جم بدون قيمة', [formatDecimal(r.gold.totals.unvaluedGrams)])}</span>}
+                    </>,
+                  ],
+                ]}
+              />
+            </div>
+          </>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[640px]">
@@ -181,6 +250,57 @@ export function ZakatResultView({ result: r, saved = false }: { result: ZakatRes
         />
         {c.lines.length === 0 ? (
           <p className="px-5 py-4 text-sm text-slate-500">{t('لا توجد شهادات قائمة أو عوائد مستلمة في هذه الفترة.')}</p>
+        ) : !desktop ? (
+          <>
+            <CardList
+              label={t('الشهادات البنكية')}
+              rows={c.lines}
+              rowKey={(l) => l.certificateId}
+              card={{
+                title: (l) => l.certificateNumber,
+                subtitle: (l) => (
+                  <>
+                    {l.bankName ?? t('بدون بنك')}{' '}{t('· استحقاق')}{' '}<span className="num">{formatShortDate(l.maturityDate)}</span>
+                  </>
+                ),
+                value: (l) => <MoneyText value={c.tenth ? l.tenthReturns : Money.of(l.includedPrincipal).plus(l.includedReturns)} />,
+                valueSub: () => t('المحتسب'),
+                extra: (l) =>
+                  (!l.held || l.restricted) && (
+                    <span className="mt-1 flex flex-wrap gap-1">
+                      {!l.held && <Badge dot={false}>{t('مستردة')}</Badge>}
+                      {l.restricted && (
+                        <Badge tone="warning" dot={false}>
+                          {t('قبل الاستحقاق')}
+                        </Badge>
+                      )}
+                    </span>
+                  ),
+                details: (l) => (
+                    <Pairs
+                      items={[
+                        [t('الأصل القائم'), <MoneyText value={l.principalHeld} />],
+                        [t('عوائد مستلمة في الفترة'), <MoneyText value={l.returnsReceivedInPeriod} />],
+                        [t('مستحقة ولم يُسجل استلامها'), <MoneyText value={l.returnsDueUnconfirmed} className="text-slate-500" />],
+                        [t('لم تستحق بعد'), <MoneyText value={l.returnsNotYetDue} className="text-slate-500" />],
+                      ]}
+                    />
+                ),
+              }}
+            />
+            <div className="flex flex-col gap-1 border-t border-slate-100 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-800/50">
+              <p className="text-sm font-semibold text-slate-900 dark:text-white">{t('الإجمالي')}</p>
+              <Pairs
+                items={[
+                  [t('الأصل القائم'), <MoneyText value={c.totals.principalHeld} />],
+                  [t('عوائد مستلمة في الفترة'), <MoneyText value={c.totals.returnsReceivedInPeriod} />],
+                  [t('مستحقة ولم يُسجل استلامها'), <MoneyText value={c.totals.returnsDueUnconfirmed} />],
+                  [t('لم تستحق بعد'), <MoneyText value={c.totals.returnsNotYetDue} />],
+                  [t('المحتسب'), <MoneyText value={c.tenth ? c.tenth.base : c.totals.included} />],
+                ]}
+              />
+            </div>
+          </>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px]">

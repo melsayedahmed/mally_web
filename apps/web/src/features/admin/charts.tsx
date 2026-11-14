@@ -15,7 +15,8 @@ import { t as tl } from '@pfm/shared';
 const compact = { format: (v: number) => formatCompact(v) };
 const integer = { format: (v: number) => formatCount(v) };
 
-function useWidth(min = 300) {
+// Never wider than its card (a 320px phone leaves ~254px); labels thin themselves out.
+function useWidth(min = 240) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(640);
   useLayoutEffect(() => {

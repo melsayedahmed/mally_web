@@ -33,6 +33,7 @@ import { useAnalysis } from './hooks';
 import { ChangeText, Kpi, PercentPill, PerformanceChart, niceTicks, useWidth } from './ui';
 import { t as tl } from '@pfm/shared';
 import { appLocale } from '@pfm/shared';
+import { StackedTable } from '../../components/ui/StackedTable';
 
 export const STATE_TEXT: Record<BenchmarkStatus['state'], string> = {
   not_configured: tl('لا يوجد مزود بيانات سوق مُفعّل على هذا الخادم، لذلك لا تتوفر أسعار إغلاق المؤشر. لا تُعرض أي قيم تقديرية بدلاً منها.'),
@@ -65,7 +66,7 @@ const periodName = (r: InvestmentPeriodComparison) => (r.period === 'custom' ? t
 export function PeriodsTable({ rows, benchmark }: { rows: InvestmentPeriodComparison[]; benchmark: BenchmarkStatus }) {
   const withBenchmark = benchmark.state === 'active';
   return (
-    <div className="relative -mx-4 overflow-x-auto sm:mx-0">
+    <StackedTable className="relative -mx-4 overflow-x-auto sm:mx-0">
       <table className="w-full min-w-[560px] text-sm">
         <thead>
           <tr className="border-b border-slate-100 text-xs text-slate-500 dark:border-slate-800">
@@ -111,7 +112,7 @@ export function PeriodsTable({ rows, benchmark }: { rows: InvestmentPeriodCompar
           ))}
         </tbody>
       </table>
-    </div>
+    </StackedTable>
   );
 }
 
@@ -303,7 +304,7 @@ function AnalysisBody({ a, range, setRange }: { a: InvestmentPerformanceAnalysis
           <h3 id="stock-risk-title" className="mb-2 text-sm font-bold text-slate-800 dark:text-slate-100">
             {tl('المخاطر حسب السهم')}{' '}<span className="text-xs font-normal text-slate-500">{tl('(من أسعار السهم المسجلة · {0})', [riskPeriod])}</span>
           </h3>
-          <div className="relative -mx-4 overflow-x-auto sm:mx-0">
+          <StackedTable className="relative -mx-4 overflow-x-auto sm:mx-0">
             <table className="w-full min-w-[560px] text-sm">
               <thead>
                 <tr className="border-b border-slate-100 text-xs text-slate-500 dark:border-slate-800">
@@ -337,7 +338,7 @@ function AnalysisBody({ a, range, setRange }: { a: InvestmentPerformanceAnalysis
                 ))}
               </tbody>
             </table>
-          </div>
+          </StackedTable>
           <p className="mt-1 text-[11px] text-slate-500">{tl('لا تتوفر بيانات قطاعات للأسهم، لذلك لا يُعرض تقسيم حسب القطاع. التقلب لكل سهم منفصل ولا يجمع ارتباطات الأسهم ببعضها.')}</p>
         </section>
       )}

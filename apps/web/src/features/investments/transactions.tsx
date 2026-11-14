@@ -146,7 +146,8 @@ export function TransactionsTable({
         <EmptyState compact icon={<Receipt />} title={tl('لا توجد عمليات')} description={detail.transactions.length ? tl('لا توجد عمليات بهذا التصنيف.') : tl('سجّل أول عملية شراء أو إضافة رأس مال.')} />
       ) : (
         <>
-          <div className="mt-3 hidden overflow-x-auto lg:block">
+          {/* relative: the sr-only header labels (absolute) stay inside this scroller instead of widening the page. */}
+          <div className="relative mt-3 hidden overflow-x-auto lg:block">
             <table className="w-full min-w-[960px] border-t border-slate-100 text-sm dark:border-slate-800">
               <caption className="sr-only">{tl('سجل عمليات المحفظة — المبالغ بالجنيه المصري')}</caption>
               <thead className="bg-slate-50/80 text-xs text-slate-500 dark:bg-slate-800/40 dark:text-slate-400">

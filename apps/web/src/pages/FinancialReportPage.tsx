@@ -21,6 +21,7 @@ import { type ReportScope, useFinancialReports, useMonthlyReport } from '../feat
 import { StatTile } from '../features/transactions/charts';
 import { ApiError } from '../lib/api';
 import { cn } from '../lib/cn';
+import { DESKTOP_QUERY, useMediaQuery } from '../lib/media';
 import { formatDate } from '../lib/format';
 import { usePeriod } from '../state/period';
 import { FirstUseHint } from '../features/hints/FirstUseHint';
@@ -229,6 +230,30 @@ function Note({ label, value, count }: { label: string; value: string; count: nu
 type Cell = React.ReactNode;
 
 function Table({ head, rows, foot }: { head: string[]; rows: Cell[][]; foot: Cell[] }) {
+  const desktop = useMediaQuery(DESKTOP_QUERY);
+  // Phones and tablets: each row as a line — its first cell, then «column: value» for the others.
+  if (!desktop) {
+    const line = (r: Cell[], key: number | string, total = false) => (
+      <li key={key} className={cn('flex flex-col gap-1 px-4 py-2.5', total && 'bg-slate-50/70 font-bold dark:bg-slate-800/40')}>
+        <span className={cn('text-sm', total ? 'text-slate-900 dark:text-white' : 'font-semibold text-slate-800 dark:text-slate-100')}>{r[0]}</span>
+        <span className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-slate-500">
+          {r.slice(1).map((c, j) =>
+            c === '' || c === null || c === undefined ? null : (
+              <span key={j} className="inline-flex items-center gap-1">
+                {head[j + 1]}: <span className="num font-semibold text-slate-800 dark:text-slate-100">{c}</span>
+              </span>
+            ),
+          )}
+        </span>
+      </li>
+    );
+    return (
+      <ul className="divide-y divide-slate-100 border-t border-slate-100 dark:divide-slate-800 dark:border-slate-800">
+        {rows.length === 0 ? <li className="px-4 py-4 text-center text-sm text-slate-500">{t('لا توجد حركات في هذه الفترة')}</li> : rows.map((r, i) => line(r, i))}
+        {line(foot, 'total', true)}
+      </ul>
+    );
+  }
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">

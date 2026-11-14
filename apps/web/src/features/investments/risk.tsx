@@ -52,6 +52,7 @@ import { GAP_TEXT, ProvenanceLine, intelligenceHeading, intelligencePanel } from
 import { intelligenceStockPath } from './intelligence-nav';
 import { Kpi, MarketStatusLine, PriceText, formatQty } from './ui';
 import { orDash } from '../../lib/display';
+import { StackedTable } from '../../components/ui/StackedTable';
 
 export const alertsTabPath = (portfolioId: number) => `/investments/${portfolioId}?tab=alerts`;
 
@@ -426,7 +427,7 @@ function DrawdownPanel({ data }: { data: RiskReport }) {
         </>
       )}
       {data.holdings.some((h) => h.priced) && (
-        <div className="relative -mx-4 overflow-x-auto sm:mx-0">
+        <StackedTable className="relative -mx-4 overflow-x-auto sm:mx-0">
           <table className="w-full min-w-[480px] text-sm">
             <caption className="px-3 pb-2 text-start text-xs font-semibold text-slate-600 dark:text-slate-300">{t('تراجع كل سهم (من أسعاره المسجلة، معدلة للتجزئة)')}</caption>
             <thead>
@@ -448,7 +449,7 @@ function DrawdownPanel({ data }: { data: RiskReport }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </StackedTable>
       )}
     </section>
   );
@@ -615,7 +616,7 @@ function SavedRiskReward({ data }: { data: RiskReport }) {
       <p className="text-xs leading-5 text-slate-500">
         {t('العائد المحتمل ÷ المخاطرة المحتملة من السعر الحالي، باستخدام أقرب تنبيه سعر محفوظ تحت السعر (وقف الخسارة) وفوقه (الهدف). لا يُفترض أي مستوى غير محفوظ. الأسعار والتقديرات لا تشمل الرسوم.')}
       </p>
-      <div className="relative -mx-4 overflow-x-auto sm:mx-0">
+      <StackedTable className="relative -mx-4 overflow-x-auto sm:mx-0">
         <table className="w-full min-w-[560px] text-sm">
           <thead>
             <tr className="border-b border-slate-100 text-xs text-slate-500 dark:border-slate-800">
@@ -645,7 +646,7 @@ function SavedRiskReward({ data }: { data: RiskReport }) {
             })}
           </tbody>
         </table>
-      </div>
+      </StackedTable>
     </section>
   );
 }
@@ -722,7 +723,7 @@ function StressPanel({ data }: { data: RiskReport }) {
             <Kpi label={t('الخسارة المقدرة')}><MoneyText value={`-${r.loss}`} signed colored /></Kpi>
             <Kpi label={t('نسبة الخسارة من المحفظة')}><Pct value={r.lossPercent === null ? null : `-${r.lossPercent}`} /></Kpi>
           </div>
-          <div className="relative -mx-4 overflow-x-auto sm:mx-0">
+          <StackedTable className="relative -mx-4 overflow-x-auto sm:mx-0">
             <table className="w-full min-w-[480px] text-sm">
               <caption className="px-3 pb-2 text-start text-xs font-semibold text-slate-600 dark:text-slate-300">{t('أكبر المساهمين في الخسارة أولًا')}</caption>
               <thead>
@@ -744,7 +745,7 @@ function StressPanel({ data }: { data: RiskReport }) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </StackedTable>
           {r.excluded > 0 && <p className="text-xs text-slate-500">{t('{0} سهم بدون سعر لم يدخل في السيناريو.', [r.excluded])}</p>}
         </>
       )}

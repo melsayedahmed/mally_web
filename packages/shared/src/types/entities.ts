@@ -97,6 +97,11 @@ export interface Wallet extends Auditable, WalletTransferFeeFields {
   isSavings: boolean;
   /** The currency every amount of the wallet is in (ISO 4217). Fixed once the wallet has a record. */
   currency: string;
+  /**
+   * A credit card's ledger: true only when a credit card record is linked to this wallet. The wallet type
+   * alone never decides it — a wallet of type "card" without a linked credit card is an ordinary wallet.
+   */
+  isCreditCard?: boolean;
 }
 
 export interface WalletWithBalance extends Wallet {
@@ -780,6 +785,10 @@ export interface CertificateListItem extends BankCertificate, CertificateFigures
   receivedCount: number;
   /** Σ actual amounts received so far. */
   receivedTotal: MoneyString;
+  /** Returns not yet received that are still owed (certificateReturnOutstanding): their count and Σ expected amounts. */
+  outstandingCount: number;
+  outstandingTotal: MoneyString;
+  /** The earliest return still owed. */
   nextReturn: { sequence: number; dueDate: IsoDate; expectedAmount: MoneyString } | null;
   /** Rate changes after issue, by date (preset years of a declining certificate, or recorded changes). */
   rateChanges: CertificateRateChange[];

@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Button } from '../../components/ui/Button';
 import { Card, MoneyText } from '../../components/ui/Card';
-import { type Column, DataTable } from '../../components/ui/DataTable';
+import { type Column, DataTable, cardFromColumns } from '../../components/ui/DataTable';
 import { filterControl, segment, segmented } from '../../components/ui/Filters';
 import { EmptyState, ErrorState, Skeleton } from '../../components/ui/States';
 import { ProjectFormModal } from '../../features/freelance/forms';
@@ -155,6 +155,7 @@ export function FreelanceProjectsPage() {
           <DataTable
             rows={rows}
             columns={columns}
+            mobile={cardFromColumns(columns, { title: 'name', value: 'contract' })}
             rowKey={(p) => p.id}
             loading={q.isLoading}
             searchText={(p) => `${p.name} ${p.clientName} ${p.serviceType ?? ''} ${p.tags.map((t) => t.name).join(' ')}`}

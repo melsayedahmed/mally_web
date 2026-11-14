@@ -17,7 +17,7 @@ import { type ReactNode, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { Badge, type BadgeTone, Card, CardHeader } from '../../components/ui/Card';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
-import { type Column, DataTable } from '../../components/ui/DataTable';
+import { type Column, DataTable, cardFromColumns } from '../../components/ui/DataTable';
 import { SelectField, TextAreaField, TextField } from '../../components/ui/Field';
 import { SearchBox, filterControl, segment, segmented, useDebounced } from '../../components/ui/Filters';
 import { Modal } from '../../components/ui/Modal';
@@ -457,6 +457,7 @@ function SecuritiesTab() {
         <DataTable
           rows={q.data?.items ?? []}
           columns={columns}
+          mobile={cardFromColumns(columns, { title: 'symbol', subtitle: 'name' })}
           rowKey={(s) => s.id}
           loading={q.isPending}
           empty={<EmptyState icon={<Database />} title={tl('لا توجد أوراق مالية مطابقة')} description={tl('أضف ورقة مالية يدوياً أو فعّل مزود أسعار مرخصاً وقم بالمزامنة.')} />}

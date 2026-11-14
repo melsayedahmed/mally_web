@@ -49,6 +49,7 @@ import {
   type LifePlanInput,
   type LifeRecommendation,
   Money,
+  walletPosition,
   type ObligationWindow,
   type PlanStrategy,
   type PlannedPaymentMethod,
@@ -387,8 +388,10 @@ async function holdingsOf(q: Queryable, currencies: string[], today: IsoDate, ma
   return Promise.all(
     currencies.map(async (currency): Promise<CurrencyHoldings> => {
       const mine = wallets.filter((w) => w.currency === currency);
-      const liquid = Money.sum(mine.filter((w) => w.type !== 'card').map((w) => w.balance.balance));
-      const cardDebt = Money.sum(mine.filter((w) => w.type === 'card').map((w) => (Money.of(w.balance.balance).isNegative() ? Money.of(w.balance.balance).negated() : Money.zero())));
+      // Wallets owned and credit cards owed apart — by the linked credit card, never the wallet type.
+      const position = walletPosition(mine.map((w) => ({ isCreditCard: w.isCreditCard, balance: w.balance.balance })));
+      const liquid = Money.of(position.walletBalance);
+      const cardDebt = Money.of(position.cardDebt);
       const d = await getDashboardOverview(q, periodOf(today), today, market, await currencyOnly(q, currency));
       return {
         currency,

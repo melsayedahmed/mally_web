@@ -25,6 +25,7 @@ import {
   previousPeriod,
   toPercentString,
   upcomingDates,
+  walletPosition,
 } from '@pfm/shared';
 import type { Queryable } from '../db/client';
 import { NO_MARKET_DATA, type MarketData } from '../market-data/provider';
@@ -139,13 +140,15 @@ export async function buildSnapshot(q: Queryable, today: IsoDate, market: Market
   const wallets = (await listWalletsWithBalances(q, { asOf: today })).filter((w) => w.status !== 'archived');
   const account = await accountCurrency(q);
   const own = wallets.filter((w) => w.currency === account);
+  const ownPosition = walletPosition(own.map((w) => ({ isCreditCard: w.isCreditCard, balance: w.balance.balance })));
   const others = [...new Set(wallets.map((w) => w.currency).filter((c) => c !== account))];
   const otherCurrencies = await Promise.all(
     others.map(async (currency) => {
       const view = await currencyOnly(q, currency);
       const range = periodRange(current);
       const [monthIncome, monthExpenses] = await Promise.all([sumInRange(q, 'income_transactions', range, view), sumInRange(q, 'expense_transactions', range, view)]);
-      return { currency, totalBalance: Money.sum(wallets.filter((w) => w.currency === currency).map((w) => w.balance.balance)).toString(), monthIncome, monthExpenses };
+      const position = walletPosition(wallets.filter((w) => w.currency === currency).map((w) => ({ isCreditCard: w.isCreditCard, balance: w.balance.balance })));
+      return { currency, totalBalance: position.walletBalance, creditCardDebt: position.cardDebt, monthIncome, monthExpenses };
     }),
   );
 
@@ -191,7 +194,8 @@ export async function buildSnapshot(q: Queryable, today: IsoDate, market: Market
     incomeSources,
     budget,
     wallets: wallets.map((w) => ({ name: w.name, type: w.type, currency: w.currency, balance: w.balance.balance })),
-    totalBalance: Money.sum(own.map((w) => w.balance.balance)).toString(),
+    totalBalance: ownPosition.walletBalance,
+    creditCardDebt: ownPosition.cardDebt,
     otherCurrencies,
     recurring: {
       active: rules.slice(0, 30).map((r) => ({ name: r.name, kind: r.kind, amount: r.amount, schedule: frequencyLabel(r.frequency, r.interval), nextDate: r.nextDate })),

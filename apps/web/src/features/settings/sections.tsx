@@ -12,6 +12,7 @@ import type { ReactNode } from 'react';
 import { Card, MoneyText } from '../../components/ui/Card';
 import type { Column } from '../../components/ui/DataTable';
 import { CurrencyAmounts, CurrencyTag, totalsByCurrency } from '../currency/ui';
+import { cardDebtTotals, walletTotals } from '../wallets/cards';
 import { CategoryFormModal } from './CategoryFormModal';
 import { IncomeSourceFormModal } from './IncomeSourceFormModal';
 import { MasterSection } from './MasterSection';
@@ -166,11 +167,15 @@ export function WalletsSection() {
           <SummaryTiles
             tiles={[
               // Per currency: wallets of different currencies are never added together.
+              // Credit cards are owed, not owned: their debt has its own tile, never inside the wallets' total.
               {
                 label: tl('إجمالي الأرصدة'),
-                value: <CurrencyAmounts amounts={totalsByCurrency(rows as unknown as WalletListItem[], (w) => w.currency, (w) => w.balance.balance)} colored />,
-                hint: tl('كل المحافظ (المؤرشفة رصيدها صفر)'),
+                value: <CurrencyAmounts amounts={walletTotals(rows as unknown as WalletListItem[])} colored />,
+                hint: tl('كل المحافظ بدون البطاقات الائتمانية (المؤرشفة رصيدها صفر)'),
               },
+              ...(cardDebtTotals(rows as unknown as WalletListItem[]).length
+                ? [{ label: tl('إجمالي مديونية البطاقات'), value: <CurrencyAmounts amounts={cardDebtTotals(rows as unknown as WalletListItem[])} />, hint: tl('المبلغ المستحق على البطاقات الائتمانية') }]
+                : []),
               { label: tl('إجمالي الأرصدة الافتتاحية'), value: <CurrencyAmounts amounts={totalsByCurrency(live, (w) => w.currency, (w) => w.openingBalance)} /> },
               { label: tl('محافظ نشطة'), value: <span className="num">{rows.filter((r) => r.status === 'active').length}</span> },
             ]}

@@ -431,10 +431,13 @@ const RECEIPT_HINTS: Record<CertificateReceiptMethod, string> = {
 export function ReceiveReturnModal({
   certificate,
   ret,
+  exceptionalAfter,
   onClose,
 }: {
   certificate: { id: number; certificateNumber: string; walletId: number | null; returnWalletId: number | null };
   ret: Pick<CertificateReturnItem, 'id' | 'sequence' | 'dueDate' | 'amount' | 'destinationWalletId'>;
+  /** The redemption date, when this return falls after an early redemption (not expected): an exceptional receipt. */
+  exceptionalAfter?: string;
   onClose: () => void;
 }) {
   const { receive } = useCertificateMutations();
@@ -480,7 +483,11 @@ export function ReceiveReturnModal({
       onClose={onClose}
       busy={receive.isPending}
       size="sm"
-      title={tl('استلام العائد {0} — شهادة {1}', [ret.sequence, certificate.certificateNumber])}
+      title={
+        exceptionalAfter
+          ? tl('تسجيل استلام استثنائي — العائد {0} — شهادة {1}', [ret.sequence, certificate.certificateNumber])
+          : tl('استلام العائد {0} — شهادة {1}', [ret.sequence, certificate.certificateNumber])
+      }
       description={tl('المتوقع {0} بتاريخ {1}.', [formatMoney(ret.amount), formatDate(ret.dueDate)])}
       footer={
         confirming ? (
@@ -498,6 +505,11 @@ export function ReceiveReturnModal({
       }
     >
       <form id="receive-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
+        {exceptionalAfter && (
+          <p role="note" className="rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-800 ring-1 ring-inset ring-amber-200/70 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-500/20">
+            {tl('استُرد أصل الشهادة في {0}، قبل موعد هذا العائد، فلا يُتوقع صرفه. سجّل استلامه فقط إن دفعه البنك فعلاً؛ يُسجَّل كأي عائد مستلم.', [formatDate(exceptionalAfter)])}
+          </p>
+        )}
         {confirming ? (
           <div className="flex flex-col gap-3 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700" role="status" aria-label={tl('مراجعة الاستلام')}>
             <p className="font-semibold text-slate-800 dark:text-slate-100">{tl('راجع قبل التأكيد')}</p>

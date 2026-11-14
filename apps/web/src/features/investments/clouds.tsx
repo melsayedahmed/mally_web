@@ -214,7 +214,7 @@ export function CloudsPanel({ portfolioId, embedded = false }: { portfolioId?: n
           )}
           <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" aria-label={tl('السحابات')}>
             {list.map((v) => (
-              <li key={v.cloud.id}>
+              <li key={v.cloud.id} className="min-w-0">
                 <CloudCard view={v} showPortfolio={!portfolioId} onOpen={() => setDialog({ type: 'detail', id: v.cloud.id })} onMove={(txType) => setDialog({ type: 'move', view: v, txType })} />
               </li>
             ))}

@@ -20,6 +20,7 @@ import { useState } from 'react';
 import { MoneyText } from '../../components/ui/Card';
 import { MoneyField, SelectField, TextField } from '../../components/ui/Field';
 import { t } from '@pfm/shared';
+import { StackedTable } from '../../components/ui/StackedTable';
 
 const egp = (v: string) => t('{0} ج.م', [formatMoney(v, { withCurrency: false })]);
 
@@ -200,7 +201,7 @@ export function TransferFeeSection({
                 className="h-8 w-32 rounded-lg border border-slate-200 bg-white px-2 text-xs dark:border-slate-700 dark:bg-slate-900"
               />
             </div>
-            <div className="overflow-x-auto">
+            <StackedTable className="overflow-x-auto">
               <table className="w-full min-w-[300px] text-xs">
                 <thead className="text-slate-500">
                   <tr>
@@ -235,7 +236,7 @@ export function TransferFeeSection({
                   })}
                 </tbody>
               </table>
-            </div>
+            </StackedTable>
             <p className="mt-2 text-[11px] leading-5 text-slate-500">{t('الرسوم = الرسوم الثابتة + الجزء المتغير، ثم تُحصر بين الحد الأدنى والأقصى. القيم أمثلة توضيحية لطريقة الحساب.')}</p>
           </div>
         </>

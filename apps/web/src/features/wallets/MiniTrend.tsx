@@ -64,13 +64,14 @@ const TONE = {
 } as const;
 const ICON = { up: ArrowUpRight, down: ArrowDownRight, flat: Minus } as const;
 
-export function MiniTrend({ trend, loading }: { trend: WalletTrend | undefined; loading: boolean }) {
+/** `wide`: the line fills the space beside the figure (the phone's «اتجاه الرصيد» card); otherwise the card's small sparkline. */
+export function MiniTrend({ trend, loading, wide = false }: { trend: WalletTrend | undefined; loading: boolean; wide?: boolean }) {
   const hidden = usePrivacy();
-  const row = 'mt-2 flex h-7 items-center gap-2';
+  const row = wide ? 'flex h-12 items-center gap-3' : 'mt-2 flex h-7 items-center gap-2';
   if (loading) {
     return (
       <span className={row} aria-hidden>
-        <Skeleton className="h-6 w-24" />
+        <Skeleton className={wide ? 'h-10 flex-1' : 'h-6 w-24'} />
         <Skeleton className="ms-auto h-3 w-20" />
       </span>
     );
@@ -91,7 +92,7 @@ export function MiniTrend({ trend, loading }: { trend: WalletTrend | undefined; 
     <span className={row} data-trend={trend.direction}>
       <span className="sr-only">{trendSentence(trend, hidden)}</span>
       {/* Time runs left to right, as in every chart of the app. */}
-      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className={cn('h-7 w-24 shrink-0 overflow-visible', TONE[trend.direction], hidden && 'blur-[3px]')} aria-hidden focusable="false">
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className={cn(wide ? 'h-12 min-w-0 flex-1 overflow-visible' : 'h-7 w-24 shrink-0 overflow-visible', TONE[trend.direction], hidden && 'blur-[3px]')} aria-hidden focusable="false">
         <path d={paths.area} fill="currentColor" fillOpacity={0.1} stroke="none" />
         <path d={paths.line} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
       </svg>

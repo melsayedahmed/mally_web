@@ -57,6 +57,7 @@ import { useLifeEvent, useLifeEventMutations, useLifeEvents, useLifeEventsAccess
 import { Segmented } from '../features/payday/forms';
 import { ApiError } from '../lib/api';
 import { cn } from '../lib/cn';
+import { DESKTOP_QUERY, useMediaQuery } from '../lib/media';
 import { formatDate } from '../lib/format';
 import { formatMoney } from '../lib/money';
 
@@ -440,6 +441,64 @@ function Overview({ o, onOpen }: { o: LifeEventsOverview; onOpen: (id: number) =
 // ---------------------------------------------------------------- one event
 
 function SimulationTable({ rows, currency, onActivate, onEdit, onDelete }: { rows: { plan: LifePlan | null; sim: PlanSimulation }[]; currency: string; onActivate?: (p: LifePlan) => void; onEdit?: (p: LifePlan) => void; onDelete?: (p: LifePlan) => void }) {
+  const desktop = useMediaQuery(DESKTOP_QUERY);
+  if (!desktop) {
+    // Phones and tablets: a card per plan — the same eight figures and the same actions as the table.
+    return (
+      <ul className="flex flex-col gap-2">
+        {rows.map(({ plan, sim }) => (
+          <li key={plan?.id ?? 'base'} className={cn('rounded-xl px-3 py-2.5 text-xs ring-1 ring-inset ring-slate-200 dark:ring-slate-800', plan?.active && 'bg-brand-50/60 ring-brand-300 dark:bg-brand-500/10 dark:ring-brand-500/30')}>
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-slate-800 dark:text-slate-100">{plan ? plan.name : t('المدخر الحالي فقط')}</p>
+                <p className="text-[11px] text-slate-500">
+                  {PLAN_STRATEGY_LABELS[sim.strategy]()}
+                  {plan?.active ? ` · ${t('الخطة المختارة')}` : ''}
+                </p>
+                {sim.missingRates.length > 0 && <p className="text-[11px] text-rose-600">{t('بلا سعر صرف: {0}', [sim.missingRates.join('، ')])}</p>}
+              </div>
+              <span className="flex shrink-0 flex-col items-end">
+                <span className="text-[11px] text-slate-500">{t('عجز / فائض')}</span>
+                <span className={cn('num text-sm font-bold', sim.feasible ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400')}>
+                  {sim.feasible ? <Amount value={sim.surplus} currency={currency} signed /> : <Amount value={`-${sim.shortfall}`} currency={currency} />}
+                </span>
+              </span>
+            </div>
+            <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-slate-500">
+              {[
+                [t('الموعد'), formatDate(sim.targetDate)],
+                [t('يكتمل في'), sim.completionDate ? formatDate(sim.completionDate) : t('خارج المدى')],
+                [t('التكلفة الكلية'), <Amount key="a" value={sim.totalCost} currency={currency} />],
+                [t('مطلوب نقداً'), <Amount key="b" value={sim.cashNeeded} currency={currency} />],
+                [t('متاح حتى الموعد'), <Amount key="c" value={sim.fundsByTarget} currency={currency} />],
+                [t('قسط شهري بعده'), <Amount key="d" value={sim.monthlyAfterTarget} currency={currency} />],
+              ].map(([label, value], i) => (
+                <div key={i} className="flex justify-between gap-2">
+                  <dt>{label}</dt>
+                  <dd className="num text-end font-semibold text-slate-700 dark:text-slate-200">{value}</dd>
+                </div>
+              ))}
+            </dl>
+            {onActivate && plan && (
+              <div className="mt-2 flex flex-wrap justify-end gap-1">
+                {!plan.active && (
+                  <Button size="sm" variant="secondary" onClick={() => onActivate(plan)}>
+                    {t('اختيار')}
+                  </Button>
+                )}
+                <Button size="sm" variant="ghost" icon={<Pencil className="size-4" />} onClick={() => onEdit?.(plan)}>
+                  {t('تعديل')}
+                </Button>
+                <Button size="sm" variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => onDelete?.(plan)}>
+                  {t('حذف')}
+                </Button>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    );
+  }
   return (
     <div className="overflow-x-auto rounded-xl ring-1 ring-inset ring-slate-200 dark:ring-slate-800">
       <table className="w-full min-w-[640px] text-xs">

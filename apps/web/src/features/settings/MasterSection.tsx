@@ -39,6 +39,7 @@ export function MasterSection<R extends MasterResource>(props: MasterSectionProp
   const actions = useRowActions(props.resource, props.noun, props.confirmWarning);
 
   const visible = useMemo(() => rows.filter((r) => matchesStatus(r.status, filter)), [rows, filter]);
+  const [first, ...rest] = props.columns;
 
   const columns: Column<MasterRowMap[R]>[] = [
     ...props.columns,
@@ -85,6 +86,22 @@ export function MasterSection<R extends MasterResource>(props: MasterSectionProp
             searchPlaceholder={t('بحث بالاسم…')}
             initialSort={props.initialSortKey ? { key: props.initialSortKey, dir: 'asc' } : undefined}
             rowClassName={(r) => ((r as BaseRow).status === 'archived' ? 'opacity-60' : undefined)}
+            mobile={{
+              // Phones and tablets: the name, every other column as «label: value», the status and the same actions.
+              title: (r) => first?.render(r),
+              extra: (r) => (
+                <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                  <StatusBadge domain="master" value={(r as BaseRow).status} />
+                  {rest.map((c) => (
+                    <span key={c.key} className="inline-flex items-center gap-1">
+                      <span>{c.header}:</span>
+                      <span className="font-semibold text-slate-700 dark:text-slate-200">{c.render(r)}</span>
+                    </span>
+                  ))}
+                </span>
+              ),
+              actions: (r) => <RowActions row={r as BaseRow} onEdit={() => setForm({ row: r })} onAction={(a) => actions.request(r as BaseRow, a)} />,
+            }}
             toolbar={<StatusFilter value={filter} onChange={setFilter} rows={rows} />}
             empty={
               rows.length === 0 ? (

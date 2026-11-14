@@ -3,7 +3,7 @@ import { Users } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { Badge, Card } from '../../components/ui/Card';
-import { type Column, DataTable } from '../../components/ui/DataTable';
+import { type Column, DataTable, cardFromColumns } from '../../components/ui/DataTable';
 import { SearchBox, filterControl, useDebounced } from '../../components/ui/Filters';
 import { EmptyState, ErrorState } from '../../components/ui/States';
 import { filtersFromUrl } from '../../features/admin/filters';
@@ -63,6 +63,7 @@ export function AdminUsersPage() {
         <DataTable
           rows={q.data?.items ?? []}
           columns={columns}
+          mobile={cardFromColumns(columns, { title: 'email' })}
           rowKey={(u) => u.id}
           loading={q.isPending}
           onRowClick={(u) => navigate(`/admin/users/${u.id}`)}

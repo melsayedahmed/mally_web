@@ -32,7 +32,8 @@ function Bars({ rows, empty }: { rows: { key: string; label: ReactNode; value: n
 
 function FlagList({ title, rows, render }: { title: string; rows: { userId: number }[]; render: (r: never) => ReactNode }) {
   return (
-    <div>
+    // min-w-0: a grid item may shrink, so long e-mails truncate instead of widening the page.
+    <div className="min-w-0">
       <p className="mb-1.5 text-[13px] font-bold text-slate-700 dark:text-slate-200">{title}</p>
       {rows.length === 0 ? (
         <p className="text-xs text-slate-500">{t('لا شيء ملحوظ.')}</p>

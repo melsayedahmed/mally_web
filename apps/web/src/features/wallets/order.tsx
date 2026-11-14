@@ -13,7 +13,8 @@
 import { MoneyText } from '../../components/ui/Card';
 import { MoneyCurrency } from '../../lib/currency';
 import { CurrencyTag } from '../currency/ui';
-import { type WalletListItem, type WalletOrder, type WalletTrend, type WalletSortMode, Money, WALLET_SORT_MODES, WALLET_TYPE_LABELS, dropWallet, moveWallet, t } from '@pfm/shared';
+import { type WalletListItem, type WalletOrder, type WalletTrend, type WalletSortMode, Money, WALLET_SORT_MODES, WALLET_TYPE_LABELS, dropWallet, isCardWallet, moveWallet, t } from '@pfm/shared';
+import { CardOwed } from './cards';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banknote, ChevronDown, ChevronUp, CreditCard, GripVertical, Landmark, type LucideIcon, Smartphone, Wallet as WalletIcon } from 'lucide-react';
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useRef, useState } from 'react';
@@ -67,7 +68,7 @@ export const SORT_LABELS: Record<WalletSortMode, string> = {
 };
 export { WALLET_SORT_MODES };
 
-const TYPE_ICON: Record<WalletListItem['type'], LucideIcon> = { cash: Banknote, bank: Landmark, e_wallet: Smartphone, card: CreditCard, other: WalletIcon };
+export const TYPE_ICON: Record<WalletListItem['type'], LucideIcon> = { cash: Banknote, bank: Landmark, e_wallet: Smartphone, card: CreditCard, other: WalletIcon };
 
 function CardBody({ w, footer }: { w: WalletListItem; footer?: ReactNode }) {
   const Icon = TYPE_ICON[w.type] ?? WalletIcon;
@@ -91,7 +92,11 @@ function CardBody({ w, footer }: { w: WalletListItem; footer?: ReactNode }) {
         </div>
       </div>
       <div className="mt-3 min-w-0">
-        <MoneyText value={w.balance.balance} colored className="block truncate text-2xl font-bold leading-8 tracking-tight text-slate-900 tabular-nums dark:text-white" />
+        {isCardWallet(w) ? (
+          <CardOwed balance={w.balance.balance} />
+        ) : (
+          <MoneyText value={w.balance.balance} colored className="block truncate text-2xl font-bold leading-8 tracking-tight text-slate-900 tabular-nums dark:text-white" />
+        )}
         <p className="mt-0.5 h-4 truncate text-xs text-slate-400">
           {opening && (
             <>

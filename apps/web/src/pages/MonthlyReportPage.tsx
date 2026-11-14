@@ -68,10 +68,15 @@ function ReportBody({ r }: { r: MonthlyReport }) {
 
       <div className="grid gap-6 lg:grid-cols-2 print:grid-cols-2">
         <Section title={t('الأموال')} subtitle={t('القيم الحالية اليوم وليست في نهاية الشهر المحدد — لا تتوفر أرصدة تاريخية')}>
-          <Row label={t('إجمالي أرصدة المحافظ')}>
+          <Row label={t('إجمالي أرصدة المحافظ')} hint={t('المحافظ والحسابات النشطة — بدون البطاقات الائتمانية')}>
             <MoneyText value={r.money.totalWalletBalance} />
           </Row>
-          <Row label={t('السيولة المتاحة')} hint={t('أرصدة المحافظ − الديون المستحقة')}>
+          {r.money.creditCardCredit !== '0.00' && (
+            <Row label={t('رصيد دائن على البطاقات')} hint={t('مبالغ زائدة دفعتها للبطاقات — مستحقة لك')}>
+              <MoneyText value={r.money.creditCardCredit} />
+            </Row>
+          )}
+          <Row label={t('السيولة المتاحة')} hint={t('أرصدة المحافظ − الديون − مديونية البطاقات')}>
             <MoneyText value={r.money.availableLiquidity} colored={r.money.availableLiquidity.startsWith('-')} />
           </Row>
           <Row label={t('قيمة الاستثمارات')} hint={t('الذهب + الفضة + الشهادات القائمة + البورصة + سحابات الادخار')}>
@@ -103,7 +108,13 @@ function ReportBody({ r }: { r: MonthlyReport }) {
               <MoneyText value={r.money.assetsValue} />
             </Row>
           )}
-          <Row label={t('صافي المركز المالي')} hint={t('المحافظ + السلف + الاستثمارات + الأصول − الديون')} strong>
+          <Row label={t('إجمالي الأصول')} hint={t('المحافظ + السلف + الاستثمارات + الأصول')}>
+            <MoneyText value={r.money.totalAssets} />
+          </Row>
+          <Row label={t('إجمالي الالتزامات')} hint={t('الديون + مديونية البطاقات')}>
+            <MoneyText value={r.money.totalLiabilities} />
+          </Row>
+          <Row label={t('صافي المركز المالي')} hint={t('إجمالي الأصول − إجمالي الالتزامات')} strong>
             <MoneyText value={r.money.netFinancialPosition} colored={r.money.netFinancialPosition.startsWith('-')} />
           </Row>
         </Section>
@@ -114,6 +125,9 @@ function ReportBody({ r }: { r: MonthlyReport }) {
           </Row>
           <Row label={t('ديون لسه عليا')} hint={t('مبالغ عليك للآخرين')}>
             <MoneyText value={r.debts.outstanding} />
+          </Row>
+          <Row label={t('إجمالي مديونية البطاقات')} hint={t('المبلغ المستحق على البطاقات الائتمانية')}>
+            <MoneyText value={r.money.creditCardDebt} />
           </Row>
           <Row label={t('المتبقي في الجمعيات')} hint={t('أقساط متبقية في الجمعيات النشطة')}>
             <MoneyText value={r.associations.remaining} />

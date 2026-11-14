@@ -234,8 +234,8 @@ async function certificateEvents(q: Queryable, from: IsoDate, to: IsoDate): Prom
          FROM certificate_returns r
          JOIN bank_certificates c ON c.id = r.certificate_id AND c.user_id = r.user_id
         WHERE r.due_date BETWEEN $1 AND $2
-          -- A certificate redeemed early pays none of the returns it didn't reach.
-          AND (r.status = 'received' OR c.redeemed_date IS NULL)`,
+          -- A certificate redeemed early pays none of the returns it didn't reach (certificateReturnOutstanding).
+          AND (r.status = 'received' OR c.redeemed_date IS NULL OR r.due_date <= c.redeemed_date)`,
       [from, to],
     ),
     q.query<{ id: number; certificate_number: string; bank_name: string | null; date: string; principal: string; redeemed: boolean; wallet_id: number | null }>(

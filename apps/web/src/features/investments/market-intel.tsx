@@ -48,6 +48,7 @@ import { intelligenceHeading, intelligencePanel } from './intelligence';
 import { INTELLIGENCE_NEWS_PATH, intelligenceRiskPath, intelligenceStockPath } from './intelligence-nav';
 import { scannerStockPath } from './scanner';
 import { PriceText, formatQty } from './ui';
+import { StackedTable } from '../../components/ui/StackedTable';
 
 export const newsItemPath = (key: string) => `${INTELLIGENCE_NEWS_PATH}/${key}`;
 const ACTIONS_PATH = '/investments/actions';
@@ -705,7 +706,7 @@ export function NewsDetailView({ data }: { data: MarketIntelDetail }) {
           <p className="text-xs text-slate-500">{t('لا توجد إشارات من الماسح اليوم لهذا السهم.')}</p>
         )}
         {data.exposure.length ? (
-          <div className="relative -mx-4 overflow-x-auto sm:mx-0">
+          <StackedTable className="relative -mx-4 overflow-x-auto sm:mx-0">
             <table className="w-full min-w-[420px] text-sm">
               <thead>
                 <tr className="border-b border-slate-100 text-xs text-slate-500 dark:border-slate-800">
@@ -726,7 +727,7 @@ export function NewsDetailView({ data }: { data: MarketIntelDetail }) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </StackedTable>
         ) : (
           <p className="text-xs text-slate-500">{t('لا تملك أسهمًا في هذه الشركة (مراقَب فقط).')}</p>
         )}

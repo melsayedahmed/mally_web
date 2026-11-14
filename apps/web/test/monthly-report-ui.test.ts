@@ -10,7 +10,7 @@ import { ToastProvider } from '../src/components/ui/Toast';
 import { MonthlyReportPage } from '../src/pages/MonthlyReportPage';
 import { PeriodProvider } from '../src/state/period';
 
-const money = { totalWalletBalance: '10000.00', availableLiquidity: '9000.00', goldValue: '5000.00', silverValue: '0.00', preciousMetalsValue: '5000.00', certificatesValue: '20000.00', stocksValue: '7000.00', cloudsValue: '3000.00', assetsValue: '0.00' };
+const money = { totalWalletBalance: '10000.00', creditCardDebt: '0.00', creditCardCredit: '0.00', totalAssets: '45000.00', totalLiabilities: '1000.00', availableLiquidity: '9000.00', goldValue: '5000.00', silverValue: '0.00', preciousMetalsValue: '5000.00', certificatesValue: '20000.00', stocksValue: '7000.00', cloudsValue: '3000.00', assetsValue: '0.00' };
 const investmentValue = Money.sum([money.goldValue, money.silverValue, money.certificatesValue, money.stocksValue, money.cloudsValue]).toString();
 const REPORT = {
   period: { year: 2026, month: 10 },

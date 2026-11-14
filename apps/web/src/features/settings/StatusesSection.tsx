@@ -6,6 +6,7 @@ import { ErrorState, Skeleton } from '../../components/ui/States';
 import { ApiError } from '../../lib/api';
 import { StatusBadge } from './components';
 import { useStatusOverview } from './hooks';
+import { DESKTOP_QUERY, useMediaQuery } from '../../lib/media';
 import { t } from '@pfm/shared';
 
 const countOf = (counts: StatusCount[], domain: StatusCount['domain'], status: string) =>
@@ -51,6 +52,7 @@ export function StatusesSection() {
   // The labels in the interface language (the shared catalog, built in it); the server's copy is in Arabic, and only its counts are used.
   const catalog = STATUS_CATALOG;
   const { data, isPending, isError, error, refetch } = useStatusOverview();
+  const desktop = useMediaQuery(DESKTOP_QUERY);
 
   return (
     <section className="flex flex-col gap-4" aria-label={t('الحالات المالية')}>
@@ -89,6 +91,30 @@ export function StatusesSection() {
 
           <Card>
             <CardHeader title={t('حالات البيانات الأساسية')} subtitle={t('تنطبق على التصنيفات والمحافظ ومصادر الدخل')} />
+            {!desktop ? (
+              // Phones and tablets: a card per status — its meaning and the three counts.
+              <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                {catalog.master.statuses.map((s) => (
+                  <li key={s.value} className="flex flex-col gap-1.5 px-4 py-3">
+                    <StatusBadge domain="master" value={s.value} />
+                    <p className="text-xs leading-5 text-slate-500">{s.description}</p>
+                    <p className="flex flex-wrap gap-x-4 text-xs text-slate-500">
+                      {(
+                        [
+                          ['category', t('التصنيفات')],
+                          ['wallet', t('المحافظ')],
+                          ['incomeSource', t('مصادر الدخل')],
+                        ] as const
+                      ).map(([d, label]) => (
+                        <span key={d}>
+                          {label}: <span className="num font-semibold text-slate-800 dark:text-slate-100">{countOf(data.counts, d, s.value)}</span>
+                        </span>
+                      ))}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[560px] text-sm">
                 <thead>
@@ -117,6 +143,7 @@ export function StatusesSection() {
                 </tbody>
               </table>
             </div>
+            )}
             <p className="flex items-center gap-2 border-t border-slate-100 px-5 py-3 text-xs text-slate-500 dark:border-slate-800">
               <Layers className="size-3.5" />
               {t('العناصر المرتبطة بعمليات مالية لا تُحذف نهائياً أبداً — يمكن أرشفتها فقط حفاظاً على السجل التاريخي.')}

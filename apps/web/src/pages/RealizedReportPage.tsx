@@ -16,6 +16,7 @@ import { cn } from '../lib/cn';
 import { formatShortDate } from '../lib/format';
 import { t as tl } from '@pfm/shared';
 import { appLocale } from '@pfm/shared';
+import { StackedTable } from '../components/ui/StackedTable';
 
 const panel = 'rounded-2xl bg-white shadow-xs ring-1 ring-slate-200/80 dark:bg-slate-900 dark:ring-slate-800';
 const PAGE = 25;
@@ -57,7 +58,7 @@ function Kpi({ label, children, hint }: { label: string; children: React.ReactNo
 function GroupTable({ groups, label }: { groups: RealizedGroup[]; label: string }) {
   if (!groups.length) return <p className="px-4 py-6 text-center text-sm text-slate-500 sm:px-5">{tl('لا توجد بيانات كافية.')}</p>;
   return (
-    <div className="relative overflow-x-auto">
+    <StackedTable className="relative overflow-x-auto">
       <table className="w-full text-sm">
         <caption className="sr-only">{tl('{0} — المبالغ بالجنيه المصري', [label])}</caption>
         <thead className="bg-slate-50/80 text-xs text-slate-500 dark:bg-slate-800/40 dark:text-slate-400">
@@ -97,7 +98,7 @@ function GroupTable({ groups, label }: { groups: RealizedGroup[]; label: string 
           ))}
         </tbody>
       </table>
-    </div>
+    </StackedTable>
   );
 }
 
@@ -355,7 +356,8 @@ export function RealizedReportPage() {
               <EmptyState compact icon={<Receipt />} title={tl('لا توجد عمليات بيع لهذه التصفية')} />
             ) : (
               <>
-                <div className="relative hidden overflow-x-auto md:block">
+                {/* Phones and tablets (under 1024px): the list below; the table from the desktop up. */}
+                <div className="relative hidden overflow-x-auto lg:block">
                   <table className="w-full border-t border-slate-100 text-sm dark:border-slate-800">
                     <caption className="sr-only">{tl('عمليات البيع المكتملة — المبالغ بالجنيه المصري')}</caption>
                     <thead className="bg-slate-50/80 text-xs text-slate-500 dark:bg-slate-800/40 dark:text-slate-400">
@@ -427,7 +429,7 @@ export function RealizedReportPage() {
                     </tbody>
                   </table>
                 </div>
-                <ul className="divide-y divide-slate-100 border-t border-slate-100 md:hidden dark:divide-slate-800 dark:border-slate-800" aria-label={tl('عمليات البيع')}>
+                <ul className="divide-y divide-slate-100 border-t border-slate-100 lg:hidden dark:divide-slate-800 dark:border-slate-800" aria-label={tl('عمليات البيع')}>
                   {visible.map((r) => (
                     <li key={r.transactionId} className="flex flex-col gap-1 px-4 py-3">
                       <p className="flex items-baseline justify-between gap-2">

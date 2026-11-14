@@ -32,6 +32,7 @@ import { Kpi, PerformanceChart } from '../investments/ui';
 import { useComparison, useExperiment, useExperiments, useInstruments, useLabMutations, useSources, useStrategies } from './api';
 import { conditionSummary } from './builder';
 import { basisText, differenceText, exitReasonText, limitationText, skipReasonText } from './labels';
+import { StackedTable } from '../../components/ui/StackedTable';
 
 const muted = 'text-xs leading-5 text-slate-500';
 const errMsg = (e: unknown) => (e instanceof ApiError ? e.message : t('حدث خطأ غير متوقع'));
@@ -322,7 +323,7 @@ export function ExperimentView({ e, verify, onDelete }: { e: Experiment; verify?
         {r.trades.length === 0 ? (
           <p className={muted}>{t('لم تتحقق شروط الدخول في هذه الفترة.')}</p>
         ) : (
-          <div className={tableWrap}>
+          <StackedTable className={tableWrap}>
             <table className="w-full min-w-[760px] text-xs">
               <thead>
                 <tr className="text-slate-500">
@@ -347,7 +348,7 @@ export function ExperimentView({ e, verify, onDelete }: { e: Experiment; verify?
               </tbody>
             </table>
             <p className={muted}>{t('* نُفذ بسعر الإغلاق لعدم وجود سعر افتتاح.')}</p>
-          </div>
+          </StackedTable>
         )}
       </details>
       <Section title={t('تغطية البيانات')}>
@@ -432,7 +433,7 @@ export function ComparisonView({ data, onClose }: { data: { experiments: Experim
       ) : (
         <p className="text-xs text-emerald-700 dark:text-emerald-300">{t('نفس المصدر والفترة وأساس التسعير والافتراضات والأسهم.')}</p>
       )}
-      <div className={tableWrap}>
+      <StackedTable className={tableWrap}>
         <table className="w-full min-w-[480px] text-xs">
           <thead>
             <tr className="text-slate-500">
@@ -449,7 +450,7 @@ export function ComparisonView({ data, onClose }: { data: { experiments: Experim
             ))}
           </tbody>
         </table>
-      </div>
+      </StackedTable>
     </section>
   );
 }

@@ -19,6 +19,7 @@ import {
   type IsoDate,
   MCP_ACTION_TTL_MINUTES,
   Money,
+  isCardWallet,
   budgetSetSchema,
   expenseListQuerySchema,
   formatMoney,
@@ -117,11 +118,11 @@ function registerReadTools(server: McpServer, ctx: ToolContext) {
       asCaller(ctx, async (q) => {
         const wallets = await listWalletsWithBalances(q, include_archived ? {} : { status: 'active' });
         const totals = new Map<string, Money>();
-        for (const w of wallets) if (w.type !== 'card') totals.set(w.currency, (totals.get(w.currency) ?? Money.zero()).plus(w.balance.balance));
+        for (const w of wallets) if (!isCardWallet(w)) totals.set(w.currency, (totals.get(w.currency) ?? Money.zero()).plus(w.balance.balance));
         return ok({
-          wallets: wallets.map((w) => ({ name: w.name, type: w.type, currency: w.currency, balance: w.balance.balance, status: w.status, savings: w.isSavings })),
+          wallets: wallets.map((w) => ({ name: w.name, type: w.type, creditCard: isCardWallet(w), currency: w.currency, balance: w.balance.balance, status: w.status, savings: w.isSavings })),
           totalsByCurrency: [...totals].map(([currency, total]) => ({ currency, total: total.toString() })),
-          note: 'Credit-card wallets show what is owed as a negative balance and are not part of the totals.',
+          note: 'Credit-card ledgers (creditCard: true — a linked credit card, whatever the wallet type) show what is owed as a negative balance and are not part of the totals.',
         });
       }),
   );

@@ -39,6 +39,7 @@ import {
   appTimeZone,
   periodOf,
   today,
+  walletPosition,
 } from '@pfm/shared';
 import type { Queryable } from '../db/client';
 import * as ref from '../repositories/reference.repo';
@@ -555,7 +556,11 @@ export async function buildExport(q: Queryable, o: BuildOptions): Promise<Export
     const totalExpenses = Money.sum(exp.filter((x) => x.currency === account).map((x) => x.amount));
     const period = periodOf(todayDate);
     const [loans, debts] = await Promise.all([settlementOverview(q, 'loan', period), settlementOverview(q, 'debt', period)]);
-    const walletTotal = Money.sum(walletList.filter((w) => w.status !== 'archived' && w.currency === account).map((w) => w.balance.balance));
+    // Wallets are assets; a credit card's negative balance is owed (a liability), never negative cash.
+    const position = walletPosition(walletList.filter((w) => w.status !== 'archived' && w.currency === account).map((w) => ({ isCreditCard: w.isCreditCard, balance: w.balance.balance })));
+    const walletTotal = Money.of(position.walletBalance);
+    const cardDebt = Money.of(position.cardDebt);
+    const cardCredit = Money.of(position.cardCredit);
     // Gold's one current value (priced pieces at their sale value, unpriced ones at cost), as on every screen.
     const goldValue = Money.of(goldOverview?.summary.estimatedCurrentValue ?? '0');
     const silverValue = Money.of(silverOverview?.summary.estimatedCurrentValue ?? '0');
@@ -568,8 +573,8 @@ export async function buildExport(q: Queryable, o: BuildOptions): Promise<Export
     // Assets & properties as the dashboard counts them: owned, not left out, the user's share of the latest estimate.
     const ownedAssets = await assetsService.summary(q, todayDate);
     const assetsValue = Money.of(ownedAssets.attributableValue);
-    const assets = walletTotal.plus(goldValue).plus(silverValue).plus(certPrincipal).plus(stocksValue).plus(cloudsValue).plus(assetsValue).plus(receivables);
-    const liabilities = Money.of(debts.outstanding);
+    const assets = walletTotal.plus(cardCredit).plus(goldValue).plus(silverValue).plus(certPrincipal).plus(stocksValue).plus(cloudsValue).plus(assetsValue).plus(receivables);
+    const liabilities = Money.of(debts.outstanding).plus(cardDebt);
     const unvalued = goldOverview?.summary.unvaluedCount ?? 0;
     summary.push({
       title: `الدخل والمصروفات — ${o.range.label}`,
@@ -584,7 +589,8 @@ export async function buildExport(q: Queryable, o: BuildOptions): Promise<Export
     summary.push({
       title: `المركز المالي حتى ${todayDate}`,
       lines: [
-        { label: 'أرصدة المحافظ والحسابات', value: walletTotal.toString(), type: 'money' },
+        { label: 'أرصدة المحافظ والحسابات', value: walletTotal.toString(), type: 'money', note: 'بدون البطاقات الائتمانية' },
+        ...(cardCredit.isPositive() ? [{ label: 'رصيد دائن على البطاقات (مستحق لك)', value: cardCredit.toString(), type: 'money' as const }] : []),
         {
           label: 'الذهب (القيمة الحالية)',
           value: goldValue.toString(),
@@ -626,20 +632,24 @@ export async function buildExport(q: Queryable, o: BuildOptions): Promise<Export
           : []),
         { label: 'سلف مستحقة لك', value: receivables.toString(), type: 'money' },
         { label: 'إجمالي الأصول', value: assets.toString(), type: 'money', emphasis: true },
-        { label: 'الديون المستحقة عليك (الالتزامات)', value: liabilities.toString(), type: 'money' },
+        { label: 'الديون المستحقة عليك', value: debts.outstanding, type: 'money' },
+        { label: 'مديونية البطاقات الائتمانية', value: cardDebt.toString(), type: 'money' },
+        { label: 'إجمالي الالتزامات', value: liabilities.toString(), type: 'money', emphasis: true },
         { label: 'صافي الثروة', value: assets.minus(liabilities).toString(), type: 'money', emphasis: true },
       ],
     });
     for (const currency of inUse.slice(1)) {
       const own = <T extends { currency: string; amount: string }>(list: T[]) => Money.sum(list.filter((x) => x.currency === currency).map((x) => x.amount));
-      const balance = Money.sum(walletList.filter((w) => w.status !== 'archived' && w.currency === currency).map((w) => w.balance.balance));
+      const pos = walletPosition(walletList.filter((w) => w.status !== 'archived' && w.currency === currency).map((w) => ({ isCreditCard: w.isCreditCard, balance: w.balance.balance })));
+      const balance = Money.of(pos.walletBalance);
       summary.push({
         title: `بعملة ${currency} — ${o.range.label}`,
         currency,
         lines: [
           { label: `إجمالي الدخل (${currency})`, value: own(inc).toString(), type: 'money', currency, note: 'لا يُجمع مع عملة الحساب' },
           { label: `إجمالي المصروفات (${currency})`, value: own(exp).toString(), type: 'money', currency },
-          { label: `أرصدة المحافظ والحسابات (${currency})`, value: balance.toString(), type: 'money', currency, emphasis: true },
+          { label: `أرصدة المحافظ والحسابات (${currency})`, value: balance.toString(), type: 'money', currency, emphasis: true, note: 'بدون البطاقات الائتمانية' },
+          ...(Money.of(pos.cardDebt).isPositive() ? [{ label: `مديونية البطاقات الائتمانية (${currency})`, value: pos.cardDebt, type: 'money' as const, currency }] : []),
         ],
       });
     }

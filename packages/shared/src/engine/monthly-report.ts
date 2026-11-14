@@ -30,7 +30,13 @@ export interface MonthlyReport {
   range: { start: string; end: string };
   summary: { totalIncome: MoneyString; totalExpenses: MoneyString; net: MoneyString; savingsRatePercent: string | null };
   money: {
+    /** Σ balances of the active wallets that are not credit cards: money owned. */
     totalWalletBalance: MoneyString;
+    /** Σ owed on the active credit cards (positive). */
+    creditCardDebt: MoneyString;
+    /** Σ overpaid card balances (owed back by the bank). */
+    creditCardCredit: MoneyString;
+    /** Wallets + card credit − card debt − debts. */
     availableLiquidity: MoneyString;
     investmentValue: MoneyString;
     goldValue: MoneyString;
@@ -42,6 +48,11 @@ export interface MonthlyReport {
     cloudsValue: MoneyString;
     /** Assets & properties (their own line, not inside investmentValue). */
     assetsValue: MoneyString;
+    /** Wallets + card credit + loans owed to you + investments + assets. */
+    totalAssets: MoneyString;
+    /** Debts + credit-card debt. */
+    totalLiabilities: MoneyString;
+    /** totalAssets − totalLiabilities. */
     netFinancialPosition: MoneyString;
   };
   budget: BudgetTotals & { overBudgetCategories: Pick<MonthlyBudgetLine, 'categoryId' | 'name' | 'budget' | 'actual' | 'usagePercent'>[] };
@@ -63,7 +74,10 @@ export interface MonthlyReport {
 
 export function buildMonthlyReport(o: DashboardOverview): MonthlyReport {
   const range = periodRange(o.period);
+  // Wallets (assets) and credit cards (liabilities) apart: a card's negative balance is owed, never negative cash.
   const wallets = Money.of(o.kpis.totalWalletBalance);
+  const cardDebt = Money.of(o.kpis.creditCardDebt);
+  const cardCredit = Money.of(o.kpis.creditCardCredit);
   const loans = Money.of(o.kpis.outstandingLoans);
   const debts = Money.of(o.kpis.outstandingDebts);
   // Gold's one current value (priced at sale value, unpriced at cost) — the same figure every screen shows.
@@ -75,6 +89,9 @@ export function buildMonthlyReport(o: DashboardOverview): MonthlyReport {
   const cloudsValue = Money.of(o.investments.stocks.clouds.value);
   const investments = goldValue.plus(silverValue).plus(certificatesValue).plus(stocksValue).plus(cloudsValue);
   const assetsValue = Money.of(o.assets.attributableValue);
+  // Everything owned, and everything owed — each counted once (see the money fields below).
+  const totalAssets = wallets.plus(cardCredit).plus(loans).plus(investments).plus(assetsValue);
+  const totalLiabilities = debts.plus(cardDebt);
   const top = o.expensesByCategory.reduce<DashboardOverview['expensesByCategory'][number] | null>(
     (best, c) => (best === null || Money.of(c.amount).gt(best.amount) ? c : best),
     null,
@@ -92,7 +109,9 @@ export function buildMonthlyReport(o: DashboardOverview): MonthlyReport {
     },
     money: {
       totalWalletBalance: wallets.toString(),
-      availableLiquidity: wallets.minus(debts).toString(),
+      creditCardDebt: cardDebt.toString(),
+      creditCardCredit: cardCredit.toString(),
+      availableLiquidity: wallets.plus(cardCredit).minus(cardDebt).minus(debts).toString(),
       investmentValue: investments.toString(),
       goldValue: goldValue.toString(),
       silverValue: silverValue.toString(),
@@ -101,7 +120,9 @@ export function buildMonthlyReport(o: DashboardOverview): MonthlyReport {
       stocksValue: stocksValue.toString(),
       cloudsValue: cloudsValue.toString(),
       assetsValue: assetsValue.toString(),
-      netFinancialPosition: wallets.plus(loans).plus(investments).plus(assetsValue).minus(debts).toString(),
+      totalAssets: totalAssets.toString(),
+      totalLiabilities: totalLiabilities.toString(),
+      netFinancialPosition: totalAssets.minus(totalLiabilities).toString(),
     },
     budget: {
       ...o.budgetTotals,

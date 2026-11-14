@@ -95,10 +95,12 @@ export interface FinancialSnapshot {
   } | null;
   /** Every wallet, each in its own currency. */
   wallets: { name: string; type: string; currency: string; balance: string }[];
-  /** Σ balances of the wallets in the account's currency. */
+  /** Σ balances of the wallets in the account's currency, credit cards left out (they are owed, not owned). */
   totalBalance: string;
+  /** Σ owed on the credit cards in the account's currency (positive). */
+  creditCardDebt: string;
   /** Each other currency's own figures (never added to the ones above or converted). */
-  otherCurrencies: { currency: string; totalBalance: string; monthIncome: string; monthExpenses: string }[];
+  otherCurrencies: { currency: string; totalBalance: string; creditCardDebt: string; monthIncome: string; monthExpenses: string }[];
   recurring: {
     active: { name: string; kind: 'income' | 'expense' | 'transfer'; amount: string; schedule: string; nextDate: IsoDate | null }[];
     next30Days: { income: string; expenses: string; count: number };

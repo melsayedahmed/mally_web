@@ -1,4 +1,4 @@
-import { Money, type WalletListItem, type WalletMovementKind } from '@pfm/shared';
+import { Money, type WalletListItem, type WalletMovementKind, isCardWallet } from '@pfm/shared';
 import { Card, CardHeader, MoneyText } from '../../components/ui/Card';
 import { cn } from '../../lib/cn';
 import { t } from '@pfm/shared';
@@ -71,6 +71,14 @@ export function WalletBreakdown({ wallet }: { wallet: WalletListItem }) {
             <MoneyText value={b.balance} colored />
           </dd>
         </div>
+        {isCardWallet(wallet) && (
+          <div className="flex items-center justify-between gap-3 rounded-lg bg-orange-500/[0.07] px-3 py-2 text-sm dark:bg-orange-400/10">
+            <dt className="text-slate-600 dark:text-slate-300">{Money.of(b.balance).isPositive() ? t('رصيد دائن لك') : t('المبلغ المستحق')}</dt>
+            <dd className={cn('font-bold', Money.of(b.balance).isNegative() ? 'text-orange-700 dark:text-orange-400' : 'text-emerald-700 dark:text-emerald-400')}>
+              <MoneyText value={Money.of(b.balance).abs().toString()} />
+            </dd>
+          </div>
+        )}
       </dl>
     </Card>
   );

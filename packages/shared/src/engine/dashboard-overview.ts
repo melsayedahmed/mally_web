@@ -5,6 +5,7 @@
  * business rule is re-implemented here.
  */
 import { type IsoDate, daysInMonth, formatIsoDate } from '../dates';
+import { isCardWallet, walletPosition } from './wallet-position';
 import { FinanceDecimal, Money, type MoneyInput, type MoneyString, toPercentString } from '../money';
 import { type Period, periodLabel, previousPeriod } from '../period';
 import type { BudgetTotals, MonthlyBudgetLine } from './budget';
@@ -39,8 +40,10 @@ export interface ReportViewInfo {
  */
 export interface CurrencyHeadline {
   currency: string;
-  /** Σ balances of its active wallets (a card's debt counts negative). */
+  /** Σ balances of its active wallets that are not credit cards (money owned). */
   walletBalance: MoneyString;
+  /** Σ owed on its active credit cards (a positive amount; see walletPosition). */
+  cardDebt: MoneyString;
   income: MoneyString;
   expenses: MoneyString;
   net: MoneyString;
@@ -192,6 +195,8 @@ export function buildMonthCalendar(period: Period, daily: DailyTotal[]): MonthCa
 export interface WalletBalanceRow {
   walletId: number;
   name: string;
+  /** A credit card's ledger (a credit card record is linked to it): a liability, never added to the wallets. */
+  isCreditCard?: boolean;
   /** In the report's currency (converted in a consolidated view). */
   balance: MoneyInput;
   /** The wallet's own currency and balance as recorded (they differ from the above only in a consolidated view). */
@@ -303,7 +308,12 @@ export interface DashboardOverview {
     monthlyIncome: MoneyString;
     monthlyExpenses: MoneyString;
     net: MoneyString;
+    /** Σ balances of the active wallets that are not credit cards (cash, bank, e-wallets, other). */
     totalWalletBalance: MoneyString;
+    /** Σ owed on the active credit cards, as a positive amount. */
+    creditCardDebt: MoneyString;
+    /** Σ overpaid credit-card balances (owed back by the bank; an asset). */
+    creditCardCredit: MoneyString;
     outstandingLoans: MoneyString;
     outstandingDebts: MoneyString;
     associationRemaining: MoneyString;
@@ -312,8 +322,8 @@ export interface DashboardOverview {
   comparison: ComparisonItem[];
   topExpenses: TopExpense[];
   topWallet: { walletId: number; name: string; balance: MoneyString } | null;
-  /** Balances in the report's currency; `currency` / `originalBalance`: each wallet's own. */
-  wallets: { walletId: number; name: string; balance: MoneyString; currency?: string; originalBalance?: MoneyString }[];
+  /** Balances in the report's currency; `currency` / `originalBalance`: each wallet's own; `isCard`: a credit card's ledger. */
+  wallets: { walletId: number; name: string; balance: MoneyString; isCard?: boolean; currency?: string; originalBalance?: MoneyString }[];
   budgetAlerts: { overBudget: MonthlyBudgetLine[]; nearLimit: MonthlyBudgetLine[] };
   budgetTotals: BudgetTotals;
   statistics: { averageDailySpending: MoneyString; incomeCount: number; expenseCount: number };
@@ -329,6 +339,7 @@ export interface DashboardOverview {
 export function buildDashboardOverview(input: DashboardOverviewInput): DashboardOverview {
   const current = summarizeCashflow(input.current.income, input.current.expenses);
   const previous = summarizeCashflow(input.previous.income, input.previous.expenses);
+  const position = walletPosition(input.activeWallets);
   return {
     period: input.period,
     label: periodLabel(input.period),
@@ -337,7 +348,9 @@ export function buildDashboardOverview(input: DashboardOverviewInput): Dashboard
       monthlyIncome: current.totalIncome,
       monthlyExpenses: current.totalExpenses,
       net: current.net,
-      totalWalletBalance: Money.sum(input.activeWallets.map((w) => w.balance)).toString(),
+      totalWalletBalance: position.walletBalance,
+      creditCardDebt: position.cardDebt,
+      creditCardCredit: position.cardCredit,
       outstandingLoans: Money.of(input.outstandingLoans).toString(),
       outstandingDebts: Money.of(input.outstandingDebts).toString(),
       associationRemaining: Money.sum(input.activeAssociationsRemaining).toString(),
@@ -345,11 +358,12 @@ export function buildDashboardOverview(input: DashboardOverviewInput): Dashboard
     savings: savingsOverview(current),
     comparison: compareMonths(current, previous),
     topExpenses: input.topExpenses,
-    topWallet: pickTopWallet(input.activeWallets),
+    topWallet: pickTopWallet(input.activeWallets.filter((w) => !isCardWallet(w))),
     wallets: input.activeWallets.map((w) => ({
       walletId: w.walletId,
       name: w.name,
       balance: Money.of(w.balance).toString(),
+      ...(isCardWallet(w) ? { isCard: true } : {}),
       ...(w.currency ? { currency: w.currency, originalBalance: Money.of(w.originalBalance ?? w.balance).toString() } : {}),
     })),
     budgetAlerts: {

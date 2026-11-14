@@ -140,7 +140,7 @@ export async function listWallets(
   status: MasterListQuery['status'] = 'all',
 ): Promise<(Wallet & { usageCount: number })[]> {
   const { rows } = await q.query<Row>(
-    `SELECT w.*, ${WALLET_USAGE} AS usage_count
+    `SELECT w.*, ${WALLET_USAGE} AS usage_count, EXISTS (SELECT 1 FROM credit_cards cc WHERE cc.wallet_id = w.id) AS is_credit_card
        FROM wallets w
       WHERE ${statusWhere(status, 'w.')}
       ORDER BY w.status = 'archived', ${WALLET_ORDER}`,
@@ -155,7 +155,9 @@ export async function listWallets(
  */
 export const WALLET_ORDER = `array_position((SELECT s.wallet_order FROM settings s WHERE s.user_id = w.user_id), w.id) NULLS LAST, w.id`;
 
-export const getWallet = (q: Queryable, id: number) => one<Wallet>(q, 'SELECT * FROM wallets WHERE id = $1', [id]);
+/** `isCreditCard`: a credit card record is linked to the wallet (never decided by its type). */
+export const getWallet = (q: Queryable, id: number) =>
+  one<Wallet>(q, 'SELECT w.*, EXISTS (SELECT 1 FROM credit_cards cc WHERE cc.wallet_id = w.id) AS is_credit_card FROM wallets w WHERE w.id = $1', [id]);
 
 export const getWalletUsage = async (q: Queryable, id: number): Promise<number> =>
   (await one<{ usageCount: number }>(q, `SELECT ${WALLET_USAGE} AS usage_count FROM wallets w WHERE w.id = $1`, [id]))

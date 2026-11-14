@@ -4,7 +4,7 @@ import { Info, Pencil, PiggyBank } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Button } from '../components/ui/Button';
 import { Badge, Card, MoneyText } from '../components/ui/Card';
-import { type Column, DataTable } from '../components/ui/DataTable';
+import { type Column, DataTable, cardFromColumns } from '../components/ui/DataTable';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
 import { BudgetFormModal } from '../features/budget/BudgetFormModal';
 import { BudgetStatusBadge, UsageBar } from '../features/budget/BudgetStatusBadge';
@@ -183,6 +183,7 @@ export function BudgetPage() {
         <DataTable
           rows={lines}
           columns={columns}
+          mobile={cardFromColumns(columns, { title: 'name', value: 'remaining' })}
           rowKey={(l) => l.categoryId}
           pageSize={50}
           searchText={(l) => l.name}
