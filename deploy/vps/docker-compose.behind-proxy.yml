@@ -1,0 +1,7 @@
+# For a server that already runs nginx on 80/443: Caddy serves plain HTTP on 127.0.0.1:WEB_PORT
+# and nginx (nginx-site.conf.example, HTTPS by certbot) proxies the domain to it.
+# Enabled by COMPOSE_FILE=docker-compose.yml:docker-compose.behind-proxy.yml in .env.
+services:
+  web:
+    ports: !override
+      - "127.0.0.1:${WEB_PORT:-8080}:80"

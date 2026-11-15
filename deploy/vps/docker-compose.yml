@@ -1,5 +1,6 @@
 # Mally on one VPS (see README.md). Run from deploy/vps:  docker compose up -d --build
 #   web       Caddy: HTTPS on 80/443 for APP_DOMAIN, the React app, /api proxied to app
+#             (behind an existing nginx instead: docker-compose.behind-proxy.yml, see README)
 #   app       the API (Fastify); applies database migrations when it starts
 #   postgres  the database; never published to the internet (only the compose network reaches it)
 #   backup    a nightly pg_dump into ./backups, keeping BACKUP_KEEP_DAYS days
@@ -26,8 +27,7 @@ services:
       app:
         condition: service_healthy
     environment:
-      APP_DOMAIN: ${APP_DOMAIN:?set APP_DOMAIN in .env}
-      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+      SITE_ADDRESS: ${SITE_ADDRESS:-${APP_DOMAIN:?set APP_DOMAIN in .env}}
     ports:
       - "80:80"
       - "443:443"

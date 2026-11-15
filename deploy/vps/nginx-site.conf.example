@@ -1,0 +1,21 @@
+# /etc/nginx/sites-available/zz-mally (the "zz-" keeps any existing site the default server).
+# Replace mally.example.com, then: ln -s ../sites-available/zz-mally /etc/nginx/sites-enabled/
+#   nginx -t && systemctl reload nginx && certbot --nginx -d mally.example.com
+server {
+    listen 80;
+    listen [::]:80;
+    server_name mally.example.com;
+    client_max_body_size 20M;
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        # Overwrite (never append) so a visitor can't fake their IP; the app takes the first entry.
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 120s;
+        # Streaming answers (AI, MCP) go out as they are produced.
+        proxy_buffering off;
+    }
+}

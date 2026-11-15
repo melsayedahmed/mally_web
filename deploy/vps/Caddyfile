@@ -1,11 +1,16 @@
 # Mally's front door on the VPS: HTTPS for APP_DOMAIN (Let's Encrypt, renewed automatically),
 # the React app from /srv, and /api (plus the MCP OAuth discovery paths) proxied to the API.
 # The headers mirror the Vercel routing in scripts/build-vercel.mjs; change both together.
+# SITE_ADDRESS is APP_DOMAIN (Caddy serves HTTPS itself), or http://APP_DOMAIN behind another
+# proxy that does HTTPS (docker-compose.behind-proxy.yml).
 {
-	email {$ACME_EMAIL}
+	servers {
+		# A proxy in front (nginx on the host, private addresses only) passes the visitor's IP on.
+		trusted_proxies static private_ranges
+	}
 }
 
-{$APP_DOMAIN} {
+{$SITE_ADDRESS} {
 	encode zstd gzip
 
 	header {

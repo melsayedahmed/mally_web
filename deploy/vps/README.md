@@ -34,7 +34,7 @@ Get the code (a private repository needs a GitHub deploy key or token):
 git clone https://github.com/<you>/finance-management-system.git /opt/mally
 cd /opt/mally/deploy/vps
 cp .env.example .env && chmod 600 .env
-nano .env     # APP_DOMAIN, ACME_EMAIL, POSTGRES_PASSWORD, CRON_SECRET, SMTP_USER, SMTP_PASS …
+nano .env     # APP_DOMAIN, POSTGRES_PASSWORD, CRON_SECRET, SMTP_USER, SMTP_PASS …
 ```
 
 Generate each secret with `openssl rand -base64 36 | tr -d '/+=' | cut -c1-40`. Copy the other
@@ -82,6 +82,17 @@ Data written to Neon after your backup is not on the VPS. So at the switch:
    `https://<APP_DOMAIN>/api/mcp`.
 3. Stop the old site writing to Neon (redirect `mally-finance.vercel.app` to the new domain, or
    pause the Vercel project). Keep Neon for a few days before deleting it.
+
+## Behind an existing nginx
+
+If the server already runs nginx on 80/443 (another site), leave it in charge of HTTPS:
+
+1. In `.env`: `COMPOSE_FILE=docker-compose.yml:docker-compose.behind-proxy.yml`,
+   `SITE_ADDRESS=http://<APP_DOMAIN>` and `WEB_PORT=8080` (a free local port).
+   Caddy then serves plain HTTP on `127.0.0.1:8080` only.
+2. Copy `nginx-site.conf.example` to `/etc/nginx/sites-available/zz-mally`, set the domain
+   (and the port), enable it, `nginx -t && systemctl reload nginx`, then
+   `certbot --nginx -d <APP_DOMAIN>`. The other sites' files are not touched.
 
 ## Updating
 
