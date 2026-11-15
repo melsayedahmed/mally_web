@@ -13,7 +13,7 @@ import type * as ExcelJSTypes from 'exceljs';
 import type { DataValidation, Workbook, Worksheet } from 'exceljs';
 import type { CellValue, ExportBundle, ExportColumn, ExportTable } from './export-data';
 
-const BRAND = 'FF0B8A6D';
+const BRAND = 'FF0A8168';
 const BRAND_LIGHT = 'FFECFDF7';
 const ZEBRA = 'FFF8FAFC';
 const BORDER = 'FFE2E8F0';

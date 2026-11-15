@@ -101,6 +101,7 @@ import { AuthProvider, PublicOnly, RequireAdmin, RequireAuth } from './state/aut
 import { ConfigGate } from './state/config';
 import { PeriodProvider } from './state/period';
 import { t } from '@pfm/shared';
+import { SplashScreen } from './components/brand/SplashScreen';
 
 const queryClient: QueryClient = new QueryClient({
   // Any saved change can earn XP or move a challenge, and any recorded transaction can change the salary
@@ -147,6 +148,7 @@ export function App() {
         <AuthProvider>
           <IconTooltips />
           <UnsavedChangesGuard />
+          <SplashScreen />
           <ScrollManager />
           <Routes>
             {/* Public: sign-in flows only. Signed-in visitors are sent to the app. */}

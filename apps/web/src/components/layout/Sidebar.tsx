@@ -7,6 +7,7 @@ import { useUpdatesUnread } from '../../features/updates/hooks';
 import { useAuth } from '../../state/auth';
 import { ADMIN_NAVIGATION, APP_HOME, NAVIGATION, type NavItem, SECONDARY_NAVIGATION } from './navigation';
 import { t } from '@pfm/shared';
+import { MallySymbol } from '../brand/MallyLogo';
 
 /**
  * Tooltips for the collapsed sidebar. Rendered fixed (in a portal) so the
@@ -57,9 +58,7 @@ function TipLayer({ children }: { children: ReactNode }) {
 export function Brand({ collapsed = false }: { collapsed?: boolean }) {
   return (
     <div className={cn('flex min-w-0 items-center gap-3', collapsed ? 'justify-center' : 'px-2')}>
-      <div className="relative grid size-9 shrink-0 place-items-center overflow-hidden rounded-xl bg-gradient-to-br from-brand-400 to-brand-700 text-lg font-extrabold text-white shadow-xs ring-1 ring-inset ring-white/15">
-        {t('م')}
-      </div>
+      <MallySymbol className="size-9" />
       {!collapsed && (
         <div className="min-w-0 leading-tight">
           <p className="text-[15px] font-extrabold tracking-tight text-slate-900 dark:text-white">{t('مالي')}</p>

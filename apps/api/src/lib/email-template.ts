@@ -59,7 +59,7 @@ const C = {
   body: '#334155',
   muted: '#64748b',
   faint: '#94a3b8',
-  brand: '#0b8a6d',
+  brand: '#0a8168',
   brandDark: '#0c6e59',
   brandSoft: '#ecfdf7',
 } as const;

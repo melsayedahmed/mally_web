@@ -15,6 +15,7 @@ import { NotificationBell } from '../../../features/notifications/NotificationBe
 import { APP_HOME, type NavItem } from '../navigation';
 import { useMobileBack, useMobileNav } from './mobileHistory';
 import { PeriodPill } from './PeriodSheet';
+import { MallySymbol } from '../../brand/MallyLogo';
 
 interface MobileTab {
   key: string;
@@ -111,9 +112,7 @@ export function MobileHeader({
         {home ? (
           // The dashboard shows the brand mark; its title stays for screen readers.
           <h1 className="me-1 shrink-0">
-            <span aria-hidden className="grid size-[34px] place-items-center rounded-[10px] bg-gradient-to-br from-brand-400 to-brand-700 text-lg font-extrabold text-white">
-              {t('م')}
-            </span>
+            <MallySymbol className="size-[34px]" />
             <span className="sr-only">{title}</span>
           </h1>
         ) : (

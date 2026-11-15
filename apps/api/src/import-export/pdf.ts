@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { currencySymbol } from '@pfm/shared';
 import { type CellValue, type ExportBundle, type ExportColumn, type ExportTable, formatMoney, tableTotals } from './export-data';
 
-const BRAND = '#0b8a6d';
+const BRAND = '#0a8168';
 const BRAND_DARK = '#0e483d';
 const BRAND_LIGHT = '#ecfdf7';
 const INK = '#0f172a';

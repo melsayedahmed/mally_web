@@ -60,7 +60,7 @@ describe('one layout for every email', () => {
     const [reset, verify, changed, test] = all('en');
     expect(reset!.html).toContain('#4f46e5');
     expect(textOf(reset!.html)).toContain('Account security');
-    expect(verify!.html).toContain('bgcolor="#0b8a6d" style="height:5px');
+    expect(verify!.html).toContain('bgcolor="#0a8168" style="height:5px');
     expect(changed!.html).toContain('bgcolor="#059669" style="height:5px');
     expect(textOf(changed!.html)).toContain('Security confirmation');
     expect(test!.html).toContain('bgcolor="#059669" style="height:5px');
