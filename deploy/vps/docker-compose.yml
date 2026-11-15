@@ -1,0 +1,124 @@
+# Mally on one VPS (see README.md). Run from deploy/vps:  docker compose up -d --build
+#   web       Caddy: HTTPS on 80/443 for APP_DOMAIN, the React app, /api proxied to app
+#   app       the API (Fastify); applies database migrations when it starts
+#   postgres  the database; never published to the internet (only the compose network reaches it)
+#   backup    a nightly pg_dump into ./backups, keeping BACKUP_KEEP_DAYS days
+#   cron      the daily jobs (snapshots, reminders, leagues, market data) at DAILY_JOBS_AT_UTC
+# Settings and secrets live in .env next to this file (never committed).
+name: mally
+
+x-app-image: &app-image
+  image: mally-app:latest
+  build:
+    context: ../..
+    dockerfile: deploy/vps/Dockerfile
+    target: app
+
+services:
+  web:
+    image: mally-web:latest
+    build:
+      context: ../..
+      dockerfile: deploy/vps/Dockerfile
+      target: web
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?set APP_DOMAIN in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+    logging: &logs
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+
+  app:
+    <<: *app-image
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: true
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-mally}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-mally}
+      DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-10}
+      APP_URL: https://${APP_DOMAIN}
+      # The public name, plus the names the health check and the cron container use inside the network.
+      ALLOWED_HOSTS: ${APP_DOMAIN},app,127.0.0.1,localhost
+      TRUST_PROXY: "true"
+      NODE_ENV: production
+    logging: *logs
+
+  cron:
+    <<: *app-image
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      CRON_SECRET: ${CRON_SECRET:?set CRON_SECRET in .env}
+      DAILY_JOBS_AT_UTC: ${DAILY_JOBS_AT_UTC:-05:00}
+    command: ["node", "daily-jobs.mjs"]
+    healthcheck:
+      disable: true
+    logging: *logs
+
+  postgres:
+    image: postgres:${PG_MAJOR:-18}
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-mally}
+      POSTGRES_USER: ${POSTGRES_USER:-mally}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256 --encoding=UTF8 --locale=C.UTF-8
+      TZ: UTC
+    command: [postgres, -c, config_file=/etc/postgresql/postgresql.conf, -c, hba_file=/etc/postgresql/pg_hba.conf]
+    # No "ports": the database is reachable only from the containers above. For your own access,
+    # use an SSH tunnel and `docker compose exec postgres psql` (README.md).
+    volumes:
+      - pgdata:/var/lib/postgresql  # postgres 18+ keeps data in /var/lib/postgresql/18/docker
+      - ./postgresql.conf:/etc/postgresql/postgresql.conf:ro
+      - ./pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    shm_size: 256mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging: *logs
+
+  backup:
+    image: postgres:${PG_MAJOR:-18}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGDATABASE: ${POSTGRES_DB:-mally}
+      PGUSER: ${POSTGRES_USER:-mally}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      BACKUP_AT_UTC: ${BACKUP_AT_UTC:-01:30}
+    volumes:
+      - ./backups:/backups
+      - ./scripts/backup-loop.sh:/backup-loop.sh:ro
+    entrypoint: ["bash", "/backup-loop.sh"]
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "3" }
+
+volumes:
+  pgdata:
+  caddy-data:
+  caddy-config:

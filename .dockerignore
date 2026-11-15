@@ -1,0 +1,16 @@
+# Build context for deploy/vps/Dockerfile: source only. Never local data, secrets or build output.
+**/node_modules
+**/dist
+dist-server
+.vercel
+.git
+**/.env
+**/.env.*
+!**/.env.example
+apps/api/data
+apps/mobile/*
+!apps/mobile/package.json
+deploy/vps/backups
+deploy/vps/restore-errors.log
+**/*.dump
+coverage

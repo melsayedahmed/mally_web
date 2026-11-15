@@ -5,7 +5,10 @@ import { enabledSources } from './market-data/news-sources';
 import { startNewsSchedule } from './market-data/news-schedule';
 
 const config = loadConfig();
-const { app, db, migrations } = await createApplication(config);
+// TRUST_PROXY=true only behind a reverse proxy that overwrites X-Forwarded-For (deploy/vps: Caddy),
+// so req.ip (rate limits, security log) is the visitor and not the proxy.
+const trustProxy = ['1', 'true'].includes(process.env.TRUST_PROXY?.trim().toLowerCase() ?? '');
+const { app, db, migrations } = await createApplication(config, { trustProxy });
 
 app.log.info(
   { database: config.databaseUrl ? 'postgres (DATABASE_URL)' : config.dataDir, timezone: config.timezone, applied: migrations.applied, email: config.mail.smtp ? `smtp (${config.mail.smtp.host}:${config.mail.smtp.port})` : config.mail.resendApiKey ? 'resend' : config.production ? 'disabled' : 'console' },

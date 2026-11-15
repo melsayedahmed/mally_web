@@ -12,3 +12,8 @@ apps/api/data/
 # Local AI-assistant tooling (not part of the app)
 .claude/
 skills-lock.json
+
+# Self-hosting on a VPS (deploy/vps): secrets, backups, dumps
+deploy/vps/backups/
+deploy/vps/restore-errors.log
+*.dump

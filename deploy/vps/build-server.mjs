@@ -1,0 +1,38 @@
+/**
+ * Bundles the long-running API server (apps/api/src/server.ts) into one file for the VPS image:
+ *
+ *   dist-server/index.mjs   the Fastify API, @pfm/shared and every npm dependency in one file
+ *   dist-server/fonts/      fonts for the PDF report (the bundled code looks for ./fonts beside it)
+ *
+ * The same esbuild settings as scripts/build-vercel.mjs, with server.ts (app.listen, news schedule)
+ * as the entry instead of the Vercel handler. Run by deploy/vps/Dockerfile.
+ */
+import { cpSync, mkdirSync, rmSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const out = join(root, 'dist-server');
+
+rmSync(out, { recursive: true, force: true });
+mkdirSync(out, { recursive: true });
+
+await build({
+  entryPoints: [join(root, 'apps', 'api', 'src', 'server.ts')],
+  outfile: join(out, 'index.mjs'),
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  target: 'node22',
+  sourcemap: true,
+  legalComments: 'none',
+  // PGlite is the local-development driver (loaded only without DATABASE_URL); pg-native is optional.
+  external: ['@electric-sql/pglite', 'pg-native'],
+  // CommonJS dependencies (fastify, pg) call require() for Node built-ins.
+  banner: { js: "import { createRequire as __bannerCreateRequire } from 'node:module'; const require = __bannerCreateRequire(import.meta.url);" },
+  logLevel: 'warning',
+});
+cpSync(join(root, 'apps', 'api', 'assets', 'fonts'), join(out, 'fonts'), { recursive: true });
+
+process.stdout.write(`Server bundle ready: ${out}\n`);
