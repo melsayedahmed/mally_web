@@ -1,0 +1,77 @@
+/**
+ * Profile photos (migration 0103): upload, replace and remove one's own photo; it is
+ * checked by its bytes (type and size); it is private to its account; the profile
+ * carries its version; deleting the account deletes it.
+ */
+import { ACCOUNT_DELETE_CONFIRMATION, MAX_AVATAR_BYTES } from '@pfm/shared';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { TEST_PASSWORD, type TestContext, createTestContext, testPhone } from './helpers';
+
+let ctx: TestContext;
+beforeEach(async () => {
+  ctx = await createTestContext();
+});
+afterEach(() => ctx.close());
+
+/** A real 1×1 PNG, and the same bytes padded to a given size. */
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkqF9fDwAEsAH7ZQ3nVQAAAABJRU5ErkJggg==', 'base64');
+const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(40, 1)]);
+const upload = (type: string, bytes: Buffer, cookie = ctx.user.cookie) => ctx.request('PUT', '/api/account/avatar', { type, data: bytes.toString('base64') }, cookie);
+
+describe('profile photo', () => {
+  it('uploads, is served privately with its version, replaces, and is removed', async () => {
+    expect((await ctx.get('/api/account')).body.data.avatarVersion).toBeNull();
+    expect((await ctx.get('/api/account/avatar')).status).toBe(404);
+
+    const put = await upload('image/png', PNG);
+    expect(put.status, JSON.stringify(put.body)).toBe(200);
+    const v1 = put.body.data.avatarVersion as string;
+    expect(v1).toMatch(/^\d+$/);
+    expect((await ctx.get('/api/account')).body.data.avatarVersion).toBe(v1);
+
+    const img = await ctx.inject({ method: 'GET', url: `/api/account/avatar?v=${v1}` });
+    expect(img.statusCode).toBe(200);
+    expect(img.headers['content-type']).toBe('image/png');
+    expect(img.headers['cache-control']).toBe('no-store');
+    expect(img.headers['x-content-type-options']).toBe('nosniff');
+    expect(img.headers['content-security-policy']).toContain("default-src 'none'");
+    expect(img.rawPayload.equals(PNG)).toBe(true);
+
+    const replaced = await upload('image/jpeg', JPEG);
+    expect(replaced.status).toBe(200);
+    expect(replaced.body.data.avatarVersion).not.toBe(v1);
+    expect((await ctx.inject({ method: 'GET', url: '/api/account/avatar' })).headers['content-type']).toBe('image/jpeg');
+    expect((await ctx.rawDb.query<{ n: number }>('SELECT count(*)::int AS n FROM user_avatars')).rows[0]!.n).toBe(1);
+
+    const removed = await ctx.del('/api/account/avatar');
+    expect(removed.status).toBe(200);
+    expect(removed.body.data.avatarVersion).toBeNull();
+    expect((await ctx.get('/api/account/avatar')).status).toBe(404);
+  });
+
+  it('is checked by its bytes: wrong type, not an image, too big or not base64 are refused', async () => {
+    expect((await upload('image/jpeg', PNG)).status).toBe(400); // declared type ≠ content
+    expect((await upload('image/png', Buffer.from('%PDF-1.7 not a photo'))).status).toBe(400);
+    expect((await upload('image/svg+xml', Buffer.from('<svg/>'))).status).toBe(400);
+    expect((await upload('image/png', Buffer.concat([PNG, Buffer.alloc(MAX_AVATAR_BYTES)]))).status).toBe(400);
+    expect((await ctx.put('/api/account/avatar', { type: 'image/png', data: '***' })).status).toBe(400);
+    expect((await ctx.get('/api/account')).body.data.avatarVersion).toBeNull();
+  });
+
+  it('is private to its account, needs a session, and goes with the account', async () => {
+    await upload('image/png', PNG);
+    const other = await ctx.registerUser('other.avatar@example.com', testPhone());
+    expect((await ctx.request('GET', '/api/account/avatar', undefined, other.cookie)).status).toBe(404);
+    expect((await ctx.request('GET', '/api/account', undefined, other.cookie)).body.data.avatarVersion).toBeNull();
+    // The other account's upload and removal touch only its own photo.
+    await upload('image/jpeg', JPEG, other.cookie);
+    await ctx.request('DELETE', '/api/account/avatar', undefined, other.cookie);
+    expect((await ctx.inject({ method: 'GET', url: '/api/account/avatar' })).headers['content-type']).toBe('image/png');
+
+    expect((await ctx.app.inject({ method: 'GET', url: '/api/account/avatar' })).statusCode).toBe(401);
+
+    const gone = await ctx.post('/api/account/delete', { password: TEST_PASSWORD, confirmation: ACCOUNT_DELETE_CONFIRMATION });
+    expect(gone.status, JSON.stringify(gone.body)).toBeLessThan(300);
+    expect((await ctx.rawDb.query<{ n: number }>('SELECT count(*)::int AS n FROM user_avatars')).rows[0]!.n).toBe(0);
+  });
+});

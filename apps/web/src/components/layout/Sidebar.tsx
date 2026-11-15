@@ -8,6 +8,7 @@ import { useAuth } from '../../state/auth';
 import { ADMIN_NAVIGATION, APP_HOME, NAVIGATION, type NavItem, SECONDARY_NAVIGATION } from './navigation';
 import { t } from '@pfm/shared';
 import { MallySymbol } from '../brand/MallyLogo';
+import { Avatar, accountLabel } from '../../features/settings/avatar';
 
 /**
  * Tooltips for the collapsed sidebar. Rendered fixed (in a portal) so the
@@ -174,7 +175,38 @@ export function SidebarFooter({ onNavigate, collapsed = false }: { onNavigate?: 
           </li>
         )}
       </ul>
+      {user && <AccountEntry user={user} collapsed={collapsed} onNavigate={onNavigate} />}
     </div>
+  );
+}
+
+/** Who is signed in: the photo (or initials), name and email, opening the account settings. */
+function AccountEntry({ user, collapsed, onNavigate }: { user: NonNullable<ReturnType<typeof useAuth>['user']>; collapsed: boolean; onNavigate?: () => void }) {
+  const name = accountLabel(user);
+  const tipProps = useCollapsedTip(collapsed, name);
+  return (
+    <NavLink
+      to="/settings/account"
+      onClick={onNavigate}
+      {...tipProps}
+      aria-label={collapsed ? `${name} — ${t('الحساب')}` : undefined}
+      className={cn(
+        'mt-3 flex items-center gap-2.5 rounded-xl border border-slate-200/80 outline-none transition-colors hover:bg-slate-100/60 focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:border-slate-800 dark:hover:bg-slate-800/35',
+        collapsed ? 'mx-auto size-11 justify-center border-transparent dark:border-transparent' : 'p-2',
+      )}
+    >
+      <Avatar user={user} className="size-8 text-sm" />
+      {!collapsed && (
+        <span className="min-w-0 flex-1 leading-tight">
+          <span className="block truncate text-[13px] font-semibold text-slate-900 dark:text-white">{name}</span>
+          {name !== user.email && (
+            <span dir="ltr" className="block truncate text-end text-[11px] text-slate-500">
+              {user.email}
+            </span>
+          )}
+        </span>
+      )}
+    </NavLink>
   );
 }
 

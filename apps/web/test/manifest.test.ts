@@ -3,7 +3,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-const pub = (p: string) => fileURLToPath(new URL(`../public${p}`, import.meta.url));
+/** A public file by its URL path (a ?v= cache-busting query is not part of the file name). */
+const pub = (p: string) => fileURLToPath(new URL(`../public${p.split('?')[0]}`, import.meta.url));
 const manifest = JSON.parse(readFileSync(pub('/manifest.webmanifest'), 'utf8'));
 const app = readFileSync(fileURLToPath(new URL('../src/App.tsx', import.meta.url)), 'utf8');
 const html = readFileSync(fileURLToPath(new URL('../index.html', import.meta.url)), 'utf8');

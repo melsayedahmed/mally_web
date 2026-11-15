@@ -74,6 +74,8 @@ interface UserRow {
   onboarding_step: number;
   onboarding_completed_at: Date | null;
   email_verified_at: Date | null;
+  /** When the profile photo last changed (null: no photo). */
+  avatar_at: Date | null;
   /** From the account's settings (null before they exist: EGP, Arabic). */
   currency_code: string | null;
   language: string | null;
@@ -137,6 +139,7 @@ export const toProfile = (u: UserRow): AccountProfile => ({
   displayName: u.display_name,
   onboarding: { completed: u.onboarding_completed_at !== null, step: u.onboarding_step },
   emailVerified: u.email_verified_at !== null,
+  avatarVersion: u.avatar_at ? String(new Date(u.avatar_at).getTime()) : null,
   ...(() => {
     const d = displayOf(u);
     return { currencyCode: d.currency, language: d.lang };
@@ -147,7 +150,8 @@ const USER_COLUMNS =
   'id, email, phone, password_hash, role, status, created_at, password_changed_at, full_name, display_name, onboarding_step, onboarding_completed_at, email_verified_at, ' +
   // The account's currency and language (to_jsonb: a database before migration 0068 has no language column).
   '(SELECT st.currency_code FROM settings st WHERE st.user_id = users.id) AS currency_code, ' +
-  "(SELECT to_jsonb(st) ->> 'language' FROM settings st WHERE st.user_id = users.id) AS language";
+  "(SELECT to_jsonb(st) ->> 'language' FROM settings st WHERE st.user_id = users.id) AS language, " +
+  '(SELECT av.updated_at FROM user_avatars av WHERE av.user_id = users.id) AS avatar_at';
 
 // ---------------------------------------------------------------- sessions
 

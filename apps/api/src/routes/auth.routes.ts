@@ -4,6 +4,7 @@
  * GET/PATCH /api/account, PATCH /api/account/name, POST /api/account/change-password.
  */
 import {
+  avatarUploadSchema,
   changePasswordSchema,
   deleteAccountSchema,
   idParamSchema,
@@ -25,6 +26,7 @@ import { clientContext } from '../lib/device';
 import { logSecurityEvent } from '../lib/security-log';
 import { validate } from '../lib/validate';
 import * as auth from '../services/auth.service';
+import * as avatar from '../services/avatar.service';
 import { deliverEmails } from '../services/email-delivery.service';
 
 /** Route config flags read by the authentication hook in app.ts. */
@@ -128,6 +130,27 @@ export function authRoutes(app: FastifyInstance, deps: AuthRouteDeps) {
     const data = await auth.updatePhone(db, userId, phone);
     await emailNow(req, userId);
     return { data };
+  });
+
+  // ---------------------------------------------------------------- profile photo
+
+  /**
+   * The account's own photo (never cached, like every API response). The ?v= in the URL is the
+   * profile's avatarVersion, so an image element shows a new photo as soon as it is uploaded.
+   */
+  app.get('/api/account/avatar', ACCOUNT, async (req, reply) => {
+    const photo = await avatar.getAvatar(db, requireUser(req).userId);
+    return reply.header('Content-Type', photo.type).send(photo.data);
+  });
+  app.put('/api/account/avatar', { ...ACCOUNT, bodyLimit: 512 * 1024 }, async (req) => {
+    const { userId } = requireUser(req);
+    await avatar.setAvatar(db, userId, validate(avatarUploadSchema, req.body));
+    return { data: await auth.getProfile(db, userId) };
+  });
+  app.delete('/api/account/avatar', ACCOUNT, async (req) => {
+    const { userId } = requireUser(req);
+    await avatar.deleteAvatar(db, userId);
+    return { data: await auth.getProfile(db, userId) };
   });
 
   /** Name (the user comes from the session; nothing else can be changed here). */

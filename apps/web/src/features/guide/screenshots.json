@@ -71,22 +71,22 @@
       }
     },
     "account-security": {
-      "sourceHash": "2b5c506a51ff7e67",
-      "capturedAt": "2026-11-10T16:33:38.408Z",
-      "appVersion": "0.1.0+004789e+changes",
+      "sourceHash": "7034d96ad4bd0c56",
+      "capturedAt": "2026-11-15T06:18:13.981Z",
+      "appVersion": "0.1.0+3453fb7+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/account-security.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 80931
+            "bytes": 80563
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/account-security.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 74657
+            "bytes": 71895
           }
         },
         "en": {
@@ -94,13 +94,13 @@
             "src": "/guide/shots/en/desktop/account-security.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 83222
+            "bytes": 84824
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/account-security.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 75933
+            "bytes": 76162
           }
         }
       }

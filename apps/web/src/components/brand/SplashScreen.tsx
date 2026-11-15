@@ -1,5 +1,6 @@
 /**
- * The first-launch splash: shown once per device the first time the app opens. The brand
+ * The launch splash: shown every time the app is opened (from its icon, a new tab or window) —
+ * not on navigation inside the app, nor on a reload of the same tab (sessionStorage). The brand
  * square lands, the «م» draws itself stroke by stroke, rings ripple out and «مالي» / Mally
  * rise in; then the whole screen lifts away into the app (which has been loading beneath).
  * Tap or any key skips it. Reduced motion: a short, still fade. Never shown to automated
@@ -7,9 +8,9 @@
  */
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
-import { readStored, writeStored } from '../../lib/storage';
 
-const SEEN_KEY = 'pfm.splashSeen';
+/** Per tab: a launch shows it, a reload of the same tab doesn't. */
+const SEEN_KEY = 'pfm.splashShown';
 const DURATION_MS = 2600;
 const EXIT_MS = 550;
 
@@ -18,10 +19,14 @@ const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.
 /** Public pages read from a link or a search (landing, guide, privacy, e-mail links) open straight away. */
 const PUBLIC = /^\/($|guide|privacy|reset-password|verify-email|oauth)/;
 
-/** Whether this device should see the splash now (first launch of the app, a real person). */
+/** Whether to show the splash now: a new launch of the app, by a person. */
 function shouldShow(pathname: string): boolean {
   if (typeof window === 'undefined' || navigator.webdriver || PUBLIC.test(pathname)) return false;
-  return !readStored<boolean>(SEEN_KEY, false);
+  try {
+    return sessionStorage.getItem(SEEN_KEY) !== '1';
+  } catch {
+    return true; // storage blocked (private mode): show it on each load
+  }
 }
 
 export function SplashScreen() {
@@ -30,7 +35,11 @@ export function SplashScreen() {
 
   useEffect(() => {
     if (phase !== 'shown') return;
-    writeStored(SEEN_KEY, true); // once, even if the page is reloaded mid-animation
+    try {
+      sessionStorage.setItem(SEEN_KEY, '1'); // once per launch, even if the page is reloaded mid-animation
+    } catch {
+      /* storage blocked: nothing to remember */
+    }
     const still = reducedMotion();
     const leave = window.setTimeout(() => setPhase('leaving'), still ? 700 : DURATION_MS);
     const skip = () => setPhase('leaving');

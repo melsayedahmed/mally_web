@@ -35,6 +35,7 @@ export * from './legal/privacy-policy';
 export * from './updates';
 export * from './release-notes';
 export * from './billing';
+export * from './avatar';
 export * from './referrals';
 export * from './admin-support';
 export * from './assets';

@@ -16,6 +16,7 @@ import { useAuth } from '../../state/auth';
 import { GamificationWidget } from '../gamification/GamificationWidget';
 import { DeleteAccountCard, EmailVerificationStatus, SessionsCard } from './AccountSecurity';
 import { WidgetCard } from './WidgetCard';
+import { AvatarRow } from './avatar';
 import { FormAlert, PasswordRules, useAuthForm } from '../auth/components';
 import { t } from '@pfm/shared';
 import { orDash } from '../../lib/display';
@@ -117,6 +118,7 @@ function ProfileCard({ user }: { user: AccountProfile }) {
     <Card>
       <CardHeader title={t('بيانات الحساب')} subtitle={t('بياناتك المالية خاصة بهذا الحساب وحده')} icon={<UserRound className="size-4" />} />
       <div className="divide-y divide-slate-100 px-5 dark:divide-slate-800/80">
+        <AvatarRow user={user} />
         <NameRow user={user} />
         <InfoRow icon={Mail} label={t('البريد الإلكتروني')}>
           <div className="flex flex-wrap items-center justify-between gap-2">

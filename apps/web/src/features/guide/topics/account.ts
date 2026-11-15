@@ -227,6 +227,7 @@ export const ACCOUNT_TOPICS: GuideTopic[] = [
     summary: L('بياناتك، كلمة المرور، الأجهزة المسجّلة، تأكيد البريد، وحذف الحساب نهائياً.', 'Your details, password, signed-in devices, email confirmation, and permanent account deletion.'),
     purpose: L('تحكّم في وصولك: غيّر كلمة المرور، اخرج من جهاز لم تعد تستخدمه، أو احذف حسابك وكل بياناته.', 'Control access: change your password, sign out of a device you no longer use, or delete your account and all its data.'),
     elements: [
+      L('الصورة الشخصية: ارفع صورة أو غيّرها أو احذفها؛ تُقصّ مربعة وتُصغّر على جهازك قبل الرفع، وتظهر في أسفل القائمة الجانبية مع اسمك (وبدونها أول حروف اسمك).', 'Profile photo: upload, change or remove it; it is cropped to a square and shrunk on your device before upload, and shows at the bottom of the sidebar with your name (your initials without one).'),
       L('الملف الشخصي واسم العرض ورقم الموبايل.', 'Profile, display name and mobile number.'),
       L('الأجهزة المسجّلة (نوع المتصفح ونظام التشغيل والمدينة التقريبية) مع الخروج من أي منها أو من الكل.', 'Signed-in devices (browser, operating system and approximate city), with sign-out from any one or all others.'),
       L('حذف الحساب نهائياً بكلمة المرور.', 'Permanent account deletion with your password.'),

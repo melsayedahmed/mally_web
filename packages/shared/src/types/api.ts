@@ -64,6 +64,8 @@ export interface AccountProfile {
   currencyCode: string;
   /** Interface language, kept with the account. */
   language: AppLanguage;
+  /** Changes whenever the profile photo changes (null: no photo). The photo is GET /api/account/avatar?v=<this>. */
+  avatarVersion?: string | null;
 }
 
 export interface SessionState {
