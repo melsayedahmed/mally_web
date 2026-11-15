@@ -20,16 +20,35 @@ function initialsOf(u: Pick<AccountProfile, 'displayName' | 'fullName' | 'email'
   return (words.length > 1 ? `${[...words[0]!][0]}${[...words[1]!][0]}` : [...(words[0] ?? '?')].slice(0, 2).join('')).toUpperCase();
 }
 
-/** The account's photo, or its initials on the brand colour when it has none. Decorative (the name is beside it). */
+/** The URL of the signed-in account's photo at a version (null without a photo). */
+export const avatarUrl = (version: string | null | undefined) => (version ? `/api/account/avatar?v=${encodeURIComponent(version)}` : null);
+
+/**
+ * The account's photo in a circle, or its initials on the brand colour. The initials are always
+ * drawn underneath, so the circle never shifts: while the photo loads they show through, and a
+ * photo that fails to load (offline, removed elsewhere) leaves them in place. A new version (an
+ * upload or a removal anywhere) re-renders every Avatar from the shared profile at once.
+ * Decorative: the name is always beside it.
+ */
 export function Avatar({ user, className }: { user: Pick<AccountProfile, 'displayName' | 'fullName' | 'email' | 'avatarVersion'>; className?: string }) {
-  const [broken, setBroken] = useState<string | null>(null);
-  const version = user.avatarVersion ?? null;
-  if (version && broken !== version) {
-    return <img src={`/api/account/avatar?v=${version}`} alt="" aria-hidden className={cn('shrink-0 rounded-full object-cover', className)} onError={() => setBroken(version)} />;
-  }
+  const src = avatarUrl(user.avatarVersion);
+  const [state, setState] = useState<{ src: string | null; status: 'loading' | 'loaded' | 'broken' }>({ src, status: 'loading' });
+  const status = state.src === src ? state.status : 'loading'; // a new photo starts loading again
   return (
-    <span aria-hidden className={cn('grid shrink-0 place-items-center rounded-full bg-brand-600 font-bold text-white', className)}>
+    <span aria-hidden data-avatar={src ? status : 'none'} className={cn('relative grid shrink-0 place-items-center overflow-hidden rounded-full bg-brand-600 font-bold text-white select-none', className)}>
       <span className="text-[0.8em] leading-none">{initialsOf(user)}</span>
+      {src && status !== 'broken' && (
+        <img
+          key={src}
+          src={src}
+          alt=""
+          draggable={false}
+          decoding="async"
+          className={cn('absolute inset-0 size-full rounded-full object-cover transition-opacity duration-200', status === 'loaded' ? 'opacity-100' : 'opacity-0')}
+          onLoad={() => setState({ src, status: 'loaded' })}
+          onError={() => setState({ src, status: 'broken' })}
+        />
+      )}
     </span>
   );
 }

@@ -19,6 +19,7 @@ import { ADMIN_NAVIGATION, APP_HOME, NAVIGATION, type NavGroup, type NavItem, SE
 import { ADMIN_DISPLAY_ORDER } from '../Sidebar';
 import { MOBILE_TABS } from './MobileNav';
 import { useMobileNav } from './mobileHistory';
+import { Avatar, accountLabel } from '../../../features/settings/avatar';
 
 const card = 'rounded-2xl border border-slate-200/80 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900';
 const segmentedBox = 'flex gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-850';
@@ -187,13 +188,17 @@ function AccountCard({ onNavigate }: { onNavigate: (e: MouseEvent, to: string) =
   const b = billing.data;
   const used = b?.usage.transactionsPerMonth ?? 0;
   const limit = b?.limits.transactionsPerMonth ?? null;
-  const name = user?.displayName || user?.fullName || user?.email || t('حسابك');
+  const name = user ? accountLabel(user) : t('حسابك');
   return (
     <section className={cn(card, 'flex flex-col gap-2.5 p-4')}>
       <div className="flex items-center gap-3">
-        <span className="grid size-11 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-slate-850 dark:text-slate-400" aria-hidden>
-          <UserRound className="size-5" />
-        </span>
+        {user ? (
+          <Avatar user={user} className="size-11 text-base" />
+        ) : (
+          <span className="grid size-11 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-slate-850 dark:text-slate-400" aria-hidden>
+            <UserRound className="size-5" />
+          </span>
+        )}
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate text-[15px] font-extrabold text-slate-900 dark:text-white">{name}</span>
           <span className="text-xs text-slate-500 dark:text-slate-400">
