@@ -24,8 +24,7 @@ import JSZip from 'jszip';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app';
 import { runMigrations } from '../src/db/migrate';
-import { migrations } from '../src/db/migrations';
-import { TEST_PASSWORD, type TestContext, balanceOf, count, createTestContext, createWallet, idOf, openTestDatabase, testPhone } from './helpers';
+import { TEST_PASSWORD, type TestContext, balanceOf, count, createTestContext, createWallet, idOf, openTestDatabase, testPhone, schemaBefore } from './helpers';
 
 let ctx: TestContext;
 let egp: number;
@@ -639,7 +638,7 @@ describe('an account in one currency', () => {
 describe('migrations 0090 and 0091 on existing data', () => {
   it('every existing wallet and card is in its account’s currency; no balance, amount or record changes', async () => {
     const db = await openTestDatabase();
-    await runMigrations(db, migrations.filter((m) => m.id < '0090'));
+    await runMigrations(db, schemaBefore('0090'));
     // As createTestContext: the Free plan's limits don't apply here.
     await db.query(`UPDATE billing_settings SET free_limits = (SELECT jsonb_object_agg(key, null) FROM jsonb_each(free_limits))`);
     const app = await buildApp({ db, failureDelayMs: 0, adminCacheMs: 0 });

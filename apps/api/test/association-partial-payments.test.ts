@@ -13,8 +13,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app';
 import { generateReminders } from '../src/services/reminders.service';
 import { runMigrations } from '../src/db/migrate';
-import { migrations } from '../src/db/migrations';
-import { TEST_PASSWORD, type TestContext, balanceOf, count, createTestContext, createWallet, openTestDatabase, testPhone } from './helpers';
+import { TEST_PASSWORD, type TestContext, balanceOf, count, createTestContext, createWallet, openTestDatabase, testPhone, schemaBefore } from './helpers';
 
 let ctx: TestContext;
 let open: TestContext | null = null;
@@ -253,7 +252,7 @@ describe('summaries, obligations, dashboard and the monthly report', () => {
 describe('installments paid in full before partial payments existed', () => {
   it('migration 0051 keeps every recorded installment, expense and balance; partial payments work afterwards', async () => {
     const db = await openTestDatabase();
-    await runMigrations(db, migrations.filter((m) => m.id < '0051'));
+    await runMigrations(db, schemaBefore('0051'));
     const app = await buildApp({ db, failureDelayMs: 0, adminCacheMs: 0 });
     const call = async (cookie: string, method: 'GET' | 'POST', url: string, payload?: object) => {
       const res = await app.inject({ method, url, headers: { cookie }, ...(payload ? { payload } : {}) });

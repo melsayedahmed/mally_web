@@ -22,7 +22,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app';
 import { runMigrations } from '../src/db/migrate';
 import { migrations } from '../src/db/migrations';
-import { TEST_PASSWORD, type TestContext, balanceOf, createTestContext, createWallet, openTestDatabase, testPhone } from './helpers';
+import { TEST_PASSWORD, type TestContext, balanceOf, createTestContext, createWallet, openTestDatabase, testPhone, schemaBefore } from './helpers';
 
 let ctx: TestContext;
 let cash: number;
@@ -243,7 +243,7 @@ describe('reports count each collection once', () => {
 describe('collections recorded before they were income', () => {
   it('migration 0093 changes no balance or record; they stay wallet movements, not income, and new ones are income', async () => {
     const db = await openTestDatabase();
-    await runMigrations(db, migrations.filter((m) => m.id < '0093'));
+    await runMigrations(db, schemaBefore('0093'));
     const app = await buildApp({ db, failureDelayMs: 0, adminCacheMs: 0 });
     const reg = await app.inject({ method: 'POST', url: '/api/auth/register', payload: { email: 'm93@example.com', phone: testPhone(), password: TEST_PASSWORD, confirmPassword: TEST_PASSWORD } });
     const cookie = String(reg.headers['set-cookie']).split(';')[0]!;

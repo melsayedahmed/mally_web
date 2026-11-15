@@ -23,6 +23,22 @@ const out = join(root, '.vercel', 'output');
 const fn = join(out, 'functions', 'api.func');
 
 rmSync(out, { recursive: true, force: true });
+
+// Moved: MALLY_MOVED_TO=https://mally-finance.com turns this deployment into a pure redirect (path and
+// query kept) with no API function and no cron, so nothing on Vercel can reach the old database.
+// Unset it and redeploy (or promote the previous deployment) to serve the app from Vercel again.
+const movedTo = process.env.MALLY_MOVED_TO?.trim().replace(/\/+$/, '');
+if (movedTo) {
+  if (!/^https:\/\/[a-z0-9.-]+$/i.test(movedTo)) throw new Error('MALLY_MOVED_TO must be an https:// origin, e.g. https://mally-finance.com');
+  mkdirSync(join(out, 'static'), { recursive: true });
+  writeFileSync(
+    join(out, 'config.json'),
+    JSON.stringify({ version: 3, routes: [{ src: '/(.*)', status: 308, headers: { Location: `${movedTo}/$1`, 'Cache-Control': 'no-store' } }] }, null, 2),
+  );
+  process.stdout.write(`Vercel output ready: every request redirects to ${movedTo} (no API, no cron)\n`);
+  process.exit(0);
+}
+
 mkdirSync(fn, { recursive: true });
 
 // 0. Product guide: nothing missing or broken is published (a missing topic or

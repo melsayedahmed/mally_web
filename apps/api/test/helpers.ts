@@ -3,6 +3,8 @@ import type { FastifyInstance, InjectOptions, LightMyRequestResponse } from 'fas
 import { type BuildAppOptions, buildApp } from '../src/app';
 import { type Database, openDatabase } from '../src/db/client';
 import { runMigrations } from '../src/db/migrate';
+import { migrations } from '../src/db/migrations';
+import type { Migration } from '../src/db/migrations/types';
 import { databaseForUser } from '../src/db/tenant';
 import type { EmailVerificationMail, Mailer, NotificationMail, PasswordResetMail } from '../src/lib/mailer';
 
@@ -45,6 +47,23 @@ export interface TestContext {
 }
 
 export const TEST_PASSWORD = 'test-password-1';
+
+/**
+ * Migrations today's API needs whatever schema version a test simulates. A test that builds an
+ * older schema and then seeds it through the current API (register, sign in, …) applies these
+ * too, because every account query reads them. Each one only adds new tables: no existing
+ * table, column, row, policy or grant changes, so the migration under test sees the same data.
+ *   0103_user_avatars: account queries read the profile photo's date (auth.service USER_COLUMNS).
+ * Tests that seed with SQL only use `migrations.filter(...)` and see these applied at the end.
+ */
+export const API_REQUIRED_MIGRATIONS: readonly string[] = ['0103_user_avatars'];
+
+/** Every migration before `id`, plus API_REQUIRED_MIGRATIONS (in their normal order, after the others). */
+export function schemaBefore(id: string): Migration[] {
+  const before = migrations.filter((m) => m.id < id);
+  const required = migrations.filter((m) => API_REQUIRED_MIGRATIONS.includes(m.id) && m.id >= id);
+  return [...before, ...required];
+}
 export const TEST_CRON_SECRET = 'test-cron-secret';
 let phoneSeq = 0;
 /** A distinct valid Egyptian mobile number. */

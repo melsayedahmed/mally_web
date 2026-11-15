@@ -17,8 +17,7 @@ import { type InstallmentLine, Money } from '@pfm/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app';
 import { runMigrations } from '../src/db/migrate';
-import { migrations } from '../src/db/migrations';
-import { TEST_PASSWORD, type TestContext, balanceOf, count, createTestContext, createWallet, enteredOnTheirDates, openTestDatabase, testPhone } from './helpers';
+import { TEST_PASSWORD, type TestContext, balanceOf, count, createTestContext, createWallet, enteredOnTheirDates, openTestDatabase, testPhone, schemaBefore } from './helpers';
 
 let ctx: TestContext;
 let bank: number;
@@ -334,7 +333,7 @@ describe('association payment reversal is unchanged', () => {
 describe('payments recorded before reversals existed', () => {
   it('migration 0056 changes no transfer, plan event or balance', async () => {
     const db = await openTestDatabase();
-    await runMigrations(db, migrations.filter((m) => m.id < '0056'));
+    await runMigrations(db, schemaBefore('0056'));
     const app = await buildApp({ db, failureDelayMs: 0, adminCacheMs: 0 });
     const reg = await app.inject({ method: 'POST', url: '/api/auth/register', payload: { email: 'm56@example.com', phone: testPhone(), password: TEST_PASSWORD, confirmPassword: TEST_PASSWORD } });
     const cookie = String(reg.headers['set-cookie']).split(';')[0]!;

@@ -10,8 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app';
 import { runMigrations } from '../src/db/migrate';
 import { databaseForUser } from '../src/db/tenant';
-import { migrations } from '../src/db/migrations';
-import { TEST_PASSWORD, type TestContext, createTestContext, openTestDatabase, testPhone } from './helpers';
+import { TEST_PASSWORD, type TestContext, createTestContext, openTestDatabase, testPhone, schemaBefore } from './helpers';
 
 let ctx: TestContext;
 beforeEach(async () => {
@@ -143,7 +142,7 @@ describe('isolation', () => {
 describe('migration 0073', () => {
   it('cards saved before it keep their settings and get the default look; nothing else changes', async () => {
     const db = await openTestDatabase();
-    await runMigrations(db, migrations.filter((m) => m.id < '0073'));
+    await runMigrations(db, schemaBefore('0073'));
     const app = await buildApp({ db, failureDelayMs: 0, adminCacheMs: 0 });
     const res = await app.inject({ method: 'POST', url: '/api/auth/register', payload: { email: 'm73@example.com', phone: testPhone(), password: TEST_PASSWORD, confirmPassword: TEST_PASSWORD } });
     const cookie = String(res.headers['set-cookie']).split(';')[0]!;

@@ -11,8 +11,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app';
 import { runMigrations } from '../src/db/migrate';
-import { migrations } from '../src/db/migrations';
-import { TEST_PASSWORD, type TestContext, createTestContext, createWallet, openTestDatabase, testPhone } from './helpers';
+import { TEST_PASSWORD, type TestContext, createTestContext, createWallet, openTestDatabase, testPhone, schemaBefore } from './helpers';
 
 let ctx: TestContext;
 let open: TestContext | null = null;
@@ -197,7 +196,7 @@ describe('gold and silver together', () => {
 describe('migration 0076_silver', () => {
   it('keeps every existing gold record, price and wallet balance exactly; they all become metal = gold', async () => {
     const db = await openTestDatabase();
-    await runMigrations(db, migrations.filter((m) => m.id < '0076'));
+    await runMigrations(db, schemaBefore('0076'));
     const app = await buildApp({ db, failureDelayMs: 0, adminCacheMs: 0 });
     const call = async (cookie: string, method: 'GET' | 'POST' | 'PUT', url: string, payload?: object) => {
       const res = await app.inject({ method, url, headers: { cookie }, ...(payload ? { payload } : {}) });

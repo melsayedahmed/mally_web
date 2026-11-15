@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app';
 import { runMigrations } from '../src/db/migrate';
 import { migrations } from '../src/db/migrations';
-import { TEST_PASSWORD, type TestContext, createTestContext, openTestDatabase, testPhone } from './helpers';
+import { TEST_PASSWORD, type TestContext, createTestContext, openTestDatabase, testPhone, schemaBefore } from './helpers';
 
 let ctx: TestContext;
 let open: TestContext | null = null;
@@ -128,7 +128,7 @@ describe('the calculator', () => {
 describe('migrations 0052 and 0053', () => {
   it('existing accounts get the rows once and keep them; a later deployment changes nothing; new accounts get them on first open', async () => {
     const db = await openTestDatabase();
-    await runMigrations(db, migrations.filter((m) => m.id < '0052'));
+    await runMigrations(db, schemaBefore('0052'));
     const app = await buildApp({ db, failureDelayMs: 0, adminCacheMs: 0 });
     const register = async (email: string) => {
       const res = await app.inject({ method: 'POST', url: '/api/auth/register', payload: { email, phone: testPhone(), password: TEST_PASSWORD, confirmPassword: TEST_PASSWORD } });

@@ -14,9 +14,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app';
 import { runMigrations } from '../src/db/migrate';
-import { migrations } from '../src/db/migrations';
 import { generateReminders } from '../src/services/reminders.service';
-import { TEST_PASSWORD, type TestContext, balanceOf, count, createTestContext, createWallet, enteredOnTheirDates, openTestDatabase, testPhone } from './helpers';
+import { TEST_PASSWORD, type TestContext, balanceOf, count, createTestContext, createWallet, enteredOnTheirDates, openTestDatabase, testPhone, schemaBefore } from './helpers';
 
 let ctx: TestContext;
 let open: TestContext | null = null;
@@ -320,7 +319,7 @@ describe('safety', () => {
 describe('payments recorded before reversals existed', () => {
   it('migration 0055 changes no payment, expense or balance; old payments can then be reversed', async () => {
     const db = await openTestDatabase();
-    await runMigrations(db, migrations.filter((m) => m.id < '0055'));
+    await runMigrations(db, schemaBefore('0055'));
     const app = await buildApp({ db, failureDelayMs: 0, adminCacheMs: 0 });
     const call = async (cookie: string, method: 'GET' | 'POST', url: string, payload?: object) => {
       const res = await app.inject({ method, url, headers: { cookie }, ...(payload ? { payload } : {}) });
