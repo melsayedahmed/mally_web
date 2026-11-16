@@ -49,7 +49,9 @@ services:
       - path: .env
         required: true
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-mally}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-mally}
+      # The API's own least-privilege login (APP_DB_USER, scripts/least-privilege.sql): no superuser, no
+      # BYPASSRLS. Unset, it falls back to the superuser (a fresh install before the role exists).
+      DATABASE_URL: postgresql://${APP_DB_USER:-${POSTGRES_USER:-mally}}:${APP_DB_PASSWORD:-${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}}@postgres:5432/${POSTGRES_DB:-mally}
       DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-10}
       APP_URL: https://${APP_DOMAIN}
       # The public name, plus the names the health check and the cron container use inside the network.
