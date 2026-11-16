@@ -36,8 +36,7 @@ export const NO_NUMBER = '—';
 const DECIMAL = /^[+-]?(\d+\.?\d*|\.\d+)$/;
 const formatters = new Map<string, Intl.NumberFormat>();
 
-function cached(opts: Intl.NumberFormatOptions): Intl.NumberFormat {
-  const locale = appLocale();
+function cached(opts: Intl.NumberFormatOptions, locale = appLocale()): Intl.NumberFormat {
   const key = `${locale}|${JSON.stringify(opts)}`;
   let f = formatters.get(key);
   if (!f) formatters.set(key, (f = new Intl.NumberFormat(locale, opts)));
@@ -92,10 +91,15 @@ export function formatPercent(value: NumericInput, options: NumberFormatOptions 
   return n === NO_NUMBER ? n : `${n}%`;
 }
 
-/** A short chart label: 1250000 → "1.3M" (English) / "1.3 مليون" (Arabic). */
+/**
+ * A short chart label: 1250000 → "1.3M" (English) / "1.3 مليون" (Arabic).
+ * English uses en-US short forms (K, M, B, T): from CLDR 48 (ICU 78, e.g.
+ * Node 22.23) en-GB writes "1.3m" / "2.5bn", so the label would depend on
+ * the browser's or server's version. en-US gives the same labels everywhere.
+ */
 export function formatCompact(value: NumericInput, maximumFractionDigits = 1): string {
   const v = numeric(value);
   if (v === null) return NO_NUMBER;
-  return cached({ notation: 'compact', maximumFractionDigits }).format(v);
+  return cached({ notation: 'compact', maximumFractionDigits }, appLocale(undefined, 'en-US')).format(v);
 }
 

@@ -74,6 +74,8 @@ describe('counts, percentages and chart labels', () => {
   it('compact chart labels in each language', () => {
     lang('en');
     expect(formatCompact(1250000)).toBe('1.3M');
+    // The same short forms on every ICU / CLDR version (CLDR 48 en-GB would give "2.5k", "2.5bn").
+    expect([2500, 2.5e9, 1.2e12].map((v) => formatCompact(v))).toEqual(['2.5K', '2.5B', '1.2T']);
     lang('ar');
     expect(visible(formatCompact(1250000))).toBe('1.3 مليون');
   });
