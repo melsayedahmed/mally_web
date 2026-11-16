@@ -105,10 +105,56 @@ New migrations apply when the app starts, exactly as on Vercel.
 
 ## Backups
 
-- Nightly at `BACKUP_AT_UTC` into `./backups`, kept `BACKUP_KEEP_DAYS` days (`docker compose logs backup`).
-- **Copy them off the server** (a backup on the same disk is not enough), e.g. a daily
-  `rsync -a root@<vps>:/opt/mally/deploy/vps/backups/ ~/mally-backups/vps/` from another machine.
-- Restore one: `docker compose stop app cron`, drop the volume as in step 4.1, `./scripts/restore.sh backups/<file>.dump`.
+Recovery objectives: **RPO 24 hours** (nightly dump; take `--now` before risky work), **RTO about
+1 hour** (restore below, ~10 seconds for today's 33 MB database plus checks).
+
+| Copy | Where | Kept | Made by |
+|---|---|---|---|
+| 1. Nightly dump | `./backups/mally-*.dump` (root only) | 14 days | `backup` container, `BACKUP_AT_UTC` (01:30) |
+| 2. Second copy | `/var/backups/mally/mirror/` (compared byte for byte) | 14 days | same run |
+| 3. Encrypted | `/var/backups/mally/encrypted/{daily,weekly,monthly}/*.cms` | 14 / 8 / 12 | `mally-backup-encrypt.timer` (02:15 UTC) |
+| 4. Off-server | the owner's Windows PC, `%USERPROFILE%\mally-backups\offsite\` | all | `windows/pull-backups.ps1` (Task Scheduler, daily) |
+
+- Encryption: `openssl cms`, AES-256-GCM, key wrapped for an RSA-4096 certificate. The server holds
+  only the **public** certificate (`/etc/mally/backup-recipient.pem`); the private key exists only on
+  the owner's Windows machine (`%USERPROFILE%\mally-backup-keys\backup-private.pem`; keep a copy of
+  it offline, e.g. on a USB drive — without it the encrypted copies cannot be read).
+- The Windows task test-decrypts every new file and compares its SHA-256 with the server's record.
+- A backup now: `docker compose exec -T backup bash /backup-loop.sh --now` (dump + mirror + status).
+- Old dumps are removed only after the new one is verified in both places; nothing else deletes backups.
+
+### Restore
+
+Test restore (isolated, no network, in memory — never touches the live database):
+
+```bash
+docker run -d --name restore-test --network none --tmpfs /var/lib/postgresql   -e POSTGRES_USER=mally -e POSTGRES_DB=mally -e POSTGRES_PASSWORD=$(openssl rand -hex 16)   -v $PWD/initdb:/docker-entrypoint-initdb.d:ro -v $PWD/backups:/b:ro postgres:18
+docker exec restore-test pg_restore -U mally -d mally --no-owner /b/<file>.dump   # then compare, then:
+docker rm -f restore-test
+```
+
+From an encrypted copy (on Windows, Git Bash): `openssl cms -decrypt -binary -inform DER -inkey
+backup-private.pem -in <file>.dump.cms -out <file>.dump`, check `sha256sum` against `<file>.dump.sha256`.
+
+Real restore: `docker compose stop app cron`; restore into a **new** database
+(`createdb`, `pg_restore --no-owner`), compare it, rename the current database aside (keep it), rename the
+new one to `mally`, run `scripts/least-privilege.sql` ownership step for the new objects, start `app cron`.
+
+## Monitoring
+
+`mally-monitor.timer` runs `scripts/monitor.sh` every 5 minutes: containers, health and database,
+disk (< 85%), memory, nightly backup (< 26 h), mirror, encrypted copy (< 27 h), daily jobs (< 26 h).
+Alerts stay on the server: `journalctl -t mally-alert`, and `/var/lib/mally-monitor/status.json`
+(pulled to Windows daily; a problem raises a Windows Application event, source `MallyBackup`).
+No email or external message is sent.
+
+## Database roles
+
+The API connects as `mally_app` (`APP_DB_USER` / `APP_DB_PASSWORD` in `.env`): no superuser, no
+BYPASSRLS, owner of the application's objects (so migrations run), and switches every user request to
+`pfm_app` under Row Level Security. Backups, monitoring and manual work use the superuser `mally`.
+Set up once with `scripts/least-privilege.sql`; undo with `scripts/least-privilege-rollback.sql`
+(after removing the two variables from `.env` and `docker compose up -d app cron`).
 
 ## Looking inside
 
@@ -120,5 +166,10 @@ New migrations apply when the app starts, exactly as on Vercel.
 ## Security notes
 
 - Only 22, 80 and 443 are open. PostgreSQL accepts only the containers on the compose network (`pg_hba.conf`).
+  Docker publishes ports around UFW: never publish a Mally port without `127.0.0.1:`.
+- Containers: no-new-privileges, all capabilities dropped (Caddy keeps NET_BIND_SERVICE, PostgreSQL the
+  five its entrypoint needs), read-only root filesystems for app / cron / web, CPU, memory and PID limits.
+- nginx (Mally's site file only): 30 requests/s per IP (burst 200), and 1 sign-in / registration /
+  reset submission per second per IP (burst 20); over the limit → 429.
 - `.env`, `backups/` and dumps are git-ignored; never commit them.
 - Keep the server updated: `apt-get upgrade`, and `./scripts/deploy.sh` (it pulls newer base images).

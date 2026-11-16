@@ -16,7 +16,10 @@ export const SESSION_COOKIE = 'pfm_session';
 export const SESSION_TTL_SECONDS = 30 * 24 * 60 * 60;
 export const RESET_TOKEN_TTL_MINUTES = 60;
 
-const SCRYPT = { N: 1 << 15, r: 8, p: 1, keylen: 64, maxmem: 96 * 1024 * 1024 } as const;
+// OWASP Password Storage: scrypt N=2^15 (32 MiB), r=8, p=3 — equivalent to N=2^17, r=8, p=1 at a
+// quarter of the memory per attempt (security audit SEC-14; was p=1). Older hashes keep working
+// and are upgraded on the next successful sign-in (needsRehash).
+export const SCRYPT = { N: 1 << 15, r: 8, p: 3, keylen: 64, maxmem: 96 * 1024 * 1024 } as const;
 
 function scryptAsync(password: string, salt: Buffer, N: number, r: number, p: number, keylen: number): Promise<Buffer> {
   return new Promise((resolve, reject) =>
@@ -37,6 +40,12 @@ export async function verifyPassword(password: string, stored: string): Promise<
   const expected = Buffer.from(hash, 'base64url');
   const actual = await scryptAsync(password, Buffer.from(salt, 'base64url'), Number(n), Number(r), Number(p), expected.length);
   return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
+/** A stored hash made with weaker (or different) parameters than today's: re-hash it at the next sign-in. */
+export function needsRehash(stored: string): boolean {
+  const [algo, n, r, p] = stored.split('$');
+  return algo !== 'scrypt' || Number(n) < SCRYPT.N || Number(r) < SCRYPT.r || Number(p) < SCRYPT.p;
 }
 
 let dummyHash: Promise<string> | undefined;

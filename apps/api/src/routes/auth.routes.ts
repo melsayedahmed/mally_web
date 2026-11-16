@@ -125,9 +125,9 @@ export function authRoutes(app: FastifyInstance, deps: AuthRouteDeps) {
   app.get('/api/account', ACCOUNT, async (req) => ({ data: await auth.getProfile(db, requireUser(req).userId) }));
 
   app.patch('/api/account', ACCOUNT, async (req) => {
-    const { phone } = validate(profileUpdateSchema, req.body);
+    const { phone, currentPassword } = validate(profileUpdateSchema, req.body);
     const { userId } = requireUser(req);
-    const data = await auth.updatePhone(db, userId, phone);
+    const data = await auth.updatePhone(deps, userId, phone, currentPassword);
     await emailNow(req, userId);
     return { data };
   });

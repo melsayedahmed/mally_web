@@ -1,0 +1,11 @@
+# Secrets hardening: the API container gets only the settings it needs (enabled by COMPOSE_FILE in .env).
+# Instead of all of .env (which holds POSTGRES_PASSWORD, the domain, ports …) it reads app.env,
+# plus the variables docker-compose.yml sets explicitly (DATABASE_URL, APP_URL, …) and CRON_SECRET.
+# Rollback: remove ":docker-compose.hardening.yml" from COMPOSE_FILE in .env, then docker compose up -d app
+services:
+  app:
+    env_file: !override
+      - path: app.env
+        required: false
+    environment:
+      CRON_SECRET: ${CRON_SECRET:?set CRON_SECRET in .env}

@@ -82,6 +82,7 @@ import {
   cardFigures,
   cardLook,
   formatMoney,
+  today as todayOnServer,
   minimumPayment,
   nextStatementCycle,
   purchaseDueDate,
@@ -1018,6 +1019,20 @@ export interface PurchaseResult {
   overLimit: boolean;
 }
 
+/**
+ * The card rules for money leaving its wallet through another module (credit-card-guards.ts
+ * assertCardAcceptsSpending): paused → refused; over the limit with policy 'block' → refused.
+ */
+export async function cardSpendingCheck(q: Queryable, id: number, amount: string, released = '0'): Promise<void> {
+  const card = await cardRow(q, id, true);
+  if (card.status === 'disabled') throw new FinancialRuleError('INVALID_STATE', `البطاقة «${card.name}» موقوفة مؤقتاً — لا يمكن تسجيل عمليات خصم عليها حتى تعيد تفعيلها`, { field: 'walletId' });
+  if (card.over_limit_policy !== 'block' || !Money.of(amount).minus(released).isPositive()) return;
+  const { summary } = await load(q, card, todayOnServer());
+  if (Money.of(summary.figures.limitUsed).minus(released).plus(amount).gt(card.credit_limit)) {
+    throw new FinancialRuleError('INVALID_INPUT', `المبلغ يتجاوز الحد المتاح على البطاقة «${card.name}» (المتاح ${formatMoney(summary.figures.available, { currency: card.currency })})`, { field: 'amount' });
+  }
+}
+
 /** Record a purchase: an expense on the card's ledger. A retried request (same requestId) returns the first one. */
 export function addPurchase(db: Database, id: number, input: CreditCardPurchase, today: IsoDate): Promise<PurchaseResult> {
   return db.transaction(async (tx) => {
@@ -1034,7 +1049,7 @@ export function addPurchase(db: Database, id: number, input: CreditCardPurchase,
     if (overLimit && card.over_limit_policy === 'block') {
       throw new FinancialRuleError('INVALID_INPUT', `المبلغ يتجاوز الحد المتاح على البطاقة (المتاح ${formatMoney(summary.figures.available, { currency: card.currency })})`, { field: 'amount' });
     }
-    const expense = await createExpense(db, { date: input.date, amount: input.amount, walletId: card.wallet_id, categoryId: input.categoryId, description: input.description, notes: input.notes });
+    const expense = await createExpense(db, { date: input.date, amount: input.amount, walletId: card.wallet_id, categoryId: input.categoryId, description: input.description, notes: input.notes }, { cardRulesChecked: true });
     await syncCard(tx, card, today);
     if (input.requestId) {
       await tx.query("UPDATE credit_card_charges SET request_id = $3 WHERE card_id = $1 AND movement_kind = 'expense' AND source_id = $2", [id, expense.id, input.requestId]);

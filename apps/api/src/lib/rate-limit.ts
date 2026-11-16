@@ -11,7 +11,7 @@
  * Limits can later be chosen per subscription plan by passing a different
  * table to the app.
  */
-import type { Queryable } from '../db/client';
+import type { Database, Queryable } from '../db/client';
 import { HttpError } from './errors';
 
 export interface RateRule {
@@ -109,10 +109,40 @@ export async function recordHit(q: Queryable, bucket: RateBucket, key: string): 
   await q.query('INSERT INTO login_attempts (kind, client) VALUES ($1, $2)', [bucket, key]);
 }
 
-/** Check, then count this request. */
-export async function consume(q: Queryable, bucket: RateBucket, key: string, rule: RateRule): Promise<void> {
-  await checkLimit(q, bucket, key, rule);
-  await recordHit(q, bucket, key);
+/**
+ * Concurrent requests for the same bucket and key queue up here (transaction-scoped advisory lock),
+ * so a burst of parallel requests can't all pass the check before any of them is counted (SEC-18).
+ */
+async function lockKey(tx: Queryable, bucket: RateBucket, key: string): Promise<void> {
+  await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`rate:${bucket}:${key}`]);
+}
+
+/** Check, then count this request — atomically. */
+export async function consume(db: Database, bucket: RateBucket, key: string, rule: RateRule): Promise<void> {
+  await db.transaction(async (tx) => {
+    await lockKey(tx, bucket, key);
+    await checkLimit(tx, bucket, key, rule);
+    await recordHit(tx, bucket, key);
+  });
+}
+
+/**
+ * Count an attempt BEFORE its outcome is known (a sign-in, a password check), atomically; returns
+ * the hit's id so a successful attempt can give its slot back with `release` (successful attempts
+ * don't count). Throws RateLimitError when the bucket is already full.
+ */
+export async function reserve(db: Database, bucket: RateBucket, key: string, rule: RateRule): Promise<string> {
+  return db.transaction(async (tx) => {
+    await lockKey(tx, bucket, key);
+    await checkLimit(tx, bucket, key, rule);
+    const { rows } = await tx.query<{ id: string }>('INSERT INTO login_attempts (kind, client) VALUES ($1, $2) RETURNING id::text', [bucket, key]);
+    return rows[0]!.id;
+  });
+}
+
+/** Give back a reserved slot (the attempt succeeded). */
+export async function release(q: Queryable, hitId: string): Promise<void> {
+  await q.query('DELETE FROM login_attempts WHERE id = $1::bigint', [hitId]);
 }
 
 /** Forget a key's hits (e.g. failed sign-ins after a successful one). */

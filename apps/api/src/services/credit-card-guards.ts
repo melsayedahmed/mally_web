@@ -39,3 +39,22 @@ export async function cardOfWallet(q: Queryable, walletId: number): Promise<{ id
   const { rows } = await q.query<{ id: number; name: string }>('SELECT id, name FROM credit_cards WHERE wallet_id = $1', [walletId]);
   return rows[0] ?? null;
 }
+
+/**
+ * Money out of a card's wallet from any screen (an expense, a gold purchase, a transfer or cash
+ * withdrawal, an association installment, a loan given, an investment funded …) follows the
+ * card's own rules, exactly as a purchase on the card page does (security audit SEC-11):
+ *   - a paused card (status 'disabled') takes no new spending;
+ *   - with over_limit_policy 'block', the spending may not take the used limit above the credit
+ *     limit (same figures as the card page: cardFigures). A 'warn' card is allowed.
+ * `released`: what an edit gives back first (the record's previous amount on the same card).
+ * Money into the card (a repayment, an installment paid) is never checked here.
+ * Not a card wallet, or a deleted card (refused earlier by assertCardWalletOpen): nothing to do.
+ */
+export async function assertCardAcceptsSpending(q: Queryable, walletId: number, amount: string, released = '0'): Promise<void> {
+  const { rows } = await q.query<{ id: number }>('SELECT id FROM credit_cards WHERE wallet_id = $1 AND deleted_at IS NULL', [walletId]);
+  if (!rows[0]) return;
+  // Loaded lazily: the card service itself records its purchases through the expense service.
+  const { cardSpendingCheck } = await import('./credit-card.service');
+  await cardSpendingCheck(q, rows[0].id, amount, released);
+}

@@ -104,7 +104,7 @@ function ProfileCard({ user }: { user: AccountProfile }) {
   const { updateUser, logout, loggingOut } = useAuth();
   const toast = useToast();
   const [editing, setEditing] = useState(false);
-  const { form, set, errors, formError, pending, submit, setForm } = useAuthForm({ phone: user.phone ?? '' });
+  const { form, set, errors, formError, pending, submit, setForm } = useAuthForm({ phone: user.phone ?? '', currentPassword: '' });
   const formRef = useRef<HTMLFormElement>(null);
   const guard = useFormGuard(formRef, { enabled: editing, onDiscard: () => setEditing(false) });
 
@@ -144,6 +144,15 @@ function ProfileCard({ user }: { user: AccountProfile }) {
                   error={errors.phone ?? formError ?? undefined}
                   className="text-left"
                 />
+                <PasswordField
+                  label={t('كلمة المرور الحالية')}
+                  autoComplete="current-password"
+                  required
+                  value={form.currentPassword}
+                  onChange={set('currentPassword')}
+                  error={errors.currentPassword}
+                  className="mt-3"
+                />
               </div>
               <div className="flex gap-2 sm:mt-6">
                 <Button type="submit" loading={pending}>
@@ -154,7 +163,7 @@ function ProfileCard({ user }: { user: AccountProfile }) {
                   onClick={() =>
                     guard.cancel(() => {
                       setEditing(false);
-                      setForm({ phone: user.phone ?? '' });
+                      setForm({ phone: user.phone ?? '', currentPassword: '' });
                     })
                   }
                 >

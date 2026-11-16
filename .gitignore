@@ -17,3 +17,7 @@ skills-lock.json
 deploy/vps/backups/
 deploy/vps/restore-errors.log
 *.dump
+
+# Server-local API settings (SMTP and other secrets): never committed
+deploy/vps/app.env
+deploy/vps/*.counts

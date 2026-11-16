@@ -354,6 +354,11 @@ export function payNextInstallment(db: Database, id: number, input: AssociationP
   return db.transaction(async (tx) => {
     const a = await repo.getAssociation(tx, id, true);
     if (!a) throw new NotFoundError(NOT_FOUND);
+    // A retry of a payment already recorded returns the association as it is (no second payment).
+    if (input.requestId) {
+      const { rows } = await tx.query('SELECT 1 FROM association_payments WHERE association_id = $1 AND request_id = $2', [id, input.requestId]);
+      if (rows[0]) return getAssociation(tx, id);
+    }
     const terms = termsOf(a);
     const { current, openPaid } = paidOf(a);
     const amount = Money.of(input.amount ?? Money.of(a.installmentAmount).minus(openPaid)).toString();
@@ -385,6 +390,7 @@ export function payNextInstallment(db: Database, id: number, input: AssociationP
       walletId: input.walletId,
       expenseTransactionId: expense.id,
       notes: input.notes,
+      requestId: input.requestId ?? null,
     });
     await refreshStatus(tx, id);
     return getAssociation(tx, id);

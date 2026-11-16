@@ -133,6 +133,8 @@ export interface BuildAppOptions {
   marketData?: MarketData;
   /** What the privacy policy states about this deployment (provider names, contact address); see lib/privacy-facts.ts. */
   privacyFacts?: PrivacyFacts;
+  /** `?date=` may stand in for today (tests, local development). Default: everywhere except production. */
+  clientDates?: boolean;
 }
 
 /** A server started without its configuration (tests, local tools): nothing external configured. */
@@ -173,8 +175,11 @@ export async function buildApp({
   vapid = null,
   marketData = NO_MARKET_DATA,
   privacyFacts = NO_PRIVACY_FACTS,
+  clientDates = !production,
 }: BuildAppOptions): Promise<FastifyInstance> {
   const app = Fastify({ logger, trustProxy });
+  // Production always uses the server's date (lib/clock.ts).
+  app.decorate('clientDates', clientDates);
   const hosts = new Set(allowedHosts.map((h) => h.toLowerCase()));
 
   // DNS-rebinding protection: a hostile page whose domain resolves to

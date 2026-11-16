@@ -114,7 +114,8 @@ export const changePasswordSchema = z
     if (v.currentPassword === v.password) ctx.addIssue({ code: 'custom', path: ['password'], message: AUTH_MSG.samePassword });
   });
 
-export const profileUpdateSchema = z.object({ phone: phoneField });
+/** A new phone number needs the current password too (security audit SEC-15: a stolen session alone can't change it). */
+export const profileUpdateSchema = z.object({ phone: phoneField, currentPassword: currentPasswordField });
 
 // ---------------------------------------------------------------- linked devices (home-screen widget)
 

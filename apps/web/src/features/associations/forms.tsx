@@ -394,6 +394,8 @@ export function PaymentFormModal({
   } catch {
     after = null;
   }
+  // One id per opened form: a resubmitted (retried) save is recorded once (SEC-05).
+  const [requestId] = useState(newRequestId);
   const onSubmit = payment
     ? submit(
         associationPaymentUpdateSchema,
@@ -404,7 +406,7 @@ export function PaymentFormModal({
       )
     : submit(
         associationPaymentCreateSchema,
-        (data) => pay.mutateAsync({ id: association.id, body: data }),
+        (data) => pay.mutateAsync({ id: association.id, body: { ...data, requestId } }),
         after !== null && after.isPositive() ? tl('تم تسجيل الدفعة كمصروف — القسط مدفوع جزئياً') : tl('تم تسجيل القسط كمصروف'),
         onClose,
         prepare,

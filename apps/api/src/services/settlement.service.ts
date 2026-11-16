@@ -54,7 +54,7 @@ import { NotFoundError } from '../lib/errors';
 import * as repo from '../repositories/settlements.repo';
 import { type SettlementKind, type SettlementRow, SPECS } from '../repositories/settlements.repo';
 import * as loanRepo from '../repositories/debt-loans.repo';
-import { assertNotOnClosedStatement } from './credit-card-guards';
+import { assertCardAcceptsSpending, assertNotOnClosedStatement } from './credit-card-guards';
 import * as loans from './debt-loans.service';
 import { requireWallet, requireWalletForEdit } from './guards';
 
@@ -195,6 +195,8 @@ export async function getOverview(q: Queryable, kind: SettlementKind, period: Pe
 // ---------------------------------------------------------------- write: parent record
 
 export interface SettlementInput {
+  /** Creation only: the submission's id; a retry returns the record already saved. */
+  requestId?: string;
   date: string;
   personName: string;
   /** Creation only; true when not given. */
@@ -211,10 +213,17 @@ export interface SettlementInput {
 
 export function createSettlement(db: Database, kind: SettlementKind, input: SettlementInput): Promise<SettlementDetail> {
   return db.transaction(async (tx) => {
+    // A retry of a submission already recorded returns that record as it is.
+    if (input.requestId) {
+      const { rows } = await tx.query<{ id: number }>(`SELECT id FROM ${SPECS[kind].table} WHERE request_id = $1`, [input.requestId]);
+      if (rows[0]) return getSettlement(tx, kind, rows[0].id);
+    }
     const affectsWallet = input.affectsWallet ?? true;
     if (affectsWallet) {
       if (!input.walletId) throw new FinancialRuleError('INVALID_INPUT', 'اختر المحفظة', { field: 'walletId' });
       await requireWallet(tx, input.walletId, input.date);
+      // Money lent out of a card follows the card's pause and limit rules.
+      if (kind === 'loan') await assertCardAcceptsSpending(tx, input.walletId, input.principal);
     }
     const loan = kind === 'debt' && input.debtType === 'installment' ? input.loan : null;
     if (kind === 'debt' && input.debtType === 'installment' && !loan) throw new FinancialRuleError('INVALID_INPUT', 'اكتب شروط القرض', { field: 'loan' });
@@ -230,6 +239,7 @@ export function createSettlement(db: Database, kind: SettlementKind, input: Sett
       due_date: loan ? null : input.dueDate,
       notes: input.notes,
       status: 'open',
+      request_id: input.requestId,
       ...(loan ? { debt_type: 'installment', loan_terms: JSON.stringify(loan), repayment_wallet_id: input.repaymentWalletId ?? null } : {}),
     });
     if (loan) await loans.writeSchedule(tx, id, input.principal, input.date, loan);
@@ -358,6 +368,8 @@ export function addRepayment(db: Database, kind: SettlementKind, id: number, inp
     if (affects) {
       if (!walletId) throw chooseWallet();
       await requireWallet(tx, walletId, input.date);
+      // A debt repaid out of a card follows the card's pause and limit rules (a loan repaid to us is money in).
+      if (kind === 'debt') await assertCardAcceptsSpending(tx, walletId, input.amount);
     }
     const values = { date: input.date, amount: input.amount, walletId, notes: input.notes ?? null, requestId: kind === 'debt' ? input.requestId : undefined };
     if (isLoan(kind, parent)) {
@@ -418,6 +430,7 @@ export function settleLoan(
     if (input.date < parent.date) throw new FinancialRuleError('INVALID_INPUT', LABELS.debt.repaymentDateRule, { field: 'date' });
     await requireWallet(tx, input.walletId, input.date);
     const amount = await loans.prepareSettlement(tx, id, input.date, input.waiveFutureInterest);
+    await assertCardAcceptsSpending(tx, input.walletId, amount);
     const repaymentId = await repo.insertRepayment(tx, 'debt', id, { date: input.date, amount, walletId: input.walletId, notes: input.notes ?? 'سداد مبكر', requestId: input.requestId });
     await loans.allocatePayment(tx, id, repaymentId, { amount });
     await loans.applyWallet(tx, repaymentId, input.walletId, parent.personName);

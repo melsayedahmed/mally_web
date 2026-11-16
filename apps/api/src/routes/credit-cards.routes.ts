@@ -1,3 +1,4 @@
+import { requestToday } from '../lib/clock';
 import {
   creditCardCreateSchema,
   creditCardPurchaseSchema,
@@ -38,10 +39,10 @@ const childParams = (name: string) => z.object({ id: idParamSchema.shape.id, [na
  * Credit cards (all in the signed-in user's scope; every card, purchase,
  * statement and repayment is looked up through Row Level Security, so
  * another account's ids are simply not found). `?date=` sets "today" for
- * due-date statuses; it never changes what is recorded.
+ * due-date statuses outside production only (lib/clock.ts).
  */
 export function creditCardRoutes(app: FastifyInstance, db: Database, ownerDb?: Database) {
-  const todayOf = (req: FastifyRequest) => validate(creditCardQuerySchema, req.query).date ?? today();
+  const todayOf = (req: FastifyRequest) => requestToday(req, validate(creditCardQuerySchema, req.query).date);
   /**
    * After a payment is committed: deliver this user's card notices now (an
    * installment paid in full, due reminders), deduplicated as in the daily job.
@@ -109,12 +110,12 @@ export function creditCardRoutes(app: FastifyInstance, db: Database, ownerDb?: D
   });
 
   // ---------------------------------------------------------------- installment plans
-  const planToday = (req: FastifyRequest) => validate(installmentPlansQuerySchema, req.query).date ?? today();
+  const planToday = (req: FastifyRequest) => requestToday(req, validate(installmentPlansQuerySchema, req.query).date);
   const planId = (req: FastifyRequest) => validate(idParamSchema, req.params).id;
 
   app.get('/api/credit-cards/installments', async (req) => {
     const f = validate(installmentPlansQuerySchema, req.query);
-    return { data: await plans.listPlans(db, f, f.date ?? today()) };
+    return { data: await plans.listPlans(db, f, requestToday(req, f.date)) };
   });
   app.post('/api/credit-cards/:id/installments/preview', async (req) => ({
     data: await plans.previewPlan(db, validate(idParamSchema, req.params).id, validate(installmentPlanCreateSchema, req.body), todayOf(req)),

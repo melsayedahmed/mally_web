@@ -54,7 +54,7 @@ import type { Database, Queryable } from '../db/client';
 import { NotFoundError } from '../lib/errors';
 import * as repo from '../repositories/certificates.repo';
 import { insertIncome } from '../repositories/ledger.repo';
-import { assertNotOnClosedStatement } from './credit-card-guards';
+import { assertCardAcceptsSpending, assertNotOnClosedStatement } from './credit-card-guards';
 import { requireWallet, requireWalletForEdit } from './guards';
 
 const NOT_FOUND = 'الشهادة غير موجودة';
@@ -163,11 +163,20 @@ function sameRateChanges(a: readonly repo.RateChangeValues[], b: readonly repo.R
 
 export function createCertificate(db: Database, input: CertificateCreate): Promise<CertificateDetail> {
   return db.transaction(async (tx) => {
+    // A retry of a submission already recorded returns that certificate as it is.
+    if (input.requestId) {
+      const { rows } = await tx.query<{ id: number }>('SELECT id FROM bank_certificates WHERE request_id = $1', [input.requestId]);
+      if (rows[0]) return getCertificate(tx, rows[0].id);
+    }
     await assertNumberAvailable(tx, input.certificateNumber);
     const rateChanges = input.rateType === 'declining' ? decliningRateChanges(input.maturityDate, input.durationYears, input.decliningRates) : [];
     const terms = planTerms(input, rateChanges);
     const figures = certificateFigures(terms);
-    if (input.walletId) await requireWallet(tx, input.walletId, figures.issueDate);
+    if (input.walletId) {
+      await requireWallet(tx, input.walletId, figures.issueDate);
+      // A certificate bought with a card follows the card's pause and limit rules.
+      await assertCardAcceptsSpending(tx, input.walletId, input.principal);
+    }
     if (input.returnWalletId) await requireWallet(tx, input.returnWalletId, undefined, 'محفظة استلام العائد');
     if (input.maturityWalletId) await requireWallet(tx, input.maturityWalletId, undefined, 'محفظة استلام الأصل');
     const id = await repo.insertCertificate(tx, {
@@ -186,6 +195,7 @@ export function createCertificate(db: Database, input: CertificateCreate): Promi
       return_wallet_id: input.returnWalletId,
       maturity_wallet_id: input.maturityWalletId,
       notes: input.notes,
+      request_id: input.requestId,
     });
     await repo.replaceRateChanges(tx, id, rateChanges);
     await repo.replaceSchedule(tx, id, certificateReturnSchedule(terms), input.returnWalletId);

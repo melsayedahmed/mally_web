@@ -1,0 +1,12 @@
+# gitleaks (CI secret scan): the default rules, minus test fixtures that contain fake tokens on purpose.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Test fixtures with deliberately fake tokens and example connection strings"
+paths = [
+  '''packages/shared/test/release-notes\.test\.ts''',
+  '''apps/api/test/market-data\.test\.ts''',
+  '''apps/api/test/ai-gemini\.test\.ts''',
+  '''apps/api/test/ai\.test\.ts''',
+]

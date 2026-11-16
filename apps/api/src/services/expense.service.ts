@@ -38,7 +38,7 @@ import {
 import type { Database, Queryable } from '../db/client';
 import { NotFoundError } from '../lib/errors';
 import * as repo from '../repositories/transactions.repo';
-import { assertNotOnClosedStatement } from './credit-card-guards';
+import { assertCardAcceptsSpending, assertNotOnClosedStatement } from './credit-card-guards';
 import { requireCategory, requireWallet, requireWalletForEdit } from './guards';
 import { type ReportView, currencyOnly, isAccountView } from './currency.service';
 import { assertNotLifeEventMoney } from './life-event-links';
@@ -116,7 +116,12 @@ export async function getExpense(q: Queryable, id: number): Promise<ExpenseListI
   return row;
 }
 
-export function createExpense(db: Database, input: ExpenseCreate): Promise<ExpenseListItem> {
+/**
+ * `cardRulesChecked`: only the card services pass it — they record a card's own purchases, plans and
+ * their costs after applying the card's pause and limit rules themselves. Every other caller (the
+ * expenses screen, recurring, quick entry, import, AI, life events, salary) gets them here.
+ */
+export function createExpense(db: Database, input: ExpenseCreate, { cardRulesChecked = false }: { cardRulesChecked?: boolean } = {}): Promise<ExpenseListItem> {
   return db.transaction(async (tx) => {
     // A retry of a request already recorded returns that expense as it is.
     if (input.requestId) {
@@ -128,6 +133,7 @@ export function createExpense(db: Database, input: ExpenseCreate): Promise<Expen
     const category = await requireCategory(tx, input.categoryId);
     const applyFee = input.applyFee ?? false;
     const fee = expenseFeeFor(wallet, input.amount, applyFee);
+    if (wallet.type === 'card' && !cardRulesChecked) await assertCardAcceptsSpending(tx, wallet.id, Money.of(input.amount).plus(fee.amount).toString());
     const { id, created } = await repo.insertExpenseOnce(tx, {
       date: input.date,
       amount: input.amount,
@@ -170,6 +176,11 @@ export function updateExpense(db: Database, id: number, patch: ExpenseUpdate): P
     const applyFee = patch.applyFee ?? existing.applyFee;
     const refigure = walletId !== existing.walletId || !Money.of(amount).eq(existing.amount) || applyFee !== existing.applyFee;
     const fee: ExpenseFee = refigure ? expenseFeeFor(wallet, amount, applyFee) : { amount: existing.feeAmount, rule: existing.feeRule };
+    // More money out of a card (a larger amount, or moved onto a card): the card's pause and limit rules.
+    if (refigure && wallet.type === 'card') {
+      const released = walletId === existing.walletId ? Money.of(existing.amount).plus(existing.feeAmount ?? '0').toString() : '0';
+      await assertCardAcceptsSpending(tx, wallet.id, Money.of(amount).plus(fee.amount).toString(), released);
+    }
     await repo.updateExpense(tx, id, {
       ...patch,
       applyFee,

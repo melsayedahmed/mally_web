@@ -22,6 +22,7 @@ import {
   burnPasswordCheck,
   hashPassword,
   hashToken,
+  needsRehash,
   newToken,
   verifyPassword,
 } from '../lib/auth';
@@ -30,7 +31,7 @@ import { type AppLanguage, tIn, today } from '@pfm/shared';
 import type { ClientContext } from '../lib/device';
 import { HttpError } from '../lib/errors';
 import { describeMailError } from '../lib/mailer';
-import { DEFAULT_RATE_LIMITS, type RateLimits, RateLimitError, checkLimit, clearHits, consume, pruneHits, recordHit } from '../lib/rate-limit';
+import { DEFAULT_RATE_LIMITS, type RateLimits, RateLimitError, clearHits, consume, pruneHits, release, reserve } from '../lib/rate-limit';
 import { logSecurityEvent } from '../lib/security-log';
 import { notify } from './notifications.service';
 import * as referrals from './referrals.service';
@@ -289,17 +290,27 @@ export async function login(
 ): Promise<{ user: AccountProfile; token: string }> {
   const limits = limitsOf({ rateLimits });
   await pruneHits(db, limits);
-  await checkLimit(db, 'login', client, limits.login);
-  await checkLimit(db, 'loginEmail', input.email, limits.loginEmail);
+  // Each attempt takes its slots before the password is checked, so parallel guesses can't exceed the limits.
+  const ipHit = await reserve(db, 'login', client, limits.login);
+  try {
+    await reserve(db, 'loginEmail', input.email, limits.loginEmail);
+  } catch (err) {
+    await release(db, ipHit); // refused before any check: not an attempt
+    throw err;
+  }
   const { rows } = await db.query<UserRow>(`SELECT ${USER_COLUMNS} FROM users WHERE email = $1`, [input.email]);
   const user = rows[0];
   const ok = user?.password_hash ? await verifyPassword(input.password, user.password_hash) : await burnPasswordCheck(input.password);
   if (!user || !ok) {
-    await recordHit(db, 'login', client);
-    await recordHit(db, 'loginEmail', input.email);
     await logSecurityEvent(db, { kind: 'login_failed', userId: user?.id ?? null, subject: user ? null : input.email, client, detail: { device: ctx?.device ?? null } });
     if (failureDelayMs > 0) await new Promise((r) => setTimeout(r, failureDelayMs));
     throw new HttpError(401, 'INVALID_CREDENTIALS', MSG.invalidCredentials);
+  }
+  // Successful sign-ins don't count.
+  await release(db, ipHit);
+  // A password stored with older, weaker hashing parameters is upgraded now (the password itself is unchanged).
+  if (needsRehash(user.password_hash!)) {
+    await db.query('UPDATE users SET password_hash = $1 WHERE id = $2 AND password_hash = $3', [await hashPassword(input.password), user.id, user.password_hash]);
   }
   await clearHits(db, 'loginEmail', input.email);
   // Only after the right password, so a suspended state reveals nothing to a guesser.
@@ -333,10 +344,8 @@ export async function login(
 export async function requestPasswordReset(deps: AuthDeps, email: string, client: string, log: (err: unknown) => void) {
   const { db, mailer, appUrl } = deps;
   const limits = limitsOf(deps);
-  await checkLimit(db, 'reset', client, limits.reset);
-  await checkLimit(db, 'resetEmail', email, limits.resetEmail);
-  await recordHit(db, 'reset', client);
-  await recordHit(db, 'resetEmail', email);
+  await consume(db, 'reset', client, limits.reset);
+  await consume(db, 'resetEmail', email, limits.resetEmail);
 
   const { rows } = await db.query<{ id: number; language: AppLanguage | null }>(
     'SELECT u.id, s.language FROM users u LEFT JOIN settings s ON s.user_id = u.id WHERE u.email = $1',
@@ -429,13 +438,13 @@ export async function changePassword(
 ): Promise<AccountProfile> {
   const { db } = deps;
   const key = `user:${userId}`;
-  await checkLimit(db, 'passwordChange', key, limitsOf(deps).passwordChange);
+  const hit = await reserve(db, 'passwordChange', key, limitsOf(deps).passwordChange);
   const { rows } = await db.query<UserRow>(`SELECT ${USER_COLUMNS} FROM users WHERE id = $1`, [userId]);
   const user = rows[0];
   if (!user?.password_hash || !(await verifyPassword(input.currentPassword, user.password_hash))) {
-    await recordHit(db, 'passwordChange', key);
     throw new HttpError(400, 'INVALID_PASSWORD', MSG.wrongCurrent, { currentPassword: MSG.wrongCurrent });
   }
+  await release(db, hit);
   const passwordHash = await hashPassword(input.password);
   return db.transaction(async (tx) => {
     const updated = await tx.query<UserRow>(
@@ -471,7 +480,15 @@ export async function updateName(db: Database, userId: number, input: { fullName
   return toProfile(rows[0]!);
 }
 
-export async function updatePhone(db: Database, userId: number, phone: string): Promise<AccountProfile> {
+/** Changes the phone number after checking the current password (same limit as a password change). */
+export async function updatePhone(deps: AuthDeps, userId: number, phone: string, currentPassword: string): Promise<AccountProfile> {
+  const { db } = deps;
+  const hit = await reserve(db, 'passwordChange', `user:${userId}`, limitsOf(deps).passwordChange);
+  const { rows: found } = await db.query<{ password_hash: string | null }>('SELECT password_hash FROM users WHERE id = $1', [userId]);
+  if (!found[0]?.password_hash || !(await verifyPassword(currentPassword, found[0].password_hash))) {
+    throw new HttpError(400, 'INVALID_PASSWORD', MSG.wrongCurrent, { currentPassword: MSG.wrongCurrent });
+  }
+  await release(db, hit);
   try {
     const { rows } = await db.query<UserRow>(`UPDATE users SET phone = $1 WHERE id = $2 RETURNING ${USER_COLUMNS}`, [phone, userId]);
     await logEvent(db, userId, 'profile_updated');
@@ -626,14 +643,14 @@ export async function verifyEmail({ db }: AuthDeps, token: string, client: strin
 export async function deleteAccount(deps: AuthDeps, userId: number, password: string, client: string): Promise<void> {
   const { db } = deps;
   const key = `user:${userId}`;
-  await checkLimit(db, 'accountDelete', key, limitsOf(deps).accountDelete);
+  const hit = await reserve(db, 'accountDelete', key, limitsOf(deps).accountDelete);
   const { rows } = await db.query<UserRow>(`SELECT ${USER_COLUMNS} FROM users WHERE id = $1`, [userId]);
   const user = rows[0];
   if (!user?.password_hash || !(await verifyPassword(password, user.password_hash))) {
-    await recordHit(db, 'accountDelete', key);
     await logSecurityEvent(db, { kind: 'account_delete_failed', userId, client });
     throw new HttpError(400, 'INVALID_PASSWORD', MSG.wrongPassword, { password: MSG.wrongPassword });
   }
+  await release(db, hit);
   if (user.role === 'admin') {
     const { rows: admins } = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM users WHERE role = 'admin' AND status = 'active' AND id <> $1", [userId]);
     if (admins[0]!.n === 0) throw new HttpError(409, 'CONFLICT', MSG.lastAdmin);

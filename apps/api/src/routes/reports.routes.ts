@@ -1,3 +1,4 @@
+import { requestToday } from '../lib/clock';
 import { currencyViewQuerySchema, isoDate, periodQuerySchema, today, yearQuerySchema } from '@pfm/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -27,7 +28,7 @@ const paydayQuery = z.object({ date: isoDate.optional() });
 export function reportRoutes(app: FastifyInstance, db: Database, market: MarketData = NO_MARKET_DATA) {
   /** The next salary payment and its plan (deductions, obligations, remaining) — the dashboard summary. */
   app.get('/api/payday', async (req) => ({
-    data: await salary.getPaydaySummary(db, validate(paydayQuery, req.query).date ?? today()),
+    data: await salary.getPaydaySummary(db, requestToday(req, validate(paydayQuery, req.query).date)),
   }));
 
   /** Full financial dashboard for the selected month/year (KPIs, comparison, calendar, alerts, investments). */

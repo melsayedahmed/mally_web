@@ -58,7 +58,7 @@ describe('registration', () => {
 
   it('stores only a scrypt hash of the password and only a hash of the session token', async () => {
     const { rows } = await ctx.rawDb.query<{ password_hash: string }>('SELECT password_hash FROM users WHERE id = $1', [ctx.user.id]);
-    expect(rows[0]!.password_hash).toMatch(/^scrypt\$32768\$8\$1\$/);
+    expect(rows[0]!.password_hash).toMatch(/^scrypt\$32768\$8\$3\$/);
     expect(rows[0]!.password_hash).not.toContain(TEST_PASSWORD);
     const token = readCookie(ctx.user.cookie, 'pfm_session')!;
     const sessions = await ctx.rawDb.query<{ token_hash: string }>('SELECT token_hash FROM sessions WHERE user_id = $1', [ctx.user.id]);
@@ -179,9 +179,15 @@ describe('account settings', () => {
     expect(Number.isNaN(Date.parse(me.createdAt))).toBe(false);
     const other = await ctx.registerUser('other@example.com', testPhone());
     const otherPhone = (await ctx.request('GET', '/api/account', undefined, other.cookie)).body.data.phone;
-    const dup = await ctx.patch('/api/account', { phone: otherPhone });
+    const dup = await ctx.patch('/api/account', { phone: otherPhone, currentPassword: TEST_PASSWORD });
     expect(dup.status).toBe(409);
-    const ok = await ctx.patch('/api/account', { phone: '+201511112222' });
+    // The current password is required (SEC-15): missing or wrong → refused, phone unchanged.
+    expect((await ctx.patch('/api/account', { phone: '+201511112222' })).status).toBe(400);
+    const wrong = await ctx.patch('/api/account', { phone: '+201511112222', currentPassword: 'wrong-password-1' });
+    expect(wrong.status).toBe(400);
+    expect(wrong.body.error.fields.currentPassword).toBeTruthy();
+    expect((await ctx.get('/api/account')).body.data.phone).toBe(me.phone);
+    const ok = await ctx.patch('/api/account', { phone: '+201511112222', currentPassword: TEST_PASSWORD });
     expect(ok.body.data.phone).toBe('+201511112222');
   });
 

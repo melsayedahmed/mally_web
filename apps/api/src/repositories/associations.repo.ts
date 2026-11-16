@@ -123,16 +123,16 @@ export async function getPayment(q: Queryable, associationId: number, id: number
 }
 
 /** A new payment is always active, with the expense it created. */
-type NewPayment = Pick<AssociationPayment, 'associationId' | 'installmentNumber' | 'date' | 'amount' | 'walletId' | 'notes'> & { expenseTransactionId: number };
+type NewPayment = Pick<AssociationPayment, 'associationId' | 'installmentNumber' | 'date' | 'amount' | 'walletId' | 'notes'> & { expenseTransactionId: number; requestId?: string | null };
 
 export async function insertPayment(
   q: Queryable,
   values: NewPayment,
 ): Promise<void> {
   await q.query(
-    `INSERT INTO association_payments (association_id, installment_number, date, amount, wallet_id, expense_transaction_id, notes)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-    [values.associationId, values.installmentNumber, values.date, values.amount, values.walletId, values.expenseTransactionId, values.notes],
+    `INSERT INTO association_payments (association_id, installment_number, date, amount, wallet_id, expense_transaction_id, notes, request_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [values.associationId, values.installmentNumber, values.date, values.amount, values.walletId, values.expenseTransactionId, values.notes, values.requestId ?? null],
   );
 }
 

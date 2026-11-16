@@ -1,3 +1,4 @@
+import { requestToday } from '../lib/clock';
 import {
   freelanceClientSchema,
   freelanceObligationSchema,
@@ -10,7 +11,6 @@ import {
   freelanceTagSchema,
   idParamSchema,
   isoDate,
-  today,
 } from '@pfm/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -22,7 +22,7 @@ const dateQuery = z.object({ date: isoDate.optional() }).passthrough();
 
 /** Freelance management (the signed-in user's own data). `?date=` sets "today" (due / overdue). */
 export function freelanceRoutes(app: FastifyInstance, db: Database) {
-  const todayOf = (req: FastifyRequest) => validate(dateQuery, req.query).date ?? today();
+  const todayOf = (req: FastifyRequest) => requestToday(req, validate(dateQuery, req.query).date);
   const id = (req: FastifyRequest) => validate(idParamSchema, req.params).id;
 
   app.get('/api/freelance/overview', async (req) => ({ data: await freelance.getOverview(db, todayOf(req)) }));

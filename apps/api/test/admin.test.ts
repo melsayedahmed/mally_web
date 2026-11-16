@@ -5,6 +5,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TEST_CRON_SECRET, type TestContext, type TestUser, createTestContext, lastMonth, openDefaultWalletsFrom, testPhone } from './helpers';
+import { TEST_PASSWORD as PASSWORD_FOR_PHONE } from './helpers';
 
 let ctx: TestContext;
 let adminUser: TestUser;
@@ -109,7 +110,7 @@ describe('access control', () => {
       payload: { email: 'sneaky@example.com', phone: testPhone(), password: 'abc12345', confirmPassword: 'abc12345', role: 'admin' },
     });
     expect(res.json().data.user.role).toBe('user');
-    await as(a).patch('/api/account', { phone: testPhone(), role: 'admin' });
+    await as(a).patch('/api/account', { phone: testPhone(), role: 'admin', currentPassword: PASSWORD_FOR_PHONE });
     const me = await ok<any>(as(a).get('/api/account'));
     expect(me.role).toBe('user');
     expect((await as(a).get('/api/admin/overview')).status).toBe(403);

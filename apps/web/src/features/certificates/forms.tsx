@@ -1,3 +1,4 @@
+import { newRequestId } from '../../lib/request-id';
 import {
   CERTIFICATE_RATE_TYPES,
   CERTIFICATE_RATE_TYPE_HINTS,
@@ -121,9 +122,11 @@ export function CertificateFormModal({ certificate, onClose }: { certificate?: C
     sameDestination: undefined,
     destinationEffectiveDate: certificate && destinationMoved ? f.destinationEffectiveDate : undefined,
   });
+  // One id per opened form: a resubmitted (retried) save is recorded once (SEC-05).
+  const [requestId] = useState(newRequestId);
   const onSubmit = certificate
     ? submit(certificateUpdateSchema, (data) => update.mutateAsync({ id: certificate.id, patch: data }), tl('تم حفظ الشهادة'), onClose, prepare)
-    : submit(certificateCreateSchema, (data) => create.mutateAsync(data), tl('تمت إضافة الشهادة'), onClose, prepare);
+    : submit(certificateCreateSchema, (data) => create.mutateAsync({ ...data, requestId }), tl('تمت إضافة الشهادة'), onClose, prepare);
 
   const termsLocked = !!certificate && certificate.receivedCount > 0;
   let preview: ReturnType<typeof certificateFigures> | null = null;

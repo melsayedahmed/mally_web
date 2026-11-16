@@ -33,7 +33,7 @@ import type { Database, Queryable } from '../db/client';
 import { NotFoundError } from '../lib/errors';
 import { dailyMovementTotals, movementTotals, walletMovementsDetailed } from '../repositories/ledger.repo';
 import * as ref from '../repositories/reference.repo';
-import { cardOfWallet } from './credit-card-guards';
+import { assertCardAcceptsSpending, cardOfWallet } from './credit-card-guards';
 import { assertWalletCurrency } from './currency.service';
 import { assertDeletable, assertNameAvailable } from './master-data.service';
 
@@ -81,7 +81,8 @@ export async function getWalletWithBalance(q: Queryable, id: number, asOf?: IsoD
  * and is not checked here.
  */
 export async function assertWalletCovers(q: Queryable, wallet: Pick<Wallet, 'id' | 'name' | 'type' | 'openingBalance' | 'currency'>, debit: MoneyInput, what: string, released: MoneyInput = '0'): Promise<void> {
-  if (wallet.type === 'card') return;
+  // A card spends its credit line: its own pause and limit rules apply instead of a balance.
+  if (wallet.type === 'card') return assertCardAcceptsSpending(q, wallet.id, Money.of(debit).toString(), Money.of(released).toString());
   await q.query('SELECT id FROM wallets WHERE id = $1 FOR UPDATE', [wallet.id]);
   const totals: WalletMovementTotals = {};
   for (const t of await movementTotals(q, { walletId: wallet.id })) totals[t.kind] = t.total;

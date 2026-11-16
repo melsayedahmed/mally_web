@@ -220,7 +220,7 @@ async function adjustCost(db: Database, tx: Queryable, plan: PlanRow, card: Card
       categoryId: await installmentCostsCategory(tx),
       description: `${which === 'interest' ? 'فوائد تقسيط' : 'مصاريف إدارية للتقسيط'} — ${plan.description}`,
       notes: null,
-    });
+    }, { cardRulesChecked: true });
     await tx.query(`UPDATE credit_card_installment_plans SET ${column} = $2 WHERE id = $1`, [plan.id, created.id]);
     plan[column] = created.id;
     return;
@@ -627,10 +627,10 @@ export function createPlan(db: Database, cardId: number, input: InstallmentPlanC
       throw new FinancialRuleError('INVALID_INPUT', `إجمالي الخطة يتجاوز الحد المتاح على البطاقة (المتاح ${formatMoney(summary.figures.available, { currency: card.currency })})`, { field: 'amount' });
     }
 
-    const purchase = await createExpense(db, { date: input.date, amount: input.amount, walletId: card.wallet_id, categoryId: input.categoryId, description: input.description, notes: input.notes });
+    const purchase = await createExpense(db, { date: input.date, amount: input.amount, walletId: card.wallet_id, categoryId: input.categoryId, description: input.description, notes: input.notes }, { cardRulesChecked: true });
     const costs = async (amount: string, label: string) =>
       Money.of(amount).isPositive()
-        ? (await createExpense(db, { date: input.date, amount, walletId: card.wallet_id, categoryId: await installmentCostsCategory(tx), description: `${label} — ${input.description}`, notes: null })).id
+        ? (await createExpense(db, { date: input.date, amount, walletId: card.wallet_id, categoryId: await installmentCostsCategory(tx), description: `${label} — ${input.description}`, notes: null }, { cardRulesChecked: true })).id
         : null;
     const interestId = await costs(preview.totalInterest, 'فوائد تقسيط');
     const feesId = await costs(preview.totalFees, 'مصاريف إدارية للتقسيط');

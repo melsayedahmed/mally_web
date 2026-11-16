@@ -92,7 +92,7 @@ describe('security notifications', () => {
       emailSecurity: false, emailCertificates: false, emailSummaries: false, pushEnabled: false,
     });
     await ctx.post('/api/account/change-password', { currentPassword: TEST_PASSWORD, password: 'new-pass-77', confirmPassword: 'new-pass-77' });
-    await ctx.patch('/api/account', { phone: testPhone() });
+    await ctx.patch('/api/account', { phone: testPhone(), currentPassword: 'new-pass-77' });
     const types = (await list(ctx.user, '?category=security')).items.map((n: { type: string }) => n.type);
     expect(types).toEqual(expect.arrayContaining(['password_changed', 'phone_changed']));
   });

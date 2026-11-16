@@ -93,9 +93,11 @@ export function SettlementFormModal({
     ...(isLoan && !termsLocked ? { loan: loanTermsBody(terms) } : {}),
     ...(isLoan ? { repaymentWalletId: f.repaymentWalletId ? Number(f.repaymentWalletId) : null } : {}),
   });
+  // One id per opened form: a resubmitted (retried) save is recorded once (SEC-05).
+  const [requestId] = useState(newRequestId);
   const onSubmit = record
     ? submit(cfg.updateSchema, (data) => update.mutateAsync({ id: record.id, patch: data }), t('تم حفظ {0}', [cfg.noun]), onClose, prepare)
-    : submit(cfg.createSchema, (data) => create.mutateAsync(data), kind === 'loan' ? t('تم تسجيل السلفة') : t('تم تسجيل الدين'), onClose, prepare);
+    : submit(cfg.createSchema, (data) => create.mutateAsync({ ...data, requestId }), kind === 'loan' ? t('تم تسجيل السلفة') : t('تم تسجيل الدين'), onClose, prepare);
   const err = (k: string) => errors[k] ?? (k === 'personName' ? errors[cfg.personField] : undefined);
 
   return (

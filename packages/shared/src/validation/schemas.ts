@@ -615,6 +615,8 @@ const dueAfterMsg = { error: tl('تاريخ الاستحقاق لا يمكن أ�
  * wallet transaction. Repayments always move their wallet. Fixed at creation.
  */
 const settlementCreateShape = {
+  /** One submission: a retry with the same id returns the record already saved (never a second one). */
+  requestId: z.uuid({ error: MSG.invalid }).optional(),
   date: isoDate,
   affectsWallet: z.boolean({ error: MSG.invalid }).default(true),
   walletId: optionalEntityId,
@@ -994,6 +996,8 @@ export type AssociationTurnCollect = z.infer<typeof associationTurnCollectSchema
 
 /** Pay the next installment. The amount defaults to (and must equal) the agreed installment. */
 export const associationPaymentCreateSchema = z.object({
+  /** One submission: a retry with the same id returns the association as it is (no second payment). */
+  requestId: z.uuid({ error: MSG.invalid }).optional(),
   date: isoDate,
   walletId: entityId,
   amount: positiveMoney.optional(),
@@ -1289,6 +1293,8 @@ const decliningRates = z.array(ratePercent, { error: MSG.invalid }).max(29);
  */
 export const certificateCreateSchema = z
   .object({
+    /** One submission: a retry with the same id returns the certificate already saved. */
+    requestId: z.uuid({ error: MSG.invalid }).optional(),
     certificateNumber: requiredText(60),
     principal: positiveMoney,
     /** How the rate behaves over the term; fixed when not given. */

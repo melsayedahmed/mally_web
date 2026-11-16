@@ -1,3 +1,4 @@
+import { requestToday } from '../lib/clock';
 import {
   idParamSchema,
   isoDate,
@@ -11,7 +12,6 @@ import {
   salaryRecurringInclusionSchema,
   salaryScheduleSchema,
   scheduledDateParamSchema,
-  today,
 } from '@pfm/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -29,11 +29,11 @@ const receiptParams = z.object({ date: isoDate, incomeId: idParamSchema.shape.id
  * changes what is recorded.
  */
 export function salaryRoutes(app: FastifyInstance, db: Database) {
-  const todayOf = (req: FastifyRequest) => validate(dateQuery, req.query).date ?? today();
+  const todayOf = (req: FastifyRequest) => requestToday(req, validate(dateQuery, req.query).date);
 
   app.get('/api/salary/plan', async (req) => {
     const query = validate(salaryPlanQuerySchema, req.query);
-    return { data: await salary.getPlan(db, query, query.date ?? today()) };
+    return { data: await salary.getPlan(db, query, requestToday(req, query.date)) };
   });
 
   app.put('/api/salary/schedule', async (req) => ({ data: await salary.saveSchedule(db, validate(salaryScheduleSchema, req.body)) }));
