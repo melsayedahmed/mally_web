@@ -1,10 +1,14 @@
-# Continuous integration (security audit SEC-09). Read-only: no deployment, no secrets used.
+# Continuous integration (security audit SEC-09) and automatic deployment of main to the VPS.
 #   checks    every push to main and every pull request into main: typecheck, lint.
 #   tests     same triggers: the full test suite (in-memory PGlite), 4 parallel shards.
 #   security  every push to main and every pull request into main: production dependency audit (high and critical fail),
 #             secret scan of the whole history (gitleaks), filesystem scan report (trivy).
 #   postgres  weekly and on demand: the API suite against real PostgreSQL 18 (concurrency tests
 #             that PGlite cannot run), one file at a time. Kept off every push to save CI minutes.
+#   deploy    pushes to main only, after checks + all test shards + security passed, and only while the
+#             repository variable DEPLOY_ENABLED is "true". Logs in as the restricted user mally-deploy,
+#             which can only run deploy/vps/scripts/ci-deploy.sh (no migrations, rollback on failure).
+#             Pull requests, other branches, the schedule and manual runs never deploy.
 name: CI
 
 on:
@@ -19,9 +23,11 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request cancels its older run. Runs on main are never cancelled (a deployment
+# must not stop halfway); their deploy jobs queue one at a time (see deploy.concurrency).
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   checks:
@@ -107,3 +113,45 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npx vitest run --project api --no-file-parallelism --reporter=dot
+
+  deploy:
+    needs: [checks, tests, security]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment:
+      name: production
+      url: https://mally-finance.com
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
+    steps:
+      - name: Deploy ${{ github.sha }} (the commit CI tested)
+        env:
+          DEPLOY_KEY: ${{ secrets.VPS_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "$DEPLOY_KEY" ] || [ -z "$KNOWN_HOSTS" ] || [ -z "$VPS_HOST" ]; then echo "::error::deploy secrets are not set"; exit 1; fi
+          install -d -m 700 ~/.ssh
+          ( umask 077; printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/deploy_key; printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts )
+          set +e
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile=~/.ssh/known_hosts -o ServerAliveInterval=30 -o ConnectTimeout=20 \
+              "mally-deploy@$VPS_HOST" "deploy $SHA"
+          rc=$?
+          set -e
+          case $rc in
+            0) echo "::notice::deployed $SHA" ;;
+            1) echo "::error::deployment failed; the previous version was restored and is healthy" ;;
+            3) echo "::error::a database migration needs the owner's approval; nothing was changed" ;;
+            4) echo "::error::this commit needs a manual deployment step; nothing was changed" ;;
+            5) echo "::error::the server refused the request; nothing was changed" ;;
+            *) echo "::error::deployment failed and needs a person (exit $rc); see /var/log/mally-deploy on the server" ;;
+          esac
+          exit $rc
+      - name: Remove the key from the runner
+        if: always()
+        run: rm -f ~/.ssh/deploy_key ~/.ssh/known_hosts
