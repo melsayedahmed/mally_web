@@ -1,0 +1,8 @@
+[Unit]
+Description=Mally: encrypt the newest nightly dump for the off-server copy
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/mally/deploy/vps/scripts/backup-encrypt.sh
+Nice=10

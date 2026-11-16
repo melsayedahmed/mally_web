@@ -112,6 +112,8 @@ services:
       BACKUP_AT_UTC: ${BACKUP_AT_UTC:-01:30}
     volumes:
       - ./backups:/backups
+      # Second, separate copy of every verified dump (outside the deploy directory).
+      - ${BACKUP_MIRROR_DIR:-/var/backups/mally/mirror}:/backups-mirror
       - ./scripts/backup-loop.sh:/backup-loop.sh:ro
     entrypoint: ["bash", "/backup-loop.sh"]
     logging:
