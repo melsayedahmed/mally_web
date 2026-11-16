@@ -103,6 +103,47 @@ cd /opt/mally/deploy/vps && ./scripts/deploy.sh
 It pulls `main`, builds, takes a verified backup (`backups/pre-deploy-*.dump`), and restarts.
 New migrations apply when the app starts, exactly as on Vercel.
 
+### Automatic deployment (GitHub Actions)
+
+The `deploy` job in `.github/workflows/ci.yml` deploys every push to `main` once typecheck, lint, all four
+test shards and the security job have passed — never pull requests, other branches or manual runs. It is
+off until the repository variable `DEPLOY_ENABLED` is `true` (Settings → Secrets and variables → Actions →
+Variables); set it to anything else to stop automatic deployments at once.
+
+The runner logs in as `mally-deploy`: key only (no password), no shell, no terminal, no forwarding, not in
+the docker group. Its key can run one root-owned script, `/usr/local/sbin/mally-ci-deploy` (a copy of
+`scripts/ci-deploy.sh`), with `deploy <commit>`, `check <commit>` or `status`. For one commit it:
+
+1. refuses — before changing anything — a commit that is not on `main`, older than the deployed one, adds or
+   edits a **migration** (exit 3: back up, review and apply it by hand, then re-run the job), or changes
+   infrastructure files (compose files, PostgreSQL config, backups, systemd units; exit 4: deploy by hand);
+   also when `MAIL_DAILY_LIMIT` is not 0 or the server's checkout has local changes;
+2. tags the running images `mally-app:prev-<commit>` / `mally-web:prev-<commit>` (the last 3 are kept);
+3. moves the checkout to the commit, builds, takes a verified `backups/pre-deploy-*.dump`;
+4. restarts app, web and cron (not PostgreSQL or backup) and checks: containers, `/api/health` with the
+   database (public and local), the session endpoint, a protected route (401), a sign-in with an account
+   that cannot exist (401), the web app, `MAIL_DAILY_LIMIT=0`, and that no migration ran;
+5. on any failure puts the previous images and commit back and checks them again (exit 1). The database is
+   never restored automatically; if migrations changed during the run, it stops without rolling back (exit 2).
+
+It runs detached on the server, so a cancelled job or a dropped connection never stops it halfway. Logs:
+`/var/log/mally-deploy/`; last result: `/var/lib/mally-deploy/last`.
+
+Set up once (as root): `scripts/install-ci-deploy.sh install <public-key-file>`; after a change to
+`ci-deploy.sh`: `scripts/install-ci-deploy.sh update` (the job refuses until then); undo:
+`scripts/install-ci-deploy.sh remove`. GitHub secrets: `VPS_HOST`, `VPS_DEPLOY_KEY` (the private key, only
+in GitHub), `VPS_KNOWN_HOSTS` (the server's pinned host key).
+
+Roll back by hand to the previous version (same database; `<prev>` = the first 12 characters of its commit,
+see `docker image ls mally-app`):
+
+```bash
+cd /opt/mally/deploy/vps && git -C /opt/mally reset --keep <prev>
+docker image tag mally-app:prev-<prev> mally-app:latest
+docker image tag mally-web:prev-<prev> mally-web:latest
+docker compose up -d --no-build app web cron
+```
+
 ## Backups
 
 Recovery objectives: **RPO 24 hours** (nightly dump; take `--now` before risky work), **RTO about
