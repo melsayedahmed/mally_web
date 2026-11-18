@@ -11,7 +11,7 @@ import { t } from '../i18n';
 
 // ---------------------------------------------------------------- price chart
 
-export const PRICE_CHART_RANGES = ['1d', '1w', '1m', '3m', '6m', '1y'] as const;
+export const PRICE_CHART_RANGES = ['1d', '1w', '1m', '3m', '6m', '1y', '3y', '5y'] as const;
 /** 'all': every recorded price (offered by charts that list it, e.g. gold prices). */
 export type PriceChartRange = (typeof PRICE_CHART_RANGES)[number] | 'all';
 export const PRICE_CHART_RANGE_LABELS: Readonly<Record<PriceChartRange, string>> = {
@@ -21,13 +21,30 @@ export const PRICE_CHART_RANGE_LABELS: Readonly<Record<PriceChartRange, string>>
   '3m': t('3 أشهر'),
   '6m': t('6 أشهر'),
   '1y': t('سنة'),
+  '3y': t('3 سنوات'),
+  '5y': t('5 سنوات'),
   all: t('الكل'),
 };
 /** The gold price chart's periods (daily recorded prices: no one-day view, plus all history). */
 export const GOLD_PRICE_CHART_RANGES = ['1w', '1m', '3m', '6m', '1y', 'all'] as const satisfies readonly PriceChartRange[];
-/** Market index charts: daily closes, so the same ranges as the gold history (no one-day range). */
-export const INDEX_CHART_RANGES = GOLD_PRICE_CHART_RANGES;
-const RANGE_DAYS: Readonly<Record<Exclude<PriceChartRange, '1d' | 'all'>, number>> = { '1w': 7, '1m': 30, '3m': 91, '6m': 182, '1y': 365 };
+/** Market index charts: daily closes (no one-day range), up to five years, plus all history. */
+export const INDEX_CHART_RANGES = ['1w', '1m', '3m', '6m', '1y', '3y', '5y', 'all'] as const satisfies readonly PriceChartRange[];
+const RANGE_DAYS: Readonly<Record<Exclude<PriceChartRange, '1d' | 'all'>, number>> = { '1w': 7, '1m': 30, '3m': 91, '6m': 182, '1y': 365, '3y': 1096, '5y': 1826 };
+/**
+ * How far back a price history is served for its chart: the longest period
+ * plus a month, so the price recorded just before the period starts (the one
+ * its change is measured from) is included too.
+ */
+export const PRICE_HISTORY_DAYS = RANGE_DAYS['5y'] + 31;
+
+/**
+ * Whether the recorded data starts after the period does (e.g. a five-year
+ * period with three years of prices): the chart shows what exists, and its
+ * change is measured from the first recorded price, never from an invented one.
+ */
+export function windowStartsLate(w: PriceChartWindow): boolean {
+  return w.available && w.range !== 'all' && w.baseline.date > w.from;
+}
 
 /** One recorded price (one per date): a price you entered, or a provider's quote. */
 export interface PriceChartPoint {

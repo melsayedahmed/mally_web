@@ -6,7 +6,7 @@
  * a portfolio, holding, transaction or wallet. Index values here are
  * illustrative test numbers from a mock provider, not real market data.
  */
-import { addDays, today } from '@pfm/shared';
+import { PRICE_HISTORY_DAYS, addDays, today } from '@pfm/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 import { runMigrations } from '../src/db/migrate';
 import { migrations } from '../src/db/migrations';
@@ -81,6 +81,26 @@ describe('index history: storage and reading', () => {
     // Dates are the trading day as reported (no timezone shift); timestamps are ISO-8601 UTC.
     expect(egx30.points[0]).toMatchObject({ dataType: 'end_of_day', verification: 'unverified', checkedAt: null, conflictClose: null, open: null });
     expect(egx30.points[0]!.retrievedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+  });
+
+  it('the first fetch of an index asks for five years (the longest chart period) plus a month; later ones only the recent days', async () => {
+    const asked: [string, string, string][] = [];
+    const market = mockMarket({ 'EGX30.MOCK': [c('2026-10-12', '41250.5')], 'EGX70EWI.MOCK': [] });
+    const real = market.provider!.indexHistory!;
+    market.provider!.indexHistory = async (symbol, from, to) => (asked.push([symbol, from, to]), real(symbol, from, to));
+    ctx = await createTestContext({ marketData: market });
+    await refreshBenchmarks(ctx.rawDb, market, AS_OF);
+    expect(asked).toEqual([
+      ['EGX30.MOCK', addDays(AS_OF, -PRICE_HISTORY_DAYS), AS_OF],
+      ['EGX70EWI.MOCK', addDays(AS_OF, -PRICE_HISTORY_DAYS), AS_OF],
+    ]);
+    asked.length = 0;
+    await refreshBenchmarks(ctx.rawDb, market, AS_OF);
+    // EGX30 has a stored close: a week before it. EGX70 EWI still has none: five years again.
+    expect(asked).toEqual([
+      ['EGX30.MOCK', '2026-10-05', AS_OF],
+      ['EGX70EWI.MOCK', addDays(AS_OF, -PRICE_HISTORY_DAYS), AS_OF],
+    ]);
   });
 
   it('open / high / low are kept only when the provider gives all three consistently', async () => {

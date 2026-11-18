@@ -24,7 +24,7 @@ import { PrivacyBlur } from '../../components/ui/PrivateChart';
 import { cn } from '../../lib/cn';
 import { useDismissable } from '../../lib/dismissable';
 import { MASK, amountsHidden, usePrivacy } from '../../lib/privacy';
-import { formatShortDate, formatTimestamp } from '../../lib/format';
+import { formatDate, formatShortDate, formatTimestamp } from '../../lib/format';
 import { t as tl } from '@pfm/shared';
 import { formatCompact, formatNumber, formatPercent } from '@pfm/shared';
 import { orDash } from '../../lib/display';
@@ -644,7 +644,7 @@ function PerformanceChartPlot({ points, height = 240, labels = PORTFOLIO_LABELS 
             )}
             style={{ right: width - cx(active) }}
           >
-            <p className="font-semibold">{formatShortDate(points[active]!.date)}</p>
+            <p className="font-semibold">{formatDate(points[active]!.date)}</p>
             <p className="mt-0.5">
               {labels.value}: {points[active]!.value === null ? tl('لم تُسجَّل بعد') : <MoneyText value={points[active]!.value!} />}
             </p>

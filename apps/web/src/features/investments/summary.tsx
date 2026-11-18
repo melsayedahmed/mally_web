@@ -12,7 +12,7 @@ import { type ReactNode, useState } from 'react';
 import { Link } from 'react-router';
 import { MoneyText } from '../../components/ui/Card';
 import { PrivacyBlur } from '../../components/ui/PrivateChart';
-import { formatShortDate } from '../../lib/format';
+import { formatDate, formatShortDate } from '../../lib/format';
 import { formatMoney } from '../../lib/money';
 import { usePrivacy } from '../../lib/privacy';
 import { ChangeText, PercentPill, useWidth } from './ui';
@@ -104,7 +104,7 @@ function SparklinePlot({ points }: { points: PerformancePoint[] }) {
         </svg>
         {a && (
           <div role="tooltip" className="pointer-events-none absolute -top-9 z-10 w-max -translate-x-1/2 rounded-md bg-slate-900 px-2 py-1 text-[11px] text-white dark:bg-slate-700" style={{ left: x(active!) }}>
-            {formatShortDate(a.date)} · <MoneyText value={a.value!} />
+            {formatDate(a.date)} · <MoneyText value={a.value!} />
           </div>
         )}
       </div>

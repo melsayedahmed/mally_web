@@ -24,6 +24,7 @@ import {
   type InvestmentPriceHistory,
   type PriceChartPoint,
   QUOTE_DATA_TYPE_LABELS,
+  PRICE_HISTORY_DAYS,
   addDays,
   alertConditionMet,
   alertTargetPrice,
@@ -374,7 +375,8 @@ export async function priceHistory(q: Queryable, market: MarketData, assetId: nu
   const portfolio = await requirePortfolio(q, a.portfolioId);
   const l = await load(q, market, portfolio);
   const asset = l.assets.find((x) => x.id === assetId)!;
-  const since = addDays(today, -400);
+  // Five years (the chart's longest period) plus the price just before it; recorded prices only.
+  const since = addDays(today, -PRICE_HISTORY_DAYS);
   // The chart is daily: a day with several readings shows its last one.
   const manual = dailyPoints(l.manual.filter((p) => p.assetId === assetId).map(manualPoint));
   const quotes = asset.securityId ? dailyPoints((l.quotes.get(asset.securityId) ?? []).map(quotePoint)) : [];

@@ -5,7 +5,7 @@
  * only on reliable prices recorded after arming, notified once per arming,
  * isolated per account). No wallet, income or expense is ever touched.
  */
-import { addDays, today } from '@pfm/shared';
+import { PRICE_HISTORY_DAYS, addDays, priceChartWindow, today } from '@pfm/shared';
 import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { MarketData, MarketDataProvider, ProviderQuote } from '../src/market-data/provider';
@@ -198,6 +198,28 @@ describe('price history', () => {
     expect(h.market).toMatchObject({ state: 'not_configured' });
     const other = await ctx.registerUser('other.chart@example.com', testPhone());
     expect((await ctx.request('GET', `/api/investments/assets/${a}/price-history`, undefined, other.cookie)).status).toBe(404);
+  });
+
+  it('covers five years for the 3- and 5-year periods (with the price just before them); older prices are not sent', async () => {
+    const { portfolioId: p } = await setup();
+    const a = await asset(p, 'سهم طويل', 'TSTL');
+    await tx(p, { type: 'buy', tradeDate: d(1500), assetId: a, quantity: '10', unitPrice: '20', fundFromNewCapital: true });
+    await price(a, '15', d(PRICE_HISTORY_DAYS + 30)); // before the five years and the month before them: not sent
+    await price(a, '18', d(1840)); // just before the five-year period: its change is measured from here
+    await price(a, '25', d(1100)); // three years ago — older than the 400 days the chart used to get
+    await price(a, '40', d(500));
+    await price(a, '61', d(3));
+    const h = (await ctx.get(`/api/investments/assets/${a}/price-history`)).body.data;
+    expect(h.points.map((x: { date: string; price: string }) => [x.date, x.price])).toEqual([
+      [d(1840), '18.0000'],
+      [d(1100), '25.0000'],
+      [d(500), '40.0000'],
+      [d(3), '61.0000'],
+    ]);
+    expect(h.trades).toEqual([expect.objectContaining({ date: d(1500), type: 'buy' })]);
+    // The shared period logic gives the five-year change from the price before the period, no invented point.
+    expect(priceChartWindow(h.points, '5y', today())).toMatchObject({ available: true, baseline: { date: d(1840) }, last: { date: d(3) }, change: '43.0000' });
+    expect(priceChartWindow(h.points, '3y', today())).toMatchObject({ available: true, baseline: { date: d(1100) }, change: '36.0000' });
   });
 });
 
