@@ -35,7 +35,7 @@ const certName = (c: { certificate_number: string; bank_name: string | null }) =
   `الشهادة رقم ${c.certificate_number}${c.bank_name?.trim() ? ` (${c.bank_name.trim()})` : ''}`;
 
 /** How many days before a due date an association reminder appears, per frequency. */
-const ASSOCIATION_REMINDER_LEAD_DAYS: Record<AssociationFrequency, number> = { monthly: 3, biweekly: 2, weekly: 1 };
+const ASSOCIATION_REMINDER_LEAD_DAYS: Record<AssociationFrequency, number> = { monthly: 3, semimonthly: 2, biweekly: 2, weekly: 1 };
 
 /** How many days before an installment loan's installment its reminder appears, per frequency (3 for the longer ones). */
 const DEBT_REMINDER_LEAD_DAYS: Record<string, number> = { weekly: 1, biweekly: 2 };
@@ -133,6 +133,8 @@ export async function generateReminders(q: Queryable, today: IsoDate, userId: nu
     user_id: number;
     name: string;
     frequency: AssociationFrequency;
+    month_day_1: number | null;
+    month_day_2: number | null;
     installments_count: number;
     installment_amount: string;
     start_date: string;
@@ -142,7 +144,7 @@ export async function generateReminders(q: Queryable, today: IsoDate, userId: nu
     /** Turns not collected yet, in share order. */
     turns: { n: number; p: number; w: number }[] | null;
   }>(
-    `SELECT a.id, a.user_id, a.name, a.frequency, a.installments_count, a.installment_amount, a.start_date::text AS start_date,
+    `SELECT a.id, a.user_id, a.name, a.frequency, a.month_day_1, a.month_day_2, a.installments_count, a.installment_amount, a.start_date::text AS start_date,
             a.prior_paid_count + ${PAID_INSTALLMENTS_SQL} AS paid,
             COALESCE((SELECT sum(p.amount) FROM association_payments p WHERE p.association_id = a.id AND p.reversed_at IS NULL
                        GROUP BY p.installment_number HAVING sum(p.amount) < a.installment_amount
@@ -155,7 +157,7 @@ export async function generateReminders(q: Queryable, today: IsoDate, userId: nu
     [userId],
   );
   for (const a of associations) {
-    const schedule = { startDate: a.start_date as IsoDate, frequency: a.frequency };
+    const schedule = { startDate: a.start_date as IsoDate, frequency: a.frequency, monthDay1: a.month_day_1, monthDay2: a.month_day_2 };
     const lead = ASSOCIATION_REMINDER_LEAD_DAYS[a.frequency];
     const url = '/associations';
     // The next unpaid installment: before its due date (lead depends on the frequency), and once if it was missed.

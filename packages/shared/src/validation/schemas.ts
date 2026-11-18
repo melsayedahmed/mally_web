@@ -4,7 +4,7 @@
  */
 import { z } from 'zod';
 import { FinancialRuleError } from '../errors';
-import { collectionTurnsProblem, resolveAssociationAmounts } from '../engine/association';
+import { associationScheduleProblem, collectionTurnsProblem, monthDaysProblem, resolveAssociationAmounts } from '../engine/association';
 import { floatingRate } from '../engine/certificate';
 import { DEBT_TYPES, LOAN_FEES_TIMINGS, LOAN_FREQUENCIES, LOAN_INTEREST_METHODS, LOAN_RATE_BASES, MAX_LOAN_INSTALLMENTS } from '../engine/installment-loan';
 import { exactDecimal, isValidCalculatorAmount } from '../engine/gold';
@@ -876,7 +876,30 @@ const installmentsCount = z
   .min(2, { error: tl('عدد الأقساط يجب أن يكون 2 على الأقل') })
   .max(120, { error: tl('عدد الأقساط لا يتجاوز 120') });
 
-const associationFrequency = z.enum(ASSOCIATION_FREQUENCIES, { error: tl('اختر نظام الجمعية: شهري أو كل أسبوعين أو أسبوعي') });
+const associationFrequency = z.enum(ASSOCIATION_FREQUENCIES, { error: tl('اختر نظام الجمعية: شهري أو مرتين شهريًا أو كل أسبوعين أو أسبوعي') });
+
+/** A fixed payment day of the month for a twice-a-month association (31 = the month's last day in shorter months). */
+const monthDayField = z
+  .number({ error: tl('يوم الدفع يكون من 1 إلى 31') })
+  .int({ error: tl('يوم الدفع يكون من 1 إلى 31') })
+  .min(1, { error: tl('يوم الدفع يكون من 1 إلى 31') })
+  .max(31, { error: tl('يوم الدفع يكون من 1 إلى 31') });
+
+/** A twice-a-month schedule's days and start, reported on the field the user should change. */
+function checkSchedule(a: { frequency?: string; startDate?: string; monthDay1?: number | null; monthDay2?: number | null }, ctx: z.RefinementCtx): void {
+  if (a.frequency !== 'semimonthly') return;
+  const days = monthDaysProblem(a.monthDay1, a.monthDay2);
+  if (days) {
+    const ok = (d: number | null | undefined) => typeof d === 'number' && Number.isInteger(d) && d >= 1 && d <= 31;
+    // Missing or out of range → that day; same or reversed order → the second; first after 27 → the first.
+    const field = !ok(a.monthDay1) ? 'monthDay1' : !ok(a.monthDay2) || a.monthDay1! >= a.monthDay2! ? 'monthDay2' : 'monthDay1';
+    ctx.addIssue({ code: 'custom', message: days, path: [field] });
+    return;
+  }
+  if (a.startDate === undefined) return;
+  const problem = associationScheduleProblem({ startDate: a.startDate, frequency: 'semimonthly', monthDay1: a.monthDay1, monthDay2: a.monthDay2 });
+  if (problem) ctx.addIssue({ code: 'custom', message: problem, path: ['startDate'] });
+}
 
 /**
  * «عدد الحصص»: whole or half shares — 0.5, 1, 1.5, 2 … Each whole share has
@@ -919,6 +942,9 @@ export const associationCreateSchema = z
   .object({
     name: requiredText(80),
     frequency: associationFrequency.default('monthly'),
+    /** Twice a month: the two fixed payment days (e.g. 1 and 15); ignored for other frequencies. */
+    monthDay1: monthDayField.nullish(),
+    monthDay2: monthDayField.nullish(),
     shares: sharesField.optional(),
     shareAmount: positiveMoney.optional(),
     installmentAmount: positiveMoney.optional(),
@@ -938,6 +964,7 @@ export const associationCreateSchema = z
       ctx.addIssue({ code: 'custom', message: tl('رقم القسط الحالي لا يتجاوز عدد الأقساط'), path: ['currentInstallment'] });
     }
     checkTurns(a, ctx);
+    checkSchedule(a, ctx);
   })
   // Reported together with the other missing fields (runs even when they fail).
   .refine((a) => a?.shareAmount !== undefined || a?.installmentAmount !== undefined, {
@@ -948,7 +975,15 @@ export const associationCreateSchema = z
   .transform((a, ctx) => {
     try {
       const collectionTurns = a.collectionTurns ?? (a.myTurnNumber === null ? [] : [a.myTurnNumber]);
-      return { ...a, ...resolveAssociationAmounts(a), collectionTurns, myTurnNumber: collectionTurns[0] ?? null };
+      const twiceAMonth = a.frequency === 'semimonthly';
+      return {
+        ...a,
+        ...resolveAssociationAmounts(a),
+        monthDay1: twiceAMonth ? (a.monthDay1 ?? null) : null,
+        monthDay2: twiceAMonth ? (a.monthDay2 ?? null) : null,
+        collectionTurns,
+        myTurnNumber: collectionTurns[0] ?? null,
+      };
     } catch (err) {
       if (!(err instanceof FinancialRuleError)) throw err;
       ctx.addIssue({ code: 'custom', message: err.message, path: [String(err.details?.field ?? 'shareAmount')] });
@@ -962,6 +997,8 @@ export const associationUpdateSchema = z
   .object({
     name: requiredText(80).optional(),
     frequency: associationFrequency.optional(),
+    monthDay1: monthDayField.nullable().optional(),
+    monthDay2: monthDayField.nullable().optional(),
     shares: sharesField.optional(),
     shareAmount: positiveMoney.optional(),
     installmentAmount: positiveMoney.optional(),
@@ -980,6 +1017,8 @@ export const associationUpdateSchema = z
     }
     // Checked here when the request carries everything needed; the service checks against the stored values too.
     if (a.shares !== undefined) checkTurns(a, ctx);
+    // The days alone are checked here; with the stored start date and frequency in the service.
+    if (a.frequency === 'semimonthly' && (a.monthDay1 !== undefined || a.monthDay2 !== undefined)) checkSchedule({ ...a, startDate: undefined }, ctx);
   });
 export type AssociationUpdate = z.infer<typeof associationUpdateSchema>;
 

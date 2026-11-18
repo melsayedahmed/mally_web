@@ -78,23 +78,26 @@ export const ASSOCIATION_STATUS_LABELS: Record<AssociationStatus, string> = {
 };
 
 /** How often an association's installments fall due (one installment per period). */
-export const ASSOCIATION_FREQUENCIES = ['monthly', 'biweekly', 'weekly'] as const;
+export const ASSOCIATION_FREQUENCIES = ['monthly', 'semimonthly', 'biweekly', 'weekly'] as const;
 export type AssociationFrequency = (typeof ASSOCIATION_FREQUENCIES)[number];
 /** «نظام الجمعية» */
 export const ASSOCIATION_FREQUENCY_LABELS: Record<AssociationFrequency, string> = {
   monthly: t('شهري'),
+  semimonthly: t('مرتين شهريًا'),
   biweekly: t('كل أسبوعين'),
   weekly: t('أسبوعي'),
 };
 /** "1,000 ج.م شهرياً" */
 export const ASSOCIATION_FREQUENCY_ADVERBS: Record<AssociationFrequency, string> = {
   monthly: t('شهرياً'),
+  semimonthly: t('مرتين شهريًا'),
   biweekly: t('كل أسبوعين'),
   weekly: t('أسبوعياً'),
 };
-/** What one period is called: «الشهر 3», «الفترة 3», «الأسبوع 3». */
+/** What one period is called: «الشهر 3», «الفترة 3» (twice a month, two weeks), «الأسبوع 3». */
 export const ASSOCIATION_PERIOD_NOUNS: Record<AssociationFrequency, string> = {
   monthly: t('الشهر'),
+  semimonthly: t('الفترة'),
   biweekly: t('الفترة'),
   weekly: t('الأسبوع'),
 };

@@ -1,7 +1,8 @@
 /**
  * Associations (جمعيات): a fixed installment paid once per period for N periods.
- * A period is a month, two weeks or a week (the association's frequency);
- * nothing below assumes months except the monthly schedule itself.
+ * A period is a month, half a month (two fixed days of every month), two
+ * weeks or a week (the association's frequency); nothing below assumes
+ * months except the monthly and twice-a-month schedules themselves.
  *
  *   Installment      = Shares × Contribution per share per period
  *   Total Amount     = Installment × Number of periods   (= what the member collects)
@@ -18,6 +19,11 @@
  *
  * Period k (1-based) starts on periodStartDate(k) — the one canonical schedule:
  *   monthly  → EDATE(Start Date, k − 1)   (month-end dates clamp like Excel's EDATE)
+ *   semimonthly (twice a month) → the k-th of the two fixed days
+ *              (monthDay1 < monthDay2) of each month, counted from Start Date,
+ *              which is one of them. A day a month lacks (31 in April, 30 in
+ *              February) is that month's last day. NOT every 14 days: «1 و15»
+ *              stays on the 1st and the 15th of every month.
  *   biweekly → Start Date + 14 × (k − 1) days
  *   weekly   → Start Date + 7 × (k − 1) days
  * Installment k falls due on the first day of period k, and the member's turn
@@ -41,8 +47,8 @@
  * month it falls in — never split between payday dates.
  */
 import { FinancialRuleError } from '../errors';
-import { type IsoDate, addDays, addMonths, daysBetween, wholeMonthsBetween } from '../dates';
-import { ASSOCIATION_PERIOD_NOUNS, type AssociationFrequency, type AssociationStatus } from '../enums';
+import { type IsoDate, addDays, addMonths, daysBetween, daysInMonth, formatIsoDate, parseIsoDate, wholeMonthsBetween } from '../dates';
+import { ASSOCIATION_FREQUENCY_LABELS, ASSOCIATION_PERIOD_NOUNS, type AssociationFrequency, type AssociationStatus } from '../enums';
 import { FinanceDecimal, formatMoney, Money, type MoneyInput, type MoneyString, toPercentString } from '../money';
 import { type Period, periodLabel } from '../period';
 import { t as tl } from '../i18n';
@@ -53,12 +59,83 @@ export interface AssociationTerms {
   startDate: IsoDate;
   /** Absent = monthly (associations created before frequencies existed). */
   frequency?: AssociationFrequency;
+  /** Twice a month only: the two fixed days of every month (1–31, first < second); null otherwise. */
+  monthDay1?: number | null;
+  monthDay2?: number | null;
 }
 
-type Schedule = Pick<AssociationTerms, 'startDate' | 'frequency'>;
+/** What the dates depend on. */
+export type AssociationSchedule = Pick<AssociationTerms, 'startDate' | 'frequency' | 'monthDay1' | 'monthDay2'>;
+type Schedule = AssociationSchedule;
 
 const frequencyOf = (t: Schedule): AssociationFrequency => t.frequency ?? 'monthly';
-const DAYS_PER_PERIOD: Record<Exclude<AssociationFrequency, 'monthly'>, number> = { biweekly: 14, weekly: 7 };
+const DAYS_PER_PERIOD: Record<'biweekly' | 'weekly', number> = { biweekly: 14, weekly: 7 };
+
+// ---------------------------------------------------------------- twice a month (two fixed days)
+
+/**
+ * The two days must fall on two different dates in every month, so the first
+ * is at most 27: February's last day (28 or 29) stands in for any later day.
+ * Returns the problem, or null.
+ */
+export function monthDaysProblem(monthDay1: number | null | undefined, monthDay2: number | null | undefined): string | null {
+  if (monthDay1 === null || monthDay1 === undefined || monthDay2 === null || monthDay2 === undefined) return tl('حدد يومي الدفع في الشهر (مثل 1 و15)');
+  const valid = (d: number) => Number.isInteger(d) && d >= 1 && d <= 31;
+  if (!valid(monthDay1) || !valid(monthDay2)) return tl('يوم الدفع يكون من 1 إلى 31');
+  if (monthDay1 >= monthDay2) return tl('اليوم الأول يكون قبل اليوم الثاني في الشهر');
+  if (monthDay1 > 27) return tl('اليوم الأول لا يتجاوز 27 حتى يقع اليومان في تاريخين مختلفين في فبراير أيضًا');
+  return null;
+}
+
+/** The two days of a twice-a-month schedule (throws when they are missing or invalid). */
+function monthDaysOf(t: Schedule): [number, number] {
+  const problem = monthDaysProblem(t.monthDay1, t.monthDay2);
+  if (problem) throw new RangeError(`twice-a-month schedule: ${problem}`);
+  return [t.monthDay1!, t.monthDay2!];
+}
+
+/** A configured day in one month: the day itself, or the month's last day when the month is shorter. */
+export function monthDayIn(year: number, month: number, day: number): IsoDate {
+  return formatIsoDate({ year, month, day: Math.min(day, daysInMonth(year, month)) });
+}
+
+/** The two payment dates of a twice-a-month association in one month. */
+export function monthDayDates(year: number, month: number, monthDay1: number, monthDay2: number): [IsoDate, IsoDate] {
+  return [monthDayIn(year, month, monthDay1), monthDayIn(year, month, monthDay2)];
+}
+
+/** 0 when the start date is its month's first payment day, 1 when the second, null when neither. */
+function slotOfStart(t: Schedule): 0 | 1 | null {
+  const [d1, d2] = monthDaysOf(t);
+  const { year, month } = parseIsoDate(t.startDate);
+  const [a, b] = monthDayDates(year, month, d1, d2);
+  return t.startDate === a ? 0 : t.startDate === b ? 1 : null;
+}
+
+/**
+ * What is wrong with a schedule (null when nothing): a twice-a-month
+ * association needs two valid days and starts on one of them, so period 1
+ * begins on the start date as with every other frequency.
+ */
+export function associationScheduleProblem(t: Schedule): string | null {
+  if (frequencyOf(t) !== 'semimonthly') return null;
+  const days = monthDaysProblem(t.monthDay1, t.monthDay2);
+  if (days) return days;
+  if (slotOfStart(t) === null) {
+    const { year, month } = parseIsoDate(t.startDate);
+    const [a, b] = monthDayDates(year, month, t.monthDay1!, t.monthDay2!);
+    return tl('تاريخ البداية يكون أحد يومي الدفع في شهره: {0} أو {1}', [a, b]);
+  }
+  return null;
+}
+
+/** The first payment day on or after `date` (to turn a freely picked date into a valid start). */
+export function nextMonthDayDate(date: IsoDate, monthDay1: number, monthDay2: number): IsoDate {
+  const { year, month } = parseIsoDate(date);
+  for (const d of monthDayDates(year, month, monthDay1, monthDay2)) if (d >= date) return d;
+  const next = parseIsoDate(addMonths(formatIsoDate({ year, month, day: 1 }), 1));
+  return monthDayIn(next.year, next.month, monthDay1);
+}
 
 function assertTerms(t: AssociationTerms): void {
   if (!Number.isInteger(t.installmentsCount) || t.installmentsCount < 1) throw new RangeError('installmentsCount must be a positive integer');
@@ -117,7 +194,16 @@ function stateOf(t: AssociationTerms, k: number, current: number, openPaid: Mone
 export function periodStartDate(t: Schedule, k: number): IsoDate {
   if (!Number.isInteger(k) || k < 1) throw new RangeError('period number must be a positive integer');
   const f = frequencyOf(t);
-  return f === 'monthly' ? addMonths(t.startDate, k - 1) : addDays(t.startDate, DAYS_PER_PERIOD[f] * (k - 1));
+  if (f === 'monthly') return addMonths(t.startDate, k - 1);
+  if (f === 'semimonthly') {
+    // Two slots per month counted from the start month (the start is slot 0 or 1 of it).
+    const [d1, d2] = monthDaysOf(t);
+    const slot = k - 1 + (slotOfStart(t) ?? 0);
+    const { year, month } = parseIsoDate(t.startDate);
+    const m = parseIsoDate(addMonths(formatIsoDate({ year, month, day: 1 }), Math.floor(slot / 2)));
+    return monthDayIn(m.year, m.month, slot % 2 === 0 ? d1 : d2);
+  }
+  return addDays(t.startDate, DAYS_PER_PERIOD[f] * (k - 1));
 }
 
 /** Last day of period k (the day before period k + 1 starts). */
@@ -129,7 +215,16 @@ export function periodEndDate(t: Schedule, k: number): IsoDate {
 function periodIndexAt(t: Schedule, date: IsoDate): number {
   if (date < t.startDate) return 0;
   const f = frequencyOf(t);
-  return f === 'monthly' ? wholeMonthsBetween(t.startDate, date) + 1 : Math.floor(daysBetween(t.startDate, date) / DAYS_PER_PERIOD[f]) + 1;
+  if (f === 'monthly') return wholeMonthsBetween(t.startDate, date) + 1;
+  if (f === 'semimonthly') {
+    // Payment days from the start month's first one up to `date`, less those before the start.
+    const [d1, d2] = monthDaysOf(t);
+    const s = parseIsoDate(t.startDate);
+    const d = parseIsoDate(date);
+    const [a, b] = monthDayDates(d.year, d.month, d1, d2);
+    return 2 * ((d.year - s.year) * 12 + (d.month - s.month)) + (date >= a ? 1 : 0) + (date >= b ? 1 : 0) - (slotOfStart(t) ?? 0);
+  }
+  return Math.floor(daysBetween(t.startDate, date) / DAYS_PER_PERIOD[f]) + 1;
 }
 
 export interface AssociationCurrentPeriod {
@@ -216,8 +311,8 @@ export function associationPaid(t: AssociationTerms, currentInstallment: number)
 }
 
 /** Due date of the last installment: the start of the last period. */
-export function associationEndDate(startDate: IsoDate, installmentsCount: number, frequency?: AssociationFrequency): IsoDate {
-  return periodStartDate({ startDate, frequency }, installmentsCount);
+export function associationEndDate(start: IsoDate | AssociationSchedule, installmentsCount: number, frequency?: AssociationFrequency): IsoDate {
+  return periodStartDate(typeof start === 'string' ? { startDate: start, frequency } : start, installmentsCount);
 }
 
 /** Due date of installment k (1-based): the first day of period k. */
@@ -233,7 +328,7 @@ export function associationStatus(t: AssociationTerms, currentInstallment: numbe
   return currentInstallment >= t.installmentsCount ? 'completed' : 'active';
 }
 
-/** Every installment number falling due in a YEAR/MONTH (several for weekly and biweekly associations). */
+/** Every installment number falling due in a YEAR/MONTH (several for weekly, biweekly and twice-a-month associations). */
 export function installmentNumbersInMonth(t: AssociationTerms, period: Period): number[] {
   assertTerms(t);
   const first = `${period.year}-${String(period.month).padStart(2, '0')}-01` as IsoDate;
@@ -293,7 +388,7 @@ export function summarizeAssociation(t: AssociationTerms, currentInstallment: nu
     currentInstallment,
     remainingInstallments: t.installmentsCount - currentInstallment,
     progressPercent: toPercentString(paid.ratioTo(total)) ?? '0.00',
-    endDate: associationEndDate(t.startDate, t.installmentsCount, t.frequency),
+    endDate: associationEndDate(t, t.installmentsCount),
     status: associationStatus(t, currentInstallment),
     nextInstallment: next === null ? null : { number: next, dueDate: installmentDueDate(t, next), ...installmentPaymentState(t.installmentAmount, open) },
   };
@@ -641,4 +736,11 @@ export function monthlyObligations(associations: Iterable<ObligationInput>, peri
     paid: Money.sum(items.map((i) => i.paidAmount)).toString(),
     unpaid: Money.sum(items.map((i) => i.remainingAmount)).toString(),
   };
+}
+
+/** «شهري» · «كل أسبوعين» · «مرتين شهريًا (يوم 1 و15)»: the frequency, with a twice-a-month association's two days. */
+export function associationScheduleLabel(t: Pick<AssociationTerms, 'frequency' | 'monthDay1' | 'monthDay2'>): string {
+  const f = t.frequency ?? 'monthly';
+  if (f === 'semimonthly' && typeof t.monthDay1 === 'number' && typeof t.monthDay2 === 'number') return tl('مرتين شهريًا (يوم {0} و{1})', [t.monthDay1, t.monthDay2]);
+  return ASSOCIATION_FREQUENCY_LABELS[f];
 }

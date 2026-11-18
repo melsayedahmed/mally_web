@@ -41,6 +41,7 @@ import {
   assertAssociationPayoutAllowed,
   assertTurnCollectable,
   associationAction,
+  associationScheduleProblem,
   associationCollectionTurns,
   associationCurrentPeriod,
   associationPoolPerPeriod,
@@ -52,6 +53,7 @@ import {
   installmentDueDate,
   installmentPaymentState,
   installmentsBehind,
+  monthDaysProblem,
   monthlyObligations,
   resolveAssociationAmounts,
   summarizeAssociation,
@@ -72,11 +74,15 @@ const REVERSED = 'تم التراجع عن هذه الدفعة';
 const REVERSE_LATEST_FIRST = 'يمكن التراجع عن دفعات آخر قسط مسجل فقط؛ تراجع عن دفعات الأقساط الأحدث أولاً';
 
 /** The schedule and amounts the engine works from. */
-const termsOf = (row: Pick<repo.AssociationRow, 'installmentAmount' | 'installmentsCount' | 'startDate' | 'frequency'>): AssociationTerms => ({
+const termsOf = (
+  row: Pick<repo.AssociationRow, 'installmentAmount' | 'installmentsCount' | 'startDate' | 'frequency' | 'monthDay1' | 'monthDay2'>,
+): AssociationTerms => ({
   installmentAmount: row.installmentAmount,
   installmentsCount: row.installmentsCount,
   startDate: row.startDate,
   frequency: row.frequency,
+  monthDay1: row.monthDay1,
+  monthDay2: row.monthDay2,
 });
 
 /** Shares as a plain decimal ("1.5"), and the contribution per share (older rows: installment ÷ shares). */
@@ -203,11 +209,22 @@ export async function getMonthlyObligations(q: Queryable, period: Period): Promi
 export function createAssociation(db: Database, input: AssociationCreate): Promise<AssociationDetail> {
   return db.transaction(async (tx) => {
     if (input.defaultWalletId) await requireWallet(tx, input.defaultWalletId);
-    const terms = { installmentAmount: input.installmentAmount, installmentsCount: input.installmentsCount, startDate: input.startDate, frequency: input.frequency };
+    const terms = {
+      installmentAmount: input.installmentAmount,
+      installmentsCount: input.installmentsCount,
+      startDate: input.startDate,
+      frequency: input.frequency,
+      monthDay1: input.monthDay1,
+      monthDay2: input.monthDay2,
+    };
+    const scheduleProblem = associationScheduleProblem(terms);
+    if (scheduleProblem) throw new FinancialRuleError('INVALID_INPUT', scheduleProblem, { field: 'startDate' });
     const id = await repo.insertAssociation(tx, {
       name: input.name,
       organizer_name: input.organizerName,
       frequency: input.frequency,
+      month_day_1: input.monthDay1,
+      month_day_2: input.monthDay2,
       installments_count: input.installmentsCount,
       shares: input.shares,
       share_amount: input.shareAmount,
@@ -268,9 +285,31 @@ export function updateAssociation(db: Database, id: number, patch: AssociationUp
       );
     }
     const frequency = patch.frequency ?? existing.frequency;
-    if (frequency !== existing.frequency && existing.recordedPaymentsCount > 0) {
-      throw new FinancialRuleError('INVALID_STATE', 'لا يمكن تغيير نظام الجمعية بعد تسجيل أقساط مدفوعة؛ مواعيدها مرتبطة به', {
-        field: 'frequency',
+    // Twice a month keeps its days unless new ones are given; any other frequency has none.
+    const twiceAMonth = frequency === 'semimonthly';
+    const monthDay1 = twiceAMonth ? (patch.monthDay1 !== undefined ? patch.monthDay1 : existing.monthDay1) : null;
+    const monthDay2 = twiceAMonth ? (patch.monthDay2 !== undefined ? patch.monthDay2 : existing.monthDay2) : null;
+    const scheduleChanged = frequency !== existing.frequency || monthDay1 !== existing.monthDay1 || monthDay2 !== existing.monthDay2;
+    // Recorded installments and collections are tied to the dates the schedule gave them:
+    // changing the schedule afterwards would move them silently, so it is refused.
+    if (scheduleChanged && existing.recordedPaymentsCount > 0) {
+      throw new FinancialRuleError(
+        'INVALID_STATE',
+        frequency !== existing.frequency
+          ? 'لا يمكن تغيير نظام الجمعية بعد تسجيل أقساط مدفوعة؛ مواعيدها مرتبطة به'
+          : 'لا يمكن تغيير يومي الدفع بعد تسجيل أقساط مدفوعة؛ مواعيدها مرتبطة بهما',
+        { field: frequency !== existing.frequency ? 'frequency' : 'monthDay1' },
+      );
+    }
+    if (scheduleChanged && Money.of(existing.receivedAmount).isPositive()) {
+      throw new FinancialRuleError('INVALID_STATE', 'لا يمكن تغيير نظام الجمعية أو يومي الدفع بعد تسجيل استلام منها؛ مواعيد الأدوار مرتبطة بهما', {
+        field: frequency !== existing.frequency ? 'frequency' : 'monthDay1',
+      });
+    }
+    const scheduleProblem = associationScheduleProblem({ startDate, frequency, monthDay1, monthDay2 });
+    if (scheduleProblem) {
+      throw new FinancialRuleError('INVALID_INPUT', scheduleProblem, {
+        field: monthDaysProblem(monthDay1, monthDay2) ? 'monthDay1' : 'startDate',
       });
     }
     const firstPayment = await repo.earliestPaymentDate(tx, id);
@@ -282,7 +321,7 @@ export function updateAssociation(db: Database, id: number, patch: AssociationUp
       throw new FinancialRuleError('INVALID_INPUT', 'تاريخ البداية لا يمكن أن يكون بعد أول استلام مسجل', { field: 'startDate' });
     }
     // The total can never fall below what was already collected.
-    const newTerms = { installmentAmount: amounts?.installmentAmount ?? existing.installmentAmount, installmentsCount: count, startDate, frequency };
+    const newTerms = { installmentAmount: amounts?.installmentAmount ?? existing.installmentAmount, installmentsCount: count, startDate, frequency, monthDay1, monthDay2 };
     if (associationPayoutSummary(newTerms, [existing.receivedAmount]).remainingToReceive.startsWith('-')) {
       throw new FinancialRuleError('INVALID_INPUT', 'إجمالي الجمعية لا يمكن أن يقل عن المبالغ المستلمة منها', { field: 'installmentsCount' });
     }
@@ -316,6 +355,9 @@ export function updateAssociation(db: Database, id: number, patch: AssociationUp
       name: patch.name,
       organizerName: patch.organizerName,
       frequency: patch.frequency,
+      // Snake case: the row builder doesn't split a trailing digit (monthDay1 → month_day_1).
+      month_day_1: scheduleChanged ? monthDay1 : undefined,
+      month_day_2: scheduleChanged ? monthDay2 : undefined,
       installmentsCount: patch.installmentsCount,
       shares: amounts?.shares,
       shareAmount: amounts?.shareAmount,

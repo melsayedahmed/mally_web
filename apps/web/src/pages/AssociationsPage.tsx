@@ -1,6 +1,5 @@
 import {
   ASSOCIATION_FREQUENCY_ADVERBS,
-  ASSOCIATION_FREQUENCY_LABELS,
   type AssociationDetail,
   type AssociationInstallmentItem,
   type AssociationListItem,
@@ -10,6 +9,7 @@ import {
   type InstallmentPaymentStatus,
   Money,
   associationPeriodName,
+  associationScheduleLabel,
 } from '@pfm/shared';
 import { formatMoney } from '../lib/money';
 import { CalendarCheck, CheckCircle2, Circle, CircleDashed, HandCoins, Info, Pencil, Plus, Star, Trash2, Undo2, Users } from 'lucide-react';
@@ -391,7 +391,7 @@ function DetailsModal({
             </div>
             <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
               <dt className="text-slate-500">{tl('نظام الجمعية')}</dt>
-              <dd className="text-end">{ASSOCIATION_FREQUENCY_LABELS[a.frequency]}</dd>
+              <dd className="text-end">{associationScheduleLabel(a)}</dd>
               <dt className="text-slate-500">{tl('عدد الفترات')}</dt>
               <dd className="text-end">
                 <span className="num">{a.installmentsCount}</span>
@@ -669,7 +669,7 @@ export function AssociationsPage() {
                         <span className="flex flex-wrap gap-1">
                           {a.installmentsBehind > 0 && <Badge tone="danger">{tl('متأخر {0}', [a.installmentsBehind])}</Badge>}
                           <Badge tone="neutral" dot={false}>
-                            {ASSOCIATION_FREQUENCY_LABELS[a.frequency]}
+                            {associationScheduleLabel(a)}
                           </Badge>
                           <StatusBadge domain="association" value={a.status} />
                         </span>
