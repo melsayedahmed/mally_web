@@ -9,6 +9,12 @@ import {
   portfolioAllocation,
   priceChartWindow,
   replayInvestments,
+  GOLD_PRICE_CHART_RANGES,
+  INDEX_CHART_RANGES,
+  PRICE_CHART_RANGES,
+  PRICE_CHART_RANGE_LABELS,
+  PRICE_HISTORY_DAYS,
+  windowStartsLate,
 } from '../src';
 
 const today = '2026-10-12';
@@ -38,6 +44,37 @@ describe('price chart windows', () => {
     // One week from 2026-10-05: that day's price is the baseline and nothing newer exists yet.
     expect(priceChartWindow(points, '1w', today)).toMatchObject({ available: false, reason: 'insufficient_data' });
     expect(priceChartWindow([...points, manual('2026-10-09', '63')], '1w', today)).toMatchObject({ available: true, change: '3.0000', changePercent: '5.00' });
+  });
+
+  it('three and five years: the periods and their labels; the history served covers five years and the price before them', () => {
+    expect(PRICE_CHART_RANGES).toEqual(['1d', '1w', '1m', '3m', '6m', '1y', '3y', '5y']);
+    expect(INDEX_CHART_RANGES).toEqual(['1w', '1m', '3m', '6m', '1y', '3y', '5y', 'all']);
+    expect(GOLD_PRICE_CHART_RANGES).toEqual(['1w', '1m', '3m', '6m', '1y', 'all']);
+    expect([PRICE_CHART_RANGE_LABELS['3y'], PRICE_CHART_RANGE_LABELS['5y']]).toEqual(['3 سنوات', '5 سنوات']);
+    expect(PRICE_HISTORY_DAYS).toBe(1826 + 31);
+  });
+
+  it('three and five years are measured from the last price on or before their start, like every period', () => {
+    const long = [manual('2021-09-01', '10'), manual('2023-10-01', '20'), manual('2024-10-01', '30'), manual('2026-10-05', '60')];
+    const three = priceChartWindow(long, '3y', today);
+    expect(three).toMatchObject({ available: true, from: '2023-10-12', baseline: { date: '2023-10-01' }, last: { date: '2026-10-05' }, change: '40.0000', changePercent: '200.00' });
+    const five = priceChartWindow(long, '5y', today);
+    expect(five).toMatchObject({ available: true, from: '2021-10-12', baseline: { date: '2021-09-01' }, change: '50.0000', changePercent: '500.00' });
+    expect([windowStartsLate(three), windowStartsLate(five)]).toEqual([false, false]);
+  });
+
+  it('a history shorter than the period is shown as recorded, flagged, and measured from its first price — nothing is filled in', () => {
+    const threeYears = [manual('2023-11-15', '20'), manual('2024-10-01', '30'), manual('2026-10-05', '60')];
+    const five = priceChartWindow(threeYears, '5y', today);
+    expect(five).toMatchObject({ available: true, baseline: { date: '2023-11-15' }, change: '40.0000', changePercent: '200.00' });
+    if (!five.available) throw new Error('expected data');
+    expect(five.points.map((p) => p.date)).toEqual(['2023-11-15', '2024-10-01', '2026-10-05']);
+    expect(windowStartsLate(five)).toBe(true);
+    // The same data covers three years from 2023-10-12 only partly too; "all" is never "late"; no data is not a chart.
+    expect(windowStartsLate(priceChartWindow(threeYears, '3y', today))).toBe(true);
+    expect(windowStartsLate(priceChartWindow(threeYears, 'all', today))).toBe(false);
+    expect(windowStartsLate(priceChartWindow([], '5y', today))).toBe(false);
+    expect(priceChartWindow([manual('2023-11-15', '20')], '5y', today)).toMatchObject({ available: false, reason: 'insufficient_data' });
   });
 });
 

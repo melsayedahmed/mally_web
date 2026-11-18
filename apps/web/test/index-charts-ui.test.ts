@@ -17,12 +17,12 @@ const obs = (date: string, close: string): MarketIndexObservation => ({
 });
 
 describe('index charts', () => {
-  it('two indices, the daily ranges plus all history (no one-day range)', () => {
+  it('two indices, the daily ranges up to five years plus all history (no one-day range)', () => {
     expect(MARKET_BENCHMARKS.map((b) => [b.id, b.name])).toEqual([
       ['EGX30', 'EGX 30'],
       ['EGX70EWI', 'EGX 70 EWI'],
     ]);
-    expect(INDEX_CHART_RANGES).toEqual(['1w', '1m', '3m', '6m', '1y', 'all']);
+    expect(INDEX_CHART_RANGES).toEqual(['1w', '1m', '3m', '6m', '1y', '3y', '5y', 'all']);
     expect(marketIndexParamSchema.safeParse({ id: 'egx70ewi' })).toMatchObject({ success: true, data: { id: 'EGX70EWI' } });
     expect(marketIndexParamSchema.safeParse({ id: 'EGX100' }).success).toBe(false);
   });

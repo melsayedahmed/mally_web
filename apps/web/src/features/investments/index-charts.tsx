@@ -34,11 +34,11 @@ import { EmptyState, ErrorState, SkeletonChart } from '../../components/ui/State
 import { useToast } from '../../components/ui/Toast';
 import { ApiError } from '../../lib/api';
 import { cn } from '../../lib/cn';
-import { formatShortDate, formatTimestamp } from '../../lib/format';
+import { formatDate, formatShortDate, formatTimestamp } from '../../lib/format';
 import { useEntityForm } from '../settings/useEntityForm';
 import { STATE_TEXT } from './analysis';
 import { useIndexCloseMutations, useIndexHistory } from './hooks';
-import { PriceLineChart } from './price-chart';
+import { PriceLineChart, StartsLateNote } from './price-chart';
 import { PercentPill, formatIndexPoints } from './ui';
 import { t } from '@pfm/shared';
 
@@ -189,6 +189,8 @@ function IndexChartCard({ id }: { id: MarketBenchmarkId }) {
                 }
               />
             ) : (
+              <>
+              <StartsLateNote window={w} what={t('القيم المسجلة لـ {0}', [meta.name])} />
               <PriceLineChart
                 sensitive={false}
                 key={`${id}-${source}-${range}`}
@@ -199,6 +201,7 @@ function IndexChartCard({ id }: { id: MarketBenchmarkId }) {
                 subject={t('مؤشر {0}', [meta.name])}
                 valueLabel={t('الإغلاق')}
               />
+              </>
             )}
           </>
         )}
@@ -207,14 +210,14 @@ function IndexChartCard({ id }: { id: MarketBenchmarkId }) {
           <p className="text-xs leading-5 text-slate-500">
             {t('المصدر {0} —', [status.providerName ?? status.provider])}{' '}{status.dataType === 'real_time' ? t('بيانات لحظية حسب المزود') : t('{0} يومي، ليس لحظياً', [QUOTE_DATA_TYPE_LABELS[status.dataType ?? 'end_of_day']])}{t('. آخر إغلاق {0}', [formatShortDate(series[series.length - 1]!.date)])}
             {status.retrievedAt && t(' · جُلب {0}', [formatTimestamp(status.retrievedAt)])}{t('. أيام التداول فقط؛ العطلات والأيام بلا تداول لا تُملأ بقيم.')}
-            {w.available && t(' التغير من {0} إلى {1}.', [formatShortDate(w.baseline.date), formatShortDate(w.last.date)])}
+            {w.available && t(' التغير من {0} إلى {1}.', [formatDate(w.baseline.date), formatDate(w.last.date)])}
             {manual.length > 0 && t(' قيمك اليدوية ({0}) محفوظة ولا تُرسم ما دامت بيانات المزود متاحة.', [manual.length])}
           </p>
         )}
         {source === 'manual' && (
           <p className="text-xs leading-5 text-slate-500">
             {t('قيم يدوية أدخلتها بنفسك — ليست بيانات سوق آلية ولا لحظية. آخر قيمة {0} · حُفظت {1}. الأيام التي لم تسجل لها قيمة لا تُملأ.', [formatShortDate(series[series.length - 1]!.date), formatTimestamp(manual[manual.length - 1]!.updatedAt)])}
-            {w.available && t(' التغير من {0} إلى {1}.', [formatShortDate(w.baseline.date), formatShortDate(w.last.date)])}
+            {w.available && t(' التغير من {0} إلى {1}.', [formatDate(w.baseline.date), formatDate(w.last.date)])}
           </p>
         )}
       </section>

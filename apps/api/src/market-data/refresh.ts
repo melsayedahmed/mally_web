@@ -23,7 +23,7 @@
  *   days are removed.
  * - Never touches transactions, quantities, cost basis or wallets.
  */
-import { addDays, isValidIsoDate, today } from '@pfm/shared';
+import { PRICE_HISTORY_DAYS, addDays, isValidIsoDate, today } from '@pfm/shared';
 import type { Database } from '../db/client';
 import { normalizeArticles } from './news';
 import { MarketDataError, type MarketData, indexRange, priceString } from './provider';
@@ -146,7 +146,8 @@ export async function refreshBenchmarks(db: Database, market: MarketData, asOf =
   for (const b of list) {
     try {
       const { rows } = await db.query<{ last: string | null }>('SELECT max(market_date)::text AS last FROM market_benchmark_closes WHERE benchmark = $1 AND provider = $2', [b.id, provider.id]);
-      const from = rows[0]?.last ? addDays(rows[0].last, -7) : addDays(asOf, -400);
+      // The first fetch of an index brings the chart's longest period (five years); later ones only the recent days.
+      const from = rows[0]?.last ? addDays(rows[0].last, -7) : addDays(asOf, -PRICE_HISTORY_DAYS);
       const days = await provider.indexHistory(b.symbol, from, asOf);
       if (!Array.isArray(days)) throw new MarketDataError('bad_response', 'رد غير مفهوم من مزود الأسعار');
       // Checked again here, whatever the adapter: a real past or current day, a positive close, one value per day.

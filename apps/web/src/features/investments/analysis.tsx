@@ -28,7 +28,7 @@ import { filterControl, segment, segmented } from '../../components/ui/Filters';
 import { EmptyState, ErrorState, Skeleton } from '../../components/ui/States';
 import { ApiError } from '../../lib/api';
 import { cn } from '../../lib/cn';
-import { formatShortDate, formatTimestamp } from '../../lib/format';
+import { formatDate, formatShortDate, formatTimestamp } from '../../lib/format';
 import { useAnalysis } from './hooks';
 import { ChangeText, Kpi, PercentPill, PerformanceChart, niceTicks, useWidth } from './ui';
 import { t as tl } from '@pfm/shared';
@@ -165,7 +165,7 @@ export function DrawdownChart({ series }: { series: InvestmentPerformanceAnalysi
       </svg>
       {active !== null && series[active] && (
         <div role="tooltip" className="pointer-events-none absolute top-0 z-10 w-max -translate-x-1/2 rounded-lg bg-slate-900 px-3 py-1.5 text-xs text-white shadow-pop dark:bg-slate-700" style={{ left: Math.min(Math.max(x(active), 60), width - 60) }}>
-          {formatShortDate(series[active]!.date)}: <span className="num" dir="ltr">{series[active]!.drawdown}%</span>{' '}{tl('من القمة')}
+          {formatDate(series[active]!.date)}: <span className="num" dir="ltr">{series[active]!.drawdown}%</span>{' '}{tl('من القمة')}
         </div>
       )}
     </div>

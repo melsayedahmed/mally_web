@@ -25,7 +25,9 @@ const asUtc = (iso: string) => new Date(`${iso}T00:00:00Z`);
 export const formatDate = (iso: string) =>
   formatter('long', 'ar-EG-u-nu-latn', 'en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(asUtc(iso));
 export const formatShortDate = (iso: string) => formatter('short', 'ar-EG-u-nu-latn', 'en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(asUtc(iso));
-export const formatWeekday = (iso: string) => formatter('weekday', 'ar-EG', 'en-GB', { weekday: 'long', timeZone: 'UTC' }).format(asUtc(iso));
+/** Month and year ("نوفمبر 2026" / "Nov 2026"): time-axis labels of charts spanning more than a year. */
+export const formatMonthYear = (iso: string) => formatter('monthYear', 'ar-EG-u-nu-latn', 'en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(asUtc(iso));
+export const formatWeekday =(iso: string) => formatter('weekday', 'ar-EG', 'en-GB', { weekday: 'long', timeZone: 'UTC' }).format(asUtc(iso));
 
 // Built lazily: the app timezone is configured at startup from GET /api/config.
 const timestampFormatter = () => formatter('timestamp', 'ar-EG-u-nu-latn', 'en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: appTimeZone() });

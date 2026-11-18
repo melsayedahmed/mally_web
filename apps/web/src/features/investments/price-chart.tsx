@@ -6,14 +6,14 @@
  * between recorded prices beyond a straight line, nothing is invented, and
  * the one-day range stays unavailable without intraday data.
  */
-import { PRICE_CHART_RANGES, PRICE_CHART_RANGE_LABELS, type PriceChartPoint, type PriceChartRange, QUOTE_DATA_TYPE_LABELS, priceChartWindow, today } from '@pfm/shared';
+import { PRICE_CHART_RANGES, PRICE_CHART_RANGE_LABELS, type PriceChartPoint, type PriceChartRange, QUOTE_DATA_TYPE_LABELS, priceChartWindow, today, windowStartsLate } from '@pfm/shared';
 import { LineChart } from 'lucide-react';
 import { type PointerEvent, type ReactNode, useMemo, useState } from 'react';
 import { segment, segmented } from '../../components/ui/Filters';
 import { EmptyState, ErrorState, SkeletonChart } from '../../components/ui/States';
 import { ApiError } from '../../lib/api';
 import { cn } from '../../lib/cn';
-import { formatShortDate } from '../../lib/format';
+import { formatDate, formatMonthYear, formatShortDate } from '../../lib/format';
 import { usePriceHistory } from './hooks';
 import { PrivacyBlur } from '../../components/ui/PrivateChart';
 import { usePrivacy } from '../../lib/privacy';
@@ -48,7 +48,7 @@ export function PriceChartPanel({ assetId }: { assetId: number }) {
   return (
     <section aria-label={tl('رسم سعر السهم')} className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className={cn(segmented, 'w-fit')} role="radiogroup" aria-label={tl('الفترة')}>
+        <div className={cn(segmented, 'w-fit flex-wrap')} role="radiogroup" aria-label={tl('الفترة')}>
           {PRICE_CHART_RANGES.map((r) => (
             <button
               key={r}
@@ -90,12 +90,15 @@ export function PriceChartPanel({ assetId }: { assetId: number }) {
           }
         />
       ) : (
-        <PriceLineChart window={w} averageCost={h.averageCost} trades={h.trades} />
+        <>
+          <StartsLateNote window={w} what={tl('الأسعار المسجلة')} />
+          <PriceLineChart window={w} averageCost={h.averageCost} trades={h.trades} />
+        </>
       )}
 
       <p className="text-xs leading-5 text-slate-500">
         {provider ? tl('أسعار {0} من {1} — ليست لحظية.', [QUOTE_DATA_TYPE_LABELS[h.points[0]?.dataType ?? 'end_of_day'], h.market.providerName ?? tl('المزود')]) : tl('أسعار يدوية أدخلتها بنفسك — ليست بيانات سوق آلية.')}
-        {w.available && tl(' التغير من {0} إلى {1}.', [formatShortDate(w.baseline.date), formatShortDate(w.last.date)])}
+        {w.available && tl(' التغير من {0} إلى {1}.', [formatDate(w.baseline.date), formatDate(w.last.date)])}
         {h.reference.length > 0 && tl(' توجد أيضاً {0} {1} لا تُستخدم في تقييم السهم.', [h.reference.length, provider ? tl('أسعار يدوية') : tl('أسعار من المزود')])}
       </p>
     </section>
@@ -103,6 +106,20 @@ export function PriceChartPanel({ assetId }: { assetId: number }) {
 }
 
 export type PriceChartShownWindow = Extract<ReturnType<typeof priceChartWindow>, { available: true }>;
+
+/**
+ * When the recorded data starts after the chosen period does (a five-year
+ * period with three years of prices), say so: the chart shows what exists and
+ * its change is measured from the first recorded value, never an invented one.
+ */
+export function StartsLateNote({ window: w, what }: { window: ReturnType<typeof priceChartWindow>; what: string }) {
+  if (!windowStartsLate(w) || !w.available) return null;
+  return (
+    <p role="note" className="rounded-lg bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+      {tl('{0} تبدأ من {1} فقط، فالمعروض أقصر من الفترة المختارة والتغير محسوب من أول قيمة مسجلة. لا تُكمَل الأيام السابقة بقيم غير مسجلة.', [what, formatDate(w.baseline.date)])}
+    </p>
+  );
+}
 
 /**
  * The price line chart (also used by the gold price history). The optional
@@ -165,6 +182,8 @@ function PriceLineChartPlot({
   const line = points.map((p) => `${x(p.date)},${y(Number(p.price))}`).join(' ');
   const labelEvery = Math.ceil(points.length / Math.max(1, Math.floor(plotW / 80)));
   const markers = points.length <= 60;
+  // Over more than a year a day and month alone repeat: the axis shows month and year instead.
+  const axisLabel = (t1 - t0) / DAY > 400 ? formatMonthYear : formatShortDate;
 
   const pick = (e: PointerEvent<SVGRectElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
@@ -206,7 +225,7 @@ function PriceLineChartPlot({
         )}
       </ul>
       <div ref={ref} className="relative touch-pan-y" onMouseLeave={() => setActive(null)}>
-        <svg width={width} height={height} role="img" aria-label={tl('{0} من {1} إلى {2}', [subject, formatShortDate(points[0]!.date), formatShortDate(points[points.length - 1]!.date)])} className="block overflow-visible">
+        <svg width={width} height={height} role="img" aria-label={tl('{0} من {1} إلى {2}', [subject, formatDate(points[0]!.date), formatDate(points[points.length - 1]!.date)])} className="block overflow-visible">
           {ticks.map((v) => (
             <g key={v}>
               <line x1={M.left} x2={M.left + plotW} y1={y(v)} y2={y(v)} className="stroke-slate-100 dark:stroke-slate-800" strokeDasharray="3 3" />
@@ -247,7 +266,7 @@ function PriceLineChartPlot({
           {points.map((p, i) =>
             (i % labelEvery === 0 && Math.abs(x(p.date) - x(points[points.length - 1]!.date)) > 72) || i === points.length - 1 ? (
               <text key={`l${p.date}`} x={x(p.date)} y={height - 6} textAnchor={i === points.length - 1 ? 'end' : i === 0 ? 'start' : 'middle'} className="fill-slate-400 text-[11px]">
-                {formatShortDate(p.date)}
+                {axisLabel(p.date)}
               </text>
             ) : null,
           )}
@@ -281,7 +300,7 @@ function PriceLineChartPlot({
             )}
             style={{ right: width - x(a.date) }}
           >
-            <p className="font-semibold">{formatShortDate(a.date)}</p>
+            <p className="font-semibold">{formatDate(a.date)}</p>
             <p className="num mt-0.5 text-sm font-bold">
               {fmt(a.price)} {unit}
             </p>
@@ -311,7 +330,7 @@ function PriceLineChartPlot({
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
             {points.map((p, i) => (
               <tr key={p.date}>
-                <td className="py-1">{formatShortDate(p.date)}</td>
+                <td className="py-1">{formatDate(p.date)}</td>
                 <td className="num [direction:rtl] py-1 text-end font-semibold text-slate-700 dark:text-slate-200">{fmt(p.price)}</td>
                 <td className="py-1 text-end">{describe(p, i)}</td>
               </tr>
