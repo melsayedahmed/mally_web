@@ -435,8 +435,11 @@ export interface DebtRepayment extends Auditable {
 export interface Association extends Auditable {
   name: string;
   organizerName: string | null;
-  /** monthly / biweekly / weekly: one installment per period. */
+  /** monthly / semimonthly (twice a month) / biweekly / weekly: one installment per period. */
   frequency: AssociationFrequency;
+  /** Twice a month: the two fixed payment days of every month (e.g. 1 and 15); null for other frequencies. */
+  monthDay1: number | null;
+  monthDay2: number | null;
   /** Number of periods (one installment each). */
   installmentsCount: number;
   /** «عدد الأفراد»: 0.5, 1, 1.5, 2 … */

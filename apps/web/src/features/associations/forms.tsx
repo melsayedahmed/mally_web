@@ -23,7 +23,9 @@ import {
   associationTurnCollectSchema,
   type CollectionTurn,
   associationUpdateSchema,
+  associationScheduleProblem,
   isValidIsoDate,
+  nextMonthDayDate,
   periodStartDate,
   resolveAssociationAmounts,
   today,
@@ -58,7 +60,7 @@ const footer = (formId: string, busy: boolean, onClose: () => void, label: strin
 
 const int = (v: string) => (v.trim() === '' ? undefined : Number(v));
 
-/** «نظام الجمعية»: monthly / every two weeks / weekly. */
+/** «نظام الجمعية»: monthly / twice a month (two fixed days) / every two weeks / weekly. */
 function FrequencyField({
   value,
   onChange,
@@ -75,7 +77,7 @@ function FrequencyField({
   return (
     <FieldShell label={tl('نظام الجمعية')} required error={error} hint={hint}>
       {(id, describedBy) => (
-        <div id={id} role="radiogroup" aria-describedby={describedBy} className={cn(segmented, 'grid grid-cols-3')}>
+        <div id={id} role="radiogroup" aria-describedby={describedBy} className={cn(segmented, 'grid grid-cols-2 sm:grid-cols-4')}>
           {ASSOCIATION_FREQUENCIES.map((f) => (
             <button
               key={f}
@@ -110,7 +112,7 @@ function TurnsField({
   weights: string[];
   values: string[];
   onChange: (values: string[]) => void;
-  schedule: { startDate: string; installmentsCount: number; frequency: AssociationFrequency } | null;
+  schedule: { startDate: string; installmentsCount: number; frequency: AssociationFrequency; monthDay1: number | null; monthDay2: number | null } | null;
   disabled?: boolean;
   error?: string;
 }) {
@@ -172,6 +174,9 @@ export function AssociationFormModal({ association, onClose }: { association?: A
     name: association?.name ?? '',
     startDate: association?.startDate ?? today(),
     frequency: (association?.frequency ?? 'monthly') as AssociationFrequency,
+    // Twice a month: the two fixed days (1 and 15 until the user picks others).
+    monthDay1: String(association?.monthDay1 ?? 1),
+    monthDay2: String(association?.monthDay2 ?? 15),
     installmentsCount: association ? String(association.installmentsCount) : '',
     shareAmount: association?.shareAmount ?? '',
     shares: association?.shares ?? '1',
@@ -183,6 +188,8 @@ export function AssociationFormModal({ association, onClose }: { association?: A
   const busy = create.isPending || update.isPending;
   const locked = !!association && association.recordedPaymentsCount > 0;
   const turnsLocked = !!association && Money.of(association.receivedAmount).isPositive();
+  // The schedule gave recorded installments and collections their dates: it stays as it is once there are any.
+  const scheduleLocked = locked || turnsLocked;
   let weights: string[] = [];
   try {
     weights = collectionTurnWeights(form.shares.trim());
@@ -193,6 +200,8 @@ export function AssociationFormModal({ association, onClose }: { association?: A
     name: f.name,
     startDate: f.startDate,
     frequency: f.frequency,
+    monthDay1: f.frequency === 'semimonthly' ? (int(f.monthDay1) ?? null) : null,
+    monthDay2: f.frequency === 'semimonthly' ? (int(f.monthDay2) ?? null) : null,
     installmentsCount: int(f.installmentsCount),
     shareAmount: f.shareAmount,
     shares: f.shares.trim(),
@@ -221,8 +230,27 @@ export function AssociationFormModal({ association, onClose }: { association?: A
   } catch {
     amounts = null;
   }
-  const terms = amounts && countOk && dateOk ? { installmentAmount: amounts.installmentAmount, installmentsCount: count, startDate: form.startDate, frequency: form.frequency } : null;
-  const schedule = countOk && dateOk ? { startDate: form.startDate, installmentsCount: count, frequency: form.frequency } : null;
+  const twiceAMonth = form.frequency === 'semimonthly';
+  const day1 = twiceAMonth ? (int(form.monthDay1) ?? null) : null;
+  const day2 = twiceAMonth ? (int(form.monthDay2) ?? null) : null;
+  // A twice-a-month schedule is previewed only once its days and start date fit together.
+  let scheduleProblem: string | null = null;
+  if (dateOk) {
+    try {
+      scheduleProblem = associationScheduleProblem({ startDate: form.startDate, frequency: form.frequency, monthDay1: day1, monthDay2: day2 });
+    } catch {
+      scheduleProblem = tl('يوم الدفع يكون من 1 إلى 31');
+    }
+  }
+  const scheduleOk = countOk && dateOk && scheduleProblem === null;
+  const suggestedStart = twiceAMonth && dateOk && day1 !== null && day2 !== null && scheduleProblem !== null && day1 < day2 && day1 <= 27 && day2 <= 31 && day1 >= 1
+    ? nextMonthDayDate(form.startDate, day1, day2)
+    : null;
+  const terms = amounts && scheduleOk
+    ? { installmentAmount: amounts.installmentAmount, installmentsCount: count, startDate: form.startDate, frequency: form.frequency, monthDay1: day1, monthDay2: day2 }
+    : null;
+  const schedule = scheduleOk ? { startDate: form.startDate, installmentsCount: count, frequency: form.frequency, monthDay1: day1, monthDay2: day2 } : null;
+  const periodWord = form.frequency === 'monthly' ? tl('شهر') : form.frequency === 'weekly' ? tl('أسبوع') : tl('فترة');
   const chosen = weights.map((w, i) => ({ w, period: int(form.collectionTurns[i] ?? '') }));
 
   return (
@@ -241,10 +269,65 @@ export function AssociationFormModal({ association, onClose }: { association?: A
         <FrequencyField
           value={form.frequency}
           onChange={(f) => set('frequency', f)}
-          disabled={locked}
+          disabled={scheduleLocked}
           error={errors.frequency}
-          hint={locked ? tl('لا يتغير بعد تسجيل أقساط مدفوعة') : tl('قسط واحد في كل فترة')}
+          hint={
+            scheduleLocked
+              ? tl('لا يتغير بعد تسجيل أقساط مدفوعة أو استلام')
+              : twiceAMonth
+                ? tl('قسطان في كل شهر في يومين ثابتين، وليس كل 14 يومًا')
+                : tl('قسط واحد في كل فترة')
+          }
         />
+        {twiceAMonth && (
+          <fieldset className="flex flex-col gap-2 rounded-xl border border-slate-200/80 p-3 dark:border-slate-700/80">
+            <legend className="px-1 text-[13px] font-semibold text-slate-700 dark:text-slate-300">{tl('يوما الدفع في كل شهر')}</legend>
+            <div className="grid grid-cols-2 gap-3">
+              <TextField
+                label={tl('اليوم الأول')}
+                required
+                type="number"
+                min={1}
+                max={27}
+                inputMode="numeric"
+                value={form.monthDay1}
+                onChange={(e) => set('monthDay1', e.target.value)}
+                error={errors.monthDay1}
+                disabled={scheduleLocked}
+              />
+              <TextField
+                label={tl('اليوم الثاني')}
+                required
+                type="number"
+                min={2}
+                max={31}
+                inputMode="numeric"
+                value={form.monthDay2}
+                onChange={(e) => set('monthDay2', e.target.value)}
+                error={errors.monthDay2}
+                disabled={scheduleLocked}
+              />
+            </div>
+            <p className="text-xs leading-5 text-slate-500">
+              {scheduleLocked
+                ? tl('لا يتغيران بعد تسجيل أقساط مدفوعة أو استلام.')
+                : tl('حسب اتفاق الجمعية (مثل 1 و15). اليوم غير الموجود في شهر أقصر (مثل 31 أو 30 في فبراير) يصبح آخر يوم فيه.')}
+            </p>
+            {scheduleProblem && !errors.monthDay1 && !errors.monthDay2 && !errors.startDate && (
+              <p role="alert" className="text-xs leading-5 text-amber-700 dark:text-amber-400">
+                {scheduleProblem}
+                {suggestedStart && !scheduleLocked && (
+                  <>
+                    {' '}
+                    <button type="button" className="font-semibold underline" onClick={() => set('startDate', suggestedStart)}>
+                      {tl('ابدأ من {0}', [formatDate(suggestedStart)])}
+                    </button>
+                  </>
+                )}
+              </p>
+            )}
+          </fieldset>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField
             label={tl('عدد الفترات')}
@@ -256,10 +339,14 @@ export function AssociationFormModal({ association, onClose }: { association?: A
             value={form.installmentsCount}
             onChange={(e) => set('installmentsCount', e.target.value)}
             error={errors.installmentsCount}
-            hint={countOk ? `${count} ${form.frequency === 'monthly' ? tl('شهر') : form.frequency === 'weekly' ? tl('أسبوع') : tl('فترة (أسبوعان لكل فترة)')}` : undefined}
+            hint={
+              countOk
+                ? `${count} ${form.frequency === 'monthly' ? tl('شهر') : form.frequency === 'weekly' ? tl('أسبوع') : twiceAMonth ? tl('فترة (قسطان في الشهر)') : tl('فترة (أسبوعان لكل فترة)')}`
+                : undefined
+            }
           />
           <MoneyField
-            label={tl('قيمة الفرد لكل {0}', [form.frequency === 'monthly' ? tl('شهر') : form.frequency === 'weekly' ? tl('أسبوع') : tl('فترة')])}
+            label={tl('قيمة الفرد لكل {0}', [periodWord])}
             required
             value={form.shareAmount}
             onChange={(e) => set('shareAmount', e.target.value)}
@@ -295,6 +382,14 @@ export function AssociationFormModal({ association, onClose }: { association?: A
         {terms && amounts && (
           <dl aria-live="polite" className="grid grid-cols-2 gap-x-4 gap-y-1.5 rounded-xl bg-slate-50 p-3.5 text-[13px] dark:bg-slate-800/50">
             <PreviewRow label={tl('الدورية')}>{ASSOCIATION_FREQUENCY_LABELS[form.frequency]}</PreviewRow>
+            {twiceAMonth && day1 !== null && day2 !== null && (
+              <>
+                <PreviewRow label={tl('يوما الدفع')}>{tl('يوم {0} ويوم {1} من كل شهر', [day1, day2])}</PreviewRow>
+                <PreviewRow label={tl('أول المواعيد')}>
+                  {Array.from({ length: Math.min(4, terms.installmentsCount) }, (_, k) => formatShortDate(periodStartDate(terms, k + 1))).join(' · ')}
+                </PreviewRow>
+              </>
+            )}
             <PreviewRow label={tl('عدد الفترات')}>
               <span className="num">{terms.installmentsCount}</span>
             </PreviewRow>
@@ -327,7 +422,7 @@ export function AssociationFormModal({ association, onClose }: { association?: A
             </PreviewRow>
             <PreviewRow label={tl('تاريخ البداية')}>{formatDate(form.startDate)}</PreviewRow>
             <PreviewRow label={`تاريخ النهاية (آخر ${noun === 'الشهر' ? tl('شهر') : noun === 'الأسبوع' ? tl('أسبوع') : tl('فترة')})`}>
-              {formatDate(associationEndDate(form.startDate, terms.installmentsCount, form.frequency))}
+              {formatDate(associationEndDate(terms, terms.installmentsCount))}
             </PreviewRow>
             {current > 0 && current <= terms.installmentsCount && (
               <PreviewRow label={tl('المدفوع حتى الآن')}>
