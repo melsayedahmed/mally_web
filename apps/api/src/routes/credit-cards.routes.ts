@@ -51,7 +51,11 @@ export function creditCardRoutes(app: FastifyInstance, db: Database, ownerDb?: D
       if (!ownerDb || !req.auth || reply.statusCode >= 400) return;
       // The request's own "today" (the server's date in production; a client-chosen date only where the app allows it),
       // so the notices never bill statements for a different day than the payment itself did.
-      await cards.creditCardReminders(ownerDb, todayOf(req), req.auth.userId).catch((err: unknown) => req.log.warn({ err }, 'Card notices not delivered'));
+      // Inside the chain: an invalid ?date= can't throw here, after the payment itself was recorded.
+      const userId = req.auth.userId;
+      await Promise.resolve()
+        .then(() => cards.creditCardReminders(ownerDb, todayOf(req), userId))
+        .catch((err: unknown) => req.log.warn({ err }, 'Card notices not delivered'));
     },
   };
 

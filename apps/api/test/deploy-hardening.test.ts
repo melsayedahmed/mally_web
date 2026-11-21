@@ -81,3 +81,42 @@ describe('Caddy (web) without root', () => {
     expect(v).toMatch(/stat -c %u \/data\)" = 10001 \] && \[ "\$\$\(stat -c %u \/config\)" = 10001 \]; then .*exit 0; fi/);
   });
 });
+
+describe('deployment safety (ci-deploy.sh)', () => {
+  const script = (name: string) => readFileSync(resolve(vps, 'scripts', name), 'utf8').replace(/\r\n/g, '\n');
+
+  it('every automatic deployment is recorded in the deployment history', () => {
+    expect(script('ci-deploy.sh')).toContain('DEPLOY_HISTORY=${MALLY_DEPLOY_HISTORY:-/var/lib/mally-monitor/deploys.jsonl}');
+  });
+
+  // 2026-11-21: a deployment under umask 077 left pg_hba.conf 0600 and postgres (uid 999) could not start.
+  it('ci-deploy keeps the checkout readable and checks it before anything restarts', () => {
+    const s = script('ci-deploy.sh');
+    // Every git step that writes the checkout runs under umask 022.
+    for (const line of s.split('\n').filter((l) => /git -C "\$REPO" (merge|reset|checkout) /.test(l))) expect(line).toContain('umask 022');
+    // The files are read as the postgres image's own user, with the service's real bind mounts, never pulling.
+    expect(s).toContain('--user 999:999');
+    expect(s).toContain('.services.postgres.volumes[]? | select(.type == "bind")');
+    // Checked before the deployment, right after the merge (nothing restarted yet) and after a rollback's reset.
+    expect(s).toContain('checkout_ok "before the deployment" || die 4');
+    expect(s).toMatch(/checkout_ok "after the merge"[\s\S]*nothing restarted/);
+    expect(s.indexOf('checkout_ok "after the merge"')).toBeLessThan(s.indexOf('docker compose build'));
+    expect(s).toContain('checkout_ok "after resetting the code"');
+    // A container that restarts every few seconds can pass point-in-time checks: they must also stay up.
+    expect(s).toMatch(/\[ "\$ok" = 1 \] \|\| return 1\n\s*stable "\$STABLE_WAIT"/);
+    expect(s).toContain('STABLE_WAIT=${MALLY_STABLE_WAIT:-90}');
+    // compose's own failure ("dependency failed to start") must not end the script before the rollback, and an
+    // unexpected stop is recorded as 2 (needs a person), never as 1 ("rolled back").
+    for (const line of s.split('\n').filter((l) => l.includes('docker compose up -d --no-build app web cron'))) expect(line).toContain('|| true');
+    expect(s).toContain('result 2 "STOPPED UNEXPECTEDLY');
+    // postgres must be healthy before an automatic deployment touches anything.
+    expect(s).toContain(`[ "$(docker compose ps postgres --format '{{.Health}}')" = healthy ] || die 4`);
+  });
+
+  it('ci-deploy overrides (staging) cannot come through sudo: only SSH_ORIGINAL_COMMAND is kept', () => {
+    expect(script('install-ci-deploy.sh')).toContain('env_keep += "SSH_ORIGINAL_COMMAND"');
+    expect(script('install-ci-deploy.sh')).not.toMatch(/env_keep[^\n]*MALLY_/);
+    // The run refuses a compose project other than the one it was meant for.
+    expect(script('ci-deploy.sh')).toContain('die 5 "the compose project is not $PROJECT"');
+  });
+});
