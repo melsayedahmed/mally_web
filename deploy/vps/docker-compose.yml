@@ -2,7 +2,8 @@
 #   web       Caddy: HTTPS on 80/443 for APP_DOMAIN, the React app, /api proxied to app
 #             (behind an existing nginx instead: docker-compose.behind-proxy.yml, see README)
 #   app       the API (Fastify); applies database migrations when it starts
-#   postgres  the database; never published to the internet (only the compose network reaches it)
+#   postgres  the database; never published to the internet. Only app and backup reach it, on the
+#             internal "db" network (no route to the internet); web and cron are not on it.
 #   backup    a nightly pg_dump into ./backups, keeping BACKUP_KEEP_DAYS days
 #   cron      the daily jobs (snapshots, reminders, leagues, market data) at DAILY_JOBS_AT_UTC
 # Settings and secrets live in .env next to this file (never committed).
@@ -32,8 +33,12 @@ services:
       target: web
     restart: unless-stopped
     <<: *hardened
-    # Caddy runs as root inside its container and binds port 80/443 there.
-    cap_add: [NET_BIND_SERVICE]
+    # Caddy runs as an unprivileged user (uid 10001, see the Dockerfile) with no capabilities at all.
+    # Ports 80/443 inside the container are allowed by this per-container sysctl (Docker's default,
+    # stated here so it never depends on the daemon), not by CAP_NET_BIND_SERVICE.
+    user: "10001:10001"
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: 0
     read_only: true
     tmpfs: [/tmp]
     mem_limit: 512m
@@ -42,6 +47,8 @@ services:
     depends_on:
       app:
         condition: service_healthy
+      web-volumes:
+        condition: service_completed_successfully
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:-${APP_DOMAIN:?set APP_DOMAIN in .env}}
     ports:
@@ -55,9 +62,34 @@ services:
       driver: json-file
       options: { max-size: "20m", max-file: "5" }
 
+  # Hands Caddy's volumes to its unprivileged user once, then exits. Needed for volumes created while
+  # Caddy ran as root (everything in them is root's then). Once both are 10001's it does nothing: Caddy
+  # later creates 0700 directories that root, holding only CAP_CHOWN, may not enter, so a second
+  # chown -R would fail. Only CAP_CHOWN, no network, read-only image.
+  web-volumes:
+    image: mally-web:latest
+    <<: *hardened
+    user: "0:0"
+    cap_add: [CHOWN]
+    network_mode: none
+    read_only: true
+    restart: "no"
+    entrypoint:
+      - sh
+      - -c
+      - |
+        if [ "$$(stat -c %u /data)" = 10001 ] && [ "$$(stat -c %u /config)" = 10001 ]; then echo "caddy volumes: already owned by 10001"; exit 0; fi
+        chown -R 10001:10001 /data /config && echo "caddy volumes: handed to 10001"
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+    logging: *logs
+
   app:
     <<: [*app-image, *hardened]
     restart: unless-stopped
+    # default: web → app, and the internet (market data, news); db: app → postgres.
+    networks: [default, db]
     read_only: true
     tmpfs: [/tmp]
     mem_limit: 1536m
@@ -116,8 +148,9 @@ services:
       POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256 --encoding=UTF8 --locale=C.UTF-8
       TZ: UTC
     command: [postgres, -c, config_file=/etc/postgresql/postgresql.conf, -c, hba_file=/etc/postgresql/pg_hba.conf]
-    # No "ports": the database is reachable only from the containers above. For your own access,
-    # use an SSH tunnel and `docker compose exec postgres psql` (README.md).
+    # No "ports", and only the internal db network: app and backup reach it, web and cron cannot, and
+    # it has no route out. For your own access use `docker compose exec postgres psql` (README.md).
+    networks: [db]
     volumes:
       - pgdata:/var/lib/postgresql  # postgres 18+ keeps data in /var/lib/postgresql/18/docker
       - ./postgresql.conf:/etc/postgresql/postgresql.conf:ro
@@ -141,6 +174,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    # Only the database network: it needs postgres and nothing else.
+    networks: [db]
     environment:
       PGHOST: postgres
       PGDATABASE: ${POSTGRES_DB:-mally}
@@ -157,6 +192,14 @@ services:
     logging:
       driver: json-file
       options: { max-size: "5m", max-file: "3" }
+
+networks:
+  # web, app and cron (services without "networks" are on it).
+  default:
+  # postgres, app and backup only. internal: no route to or from outside the host (pg_hba.conf's
+  # "samenet" is then this network alone).
+  db:
+    internal: true
 
 volumes:
   pgdata:

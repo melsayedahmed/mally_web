@@ -201,15 +201,24 @@ Set up once with `scripts/least-privilege.sql`; undo with `scripts/least-privile
 
 - Logs: `docker compose logs -f app` (or `web`, `cron`, `postgres`).
 - SQL: `docker compose exec postgres psql -U mally mally`.
-- From your computer (e.g. a GUI client): `ssh -L 5432:<postgres container IP>:5432 root@<vps>` —
-  the database port is never open to the internet.
+- From your computer (e.g. a GUI client): `ssh -L 5432:<postgres container IP>:5432 root@<vps>`, with the
+  IP on the `mally_db` network (`docker inspect -f '{{.NetworkSettings.Networks.mally_db.IPAddress}}'
+  mally-postgres-1`). The database port is never open to the internet. If the tunnel does not connect
+  (an internal network), use `docker compose exec postgres psql` instead.
 
 ## Security notes
 
-- Only 22, 80 and 443 are open. PostgreSQL accepts only the containers on the compose network (`pg_hba.conf`).
-  Docker publishes ports around UFW: never publish a Mally port without `127.0.0.1:`.
-- Containers: no-new-privileges, all capabilities dropped (Caddy keeps NET_BIND_SERVICE, PostgreSQL the
-  five its entrypoint needs), read-only root filesystems for app / cron / web, CPU, memory and PID limits.
+- Only 22, 80 and 443 are open. PostgreSQL is on the internal `db` network alone, with app and backup:
+  web and cron cannot reach it, and it has no route out. `pg_hba.conf` accepts passwords (scram) from that
+  network and from inside the container only. Docker publishes ports around UFW: never publish a Mally
+  port without `127.0.0.1:`.
+- Containers: no-new-privileges, all capabilities dropped (PostgreSQL keeps the five its entrypoint needs),
+  read-only root filesystems for app / cron / web, CPU, memory and PID limits.
+- Caddy (web) runs as uid 10001, not root, with no capabilities: ports 80/443 inside its container come
+  from the `net.ipv4.ip_unprivileged_port_start=0` sysctl, and the image removes the base image's file
+  capability from `/usr/bin/caddy` (an unprivileged process may not exec it under no-new-privileges).
+  It writes only to its `caddy-data` / `caddy-config` volumes. The one-off `web-volumes` service hands
+  volumes created while Caddy ran as root to uid 10001 (CAP_CHOWN only, no network), then does nothing.
 - nginx (Mally's site file only): 30 requests/s per IP (burst 200), and 1 sign-in / registration /
   reset submission per second per IP (burst 20); over the limit → 429.
 - `.env`, `backups/` and dumps are git-ignored; never commit them.
