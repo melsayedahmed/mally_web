@@ -1,3 +1,4 @@
+import type { RequestMetrics } from './lib/request-metrics';
 import { mkdirSync } from 'node:fs';
 import { createAiProvider } from './ai/provider';
 import { configureTimeZone } from '@pfm/shared';
@@ -25,7 +26,7 @@ export function mailerFor(config: AppConfig): Mailer {
 }
 
 /** Open the database, bring its schema up to date and build the HTTP app (shared by every entry point). */
-export async function createApplication(config: AppConfig, { trustProxy = false } = {}): Promise<Application> {
+export async function createApplication(config: AppConfig, { trustProxy = false, requestMetrics }: { trustProxy?: boolean; requestMetrics?: RequestMetrics } = {}): Promise<Application> {
   // The one place the application timezone is applied (shared helpers + DB sessions).
   configureTimeZone(config.timezone);
   if (!config.databaseUrl) mkdirSync(config.dataDir, { recursive: true });
@@ -49,6 +50,8 @@ export async function createApplication(config: AppConfig, { trustProxy = false 
       mailDailyLimit: config.mail.dailyLimit,
       production: config.production,
       cronSecret: config.cronSecret,
+      monitorDir: config.monitorDir,
+      requestMetrics,
       rateLimits: config.rateLimits,
       sessionIdleDays: config.sessionIdleDays,
       aiProvider: config.ai ? createAiProvider(config.ai) : null,

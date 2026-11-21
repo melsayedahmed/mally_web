@@ -39,7 +39,11 @@ describe('health on the status page', () => {
 
   it('every part has its checks, each with one of the four states, when it was read and how fresh', async () => {
     const s = (await as(adminUser).get('/api/admin/system')).body.data;
-    expect(Object.keys(s.health.parts).sort()).toEqual(['application', 'database', 'security', 'server']);
+    expect(Object.keys(s.health.parts).sort()).toEqual(['application', 'backup', 'database', 'deployments', 'errors', 'jobs', 'security', 'server']);
+    // Without request metrics (no long-running server here) the request checks say so — unknown, never healthy.
+    expect(s.health.parts.application.checks.find((c: Check) => c.key === 'perf.p95')).toMatchObject({ state: 'unknown', reason: 'not_measured' });
+    expect(s.health.parts.errors.state).toBe('unknown');
+    expect(s.details).toMatchObject({ containers: null, network: null, http: null });
     for (const [name, part] of Object.entries(s.health.parts) as [string, Part][]) {
       expect(['healthy', 'warning', 'critical', 'unknown'], name).toContain(part.state);
       expect(part.checks.length, name).toBeGreaterThan(0);
@@ -57,8 +61,11 @@ describe('health on the status page', () => {
     expect(typeof byKey('db.latency').value).toBe('number');
     // No sample a day old yet: the 24-hour delta is unknown, not zero.
     expect(byKey('db.deadlocks')).toMatchObject({ state: 'unknown', reason: 'no_history_yet', value: null });
-    // The host collector isn't readable in tests: the server is unknown, so the whole system can't be "healthy".
-    expect(s.health.parts.server).toMatchObject({ state: 'unknown', checks: [{ key: 'server.collector', reason: 'collector_unavailable' }] });
+    // No host folder in this test: the server and backups are unknown, so the whole system can't be "healthy".
+    expect(s.health.parts.server.state).toBe('unknown');
+    expect(s.health.parts.server.checks[0]).toMatchObject({ key: 'server.collector', reason: 'collector_unavailable' });
+    expect(s.health.parts.backup.state).toBe('unknown');
+    expect(s.deployments).toEqual({ available: false, records: [] });
     expect(s.health.overall).not.toBe('healthy');
     expect(s.thresholds).toEqual(defaultThresholds());
     expect(JSON.stringify(s)).not.toContain(TEST_CRON_SECRET);

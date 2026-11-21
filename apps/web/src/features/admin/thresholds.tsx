@@ -28,10 +28,15 @@ export const THRESHOLD_LABEL: Record<ThresholdKey, string> = {
   dbLongQueries: t('عدد الاستعلامات الطويلة قيد التشغيل'),
   dbCacheHitPct: t('نسبة القراءة من الذاكرة (%) — الأقل أسوأ'),
   dbDeadlocks24h: t('حالات الجمود خلال 24 ساعة'),
+  dbWaitingLocks: t('أقفال في الانتظار'),
+  dbOldestXactMinutes: t('دقائق منذ بدء أقدم معاملة مفتوحة'),
   dailyJobOverdueHours: t('ساعات منذ آخر تشغيل للمهمة اليومية'),
   marketFailed24h: t('تشغيلات بيانات السوق الفاشلة خلال 24 ساعة'),
   http5xxPct: t('نسبة أخطاء الخادم 5xx (%)'),
   p95Ms: t('زمن استجابة الطلبات p95 (مللي ثانية)'),
+  appExceptions1h: t('أخطاء غير متوقعة في التطبيق خلال ساعة'),
+  requestTimeouts1h: t('طلبات انتهت مهلتها أو أُلغيت خلال ساعة'),
+  newsAgeHours: t('ساعات منذ آخر تحديث ناجح للأخبار'),
   failedLogins24h: t('محاولات الدخول الفاشلة خلال 24 ساعة'),
   certDays: t('أيام متبقية على انتهاء شهادة SSL — الأقل أسوأ'),
   cpuPct: t('استخدام المعالج (%)'),
@@ -39,8 +44,12 @@ export const THRESHOLD_LABEL: Record<ThresholdKey, string> = {
   diskPct: t('استخدام القرص (%)'),
   loadPerCore: t('الحمل لكل نواة'),
   containerRestarts24h: t('إعادات تشغيل الحاويات خلال 24 ساعة'),
+  containerMemoryPct: t('ذاكرة الحاوية من حدها (%)'),
+  inodePct: t('فهارس الملفات المستخدمة (%)'),
+  diskIoUtilPct: t('انشغال القرص (%)'),
   collectorStaleMinutes: t('دقائق قبل اعتبار قراءات الخادم قديمة'),
   backupAgeHours: t('ساعات منذ آخر نسخة احتياطية'),
+  restoreTestAgeDays: t('أيام منذ آخر اختبار استرجاع'),
 };
 
 const problemText = (p: string) => {

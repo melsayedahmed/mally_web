@@ -50,7 +50,7 @@ describe('a check', () => {
     const html = render(createElement(CheckRow, { c: unknown }));
     expect(html).toContain('غير معروف');
     expect(html).not.toContain('سليم');
-    expect(html).toContain('مجمّع بيانات الخادم غير مُثبَّت أو غير مقروء بعد');
+    expect(html).toContain('مجلد مراقبة الخادم غير متاح هنا');
     expect(html).toContain('آخر فحص: لم تُقرأ');
     expect(html).toContain('البيانات: لا توجد قراءة');
     expect(valueText(unknown)).toBe('—');

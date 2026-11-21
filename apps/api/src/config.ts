@@ -51,6 +51,8 @@ export interface AppConfig {
   marketData: MarketDataConfig | null;
   /** Secret Vercel Cron sends to the daily wealth-snapshot endpoint (CRON_SECRET); unset disables it. */
   cronSecret: string | undefined;
+  /** MONITOR_DIR: the host's monitoring folder, mounted read-only (deploy/vps); unset: server and backup checks are unknown. */
+  monitorDir: string | undefined;
   /** NEWS_SOURCES: unset = the approved default sources, "off" = none, "all", or a comma list of source ids. */
   newsSources: string | undefined;
   /**
@@ -142,6 +144,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     vapid,
     marketData,
     cronSecret: env.CRON_SECRET?.trim() || undefined,
+    monitorDir: env.MONITOR_DIR?.trim() || undefined,
     newsSources: env.NEWS_SOURCES,
     timezone,
   };

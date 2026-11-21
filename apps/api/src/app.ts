@@ -6,6 +6,7 @@ import { activityFor } from './lib/activity';
 import { SESSION_COOKIE, readCookie } from './lib/auth';
 import { INTERNAL_ERROR_MESSAGE, errorHandler } from './lib/errors';
 import { DEFAULT_RATE_LIMITS, RateLimitError, type RateBucket, type RateLimits, consume } from './lib/rate-limit';
+import { type RequestMetrics, safeErrorCode } from './lib/request-metrics';
 import { logSecurityEvent } from './lib/security-log';
 import { type Mailer, consoleMailer } from './lib/mailer';
 import { adminRoutes } from './routes/admin.routes';
@@ -70,6 +71,8 @@ declare module 'fastify' {
     tenantTxn?: RequestTransaction<unknown>;
     /** A budget threshold notice was created by this request (its devices are woken once it is saved). */
     budgetNoticed?: boolean;
+    /** The error the error handler answered (a safe code only), for the request metrics. */
+    monitoringErrorCode?: string;
   }
   interface FastifyContextConfig {
     /** Reachable without signing in. */
@@ -116,6 +119,10 @@ export interface BuildAppOptions {
   production?: boolean;
   /** Secret for the daily wealth-snapshot cron endpoint. */
   cronSecret?: string;
+  /** The host's monitoring folder (MONITOR_DIR, read-only) for the status page's server and backup checks. */
+  monitorDir?: string;
+  /** The API's own request metrics (long-running server only): counted on every response, sampled for the status page. */
+  requestMetrics?: RequestMetrics;
   /** Admin aggregate cache lifetime (ms); tests set 0. */
   adminCacheMs?: number;
   /** Accounts with financial data needed before platform money totals are shown (default ADMIN_MIN_CONTRIBUTORS). */
@@ -166,6 +173,8 @@ export async function buildApp({
   mailDailyLimit,
   production = false,
   cronSecret,
+  monitorDir,
+  requestMetrics,
   adminCacheMs,
   adminMinContributors,
   rateLimits = DEFAULT_RATE_LIMITS,
@@ -316,6 +325,14 @@ export async function buildApp({
 
   // Safety net: a request that ends without a response (e.g. the client went away) never leaves its transaction open.
   app.addHook('onResponse', async (req, reply) => {
+    // Request metrics: in memory, route template + status + time only; they can never fail a request.
+    if (requestMetrics) {
+      try {
+        requestMetrics.record(req.method, req.routeOptions.url, reply.statusCode, reply.elapsedTime, req.monitoringErrorCode);
+      } catch {
+        /* metrics are best effort */
+      }
+    }
     await req.tenantTxn?.finish(false).catch(() => undefined);
     // A budget notice was saved: wake the account's devices now (if it allows device notifications), not at the daily push.
     if (req.budgetNoticed && req.auth && reply.statusCode < 400 && vapid) {
@@ -323,10 +340,16 @@ export async function buildApp({
     }
   });
   app.addHook('onRequestAbort', async (req) => {
+    try {
+      requestMetrics?.abort(req.routeOptions.url);
+    } catch {
+      /* metrics are best effort */
+    }
     await req.tenantTxn?.finish(false).catch(() => undefined);
   });
 
   app.setErrorHandler(async (error, req, reply) => {
+    req.monitoringErrorCode = safeErrorCode(error);
     if (error instanceof RateLimitError) {
       reply.header('Retry-After', String(error.retryAfter));
       await logSecurityEvent(db, { kind: 'rate_limited', userId: req.auth?.userId ?? null, client: req.ip, detail: { bucket: error.bucket, route: req.routeOptions.url ?? null } });
@@ -356,6 +379,8 @@ export async function buildApp({
     vapid,
     production,
     cronSecret,
+    monitorDir,
+    requestMetrics,
     marketData,
     cacheMs: adminCacheMs,
     minContributors: adminMinContributors,

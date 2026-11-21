@@ -1,12 +1,14 @@
-import type { AdminJobRun, AdminSystemStatus, HealthState, JobStepResult, MonitoringPartKey } from '@pfm/shared';
-import { Activity, AppWindow, Bell, Bot, CalendarClock, Database, Mail, RefreshCw, Server, ShieldAlert, TriangleAlert } from 'lucide-react';
+import { type AdminJobRun, type AdminSystemStatus, type HealthState, type HistoryRange, type JobStepResult, type MonitoringPartKey, MONITORING_PARTS } from '@pfm/shared';
+import { Activity, Archive, Bell, Bot, Bug, CalendarClock, Database, Gauge, Mail, RefreshCw, Rocket, Server, ShieldAlert, TriangleAlert, Workflow } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { Button } from '../../components/ui/Button';
 import { Badge, type BadgeTone, Card, CardHeader } from '../../components/ui/Card';
 import { segment, segmented } from '../../components/ui/Filters';
 import { EmptyState, ErrorState, SkeletonCards } from '../../components/ui/States';
-import { useAdminSystem } from '../../features/admin/hooks';
+import { DeploymentsCard } from '../../features/admin/deployments';
+import { useAdminSystem, useAdminSystemHistory } from '../../features/admin/hooks';
+import { DatabaseHistory, ErrorHistory, HistorySection, JobsDetails, LiveRequests, PerformanceHistory, ServerDetails, ServerHistory } from '../../features/admin/observability';
 import { PartCard, PartTile, StateBadge, StateLegend, ago, stateInfo } from '../../features/admin/monitoring';
 import { KINDS } from '../../features/admin/security';
 import { ThresholdsForm } from '../../features/admin/thresholds';
@@ -47,22 +49,32 @@ function RunStatus({ run }: { run: AdminJobRun }) {
 }
 
 type Tab = 'overview' | MonitoringPartKey | 'operations' | 'thresholds';
-const PARTS: MonitoringPartKey[] = ['server', 'database', 'application', 'security'];
+const PARTS: readonly MonitoringPartKey[] = MONITORING_PARTS;
 const TABS: { key: Tab; label: string }[] = [
   { key: 'overview', label: t('نظرة عامة') },
-  { key: 'server', label: t('الخادم') },
+  { key: 'server', label: t('البنية التحتية') },
   { key: 'database', label: t('قاعدة البيانات') },
-  { key: 'application', label: t('التطبيق') },
+  { key: 'application', label: t('أداء التطبيق') },
+  { key: 'errors', label: t('الأخطاء') },
   { key: 'security', label: t('الأمان') },
+  { key: 'backup', label: t('النسخ الاحتياطي') },
+  { key: 'deployments', label: t('النشر') },
+  { key: 'jobs', label: t('المهام والخدمات') },
   { key: 'operations', label: t('التشغيل') },
   { key: 'thresholds', label: t('حدود التنبيه') },
 ];
 const PART: Record<MonitoringPartKey, { title: string; icon: ReactNode }> = {
-  server: { title: t('صحة الخادم'), icon: <Server className="size-4" /> },
+  server: { title: t('البنية التحتية: الخادم والحاويات'), icon: <Server className="size-4" /> },
   database: { title: t('صحة قاعدة البيانات'), icon: <Database className="size-4" /> },
-  application: { title: t('صحة التطبيق'), icon: <AppWindow className="size-4" /> },
+  application: { title: t('أداء التطبيق'), icon: <Gauge className="size-4" /> },
+  errors: { title: t('الأخطاء'), icon: <Bug className="size-4" /> },
   security: { title: t('الأمان'), icon: <ShieldAlert className="size-4" /> },
+  backup: { title: t('النسخ الاحتياطي'), icon: <Archive className="size-4" /> },
+  deployments: { title: t('النشر'), icon: <Rocket className="size-4" /> },
+  jobs: { title: t('المهام الخلفية والخدمات الخارجية'), icon: <Workflow className="size-4" /> },
 };
+/** Sections with history charts (they ask for the history only while shown). */
+const WITH_HISTORY: readonly Tab[] = ['server', 'database', 'application', 'errors'];
 const DOT: Record<HealthState, string> = { healthy: '', warning: 'bg-amber-500', critical: 'bg-rose-500', unknown: 'bg-slate-400' };
 const isPart = (x: Tab): x is MonitoringPartKey => (PARTS as string[]).includes(x);
 
@@ -95,7 +107,8 @@ function useRefreshChoice(): [number, (ms: number) => void] {
 
 /**
  * /admin/system — the system status: the overall state and the health of each
- * part (server, database, application, security) with every check, its state,
+ * part (infrastructure, database, application performance, errors, security, backups,
+ * deployments, background jobs) with every check, its state, its history,
  * when it was read and how fresh that is; the operations it already showed (the
  * daily job, email, configured services, schema, security events); and the
  * alert thresholds. "Unknown" (could not check) is always distinct from healthy.
@@ -104,6 +117,8 @@ export function AdminSystemPage() {
   const [refreshMs, setRefreshMs] = useRefreshChoice();
   const q = useAdminSystem(refreshMs || false);
   const [tab, setTab] = useState<Tab>('overview');
+  const [range, setRange] = useState<HistoryRange>('24h');
+  const history = useAdminSystemHistory(range, WITH_HISTORY.includes(tab), refreshMs || false);
   if (q.isError) return <ErrorState message={t('تعذر تحميل حالة النظام')} onRetry={() => q.refetch()} />;
   if (q.isPending) return <SkeletonCards count={6} />;
   const s = q.data;
@@ -164,6 +179,15 @@ export function AdminSystemPage() {
 
       {tab === 'overview' && <OverviewTab s={s} onOpen={setTab} />}
       {isPart(tab) && <PartCard title={PART[tab].title} icon={PART[tab].icon} part={s.health.parts[tab]} thresholds={s.thresholds} />}
+      {tab === 'server' && <ServerDetails s={s} />}
+      {tab === 'application' && <LiveRequests s={s} />}
+      {tab === 'deployments' && <DeploymentsCard deployments={s.deployments} />}
+      {tab === 'jobs' && <JobsDetails s={s} />}
+      {WITH_HISTORY.includes(tab) && (
+        <HistorySection range={range} onRange={setRange} query={history}>
+          {(h) => (tab === 'server' ? <ServerHistory h={h} /> : tab === 'database' ? <DatabaseHistory h={h} /> : tab === 'application' ? <PerformanceHistory h={h} /> : <ErrorHistory h={h} />)}
+        </HistorySection>
+      )}
       {tab === 'operations' && <OperationsTab s={s} />}
       {tab === 'thresholds' && <ThresholdsForm thresholds={s.thresholds} />}
     </div>
@@ -175,7 +199,7 @@ function OverviewTab({ s, onOpen }: { s: AdminSystemStatus; onOpen: (t: Tab) => 
   const total = s.warnings.length + issues.length;
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {PARTS.map((k) => (
           <PartTile key={k} title={PART[k].title} icon={PART[k].icon} part={s.health.parts[k]} onOpen={() => onOpen(k)} />
         ))}

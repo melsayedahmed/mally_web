@@ -62,6 +62,7 @@ const sourceLabel = (src: MonitoringSource): string =>
   samples: t('السجل التاريخي'),
   deploy: t('سجل النشر'),
   backup: t('النسخ الاحتياطي'),
+  requests: t('قياس الطلبات في التطبيق'),
   }) satisfies Record<MonitoringSource, string>)[src];
 
 /** "now", "3 min ago", "2 h ago", "4 days ago". */
@@ -83,12 +84,35 @@ export function duration(seconds: number): string {
 
 export const bytes = (b: number) =>
   b >= 1024 ** 3 ? t('{0} جيجابايت', [formatNumber(b / 1024 ** 3, { maximumFractionDigits: 2 })]) : t('{0} ميجابايت', [formatNumber(b / 1024 ** 2, { maximumFractionDigits: 1 })]);
+/** A rate in bytes per second, in the largest unit that keeps it readable. */
+export const rate = (bps: number) =>
+  bps >= 1024 ** 2
+    ? t('{0} ميجابايت/ث', [formatNumber(bps / 1024 ** 2, { maximumFractionDigits: 1 })])
+    : bps >= 1024
+      ? t('{0} كيلوبايت/ث', [formatNumber(bps / 1024, { maximumFractionDigits: 1 })])
+      : t('{0} بايت/ث', [formatNumber(bps, { maximumFractionDigits: 0 })]);
+export const ms = (v: number) => t('{0} مللي ثانية', [formatNumber(v, { maximumFractionDigits: 1 })]);
+
+/** A deployment's outcome in words. */
+export const deployResultText = (r: string): string =>
+  (({
+    deployed: t('نُشر'),
+    already_deployed: t('منشور بالفعل'),
+    rolled_back: t('فشل ورجع للإصدار السابق'),
+    failed: t('فشل'),
+    needs_approval: t('يحتاج موافقة على ترحيل'),
+    needs_manual: t('يحتاج خطوة يدوية'),
+    refused: t('رُفض'),
+  }) as Record<string, string>)[r] ?? r;
 
 /** A check's value in its unit (— when there is no reading). */
 export function valueText(c: Pick<MonitoringCheck, 'value' | 'unit'>): string {
   const v = c.value;
   if (v === null || v === undefined) return '—';
-  if (typeof v === 'string') return v === 'up' ? t('متصل') : v === 'down' ? t('غير متصل') : v;
+  if (typeof v === 'string') {
+    const words: Record<string, string> = { up: t('متصل'), down: t('غير متصل'), yes: t('نعم'), no: t('لا'), never: t('لم يحدث أبداً'), active: t('مفعّل'), inactive: t('غير مفعّل') };
+    return words[v] ?? (c.unit === 'text' && /^[a-z_]+$/.test(v) ? deployResultText(v) : v);
+  }
   switch (c.unit) {
     case 'ms':
       return t('{0} مللي ثانية', [formatNumber(v, { maximumFractionDigits: 1 })]);
@@ -98,12 +122,18 @@ export function valueText(c: Pick<MonitoringCheck, 'value' | 'unit'>): string {
       return bytes(v);
     case 'seconds':
       return duration(v);
+    case 'minutes':
+      return t('{0} دقيقة', [formatNumber(v, { maximumFractionDigits: 1 })]);
     case 'hours':
       return t('{0} ساعة', [formatNumber(v, { maximumFractionDigits: 1 })]);
     case 'days':
-      return t('{0} يوم', [count(v)]);
+      return t('{0} يوم', [formatNumber(v, { maximumFractionDigits: 1 })]);
     case 'ratio':
       return formatNumber(v, { maximumFractionDigits: 2 });
+    case 'bps':
+      return rate(v);
+    case 'perMin':
+      return t('{0} طلب/دقيقة', [formatNumber(v, { maximumFractionDigits: 1 })]);
     default:
       return count(v);
   }
@@ -126,7 +156,45 @@ export const checkLabel = (key: string): string =>
   'app.email': t('البريد الإلكتروني — رسائل فشلت (7 أيام)'),
   'app.sessions': t('الجلسات النشطة'),
   'sec.failedLogins': t('محاولات دخول فاشلة (24 ساعة)'),
-  'server.collector': t('مجمّع بيانات الخادم'),
+  'server.collector': t('مجمّع بيانات الخادم (بدون صلاحيات root) — منذ آخر قراءة'),
+  'server.monitor': t('فاحص الخادم (الحاويات والنسخ) — منذ آخر قراءة'),
+  'server.cpu': t('استخدام المعالج'),
+  'server.memory': t('استخدام الذاكرة'),
+  'server.disk': t('استخدام القرص'),
+  'server.load': t('الحمل لكل نواة'),
+  'server.uptime': t('مدة تشغيل الخادم'),
+  'server.containers': t('حاويات Mally العاملة'),
+  'server.restarts': t('توقف حاويات بخطأ (24 ساعة)'),
+  'server.os': t('نظام التشغيل'),
+  'server.inodes': t('استخدام فهارس الملفات (inodes)'),
+  'server.diskio': t('انشغال القرص (أعلى قرص)'),
+  'server.network': t('حركة الشبكة (استقبال + إرسال)'),
+  'server.containerMemory': t('ذاكرة الحاويات — الأقرب لحدها'),
+  'server.dockerDisk': t('مساحة صور Docker'),
+  'db.sessions': t('كل جلسات قاعدة البيانات'),
+  'db.waitingLocks': t('أقفال في الانتظار'),
+  'db.oldestXact': t('أقدم معاملة مفتوحة'),
+  'perf.requests': t('الطلبات في الدقيقة (آخر ساعة)'),
+  'perf.p95': t('زمن الاستجابة p95 (آخر ساعة)'),
+  'perf.latency': t('متوسط زمن الاستجابة (آخر ساعة)'),
+  'err.rate5xx': t('نسبة أخطاء الخادم 5xx (آخر ساعة)'),
+  'err.exceptions': t('أخطاء غير متوقعة في التطبيق (آخر ساعة)'),
+  'err.timeouts': t('طلبات انتهت مهلتها أو أُلغيت (آخر ساعة)'),
+  'err.rate4xx': t('نسبة أخطاء الطلبات 4xx (آخر ساعة)'),
+  'sec.fail2ban': t('fail2ban (حظر محاولات الاختراق)'),
+  'sec.updates': t('تحديثات أمان بانتظار التثبيت'),
+  'backup.kept': t('النسخ الليلية المحفوظة على الخادم'),
+  'deploy.version': t('النسخة المنشورة'),
+  'deploy.last': t('آخر عملية نشر'),
+  'jobs.news': t('تحديث الأخبار — منذ آخر نجاح'),
+  'jobs.sampler': t('حفظ السجل التاريخي — منذ آخر عينة'),
+  'jobs.timers': t('مهام الخادم المجدولة'),
+  'sec.cert': t('شهادة HTTPS — أيام متبقية'),
+  'sec.firewall': t('الجدار الناري'),
+  'backup.created': t('النسخة الليلية — منذ إنشائها'),
+  'backup.verified': t('التحقق من النسخة'),
+  'backup.offsite': t('النسخة المشفّرة للحفظ خارج الخادم — منذ إنشائها'),
+  'backup.restoreTested': t('اختبار الاسترجاع — منذ آخر اختبار'),
   }) as Record<string, string>)[key] ?? key;
 
 const reasons = (): Record<string, string> => ({
@@ -146,7 +214,32 @@ const reasons = (): Record<string, string> => ({
   overdue: t('متأخرة عن موعدها'),
   paused: t('الإرسال متوقف عمداً (الحد اليومي 0)'),
   not_configured: t('غير مُعدّ'),
-  collector_unavailable: t('مجمّع بيانات الخادم غير مُثبَّت أو غير مقروء بعد — لا تتوفر قراءات للخادم'),
+  collector_unavailable: t('مجلد مراقبة الخادم غير متاح هنا (غير مُثبَّت أو بيئة تطوير) — لا تتوفر قراءات'),
+  not_running: t('لا توجد قراءة منه — يبدو أنه لا يعمل'),
+  collector_late: t('تأخرت قراءته عن موعدها'),
+  containers_down: t('حاوية متوقفة أو غير سليمة'),
+  main_ahead: t('يوجد تحديث على main لم يُنشر بعد'),
+  main_unknown: t('تعذر معرفة آخر نسخة على main'),
+  cert_unreadable: t('تعذرت قراءة الشهادة'),
+  expired: t('انتهت صلاحيتها'),
+  firewall_inactive: t('الجدار الناري غير مفعّل'),
+  never_created: t('لم تُنشأ أي نسخة'),
+  too_old: t('أقدم من الحد المسموح'),
+  not_verified: t('لم يُتحقق منها'),
+  mirror_missing: t('النسخة الثانية (المرآة) غير موجودة'),
+  never_tested: t('لم يُختبر استرجاع أي نسخة بعد'),
+  restore_failed: t('فشل آخر اختبار استرجاع'),
+  not_measured: t('لا تُقاس الطلبات في هذه البيئة'),
+  no_requests: t('لا توجد طلبات في آخر ساعة'),
+  none_open: t('لا توجد معاملة مفتوحة'),
+  first_reading: t('أول قراءة — المعدل يظهر من القراءة التالية'),
+  net_errors: t('أخطاء أو حزم مفقودة جديدة على الشبكة'),
+  service_inactive: t('الخدمة متوقفة'),
+  security_updates: t('توجد تحديثات أمان لم تُثبَّت'),
+  reboot_required: t('الخادم يحتاج إعادة تشغيل لتطبيق تحديثات'),
+  timer_failed: t('مهمة مجدولة متوقفة أو فشلت آخر مرة'),
+  sampler_late: t('تأخر حفظ العينات عن موعده'),
+  just_started: t('التطبيق بدأ للتو — أول عينة بعد دقيقة'),
 });
 export const reasonText = (r: string | null) => (r ? (reasons()[r] ?? r) : null);
 
@@ -175,6 +268,91 @@ function detailText(c: MonitoringCheck): string | null {
       return t('في الانتظار {0} · الحد اليومي {1}', [count(Number(d.pending ?? 0)), d.dailyLimit === null ? t('بدون حد') : count(Number(d.dailyLimit))]);
     case 'app.sessions':
       return t('متصل الآن {0} · مستخدمون نشطون 24 ساعة {1} · 7 أيام {2}', [d.online15m ?? 0, d.usersActive24h ?? 0, d.usersActive7d ?? 0].map((n) => count(Number(n))));
+    case 'server.cpu':
+      return typeof d.cores === 'number' ? t('{0} نواة', [count(d.cores)]) : null;
+    case 'server.memory':
+      return typeof d.total === 'number' && typeof d.available === 'number' ? t('متاح {0} من {1}', [bytes(d.available), bytes(d.total)]) : null;
+    case 'server.disk':
+      return typeof d.total === 'number' && typeof d.used === 'number' ? t('مستخدم {0} من {1}', [bytes(d.used), bytes(d.total)]) : null;
+    case 'server.load':
+      return t('1 د {0} · 5 د {1} · 15 د {2} · {3} نواة', [d.one, d.five, d.fifteen, d.cores].map((n) => (n === null || n === undefined ? '—' : formatNumber(Number(n), { maximumFractionDigits: 2 }))));
+    case 'server.containers':
+      return typeof d.down === 'string' ? d.down : typeof d.total === 'number' ? t('من {0}', [count(d.total)]) : null;
+    case 'deploy.version':
+      return typeof d.main === 'string' ? t('آخر نسخة على main: {0}', [d.main]) : null;
+    case 'deploy.last':
+      return typeof d.at === 'string'
+        ? t('{0} · {1} · {2} · فشل أو رجوع خلال 30 يوماً: {3} من {4}', [formatTimestamp(d.at), d.kind === 'manual' ? t('يدوي') : t('تلقائي'), String(d.commit ?? ''), count(Number(d.failures30d ?? 0)), count(Number(d.total30d ?? 0))])
+        : null;
+    case 'server.os':
+      return [d.kernel, d.arch].filter(Boolean).join(' · ') || null;
+    case 'server.inodes':
+      return typeof d.used === 'number' && typeof d.total === 'number' ? t('{0} من {1}', [count(d.used), count(d.total)]) : null;
+    case 'server.diskio':
+      return typeof d.device === 'string' ? t('{0} · قراءة {1} · كتابة {2}', [d.device, typeof d.read === 'number' ? rate(d.read) : '—', typeof d.write === 'number' ? rate(d.write) : '—']) : null;
+    case 'server.network':
+      return typeof d.rx === 'number' && typeof d.tx === 'number'
+        ? t('استقبال {0} · إرسال {1} · {2}', [rate(d.rx), rate(d.tx), String(d.interfaces ?? '')])
+        : typeof d.interfaces === 'string'
+          ? d.interfaces
+          : null;
+    case 'server.containerMemory':
+      return typeof d.container === 'string' && typeof d.used === 'number' && typeof d.limit === 'number' ? t('{0}: {1} من {2}', [d.container, bytes(d.used), bytes(d.limit)]) : null;
+    case 'server.dockerDisk':
+      return t('{0} صورة · قابل للاسترداد {1} · وحدات التخزين {2} · ذاكرة البناء {3}', [
+        d.images === null || d.images === undefined ? '—' : count(Number(d.images)),
+        typeof d.reclaimable === 'number' ? bytes(d.reclaimable) : '—',
+        typeof d.volumes === 'number' ? bytes(d.volumes) : '—',
+        typeof d.buildCache === 'number' ? bytes(d.buildCache) : '—',
+      ]);
+    case 'server.restarts':
+      return typeof d.restarts === 'number' ? t('إجمالي إعادات التشغيل منذ إنشاء الحاويات: {0}', [count(d.restarts)]) : null;
+    case 'db.sessions':
+      return t('نشطة {0} · خاملة {1} · داخل معاملة {2} · تنتظر قفلاً {3} · الحد {4}', [d.active, d.idle, d.idleInTransaction, d.waiting, d.max].map((n) => count(Number(n ?? 0))));
+    case 'perf.requests':
+      return typeof d.requests === 'number' ? t('{0} طلب خلال {1} دقيقة', [count(d.requests), count(Number(d.minutes ?? 0))]) : null;
+    case 'perf.latency':
+      return t('الوسيط p50 {0} · p99 {1} · الأقصى {2}', [d.p50, d.p99, d.max].map((n) => (typeof n === 'number' ? ms(n) : '—')));
+    case 'err.rate5xx':
+    case 'err.rate4xx':
+      return typeof d.count === 'number' ? t('{0} من {1} طلب', [count(d.count), count(Number(d.requests ?? 0))]) : null;
+    case 'err.timeouts':
+      return t('مهلة منتهية {0} · ألغاها المستخدم {1}', [count(Number(d.timeouts ?? 0)), count(Number(d.aborted ?? 0))]);
+    case 'sec.fail2ban':
+      return typeof d.jails === 'number' ? t('{0} قاعدة · عناوين محظورة الآن {1}', [count(d.jails), count(Number(d.banned ?? 0))]) : null;
+    case 'sec.updates':
+      return t('كل التحديثات المتاحة {0} · يحتاج إعادة تشغيل: {1}', [
+        d.total === null || d.total === undefined ? '—' : count(Number(d.total)),
+        d.rebootRequired === 'yes' ? t('نعم') : d.rebootRequired === 'no' ? t('لا') : '—',
+      ]);
+    case 'backup.kept':
+      return typeof d.size === 'number' ? t('الحجم الكلي {0}', [bytes(d.size)]) : null;
+    case 'jobs.news':
+      return typeof d.runs24h === 'number' ? t('{0} تشغيل خلال 24 ساعة · فشل {1}', [count(d.runs24h), count(Number(d.failed24h ?? 0))]) : null;
+    case 'jobs.sampler':
+      return (
+        [typeof d.database === 'string' ? t('قاعدة البيانات {0}', [formatTimestamp(d.database)]) : null, typeof d.application === 'string' ? t('الطلبات {0}', [formatTimestamp(d.application)]) : null]
+          .filter(Boolean)
+          .join(' · ') || null
+      );
+    case 'jobs.timers':
+      return typeof d.failing === 'string' ? d.failing : typeof d.total === 'number' ? t('من {0}', [count(d.total)]) : null;
+    case 'server.collector':
+    case 'server.monitor':
+      return typeof d.lastReadingAt === 'string' ? t('آخر قراءة {0}', [formatTimestamp(d.lastReadingAt)]) : null;
+    case 'sec.cert':
+      return typeof d.notAfter === 'string' ? t('تنتهي {0}', [formatTimestamp(d.notAfter)]) : null;
+    case 'backup.created':
+      return typeof d.name === 'string' ? [d.name, typeof d.size === 'number' ? bytes(d.size) : null].filter(Boolean).join(' · ') : null;
+    case 'backup.verified':
+      return c.state === 'healthy' ? t('فُحصت بـ pg_restore --list، والنسخة الثانية مطابقة لها') : null;
+    case 'backup.offsite':
+      return typeof d.name === 'string' ? d.name : null;
+    case 'backup.restoreTested':
+      if (typeof d.error === 'string') return d.error;
+      return typeof d.at === 'string'
+        ? t('{0} · {1} جدول · {2} ترحيل · استغرق {3} ث', [formatTimestamp(d.at), count(Number(d.tables ?? 0)), count(Number(d.migrations ?? 0)), count(Number(d.duration ?? 0))])
+        : null;
     case 'sec.failedLogins':
       return t('طلبات تجاوزت الحد {0} · مصادقة MCP فاشلة {1}', [count(Number(d.rateLimited ?? 0)), count(Number(d.mcpAuthFailed ?? 0))]);
     default:

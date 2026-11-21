@@ -3,7 +3,7 @@
  * app and backup only, and Caddy (web) running without root or capabilities. They are run for real
  * with Docker before a deployment; this test only keeps them from being dropped by accident.
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -82,11 +82,54 @@ describe('Caddy (web) without root', () => {
   });
 });
 
-describe('deployment safety (ci-deploy.sh)', () => {
+describe('status page monitoring (no Docker socket, no unneeded root)', () => {
+  const unit = (name: string) => readFileSync(resolve(vps, 'systemd', name), 'utf8').replace(/\r\n/g, '\n');
   const script = (name: string) => readFileSync(resolve(vps, 'scripts', name), 'utf8').replace(/\r\n/g, '\n');
 
-  it('every automatic deployment is recorded in the deployment history', () => {
+  it('no container is given the Docker socket', () => {
+    expect(compose).not.toMatch(/docker\.sock/);
+  });
+
+  it('the API reads the host monitoring folder read-only', () => {
+    expect(service('app')).toMatch(/^ {6}- \$\{MONITOR_HOST_DIR:-\/var\/lib\/mally-monitor\}:\/monitor:ro$/m);
+    expect(service('app')).toMatch(/^ {6}MONITOR_DIR: \/monitor$/m);
+  });
+
+  it('no restore test is scheduled (a person runs it): no restore-test unit is shipped or installed', () => {
+    expect(existsSync(resolve(vps, 'systemd', 'mally-restore-test.timer'))).toBe(false);
+    expect(existsSync(resolve(vps, 'systemd', 'mally-restore-test.service'))).toBe(false);
+    expect(script('install-monitoring.sh')).not.toMatch(/restore-test.(timer|service)/);
+    expect(script('backup-restore-test.sh')).toMatch(/NOT scheduled/);
+  });
+
+  it('the root monitor reads only counts from the database and never acts: no install, restart, reboot or socket for containers', () => {
+    const s = script('monitor.sh');
+    expect(s).not.toMatch(/apt(-get)? (install|upgrade)|systemctl (restart|start|stop|reboot)|^\s*(shutdown|reboot)\b|docker (restart|stop|rm|kill|run|compose)/m);
+    // The superuser view: counts and settings only — never the query text, user names or client addresses.
+    const pg = s.slice(s.indexOf('pgstat=$(psql_su'), s.indexOf('[ -n "$pgstat" ]'));
+    expect(pg).toContain('json_build_object');
+    expect(pg).not.toMatch(/\b(query|usename|client_addr|application_name)\b/);
+  });
+
+  it('the host collector runs as its own unprivileged user, sandboxed, writing only its folder', () => {
+    const u = unit('mally-host-metrics.service');
+    expect(u).toMatch(/^User=mally-monitor$/m);
+    expect(u).not.toMatch(/^User=root$/m);
+    for (const line of ['NoNewPrivileges=yes', 'CapabilityBoundingSet=', 'ProtectSystem=strict', 'ReadWritePaths=/var/lib/mally-monitor/host', 'IPAddressAllow=localhost']) expect(u).toContain(line);
+    // It never calls Docker or sudo (the word "docker" only appears in the list of virtual interfaces it skips).
+    expect(script('host-metrics.sh')).not.toMatch(/(^|[;&|(`]|\$\()\s*(docker|sudo)\s/m);
+  });
+
+  it('the restore test uses a throwaway container: no network, memory only, the dump read-only, never pulls', () => {
+    const s = script('backup-restore-test.sh');
+    for (const flag of ['--network none', '--pull never', '--rm', '--read-only', '--tmpfs /var/lib/postgresql', ':/dump.dump:ro', '--cap-drop ALL']) expect(s).toContain(flag);
+    // Never production's database or its volume.
+    expect(s).not.toMatch(/pgdata|docker compose|-h postgres/);
+  });
+
+  it('deployments are recorded: automatic ones by ci-deploy.sh, manual ones by record-deploy.sh', () => {
     expect(script('ci-deploy.sh')).toContain('DEPLOY_HISTORY=${MALLY_DEPLOY_HISTORY:-/var/lib/mally-monitor/deploys.jsonl}');
+    expect(script('record-deploy.sh')).toContain('kind:"manual"');
   });
 
   // 2026-11-21: a deployment under umask 077 left pg_hba.conf 0600 and postgres (uid 999) could not start.

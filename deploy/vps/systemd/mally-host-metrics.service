@@ -1,0 +1,37 @@
+[Unit]
+Description=Mally: host metrics for the status page (unprivileged: OS, CPU, memory, disk, inodes, network, disk I/O, load, certificate)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/mally/deploy/vps/scripts/host-metrics.sh
+# No root: a system user with no login, no groups (not docker), no capabilities.
+User=mally-monitor
+Group=mally-monitor
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+# Everything read-only except its own folder (created by install-monitoring.sh, owned by mally-monitor).
+ProtectSystem=strict
+ReadWritePaths=/var/lib/mally-monitor/host
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+# Network only for the certificate check (a TLS handshake to the local web server).
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+Nice=10
+MemoryMax=64M
+TimeoutStartSec=60

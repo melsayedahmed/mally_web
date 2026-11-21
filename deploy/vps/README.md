@@ -189,6 +189,25 @@ Alerts stay on the server: `journalctl -t mally-alert`, and `/var/lib/mally-moni
 (pulled to Windows daily; a problem raises a Windows Application event, source `MallyBackup`).
 No email or external message is sent.
 
+### The admin status page (`/admin/system`)
+
+The API mounts `/var/lib/mally-monitor` **read-only** at `/monitor` (no container ever gets the Docker socket):
+
+| File | Written by | As | What |
+| --- | --- | --- | --- |
+| `host/host.json`, `host/history.jsonl` (30 days) | `scripts/host-metrics.sh` (`mally-host-metrics.timer`, 5 min) | `mally-monitor`, no root, no groups, sandboxed | OS, CPU, memory, disk, inodes, network, disk I/O, load, certificate |
+| `status.json` | `scripts/monitor.sh` (`mally-monitor.timer`, 5 min) | root, only for what needs it | containers and their CPU/memory, Docker disk use (hourly), database sessions/locks (counts), backups, firewall, fail2ban, services, pending updates (hourly), timers, commits |
+| `deploys.jsonl` | `ci-deploy.sh` (automatic), `scripts/record-deploy.sh` (manual) | root | every deployment's outcome |
+| `restore-test.json` | `scripts/backup-restore-test.sh` | root, **run by a person** (not scheduled) | the last real restore of a dump into a throwaway database |
+
+Install or update the unprivileged collector (idempotent; touches nothing else): `bash scripts/install-monitoring.sh install`.
+Record a manual deployment: `bash scripts/record-deploy.sh <commit> <previous> <exit> "<what happened>" [seconds] [time]`.
+
+The API measures its own requests in memory (route templates, status, time — never addresses with ids, bodies,
+headers, users or messages) and stores a sample every 5 minutes in `monitoring_samples` (30 days, like the database
+samples). The page shows each check's state (healthy / warning / critical / unknown — a reading that is missing or
+old is never healthy), its source, when it was read, and 24-hour / 7-day / 30-day history.
+
 ## Database roles
 
 The API connects as `mally_app` (`APP_DB_USER` / `APP_DB_PASSWORD` in `.env`): no superuser, no

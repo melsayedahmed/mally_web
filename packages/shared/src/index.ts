@@ -24,6 +24,7 @@ export { ADMIN_MIN_CONTRIBUTORS } from './types/admin';
 export * from './admin/warnings';
 export * from './admin/monitoring';
 export * from './admin/monitoring-evaluate';
+export * from './admin/observability';
 export * from './recurring';
 export * from './salary';
 export * from './credit-cards';

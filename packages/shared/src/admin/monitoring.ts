@@ -1,8 +1,8 @@
 /**
  * System monitoring: the four states, the alert thresholds administrators can
  * change, how fresh each reading is, and the health of each part of the
- * system (server, database, application, security) computed from recorded
- * readings only. The API computes; the web words it.
+ * system (infrastructure, database, application performance, errors, security,
+ * backups, deployments, background jobs) computed from recorded readings only. The API computes; the web words it.
  *
  *   healthy  every check of the part passed and its readings are fresh
  *   warning  a warning threshold was crossed
@@ -22,10 +22,10 @@ export const HEALTH_STATES: readonly HealthState[] = ['healthy', 'warning', 'cri
 export type Freshness = 'fresh' | 'stale' | 'missing';
 
 /** Where a reading comes from (the web says so next to it). */
-export type MonitoringSource = 'database' | 'api' | 'records' | 'host' | 'deploy' | 'backup' | 'samples';
+export type MonitoringSource = 'database' | 'api' | 'records' | 'host' | 'deploy' | 'backup' | 'samples' | 'requests';
 
 /** The unit a value is shown in. */
-export type MonitoringUnit = 'ms' | 'pct' | 'bytes' | 'count' | 'seconds' | 'hours' | 'days' | 'ratio' | 'text';
+export type MonitoringUnit = 'ms' | 'pct' | 'bytes' | 'count' | 'seconds' | 'minutes' | 'hours' | 'days' | 'ratio' | 'text' | 'bps' | 'perMin';
 
 // ---------------------------------------------------------------- thresholds
 
@@ -52,11 +52,16 @@ export const MONITORING_THRESHOLDS = {
   dbLongQueries: { warning: 1, critical: 3, direction: 'above', unit: 'count', min: 1, max: 1000, group: 'database' },
   dbCacheHitPct: { warning: 95, critical: 90, direction: 'below', unit: 'pct', min: 1, max: 100, group: 'database' },
   dbDeadlocks24h: { warning: 1, critical: 10, direction: 'above', unit: 'count', min: 1, max: 100_000, group: 'database' },
+  dbWaitingLocks: { warning: 1, critical: 5, direction: 'above', unit: 'count', min: 1, max: 10_000, group: 'database' },
+  dbOldestXactMinutes: { warning: 10, critical: 60, direction: 'above', unit: 'minutes', min: 1, max: 10_080, group: 'database' },
   // application
   dailyJobOverdueHours: { warning: 26, critical: 50, direction: 'above', unit: 'hours', min: 1, max: 720, group: 'application' },
   marketFailed24h: { warning: 1, critical: 5, direction: 'above', unit: 'count', min: 1, max: 10_000, group: 'application' },
   http5xxPct: { warning: 1, critical: 5, direction: 'above', unit: 'pct', min: 0.01, max: 100, group: 'application' },
   p95Ms: { warning: 1000, critical: 3000, direction: 'above', unit: 'ms', min: 1, max: 120_000, group: 'application' },
+  appExceptions1h: { warning: 1, critical: 10, direction: 'above', unit: 'count', min: 1, max: 100_000, group: 'application' },
+  requestTimeouts1h: { warning: 5, critical: 50, direction: 'above', unit: 'count', min: 1, max: 100_000, group: 'application' },
+  newsAgeHours: { warning: 2, critical: 12, direction: 'above', unit: 'hours', min: 1, max: 720, group: 'application' },
   // security
   failedLogins24h: { warning: 50, critical: 200, direction: 'above', unit: 'count', min: 1, max: 1_000_000, group: 'security' },
   certDays: { warning: 21, critical: 7, direction: 'below', unit: 'days', min: 1, max: 365, group: 'security' },
@@ -66,9 +71,13 @@ export const MONITORING_THRESHOLDS = {
   diskPct: { warning: 80, critical: 90, direction: 'above', unit: 'pct', min: 1, max: 100, group: 'server' },
   loadPerCore: { warning: 1.5, critical: 3, direction: 'above', unit: 'ratio', min: 0.1, max: 100, group: 'server' },
   containerRestarts24h: { warning: 1, critical: 5, direction: 'above', unit: 'count', min: 1, max: 10_000, group: 'server' },
-  collectorStaleMinutes: { warning: 15, critical: 60, direction: 'above', unit: 'count', min: 6, max: 1440, group: 'server' },
+  containerMemoryPct: { warning: 85, critical: 95, direction: 'above', unit: 'pct', min: 1, max: 100, group: 'server' },
+  inodePct: { warning: 80, critical: 90, direction: 'above', unit: 'pct', min: 1, max: 100, group: 'server' },
+  diskIoUtilPct: { warning: 80, critical: 95, direction: 'above', unit: 'pct', min: 1, max: 100, group: 'server' },
+  collectorStaleMinutes: { warning: 15, critical: 60, direction: 'above', unit: 'minutes', min: 6, max: 1440, group: 'server' },
   // backups
   backupAgeHours: { warning: 26, critical: 50, direction: 'above', unit: 'hours', min: 1, max: 720, group: 'backup' },
+  restoreTestAgeDays: { warning: 8, critical: 35, direction: 'above', unit: 'days', min: 1, max: 365, group: 'backup' },
 } as const satisfies Record<string, ThresholdSpec>;
 
 export type ThresholdKey = keyof typeof MONITORING_THRESHOLDS;
@@ -166,8 +175,9 @@ export interface MonitoringCheck {
   freshness: Freshness;
 }
 
-export type MonitoringPartKey = 'server' | 'database' | 'application' | 'security';
-export const MONITORING_PARTS: readonly MonitoringPartKey[] = ['server', 'database', 'application', 'security'];
+/** The status page's sections: application = its performance (requests, latency); jobs = background jobs and integrations. */
+export type MonitoringPartKey = 'server' | 'database' | 'application' | 'errors' | 'security' | 'backup' | 'deployments' | 'jobs';
+export const MONITORING_PARTS: readonly MonitoringPartKey[] = ['server', 'database', 'application', 'errors', 'security', 'backup', 'deployments', 'jobs'];
 
 export interface MonitoringPart {
   state: HealthState;

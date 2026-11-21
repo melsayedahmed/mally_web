@@ -1,7 +1,8 @@
 /** Admin dashboard API shapes. Every figure is a server-side aggregate; money stays an exact decimal string. */
 import type { MoneyString } from '../money';
 import type { UserRole } from './api';
-import type { MonitoringHealth } from '../admin/monitoring-evaluate';
+import type { ContainerReading, DeployRecord, DiskIoReading, HostRootReadings, JobsReadings, MonitoringHealth, NetInterfaceReading, ServerReadings } from '../admin/monitoring-evaluate';
+import type { HttpReadings } from '../admin/observability';
 import type { MonitoringThresholds } from '../admin/monitoring';
 
 export type AdminRange = '7d' | '30d' | '90d' | '1y';
@@ -278,6 +279,21 @@ export interface AdminSystemStatus {
   health: MonitoringHealth;
   /** The alert thresholds in force (administrators change them on the status page). */
   thresholds: MonitoringThresholds;
+  /** The deployment history, newest first (available: false when the host's history file can't be read). */
+  deployments: { available: boolean; records: DeployRecord[] };
+  /** Drill-down for administrators: the readings behind the checks (states, names, sizes, rates — no environment, logs, addresses or users). */
+  details: MonitoringDetails;
+}
+
+export interface MonitoringDetails {
+  containers: ContainerReading[] | null;
+  network: NetInterfaceReading[] | null;
+  diskIo: DiskIoReading[] | null;
+  os: ServerReadings['os'];
+  docker: HostRootReadings['docker'];
+  timers: HostRootReadings['timers'];
+  providers: JobsReadings['providers'];
+  http: HttpReadings | null;
 }
 
 /** A sent announcement with delivery counts (no recipient list). */

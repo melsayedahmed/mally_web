@@ -84,7 +84,7 @@ export async function openTestDatabase(poolMax = 1): Promise<Database> {
   return db;
 }
 
-export type TestContextOptions = Pick<BuildAppOptions, 'adminMinContributors' | 'adminCacheMs' | 'rateLimits' | 'sessionIdleDays' | 'appUrl' | 'corsOrigin' | 'aiProvider' | 'aiLimits' | 'vapid' | 'mailDailyLimit' | 'marketData' | 'production' | 'clientDates'> & {
+export type TestContextOptions = Pick<BuildAppOptions, 'adminMinContributors' | 'adminCacheMs' | 'rateLimits' | 'sessionIdleDays' | 'appUrl' | 'corsOrigin' | 'aiProvider' | 'aiLimits' | 'vapid' | 'mailDailyLimit' | 'marketData' | 'production' | 'clientDates' | 'monitorDir' | 'requestMetrics'> & {
   /** Connections in the PostgreSQL pool (TEST_DATABASE_URL only). */
   poolMax?: number;
   /** false: behave like production without an email provider. */

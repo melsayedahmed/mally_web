@@ -9,7 +9,7 @@
  */
 import { timingSafeEqual } from 'node:crypto';
 import { logSecurityEvent } from '../lib/security-log';
-import { type AdminRange, type JobStepResult, adminUserStatusSchema, announcementSchema, monitoringThresholdsUpdateSchema, today, ADMIN_MIN_CONTRIBUTORS } from '@pfm/shared';
+import { type AdminRange, HISTORY_RANGES, type HistoryRange, type JobStepResult, adminUserStatusSchema, announcementSchema, monitoringThresholdsUpdateSchema, today, ADMIN_MIN_CONTRIBUTORS } from '@pfm/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Database } from '../db/client';
@@ -17,6 +17,8 @@ import { validate } from '../lib/validate';
 import * as admin from '../services/admin.service';
 import { clearSystemStatusCache, finishJobRun, recentAnnouncements, setUserStatus, startJobRun, systemStatusWithHealth } from '../services/admin-system.service';
 import { readThresholds, updateThresholds } from '../services/monitoring.service';
+import { monitoringHistory } from '../services/monitoring-history.service';
+import type { RequestMetrics } from '../lib/request-metrics';
 import * as notifications from '../services/notifications.service';
 import { pushNewNotifications } from '../services/push.service';
 import { deliverEmails } from '../services/email-delivery.service';
@@ -48,6 +50,10 @@ export interface AdminRouteDeps {
   production: boolean;
   /** Bearer secret Vercel Cron sends to the daily snapshot endpoint (CRON_SECRET). */
   cronSecret?: string;
+  /** The host's monitoring folder (read-only), see services/host-monitor.service.ts. */
+  monitorDir?: string;
+  /** The API's own request metrics (long-running server only). */
+  requestMetrics?: RequestMetrics;
   /** EGX market data refreshed by the daily job (only when a provider is active). */
   marketData?: MarketData;
   /** Cache lifetime for aggregates (ms); tests use 0. */
@@ -106,6 +112,8 @@ export function adminRoutes(
     vapid = null,
     production,
     cronSecret,
+    monitorDir,
+    requestMetrics,
     marketData = NO_MARKET_DATA,
     cacheMs = 30_000,
     minContributors = ADMIN_MIN_CONTRIBUTORS,
@@ -130,6 +138,8 @@ export function adminRoutes(
     pushConfigured: vapid !== null,
     aiConfigured,
     cronConfigured: Boolean(cronSecret),
+    monitorDir,
+    requestMetrics,
   };
 
   // Money totals are cached (they also keep today's point of the wealth-history chart current);
@@ -180,6 +190,13 @@ export function adminRoutes(
 
   /** Operational status: scheduled-job runs, email / push queues, configuration flags and schema version (counts only, never secrets). */
   app.get('/api/admin/system', ADMIN, async () => ({ data: await systemStatusWithHealth(db, systemEnv) }));
+
+  /** The status page's history: the host, the database and the requests over 24 hours, 7 days or 30 days (kept a minute). */
+  const historyQuery = z.object({ range: z.enum(HISTORY_RANGES as [HistoryRange, ...HistoryRange[]]).default('24h') }).strict();
+  app.get('/api/admin/system/history', ADMIN, async (req) => {
+    const { range } = validate(historyQuery, req.query);
+    return { data: await monitoringHistory(db, range, { monitorDir, requestMetrics, production }) };
+  });
 
   /** Alert thresholds of the status page: read, and change some (each pair checked; logged without values). */
   app.get('/api/admin/system/thresholds', ADMIN, async () => ({ data: await readThresholds(db) }));

@@ -3,13 +3,16 @@ import { createApplication } from './bootstrap';
 import { loadConfig } from './config';
 import { enabledSources } from './market-data/news-sources';
 import { startNewsSchedule } from './market-data/news-schedule';
+import { RequestMetrics } from './lib/request-metrics';
 import { startMonitoringSampler } from './services/monitoring.service';
 
 const config = loadConfig();
 // TRUST_PROXY=true only behind a reverse proxy that overwrites X-Forwarded-For (deploy/vps: Caddy),
 // so req.ip (rate limits, security log) is the visitor and not the proxy.
 const trustProxy = ['1', 'true'].includes(process.env.TRUST_PROXY?.trim().toLowerCase() ?? '');
-const { app, db, migrations } = await createApplication(config, { trustProxy });
+// The API's own request metrics for the admin status page (in memory; sampled below).
+const requestMetrics = new RequestMetrics();
+const { app, db, migrations } = await createApplication(config, { trustProxy, requestMetrics });
 
 app.log.info(
   { database: config.databaseUrl ? 'postgres (DATABASE_URL)' : config.dataDir, timezone: config.timezone, applied: migrations.applied, email: config.mail.smtp ? `smtp (${config.mail.smtp.host}:${config.mail.smtp.port})` : config.mail.resendApiKey ? 'resend' : config.production ? 'disabled' : 'console' },
@@ -25,8 +28,8 @@ const news = startNewsSchedule(db, sources, {
 });
 if (sources.length) app.log.info({ sources: sources.map((s) => s.id) }, 'News schedule started (every 20 minutes)');
 
-// Monitoring history for the admin status page: database counters every few minutes, kept 30 days.
-const sampler = startMonitoringSampler(db, { onError: () => app.log.warn('Monitoring sample not recorded') });
+// Monitoring history for the admin status page: database counters and request metrics every few minutes, kept 30 days.
+const sampler = startMonitoringSampler(db, { requestMetrics, onError: () => app.log.warn('Monitoring sample not recorded') });
 
 const shutdown = async () => {
   news.stop();

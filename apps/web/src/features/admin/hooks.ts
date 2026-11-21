@@ -8,6 +8,8 @@ import type {
   AnnouncementInput,
   AdminUserList,
   FeatureUsage,
+  HistoryRange,
+  MonitoringHistory,
   MonitoringThresholds,
   MonitoringThresholdsUpdate,
   MonthlyActivityPoint,
@@ -81,6 +83,18 @@ export const useAdminSystem = (refreshEveryMs: number | false = false) =>
     staleTime: STALE,
     refetchInterval: refreshEveryMs,
     // Only while the page is visible: a background tab never polls.
+    refetchIntervalInBackground: false,
+  });
+
+/** The status page's history (host, database, requests) for one range; refreshed at most every 5 minutes (it is sampled every 5). */
+export const useAdminSystemHistory = (range: HistoryRange, enabled: boolean, refreshEveryMs: number | false = false) =>
+  useQuery({
+    queryKey: ['admin', 'system', 'history', range],
+    queryFn: () => api.get<MonitoringHistory>(`/admin/system/history?range=${range}`),
+    staleTime: 60_000,
+    enabled,
+    placeholderData: keepPreviousData,
+    refetchInterval: refreshEveryMs === false || refreshEveryMs === 0 ? false : Math.max(refreshEveryMs, 300_000),
     refetchIntervalInBackground: false,
   });
 

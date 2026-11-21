@@ -23,7 +23,9 @@ import { migrations } from '../db/migrations';
 import { FinancialRuleError } from '@pfm/shared';
 import { HttpError } from '../lib/errors';
 import { logSecurityEvent } from '../lib/security-log';
-import { applicationRecords, databaseReadings, readThresholds, securityReadings } from './monitoring.service';
+import { readHostMonitor } from './host-monitor.service';
+import type { RequestMetrics } from '../lib/request-metrics';
+import { applicationRecords, databaseReadings, httpReadings, jobsReadings, readThresholds, securityReadings } from './monitoring.service';
 
 // ---------------------------------------------------------------- job runs
 
@@ -73,6 +75,10 @@ export interface SystemEnv {
   pushConfigured: boolean;
   aiConfigured: boolean;
   cronConfigured: boolean;
+  /** The host's monitoring folder, mounted read-only (MONITOR_DIR); unset: server and backup checks are unknown. */
+  monitorDir?: string;
+  /** The API's own request metrics (long-running server only; unset: request and error checks are unknown). */
+  requestMetrics?: RequestMetrics;
 }
 
 /** Live round trip to the database, and its size where the host reports it. */
@@ -89,7 +95,7 @@ async function database(q: Queryable): Promise<AdminSystemStatus['database']> {
 }
 
 /** The status without the health model (the admin overview needs only its warnings). */
-export type AdminSystemBase = Omit<AdminSystemStatus, 'health' | 'thresholds'>;
+export type AdminSystemBase = Omit<AdminSystemStatus, 'health' | 'thresholds' | 'deployments' | 'details'>;
 
 export async function systemStatus(q: Queryable, env: SystemEnv): Promise<AdminSystemBase> {
   const now = new Date();
@@ -148,14 +154,22 @@ export const clearSystemStatusCache = () => {
 
 /**
  * The status page: the operational status above plus the health of every part
- * (server, database, application, security), each check with its state, the
+ * (infrastructure, database, application performance, errors, security, backups, deployments, background
+ * jobs), each check with its state, the
  * time of its reading and how fresh it is, against the thresholds in force.
  */
 export async function systemStatusWithHealth(db: Database, env: SystemEnv, now = new Date()): Promise<AdminSystemStatus> {
   if (env.production && cached && now.getTime() - cached.at < SYSTEM_STATUS_CACHE_MS) return cached.value;
   const base = await systemStatus(db, env);
   const thresholds = await readThresholds(db);
-  const [database, records, security] = await Promise.all([databaseReadings(db, base.migrations.pending, now), applicationRecords(db), securityReadings(db, now)]);
+  const [database, records, security, host, http, jobs] = await Promise.all([
+    databaseReadings(db, base.migrations.pending, now),
+    applicationRecords(db),
+    securityReadings(db, now),
+    readHostMonitor(env.monitorDir, now),
+    httpReadings(db, env.requestMetrics, now),
+    jobsReadings(db, now),
+  ]);
   const checkedAt = now.toISOString();
   const last = base.daily.lastRun;
   const health = evaluateMonitoring(
@@ -170,14 +184,28 @@ export async function systemStatusWithHealth(db: Database, env: SystemEnv, now =
         // Records that could not be read stay null (unknown), never zero.
         email: { configured: base.email.configured, dailyLimit: base.email.dailyLimit, failed7d: base.email.failed7d, pending: base.email.pending, production: env.production },
         sessions: records?.sessions ?? null,
+        http,
+        jobs,
       },
       security,
-      server: null,
+      host: host.files,
+      deployments: host.deployments,
     },
     thresholds,
     now,
   );
-  const value: AdminSystemStatus = { ...base, health, thresholds };
+  const f = host.files;
+  const details = {
+    containers: f.root?.containers ?? null,
+    network: f.server?.network ?? null,
+    diskIo: f.server?.diskIo ?? null,
+    os: f.server?.os ?? null,
+    docker: f.root?.docker ?? null,
+    timers: f.root?.timers ?? null,
+    providers: jobs?.providers ?? null,
+    http,
+  };
+  const value: AdminSystemStatus = { ...base, health, thresholds, deployments: host.deployments, details };
   if (env.production) cached = { at: now.getTime(), value };
   return value;
 }

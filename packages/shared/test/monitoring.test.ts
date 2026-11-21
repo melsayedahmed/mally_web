@@ -9,6 +9,7 @@ import {
   type DatabaseReadings,
   type MonitoringReadings,
   MONITORING_THRESHOLDS,
+  NO_HOST_FILES,
   THRESHOLD_KEYS,
   combineStates,
   defaultThresholds,
@@ -48,13 +49,19 @@ const application = (over: Partial<ApplicationReadings> = {}): ApplicationReadin
   market: { failed24h: 0, runs24h: 70, lastRunAt: at(600) },
   email: { configured: true, dailyLimit: 0, failed7d: 0, pending: 0, production: true },
   sessions: { active: 25, online15m: 2, usersActive24h: 5, usersActive7d: 12 },
+  http: {
+    checkedAt: at(0), windowMinutes: 60, requests: 600, perMinute: 10, byClass: { '2xx': 560, '3xx': 0, '4xx': 40, '5xx': 0 }, codes: { '200': 560, '401': 40 },
+    avgMs: 30, p50Ms: 20, p95Ms: 120, p99Ms: 300, maxMs: 450, rate4xxPct: 6.7, rate5xxPct: 0, aborted: 0, timeouts: 0, exceptions: 0, recentErrors: [],
+  },
+  jobs: null,
   ...over,
 });
 const readings = (over: Partial<MonitoringReadings> = {}): MonitoringReadings => ({
   database: database(),
   application: application(),
   security: { checkedAt: at(0), failedLogins24h: 3, rateLimited24h: 1, mcpAuthFailed24h: 0 },
-  server: null,
+  host: NO_HOST_FILES(NOW),
+  deployments: { available: false, records: [] },
   ...over,
 });
 const checkOf = (r: ReturnType<typeof evaluateMonitoring>, part: keyof ReturnType<typeof evaluateMonitoring>['parts'], key: string) => r.parts[part].checks.find((c) => c.key === key)!;
@@ -113,12 +120,22 @@ describe('states and freshness', () => {
 });
 
 describe('each part from its readings', () => {
-  it('all good: database, application and security healthy; the server is unknown until its collector is readable', () => {
+  it('all good: database and application healthy; without the host folder the server, backups and host security checks are unknown', () => {
     const r = evaluateMonitoring(readings(), th, NOW);
-    expect(r.parts.database.state).toBe('healthy');
+    // The database's own live checks pass; its superuser view comes from the host monitor, unknown without its folder.
+    for (const c of r.parts.database.checks) {
+      if (['db.sessions', 'db.waitingLocks', 'db.oldestXact'].includes(c.key)) expect(c).toMatchObject({ state: 'unknown', reason: 'collector_unavailable' });
+      else expect(c.state, c.key).toBe('healthy');
+    }
+    expect(r.parts.database.state).toBe('unknown');
     expect(r.parts.application.state).toBe('healthy');
-    expect(r.parts.security.state).toBe('healthy');
-    expect(r.parts.server).toMatchObject({ state: 'unknown', checks: [{ key: 'server.collector', reason: 'collector_unavailable', freshness: 'missing' }] });
+    expect(checkOf(r, 'security', 'sec.failedLogins').state).toBe('healthy');
+    for (const part of ['server', 'backup'] as const) {
+      expect(r.parts[part].state).toBe('unknown');
+      for (const c of r.parts[part].checks) expect(c).toMatchObject({ state: 'unknown', reason: 'collector_unavailable', freshness: 'missing' });
+    }
+    expect(checkOf(r, 'security', 'sec.cert')).toMatchObject({ state: 'unknown', reason: 'collector_unavailable' });
+    expect(r.parts.security.state).toBe('unknown');
     expect(r.overall).toBe('unknown');
     // Every check says when it was read and how fresh that is.
     for (const p of Object.values(r.parts)) for (const c of p.checks) expect(['fresh', 'stale', 'missing']).toContain(c.freshness);
@@ -157,7 +174,7 @@ describe('each part from its readings', () => {
   });
 
   it('daily job: failed or stalled is critical, partial or overdue a warning, not scheduled a warning', () => {
-    const daily = (d: Partial<ApplicationReadings['daily']>) => checkOf(evaluateMonitoring(readings({ application: application({ daily: { ...application().daily, ...d } }) }), th, NOW), 'application', 'app.dailyJob');
+    const daily = (d: Partial<ApplicationReadings['daily']>) => checkOf(evaluateMonitoring(readings({ application: application({ daily: { ...application().daily, ...d } }) }), th, NOW), 'jobs', 'app.dailyJob');
     expect(daily({ lastStatus: 'failed' })).toMatchObject({ state: 'critical', reason: 'failed' });
     expect(daily({ lastStatus: 'running', stalled: true })).toMatchObject({ state: 'critical', reason: 'stalled' });
     expect(daily({ lastStatus: 'partial' })).toMatchObject({ state: 'warning', reason: 'partial' });
@@ -168,7 +185,7 @@ describe('each part from its readings', () => {
   });
 
   it('email paused by its daily limit is said as such, not a fault; failures and a missing provider are warnings', () => {
-    const email = (e: Partial<ApplicationReadings['email']>) => checkOf(evaluateMonitoring(readings({ application: application({ email: { ...application().email, ...e } }) }), th, NOW), 'application', 'app.email');
+    const email = (e: Partial<ApplicationReadings['email']>) => checkOf(evaluateMonitoring(readings({ application: application({ email: { ...application().email, ...e } }) }), th, NOW), 'jobs', 'app.email');
     expect(email({})).toMatchObject({ state: 'healthy', reason: 'paused' });
     expect(email({ failed7d: 2 })).toMatchObject({ state: 'warning', reason: 'failed' });
     expect(email({ configured: false })).toMatchObject({ state: 'warning', reason: 'not_configured' });
@@ -177,7 +194,7 @@ describe('each part from its readings', () => {
 
   it('records that could not be read are unknown, never zero', () => {
     const r = evaluateMonitoring(readings({ application: application({ market: null, sessions: null }), security: null }), th, NOW);
-    expect(checkOf(r, 'application', 'app.market')).toMatchObject({ state: 'unknown', value: null, reason: 'not_available' });
+    expect(checkOf(r, 'jobs', 'app.market')).toMatchObject({ state: 'unknown', value: null, reason: 'not_available' });
     expect(checkOf(r, 'application', 'app.sessions')).toMatchObject({ state: 'unknown', value: null });
     expect(checkOf(r, 'security', 'sec.failedLogins')).toMatchObject({ state: 'unknown', value: null });
   });

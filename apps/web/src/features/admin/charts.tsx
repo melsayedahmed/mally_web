@@ -398,3 +398,124 @@ export function AssetDonut({ slices, centerLabel, centerValue }: { slices: Donut
     </div>
   );
 }
+
+// ---------------------------------------------------------------- metric lines (status page history)
+
+export interface MetricSeries {
+  key: string;
+  label: string;
+  /** CSS colour (a validated token). */
+  color: string;
+  /** One value per time; null where nothing was read (drawn as a gap, never as zero). */
+  values: (number | null)[];
+}
+
+/**
+ * Lines over time for the status page (CPU, latency percentiles, requests…). The time axis follows the reading
+ * direction: in Arabic the oldest point is on the right, in English on the left. A gap in the readings stays a
+ * gap. Values are formatted by the caller (unit and precision).
+ */
+export function MetricLine({
+  times,
+  series,
+  height = 200,
+  ariaLabel,
+  format,
+  timeLabel,
+  rtl = true,
+}: {
+  times: string[];
+  series: MetricSeries[];
+  height?: number;
+  ariaLabel: string;
+  format: (v: number) => string;
+  timeLabel: (iso: string) => string;
+  rtl?: boolean;
+}) {
+  const [ref, width] = useWidth();
+  const [active, setActive] = useState<number | null>(null);
+  const all = series.flatMap((s) => s.values.filter((v): v is number => v !== null && Number.isFinite(v)));
+  const ticks = niceTicks(Math.max(0, ...all));
+  const yMax = ticks[ticks.length - 1]!;
+  const plotW = width - M.left - M.right;
+  const plotH = height - M.top - M.bottom;
+  const y = (v: number) => M.top + ((yMax - v) / (yMax || 1)) * plotH;
+  const step = times.length > 1 ? plotW / (times.length - 1) : 0;
+  // i = 0 is the oldest point: on the right in RTL, on the left in LTR.
+  const cx = (i: number) => (times.length > 1 ? (rtl ? M.left + plotW - i * step : M.left + i * step) : M.left + plotW / 2);
+  const every = Math.ceil(times.length / Math.max(1, Math.floor(plotW / 80)));
+  // Each run of consecutive readings is its own polyline (a missing reading breaks the line).
+  const runs = (values: (number | null)[]) => {
+    const out: string[] = [];
+    let cur: string[] = [];
+    values.forEach((v, i) => {
+      if (v === null || !Number.isFinite(v)) {
+        if (cur.length) out.push(cur.join(' '));
+        cur = [];
+      } else cur.push(`${cx(i)},${y(v)}`);
+    });
+    if (cur.length) out.push(cur.join(' '));
+    return out;
+  };
+
+  return (
+    <div ref={ref} className="relative" onMouseLeave={() => setActive(null)}>
+      <svg width={width} height={height} role="img" aria-label={ariaLabel} className="block overflow-visible">
+        <Grid ticks={ticks} y={y} plotW={plotW} format={format} />
+        {series.map((s) =>
+          runs(s.values).map((pts, k) =>
+            pts.includes(' ') ? (
+              <polyline key={`${s.key}-${k}`} points={pts} fill="none" stroke={s.color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+            ) : (
+              <circle key={`${s.key}-${k}`} cx={Number(pts.split(',')[0])} cy={Number(pts.split(',')[1])} r={2.5} fill={s.color} />
+            ),
+          ),
+        )}
+        {active !== null &&
+          series.map((s) => {
+            const v = s.values[active];
+            return v === null || v === undefined ? null : <circle key={s.key} cx={cx(active)} cy={y(v)} r={4} fill={s.color} className="stroke-white dark:stroke-slate-900" strokeWidth="2" />;
+          })}
+        {times.map((tm, i) =>
+          i % every === 0 ? (
+            <text key={tm} x={cx(i)} y={height - 8} textAnchor="middle" className="fill-slate-400 text-[11px]">
+              {timeLabel(tm)}
+            </text>
+          ) : null,
+        )}
+        <line x1={M.left} x2={M.left + plotW} y1={y(0)} y2={y(0)} className="stroke-slate-300 dark:stroke-slate-600" />
+        {times.map((tm, i) => (
+          <rect
+            key={tm}
+            x={cx(i) - Math.max(step, 12) / 2}
+            y={M.top}
+            width={Math.max(step, 12)}
+            height={plotH}
+            fill="transparent"
+            tabIndex={0}
+            className="outline-none"
+            onMouseEnter={() => setActive(i)}
+            onFocus={() => setActive(i)}
+            onBlur={() => setActive(null)}
+            aria-label={`${timeLabel(tm)}: ${series.map((s) => `${s.label} ${s.values[i] === null || s.values[i] === undefined ? '—' : format(s.values[i]!)}`).join(tl('، '))}`}
+          />
+        ))}
+      </svg>
+      {active !== null && times[active] && (
+        <Tooltip x={cx(active)} width={width}>
+          <p className="font-semibold">{timeLabel(times[active]!)}</p>
+          <dl className="mt-1 grid grid-cols-[auto_auto] gap-x-4 gap-y-0.5">
+            {series.map((s) => (
+              <div key={s.key} className="contents">
+                <dt className="flex items-center gap-1.5 text-slate-300">
+                  <span className="size-2 rounded-[2px]" style={{ background: s.color }} aria-hidden /> {s.label}
+                </dt>
+                <dd className="num text-end">{s.values[active] === null || s.values[active] === undefined ? '—' : format(s.values[active]!)}</dd>
+              </div>
+            ))}
+          </dl>
+        </Tooltip>
+      )}
+    </div>
+  );
+}

@@ -111,6 +111,12 @@ services:
       ALLOWED_HOSTS: ${APP_DOMAIN},app,127.0.0.1,localhost
       TRUST_PROXY: "true"
       NODE_ENV: production
+      MONITOR_DIR: /monitor
+    volumes:
+      # The host's monitoring folder, READ-ONLY, for the admin status page: the unprivileged host collector's
+      # readings, the root monitor's status (containers, backups, firewall), the restore test and the deployment
+      # history (scripts/install-monitoring.sh). The API never gets the Docker socket.
+      - ${MONITOR_HOST_DIR:-/var/lib/mally-monitor}:/monitor:ro
     logging: *logs
 
   cron:

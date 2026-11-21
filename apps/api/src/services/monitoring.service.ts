@@ -12,7 +12,12 @@
  */
 import {
   type ApplicationReadings,
+  type ApplicationSample,
   type DatabaseReadings,
+  HTTP_WINDOW_MINUTES,
+  type HttpReadings,
+  type JobsReadings,
+  combineWindows,
   MONITORING_RETENTION_DAYS,
   MONITORING_SAMPLE_MINUTES,
   LONG_QUERY_SECONDS,
@@ -22,6 +27,7 @@ import {
   mergeThresholds,
 } from '@pfm/shared';
 import type { Database, Queryable } from '../db/client';
+import type { RequestMetrics } from '../lib/request-metrics';
 import { logSecurityEvent } from '../lib/security-log';
 
 /** Statistics queries never wait long: a slow catalog read must not tie up a connection. */
@@ -244,16 +250,30 @@ export async function recordDatabaseSample(db: Database): Promise<boolean> {
 }
 
 /**
- * Samples every MONITORING_SAMPLE_MINUTES (long-running server only). Timers don't keep the
- * process alive; stop() cancels the next sample.
+ * Store the request metrics of the window that just ended (kind 'application'). The window ends either way: a
+ * sample that could not be stored is lost, never counted twice. Never throws.
  */
-export function startMonitoringSampler(db: Database, opts: { intervalMs?: number; firstDelayMs?: number; onError?: () => void } = {}): { stop: () => void } {
+export async function recordApplicationSample(db: Database, metrics: RequestMetrics): Promise<boolean> {
+  const sample = metrics.take();
+  const ok = await guarded(db, async (q) => {
+    await q.query(`INSERT INTO monitoring_samples (kind, data) VALUES ('application', $1::jsonb)`, [JSON.stringify(sample)]);
+    return true;
+  });
+  return ok === true;
+}
+
+/**
+ * Samples every MONITORING_SAMPLE_MINUTES (long-running server only): the database counters and, when given, the
+ * request metrics. Timers don't keep the process alive; stop() cancels the next sample.
+ */
+export function startMonitoringSampler(db: Database, opts: { intervalMs?: number; firstDelayMs?: number; onError?: () => void; requestMetrics?: RequestMetrics } = {}): { stop: () => void } {
   const interval = opts.intervalMs ?? MONITORING_SAMPLE_MINUTES * 60_000;
   let timer: NodeJS.Timeout | null = null;
   let stopped = false;
   const run = async () => {
     timer = null;
     if (!(await recordDatabaseSample(db))) opts.onError?.();
+    if (opts.requestMetrics && !(await recordApplicationSample(db, opts.requestMetrics))) opts.onError?.();
     if (!stopped) schedule(interval);
   };
   const schedule = (ms: number) => {
@@ -267,4 +287,67 @@ export function startMonitoringSampler(db: Database, opts: { intervalMs?: number
       if (timer) clearTimeout(timer);
     },
   };
+}
+
+// ---------------------------------------------------------------- request metrics and background jobs
+
+/**
+ * The request figures of the last HTTP_WINDOW_MINUTES: the stored samples of that hour (the per-route detail left
+ * out) plus the current, not yet stored window. null when the API does not measure requests (serverless).
+ */
+export async function httpReadings(db: Database, metrics: RequestMetrics | undefined, now = new Date()): Promise<HttpReadings | null> {
+  if (!metrics) return null;
+  const rows =
+    (await guarded(db, async (q) =>
+      (
+        await q.query<{ data: Partial<ApplicationSample> }>(
+          `SELECT data - 'routes' AS data FROM monitoring_samples
+            WHERE kind = 'application' AND taken_at > $1::timestamptz - make_interval(mins => $2) ORDER BY taken_at`,
+          [now.toISOString(), HTTP_WINDOW_MINUTES],
+        )
+      ).rows.map((r) => r.data),
+    )) ?? [];
+  const current = metrics.peek();
+  const windows = [...rows, current];
+  // The figures cover from the oldest window's start (at most an hour ago) to now.
+  const starts = windows.map((w) => (w.from ? new Date(w.from).getTime() : NaN)).filter(Number.isFinite);
+  const from = Math.max(now.getTime() - HTTP_WINDOW_MINUTES * 60_000, Math.min(...starts));
+  return combineWindows(windows, Math.max(1, (now.getTime() - from) / 60_000), now.toISOString());
+}
+
+/** Background work in the API's own records: the news refresh, the history samples, the market-data providers. */
+export async function jobsReadings(db: Database, now = new Date()): Promise<JobsReadings | null> {
+  return guarded(db, async (q) => {
+    const iso = (d: Date | null) => (d ? new Date(d).toISOString() : null);
+    const news = await optional(q, async () => {
+      const r = (
+        await q.query<{ last_at: Date | null; last_status: string | null; last_ok: Date | null; runs: number; failed: number }>(
+          `SELECT (SELECT finished_at FROM market_data_runs WHERE kind = 'news' ORDER BY finished_at DESC LIMIT 1) AS last_at,
+                  (SELECT status FROM market_data_runs WHERE kind = 'news' ORDER BY finished_at DESC LIMIT 1) AS last_status,
+                  (SELECT max(finished_at) FROM market_data_runs WHERE kind = 'news' AND status IN ('ok', 'partial')) AS last_ok,
+                  count(*)::int AS runs, count(*) FILTER (WHERE status = 'failed')::int AS failed
+             FROM market_data_runs WHERE kind = 'news' AND finished_at > now() - interval '1 day'`,
+        )
+      ).rows[0]!;
+      return { lastRunAt: iso(r.last_at), lastOkAt: iso(r.last_ok), lastStatus: r.last_status, runs24h: r.runs, failed24h: r.failed };
+    });
+    const samples = await optional(q, async () => {
+      const r = (
+        await q.query<{ db: Date | null; app: Date | null }>(
+          `SELECT (SELECT max(taken_at) FROM monitoring_samples WHERE kind = 'database') AS db,
+                  (SELECT max(taken_at) FROM monitoring_samples WHERE kind = 'application') AS app`,
+        )
+      ).rows[0]!;
+      return { database: iso(r.db), application: iso(r.app) };
+    });
+    const providers = await optional(q, async () =>
+      (
+        await q.query<{ provider: string; kind: string; status: string; at: Date }>(
+          `SELECT DISTINCT ON (provider, kind) provider, kind, status, finished_at AS at
+             FROM market_data_runs WHERE finished_at > now() - interval '7 days' ORDER BY provider, kind, finished_at DESC LIMIT 30`,
+        )
+      ).rows.map((r) => ({ provider: r.provider, kind: r.kind, status: r.status, at: new Date(r.at).toISOString() })),
+    );
+    return { checkedAt: now.toISOString(), news, samples, providers };
+  });
 }
