@@ -406,6 +406,7 @@ export async function readHostHistory(dir: string | undefined, from: Date, to: D
     .sort(([a], [b]) => a - b)
     .map(([t, b]) => ({
       t: new Date(t).toISOString(),
-      ...(Object.fromEntries(HOST_KEYS.map((k) => [k, b.counts[k] ? roundTo(b.sums[k] / b.counts[k], 1) : null])) as Record<HostKey, number | null>),
+      // Load averages are read to two decimals (0.52); the percentages and rates to one.
+      ...(Object.fromEntries(HOST_KEYS.map((k) => [k, b.counts[k] ? roundTo(b.sums[k] / b.counts[k], k === 'load1' ? 2 : 1) : null])) as Record<HostKey, number | null>),
     }));
 }
