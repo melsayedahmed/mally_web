@@ -27,5 +27,19 @@ HEALTHCHECK --interval=15s --timeout=5s --start-period=60s --retries=5 \
 CMD ["node", "--enable-source-maps", "index.mjs"]
 
 FROM caddy:2.10-alpine AS web
+# Caddy runs as an unprivileged user (uid/gid 10001), never root. It writes only to /data
+# (certificates, instance id) and /config (autosave), both volumes; the site (/srv) and the
+# Caddyfile stay root-owned and read-only. New volumes copy this ownership from the image;
+# volumes created before (owned by root) are handed over once by the web-volumes service.
+# The base image gives /usr/bin/caddy a file capability (cap_net_bind_service). A non-root process
+# under no-new-privileges may not exec a file that grants capabilities ("operation not permitted"),
+# and it isn't needed (ports < 1024 come from the sysctl in docker-compose.yml): copying the binary
+# with install drops the capability, keeping the same file.
+RUN install -m 0755 /usr/bin/caddy /usr/bin/caddy.nocap && mv /usr/bin/caddy.nocap /usr/bin/caddy \
+ && addgroup -S -g 10001 caddy \
+ && adduser -S -D -H -u 10001 -G caddy -s /sbin/nologin caddy \
+ && mkdir -p /data/caddy /config/caddy \
+ && chown -R 10001:10001 /data /config
 COPY deploy/vps/Caddyfile /etc/caddy/Caddyfile
 COPY --from=build /src/apps/web/dist /srv
+USER 10001:10001
