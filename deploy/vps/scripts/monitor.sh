@@ -143,6 +143,17 @@ done | jq -sc .)
 kept=$(find "$VPS/backups" -maxdepth 1 -name 'mally-*.dump' -printf '%s\n' 2>/dev/null | awk '{n++; s+=$1} END{printf "{\"count\":%d,\"total_bytes\":%.0f}", n, s}')
 deployed=$(git -C /opt/mally rev-parse HEAD 2>/dev/null || true)
 main=$(timeout 15 git -C /opt/mally ls-remote --quiet origin refs/heads/main 2>/dev/null | cut -f1 || true)
+# Latest updates: the checkout's commit and its recent commit messages (as the Vercel build wrote them), rewritten
+# when the commit changes. Read-only git. The API publishes them only once deploys.jsonl records that commit as
+# successfully deployed (services/releases.service.ts), so a deployment in progress or rolled back publishes nothing.
+if [ -n "$deployed" ] && [ "$(jq -r '.sha // empty' "$OUT/release.json" 2>/dev/null)" != "$deployed" ]; then
+  if GIT_OPTIONAL_LOCKS=0 timeout 20 git -C /opt/mally log -n 60 --no-merges --name-only --format='%x1e%H%x1f%B%x1d' "$deployed" 2>/dev/null \
+      | jq -Rs --arg sha "$deployed" '{v:1, sha:$sha, log:.}' > "$OUT/release.json.part"; then
+    mv "$OUT/release.json.part" "$OUT/release.json"; chmod 644 "$OUT/release.json"
+  else
+    rm -f "$OUT/release.json.part"
+  fi
+fi
 bsize=null; mirror=null
 if [ "$bst" = ok ]; then
   bsize=$(stat -c %s "$VPS/backups/${bname}" 2>/dev/null || echo null)

@@ -109,6 +109,11 @@ describe('status page monitoring (no Docker socket, no unneeded root)', () => {
     const pg = s.slice(s.indexOf('pgstat=$(psql_su'), s.indexOf('[ -n "$pgstat" ]'));
     expect(pg).toContain('json_build_object');
     expect(pg).not.toMatch(/\b(query|usename|client_addr|application_name)\b/);
+    // Git is only read (the deployed commit, main's commit, the release notes' commit messages), never changed.
+    const gitCalls = s.match(/git -C \/opt\/mally [a-z-]+/g) ?? [];
+    expect(gitCalls.length).toBeGreaterThan(0);
+    expect(new Set(gitCalls.map((g) => g.split(' ').at(-1)))).toEqual(new Set(['rev-parse', 'ls-remote', 'log']));
+    expect(s).toMatch(/release\.json\.part[\s\S]*mv "\$OUT\/release\.json\.part" "\$OUT\/release\.json"; chmod 644/);
   });
 
   it('the host collector runs as its own unprivileged user, sandboxed, writing only its folder', () => {

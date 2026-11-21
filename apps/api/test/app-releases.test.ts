@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { type ReleaseInfo, readReleaseInfo, recordDeployedRelease, recordRelease, releaseVersion } from '../src/services/releases.service';
+import { type ReleaseInfo, parseReleaseLog, readReleaseInfo, readVpsReleaseInfo, recordDeployedRelease, recordRelease, releaseVersion, startReleaseWatch } from '../src/services/releases.service';
 import { type TestContext, createTestContext } from './helpers';
 
 let ctx: TestContext | null = null;
@@ -171,5 +171,94 @@ describe('start-up', () => {
     expect(error).toHaveBeenCalledWith(expect.stringContaining('Recording the release notes failed'), 'database down');
     // No release.json (local development): nothing happens.
     await expect(recordDeployedRelease(ctx.rawDb, null, 'production')).resolves.toBeUndefined();
+  });
+});
+
+describe('the VPS (no Vercel build): release notes from the host monitoring folder', () => {
+  // What deploy/vps/scripts/monitor.sh writes: git log's raw output with its separators, and the commit.
+  const gitLog = (entries: [string, string, string[]][]) => entries.map(([s, msg, files]) => `\u001e${sha(s)}\u001f${msg}\n\u001d\n${files.join('\n')}\n`).join('');
+  const folder = (releaseSha: string | null, deploys: object[]) => {
+    const dir = mkdtempSync(join(tmpdir(), 'pfm-vps-release-'));
+    const log = gitLog([
+      ['d4', 'Associations: twice a month\n\nPick two fixed days.\n\nبالعربية:\n- جمعية مرتين شهريًا: اختر يومين ثابتين.\n\nCo-Authored-By: X <x@example.com>', ['apps/web/src/pages/AssociationsPage.tsx']],
+      ['c3', 'ci: run the tests in shards', ['.github/workflows/ci.yml']],
+      ['b2', 'Add budgets', []],
+    ]);
+    if (releaseSha) writeFileSync(join(dir, 'release.json'), JSON.stringify({ v: 1, sha: sha(releaseSha), log }));
+    writeFileSync(join(dir, 'deploys.jsonl'), deploys.map((d) => JSON.stringify(d)).join('\n') + '\n');
+    return dir;
+  };
+  const deploy = (commit: string, at: string, result: string, exit = 0) => ({ at, kind: 'auto', commit: sha(commit), previous: null, exit, result, message: null, duration_s: 100, source: 'recorded' });
+
+  it('parses git log as the build did: commits newest first, with their files; anything else is skipped', () => {
+    const commits = parseReleaseLog(gitLog([['d4', 'Subject\n\nBody', ['a.ts', 'b.ts']], ['c3', 'Other', []]]) + '\u001enot-a-sha\u001fx\u001d');
+    expect(commits).toEqual([
+      { sha: sha('d4'), message: 'Subject\n\nBody', files: ['a.ts', 'b.ts'] },
+      { sha: sha('c3'), message: 'Other', files: [] },
+    ]);
+    expect(parseReleaseLog('')).toEqual([]);
+  });
+
+  it('is a release only when the newest successful deployment is the same commit, timed at its first deployment', async () => {
+    // Deployed at 10:00, then the same commit confirmed by a rerun at 10:05.
+    const ok = folder('d4', [deploy('d4', '2026-11-21T10:00:00Z', 'deployed'), deploy('d4', '2026-11-21T10:05:00Z', 'already_deployed')]);
+    const info = await readVpsReleaseInfo(ok);
+    expect(info).toMatchObject({ sha: sha('d4'), env: 'production', deploymentId: null, builtAt: '2026-11-21T10:00:00.000Z' });
+    expect(info!.commits.map((c) => c.sha)).toEqual([sha('d4'), sha('c3'), sha('b2')]);
+
+    // Code moved to a new commit but its deployment is not recorded yet (in progress), or it needs a person: nothing.
+    expect(await readVpsReleaseInfo(folder('d4', [deploy('b2', '2026-11-20T10:00:00Z', 'deployed'), deploy('d4', '2026-11-21T10:00:00Z', 'needs_manual', 4)]))).toBeNull();
+    // Rolled back: the code is back at the previous commit, the release of the previous commit (already published).
+    const back = await readVpsReleaseInfo(folder('b2', [deploy('b2', '2026-11-20T10:00:00Z', 'deployed'), deploy('d4', '2026-11-21T10:00:00Z', 'rolled_back', 1)]));
+    expect(back?.sha).toBe(sha('b2'));
+    // No folder, no release.json, no deployments, a malformed file: nothing.
+    expect(await readVpsReleaseInfo(undefined)).toBeNull();
+    expect(await readVpsReleaseInfo(folder(null, [deploy('d4', '2026-11-21T10:00:00Z', 'deployed')]))).toBeNull();
+    expect(await readVpsReleaseInfo(folder('d4', []))).toBeNull();
+    const bad = folder('d4', [deploy('d4', '2026-11-21T10:00:00Z', 'deployed')]);
+    writeFileSync(join(bad, 'release.json'), '{"sha": "d4", "log": 1}');
+    expect(await readVpsReleaseInfo(bad)).toBeNull();
+  });
+
+  it('publishes the notes since the previous (Vercel) release once, in both languages; never outside production', async () => {
+    ctx = await createTestContext();
+    const db = ctx.rawDb;
+    await recordRelease(db, release('b2', '2026-11-15T16:00:00.000Z', [['b2', 'Add budgets']]), 'production');
+    const dir = folder('d4', [deploy('d4', '2026-11-21T10:00:00Z', 'deployed')]);
+
+    const local = startReleaseWatch(db, { monitorDir: dir, production: false });
+    await local.check();
+    expect((await published()).map((r) => r.title)).toEqual(['Add budgets']);
+
+    const messages: string[] = [];
+    const watch = startReleaseWatch(db, { monitorDir: dir, production: true, firstDelayMs: 3_600_000, log: (m) => messages.push(m) });
+    await watch.check();
+    await watch.check(); // the next check: already handled, nothing more
+    watch.stop();
+    const rows = await published();
+    expect(rows.map((r) => [r.title, r.version])).toEqual([
+      ['Add budgets', '2026.11.15-b200000'],
+      ['Associations: twice a month', '2026.11.21-d400000'],
+    ]);
+    expect(new Date(rows[1]!.published_at).toISOString()).toBe('2026-11-21T10:00:00.000Z');
+    const ar = await db.query<{ title_ar: string }>(`SELECT title_ar FROM app_updates WHERE version = '2026.11.21-d400000'`);
+    expect(ar.rows.map((r) => r.title_ar)).toEqual(['جمعية مرتين شهريًا']);
+    expect(messages).toEqual(['Release 2026.11.21-d400000 recorded: 1 update(s) published.']);
+
+    // A new start-up (a new watch) finds it recorded: nothing published twice.
+    const again = startReleaseWatch(db, { monitorDir: dir, production: true, firstDelayMs: 3_600_000 });
+    await again.check();
+    again.stop();
+    expect(await published()).toHaveLength(2);
+  });
+
+  it('a failure is logged and retried at the next check, never thrown', async () => {
+    ctx = await createTestContext();
+    const broken = { ...ctx.rawDb, transaction: () => Promise.reject(new Error('database down')) };
+    const messages: string[] = [];
+    const watch = startReleaseWatch(broken, { monitorDir: folder('d4', [deploy('d4', '2026-11-21T10:00:00Z', 'deployed')]), production: true, firstDelayMs: 3_600_000, log: (m) => messages.push(m) });
+    await expect(watch.check()).resolves.toBeUndefined();
+    watch.stop();
+    expect(messages).toEqual(['Recording the release notes failed (retried later): database down']);
   });
 });

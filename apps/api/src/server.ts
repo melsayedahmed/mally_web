@@ -5,6 +5,7 @@ import { enabledSources } from './market-data/news-sources';
 import { startNewsSchedule } from './market-data/news-schedule';
 import { RequestMetrics } from './lib/request-metrics';
 import { startMonitoringSampler } from './services/monitoring.service';
+import { startReleaseWatch } from './services/releases.service';
 
 const config = loadConfig();
 // TRUST_PROXY=true only behind a reverse proxy that overwrites X-Forwarded-For (deploy/vps: Caddy),
@@ -31,9 +32,14 @@ if (sources.length) app.log.info({ sources: sources.map((s) => s.id) }, 'News sc
 // Monitoring history for the admin status page: database counters and request metrics every few minutes, kept 30 days.
 const sampler = startMonitoringSampler(db, { requestMetrics, onError: () => app.log.warn('Monitoring sample not recorded') });
 
+// Latest updates on the VPS: once a deployment of this commit is recorded as successful, publish its release notes
+// (the commit messages come from the host's monitoring folder; see services/releases.service.ts). Production only.
+const releases = startReleaseWatch(db, { monitorDir: config.monitorDir, production: config.production, log: (msg) => app.log.info(msg) });
+
 const shutdown = async () => {
   news.stop();
   sampler.stop();
+  releases.stop();
   await app.close();
   await db.close();
   process.exit(0);

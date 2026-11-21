@@ -302,6 +302,13 @@ export function parseDeploys(text: string, limit: number): { records: DeployReco
   return { records: records.slice(0, limit), skipped };
 }
 
+/** The deployments recorded in <dir>/deploys.jsonl, newest first, or null when the file cannot be read. */
+export async function readDeploys(dir: string | undefined, limit = 30): Promise<DeployRecord[] | null> {
+  if (!dir) return null;
+  const text = await readTail(join(dir, 'deploys.jsonl'), MAX_FILE_BYTES);
+  return text === null ? null : parseDeploys(text, limit).records;
+}
+
 export interface HostMonitorRead {
   files: HostFiles;
   deployments: { available: boolean; records: DeployRecord[] };

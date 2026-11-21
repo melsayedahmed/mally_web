@@ -198,6 +198,7 @@ The API mounts `/var/lib/mally-monitor` **read-only** at `/monitor` (no containe
 | `host/host.json`, `host/history.jsonl` (30 days) | `scripts/host-metrics.sh` (`mally-host-metrics.timer`, 5 min) | `mally-monitor`, no root, no groups, sandboxed | OS, CPU, memory, disk, inodes, network, disk I/O, load, certificate |
 | `status.json` | `scripts/monitor.sh` (`mally-monitor.timer`, 5 min) | root, only for what needs it | containers and their CPU/memory, Docker disk use (hourly), database sessions/locks (counts), backups, firewall, fail2ban, services, pending updates (hourly), timers, commits |
 | `deploys.jsonl` | `ci-deploy.sh` (automatic), `scripts/record-deploy.sh` (manual) | root | every deployment's outcome |
+| `release.json` | `scripts/monitor.sh` | root (read-only git) | the checkout's commit and its last 60 commit messages: the API publishes them as Latest updates once `deploys.jsonl` records that commit as deployed |
 | `restore-test.json` | `scripts/backup-restore-test.sh` | root, **run by a person** (not scheduled) | the last real restore of a dump into a throwaway database |
 
 Install or update the unprivileged collector (idempotent; touches nothing else): `bash scripts/install-monitoring.sh install`.
