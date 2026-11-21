@@ -15,7 +15,7 @@ const SEVERITY_ORDER: Record<AdminWarning['severity'], number> = { critical: 0, 
 export const jobStalled = (run: { status: string; startedAt: string }, now: Date): boolean =>
   run.status === 'running' && now.getTime() - new Date(run.startedAt).getTime() > JOB_STALLED_MINUTES * 60_000;
 
-export function adminWarnings(s: Omit<AdminSystemStatus, 'warnings' | 'generatedAt'>, now: Date): AdminWarning[] {
+export function adminWarnings(s: Omit<AdminSystemStatus, 'warnings' | 'generatedAt' | 'health' | 'thresholds'>, now: Date): AdminWarning[] {
   const out: AdminWarning[] = [];
   if (s.migrations.pending.length) out.push({ code: 'migrations_pending', severity: 'critical', ids: s.migrations.pending });
 

@@ -8,12 +8,22 @@
  * reachable from routes that verified the admin role server-side. Nothing
  * here returns a person's financial records: counts and states only.
  */
-import { type AdminAnnouncement, type AdminJobRun, type AdminSystemStatus, type AdminUserStatusInput, type JobStepResult, adminWarnings, jobStalled } from '@pfm/shared';
+import {
+  type AdminAnnouncement,
+  type AdminJobRun,
+  type AdminSystemStatus,
+  type AdminUserStatusInput,
+  type JobStepResult,
+  adminWarnings,
+  evaluateMonitoring,
+  jobStalled,
+} from '@pfm/shared';
 import type { Database, Queryable } from '../db/client';
 import { migrations } from '../db/migrations';
 import { FinancialRuleError } from '@pfm/shared';
 import { HttpError } from '../lib/errors';
 import { logSecurityEvent } from '../lib/security-log';
+import { applicationRecords, databaseReadings, readThresholds, securityReadings } from './monitoring.service';
 
 // ---------------------------------------------------------------- job runs
 
@@ -78,7 +88,10 @@ async function database(q: Queryable): Promise<AdminSystemStatus['database']> {
   }
 }
 
-export async function systemStatus(q: Queryable, env: SystemEnv): Promise<AdminSystemStatus> {
+/** The status without the health model (the admin overview needs only its warnings). */
+export type AdminSystemBase = Omit<AdminSystemStatus, 'health' | 'thresholds'>;
+
+export async function systemStatus(q: Queryable, env: SystemEnv): Promise<AdminSystemBase> {
   const now = new Date();
   const db = await database(q);
   const { rows: runs } = await q.query<JobRunRow>(`SELECT id, job, status, steps, started_at, finished_at FROM job_runs WHERE job = 'daily' ORDER BY started_at DESC, id DESC LIMIT 10`);
@@ -99,7 +112,7 @@ export async function systemStatus(q: Queryable, env: SystemEnv): Promise<AdminS
   );
   const { rows: market } = await q.query<{ n: number }>(`SELECT count(*)::int AS n FROM market_data_runs WHERE status = 'failed' AND finished_at > now() - interval '1 day'`);
   const recent = runs.map((r) => toJobRun(r, now));
-  const status: Omit<AdminSystemStatus, 'warnings' | 'generatedAt'> = {
+  const status: Omit<AdminSystemBase, 'warnings' | 'generatedAt'> = {
     environment: env.production ? 'production' : 'development',
     daily: {
       scheduled: env.cronConfigured,
@@ -121,6 +134,52 @@ export async function systemStatus(q: Queryable, env: SystemEnv): Promise<AdminS
     security24h: security,
   };
   return { generatedAt: now.toISOString(), ...status, warnings: adminWarnings(status, now) };
+}
+
+/** When this API process started (its uptime on the status page). */
+const STARTED_AT = new Date();
+/** The full status is kept this long in production, so auto-refresh never adds database work. */
+export const SYSTEM_STATUS_CACHE_MS = 15_000;
+let cached: { at: number; value: AdminSystemStatus } | null = null;
+/** Forget the cached status (after the thresholds change). */
+export const clearSystemStatusCache = () => {
+  cached = null;
+};
+
+/**
+ * The status page: the operational status above plus the health of every part
+ * (server, database, application, security), each check with its state, the
+ * time of its reading and how fresh it is, against the thresholds in force.
+ */
+export async function systemStatusWithHealth(db: Database, env: SystemEnv, now = new Date()): Promise<AdminSystemStatus> {
+  if (env.production && cached && now.getTime() - cached.at < SYSTEM_STATUS_CACHE_MS) return cached.value;
+  const base = await systemStatus(db, env);
+  const thresholds = await readThresholds(db);
+  const [database, records, security] = await Promise.all([databaseReadings(db, base.migrations.pending, now), applicationRecords(db), securityReadings(db, now)]);
+  const checkedAt = now.toISOString();
+  const last = base.daily.lastRun;
+  const health = evaluateMonitoring(
+    {
+      database,
+      application: {
+        checkedAt,
+        uptimeSeconds: Math.floor((now.getTime() - STARTED_AT.getTime()) / 1000),
+        startedAt: STARTED_AT.toISOString(),
+        daily: { scheduled: base.daily.scheduled, lastRunAt: last?.startedAt ?? null, lastStatus: last?.status ?? null, stalled: last?.stalled ?? false, lastSuccessAt: base.daily.lastSuccessAt },
+        market: records?.market ?? null,
+        // Records that could not be read stay null (unknown), never zero.
+        email: { configured: base.email.configured, dailyLimit: base.email.dailyLimit, failed7d: base.email.failed7d, pending: base.email.pending, production: env.production },
+        sessions: records?.sessions ?? null,
+      },
+      security,
+      server: null,
+    },
+    thresholds,
+    now,
+  );
+  const value: AdminSystemStatus = { ...base, health, thresholds };
+  if (env.production) cached = { at: now.getTime(), value };
+  return value;
 }
 
 // ---------------------------------------------------------------- account access

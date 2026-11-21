@@ -9,13 +9,14 @@
  */
 import { timingSafeEqual } from 'node:crypto';
 import { logSecurityEvent } from '../lib/security-log';
-import { type AdminRange, type JobStepResult, adminUserStatusSchema, announcementSchema, today, ADMIN_MIN_CONTRIBUTORS } from '@pfm/shared';
+import { type AdminRange, type JobStepResult, adminUserStatusSchema, announcementSchema, monitoringThresholdsUpdateSchema, today, ADMIN_MIN_CONTRIBUTORS } from '@pfm/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Database } from '../db/client';
 import { validate } from '../lib/validate';
 import * as admin from '../services/admin.service';
-import { finishJobRun, recentAnnouncements, setUserStatus, startJobRun, systemStatus } from '../services/admin-system.service';
+import { clearSystemStatusCache, finishJobRun, recentAnnouncements, setUserStatus, startJobRun, systemStatusWithHealth } from '../services/admin-system.service';
+import { readThresholds, updateThresholds } from '../services/monitoring.service';
 import * as notifications from '../services/notifications.service';
 import { pushNewNotifications } from '../services/push.service';
 import { deliverEmails } from '../services/email-delivery.service';
@@ -178,7 +179,16 @@ export function adminRoutes(
   });
 
   /** Operational status: scheduled-job runs, email / push queues, configuration flags and schema version (counts only, never secrets). */
-  app.get('/api/admin/system', ADMIN, async () => ({ data: await systemStatus(db, systemEnv) }));
+  app.get('/api/admin/system', ADMIN, async () => ({ data: await systemStatusWithHealth(db, systemEnv) }));
+
+  /** Alert thresholds of the status page: read, and change some (each pair checked; logged without values). */
+  app.get('/api/admin/system/thresholds', ADMIN, async () => ({ data: await readThresholds(db) }));
+  app.put('/api/admin/system/thresholds', ADMIN, async (req) => {
+    const input = validate(monitoringThresholdsUpdateSchema, req.body);
+    const data = await updateThresholds(db, { userId: req.auth!.userId, client: req.ip }, input);
+    clearSystemStatusCache();
+    return { data };
+  });
 
   /** Security log (newest first; pseudonymous — no passwords, tokens or addresses are ever stored). */
   app.get('/api/admin/security-events', ADMIN, async (req) => ({ data: await admin.securityEvents(db, validate(securityEventsQuery, req.query)) }));

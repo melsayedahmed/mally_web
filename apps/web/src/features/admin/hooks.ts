@@ -8,6 +8,8 @@ import type {
   AnnouncementInput,
   AdminUserList,
   FeatureUsage,
+  MonitoringThresholds,
+  MonitoringThresholdsUpdate,
   MonthlyActivityPoint,
   UserGrowth,
   WealthHistory,
@@ -71,7 +73,25 @@ export const useAdminUser = (id: number) =>
   useQuery({ queryKey: ['admin', 'user', id], queryFn: () => api.get<AdminUserDetail>(`/admin/users/${id}`), enabled: Number.isInteger(id) && id > 0 });
 
 /** Operational status (jobs, queues, configuration flags, schema). */
-export const useAdminSystem = () => useQuery({ queryKey: ['admin', 'system'], queryFn: () => api.get<AdminSystemStatus>('/admin/system'), staleTime: STALE });
+/** The status page; refreshEveryMs (or false) is the auto-refresh the administrator chose. */
+export const useAdminSystem = (refreshEveryMs: number | false = false) =>
+  useQuery({
+    queryKey: ['admin', 'system'],
+    queryFn: () => api.get<AdminSystemStatus>('/admin/system'),
+    staleTime: STALE,
+    refetchInterval: refreshEveryMs,
+    // Only while the page is visible: a background tab never polls.
+    refetchIntervalInBackground: false,
+  });
+
+/** Change some alert thresholds; the status is read again with them. */
+export function useUpdateThresholds() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: MonitoringThresholdsUpdate) => api.put<MonitoringThresholds>('/admin/system/thresholds', body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['admin', 'system'] }),
+  });
+}
 
 export const useAdminAnnouncements = () => useQuery({ queryKey: ['admin', 'announcements'], queryFn: () => api.get<AdminAnnouncement[]>('/admin/announcements') });
 

@@ -41,6 +41,7 @@ export type SecurityEventKind =
   | 'admin_update'
   | 'admin_billing'
   | 'admin_market_change'
+  | 'admin_monitoring_change'
   | 'admin_user_suspended'
   | 'admin_user_reactivated'
   | 'admin_support_viewed'

@@ -17,7 +17,7 @@ const run = (over: Partial<AdminJobRun> = {}): AdminJobRun => ({
   ...over,
 });
 
-function status(over: { lastRun?: AdminJobRun | null; scheduled?: boolean; pending?: string[]; production?: boolean; emailConfigured?: boolean; failed7d?: number; marketFailed?: number } = {}): Omit<AdminSystemStatus, 'warnings' | 'generatedAt'> {
+function status(over: { lastRun?: AdminJobRun | null; scheduled?: boolean; pending?: string[]; production?: boolean; emailConfigured?: boolean; failed7d?: number; marketFailed?: number } = {}): Omit<AdminSystemStatus, 'warnings' | 'generatedAt' | 'health' | 'thresholds'> {
   const lastRun = over.lastRun === undefined ? run() : over.lastRun;
   return {
     environment: over.production ? 'production' : 'development',

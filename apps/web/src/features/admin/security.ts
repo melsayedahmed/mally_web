@@ -32,6 +32,7 @@ export const KINDS: Record<string, { label: string; tone: BadgeTone }> = {
   admin_announcement: { label: t('إعلان من الإدارة'), tone: 'brand' },
   admin_update: { label: t('آخر التحديثات'), tone: 'brand' },
   admin_market_change: { label: t('تعديل بيانات البورصة'), tone: 'brand' },
+  admin_monitoring_change: { label: t('تعديل حدود التنبيه'), tone: 'brand' },
   admin_user_suspended: { label: t('إيقاف حساب'), tone: 'danger' },
   admin_user_reactivated: { label: t('إعادة تفعيل حساب'), tone: 'success' },
   admin_support_viewed: { label: t('مدير عرض بيانات حساب (الدعم الفني)'), tone: 'brand' },

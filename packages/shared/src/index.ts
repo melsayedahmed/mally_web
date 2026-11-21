@@ -22,6 +22,8 @@ export * from './gamification/catalog';
 export * from './gamification/types';
 export { ADMIN_MIN_CONTRIBUTORS } from './types/admin';
 export * from './admin/warnings';
+export * from './admin/monitoring';
+export * from './admin/monitoring-evaluate';
 export * from './recurring';
 export * from './salary';
 export * from './credit-cards';

@@ -33,6 +33,8 @@ export interface Database extends Queryable {
   /** Run `fn` inside a transaction; any thrown error rolls everything back. */
   transaction<T>(fn: (tx: Queryable) => Promise<T>): Promise<T>;
   close(): Promise<void>;
+  /** The connection pool right now (PostgreSQL only; the embedded database has none). */
+  poolStats?: () => { total: number; idle: number; waiting: number; max: number };
 }
 
 export interface DatabaseOptions {
@@ -154,6 +156,7 @@ async function openPostgres(connectionString: string, timeZone: string, max: num
     },
     // Idempotent, like PGlite's close().
     close: () => (pool.ended ? Promise.resolve() : pool.end()),
+    poolStats: () => ({ total: pool.totalCount, idle: pool.idleCount, waiting: pool.waitingCount, max }),
   };
   // Fail fast with a clear error when the URL or credentials are wrong.
   await db.query('SELECT 1');

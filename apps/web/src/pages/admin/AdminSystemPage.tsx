@@ -1,14 +1,18 @@
-import type { AdminJobRun, JobStepResult } from '@pfm/shared';
-import { Bell, Bot, CalendarClock, Database, Mail, RefreshCw, ShieldAlert, TriangleAlert } from 'lucide-react';
-import type { ReactNode } from 'react';
+import type { AdminJobRun, AdminSystemStatus, HealthState, JobStepResult, MonitoringPartKey } from '@pfm/shared';
+import { Activity, AppWindow, Bell, Bot, CalendarClock, Database, Mail, RefreshCw, Server, ShieldAlert, TriangleAlert } from 'lucide-react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { Button } from '../../components/ui/Button';
 import { Badge, type BadgeTone, Card, CardHeader } from '../../components/ui/Card';
+import { segment, segmented } from '../../components/ui/Filters';
 import { EmptyState, ErrorState, SkeletonCards } from '../../components/ui/States';
 import { useAdminSystem } from '../../features/admin/hooks';
+import { PartCard, PartTile, StateBadge, StateLegend, ago, stateInfo } from '../../features/admin/monitoring';
 import { KINDS } from '../../features/admin/security';
+import { ThresholdsForm } from '../../features/admin/thresholds';
 import { WarningList, count } from '../../features/admin/ui';
 import { JOB_STEPS as STEPS } from '../../features/admin/warnings';
+import { cn } from '../../lib/cn';
 import { formatTimestamp } from '../../lib/format';
 import { formatNumber, t } from '@pfm/shared';
 import { orDash } from '../../lib/display';
@@ -42,35 +46,171 @@ function RunStatus({ run }: { run: AdminJobRun }) {
   return <Badge tone={s.tone}>{s.label}</Badge>;
 }
 
+type Tab = 'overview' | MonitoringPartKey | 'operations' | 'thresholds';
+const PARTS: MonitoringPartKey[] = ['server', 'database', 'application', 'security'];
+const TABS: { key: Tab; label: string }[] = [
+  { key: 'overview', label: t('نظرة عامة') },
+  { key: 'server', label: t('الخادم') },
+  { key: 'database', label: t('قاعدة البيانات') },
+  { key: 'application', label: t('التطبيق') },
+  { key: 'security', label: t('الأمان') },
+  { key: 'operations', label: t('التشغيل') },
+  { key: 'thresholds', label: t('حدود التنبيه') },
+];
+const PART: Record<MonitoringPartKey, { title: string; icon: ReactNode }> = {
+  server: { title: t('صحة الخادم'), icon: <Server className="size-4" /> },
+  database: { title: t('صحة قاعدة البيانات'), icon: <Database className="size-4" /> },
+  application: { title: t('صحة التطبيق'), icon: <AppWindow className="size-4" /> },
+  security: { title: t('الأمان'), icon: <ShieldAlert className="size-4" /> },
+};
+const DOT: Record<HealthState, string> = { healthy: '', warning: 'bg-amber-500', critical: 'bg-rose-500', unknown: 'bg-slate-400' };
+const isPart = (x: Tab): x is MonitoringPartKey => (PARTS as string[]).includes(x);
+
+/** Auto-refresh choices; remembered in this browser only (a convenience — the page works without it). */
+const REFRESH = [
+  { ms: 0, label: t('إيقاف') },
+  { ms: 30_000, label: t('30 ث') },
+  { ms: 60_000, label: t('دقيقة') },
+  { ms: 300_000, label: t('5 دقائق') },
+];
+const REFRESH_KEY = 'mally.admin.system.refresh';
+function useRefreshChoice(): [number, (ms: number) => void] {
+  const [ms, setMs] = useState<number>(() => {
+    try {
+      const v = Number(localStorage.getItem(REFRESH_KEY) ?? 60_000);
+      return REFRESH.some((r) => r.ms === v) ? v : 60_000;
+    } catch {
+      return 60_000;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(REFRESH_KEY, String(ms));
+    } catch {
+      /* storage unavailable: the choice lasts for this visit */
+    }
+  }, [ms]);
+  return [ms, setMs];
+}
+
 /**
- * /admin/system — operational status: what needs attention (the same list as
- * the overview), the daily scheduled job (each run and its steps), email and
- * push delivery, which integrations are configured (flags only — no secret
- * ever reaches the browser), and the database.
+ * /admin/system — the system status: the overall state and the health of each
+ * part (server, database, application, security) with every check, its state,
+ * when it was read and how fresh that is; the operations it already showed (the
+ * daily job, email, configured services, schema, security events); and the
+ * alert thresholds. "Unknown" (could not check) is always distinct from healthy.
  */
 export function AdminSystemPage() {
-  const q = useAdminSystem();
+  const [refreshMs, setRefreshMs] = useRefreshChoice();
+  const q = useAdminSystem(refreshMs || false);
+  const [tab, setTab] = useState<Tab>('overview');
   if (q.isError) return <ErrorState message={t('تعذر تحميل حالة النظام')} onRetry={() => q.refetch()} />;
   if (q.isPending) return <SkeletonCards count={6} />;
   const s = q.data;
-  const last = s.daily.lastRun;
+  const overall = s.health.overall;
 
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-slate-500">
-          {t('حالة التشغيل في {0} · البيئة:', [formatTimestamp(s.generatedAt)])}{' '}<b className="text-slate-700 dark:text-slate-200">{s.environment === 'production' ? t('الإنتاج') : t('التطوير')}</b>
-        </p>
-        <Button size="sm" variant="secondary" icon={<RefreshCw className="size-4" />} loading={q.isFetching} onClick={() => q.refetch()}>
-          {t('تحديث')}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-lg font-bold text-slate-900 dark:text-white">{t('حالة النظام:')}</span>
+          <span className="flex items-center gap-1.5">
+            {stateInfo(overall).icon}
+            <StateBadge state={overall} />
+          </span>
+          <span className="text-xs text-slate-500" title={formatTimestamp(s.generatedAt)}>
+            {t('آخر فحص: {0}', [ago(s.generatedAt)])} · {t('البيئة:')}{' '}
+            <b className="text-slate-700 dark:text-slate-200">{s.environment === 'production' ? t('الإنتاج') : t('التطوير')}</b>
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-2 text-xs text-slate-500">
+            {t('تحديث تلقائي')}
+            <select
+              className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+              value={refreshMs}
+              onChange={(e) => setRefreshMs(Number(e.target.value))}
+            >
+              {REFRESH.map((r) => (
+                <option key={r.ms} value={r.ms}>
+                  {r.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Button size="sm" variant="secondary" icon={<RefreshCw className="size-4" />} loading={q.isFetching} onClick={() => q.refetch()}>
+            {t('تحديث')}
+          </Button>
+        </div>
       </div>
 
+      <div role="tablist" aria-label={t('أقسام حالة النظام')} className={cn(segmented, 'w-full overflow-x-auto sm:w-fit')}>
+        {TABS.map((x) => (
+          <button
+            key={x.key}
+            type="button"
+            role="tab"
+            aria-selected={tab === x.key}
+            onClick={() => setTab(x.key)}
+            className={cn(segment(tab === x.key), 'shrink-0 whitespace-nowrap px-3 py-1.5 text-sm')}
+          >
+            {x.label}
+            {isPart(x.key) && s.health.parts[x.key].state !== 'healthy' && (
+              <span className={cn('ms-1.5 inline-block size-2 rounded-full', DOT[s.health.parts[x.key].state])} aria-label={stateInfo(s.health.parts[x.key].state).label} />
+            )}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'overview' && <OverviewTab s={s} onOpen={setTab} />}
+      {isPart(tab) && <PartCard title={PART[tab].title} icon={PART[tab].icon} part={s.health.parts[tab]} thresholds={s.thresholds} />}
+      {tab === 'operations' && <OperationsTab s={s} />}
+      {tab === 'thresholds' && <ThresholdsForm thresholds={s.thresholds} />}
+    </div>
+  );
+}
+
+function OverviewTab({ s, onOpen }: { s: AdminSystemStatus; onOpen: (t: Tab) => void }) {
+  const issues = PARTS.flatMap((k) => s.health.parts[k].checks.filter((c) => c.state === 'critical' || c.state === 'warning').map((c) => ({ part: k, c })));
+  const total = s.warnings.length + issues.length;
+  return (
+    <>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {PARTS.map((k) => (
+          <PartTile key={k} title={PART[k].title} icon={PART[k].icon} part={s.health.parts[k]} onOpen={() => onOpen(k)} />
+        ))}
+      </div>
       <Card>
-        <CardHeader title={t('يحتاج انتباهاً')} icon={<TriangleAlert className="size-4" />} actions={s.warnings.length ? <Badge tone="warning">{count(s.warnings.length)}</Badge> : <Badge tone="success">{t('لا شيء')}</Badge>} />
+        <CardHeader title={t('يحتاج انتباهاً')} icon={<TriangleAlert className="size-4" />} actions={total ? <Badge tone="warning">{count(total)}</Badge> : <Badge tone="success">{t('لا شيء')}</Badge>} />
+        {issues.length > 0 && (
+          <ul className="px-5 py-2 text-sm">
+            {issues.map(({ part, c }) => (
+              <li key={c.key} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 py-2 last:border-0 dark:border-slate-800/80">
+                <button type="button" className="text-start font-medium text-brand-700 hover:underline dark:text-brand-400" onClick={() => onOpen(part)}>
+                  {PART[part].title}
+                </button>
+                <StateBadge state={c.state} />
+              </li>
+            ))}
+          </ul>
+        )}
         <WarningList warnings={s.warnings} />
       </Card>
+      <Card>
+        <CardHeader title={t('معاني الحالات')} icon={<Activity className="size-4" />} />
+        <div className="px-5 py-4">
+          <StateLegend />
+        </div>
+      </Card>
+    </>
+  );
+}
 
+/** What the page showed before: the daily job and its steps, email, configured services, the schema, security events. */
+function OperationsTab({ s }: { s: AdminSystemStatus }) {
+  const last = s.daily.lastRun;
+  return (
+    <div className="flex flex-col gap-5">
       <Card>
         <CardHeader
           title={t('المهمة اليومية المجدولة')}
@@ -175,12 +315,18 @@ export function AdminSystemPage() {
         </Card>
 
         <Card>
-          <CardHeader title={t('قاعدة البيانات')} subtitle={t('الترحيلات تُطبَّق تلقائياً مع أول طلب لكل نسخة جديدة')} icon={<Database className="size-4" />} />
+          <CardHeader title={t('قاعدة البيانات')} subtitle={t('الترحيلات الجديدة تُطبَّق في الإنتاج بعد نسخة احتياطية وموافقة')} icon={<Database className="size-4" />} />
           <dl className="px-5 py-3 text-sm">
             <Row label={t('زمن الاستجابة')}>
               <span className="num">{t('{0} مللي ثانية', [s.database.latencyMs])}</span>
             </Row>
-            <Row label={t('الحجم')}>{s.database.sizeBytes === null ? t('غير متاح') : <span className="num">{t('{0} ميجابايت', [formatNumber(s.database.sizeBytes / 1024 / 1024, { minimumFractionDigits: 1, maximumFractionDigits: 1 })])}</span>}</Row>
+            <Row label={t('الحجم')}>
+              {s.database.sizeBytes === null ? (
+                t('غير متاح')
+              ) : (
+                <span className="num">{t('{0} ميجابايت', [formatNumber(s.database.sizeBytes / 1024 / 1024, { minimumFractionDigits: 1, maximumFractionDigits: 1 })])}</span>
+              )}
+            </Row>
             <Row label={t('الترحيلات المطبقة')}>
               <span className="num">
                 {count(s.migrations.applied)} / {count(s.migrations.known)}

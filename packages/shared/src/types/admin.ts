@@ -1,6 +1,8 @@
 /** Admin dashboard API shapes. Every figure is a server-side aggregate; money stays an exact decimal string. */
 import type { MoneyString } from '../money';
 import type { UserRole } from './api';
+import type { MonitoringHealth } from '../admin/monitoring-evaluate';
+import type { MonitoringThresholds } from '../admin/monitoring';
 
 export type AdminRange = '7d' | '30d' | '90d' | '1y';
 export type UserStatus = 'active' | 'suspended';
@@ -272,6 +274,10 @@ export interface AdminSystemStatus {
   /** Security-log entries of the last 24 hours, by kind. */
   security24h: { kind: string; count: number }[];
   warnings: AdminWarning[];
+  /** Health of each part (server, database, application, security) with every check, its state and freshness. */
+  health: MonitoringHealth;
+  /** The alert thresholds in force (administrators change them on the status page). */
+  thresholds: MonitoringThresholds;
 }
 
 /** A sent announcement with delivery counts (no recipient list). */

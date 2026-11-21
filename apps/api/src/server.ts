@@ -3,6 +3,7 @@ import { createApplication } from './bootstrap';
 import { loadConfig } from './config';
 import { enabledSources } from './market-data/news-sources';
 import { startNewsSchedule } from './market-data/news-schedule';
+import { startMonitoringSampler } from './services/monitoring.service';
 
 const config = loadConfig();
 // TRUST_PROXY=true only behind a reverse proxy that overwrites X-Forwarded-For (deploy/vps: Caddy),
@@ -24,8 +25,12 @@ const news = startNewsSchedule(db, sources, {
 });
 if (sources.length) app.log.info({ sources: sources.map((s) => s.id) }, 'News schedule started (every 20 minutes)');
 
+// Monitoring history for the admin status page: database counters every few minutes, kept 30 days.
+const sampler = startMonitoringSampler(db, { onError: () => app.log.warn('Monitoring sample not recorded') });
+
 const shutdown = async () => {
   news.stop();
+  sampler.stop();
   await app.close();
   await db.close();
   process.exit(0);
