@@ -1,4 +1,4 @@
-import { AccountBreakdown } from '../features/investments/account';
+import { AccountBreakdown, SettlementStrip } from '../features/investments/account';
 import { INVESTMENT_TX_LABELS, type InvestmentPriceRecord, type InvestmentTransaction, type InvestmentTxType, type InvestmentValuation } from '@pfm/shared';
 import { formatMoney } from '../lib/money';
 import { ArrowDownToLine, ArrowUpFromLine, BellPlus, Coins, FileBarChart, History, LineChart, MoreHorizontal, Pencil, Receipt, Settings2, ShoppingCart, Tag, Trash2, TrendingDown, Undo2 } from 'lucide-react';
@@ -87,7 +87,7 @@ export function InvestmentDetailPage() {
   const alerts = useAlerts(Number.isInteger(id) ? id : undefined);
   const navigate = useNavigate();
   const toast = useToast();
-  const { setStatus, removePortfolio, removeValuation, removePrice, removeAsset } = useInvestmentMutations();
+  const { setStatus, setSettlementDays, removePortfolio, removeValuation, removePrice, removeAsset } = useInvestmentMutations();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [params, setParams] = useSearchParams();
   const tab: Tab = tabFromParam(params.get('tab'));
@@ -219,6 +219,7 @@ export function InvestmentDetailPage() {
       </section>
 
       <AccountBreakdown account={d.account} title={tl('هذه المحفظة — أين كل جنيه')} />
+      <SettlementStrip settlement={d.settlement} busy={setSettlementDays.isPending} onChangeDays={d.portfolio.status === 'active' ? (days) => void setSettlementDays.mutateAsync({ id: d.portfolio.id, settlementDays: days }).catch(failMsg) : undefined} />
       <HoldingsTable detail={d} onAction={onHolding} alertCounts={alertCounts} />
       <MarketStatusLine market={d.market} />
       <AllocationSection detail={d} />

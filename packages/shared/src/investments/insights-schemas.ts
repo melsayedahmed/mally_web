@@ -402,6 +402,8 @@ export interface InvestmentDividendsView {
   figuresDividends: MoneyString;
   /** Received dividend transactions not linked to a record (can be linked when confirming a record). */
   unlinkedTransactions: { id: number; assetId: number; date: IsoDate; net: MoneyString }[];
+  /** Received dividends recorded without their stock, oldest first after sorting by the page; link each to its stock once. */
+  unassigned: { id: number; date: IsoDate; gross: MoneyString; fees: MoneyString; taxes: MoneyString; net: MoneyString; notes: string | null }[];
 }
 
 export interface InvestmentJournalEntry {

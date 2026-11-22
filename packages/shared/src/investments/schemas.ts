@@ -21,6 +21,7 @@ import {
 } from './engine';
 import type { InvestmentAccountFigures } from './account';
 import type { CorporateEvent } from './engine';
+import type { CashSettlement } from './settlement';
 import type { ConcentrationReport } from './planning';
 import { type DayChange, INVESTMENT_ALERT_CONDITIONS, type InvestmentAlertCondition, type PortfolioAllocation, type PriceChartPoint } from './analytics';
 import { t } from '../i18n';
@@ -91,6 +92,8 @@ export const investmentPortfolioCreateSchema = z
 export type InvestmentPortfolioCreate = z.output<typeof investmentPortfolioCreateSchema>;
 
 export const investmentPortfolioUpdateSchema = z.object({ name: requiredText(60), description: optionalText(500) });
+/** T+N: business days until a sale's cash is available. */
+export const investmentSettlementDaysSchema = z.object({ settlementDays: z.coerce.number({ error: t('اختر عدد أيام التسوية') }).int().min(0, { error: t('بين 0 و3 أيام') }).max(3, { error: t('بين 0 و3 أيام') }) });
 export type InvestmentPortfolioUpdate = z.output<typeof investmentPortfolioUpdateSchema>;
 
 /** Changing how a portfolio is funded is always explicit. */
@@ -144,7 +147,8 @@ export const investmentTransactionSchema = z.discriminatedUnion(
       fundFromNewCapital: z.boolean().default(false),
     }),
     z.object({ type: z.literal('sell'), ...trade }),
-    z.object({ type: z.literal('dividend'), ...base, assetId: entityId, amount: positiveMoney, fees: zeroMoney, taxes: zeroMoney }),
+    /** assetId empty = an unassigned dividend (cash in, linked to its stock later). */
+    z.object({ type: z.literal('dividend'), ...base, assetId: optionalEntityId, amount: positiveMoney, fees: zeroMoney, taxes: zeroMoney }),
     z.object({ type: z.literal('deposit'), ...base, amount: positiveMoney, walletId: optionalEntityId }),
     z.object({ type: z.literal('withdrawal'), ...base, amount: positiveMoney, walletId: optionalEntityId }),
     z.object({ type: z.literal('fee'), ...base, amount: positiveMoney, assetId: optionalEntityId }),
@@ -157,6 +161,8 @@ export type InvestmentTransactionInput = z.output<typeof investmentTransactionSc
 export const investmentReverseSchema = z.object({ reason: requiredText(300) });
 /** A transaction's note only: no amount, date or quantity changes (those go through a correction). */
 export const investmentTransactionNotesSchema = z.object({ notes: optionalText(500) });
+/** The stock an unassigned dividend came from (set once). */
+export const dividendStockSchema = z.object({ assetId: entityId });
 /** Correct a transaction: reverse it and record the corrected one, atomically. */
 export const investmentCorrectSchema = z.object({ reason: requiredText(300), transaction: investmentTransactionSchema });
 
@@ -221,24 +227,35 @@ const optionalPercent = z
 
 const alertRule = {
   condition: choice(INVESTMENT_ALERT_CONDITIONS),
-  /** price_above / price_below. */
+  /** price_above / price_below / near_price (the stop-loss or target it watches). */
   targetPrice: optionalPrice,
-  /** change_up / change_down: the price the change is measured from, and by how much. */
+  /** change_up / change_down: the price the change is measured from, and by how much (near_price: how close; day_move: how big a move). */
   referencePrice: optionalPrice,
   changePercent: optionalPercent,
   note: optionalText(200),
 };
+/** Which fields each alert rule uses. */
+export const ALERT_RULE_FIELDS: Readonly<Record<InvestmentAlertCondition, { target: boolean; reference: boolean; percent: boolean }>> = {
+  price_above: { target: true, reference: false, percent: false },
+  price_below: { target: true, reference: false, percent: false },
+  change_up: { target: false, reference: true, percent: true },
+  change_down: { target: false, reference: true, percent: true },
+  near_price: { target: true, reference: false, percent: true },
+  day_move: { target: false, reference: false, percent: true },
+};
 const alertShape = (v: { condition: InvestmentAlertCondition; targetPrice: string | null; referencePrice: string | null; changePercent: string | null }, ctx: z.RefinementCtx) => {
-  const byPrice = v.condition === 'price_above' || v.condition === 'price_below';
-  if (byPrice && !v.targetPrice) ctx.addIssue({ code: 'custom', path: ['targetPrice'], message: t('أدخل السعر المستهدف') });
-  if (!byPrice && !v.referencePrice) ctx.addIssue({ code: 'custom', path: ['referencePrice'], message: t('أدخل السعر المرجعي') });
-  if (!byPrice && !v.changePercent) ctx.addIssue({ code: 'custom', path: ['changePercent'], message: t('أدخل نسبة التغير') });
-  if (v.condition === 'change_down' && v.changePercent && new FinanceDecimal(v.changePercent).gte(100)) {
-    ctx.addIssue({ code: 'custom', path: ['changePercent'], message: t('نسبة الانخفاض أقل من 100%') });
+  const f = ALERT_RULE_FIELDS[v.condition];
+  if (f.target && !v.targetPrice) ctx.addIssue({ code: 'custom', path: ['targetPrice'], message: t('أدخل السعر المستهدف') });
+  if (f.reference && !v.referencePrice) ctx.addIssue({ code: 'custom', path: ['referencePrice'], message: t('أدخل السعر المرجعي') });
+  if (f.percent && !v.changePercent) ctx.addIssue({ code: 'custom', path: ['changePercent'], message: t('أدخل نسبة التغير') });
+  if ((v.condition === 'change_down' || v.condition === 'near_price' || v.condition === 'day_move') && v.changePercent && new FinanceDecimal(v.changePercent).gte(100)) {
+    ctx.addIssue({ code: 'custom', path: ['changePercent'], message: v.condition === 'change_down' ? t('نسبة الانخفاض أقل من 100%') : t('النسبة أقل من 100%') });
   }
 };
-const clearUnused = <T extends { condition: InvestmentAlertCondition; targetPrice: string | null; referencePrice: string | null; changePercent: string | null }>(v: T): T =>
-  v.condition === 'price_above' || v.condition === 'price_below' ? { ...v, referencePrice: null, changePercent: null } : { ...v, targetPrice: null };
+const clearUnused = <T extends { condition: InvestmentAlertCondition; targetPrice: string | null; referencePrice: string | null; changePercent: string | null }>(v: T): T => {
+  const f = ALERT_RULE_FIELDS[v.condition];
+  return { ...v, targetPrice: f.target ? v.targetPrice : null, referencePrice: f.reference ? v.referencePrice : null, changePercent: f.percent ? v.changePercent : null };
+};
 
 /** A price alert on one stock of a portfolio (owned or only watched). */
 export const investmentAlertSchema = z.object({ assetId: entityId, ...alertRule }).superRefine(alertShape).transform(clearUnused);
@@ -266,6 +283,8 @@ export interface InvestmentPortfolio {
   concentrationHighLimit: string;
   /** Warning threshold for one sector (your classification), e.g. "50.00". */
   sectorLimit: string;
+  /** Business days until a sale's cash is available (T+0 … T+3). */
+  settlementDays: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -421,6 +440,8 @@ export interface InvestmentPortfolioDetail extends InvestmentPortfolioSummary {
   concentration: ConcentrationReport;
   /** Applied corporate actions (bonus, split, spin-off) as the engine replays them — every replay of this history includes them. */
   corporateEvents: CorporateEvent[];
+  /** Cash split into available and still settling (T+N); the cash total is unchanged. */
+  settlement: CashSettlement;
 }
 
 /** Recorded prices of one stock, for its chart. */
@@ -447,8 +468,8 @@ export interface InvestmentAlert {
   assetName: string;
   symbol: string | null;
   condition: InvestmentAlertCondition;
-  /** The price the alert fires at (computed for percentage alerts). */
-  targetPrice: string;
+  /** The price the alert fires at (computed for percentage alerts; the watched price for near_price; null for day_move). */
+  targetPrice: string | null;
   referencePrice: string | null;
   changePercent: string | null;
   note: string | null;

@@ -28,6 +28,8 @@ import {
   addDays,
   alertConditionMet,
   alertTargetPrice,
+  cashSettlement,
+  dayMovePercent,
   adjustResolvedPrice,
   type CorporateActionRecord,
   type CorporateEvent,
@@ -364,6 +366,7 @@ export async function getPortfolioDetail(q: Queryable, market: MarketData, id: n
     dayChange: c.dayChange,
     concentration: c.concentration,
     corporateEvents: l.events,
+    settlement: cashSettlement(l.transactions, c.figures.cash, l.portfolio.settlementDays, today),
   };
 }
 
@@ -458,6 +461,14 @@ export async function setConcentrationLimit(db: Database, id: number, limit: str
   await db.transaction(async (tx) => {
     await requirePortfolio(tx, id, true);
     await repo.updatePortfolio(tx, id, { concentration_limit: limit });
+  });
+}
+
+/** T+N for the portfolio: only how its cash is split for display (available / still settling) changes. */
+export async function setSettlementDays(db: Database, id: number, days: number): Promise<void> {
+  await db.transaction(async (tx) => {
+    await requirePortfolio(tx, id, true);
+    await repo.updatePortfolio(tx, id, { settlement_days: String(days) });
   });
 }
 
@@ -760,6 +771,22 @@ export async function updateTransactionNotes(db: Database, id: number, notes: st
   });
 }
 
+/**
+ * Link an unassigned dividend to the stock it came from (once). The amount, date and cash stay as recorded; the
+ * dividend moves into that stock's dividends and income. The previous row is kept in the audit log.
+ */
+export async function assignDividendStock(db: Database, id: number, assetId: number): Promise<number> {
+  return db.transaction(async (tx) => {
+    const t = await requireTransaction(tx, id);
+    await requirePortfolio(tx, t.portfolioId, true);
+    if (t.type !== 'dividend' || t.assetId !== null) throw new FinancialRuleError('INVALID_STATE', 'هذه ليست توزيعة غير محددة؛ السهم يُحدَّد مرة واحدة فقط');
+    const asset = await requireAsset(tx, assetId);
+    if (asset.portfolioId !== t.portfolioId) throw new FinancialRuleError('INVALID_REFERENCE', 'السهم المحدد لا يخص هذه المحفظة', { field: 'assetId' });
+    if (!(await repo.assignDividendAsset(tx, id, assetId))) throw new FinancialRuleError('INVALID_STATE', 'العملية معكوسة أو مرتبطة بسهم بالفعل');
+    return t.portfolioId;
+  });
+}
+
 // ---------------------------------------------------------------- manual prices and valuations
 
 /**
@@ -918,7 +945,8 @@ export async function searchSecurities(q: Queryable, market: MarketData, text: s
 
 // ---------------------------------------------------------------- price alerts
 
-type CurrentPrice = { point: PricePoint; observedAt: string; stale: boolean };
+/** previousClose: the stock's last recorded close on an earlier day than the current price (for daily-move alerts). */
+type CurrentPrice = { point: PricePoint; observedAt: string; stale: boolean; previousClose: string | null };
 
 /** The price that values each stock now (same precedence as the figures), with when it was recorded. */
 async function currentPrices(q: Queryable, market: MarketData, assets: readonly Omit<InvestmentAsset, 'security'>[], today: IsoDate): Promise<Map<number, CurrentPrice | null>> {
@@ -933,7 +961,16 @@ async function currentPrices(q: Queryable, market: MarketData, assets: readonly 
     const quote = a.priceSource === 'provider' && a.securityId ? quotes.filter((x) => x.securityId === a.securityId).at(-1) : undefined;
     const price = manual.filter((p) => p.assetId === a.id).at(-1);
     const current = quote ? { point: quotePoint({ ...quote, stale: false }), observedAt: quote.retrievedAt } : price ? { point: manualPoint(price), observedAt: price.updatedAt } : null;
-    out.set(a.id, current ? { ...current, stale: resolvePrice(current.point, today)!.stale } : null);
+    if (!current) {
+      out.set(a.id, null);
+      continue;
+    }
+    // The close before the current price's day, from your prices and the provider's (the later one of that day).
+    const earlier = [
+      ...manual.filter((p) => p.assetId === a.id && p.priceDate < current.point.date).map((p) => ({ date: p.priceDate, price: p.price })),
+      ...(a.priceSource === 'provider' && a.securityId ? quotes.filter((x) => x.securityId === a.securityId && x.marketDate < current.point.date).map((x) => ({ date: x.marketDate, price: x.price })) : []),
+    ].sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0));
+    out.set(a.id, { ...current, stale: resolvePrice(current.point, today)!.stale, previousClose: earlier.at(-1)?.price ?? null });
   }
   return out;
 }
@@ -963,7 +1000,7 @@ function toAlert(r: repo.AlertRow, current: CurrentPrice | null | undefined): In
     triggeredSource: r.triggeredSource,
     lastCheckedAt: r.lastCheckedAt,
     currentPrice: current ? { price: current.point.price, date: current.point.date, source: current.point.source, stale: current.stale, observedAt: current.observedAt } : null,
-    meetsNow: current ? alertConditionMet(rule, current.point.price) : false,
+    meetsNow: current ? alertConditionMet(rule, current.point.price, current.previousClose) : false,
   };
 }
 
@@ -1044,18 +1081,24 @@ export async function evaluateAlerts(q: Queryable, market: MarketData, today: Is
   const quiet: number[] = [];
   for (const al of pending) {
     const c = current.get(al.assetId);
-    const fires = c && !c.stale && Date.parse(c.observedAt) > Date.parse(al.armedAt) && alertConditionMet(al, c.point.price);
+    const fires = c && !c.stale && Date.parse(c.observedAt) > Date.parse(al.armedAt) && alertConditionMet(al, c.point.price, c.previousClose);
     if (!c || !fires || !(await repo.markAlertTriggered(q, al.id, al.armedAt, { price: c.point.price, date: c.point.date, source: c.point.source }))) {
       quiet.push(al.id);
       continue;
     }
     triggered++;
     const target = alertTargetPrice(al);
+    const rule =
+      al.condition === 'day_move'
+        ? `${INVESTMENT_ALERT_LABELS[al.condition]} ${al.changePercent}% (من ${priceText(c.previousClose!)} إلى ${priceText(c.point.price)}: ${dayMovePercent(c.point.price, c.previousClose)}%)`
+        : al.condition === 'near_price'
+          ? `${INVESTMENT_ALERT_LABELS[al.condition]} ${priceText(target!)} في حدود ${al.changePercent}%`
+          : `${INVESTMENT_ALERT_LABELS[al.condition]} ${priceText(target!)}${al.changePercent ? ` (${al.changePercent}% من ${priceText(al.referencePrice!)})` : ''}`;
     await repo.notifyAlert(
       q,
       al.id,
       `تنبيه سعر: ${al.assetName}${al.symbol ? ` (${al.symbol})` : ''}`,
-      `سعر «${al.assetName}» ${priceText(c.point.price)} بتاريخ ${c.point.date} (${sourceText(c.point)}). الشرط: ${INVESTMENT_ALERT_LABELS[al.condition]} ${priceText(target)}${al.changePercent ? ` (${al.changePercent}% من ${priceText(al.referencePrice!)})` : ''}. التنبيهات ليست لحظية؛ تُفحص عند تسجيل سعر جديد.`,
+      `سعر «${al.assetName}» ${priceText(c.point.price)} بتاريخ ${c.point.date} (${sourceText(c.point)}). الشرط: ${rule}${al.note ? ` — ${al.note}` : ''}. التنبيهات ليست لحظية؛ تُفحص عند تسجيل سعر جديد.`,
     );
   }
   await repo.touchAlertsChecked(q, quiet);

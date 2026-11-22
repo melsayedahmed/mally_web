@@ -5,6 +5,7 @@
  * price is recorded — never described as real time.
  */
 import {
+  ALERT_RULE_FIELDS,
   INVESTMENT_ALERT_CONDITIONS,
   INVESTMENT_ALERT_LABELS,
   type InvestmentAlert,
@@ -35,8 +36,10 @@ import { t } from '@pfm/shared';
 const byPrice = (c: InvestmentAlertCondition) => c === 'price_above' || c === 'price_below';
 
 export function alertRuleText(a: Pick<InvestmentAlert, 'condition' | 'targetPrice' | 'referencePrice' | 'changePercent'>) {
-  if (byPrice(a.condition)) return t('{0} {1} ج.م', [INVESTMENT_ALERT_LABELS[a.condition], formatPrice(a.targetPrice)]);
-  return t('{0} {1}% من {2} ← {3} ج.م', [a.condition === 'change_up' ? t('ارتفاع') : t('انخفاض'), Number(a.changePercent), formatPrice(a.referencePrice!), formatPrice(a.targetPrice)]);
+  if (a.condition === 'day_move') return t('حركة يومية {0}% أو أكثر (صعوداً أو هبوطاً)', [Number(a.changePercent)]);
+  if (a.condition === 'near_price') return t('يقترب من {0} ج.م في حدود {1}%', [formatPrice(a.targetPrice!), Number(a.changePercent)]);
+  if (byPrice(a.condition)) return t('{0} {1} ج.م', [INVESTMENT_ALERT_LABELS[a.condition], formatPrice(a.targetPrice!)]);
+  return t('{0} {1}% من {2} ← {3} ج.م', [a.condition === 'change_up' ? t('ارتفاع') : t('انخفاض'), Number(a.changePercent), formatPrice(a.referencePrice!), formatPrice(a.targetPrice!)]);
 }
 
 /** How alerts are checked, in one line (never "real time"). */
@@ -197,7 +200,7 @@ export function AlertModal({ detail, alert, assetId, onClose }: { detail: Invest
   const { form, set, errors, submit } = useEntityForm({
     assetId: String(firstAsset),
     condition: (alert?.condition ?? 'price_above') as InvestmentAlertCondition,
-    targetPrice: alert && byPrice(alert.condition) ? Number(alert.targetPrice).toString() : '',
+    targetPrice: alert && ALERT_RULE_FIELDS[alert.condition].target && alert.targetPrice ? Number(alert.targetPrice).toString() : '',
     referencePrice: (() => {
       const ref = alert?.referencePrice ?? holding(firstAsset)?.price?.price ?? holding(firstAsset)?.averageCost;
       return ref ? Number(ref).toString() : '';
@@ -219,7 +222,11 @@ export function AlertModal({ detail, alert, assetId, onClose }: { detail: Invest
   // Preview of the price the alert fires at, from what is typed (only when valid).
   const parsed = investmentAlertSchema.safeParse(prepare(form));
   const target = parsed.success ? alertTargetPrice(parsed.data) : null;
-  const meetsNow = parsed.success && current ? alertConditionMet(parsed.data, current.price) : false;
+  const meetsNow = parsed.success && current && form.condition !== 'day_move' ? alertConditionMet(parsed.data, current.price) : false;
+  const fields = ALERT_RULE_FIELDS[form.condition];
+  const percentField = (label: string, placeholder: string) => (
+    <TextField label={label} required inputMode="decimal" dir="ltr" value={form.changePercent} onChange={(e) => set('changePercent', e.target.value)} error={errors.changePercent} placeholder={placeholder} />
+  );
 
   return (
     <Modal
@@ -265,7 +272,14 @@ export function AlertModal({ detail, alert, assetId, onClose }: { detail: Invest
             </option>
           ))}
         </SelectField>
-        {byPrice(form.condition) ? (
+        {form.condition === 'day_move' ? (
+          percentField(t('نسبة الحركة في اليوم (%)'), '5')
+        ) : form.condition === 'near_price' ? (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <TextField money label={t('السعر المراقَب (وقف الخسارة أو الهدف)')} required inputMode="decimal" dir="ltr" value={form.targetPrice} onChange={(e) => set('targetPrice', e.target.value)} error={errors.targetPrice} placeholder="0.00" />
+            {percentField(t('في حدود (%)'), '3')}
+          </div>
+        ) : fields.target ? (
           <TextField money label={t('السعر المستهدف (ج.م)')} required inputMode="decimal" dir="ltr" value={form.targetPrice} onChange={(e) => set('targetPrice', e.target.value)} error={errors.targetPrice} placeholder="0.00" />
         ) : (
           <div className="grid gap-3 sm:grid-cols-2">
@@ -282,9 +296,22 @@ export function AlertModal({ detail, alert, assetId, onClose }: { detail: Invest
             <TextField label={t('نسبة التغير (%)')} required inputMode="decimal" dir="ltr" value={form.changePercent} onChange={(e) => set('changePercent', e.target.value)} error={errors.changePercent} placeholder="10" />
           </div>
         )}
-        {target && (
+        {form.condition === 'day_move' && parsed.success && (
+          <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
+            {t('يتحقق عندما يختلف سعر جديد عن آخر إغلاق مسجل قبل يومه بـ {0}% أو أكثر، صعوداً أو هبوطاً.', [Number(parsed.data.changePercent)])}
+          </p>
+        )}
+        {target && form.condition !== 'day_move' && (
           <p className={cn('rounded-xl px-3 py-2 text-sm', meetsNow ? 'bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-200' : 'bg-slate-50 text-slate-700 dark:bg-slate-800/60 dark:text-slate-200')}>
-            {t('يتحقق عند سعر')}{' '}<b className="num">{formatPrice(target)}</b>{' '}{t('ج.م')}{' '}{form.condition === 'price_above' || form.condition === 'change_up' ? t('أو أعلى') : t('أو أقل')}.
+            {form.condition === 'near_price' && parsed.success ? (
+              <>
+                {t('يتحقق عند سعر بين')}{' '}<b className="num">{formatPrice((Number(target) * (1 - Number(parsed.data.changePercent) / 100)).toFixed(4))}</b>{' '}{t('و')}{' '}<b className="num">{formatPrice((Number(target) * (1 + Number(parsed.data.changePercent) / 100)).toFixed(4))}</b>{' '}{t('ج.م')}.
+              </>
+            ) : (
+              <>
+                {t('يتحقق عند سعر')}{' '}<b className="num">{formatPrice(target)}</b>{' '}{t('ج.م')}{' '}{form.condition === 'price_above' || form.condition === 'change_up' ? t('أو أعلى') : t('أو أقل')}.
+              </>
+            )}
             {meetsNow && t(' السعر الحالي يحقق الشرط بالفعل؛ سيصلك التنبيه عند أول سعر جديد يحققه.')}
           </p>
         )}

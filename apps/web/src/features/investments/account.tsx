@@ -6,7 +6,9 @@
  * only lays them out.
  */
 import { formatPercent } from '@pfm/shared';
-import type { InvestmentAccountFigures } from '@pfm/shared';
+import { type CashSettlement, type InvestmentAccountFigures, SETTLEMENT_DAYS_OPTIONS } from '@pfm/shared';
+import { formatMoney } from '../../lib/money';
+import { formatShortDate } from '../../lib/format';
 import { Money } from '@pfm/shared';
 import { Info } from 'lucide-react';
 import { MoneyText } from '../../components/ui/Card';
@@ -104,6 +106,53 @@ export function AccountBreakdown({ account, title = t('حساب البورصة �
           {account.unvalued ? t(' {0} محفظة بتقييم يدوي لم تُقيَّم بعد خارج الإجمالي والأداء.', [account.unvalued]) : ''}
         </span>
       </p>
+    </section>
+  );
+}
+
+/**
+ * Cash available now vs. sale proceeds still settling (T+N), as a broker shows it. Only a display split of the
+ * same cash; the portfolio's T+N is chosen here.
+ */
+export function SettlementStrip({ settlement, onChangeDays, busy }: { settlement: CashSettlement; onChangeDays?: (days: number) => void; busy?: boolean }) {
+  const pending = !Money.of(settlement.pending).isZero();
+  return (
+    <section aria-label={t('تسوية النقدية')} className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-2xl bg-white px-4 py-3 text-sm shadow-xs ring-1 ring-slate-200/80 sm:px-5 dark:bg-slate-900 dark:ring-slate-800">
+      <div>
+        <p className="text-xs text-slate-500">{t('متاح الآن')}</p>
+        <p className="font-bold text-slate-900 dark:text-white">
+          <MoneyText value={settlement.available} />
+        </p>
+      </div>
+      <div>
+        <p className="text-xs text-slate-500">{t('تحت التسوية')}</p>
+        <p className={cn('font-bold', pending ? 'text-amber-700 dark:text-amber-300' : 'text-slate-900 dark:text-white')}>
+          <MoneyText value={settlement.pending} />
+        </p>
+      </div>
+      {pending && (
+        <ul className="text-xs text-slate-600 dark:text-slate-300">
+          {settlement.items.slice(0, 4).map((i) => (
+            <li key={i.transactionId}>{t('{0} تُتاح في {1}', [formatMoney(i.amount), formatShortDate(i.settlesOn)])}</li>
+          ))}
+        </ul>
+      )}
+      <label className="ms-auto flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+        {t('تسوية البيع')}
+        <select
+          className="rounded-lg bg-white px-2 py-1 text-xs ring-1 ring-slate-300 dark:bg-slate-950 dark:ring-slate-700"
+          value={settlement.days}
+          disabled={!onChangeDays || busy}
+          onChange={(e) => onChangeDays?.(Number(e.target.value))}
+        >
+          {SETTLEMENT_DAYS_OPTIONS.map((d) => (
+            <option key={d} value={d}>
+              T+{d}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="basis-full text-[11px] leading-4 text-slate-500">{t('النقدية نفسها مقسمة فقط: حصيلة البيع تُتاح بعد أيام العمل المحددة (الأحد–الخميس). العطلات الرسمية غير معروفة للتطبيق، فقد تسبق الإتاحة هنا الوسيط بيوم.')}</p>
     </section>
   );
 }

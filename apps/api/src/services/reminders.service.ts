@@ -21,11 +21,17 @@
  *   expense reminder — an active user (expense in the last 30 days) hasn't
  *   recorded one for 3+ days; once per gap
  *   monthly summary — first week of a month, for last month's activity
+ * Stock market (lead 3 days: within 3 days, tomorrow, today):
+ *   rights issue — the subscription opens (today), its last day, and the last day to sell the rights
+ *   your offerings (IPO / public offering you track) — the subscription's last day
+ *   dividends you recorded (expected / announced / confirmed) — the ex-date (coupon date) and the payment day
+ *   your stock calendar — each event (general assembly, results, dividend, disclosure, other)
  * Late runs never back-fill old events (bounded windows above).
  */
-import { type AssociationFrequency, type IsoDate, type PayoutFrequency, Money, certificateReturnLabel, addMonths, associationPeriodName, associationShareName, daysBetween, formatMoney, periodStartDate } from '@pfm/shared';
+import { type AssociationFrequency, type IsoDate, type PayoutFrequency, Money, certificateReturnLabel, addDays, addMonths, associationPeriodName, associationShareName, daysBetween, formatMoney, periodStartDate } from '@pfm/shared';
 import type { Queryable } from '../db/client';
 import { PAID_INSTALLMENTS_SQL } from '../repositories/associations.repo';
+import { planState } from './billing.service';
 import { type NewNotification, notify } from './notifications.service';
 
 const day = (n: number) => (n === 1 ? 'يوم واحد' : n === 2 ? 'يومين' : n <= 10 ? `${n} أيام` : `${n} يوماً`);
@@ -323,6 +329,93 @@ export async function generateReminders(q: Queryable, today: IsoDate, userId: nu
         metadata: { month: label, income: m.income, expenses: m.expenses, currency },
         dedupeKey: `summary:${label}`,
       });
+    }
+  }
+
+  // ---------------------------------------------------- stock market events (rights, offerings, coupons, calendar)
+  {
+    const when = (d: number) => (d === 0 ? 'اليوم' : d === 1 ? 'غداً' : `خلال ${day(d)}`);
+    const stage = (d: number) => (d === 0 ? 'today' : d === 1 ? 'tomorrow' : 'soon');
+    const event = async (user: number, key: string, date: string, d: number, title: string, message: string, actionUrl: string, metadata: Record<string, unknown>) =>
+      send(user, { category: 'financial', type: 'investment_event', title, message, actionUrl, metadata: { ...metadata, date, daysLeft: d }, dedupeKey: `inv-event:${key}:${stage(d)}:${date}` });
+
+    // Rights issues: the subscription window and the rights' trading window.
+    const { rows: rights } = await q.query<{ id: number; user_id: number; portfolio_id: number; name: string; start: string | null; end: string | null; trade_end: string | null; d_start: number | null; d_end: number | null; d_trade: number | null }>(
+      `SELECT c.id, c.user_id, c.portfolio_id, a.name, c.subscription_start::text AS start, c.subscription_end::text AS "end", c.rights_trading_end::text AS trade_end,
+              (c.subscription_start - $1::date) AS d_start, (c.subscription_end - $1::date) AS d_end, (c.rights_trading_end - $1::date) AS d_trade
+         FROM investment_corporate_actions c JOIN investment_assets a ON a.id = c.asset_id
+        WHERE c.action_type = 'rights' AND c.status = 'announced' AND ($2::int IS NULL OR c.user_id = $2)
+          AND ((c.subscription_start - $1::date) = 0 OR (c.subscription_end - $1::date) BETWEEN 0 AND 3 OR (c.rights_trading_end - $1::date) BETWEEN 0 AND 3)`,
+      [today, userId],
+    );
+    for (const r of rights) {
+      const url = '/investments/actions';
+      if (r.d_start === 0 && r.start) await event(r.user_id, `rights-open:${r.id}`, r.start, 0, `بدء الاكتتاب في حق أولوية ${r.name}`, `فترة الاكتتاب في حق أولوية «${r.name}» تبدأ اليوم${r.end ? ` وتنتهي ${r.end}` : ''}.`, url, { actionId: r.id });
+      if (r.d_end !== null && r.d_end >= 0 && r.d_end <= 3 && r.end) await event(r.user_id, `rights-end:${r.id}`, r.end, r.d_end, `آخر يوم للاكتتاب في حق أولوية ${r.name}`, `فترة الاكتتاب في حق أولوية «${r.name}» تنتهي ${when(r.d_end)} (${r.end}). الحق غير المكتتب فيه ينتهي بلا قيمة.`, url, { actionId: r.id });
+      if (r.d_trade !== null && r.d_trade >= 0 && r.d_trade <= 3 && r.trade_end) await event(r.user_id, `rights-trade-end:${r.id}`, r.trade_end, r.d_trade, `آخر يوم لبيع حق أولوية ${r.name}`, `تداول حق أولوية «${r.name}» ينتهي ${when(r.d_trade)} (${r.trade_end}).`, url, { actionId: r.id });
+    }
+
+    // Offerings you track (IPOs and public offerings): the subscription's last day.
+    const { rows: offers } = await q.query<{ id: number; user_id: number; company_name: string; end: string; d: number }>(
+      `SELECT o.id, o.user_id, o.company_name, o.subscription_end::text AS "end", (o.subscription_end - $1::date) AS d
+         FROM investment_offerings o
+        WHERE o.phase = 'scheduled' AND (o.subscription_end - $1::date) BETWEEN 0 AND 3 AND ($2::int IS NULL OR o.user_id = $2)`,
+      [today, userId],
+    );
+    for (const o of offers) await event(o.user_id, `offer-end:${o.id}`, o.end, o.d, `آخر يوم للاكتتاب في ${o.company_name}`, `الاكتتاب في «${o.company_name}» ينتهي ${when(o.d)} (${o.end}).`, `/investments/subscriptions/offerings/${o.id}`, { offeringId: o.id });
+
+    // Dividends you recorded and are waiting for: the ex-date (buy before it to be entitled) and the payment day.
+    const { rows: coupons } = await q.query<{ id: number; user_id: number; portfolio_id: number; name: string; per_share: string; ex_date: string | null; payment_date: string; d_ex: number | null; d_pay: number }>(
+      `SELECT d.id, d.user_id, a.portfolio_id, a.name, d.per_share::text AS per_share, d.ex_date::text AS ex_date, d.payment_date::text AS payment_date,
+              (d.ex_date - $1::date) AS d_ex, (d.payment_date - $1::date) AS d_pay
+         FROM investment_dividends d JOIN investment_assets a ON a.id = d.asset_id
+        WHERE d.status IN ('expected', 'announced', 'confirmed') AND ($2::int IS NULL OR d.user_id = $2)
+          AND ((d.ex_date - $1::date) BETWEEN 0 AND 3 OR (d.payment_date - $1::date) = 0)`,
+      [today, userId],
+    );
+    for (const c of coupons) {
+      const per = c.per_share.replace(/\.?0+$/, '');
+      const url = `/investments/${c.portfolio_id}`;
+      if (c.d_ex !== null && c.d_ex >= 0 && c.d_ex <= 3 && c.ex_date) await event(c.user_id, `coupon-ex:${c.id}`, c.ex_date, c.d_ex, `كوبون ${c.name}`, `تاريخ استحقاق كوبون «${c.name}» (${per} ج.م للسهم) ${when(c.d_ex)} (${c.ex_date}): الأسهم المملوكة قبله هي المستحقة.`, url, { dividendId: c.id });
+      if (c.d_pay === 0) await event(c.user_id, `coupon-pay:${c.id}`, c.payment_date, 0, `صرف كوبون ${c.name}`, `موعد صرف كوبون «${c.name}» (${per} ج.م للسهم) اليوم. أكّد الاستلام عند وصوله ليدخل نقدية المحفظة.`, url, { dividendId: c.id });
+    }
+
+    // Your stock calendar.
+    const KIND: Record<string, string> = { agm: 'جمعية عمومية عادية', egm: 'جمعية عمومية غير عادية', earnings: 'نتائج أعمال', dividend: 'توزيعات', disclosure: 'إفصاح', other: 'حدث' };
+    const { rows: cal } = await q.query<{ id: number; user_id: number; symbol: string | null; kind: string; title: string; event_date: string; d: number }>(
+      `SELECT e.id, e.user_id, e.symbol, e.kind, e.title, e.event_date::text AS event_date, (e.event_date - $1::date) AS d
+         FROM market_calendar_events e WHERE (e.event_date - $1::date) BETWEEN 0 AND 3 AND ($2::int IS NULL OR e.user_id = $2)`,
+      [today, userId],
+    );
+    // The monthly stock-market report (Pro): ready in the first week of a month for last month, for an active portfolio
+    // that had records before that month ended.
+    if (Number(today.slice(8, 10)) <= 7) {
+      const label = addDays(`${today.slice(0, 7)}-01`, -1).slice(0, 7);
+      const { rows: owners } = await q.query<{ user_id: number; portfolio_id: number; name: string }>(
+        `SELECT DISTINCT ON (p.user_id) p.user_id, p.id AS portfolio_id, p.name
+           FROM investment_portfolios p
+          WHERE p.status = 'active' AND ($2::int IS NULL OR p.user_id = $2)
+            AND EXISTS (SELECT 1 FROM investment_transactions t WHERE t.portfolio_id = p.id AND t.reversed_at IS NULL AND t.trade_date < $1::date)
+          ORDER BY p.user_id, p.id`,
+        [`${today.slice(0, 7)}-01`, userId],
+      );
+      for (const o of owners) {
+        if (!(await planState(q, o.user_id)).pro) continue;
+        await send(o.user_id, {
+          category: 'financial',
+          type: 'investment_monthly_report',
+          title: `تقرير البورصة لشهر ${label}`,
+          message: `تقرير ${label} جاهز: عائد محفظتك قدام EGX30 والأذون، أحسن وأسوأ سهم، الرسوم، تغير القطاعات وصفقات الشهر.`,
+          actionUrl: `/investments/reports?tab=monthly&portfolio=${o.portfolio_id}&month=${label}`,
+          metadata: { month: label, portfolioId: o.portfolio_id },
+          dedupeKey: `inv-monthly:${label}`,
+        });
+      }
+    }
+
+    for (const e of cal) {
+      const what = `${KIND[e.kind] ?? 'حدث'}${e.symbol ? ` — ${e.symbol}` : ''}`;
+      await event(e.user_id, `calendar:${e.id}`, e.event_date, e.d, what, `«${e.title}» ${when(e.d)} (${e.event_date}).`, '/investments/calendar', { eventId: e.id, kind: e.kind });
     }
   }
 

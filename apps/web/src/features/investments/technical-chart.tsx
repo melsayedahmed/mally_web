@@ -17,7 +17,7 @@ import { formatDate, formatShortDate } from '../../lib/format';
 import { isRtl } from '../../lib/locale';
 import { usePrivacy } from '../../lib/privacy';
 import { useTechnicalChart } from './market-data-hooks';
-import { niceTicks, useWidth } from './ui';
+import { formatPrice, niceTicks, useWidth } from './ui';
 
 const RANGES = [
   { key: '3m', label: t('3 أشهر'), n: 63 },
@@ -123,7 +123,7 @@ export function TechnicalChartPanel({ assetId }: { assetId: number }) {
     });
     return p;
   };
-  const priceVals = [...bars.flatMap((b) => [b.close, b.high ?? b.close, b.low ?? b.close]), ...[s20, s50, s200].flatMap((s) => s.filter((v): v is number => v !== null)), ...trades.map((tr) => tr.price)];
+  const priceVals = [...bars.flatMap((b) => [b.close, b.high ?? b.close, b.low ?? b.close]), ...[s20, s50, s200].flatMap((s) => s.filter((v): v is number => v !== null)), ...trades.map((tr) => tr.price), ...(d.averageCost !== null ? [d.averageCost] : [])];
   const s = d.summary;
 
   return (
@@ -149,6 +149,12 @@ export function TechnicalChartPanel({ assetId }: { assetId: number }) {
               </li>
             ))}
             {trades.length > 0 && <li>▲ {t('شراء')} · ▼ {t('بيع')}</li>}
+            {d.averageCost !== null && (
+              <li className="flex items-center gap-1">
+                <span className="inline-block w-4 border-t-2 border-dashed border-sky-600 dark:border-sky-400" aria-hidden />
+                {t('متوسط تكلفتك {0}', [formatPrice(String(d.averageCost))])}
+              </li>
+            )}
           </ul>
         </div>
         <div className="flex flex-wrap gap-2 text-xs">
@@ -183,6 +189,11 @@ export function TechnicalChartPanel({ assetId }: { assetId: number }) {
                   {(['sma20', 'sma50', 'sma200'] as const).map((k) => (
                     <path key={k} d={line(k === 'sma20' ? s20 : k === 'sma50' ? s50 : s200, y)} fill="none" stroke={MA[k]} strokeWidth="1.5" />
                   ))}
+                  {d.averageCost !== null && (
+                    <line x1={left} x2={left + plotW} y1={y(d.averageCost)} y2={y(d.averageCost)} strokeDasharray="5 4" strokeWidth="1.5" className="stroke-sky-600 dark:stroke-sky-400">
+                      <title>{t('متوسط تكلفتك {0}', [formatPrice(String(d.averageCost))])}</title>
+                    </line>
+                  )}
                   {trades.map((tr, i) => {
                     const at = indexOf.get(tr.date);
                     if (at === undefined) return null;

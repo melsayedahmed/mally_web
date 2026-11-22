@@ -373,6 +373,10 @@ export async function technicalChart(q: Queryable, market: MarketData, assetId: 
     ...chartSeries(bars, index),
     benchmark: 'EGX30',
     trades,
+    averageCost: (() => {
+      const h = c.holdings.find((x) => x.asset.id === assetId);
+      return h?.open && h.averageCost ? Number(h.averageCost) : null;
+    })(),
     summary: technicalSummary(bars, index),
     adjusted,
   };
@@ -408,8 +412,8 @@ export async function riskWithPerformance(q: Queryable, market: MarketData, port
   const perfOf = new Map(perf.stocks.map((s) => [s.assetId, s]));
   const levelsOf = (assetId: number, condition: (cond: SavedLevel['condition']) => boolean): SavedLevel[] =>
     alerts
-      .filter((a) => a.assetId === assetId && condition(a.condition))
-      .map((a) => ({ alertId: a.id, condition: a.condition, price: alertTargetPrice(a), enabled: a.enabled, triggered: a.triggeredAt !== null }));
+      .filter((a): a is typeof a & { condition: SavedLevel['condition'] } => a.assetId === assetId && a.condition !== 'day_move' && condition(a.condition))
+      .map((a) => ({ alertId: a.id, condition: a.condition, price: alertTargetPrice(a)!, enabled: a.enabled, triggered: a.triggeredAt !== null }));
 
   const rows: RiskHolding[] = [];
   const barsOfAsset = new Map<number, PriceBar[]>();
@@ -532,6 +536,7 @@ export async function riskWithPerformance(q: Queryable, market: MarketData, port
       ...dd,
       recoveryNeeded: recoveryNeeded(dd.current),
       series: risk.series,
+      ...monthExtremes(risk.monthly),
     },
     market: status,
     metrics,
@@ -790,4 +795,12 @@ export async function proposal(q: Queryable, market: MarketData, portfolioId: nu
       priceSource: h.price?.source ?? null,
     }));
   return proposalImpact(holdings, c.figures.cash, concentrationSettings(portfolio), input);
+}
+
+/** The worst and best calendar month of a period's time-weighted monthly returns. */
+function monthExtremes(monthly: readonly { month: string; return: string }[]): { worstMonth: { month: string; return: string } | null; bestMonth: { month: string; return: string } | null; months: number } {
+  if (!monthly.length) return { worstMonth: null, bestMonth: null, months: 0 };
+  const sorted = [...monthly].sort((a, b) => Number(a.return) - Number(b.return) || a.month.localeCompare(b.month));
+  const pick = (m: { month: string; return: string }) => ({ month: m.month, return: m.return });
+  return { worstMonth: pick(sorted[0]!), bestMonth: pick(sorted.at(-1)!), months: monthly.length };
 }

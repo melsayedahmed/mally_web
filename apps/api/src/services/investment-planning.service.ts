@@ -50,7 +50,8 @@ type Item = { l: Loaded; c: Computed };
 // ---------------------------------------------------------------- sales and dividends from the replay
 
 /** Every completed (non-reversed) sale of the given portfolios, with its realized result from the engine. */
-function salesOf(items: readonly Item[]): RealizedSale[] {
+/** Every realized sale (and cash paid for fractions) of the given portfolios — the realized report's rows. */
+export function salesOf(items: readonly Item[]): RealizedSale[] {
   const out: RealizedSale[] = [];
   for (const { l, c } of items) {
     const txs = new Map(l.transactions.map((t) => [t.id, t]));
@@ -142,11 +143,11 @@ function salesOf(items: readonly Item[]): RealizedSale[] {
 }
 
 /** Received dividends (dividend transactions that were not reversed): net of fees and withheld taxes. */
-function dividendsOf(items: readonly Item[]) {
+export function dividendsOf(items: readonly Item[]) {
   return items.flatMap(({ l }) =>
     l.transactions
       .filter((t) => t.type === 'dividend' && !t.reversedAt)
-      .map((t) => ({ portfolioId: l.portfolio.id, portfolioName: l.portfolio.name, assetId: t.assetId!, date: t.tradeDate, gross: t.grossAmount, fees: t.fees, taxes: t.taxes, net: t.netAmount })),
+      .map((t) => ({ portfolioId: l.portfolio.id, portfolioName: l.portfolio.name, assetId: t.assetId, date: t.tradeDate, gross: t.grossAmount, fees: t.fees, taxes: t.taxes, net: t.netAmount })),
   );
 }
 

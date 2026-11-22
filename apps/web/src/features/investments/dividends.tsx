@@ -115,6 +115,8 @@ export function DividendsPanel({ detail }: { detail: InvestmentPortfolioDetail }
         {reconciles ? tl('المستلم يطابق رقم التوزيعات في ملخص المحفظة — لا يُحتسب أي توزيع مرتين.') : tl('تنبيه: المستلم هنا {0} وفي ملخص المحفظة {1}.', [formatAmount(s.received.net), formatAmount(v.figuresDividends)])}
       </p>
 
+      {v.unassigned.length > 0 && <UnassignedDividends detail={detail} items={v.unassigned} active={active} />}
+
       {s.received.count > 0 && (
         <div className="grid gap-4 lg:grid-cols-3">
           <TotalsList title={tl('حسب السنة')} rows={s.byYear.map((y) => ({ key: y.year, label: <span className="num">{y.year}</span>, value: y.net, meta: tl('{0} توزيع', [y.count]) }))} />
@@ -177,7 +179,7 @@ export function DividendsPanel({ detail }: { detail: InvestmentPortfolioDetail }
                         {e.exDate && <p className="text-[11px] text-slate-500">{tl('الاستحقاق {0}', [formatShortDate(e.exDate)])}</p>}
                       </td>
                       <td className="px-3 py-2.5">
-                        <p className="font-semibold text-slate-800 dark:text-slate-100">{e.assetName}</p>
+                        <p className={cn('font-semibold', e.assetId === null ? 'text-amber-700 dark:text-amber-300' : 'text-slate-800 dark:text-slate-100')}>{e.assetId === null ? tl('توزيعة غير محددة') : e.assetName}</p>
                         {e.notes && <p className="max-w-56 truncate text-[11px] text-slate-500">{e.notes}</p>}
                       </td>
                       <td className="px-3 py-2.5">
@@ -261,6 +263,53 @@ export function DividendsPanel({ detail }: { detail: InvestmentPortfolioDetail }
         }
       />
     </div>
+  );
+}
+
+/** Dividends received without their stock: link each one to the stock it came from (once; the amount never changes). */
+function UnassignedDividends({ detail, items, active }: { detail: InvestmentPortfolioDetail; items: InvestmentDividendsView['unassigned']; active: boolean }) {
+  const { assignDividendStock } = useInvestmentMutations();
+  const toast = useToast();
+  const [choice, setChoice] = useState<Record<number, string>>({});
+  const link = (id: number) =>
+    assignDividendStock.mutateAsync({ id, assetId: Number(choice[id]) }).then(
+      () => toast.success(tl('رُبطت التوزيعة بالسهم')),
+      (err: unknown) => toast.error(err instanceof ApiError ? err.message : tl('تعذر الربط')),
+    );
+  return (
+    <section className="rounded-xl bg-amber-50 p-4 ring-1 ring-amber-200 dark:bg-amber-950/30 dark:ring-amber-900" aria-labelledby="unassigned-dividends">
+      <h3 id="unassigned-dividends" className="text-sm font-bold text-amber-900 dark:text-amber-100">
+        {tl('توزيعات غير محددة ({0})', [items.length])}
+      </h3>
+      <p className="mt-1 text-xs leading-5 text-amber-900/80 dark:text-amber-100/80">
+        {tl('دخلت نقدية المحفظة ودخل التوزيعات بالفعل. اربط كل توزيعة بسهمها لتظهر في توزيعات السهم وعائده؛ المبلغ والتاريخ لا يتغيران، والربط مرة واحدة.')}
+      </p>
+      <ul className="mt-3 flex flex-col gap-2">
+        {items.map((d) => (
+          <li key={d.id} className="flex flex-wrap items-center gap-2 rounded-lg bg-white/70 px-3 py-2 text-sm dark:bg-slate-900/60">
+            <span className="whitespace-nowrap">{formatShortDate(d.date)}</span>
+            <span className="num font-semibold text-emerald-700 dark:text-emerald-400">{formatMoney(d.net)}</span>
+            {d.notes && <span className="max-w-60 truncate text-xs text-slate-500">{d.notes}</span>}
+            {active && (
+              <span className="ms-auto flex items-center gap-2">
+                <select aria-label={tl('سهم التوزيعة')} className={cn(filterControl, 'w-auto')} value={choice[d.id] ?? ''} onChange={(e) => setChoice((c) => ({ ...c, [d.id]: e.target.value }))}>
+                  <option value="">{tl('اختر السهم…')}</option>
+                  {detail.assets.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                      {a.symbol ? ` (${a.symbol})` : ''}
+                    </option>
+                  ))}
+                </select>
+                <Button size="sm" variant="secondary" disabled={!choice[d.id]} loading={assignDividendStock.isPending && assignDividendStock.variables?.id === d.id} onClick={() => void link(d.id)}>
+                  {tl('ربط')}
+                </Button>
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

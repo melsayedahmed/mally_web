@@ -20,7 +20,7 @@ import { likePattern, mapRow, mapRows } from '../lib/rows';
 
 // ---------------------------------------------------------------- portfolios
 
-const PORTFOLIO = 'id, name, description, currency, funding_mode, valuation_mode, status, concentration_limit, concentration_high_limit, sector_limit, created_at, updated_at';
+const PORTFOLIO = 'id, name, description, currency, funding_mode, valuation_mode, status, concentration_limit, concentration_high_limit, sector_limit, settlement_days, created_at, updated_at';
 
 export async function listPortfolios(q: Queryable): Promise<InvestmentPortfolio[]> {
   const { rows } = await q.query(`SELECT ${PORTFOLIO} FROM investment_portfolios ORDER BY status, created_at, id`);
@@ -43,7 +43,7 @@ export async function insertPortfolio(q: Queryable, v: { name: string; descripti
   return rows[0]!.id;
 }
 
-export async function updatePortfolio(q: Queryable, id: number, patch: Partial<Record<'name' | 'description' | 'funding_mode' | 'valuation_mode' | 'status' | 'concentration_limit' | 'concentration_high_limit' | 'sector_limit', string | null>>): Promise<void> {
+export async function updatePortfolio(q: Queryable, id: number, patch: Partial<Record<'name' | 'description' | 'funding_mode' | 'valuation_mode' | 'status' | 'concentration_limit' | 'concentration_high_limit' | 'sector_limit' | 'settlement_days', string | null>>): Promise<void> {
   const entries = Object.entries(patch).filter(([, v]) => v !== undefined);
   if (!entries.length) return;
   await q.query(`UPDATE investment_portfolios SET ${entries.map(([k], i) => `${k} = $${i + 1}`).join(', ')} WHERE id = $${entries.length + 1}`, [...entries.map(([, v]) => v), id]);
@@ -175,6 +175,15 @@ export async function findTransactionByRequestId(q: Queryable, requestId: string
 
 export async function reverseTransaction(q: Queryable, id: number, reason: string): Promise<void> {
   await q.query('UPDATE investment_transactions SET reversed_at = now(), reversal_reason = $1 WHERE id = $2 AND reversed_at IS NULL', [reason, id]);
+}
+
+/** Link an unassigned dividend to its stock: only from empty, on a live dividend (a database trigger enforces the same). */
+export async function assignDividendAsset(q: Queryable, id: number, assetId: number): Promise<boolean> {
+  const { rows } = await q.query<{ id: number }>(
+    `UPDATE investment_transactions SET asset_id = $2 WHERE id = $1 AND type = 'dividend' AND asset_id IS NULL AND reversed_at IS NULL RETURNING id`,
+    [id, assetId],
+  );
+  return rows.length > 0;
 }
 
 /** The note only (amounts, dates and links never change in place; see correctTransaction). */

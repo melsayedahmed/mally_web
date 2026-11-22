@@ -13,6 +13,8 @@ import {
   investmentPriceSchema,
   investmentReverseSchema,
   investmentTransactionNotesSchema,
+  dividendStockSchema,
+  investmentSettlementDaysSchema,
   investmentTransactionSchema,
   investmentValuationModeSchema,
   investmentValuationSchema,
@@ -66,6 +68,11 @@ export function investmentRoutes(app: FastifyInstance, db: Database, market: Mar
     await inv.setValuationMode(db, id, validate(investmentValuationModeSchema, req.body).valuationMode);
     return { data: await detail(id) };
   });
+  app.post('/api/investments/portfolios/:id/settlement-days', async (req) => {
+    const { id } = validate(idParamSchema, req.params);
+    await inv.setSettlementDays(db, id, validate(investmentSettlementDaysSchema, req.body).settlementDays);
+    return { data: await detail(id) };
+  });
   app.post('/api/investments/portfolios/:id/status', async (req) => {
     const { id } = validate(idParamSchema, req.params);
     await inv.setStatus(db, id, validate(investmentPortfolioStatusSchema, req.body).status);
@@ -101,6 +108,9 @@ export function investmentRoutes(app: FastifyInstance, db: Database, market: Mar
     const result = await inv.correctTransaction(db, validate(idParamSchema, req.params).id, body.reason, body.transaction, today());
     return reply.status(result.created ? 201 : 200).send({ data: { transactionId: result.id, portfolio: await detail(result.portfolioId) } });
   });
+  app.put('/api/investments/transactions/:id/stock', async (req) => ({
+    data: await detail(await inv.assignDividendStock(db, validate(idParamSchema, req.params).id, validate(dividendStockSchema, req.body).assetId)),
+  }));
   app.put('/api/investments/transactions/:id/notes', async (req) => ({
     data: await detail(await inv.updateTransactionNotes(db, validate(idParamSchema, req.params).id, validate(investmentTransactionNotesSchema, req.body).notes)),
   }));

@@ -178,7 +178,7 @@ export async function getDividends(q: Queryable, portfolioId: number): Promise<I
       key: `t${t.id}`,
       recordId: null,
       transactionId: t.id,
-      assetId: t.assetId!,
+      assetId: t.assetId,
       status: 'received' as const,
       perShare: null,
       quantity: null,
@@ -189,8 +189,8 @@ export async function getDividends(q: Queryable, portfolioId: number): Promise<I
       exDate: null,
       paymentDate: t.tradeDate,
       notes: t.notes,
-      assetName: asset.get(t.assetId!)?.name ?? t.assetName ?? '',
-      symbol: asset.get(t.assetId!)?.symbol ?? null,
+      assetName: t.assetId ? (asset.get(t.assetId)?.name ?? t.assetName ?? '') : '',
+      symbol: t.assetId ? (asset.get(t.assetId)?.symbol ?? null) : null,
     })),
   ].sort((a, b) => b.paymentDate.localeCompare(a.paymentDate) || b.key.localeCompare(a.key));
   return {
@@ -199,7 +199,8 @@ export async function getDividends(q: Queryable, portfolioId: number): Promise<I
     entries,
     summary: dividendSummary(entries as DividendEntry[]),
     figuresDividends: replayInvestments(txs).state.dividends.toString(),
-    unlinkedTransactions: direct.map((t) => ({ id: t.id, assetId: t.assetId!, date: t.tradeDate, net: t.netAmount })),
+    unlinkedTransactions: direct.filter((t) => t.assetId !== null).map((t) => ({ id: t.id, assetId: t.assetId!, date: t.tradeDate, net: t.netAmount })),
+    unassigned: direct.filter((t) => t.assetId === null).map((t) => ({ id: t.id, date: t.tradeDate, gross: t.grossAmount, fees: t.fees, taxes: t.taxes, net: t.netAmount, notes: t.notes })),
   };
 }
 

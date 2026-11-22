@@ -96,6 +96,8 @@ export interface TechnicalChartData {
   relativeStrength: (number | null)[];
   /** Your recorded purchases and sales at their split-adjusted price (where you traded on the chart). */
   trades: { date: IsoDate; type: 'buy' | 'sell'; quantity: string; price: number }[];
+  /** Your average cost per share of the open position (on today's share basis, fees included); null when not held. */
+  averageCost: number | null;
   summary: TechnicalSummary;
   adjusted: boolean;
 }

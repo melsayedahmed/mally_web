@@ -242,13 +242,15 @@ export function portfolioAllocation(holdings: readonly AllocationHolding[], cash
 
 // ---------------------------------------------------------------- price alerts
 
-export const INVESTMENT_ALERT_CONDITIONS = ['price_above', 'price_below', 'change_up', 'change_down'] as const;
+export const INVESTMENT_ALERT_CONDITIONS = ['price_above', 'price_below', 'change_up', 'change_down', 'near_price', 'day_move'] as const;
 export type InvestmentAlertCondition = (typeof INVESTMENT_ALERT_CONDITIONS)[number];
 export const INVESTMENT_ALERT_LABELS: Readonly<Record<InvestmentAlertCondition, string>> = {
   price_above: t('السعر يصل إلى أو يتجاوز'),
   price_below: t('السعر ينخفض إلى أو أقل من'),
   change_up: t('ارتفاع بنسبة من سعر مرجعي'),
   change_down: t('انخفاض بنسبة من سعر مرجعي'),
+  near_price: t('السعر يقترب من سعر محدد (وقف خسارة أو هدف)'),
+  day_move: t('حركة يومية أكبر من نسبة'),
 };
 
 export interface AlertRule {
@@ -258,18 +260,39 @@ export interface AlertRule {
   changePercent: string | null;
 }
 
-/** The price an alert fires at (4 decimals): the target itself, or reference × (1 ± percent ÷ 100). */
-export function alertTargetPrice(rule: AlertRule): string {
-  if (rule.condition === 'price_above' || rule.condition === 'price_below') return new FinanceDecimal(rule.targetPrice!).toFixed(4);
+/**
+ * The price an alert is about (4 decimals): the target itself (also the price a near_price alert watches), or
+ * reference × (1 ± percent ÷ 100). null for day_move, which has no fixed price (it compares with the previous close).
+ */
+export function alertTargetPrice(rule: AlertRule): string | null {
+  if (rule.condition === 'day_move') return null;
+  if (rule.condition === 'price_above' || rule.condition === 'price_below' || rule.condition === 'near_price') return new FinanceDecimal(rule.targetPrice!).toFixed(4);
   const factor = new FinanceDecimal(rule.changePercent!).dividedBy(100);
   const ref = new FinanceDecimal(rule.referencePrice!);
   const target = rule.condition === 'change_up' ? ref.times(factor.plus(1)) : ref.times(new FinanceDecimal(1).minus(factor));
   return target.toDecimalPlaces(4, FinanceDecimal.ROUND_HALF_UP).toFixed(4);
 }
 
-/** Whether `price` meets the rule (at or beyond the target, in the rule's direction). */
-export function alertConditionMet(rule: AlertRule, price: string): boolean {
+/**
+ * Whether `price` meets the rule: at or beyond the target in the rule's direction; for near_price within the
+ * percentage of the target (either side); for day_move a move of at least the percentage from `previousClose`
+ * (the stock's recorded close before the price's day — without one, a daily move can't be measured).
+ */
+export function alertConditionMet(rule: AlertRule, price: string, previousClose: string | null = null): boolean {
   const p = new FinanceDecimal(price);
-  const target = new FinanceDecimal(alertTargetPrice(rule));
+  const pct = rule.changePercent ? new FinanceDecimal(rule.changePercent) : null;
+  if (rule.condition === 'day_move') {
+    if (!previousClose || !pct) return false;
+    const prev = new FinanceDecimal(previousClose);
+    return prev.gt(0) && p.minus(prev).abs().dividedBy(prev).times(100).gte(pct);
+  }
+  const target = new FinanceDecimal(alertTargetPrice(rule)!);
+  if (rule.condition === 'near_price') return pct !== null && p.minus(target).abs().lte(target.times(pct).dividedBy(100));
   return rule.condition === 'price_above' || rule.condition === 'change_up' ? p.gte(target) : p.lte(target);
+}
+
+/** A daily move in percent (2 decimals, signed) from the previous close, or null without one. */
+export function dayMovePercent(price: string, previousClose: string | null): string | null {
+  if (!previousClose || !new FinanceDecimal(previousClose).gt(0)) return null;
+  return new FinanceDecimal(price).dividedBy(previousClose).minus(1).times(100).toDecimalPlaces(2, FinanceDecimal.ROUND_HALF_UP).toFixed(2);
 }

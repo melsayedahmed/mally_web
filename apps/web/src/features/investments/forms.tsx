@@ -424,7 +424,7 @@ export function TransactionModal({
   });
   const t = form.type;
   const trade = t === 'buy' || t === 'sell';
-  const needsAsset = trade || t === 'dividend';
+  const needsAsset = trade;
   const capital = t === 'deposit' || t === 'withdrawal';
   const holding = detail.holdings.find((h) => String(h.asset.id) === form.assetId);
   const err = (k: string) => errors[k] ?? errors[`transaction.${k}`];
@@ -434,7 +434,7 @@ export function TransactionModal({
     if (f.type === 'buy' || f.type === 'sell') {
       return { ...base, assetId: Number(f.assetId) || undefined, quantity: f.quantity, unitPrice: f.unitPrice, fees: f.fees || '0', taxes: f.taxes || '0', ...(f.type === 'buy' ? { fundFromNewCapital: f.fundFromNewCapital } : {}) };
     }
-    if (f.type === 'dividend') return { ...base, assetId: Number(f.assetId) || undefined, amount: f.amount, fees: f.fees || '0', taxes: f.taxes || '0' };
+    if (f.type === 'dividend') return { ...base, assetId: f.assetId ? Number(f.assetId) : null, amount: f.amount, fees: f.fees || '0', taxes: f.taxes || '0' };
     if (f.type === 'deposit' || f.type === 'withdrawal') return { ...base, amount: f.amount, walletId: fundingWalletId(f.useWallet, f.walletId) };
     return { ...base, amount: f.amount, assetId: f.assetId ? Number(f.assetId) : null };
   };
@@ -494,9 +494,16 @@ export function TransactionModal({
             ))}
           </SelectField>
         )}
-        {(needsAsset || t === 'fee' || t === 'tax') && (
-          <SelectField label={needsAsset ? tl('السهم') : tl('السهم (اختياري)')} required={needsAsset} value={form.assetId} onChange={(e) => set('assetId', e.target.value)} error={err('assetId')}>
-            <option value="">{needsAsset ? tl('اختر السهم…') : tl('رسوم عامة على المحفظة')}</option>
+        {(needsAsset || t === 'dividend' || t === 'fee' || t === 'tax') && (
+          <SelectField
+            label={needsAsset ? tl('السهم') : tl('السهم (اختياري)')}
+            required={needsAsset}
+            value={form.assetId}
+            onChange={(e) => set('assetId', e.target.value)}
+            error={err('assetId')}
+            hint={t === 'dividend' && !form.assetId ? tl('تُسجَّل كتوزيعة غير محددة: تدخل النقدية الآن، وتربطها بالسهم لاحقاً من صفحة التوزيعات.') : undefined}
+          >
+            <option value="">{needsAsset ? tl('اختر السهم…') : t === 'dividend' ? tl('توزيعة غير محددة (أربطها بالسهم لاحقاً)') : tl('رسوم عامة على المحفظة')}</option>
             {detail.assets.map((a) => {
               const h = detail.holdings.find((x) => x.asset.id === a.id);
               return (

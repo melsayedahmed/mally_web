@@ -53,6 +53,10 @@ import { intelligenceStockPath } from './intelligence-nav';
 import { Kpi, MarketStatusLine, PriceText, formatQty } from './ui';
 import { orDash } from '../../lib/display';
 import { StackedTable } from '../../components/ui/StackedTable';
+import { appLocale } from '@pfm/shared';
+
+const MONTH_FORMAT = new Intl.DateTimeFormat(appLocale(), { month: 'long', year: 'numeric', timeZone: 'UTC' });
+const monthName = (ym: string) => MONTH_FORMAT.format(new Date(`${ym}-01T00:00:00Z`));
 
 export const alertsTabPath = (portfolioId: number) => `/investments/${portfolioId}?tab=alerts`;
 
@@ -414,6 +418,13 @@ function DrawdownPanel({ data }: { data: RiskReport }) {
             <Kpi label={t('القمة ← الآن (مؤشر)')} hint={d.peakDate ? formatShortDate(d.peakDate) : undefined}><span className="num" dir="ltr">{`${d.peakIndex ?? '—'} → ${d.currentIndex ?? '—'}`}</span></Kpi>
             <Kpi label={t('الارتفاع اللازم للعودة للقمة')}><Pct value={d.recoveryNeeded} /></Kpi>
           </div>
+          {d.worstMonth && d.bestMonth && (
+            <div className="grid grid-cols-1 gap-3 min-[370px]:grid-cols-2 lg:grid-cols-4">
+              <Kpi label={t('أسوأ شهر')} hint={monthName(d.worstMonth.month)}><Pct value={d.worstMonth.return} /></Kpi>
+              <Kpi label={t('أفضل شهر')} hint={monthName(d.bestMonth.month)}><Pct value={d.bestMonth.return} /></Kpi>
+              <p className="text-xs leading-5 text-slate-500 min-[370px]:col-span-2 lg:self-center">{t('عائد كل شهر موزون زمنيًا من قيمك المسجلة ({0} شهر في الفترة)، بدون أثر الإيداع والسحب.', [d.months])}</p>
+            </div>
+          )}
           <p className="text-xs text-slate-500">
             {t('الفترة {0} إلى {1} · {2} قيمة مسجلة', [d.from ? formatShortDate(d.from) : '—', formatShortDate(d.to), d.observations])}
             {d.observations < MIN_DRAWDOWN_OBSERVATIONS && ` · ${t('أقل من {0} قيم: لا يدخل في الدرجة', [MIN_DRAWDOWN_OBSERVATIONS])}`}

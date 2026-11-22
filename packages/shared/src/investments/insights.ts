@@ -50,7 +50,8 @@ export interface DividendEntry {
   key: string;
   recordId: number | null;
   transactionId: number | null;
-  assetId: number;
+  /** null: an unassigned dividend (received without its stock; link it later). */
+  assetId: number | null;
   status: DividendStatus;
   perShare: string | null;
   quantity: string | null;
@@ -76,7 +77,10 @@ export interface DividendSummary {
   received: DividendTotals;
   /** Not received yet — never income, never cash. */
   pending: Record<DividendPendingStatus, DividendTotals>;
+  /** Per stock; unassigned dividends are in the totals but in no stock's line (see unassigned). */
   byStock: { assetId: number; received: DividendTotals; pendingNet: MoneyString }[];
+  /** Received dividends not linked to a stock yet. */
+  unassigned: DividendTotals;
   /** Received, by payment month (YYYY-MM), newest first. */
   byMonth: { month: string; net: MoneyString; count: number }[];
   /** Received, by payment year, newest first. */
@@ -99,10 +103,11 @@ export function dividendSummary(entries: readonly DividendEntry[]): DividendSumm
     for (const e of list) m.set(key(e), [...(m.get(key(e)) ?? []), e]);
     return m;
   };
-  const assets = [...new Set(entries.map((e) => e.assetId))];
+  const assets = [...new Set(entries.map((e) => e.assetId).filter((id): id is number => id !== null))];
   return {
     received: totals(received),
     pending,
+    unassigned: totals(received.filter((e) => e.assetId === null)),
     byStock: assets
       .map((assetId) => ({
         assetId,

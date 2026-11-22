@@ -271,7 +271,9 @@ export async function listCorporateActions(q: Queryable, market: MarketData, tod
       });
     }
     const div = await getDividends(q, p.id);
+    // Unassigned dividends have no stock to list them under: they show on the dividends page until linked.
     for (const e of div.entries) {
+      if (e.assetId === null) continue;
       const state = DIVIDEND_STATES[e.status]!;
       const rec = e.recordId ? div.records.find((r) => r.id === e.recordId) : undefined;
       rows.push({

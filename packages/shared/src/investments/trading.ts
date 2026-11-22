@@ -11,7 +11,7 @@ import { optionalText } from '../validation/primitives';
 import { t } from '../i18n';
 import { type CorporateEvent, eventPriceFactor } from './engine';
 
-export const TRADE_SETUPS = ['breakout', 'pullback', 'long_term', 'swing', 'dividend', 'news', 'other'] as const;
+export const TRADE_SETUPS = ['breakout', 'pullback', 'long_term', 'swing', 'dividend', 'news', 'ipo', 'rights', 'other'] as const;
 export type TradeSetup = (typeof TRADE_SETUPS)[number];
 export const TRADE_SETUP_LABELS: Readonly<Record<TradeSetup, string>> = {
   breakout: t('اختراق'),
@@ -20,6 +20,8 @@ export const TRADE_SETUP_LABELS: Readonly<Record<TradeSetup, string>> = {
   swing: t('مضاربة قصيرة'),
   dividend: t('من أجل التوزيعات'),
   news: t('خبر أو حدث'),
+  ipo: t('اكتتاب'),
+  rights: t('حق أولوية'),
   other: t('أخرى'),
 };
 export const TRADE_EXIT_REASONS = ['target', 'stop', 'thesis_broken', 'rebalance', 'need_cash', 'time', 'emotion', 'other'] as const;

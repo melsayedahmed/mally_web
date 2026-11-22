@@ -21,6 +21,7 @@ import type { BetaReading, SectorWeight, SharpeReading } from './risk-metrics';
 import { FinanceDecimal, Money, type MoneyString, toPercentString } from '../money';
 import type { IsoDate } from '../dates';
 import type { Drawdown, Volatility } from './insights';
+import type { InvestmentAlertCondition } from './analytics';
 import type { ConcentrationLevel, ConcentrationSettings } from './planning';
 import type { IntelligenceHolding, PriceBar, PriceFreshness, Reading } from './intelligence';
 import type { SignalCode } from './scanner';
@@ -584,7 +585,8 @@ export function stressScenario(holdings: readonly StressHolding[], cash: MoneySt
 
 export interface SavedLevel {
   alertId: number;
-  condition: 'price_above' | 'price_below' | 'change_up' | 'change_down';
+  /** Any rule with a price (a daily-move alert has none and is never a saved level). */
+  condition: Exclude<InvestmentAlertCondition, 'day_move'>;
   price: string;
   enabled: boolean;
   triggered: boolean;
@@ -623,6 +625,11 @@ export interface PortfolioDrawdown {
   current: string | null;
   recoveryNeeded: string | null;
   series: { date: IsoDate; index: string; drawdown: string }[];
+  /** Calendar months of the same period, time-weighted (deposits and withdrawals excluded); null without one. */
+  worstMonth: { month: string; return: string } | null;
+  bestMonth: { month: string; return: string } | null;
+  /** Months with a recorded return in the period. */
+  months: number;
 }
 
 export interface RiskReport {

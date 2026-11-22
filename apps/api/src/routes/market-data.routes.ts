@@ -11,7 +11,10 @@
  *   POST /api/investments/reference-rates             save values (all or nothing)
  *   DELETE /api/investments/reference-rates/:series/:date
  */
-import { tradeReviewSchema, addDays, bulkIndexClosesSchema, bulkPricesSchema, calendarEventSchema, fundamentalsSchema, idParamSchema, isoDate, referenceRatesSchema, referenceSeriesIdSchema, today } from '@pfm/shared';
+import * as reports from '../services/investment-reports.service';
+import { planState } from '../services/billing.service';
+import { watchlist } from '../services/watchlist.service';
+import { type MonthlyReportResponse, tradeReviewSchema, addDays, bulkIndexClosesSchema, bulkPricesSchema, calendarEventSchema, fundamentalsSchema, idParamSchema, isoDate, referenceRatesSchema, referenceSeriesIdSchema, today } from '@pfm/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Database } from '../db/client';
@@ -30,10 +33,22 @@ const reportQuery = z
   .refine((v) => !v.from || !v.to || v.from < v.to, { error: 'بداية الفترة قبل نهايتها', path: ['from'] });
 const referenceDayParams = z.object({ series: referenceSeriesIdSchema, date: isoDate });
 const calendarQuery = z.object({ from: isoDate.optional(), to: isoDate.optional() });
+const yearQuery = z.object({ year: z.coerce.number().int().min(2000).max(2100).optional() });
+const monthQuery = z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, { error: 'الشهر بصيغة YYYY-MM' }).optional() });
 /** 5,000 rows of OHLCV as JSON. */
 const BULK_BODY_LIMIT = 4 * 1024 * 1024;
 
 export function marketDataRoutes(app: FastifyInstance, db: Database, market: MarketData) {
+  app.get('/api/investments/watchlist', async () => ({ data: await watchlist(db, market, today()) }));
+  app.get('/api/investments/annual-report', async (req) => ({ data: await reports.annualReport(db, market, validate(yearQuery, req.query).year ?? Number(today().slice(0, 4)), today()) }));
+  // The monthly report is a Pro feature: a free account sees the month's headline return only.
+  app.get('/api/investments/portfolios/:id/monthly-report', async (req): Promise<{ data: MonthlyReportResponse }> => {
+    const { id } = validate(idParamSchema, req.params);
+    const month = validate(monthQuery, req.query).month ?? reports.lastCompleteMonth(today());
+    const r = await reports.monthlyReport(db, market, id, month, today());
+    if ((await planState(db, req.auth!.userId)).pro) return { data: { ...r, locked: false } };
+    return { data: { locked: true, portfolioId: r.portfolioId, portfolioName: r.portfolioName, month: r.month, twr: r.twr } };
+  });
   app.get('/api/investments/prices/bulk-sheet', async () => ({ data: await data.bulkPriceSheet(db, market, today()) }));
 
   app.post('/api/investments/prices/bulk', { bodyLimit: BULK_BODY_LIMIT }, async (req) => {

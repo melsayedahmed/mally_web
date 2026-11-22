@@ -563,10 +563,14 @@ export function replayInvestments(txs: readonly InvestmentTxInput[], options: Re
         break;
       }
       case 'dividend': {
-        const h = holding(state, t.assetId!);
-        h.dividends = h.dividends.plus(net);
-        h.fees = h.fees.plus(t.fees);
-        h.taxes = h.taxes.plus(t.taxes);
+        // An unassigned dividend (no stock yet) counts for the portfolio — cash, dividends, fees and taxes — and
+        // for its stock once you link it.
+        if (t.assetId) {
+          const h = holding(state, t.assetId);
+          h.dividends = h.dividends.plus(net);
+          h.fees = h.fees.plus(t.fees);
+          h.taxes = h.taxes.plus(t.taxes);
+        }
         state.dividends = state.dividends.plus(net);
         state.cash = state.cash.plus(net);
         state.feesPaid = state.feesPaid.plus(t.fees);
