@@ -23,6 +23,7 @@ export * from './trading';
 export * from './settlement';
 export * from './watchlist';
 export * from './period-reports';
+export * from './thndr';
 export * from './planning';
 export * from './planning-schemas';
 export * from './corporate-actions';

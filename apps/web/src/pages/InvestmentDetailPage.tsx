@@ -1,7 +1,7 @@
 import { AccountBreakdown, SettlementStrip } from '../features/investments/account';
 import { INVESTMENT_TX_LABELS, type InvestmentPriceRecord, type InvestmentTransaction, type InvestmentTxType, type InvestmentValuation } from '@pfm/shared';
 import { formatMoney } from '../lib/money';
-import { ArrowDownToLine, ArrowUpFromLine, BellPlus, Coins, FileBarChart, History, LineChart, MoreHorizontal, Pencil, Receipt, Settings2, ShoppingCart, Tag, Trash2, TrendingDown, Undo2 } from 'lucide-react';
+import { ArrowDownToLine, ArrowUpFromLine, BellPlus, Coins, FileBarChart, FileSpreadsheet, History, LineChart, MoreHorizontal, Pencil, Receipt, Settings2, ShoppingCart, Tag, Trash2, TrendingDown, Undo2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { Button } from '../components/ui/Button';
@@ -138,11 +138,12 @@ export function InvestmentDetailPage() {
   const more = [
     { key: 'deposit', label: tl('إضافة رأس مال'), icon: <ArrowDownToLine />, onSelect: () => setDialog({ type: 'tx', txType: 'deposit' }) },
     { key: 'withdrawal', label: tl('سحب من المحفظة'), icon: <ArrowUpFromLine />, onSelect: () => setDialog({ type: 'tx', txType: 'withdrawal' }) },
-    { key: 'dividend', label: tl('تسجيل توزيعات'), icon: <Coins />, onSelect: () => setDialog({ type: 'tx', txType: 'dividend' }), disabled: !d.assets.length },
+    { key: 'dividend', label: tl('تسجيل توزيعات'), icon: <Coins />, onSelect: () => setDialog({ type: 'tx', txType: 'dividend' }) },
     { key: 'price', label: tl('تحديث سعر'), icon: <Tag />, onSelect: () => setDialog({ type: 'price' }), disabled: !d.assets.length },
     ...(byHoldings ? [] : [{ key: 'valuation', label: tl('تسجيل قيمة المحفظة'), icon: <LineChart />, onSelect: () => setDialog({ type: 'valuation' }) }]),
     { key: 'fee', label: tl('رسوم أو ضريبة'), icon: <Receipt />, onSelect: () => setDialog({ type: 'tx', txType: 'fee' }) },
     { key: 'alert', label: tl('تنبيه سعر'), icon: <BellPlus />, onSelect: () => setDialog({ type: 'alert' }), disabled: !d.assets.length },
+    { key: 'thndr', label: tl('استيراد كشف ثاندر'), icon: <FileSpreadsheet />, onSelect: () => navigate(`/investments/${d.portfolio.id}/thndr`) },
     { key: 'realized', label: tl('تقرير الأرباح المحققة'), icon: <FileBarChart />, onSelect: () => navigate(`/investments/realized?portfolio=${d.portfolio.id}`) },
     { key: 'settings', label: tl('إعدادات المحفظة'), icon: <Settings2 />, onSelect: () => setTab('settings') },
   ];

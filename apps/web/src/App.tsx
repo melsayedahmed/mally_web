@@ -52,6 +52,7 @@ import { InvestmentGoalsPage } from './pages/InvestmentGoalsPage';
 import { MarketDataPage } from './pages/MarketDataPage';
 import { MarketCalendarPage } from './pages/MarketCalendarPage';
 import { WatchlistPage } from './pages/WatchlistPage';
+import { ThndrImportPage } from './pages/ThndrImportPage';
 import { InvestmentReportsPage } from './pages/InvestmentReportsPage';
 import { InvestmentIntelligencePage } from './pages/InvestmentIntelligencePage';
 import { IntelligencePortfolioPage } from './pages/IntelligencePortfolioPage';
@@ -237,6 +238,7 @@ export function App() {
                 <Route path="investments/subscriptions/applications/:id" element={<SubscriptionApplicationPage />} />
                 <Route path="investments/clouds" element={<InvestmentCloudsPage />} />
                 <Route path="investments/:id" element={<InvestmentDetailPage />} />
+                <Route path="investments/:id/thndr" element={<ThndrImportPage />} />
                 <Route path="reports/monthly" element={<MonthlyReportPage />} />
                 <Route path="reports/annual" element={<AnnualReportPage />} />
                 <Route path="reports/financial" element={<FinancialReportPage />} />

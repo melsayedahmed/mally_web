@@ -48,6 +48,7 @@ import { strategyLabRoutes } from './routes/strategy-lab.routes';
 import { investmentPlanningRoutes } from './routes/investment-planning.routes';
 import { investmentRoutes } from './routes/investments.routes';
 import { marketDataRoutes } from './routes/market-data.routes';
+import { thndrRoutes } from './routes/thndr.routes';
 import { type MarketData, NO_MARKET_DATA } from './market-data/provider';
 import { exchangeRateRoutes } from './routes/exchange-rates.routes';
 import { mcpRoutes } from './routes/mcp.routes';
@@ -416,6 +417,7 @@ export async function buildApp({
   freelanceRoutes(app, tenantDb);
   investmentRoutes(app, tenantDb, marketData);
   marketDataRoutes(app, tenantDb, marketData);
+  thndrRoutes(app, tenantDb);
   investmentInsightsRoutes(app, tenantDb, marketData);
   investmentIntelligenceRoutes(app, tenantDb, marketData);
   strategyLabRoutes(app, tenantDb);

@@ -492,7 +492,7 @@ export async function deletePortfolio(db: Database, id: number): Promise<void> {
 
 // ---------------------------------------------------------------- holdings (assets)
 
-async function checkedAsset(q: Queryable, market: MarketData, input: InvestmentAssetInput) {
+export async function checkedAsset(q: Queryable, market: MarketData, input: InvestmentAssetInput) {
   let symbol = input.symbol;
   let name = input.name ?? '';
   if (input.securityId) {
