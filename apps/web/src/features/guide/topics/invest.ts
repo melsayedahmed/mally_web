@@ -652,6 +652,7 @@ export const INVEST_TOPICS: GuideTopic[] = [
       L('«أسعار يوم»: سطر لكل سهم (السهم الموجود في أكثر من محفظة سطر واحد)، بآخر سعر مسجل وخانة الإغلاق، واختيارياً الفتح والأعلى والأقل والحجم.', '“A day’s prices”: one line per stock (a stock in several portfolios is one line), with its last recorded price and a close field, optionally open, high, low and volume.'),
       L('«سجل تاريخي»: لصق أو ملف CSV بأعمدة الرمز والتاريخ والإغلاق، يُقرأ ويُعرض كل سطر ومشكلته قبل الحفظ.', '“History”: paste or a CSV file with symbol, date and close columns, read and shown line by line with any problem before saving.'),
       L('«المؤشرات»: المؤشرات الرئيسية والشريعة والقطاعات بآخر قيمة لكل منها وخانة لقيمة اليوم.', '“Indices”: the main, Shariah and sector indices with each one’s latest value and a field for the day.'),
+      L('«الأذون والتضخم»: عائد أذون الخزانة والشهادات وسعر إيداع البنك المركزي ومعدل التضخم والرقم القياسي للأسعار، لمقارنات قياس الأداء.', '“Bills and inflation”: treasury-bill and certificate yields, the CBE deposit rate, the inflation rate and the CPI, for the performance comparisons.'),
     ],
     workflows: [
       {
@@ -677,6 +678,47 @@ export const INVEST_TOPICS: GuideTopic[] = [
     sources: ['apps/web/src/pages/MarketDataPage.tsx', 'apps/web/src/features/investments/market-data.tsx', 'packages/shared/src/investments/market-data.ts', 'apps/api/src/services/market-data.service.ts'],
     shot: { path: '/investments/prices' },
     keywords: L('إدخال جماعي أسعار لصق Excel CSV سجل أسعار تاريخي مؤشرات EGX30 عائد كلي EGX100 الشريعة القطاعات صندوق سعر الوثيقة NAV حجم التداول', 'bulk prices paste Excel CSV price history import indices EGX30 total return EGX100 Shariah sectors fund NAV volume OHLC'),
+  },
+  {
+    id: 'intelligence-performance',
+    category: 'invest',
+    routes: ['/investments/intelligence/performance'],
+    title: L('قياس الأداء', 'Performance measurement'),
+    summary: L(
+      'عائد محفظتك المرجّح بالزمن وبالفلوس (XIRR)، ومقارنته بـ EGX30 بالعائد الكلي وأذون الخزانة والتضخم والدولار، ومساهمة كل سهم، وأثر المصاريف.',
+      'Your portfolio’s time- and money-weighted (XIRR) returns, compared with EGX30 total return, treasury bills, inflation and the dollar, each stock’s contribution, and what the costs took.',
+    ),
+    purpose: L(
+      'الربح كنسبة مئوية وحده يضلل حين تضيف فلوساً على دفعات. العائد المرجّح بالزمن يقيس جودة اختياراتك، والمرجّح بالفلوس يقيس ما حدث لفلوسك فعلاً — والمقارنة بالأذون تجيب: هل البورصة كانت تستاهل المخاطرة؟',
+      'A profit percentage alone misleads when you add money in instalments. The time-weighted return measures your choices, the money-weighted one what actually happened to your money — and the comparison with treasury bills answers: was the stock market worth the risk?',
+    ),
+    elements: [
+      L('أربع بطاقات: TWR، XIRR، العائد الحقيقي بعد التضخم، والعائد بالدولار مع تغيّر الجنيه.', 'Four cards: TWR, XIRR, the real return after inflation, and the dollar return with the pound’s change.'),
+      L('جدول المعايير: EGX30 وبالعائد الكلي والمؤشرات التي أدخلت قيمها وأذون الخزانة والشهادات، وفرق محفظتك عن كل منها.', 'The benchmarks table: EGX30 and its total return, the indices whose values you entered, treasury bills and certificates, and your portfolio’s difference from each.'),
+      L('تفكيك الأرباح: لكل سهم المحقق وغير المحقق والتوزيعات ومساهمته في عائد المحفظة.', 'Profit breakdown: each stock’s realized and unrealized gain, dividends and its contribution to the portfolio’s return.'),
+      L('المصاريف: العمولات والضرائب وما أكلته من رأس المال، ومعدل دوران المحفظة السنوي.', 'Costs: commissions and taxes, what they took from your capital, and the portfolio’s annual turnover.'),
+    ],
+    workflows: [
+      {
+        title: L('قارن سنتك بالأذون', 'Compare your year with treasury bills'),
+        steps: [
+          L('من «بيانات السوق» ← «الأذون والتضخم» أدخل عائد آخر عطاء لأذون 91 يوم بتاريخه.', 'In “Market data” → “Bills and inflation”, enter the latest 91-day bill yield with its date.'),
+          L('افتح «قياس الأداء» واختر «سنة»: يظهر عائد الأذون في نفس التواريخ وفرق محفظتك عنه.', 'Open “Performance measurement” and choose “Year”: the bills’ return over the same dates and your portfolio’s difference appear.'),
+        ],
+      },
+    ],
+    rules: [
+      L('كل معيار يُقاس على نفس تواريخ محفظتك بالضبط، ومن قيم مسجلة فقط: معيار بلا قيمة في بداية الفترة يظهر «غير متاح» ولا يُقدَّر.', 'Every benchmark is measured over exactly your portfolio’s dates, from recorded values only: one without a value at the start shows “not available” and is never estimated.'),
+      L('أذون الخزانة: كل يوم يحتسب 1/365 من آخر عائد سنوي مسجل قبله.', 'Treasury bills: each day accrues 1/365 of the latest annual yield recorded before it.'),
+      L('التضخم من الرقم القياسي للأسعار إن سُجل في الطرفين، وإلا تقريباً من المعدل السنوي (ويُذكر ذلك).', 'Inflation from the CPI when it is recorded at both ends, otherwise approximated from the annual rate (and labelled so).'),
+      L('العائد بالدولار من أسعار الدولار التي تسجلها في الإعدادات.', 'The dollar return uses the dollar rates you record in settings.'),
+      L('مساهمات الأسهم مع المصاريف المنفصلة تساوي ربح المحفظة في الفترة.', 'The stocks’ contributions plus separate fees add up to the portfolio’s gain for the period.'),
+    ],
+    cautions: [L('للقراءة فقط: لا يسجل أي عملية ولا يغيّر أي رقم، ولا يمنح نقاط خبرة.', 'Read-only: it records nothing, changes no figure and earns no XP.')],
+    related: ['investment-intelligence', 'intelligence-portfolio', 'market-data', 'portfolio'],
+    sources: ['apps/web/src/pages/IntelligencePerformancePage.tsx', 'apps/web/src/features/investments/performance.tsx', 'packages/shared/src/investments/performance.ts', 'apps/api/src/services/performance-report.service.ts'],
+    shot: { path: '/investments/intelligence/performance' },
+    keywords: L('قياس الأداء العائد المرجح بالزمن TWR XIRR العائد المرجح بالفلوس أذون الخزانة شهادات التضخم العائد الحقيقي الدولار مساهمة المصاريف معدل الدوران EGX30 عائد كلي', 'performance TWR XIRR money-weighted time-weighted treasury bills certificates inflation real return dollar contribution fees turnover EGX30 total return benchmark'),
   },
   {
     id: 'investment-goals',

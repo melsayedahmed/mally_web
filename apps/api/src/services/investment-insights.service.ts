@@ -86,7 +86,7 @@ const activeOnly = (p: InvestmentPortfolio) => {
   if (p.status !== 'active') throw new FinancialRuleError('INVALID_STATE', 'المحفظة الاستثمارية مؤرشفة؛ أعد تفعيلها أولاً');
 };
 /** Every recorded value (the page's chart keeps the latest 240; the analysis needs them all). */
-const fullSeries = (l: Loaded, c: Computed, today: IsoDate): PerformancePoint[] =>
+export const fullSeries = (l: Loaded, c: Computed, today: IsoDate): PerformancePoint[] =>
   performanceSeries(
     l.portfolio.valuationMode,
     l.transactions,

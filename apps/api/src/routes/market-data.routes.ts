@@ -6,8 +6,12 @@
  *   POST /api/investments/prices/bulk[?dryRun=true]   check (and save) many end-of-day prices; all or nothing
  *   POST /api/investments/benchmarks/closes/bulk[?dryRun=true]   the same for index values
  *   GET  /api/investments/assets/:id/adjusted-prices  raw, split-adjusted and total-return series of a stock
+ *   GET  /api/investments/portfolios/:id/performance-report?period=|from=&to=   returns, benchmarks, contributions, costs
+ *   GET  /api/investments/reference-rates             treasury bills, certificates, inflation, CPI (yours) and USD rates
+ *   POST /api/investments/reference-rates             save values (all or nothing)
+ *   DELETE /api/investments/reference-rates/:series/:date
  */
-import { bulkIndexClosesSchema, bulkPricesSchema, idParamSchema, today } from '@pfm/shared';
+import { bulkIndexClosesSchema, bulkPricesSchema, idParamSchema, isoDate, referenceRatesSchema, referenceSeriesIdSchema, today } from '@pfm/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Database } from '../db/client';
@@ -15,8 +19,13 @@ import { validate } from '../lib/validate';
 import type { MarketData } from '../market-data/provider';
 import * as decisions from '../services/investment-decisions.service';
 import * as data from '../services/market-data.service';
+import * as perf from '../services/performance-report.service';
 
 const dryRunQuery = z.object({ dryRun: z.enum(['true', 'false']).optional().transform((v) => v === 'true') });
+const reportQuery = z
+  .object({ period: z.enum(perf.REPORT_PERIODS).optional(), from: isoDate.optional(), to: isoDate.optional() })
+  .refine((v) => !v.from || !v.to || v.from < v.to, { error: 'بداية الفترة قبل نهايتها', path: ['from'] });
+const referenceDayParams = z.object({ series: referenceSeriesIdSchema, date: isoDate });
 /** 5,000 rows of OHLCV as JSON. */
 const BULK_BODY_LIMIT = 4 * 1024 * 1024;
 
@@ -44,4 +53,20 @@ export function marketDataRoutes(app: FastifyInstance, db: Database, market: Mar
   app.get('/api/investments/assets/:id/adjusted-prices', async (req) => ({
     data: await data.assetAdjustedSeries(db, market, validate(idParamSchema, req.params).id, today()),
   }));
+
+  app.get('/api/investments/portfolios/:id/performance-report', async (req) => {
+    const { id } = validate(idParamSchema, req.params);
+    const q = validate(reportQuery, req.query);
+    return { data: await perf.performanceReport(db, market, id, today(), q) };
+  });
+
+  app.get('/api/investments/reference-rates', async () => ({ data: await perf.referenceSeries(db) }));
+  app.post('/api/investments/reference-rates', { bodyLimit: BULK_BODY_LIMIT }, async (req) => ({
+    data: await perf.saveReferenceRates(db, validate(referenceRatesSchema, req.body), today()),
+  }));
+  app.delete('/api/investments/reference-rates/:series/:date', async (req) => {
+    const { series, date } = validate(referenceDayParams, req.params);
+    await perf.removeReferenceRate(db, series, date);
+    return { data: { removed: true } };
+  });
 }

@@ -1,5 +1,14 @@
 /** Market data entered in bulk (EGX upgrade, phase 1): the price sheet, bulk saves, index values and adjusted series. */
-import type { BenchmarkStatus, BulkIndexClosesInput, BulkPriceMethod, BulkPriceSheetRow, BulkPricesResult } from '@pfm/shared';
+import type {
+  BenchmarkStatus,
+  BulkIndexClosesInput,
+  BulkPriceMethod,
+  BulkPriceSheetRow,
+  BulkPricesResult,
+  PerformanceReport,
+  ReferenceRatesInput,
+  ReferenceSeriesView,
+} from '@pfm/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { INVESTMENTS_KEY } from './hooks';
@@ -34,6 +43,31 @@ export interface AssetAdjustedSeries {
     ratio: string;
     reading: { kind: 'bonus'; newShares: string; perShares: string; multiplier: string } | { kind: 'reverse_split'; multiplier: string } | { kind: 'unknown' };
   }[];
+}
+
+export type ReportQuery = { period: string } | { from: string; to: string };
+
+/** One portfolio's performance report (returns, benchmarks, contributions, costs) over a period or dates. */
+export const usePerformanceReport = (portfolioId: number | null, query: ReportQuery) =>
+  useQuery({
+    queryKey: [INVESTMENTS_KEY, 'performance-report', portfolioId, query],
+    queryFn: () => api.get<PerformanceReport>(`/investments/portfolios/${portfolioId}/performance-report`, query),
+    enabled: portfolioId !== null,
+  });
+
+export interface ReferenceRatesView {
+  series: ReferenceSeriesView[];
+  usdEgp: { date: string; value: string }[];
+}
+export const useReferenceRates = () => useQuery({ queryKey: [INVESTMENTS_KEY, 'reference-rates'], queryFn: () => api.get<ReferenceRatesView>('/investments/reference-rates') });
+
+export function useReferenceRateMutations() {
+  const qc = useQueryClient();
+  const onSuccess = () => void qc.invalidateQueries({ queryKey: [INVESTMENTS_KEY] });
+  return {
+    save: useMutation({ mutationFn: (input: ReferenceRatesInput) => api.post<{ saved: number; changed: number }>('/investments/reference-rates', input), onSuccess }),
+    remove: useMutation({ mutationFn: ({ series, date }: { series: string; date: string }) => api.delete<{ removed: boolean }>(`/investments/reference-rates/${series}/${date}`), onSuccess }),
+  };
 }
 
 export const useBulkPriceSheet = () =>

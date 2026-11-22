@@ -10,6 +10,7 @@ import {
   type BulkPricesResult,
   INVESTMENT_ASSET_TYPE_LABELS,
   MARKET_BENCHMARKS,
+  REFERENCE_SERIES,
   type MarketBenchmarkGroup,
   type PriceTableRow,
   formatCount,
@@ -18,7 +19,8 @@ import {
   t,
   today,
 } from '@pfm/shared';
-import { AlertTriangle, CheckCircle2, ClipboardPaste, FileUp, Save } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ClipboardPaste, FileUp, Save, Trash2 } from 'lucide-react';
+import { Link } from 'react-router';
 import { type ChangeEvent, useMemo, useRef, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { Badge, Card, CardHeader } from '../../components/ui/Card';
@@ -30,7 +32,7 @@ import { useToast } from '../../components/ui/Toast';
 import { ApiError } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { formatDate } from '../../lib/format';
-import { type BulkPriceRowInput, useBenchmarkStatuses, useBulkIndexCloses, useBulkPriceSheet, useBulkPrices } from './market-data-hooks';
+import { type BulkPriceRowInput, useBenchmarkStatuses, useBulkIndexCloses, useBulkPriceSheet, useBulkPrices, useReferenceRateMutations, useReferenceRates } from './market-data-hooks';
 
 const input =
   'w-full min-w-0 rounded-lg border-0 bg-white px-2.5 py-1.5 text-sm tabular-nums text-slate-900 ring-1 ring-inset ring-slate-300 placeholder:text-slate-400 focus:ring-2 focus:ring-inset focus:ring-emerald-600 dark:bg-slate-950 dark:text-white dark:ring-slate-700';
@@ -413,6 +415,94 @@ export function PriceHistoryPanel() {
           </Button>
         </div>
         {bad.length > 0 && <p className="text-end text-xs text-slate-500">{t('صحّح الأسطر التي بها مشكلة أو احذفها أولاً: الحفظ للكل أو لا شيء.')}</p>}
+      </div>
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------- reference series (bills, certificates, inflation)
+
+export function ReferenceRatesPanel() {
+  const q = useReferenceRates();
+  const { save, remove } = useReferenceRateMutations();
+  const toast = useToast();
+  const [date, setDate] = useState(today());
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [open, setOpen] = useState<string | null>(null);
+  if (q.isPending) return <SkeletonTable rows={6} columns={3} />;
+  if (q.error) return <ErrorState message={errText(q.error)} onRetry={() => void q.refetch()} />;
+  const filled = REFERENCE_SERIES.filter((s) => n(values[s.id] ?? ''));
+  const submit = () =>
+    save.mutate(
+      { rows: filled.map((s) => ({ series: s.id, date, value: values[s.id]!.trim() })) },
+      { onSuccess: (r) => (setValues({}), toast.success(t('تم حفظ {0} قيمة', [formatCount(r.saved)]))), onError: (e) => toast.error(errText(e)) },
+    );
+  return (
+    <Card>
+      <CardHeader
+        title={t('المعايير المصرية')}
+        subtitle={t('عائد أذون الخزانة والشهادات والتضخم كما تعلنها الجهات الرسمية — تُستخدم في قياس الأداء: هل البورصة كانت تستاهل المخاطرة؟ وما عائدك الحقيقي؟')}
+      />
+      <div className="flex flex-col gap-4 p-4 sm:p-5">
+        <label className="flex w-44 flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          {t('التاريخ')}
+          <input type="date" className={input} value={date} max={today()} onChange={(e) => setDate(e.target.value)} dir="ltr" />
+        </label>
+        <ul className="divide-y divide-slate-100 rounded-xl ring-1 ring-slate-200 dark:divide-slate-800 dark:ring-slate-800">
+          {REFERENCE_SERIES.map((s) => {
+            const points = q.data.series.find((x) => x.id === s.id)?.points ?? [];
+            const last = points.at(-1);
+            return (
+              <li key={s.id} className="px-3 py-2.5">
+                <div className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[1fr_auto_9rem]">
+                  <div>
+                    <p className="text-sm font-semibold text-slate-900 dark:text-white">{t(s.label)}</p>
+                    <p className="text-xs text-slate-500">{t(s.hint)}</p>
+                  </div>
+                  <button type="button" className="text-start text-xs text-slate-500 hover:underline" onClick={() => setOpen(open === s.id ? null : s.id)} aria-expanded={open === s.id}>
+                    {last ? t('{0} قيمة، آخرها {1} في {2}', [formatCount(points.length), last.value.replace(/\.?0+$/, ''), formatDate(last.date)]) : t('لا توجد قيم بعد')}
+                  </button>
+                  <input className={input} inputMode="decimal" dir="ltr" aria-label={t(s.label)} value={values[s.id] ?? ''} onChange={(e) => setValues((v) => ({ ...v, [s.id]: e.target.value }))} />
+                </div>
+                {open === s.id && points.length > 0 && (
+                  <ul className="mt-2 max-h-48 overflow-y-auto rounded-lg bg-slate-50 p-2 text-xs dark:bg-slate-900/60">
+                    {[...points].reverse().map((p) => (
+                      <li key={p.date} className="flex items-center justify-between gap-2 py-0.5">
+                        <span>
+                          {formatDate(p.date)} —{' '}
+                          <span className="font-semibold tabular-nums" dir="ltr">
+                            {p.value.replace(/\.?0+$/, '')}
+                          </span>
+                        </span>
+                        <button
+                          type="button"
+                          className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
+                          aria-label={t('حذف قيمة {0}', [formatDate(p.date)])}
+                          onClick={() => remove.mutate({ series: s.id, date: p.date }, { onError: (e) => toast.error(errText(e)) })}
+                        >
+                          <Trash2 className="size-3.5" aria-hidden />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        <p className="text-xs text-slate-500">
+          {q.data.usdEgp.length
+            ? t('أسعار الدولار المسجلة: {0} يوم، آخرها {1} جنيه.', [formatCount(q.data.usdEgp.length), q.data.usdEgp.at(-1)!.value.replace(/\.?0+$/, '')])
+            : t('لا توجد أسعار دولار مسجلة: العائد بالدولار يحتاجها.')}{' '}
+          <Link to="/settings/preferences#exchange-rates" className="font-semibold text-brand-700 hover:underline dark:text-brand-300">
+            {t('أسعار الصرف')}
+          </Link>
+        </p>
+        <div className="flex justify-end">
+          <Button icon={<Save className="size-4" />} loading={save.isPending} disabled={!filled.length} onClick={submit}>
+            {t('حفظ {0} قيمة', [formatCount(filled.length)])}
+          </Button>
+        </div>
       </div>
     </Card>
   );

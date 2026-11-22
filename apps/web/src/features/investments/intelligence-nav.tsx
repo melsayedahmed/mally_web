@@ -7,7 +7,7 @@
  * app's sidebar.
  */
 import { t } from '@pfm/shared';
-import { Bot, BriefcaseBusiness, ChartLine, FlaskConical, LayoutDashboard, type LucideIcon, Newspaper, Radar, Settings2, ShieldAlert } from 'lucide-react';
+import { Bot, BriefcaseBusiness, ChartLine, FlaskConical, Gauge, LayoutDashboard, type LucideIcon, Newspaper, Radar, Settings2, ShieldAlert } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router';
 import { segment, segmented } from '../../components/ui/Filters';
@@ -18,7 +18,7 @@ export const INTELLIGENCE_BASE = '/investments/intelligence';
 export const intelligencePortfolioPath = (id: number) => `${INTELLIGENCE_BASE}/portfolios/${id}`;
 export const intelligenceStockPath = (id: number) => `${INTELLIGENCE_BASE}/stocks/${id}`;
 
-export type IntelligencePageKey = 'center' | 'portfolio' | 'stock' | 'news' | 'risk' | 'scanner' | 'copilot' | 'lab' | 'settings';
+export type IntelligencePageKey = 'center' | 'portfolio' | 'performance' | 'stock' | 'news' | 'risk' | 'scanner' | 'copilot' | 'lab' | 'settings';
 
 export interface IntelligenceNavItem {
   key: IntelligencePageKey;
@@ -34,6 +34,7 @@ export interface IntelligenceNavItem {
 const PAGES: { key: IntelligencePageKey; label: string; icon: LucideIcon; planned: boolean }[] = [
   { key: 'center', label: t('مركز قيادة الاستثمار'), icon: LayoutDashboard, planned: false },
   { key: 'portfolio', label: t('ذكاء المحفظة'), icon: BriefcaseBusiness, planned: false },
+  { key: 'performance', label: t('قياس الأداء'), icon: Gauge, planned: false },
   { key: 'stock', label: t('التحليل المعمق للسهم'), icon: ChartLine, planned: false },
   { key: 'news', label: t('ذكاء السوق والأخبار'), icon: Newspaper, planned: false },
   { key: 'risk', label: t('إدارة المخاطر والخروج'), icon: ShieldAlert, planned: false },
@@ -48,6 +49,9 @@ export const INTELLIGENCE_SCANNER_PATH = `${INTELLIGENCE_BASE}/scanner`;
 export const INTELLIGENCE_RISK_PATH = `${INTELLIGENCE_BASE}/risk`;
 export const INTELLIGENCE_NEWS_PATH = `${INTELLIGENCE_BASE}/news`;
 export const INTELLIGENCE_LAB_PATH = `${INTELLIGENCE_BASE}/strategy-lab`;
+export const INTELLIGENCE_PERFORMANCE_PATH = `${INTELLIGENCE_BASE}/performance`;
+/** Performance measurement of one portfolio (the page opens the first one without it). */
+export const intelligencePerformancePath = (portfolioId: number | null) => (portfolioId ? `${INTELLIGENCE_PERFORMANCE_PATH}?portfolio=${portfolioId}` : INTELLIGENCE_PERFORMANCE_PATH);
 /** The Risk & Exit Manager for one portfolio (the page opens the first one without it). */
 export const intelligenceRiskPath = (portfolioId: number | null) => (portfolioId ? `${INTELLIGENCE_RISK_PATH}?portfolio=${portfolioId}` : INTELLIGENCE_RISK_PATH);
 
@@ -61,6 +65,7 @@ export function intelligenceNavItems(portfolioId: number | null, assetId: number
     if (p.key === 'news') return { ...p, to: INTELLIGENCE_NEWS_PATH };
     if (p.key === 'lab') return { ...p, to: INTELLIGENCE_LAB_PATH };
     if (p.key === 'risk') return portfolioId ? { ...p, to: intelligenceRiskPath(portfolioId) } : { ...p, to: null, reason: t('لا توجد محفظة استثمارية بعد') };
+    if (p.key === 'performance') return portfolioId ? { ...p, to: intelligencePerformancePath(portfolioId) } : { ...p, to: null, reason: t('لا توجد محفظة استثمارية بعد') };
     if (p.key === 'portfolio') return portfolioId ? { ...p, to: intelligencePortfolioPath(portfolioId) } : { ...p, to: null, reason: t('لا توجد محفظة استثمارية بعد') };
     return assetId ? { ...p, to: intelligenceStockPath(assetId) } : { ...p, to: null, reason: t('لا يوجد سهم مفتوح بعد') };
   });
@@ -73,6 +78,7 @@ export function intelligencePageOf(path: string): IntelligencePageKey {
   if (path === INTELLIGENCE_SETTINGS_PATH) return 'settings';
   if (path === INTELLIGENCE_SCANNER_PATH || path.startsWith(`${INTELLIGENCE_SCANNER_PATH}/`)) return 'scanner';
   if (path === INTELLIGENCE_RISK_PATH) return 'risk';
+  if (path === INTELLIGENCE_PERFORMANCE_PATH) return 'performance';
   if (path === INTELLIGENCE_LAB_PATH) return 'lab';
   if (path === INTELLIGENCE_NEWS_PATH || path.startsWith(`${INTELLIGENCE_NEWS_PATH}/`)) return 'news';
   return 'center';

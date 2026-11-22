@@ -55,6 +55,7 @@ import { IntelligencePortfolioPage } from './pages/IntelligencePortfolioPage';
 import { IntelligenceNewsItemPage } from './pages/IntelligenceNewsItemPage';
 import { IntelligenceNewsPage } from './pages/IntelligenceNewsPage';
 import { IntelligenceRiskPage } from './pages/IntelligenceRiskPage';
+import { IntelligencePerformancePage } from './pages/IntelligencePerformancePage';
 import { IntelligenceStrategyLabPage } from './pages/IntelligenceStrategyLabPage';
 import { IntelligenceScannerPage } from './pages/IntelligenceScannerPage';
 import { IntelligenceSettingsPage } from './pages/IntelligenceSettingsPage';
@@ -216,6 +217,7 @@ export function App() {
                 <Route path="investments/intelligence/scanner" element={<IntelligenceScannerPage />} />
                 <Route path="investments/intelligence/scanner/stocks/:id" element={<IntelligenceSignalPage />} />
                 <Route path="investments/intelligence/risk" element={<IntelligenceRiskPage />} />
+                <Route path="investments/intelligence/performance" element={<IntelligencePerformancePage />} />
                 <Route path="investments/intelligence/strategy-lab" element={<IntelligenceStrategyLabPage />} />
                 <Route path="investments/intelligence/news" element={<IntelligenceNewsPage />} />
                 <Route path="investments/intelligence/news/:key" element={<IntelligenceNewsItemPage />} />

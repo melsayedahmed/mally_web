@@ -101,12 +101,13 @@ describe('the nine-page Intelligence menu', () => {
   const nav = (portfolioId: number | null, assetId: number | null, path = '/investments/intelligence') =>
     renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: [path] }, createElement(IntelligenceNavView, { items: intelligenceNavItems(portfolioId, assetId), current: intelligencePageOf(path) })));
 
-  it('lists all nine pages; the eight built ones are links to their own routes, the planned one (Copilot) is disabled and marked coming soon', () => {
+  it('lists every page; the built ones are links to their own routes, the planned one (Copilot) is disabled and marked coming soon', () => {
     const items = intelligenceNavItems(7, 42);
-    expect(items.map((i) => i.key)).toEqual(['center', 'portfolio', 'stock', 'news', 'risk', 'scanner', 'copilot', 'lab', 'settings']);
+    expect(items.map((i) => i.key)).toEqual(['center', 'portfolio', 'performance', 'stock', 'news', 'risk', 'scanner', 'copilot', 'lab', 'settings']);
     expect(items.filter((i) => i.to).map((i) => i.to)).toEqual([
       '/investments/intelligence',
       '/investments/intelligence/portfolios/7',
+      '/investments/intelligence/performance?portfolio=7',
       '/investments/intelligence/stocks/42',
       '/investments/intelligence/news',
       '/investments/intelligence/risk?portfolio=7',
@@ -117,7 +118,8 @@ describe('the nine-page Intelligence menu', () => {
     expect(items.filter((i) => i.planned).map((i) => i.key)).toEqual(['copilot']);
     expect(items.filter((i) => i.planned).every((i) => i.to === null)).toBe(true);
     const html = nav(7, 42);
-    expect(html.match(/<a /g)).toHaveLength(8);
+    expect(html.match(/<a /g)).toHaveLength(9);
+    expect(intelligencePageOf('/investments/intelligence/performance')).toBe('performance');
     expect(html.match(/aria-disabled="true"/g)).toHaveLength(1);
     expect(html.match(/قريبًا/g)?.length).toBeGreaterThanOrEqual(1);
     expect(intelligencePageOf('/investments/intelligence/strategy-lab')).toBe('lab');

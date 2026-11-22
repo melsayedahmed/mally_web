@@ -1,8 +1,8 @@
 import { t } from '@pfm/shared';
-import { CalendarDays, History, LineChart } from 'lucide-react';
+import { CalendarDays, History, Landmark, LineChart } from 'lucide-react';
 import { useSearchParams } from 'react-router';
 import { segment, segmented } from '../components/ui/Filters';
-import { DailyPricesPanel, IndexValuesPanel, PriceHistoryPanel } from '../features/investments/market-data';
+import { DailyPricesPanel, IndexValuesPanel, PriceHistoryPanel, ReferenceRatesPanel } from '../features/investments/market-data';
 import { InvestmentSectionNav } from '../features/investments/section-nav';
 import { cn } from '../lib/cn';
 
@@ -10,6 +10,7 @@ const TABS = [
   { key: 'daily', label: t('أسعار يوم'), icon: CalendarDays },
   { key: 'history', label: t('سجل تاريخي'), icon: History },
   { key: 'indices', label: t('المؤشرات'), icon: LineChart },
+  { key: 'benchmarks', label: t('الأذون والتضخم'), icon: Landmark },
 ] as const;
 type Tab = (typeof TABS)[number]['key'];
 
@@ -45,6 +46,7 @@ export function MarketDataPage() {
       {tab === 'daily' && <DailyPricesPanel />}
       {tab === 'history' && <PriceHistoryPanel />}
       {tab === 'indices' && <IndexValuesPanel />}
+      {tab === 'benchmarks' && <ReferenceRatesPanel />}
     </div>
   );
 }
