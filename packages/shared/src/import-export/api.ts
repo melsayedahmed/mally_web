@@ -23,6 +23,8 @@ export interface ImportSheet {
   suggestedDataset: ImportDatasetKey | null;
   /** More data rows than one import accepts (IMPORT_LIMITS.maxRows); rows beyond the limit are not included. */
   tooManyRows: boolean;
+  /** The template's example row, left unchanged and so left out of `rows` (its row number), or null. */
+  exampleRow?: number | null;
 }
 
 export interface ImportFileInfo {

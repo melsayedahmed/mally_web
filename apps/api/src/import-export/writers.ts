@@ -8,7 +8,7 @@
  * real dates — so values can be summed and filtered, and the sheets can be
  * imported back unchanged.
  */
-import { DATASETS, type ImportDatasetKey, currencyInfo, currencySymbol, toCsv } from '@pfm/shared';
+import { DATASETS, type ImportDatasetKey, NUMERIC_FIELD_KINDS, currencyInfo, currencySymbol, templateExampleRow, toCsv } from '@pfm/shared';
 import type * as ExcelJSTypes from 'exceljs';
 import type { DataValidation, Workbook, Worksheet } from 'exceljs';
 import type { CellValue, ExportBundle, ExportColumn, ExportTable } from './export-data';
@@ -208,6 +208,25 @@ export async function templateWorkbook(dataset: ImportDatasetKey, lists: Templat
   }));
   styleHeader(data, 1, def.fields.length);
 
+  // Row 2: one clear example, typed as the data should be (numbers as numbers, the date as a date), shown in grey
+  // italics with a note. Left unchanged, the import recognises it and skips it (isTemplateExampleRow).
+  const example = data.addRow(
+    Object.fromEntries(
+      def.fields.map((f, i) => {
+        const v = templateExampleRow(dataset)[i]!;
+        if (v === '') return [f.key, null];
+        if (f.kind === 'date') return [f.key, new Date(`${v}T00:00:00Z`)];
+        return [f.key, NUMERIC_FIELD_KINDS.has(f.kind) ? Number(v) : v];
+      }),
+    ),
+  );
+  example.eachCell({ includeEmpty: true }, (cell, col) => {
+    if (col > def.fields.length) return;
+    cell.font = { italic: true, color: { argb: 'FF64748B' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF9C3' } };
+  });
+  data.getCell(2, 1).note = 'مثال توضيحي: اكتب فوقه أو امسحه. لو تركته كما هو لن يُستورد.';
+
   // Dropdowns with the user's own wallets / categories / sources.
   const listsSheet = wb.addWorksheet('القوائم', { views: [{ rightToLeft: true }] });
   const columns: [string, string[]][] = [
@@ -248,23 +267,19 @@ export async function templateWorkbook(dataset: ImportDatasetKey, lists: Templat
   help.columns = [{ width: 26 }, { width: 10 }, { width: 70 }, { width: 22 }];
   help.addRow([`قالب استيراد: ${def.label}`]).font = { bold: true, size: 14, color: { argb: BRAND } };
   help.addRow([def.description]);
-  help.addRow(['اكتب بياناتك في الورقة الأولى بدءاً من الصف الثاني، ولا تغيّر أسماء الأعمدة. الأعمدة المعلّمة بـ * مطلوبة.']);
+  help.addRow(['الصف الثاني في الورقة الأولى مثال توضيحي لشكل البيانات: اكتب فوقه أو امسحه، ولو تركته كما هو لن يُستورد.']);
+  help.addRow(['اكتب بياناتك في الورقة الأولى تحت أسماء الأعمدة، ولا تغيّر أسماء الأعمدة. الأعمدة المعلّمة بـ * مطلوبة.']);
   help.addRow(['سترى معاينة كاملة قبل حفظ أي شيء، ويمكنك التراجع عن الاستيراد لاحقاً.']);
   help.addRow([]);
   const head = help.addRow(['العمود', 'مطلوب', 'ماذا تكتب', 'مثال']);
   styleHeader(help, head.number, 4);
   for (const f of def.fields) help.addRow([f.label, f.required ? 'نعم' : 'لا', f.hint, f.examples[0] ?? '']).alignment = { wrapText: true, vertical: 'top', readingOrder: 'rtl' };
-
-  const ex = wb.addWorksheet('مثال', { views: [{ rightToLeft: true }] });
-  ex.columns = def.fields.map((f) => ({ header: f.label, key: f.key, width: 18 }));
-  const examples = Math.max(...def.fields.map((f) => f.examples.length));
-  for (let i = 0; i < examples; i++) ex.addRow(Object.fromEntries(def.fields.map((f) => [f.key, f.examples[i] ?? ''])));
-  styleHeader(ex, 1, def.fields.length);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
+/** The headers and the same example row as the Excel template (skipped on import when left unchanged). */
 export function templateCsv(dataset: ImportDatasetKey): string {
-  return toCsv([DATASETS[dataset].fields.map((f) => f.label)]);
+  return toCsv([DATASETS[dataset].fields.map((f) => f.label), templateExampleRow(dataset)]);
 }
 
 // ---------------------------------------------------------------- error report

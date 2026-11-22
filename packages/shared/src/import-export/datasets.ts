@@ -508,6 +508,49 @@ export const DATASETS: Record<ImportDatasetKey, ImportDataset> = {
 /** Datasets an import or template can be made for, in display order. */
 export const DATASET_LIST: ImportDataset[] = IMPORT_DATASETS.map((k) => DATASETS[k]);
 
+// ---------------------------------------------------------------- the template's example row
+
+/** Kinds written as numbers in the template (and compared as numbers when the example row is recognised). */
+export const NUMERIC_FIELD_KINDS: ReadonlySet<FieldKind> = new Set(['money', 'signedMoney', 'grams', 'rate', 'years', 'karat', 'exchangeRate']);
+
+/**
+ * The example row under the template's headers: the first example of every column ('' when it has none), its first
+ * text column (description, notes or name) marked "مثال: …" — so the row reads as an example and can never be
+ * mistaken for a real record that happens to look like it.
+ */
+export function templateExampleRow(dataset: ImportDatasetKey): string[] {
+  const fields = DATASETS[dataset].fields;
+  const marked = fields.findIndex((f) => f.kind === 'text');
+  return fields.map((f, i) => {
+    const v = f.examples[0] ?? '';
+    return i === marked ? (v ? `مثال: ${v}` : 'مثال') : v;
+  });
+}
+
+/** A template header: the column's label, with " *" when it is required. */
+const headerLabel = (h: string) => h.replace(/\s*\*\s*$/, '').replace(/\s+/g, ' ').trim();
+
+/**
+ * The template's example row left exactly as it was downloaded: the sheet's headers are a template's own (every
+ * column, in order, with or without the required "*") and every cell equals that column's example. Such a row is
+ * not data and is never imported; a row the user wrote over (even one cell) is data like any other.
+ */
+export function isTemplateExampleRow(headers: readonly string[], cells: readonly string[]): boolean {
+  const labels = headers.map(headerLabel);
+  const dataset = IMPORT_DATASETS.find((k) => {
+    const fields = DATASETS[k].fields;
+    return fields.length === labels.length && fields.every((f, i) => f.label === labels[i]);
+  });
+  if (!dataset) return false;
+  const example = templateExampleRow(dataset);
+  return DATASETS[dataset].fields.every((f, i) => {
+    const want = example[i]!.trim();
+    const got = (cells[i] ?? '').trim();
+    if (want === '' || got === '') return want === got;
+    return NUMERIC_FIELD_KINDS.has(f.kind) ? Number(want) === Number(got) : want === got;
+  });
+}
+
 // ---------------------------------------------------------------- limits
 
 export const IMPORT_LIMITS = {

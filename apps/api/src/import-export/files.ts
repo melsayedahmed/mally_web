@@ -12,7 +12,7 @@
  *   never auto-converted (so "01/10/2026" stays text and is read day-first).
  */
 import { createHash } from 'node:crypto';
-import { IMPORT_LIMITS, type ImportFileInfo, type ImportFileType, type ImportSheet, detectDataset, importFileType } from '@pfm/shared';
+import { IMPORT_LIMITS, type ImportFileInfo, type ImportFileType, type ImportSheet, detectDataset, importFileType, isTemplateExampleRow } from '@pfm/shared';
 import type { WorkBook } from 'xlsx';
 import { HttpError } from '../lib/errors';
 
@@ -168,18 +168,26 @@ export async function readSpreadsheet(buf: Buffer, rawFileName: string): Promise
 
     const rows: ImportSheet['rows'] = [];
     let tooManyRows = false;
+    let exampleRow: number | null = null;
     for (let r = headerRow + 1; r <= range.e.r; r++) {
       const cells = rowText(r).slice(0, width);
       if (!cells.some(Boolean)) continue;
+      // The template's example (its first row), left as downloaded: not data.
+      if (rows.length === 0 && exampleRow === null && isTemplateExampleRow(headers, cells)) {
+        exampleRow = r + 1;
+        continue;
+      }
       if (rows.length === IMPORT_LIMITS.maxRows) {
         tooManyRows = true;
         break;
       }
       rows.push({ row: r + 1, cells });
     }
-    sheets.push({ name, headerRow: headerRow + 1, headers, rows, suggestedDataset: detectDataset(name, headers), tooManyRows });
+    sheets.push({ name, headerRow: headerRow + 1, headers, rows, suggestedDataset: detectDataset(name, headers), tooManyRows, exampleRow });
   }
   if (sheets.length === 0) throw bad('لم يتم العثور على بيانات في الملف. تأكد أن الصف الأول يحتوي على أسماء الأعمدة.');
+  // The template's data sheet with only its example (its other sheets — lists, instructions — are not data).
+  if (sheets.some((s) => s.exampleRow && s.rows.length === 0)) throw bad('الملف يحتوي على صف المثال فقط. اكتب بياناتك تحت المثال أو مكانه ثم ارفع الملف.');
   if (sheets.every((s) => s.rows.length === 0)) throw bad('الملف يحتوي على أسماء الأعمدة فقط بدون أي صفوف بيانات.');
 
   return {

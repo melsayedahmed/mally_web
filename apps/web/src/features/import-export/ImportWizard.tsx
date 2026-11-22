@@ -472,6 +472,12 @@ export function ImportWizard() {
                 </span>
               </Notice>
             )}
+            {sheet.exampleRow ? (
+              <Notice tone="info">
+                <CheckCircle2 className="mt-1 size-4 shrink-0" aria-hidden />
+                <span>{t('صف المثال من القالب (الصف {0}) لم يتغيّر، فلن يُستورد.', [String(sheet.exampleRow)])}</span>
+              </Notice>
+            ) : null}
             {sheet.tooManyRows && (
               <Notice tone="danger">
                 <XCircle className="mt-1 size-4 shrink-0" aria-hidden />

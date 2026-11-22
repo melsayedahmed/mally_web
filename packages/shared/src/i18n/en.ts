@@ -11234,5 +11234,7 @@ export const en: Dictionary = {
   "يحتاج نشراً يدوياً": "Needs a manual deployment",
   "يوجد تحديث على main لم يُنشر بعد": "main has an update that isn't deployed yet",
   "المؤقت متوقف": "Timer stopped",
+  "صف المثال من القالب (الصف {0}) لم يتغيّر، فلن يُستورد.": "The template's example row (row {0}) wasn't changed, so it won't be imported.",
+  "الملف يحتوي على صف المثال فقط. اكتب بياناتك تحت المثال أو مكانه ثم ارفع الملف.": "The file contains only the example row. Write your data below the example or over it, then upload the file.",
   "يُقرأ من ملف على الخادم؛ غير مُثبَّت أو غير مقروء في هذه البيئة.": "Read from a file on the server; not installed or not readable in this environment.",
 };

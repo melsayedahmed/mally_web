@@ -360,26 +360,76 @@ describe('large files', () => {
 });
 
 describe('templates', () => {
-  it('every dataset has an Excel and a CSV template with the import headers; a filled template imports', async () => {
-    const { DATASET_LIST } = await import('@pfm/shared');
+  it('every dataset has an Excel and a CSV template: the import headers, then one example row (typed in Excel)', async () => {
+    const { DATASET_LIST, templateExampleRow } = await import('@pfm/shared');
     for (const d of DATASET_LIST) {
+      const example = templateExampleRow(d.key);
+      expect(example.some(Boolean), d.key).toBe(true);
       const c = await ctx.inject({ method: 'GET', url: `/api/imports/templates/${d.key}?format=csv` });
       expect(c.statusCode).toBe(200);
-      expect(c.body).toBe(`${BOM}${d.fields.map((f) => f.label).join(',')}\r\n`);
+      expect(c.body).toBe(`${BOM}${d.fields.map((f) => f.label).join(',')}\r\n${example.join(',')}\r\n`);
       const x = await ctx.inject({ method: 'GET', url: `/api/imports/templates/${d.key}` });
       expect(x.headers['content-type']).toContain('spreadsheetml');
       const wb = XLSX.read(x.rawPayload);
-      expect(wb.SheetNames).toEqual([expect.any(String), 'القوائم', 'تعليمات', 'مثال']);
+      // No separate examples sheet (a user could pick it and import the examples): the example is row 2 of the data sheet.
+      expect(wb.SheetNames).toEqual([expect.any(String), 'القوائم', 'تعليمات']);
+      const ej = new ExcelJS.Workbook();
+      await ej.xlsx.load(x.rawPayload as unknown as ArrayBuffer);
+      const row2 = ej.worksheets[0]!.getRow(2);
+      d.fields.forEach((f, i) => {
+        const v = row2.getCell(i + 1).value;
+        if (example[i] === '') expect(v ?? null, `${d.key}.${f.key}`).toBeNull();
+        else if (f.kind === 'date') expect((v as Date).toISOString().slice(0, 10), `${d.key}.${f.key}`).toBe(example[i]);
+        else if (['money', 'signedMoney', 'grams', 'rate', 'years', 'karat', 'exchangeRate'].includes(f.kind)) expect(v, `${d.key}.${f.key}`).toBe(Number(example[i]));
+        else expect(v, `${d.key}.${f.key}`).toBe(example[i]);
+      });
+      expect(row2.getCell(1).font?.italic).toBe(true);
+      expect(String(row2.getCell(1).note)).toContain('مثال');
+
+      // Downloaded and uploaded as is: only the example, which is not data — a clear message, nothing imported.
+      for (const [file, name] of [[Buffer.from(x.rawPayload), `t-${d.key}.xlsx`], [Buffer.from(c.rawPayload), `t-${d.key}.csv`]] as const) {
+        const res = await analyze(file, name);
+        expect(res.status, name).toBe(400);
+        expect(res.body.error.message, name).toMatch(/صف المثال فقط/);
+      }
     }
-    // Fill the expenses template (Excel) and import it.
+  });
+
+  it('a filled template imports without its example row; an example written over is data like any other', async () => {
     const x = await ctx.inject({ method: 'GET', url: '/api/imports/templates/expenses' });
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(x.rawPayload as unknown as ArrayBuffer);
     expect(wb.getWorksheet('القوائم')!.getColumn(1).values).toEqual(expect.arrayContaining(['البنك الأهلي', 'كاش']));
-    wb.worksheets[0]!.addRow([new Date(Date.UTC(2026, 8, 15)), 99, 'أكل', 'البنك الأهلي', 'من القالب']);
+    // Rows added under the example (the example itself stays).
+    const data = wb.worksheets[0]!;
+    data.addRow([new Date(Date.UTC(2026, 8, 15)), 99, 'أكل', 'البنك الأهلي', 'من القالب']);
+    data.addRow([new Date(Date.UTC(2026, 8, 16)), 40, 'أكل', 'البنك الأهلي', 'من القالب 2']);
     const p = await prepare(Buffer.from(await wb.xlsx.writeBuffer()), 'template.xlsx');
     expect(p.sheet.suggestedDataset).toBe('expenses');
-    expect((await ctx.post('/api/imports', commitBody(p))).body.data.imported).toBe(1);
+    expect((p.sheet as { exampleRow?: number | null }).exampleRow).toBe(2);
+    expect(p.sheet.rows.map((r) => r.row)).toEqual([3, 4]);
+    expect((await ctx.post('/api/imports', commitBody(p))).body.data.imported).toBe(2);
+
+    // The example row written over (only its amount changed): it is the user's data and imports.
+    const wb2 = new ExcelJS.Workbook();
+    await wb2.xlsx.load(x.rawPayload as unknown as ArrayBuffer);
+    const sheet2 = wb2.worksheets[0]!;
+    sheet2.getCell(2, 2).value = 150;
+    sheet2.getCell(2, 4).value = 'البنك الأهلي';
+    const p2 = await prepare(Buffer.from(await wb2.xlsx.writeBuffer()), 'over.xlsx');
+    expect((p2.sheet as { exampleRow?: number | null }).exampleRow).toBeNull();
+    expect(p2.sheet.rows.map((r) => r.row)).toEqual([2]);
+
+    // CSV template with a row added under the example.
+    const c = await ctx.inject({ method: 'GET', url: '/api/imports/templates/expenses?format=csv' });
+    const p3 = await prepare(Buffer.from(`${c.body}2026-09-20,75,أكل,البنك الأهلي,من CSV\r\n`, 'utf8'), 'template.csv');
+    expect((p3.sheet as { exampleRow?: number | null }).exampleRow).toBe(2);
+    expect(p3.sheet.rows.map((r) => r.cells[1])).toEqual(['75']);
+
+    // A file that is not the template is never touched, even if a row looks like an example.
+    const other = await analyze(csv(['التاريخ,المبلغ,التصنيف,المحفظة', '2026-10-01,1200,أكل,كاش']), 'mine.csv');
+    expect(other.body.data.sheets[0].rows).toHaveLength(1);
+    expect(other.body.data.sheets[0].exampleRow).toBeNull();
   });
 });
 
