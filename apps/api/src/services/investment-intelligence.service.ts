@@ -86,6 +86,8 @@ import * as insightsRepo from '../repositories/investment-insights.repo';
 import * as repo from '../repositories/investments.repo';
 import * as gold from './gold.service';
 import * as insights from './investment-insights.service';
+import * as refRepo from '../repositories/market-reference.repo';
+import { annualize, beta as betaOf, periodReturn, portfolioBeta, sectorWeights, sharpeRatio, topWeights, yieldReturn } from '@pfm/shared';
 import { type Computed, type Loaded, cloudParts, concentrationSettings, loadComputed, marketStatus, overviewWith, requireAsset, requirePortfolio } from './investments.service';
 
 /** About 13 months: enough for every indicator, the same window as the price chart. */
@@ -212,15 +214,32 @@ export async function portfolioIntelligence(q: Queryable, market: MarketData, id
   };
 }
 
-/** Recorded prices as daily bars, restated for later splits and bonus shares. Nothing is filled in between. */
-function barsOf(points: readonly PricePoint[], volumes: ReadonlyMap<string, number>, l: Loaded, assetId: number, today: IsoDate): { bars: PriceBar[]; adjusted: boolean } {
+/**
+ * Recorded prices as daily bars, restated for later splits and bonus shares. Nothing is filled in between. A manual
+ * end-of-day price brings the open / high / low / volume you entered with it (EGX upgrade, phase 1); a provider
+ * close its quote's volume.
+ */
+export function barsOf(points: readonly PricePoint[], volumes: ReadonlyMap<string, number>, l: Loaded, assetId: number, today: IsoDate): { bars: PriceBar[]; adjusted: boolean } {
   let adjusted = false;
+  const manual = new Map(l.manual.filter((m) => m.assetId === assetId && m.priceTime === null).map((m) => [m.priceDate, m]));
   const bars = points.map((p) => {
     const factor = priceAdjustment(l.events, assetId, p.date, today);
     if (!factor.eq(1)) adjusted = true;
-    const volume = p.source === 'provider' ? volumes.get(p.date) : undefined;
+    const f = factor.toNumber();
+    const m = p.source === 'manual' ? manual.get(p.date) : undefined;
+    // The bar belongs to the day's close only when that close is the recorded end-of-day price itself.
+    const own = m && Number(m.price) === Number(p.price) ? m : undefined;
+    const raw = p.source === 'provider' ? volumes.get(p.date) : own && own.volume !== null ? Number(own.volume) : undefined;
+    const scaled = (v: string | null | undefined) => (v === null || v === undefined ? null : Number(v) * f);
     // A 2-for-1 split halves the price and doubles the shares, so volume moves the other way.
-    return { date: p.date, close: factor.times(p.price).toNumber(), volume: volume === undefined ? null : volume / factor.toNumber() };
+    return {
+      date: p.date,
+      close: factor.times(p.price).toNumber(),
+      open: scaled(own?.open),
+      high: scaled(own?.high),
+      low: scaled(own?.low),
+      volume: raw === undefined ? null : raw / f,
+    };
   });
   return { bars, adjusted };
 }
@@ -405,6 +424,29 @@ export async function riskWithPerformance(q: Queryable, market: MarketData, port
   const worstLiquidity = priced.reduce<{ name: string; days: number } | null>((w, r) => (r.liquidityDays.available && (!w || r.liquidityDays.value > w.days) ? { name: r.name, days: r.liquidityDays.value } : w), null);
   const risk = perf.risk;
   const dd = seriesDrawdown(risk.series);
+
+  // Phase 3: beta of each stock against EGX30, the portfolio's beta, Sharpe against 91-day treasury bills, the
+  // largest one / three holdings and the EGX sector breakdown — each from recorded data only.
+  const BENCHMARK = 'EGX30';
+  const indexPoints = (await insights.benchmarkPoints(q, market, BENCHMARK, '1900-01-01')).map((p) => ({ date: p.date, close: Number(p.close) }));
+  for (const row of rows) row.beta = betaOf(barsOfAsset.get(row.assetId) ?? [], indexPoints, risk.from ?? undefined);
+  const weightOf = (r: RiskHolding) => (r.weight === null ? 0 : Number(r.weight));
+  const riskFrom = risk.from;
+  const span = riskFrom ? (Date.parse(`${risk.to}T00:00:00Z`) - Date.parse(`${riskFrom}T00:00:00Z`)) / 86_400_000 : 0;
+  const window = riskFrom ? periodReturn(insights.fullSeries(l, c, today), riskFrom, risk.to) : null;
+  const annualReturn = window?.twr && window.baselineDate && window.endDate ? annualize(window.twr, (Date.parse(`${window.endDate}T00:00:00Z`) - Date.parse(`${window.baselineDate}T00:00:00Z`)) / 86_400_000) : null;
+  const bills = (await refRepo.referencePoints(q, ['tbill_91'])).get('tbill_91') ?? [];
+  const billReturn = riskFrom && window?.baselineDate && window.endDate ? yieldReturn(bills, window.baselineDate, window.endDate) : null;
+  const riskFree = billReturn?.available && window?.baselineDate && window.endDate ? annualize(billReturn.percent, (Date.parse(`${window.endDate}T00:00:00Z`) - Date.parse(`${window.baselineDate}T00:00:00Z`)) / 86_400_000) : null;
+  const tops = topWeights(priced.map(weightOf));
+  const metrics = {
+    benchmark: BENCHMARK,
+    sharpe: sharpeRatio(annualReturn, riskFree, risk.volatility.available ? risk.volatility.annualized : null, span),
+    beta: (({ beta: value, coverage }) => ({ value, coverage }))(portfolioBeta(priced.map((r) => ({ weight: weightOf(r), beta: r.beta! })))),
+    top1: tops.top1,
+    top3: tops.top3,
+    sectors: sectorWeights(priced.map((r) => ({ sector: l.assets.find((a) => a.id === r.assetId)?.sector ?? null, weight: weightOf(r) }))),
+  };
   const score = portfolioRiskScore({
     openHoldings: rows.length,
     pricedHoldings: priced.length,
@@ -451,6 +493,7 @@ export async function riskWithPerformance(q: Queryable, market: MarketData, port
       series: risk.series,
     },
     market: status,
+    metrics,
   };
   return { report: out, perf, l, c, bars: barsOfAsset, bullish: bullishOf };
 }

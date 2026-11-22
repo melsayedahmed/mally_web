@@ -1,3 +1,4 @@
+import type { BetaReading, SectorWeight, SharpeReading } from './risk-metrics';
 /**
  * Risk & Exit Manager (pure, read-only).
  *
@@ -606,6 +607,8 @@ export interface RiskHolding extends IntelligenceHolding {
   savedStops: SavedLevel[];
   savedTargets: SavedLevel[];
   risk: { level: RiskLevel; points: number; flags: HoldingRiskFlag[] };
+  /** Beta against the benchmark index (EGX upgrade, phase 3). */
+  beta?: BetaReading;
 }
 
 export interface PortfolioDrawdown {
@@ -641,4 +644,15 @@ export interface RiskReport {
   holdings: RiskHolding[];
   drawdown: PortfolioDrawdown;
   market: MarketDataStatus;
+  /** Sharpe, beta, top-1 / top-3 weight and the EGX sector breakdown (EGX upgrade, phase 3). */
+  metrics?: RiskMetrics;
+}
+
+export interface RiskMetrics {
+  benchmark: string;
+  sharpe: SharpeReading;
+  beta: { value: string | null; coverage: string };
+  top1: string | null;
+  top3: string | null;
+  sectors: SectorWeight[];
 }

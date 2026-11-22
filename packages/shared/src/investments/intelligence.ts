@@ -97,6 +97,7 @@ export function priceProvenance(point: PricePoint, times: { marketTime?: string 
 export interface PriceBar {
   date: IsoDate;
   close: number;
+  open?: number | null;
   high?: number | null;
   low?: number | null;
   volume?: number | null;

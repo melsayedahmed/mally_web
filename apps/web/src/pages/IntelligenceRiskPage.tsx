@@ -8,6 +8,7 @@ import { intelligenceRiskPath } from '../features/investments/intelligence-nav';
 import { IntelligenceNotFound, IntelligenceShell, routeId } from '../features/investments/intelligence-shell';
 import { RelatedNewsPanel } from '../features/investments/market-intel';
 import { RiskView } from '../features/investments/risk';
+import { RiskMetricsPanel } from '../features/investments/risk-metrics';
 import { ApiError } from '../lib/api';
 
 /**
@@ -46,6 +47,7 @@ export function IntelligenceRiskPage() {
       ) : (
         <>
           <RiskView data={q.data} />
+          <RiskMetricsPanel data={q.data} />
           <RelatedNewsPanel portfolioId={id} note={t('للسياق فقط: الأخبار لا تدخل في درجة المخاطر ولا في مستويات الخروج.')} />
         </>
       )}
