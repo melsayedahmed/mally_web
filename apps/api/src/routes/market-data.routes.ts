@@ -11,7 +11,7 @@
  *   POST /api/investments/reference-rates             save values (all or nothing)
  *   DELETE /api/investments/reference-rates/:series/:date
  */
-import { bulkIndexClosesSchema, bulkPricesSchema, idParamSchema, isoDate, referenceRatesSchema, referenceSeriesIdSchema, today } from '@pfm/shared';
+import { addDays, bulkIndexClosesSchema, bulkPricesSchema, calendarEventSchema, fundamentalsSchema, idParamSchema, isoDate, referenceRatesSchema, referenceSeriesIdSchema, today } from '@pfm/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Database } from '../db/client';
@@ -21,12 +21,14 @@ import * as decisions from '../services/investment-decisions.service';
 import * as data from '../services/market-data.service';
 import * as perf from '../services/performance-report.service';
 import * as intelligence from '../services/investment-intelligence.service';
+import * as fundamentals from '../services/fundamentals.service';
 
 const dryRunQuery = z.object({ dryRun: z.enum(['true', 'false']).optional().transform((v) => v === 'true') });
 const reportQuery = z
   .object({ period: z.enum(perf.REPORT_PERIODS).optional(), from: isoDate.optional(), to: isoDate.optional() })
   .refine((v) => !v.from || !v.to || v.from < v.to, { error: 'بداية الفترة قبل نهايتها', path: ['from'] });
 const referenceDayParams = z.object({ series: referenceSeriesIdSchema, date: isoDate });
+const calendarQuery = z.object({ from: isoDate.optional(), to: isoDate.optional() });
 /** 5,000 rows of OHLCV as JSON. */
 const BULK_BODY_LIMIT = 4 * 1024 * 1024;
 
@@ -61,6 +63,25 @@ export function marketDataRoutes(app: FastifyInstance, db: Database, market: Mar
     const { id } = validate(idParamSchema, req.params);
     const q = validate(reportQuery, req.query);
     return { data: await perf.performanceReport(db, market, id, today(), q) };
+  });
+
+  // Phase 5: fundamentals and the calendar.
+  app.get('/api/investments/assets/:id/fundamentals', async (req) => ({ data: await fundamentals.assetFundamentals(db, market, validate(idParamSchema, req.params).id, today()) }));
+  app.post('/api/investments/fundamentals', async (req) => ({ data: await fundamentals.saveFundamentals(db, validate(fundamentalsSchema, req.body), today()) }));
+  app.delete('/api/investments/fundamentals/:id', async (req) => {
+    await fundamentals.deleteFundamentals(db, validate(idParamSchema, req.params).id);
+    return { data: { removed: true } };
+  });
+  app.get('/api/investments/calendar', async (req) => {
+    const q = validate(calendarQuery, req.query);
+    const from = q.from ?? addDays(today(), -30);
+    return { data: await fundamentals.calendar(db, from, q.to ?? addDays(from, 150)) };
+  });
+  app.post('/api/investments/calendar/events', async (req, reply) => reply.status(201).send({ data: { id: await fundamentals.saveCalendarEvent(db, validate(calendarEventSchema, req.body)) } }));
+  app.put('/api/investments/calendar/events/:id', async (req) => ({ data: { id: await fundamentals.saveCalendarEvent(db, validate(calendarEventSchema, req.body), validate(idParamSchema, req.params).id) } }));
+  app.delete('/api/investments/calendar/events/:id', async (req) => {
+    await fundamentals.deleteCalendarEvent(db, validate(idParamSchema, req.params).id);
+    return { data: { removed: true } };
   });
 
   app.get('/api/investments/reference-rates', async () => ({ data: await perf.referenceSeries(db) }));

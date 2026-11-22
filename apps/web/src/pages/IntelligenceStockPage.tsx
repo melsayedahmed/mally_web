@@ -9,6 +9,7 @@ import { IntelligenceNotFound, IntelligenceShell, routeId } from '../features/in
 import { RelatedNewsPanel } from '../features/investments/market-intel';
 import { AdjustedPricesPanel } from '../features/investments/adjusted-prices';
 import { TechnicalChartPanel } from '../features/investments/technical-chart';
+import { FundamentalsPanel } from '../features/investments/fundamentals';
 import { ApiError } from '../lib/api';
 
 /**
@@ -55,6 +56,7 @@ export function IntelligenceStockPage() {
           <StockAnalysisView data={q.data} />
           <TechnicalChartPanel assetId={id} />
           <AdjustedPricesPanel assetId={id} />
+          <FundamentalsPanel assetId={id} />
           <RelatedNewsPanel assetIds={[id]} />
         </>
       )}

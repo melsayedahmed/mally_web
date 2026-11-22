@@ -5,6 +5,8 @@ import type {
   BulkPriceMethod,
   BulkPriceSheetRow,
   BulkPricesResult,
+  CalendarEntry,
+  FundamentalsView,
   PerformanceReport,
   ReferenceRatesInput,
   ReferenceSeriesView,
@@ -113,3 +115,29 @@ export function useBulkIndexCloses() {
 /** A stock's technical chart: bars, averages, RSI, MACD, relative strength and your trades (phase 4). */
 export const useTechnicalChart = (assetId: number) =>
   useQuery({ queryKey: [INVESTMENTS_KEY, 'technical', assetId], queryFn: () => api.get<TechnicalChartData>(`/investments/assets/${assetId}/technical`) });
+
+// ---------------------------------------------------------------- phase 5: fundamentals and the calendar
+
+export const useFundamentals = (assetId: number) =>
+  useQuery({ queryKey: [INVESTMENTS_KEY, 'fundamentals', assetId], queryFn: () => api.get<FundamentalsView>(`/investments/assets/${assetId}/fundamentals`) });
+
+export function useFundamentalsMutations() {
+  const qc = useQueryClient();
+  const onSuccess = () => void qc.invalidateQueries({ queryKey: [INVESTMENTS_KEY, 'fundamentals'] });
+  return {
+    save: useMutation({ mutationFn: (body: unknown) => api.post('/investments/fundamentals', body), onSuccess }),
+    remove: useMutation({ mutationFn: (id: number) => api.delete(`/investments/fundamentals/${id}`), onSuccess }),
+  };
+}
+
+export const useCalendar = (from: string, to: string) =>
+  useQuery({ queryKey: [INVESTMENTS_KEY, 'calendar', from, to], queryFn: () => api.get<CalendarEntry[]>('/investments/calendar', { from, to }) });
+
+export function useCalendarMutations() {
+  const qc = useQueryClient();
+  const onSuccess = () => void qc.invalidateQueries({ queryKey: [INVESTMENTS_KEY, 'calendar'] });
+  return {
+    create: useMutation({ mutationFn: (body: unknown) => api.post<{ id: number }>('/investments/calendar/events', body), onSuccess }),
+    remove: useMutation({ mutationFn: (id: number) => api.delete(`/investments/calendar/events/${id}`), onSuccess }),
+  };
+}

@@ -50,6 +50,7 @@ import { InvestmentCloudsPage } from './pages/InvestmentCloudsPage';
 import { InvestmentDetailPage } from './pages/InvestmentDetailPage';
 import { InvestmentGoalsPage } from './pages/InvestmentGoalsPage';
 import { MarketDataPage } from './pages/MarketDataPage';
+import { MarketCalendarPage } from './pages/MarketCalendarPage';
 import { InvestmentIntelligencePage } from './pages/InvestmentIntelligencePage';
 import { IntelligencePortfolioPage } from './pages/IntelligencePortfolioPage';
 import { IntelligenceNewsItemPage } from './pages/IntelligenceNewsItemPage';
@@ -210,6 +211,7 @@ export function App() {
                 <Route path="investments" element={<InvestmentsPage />} />
                 <Route path="investments/goals" element={<InvestmentGoalsPage />} />
                 <Route path="investments/prices" element={<MarketDataPage />} />
+                <Route path="investments/calendar" element={<MarketCalendarPage />} />
                 <Route path="investments/intelligence" element={<InvestmentIntelligencePage />} />
                 <Route path="investments/intelligence/portfolios/:id" element={<IntelligencePortfolioPage />} />
                 <Route path="investments/intelligence/stocks/:id" element={<IntelligenceStockPage />} />

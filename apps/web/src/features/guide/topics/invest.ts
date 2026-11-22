@@ -367,6 +367,7 @@ export const INVEST_TOPICS: GuideTopic[] = [
       'To read a stock’s trend, momentum and levels from the prices you recorded, knowing what the data is not enough for.',
     ),
     elements: [
+      L('«التحليل الأساسي»: مكرر الربحية والسعر للقيمة الدفترية وعائد التوزيعات بسعرك الأخير، من أرقام تدخلها من نتائج الشركة.', '“Fundamentals”: P/E, P/B and dividend yield at your latest price, from figures you enter from the company’s results.'),
       L('«الرسم الفني»: شموع حيث أدخلت الفتح والأعلى والأقل، ومتوسطات 20 و50 و200، والحجم وRSI وMACD والقوة النسبية أمام EGX30، وعلامات عمليات شرائك وبيعك على الرسم. و«السعر الحقيقي والمعدّل» بعده.', '“Technical chart”: candles where you entered open, high and low, the 20, 50 and 200 averages, volume, RSI, MACD and relative strength against EGX30, with your buys and sells marked on the chart. “Recorded and adjusted price” follows it.'),
       L('آخر سعر بمصدره وعمره، وعدد الأسعار المسجلة وفترتها، واختيار سهم آخر من المحفظة نفسها.', 'The latest price with its source and age, how many prices are recorded and over what period, and a picker for another stock in the same portfolio.'),
       L('القوة النسبية RSI وMACD والمتوسطان 20 و50 وOBV وMFI وطفرة الحجم والدعم والمقاومة.', 'RSI, MACD, the 20 and 50 averages, OBV, MFI, volume spikes, and support and resistance.'),
@@ -722,6 +723,25 @@ export const INVEST_TOPICS: GuideTopic[] = [
     sources: ['apps/web/src/pages/IntelligencePerformancePage.tsx', 'apps/web/src/features/investments/performance.tsx', 'packages/shared/src/investments/performance.ts', 'apps/api/src/services/performance-report.service.ts'],
     shot: { path: '/investments/intelligence/performance' },
     keywords: L('قياس الأداء العائد المرجح بالزمن TWR XIRR العائد المرجح بالفلوس أذون الخزانة شهادات التضخم العائد الحقيقي الدولار مساهمة المصاريف معدل الدوران EGX30 عائد كلي', 'performance TWR XIRR money-weighted time-weighted treasury bills certificates inflation real return dollar contribution fees turnover EGX30 total return benchmark'),
+  },
+  {
+    id: 'market-calendar',
+    category: 'invest',
+    routes: ['/investments/calendar'],
+    title: L('روزنامة البورصة', 'Stock calendar'),
+    summary: L('مواعيد الكوبونات والجمعيات العمومية ونتائج الأعمال والإفصاحات لأسهمك في مكان واحد.', 'Dividend dates, general assemblies, results and disclosures for your stocks in one place.'),
+    purpose: L('لا تفوّت تاريخ استحقاق كوبون أو جمعية عمومية: سجّل المواعيد، وتظهر معها توزيعاتك وإجراءاتك المؤسسية المسجلة.', 'Don’t miss an ex-dividend date or a general assembly: record the dates, and your recorded dividends and corporate actions appear with them.'),
+    elements: [
+      L('قائمة بالشهر: التاريخ والنوع والعنوان ورابط الإفصاح، مع علامة «في محفظتك» للأسهم التي تملكها الآن.', 'A list by month: date, type, title and disclosure link, with an “in your portfolio” mark for stocks you hold now.'),
+      L('توزيعاتك المسجلة تظهر بتاريخي الاستحقاق والصرف، وإجراءاتك المؤسسية بتاريخها، دون إدخال جديد.', 'Your recorded dividends appear on their ex-date and payment date, and your corporate actions on theirs, with nothing re-entered.'),
+    ],
+    workflows: [{ title: L('تسجيل جمعية عمومية', 'Record a general assembly'), steps: [L('اضغط «موعد جديد»، اختر النوع والتاريخ والرمز واكتب العنوان ورابط الإفصاح، ثم احفظ.', 'Press “New date”, choose the type, date and symbol, write the title and disclosure link, then save.')] }],
+    rules: [L('الروزنامة لا تجلب أي موعد من الخارج: تعرض ما تسجله أنت وما سجلته من توزيعات وإجراءات.', 'The calendar fetches nothing from outside: it shows what you record and the dividends and actions you recorded.')],
+    cautions: [L('المواعيد للتذكير فقط: لا تسجل أي عملية ولا تغيّر أي رصيد.', 'Dates are reminders only: they record no transaction and change no balance.')],
+    related: ['investments', 'corporate-actions', 'intelligence-stock'],
+    sources: ['apps/web/src/pages/MarketCalendarPage.tsx', 'apps/api/src/services/fundamentals.service.ts', 'packages/shared/src/investments/fundamentals.ts'],
+    shot: { path: '/investments/calendar' },
+    keywords: L('روزنامة مواعيد كوبون توزيعات جمعية عمومية نتائج أعمال إفصاحات', 'calendar dates dividend coupon general assembly results disclosures'),
   },
   {
     id: 'investment-goals',
