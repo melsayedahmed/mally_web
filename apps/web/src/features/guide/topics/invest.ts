@@ -636,6 +636,49 @@ export const INVEST_TOPICS: GuideTopic[] = [
     keywords: L('مختبر استراتيجية اختبار تاريخي باك تست استيراد أسعار تاريخية CSV تجربة مقارنة RSI MACD متوسط', 'strategy lab backtest backtesting historical prices CSV import experiment compare RSI MACD moving average'),
   },
   {
+    id: 'market-data',
+    category: 'invest',
+    routes: ['/investments/prices'],
+    title: L('بيانات السوق: إدخال الأسعار والمؤشرات', 'Market data: entering prices and indices'),
+    summary: L(
+      'شاشة واحدة لأسعار كل أسهمك وصناديقك في يوم، واستيراد سجل أسعار لأيام كثيرة، وقيم المؤشرات — كتابة أو لصقاً من Excel أو من ملف CSV.',
+      'One screen for all your stocks’ and funds’ prices on a day, a price-history import for many days, and index values — typed, pasted from Excel or from a CSV file.',
+    ),
+    purpose: L(
+      'بدل تحديث كل سهم من صفحته: تُدخل أسعار اليوم كلها مرة واحدة، وتستورد تاريخ الأسعار الذي تحتاجه المؤشرات الفنية، وتسجّل قيم EGX30 بالعائد الكلي وEGX100 والشريعة والقطاعات للمقارنة.',
+      'Instead of updating each stock from its page: enter all of today’s prices at once, import the price history the technical indicators need, and record EGX30 total return, EGX100, Shariah and sector index values for comparisons.',
+    ),
+    elements: [
+      L('«أسعار يوم»: سطر لكل سهم (السهم الموجود في أكثر من محفظة سطر واحد)، بآخر سعر مسجل وخانة الإغلاق، واختيارياً الفتح والأعلى والأقل والحجم.', '“A day’s prices”: one line per stock (a stock in several portfolios is one line), with its last recorded price and a close field, optionally open, high, low and volume.'),
+      L('«سجل تاريخي»: لصق أو ملف CSV بأعمدة الرمز والتاريخ والإغلاق، يُقرأ ويُعرض كل سطر ومشكلته قبل الحفظ.', '“History”: paste or a CSV file with symbol, date and close columns, read and shown line by line with any problem before saving.'),
+      L('«المؤشرات»: المؤشرات الرئيسية والشريعة والقطاعات بآخر قيمة لكل منها وخانة لقيمة اليوم.', '“Indices”: the main, Shariah and sector indices with each one’s latest value and a field for the day.'),
+    ],
+    workflows: [
+      {
+        title: L('أسعار اليوم من Excel', 'Today’s prices from Excel'),
+        steps: [
+          L('انسخ من Excel عمودي الرمز والإغلاق (وأي أعمدة أخرى بعناوينها).', 'Copy the symbol and close columns from Excel (and any other columns with their headers).'),
+          L('اضغط «لصق من Excel» والصقها ثم «تعبئة»: تُملأ الخانات وتُذكر الأسطر غير الموجودة في محافظك.', 'Press “Paste from Excel”, paste, then “Fill in”: the fields are filled and lines not in your portfolios are listed.'),
+          L('اضغط «حفظ الأسعار»: يُراجَع كل سطر أولاً، ولا يُحفظ شيء إن كان أي سطر خاطئاً.', 'Press “Save prices”: every line is checked first, and nothing is saved if any line is wrong.'),
+        ],
+      },
+    ],
+    rules: [
+      L('الحفظ للكل أو لا شيء: سطر خاطئ (سهم غير موجود، تاريخ في المستقبل، سهم مكرر في نفس اليوم، أعلى أقل من الإغلاق) يمنع الحفظ ويظهر سببه.', 'All or nothing: one wrong line (unknown stock, a future date, the same stock twice on a day, a high below the close) stops the save and says why.'),
+      L('الأسعار تُدخل كما تداولت فعلاً. المنح والتجزئة تُسجَّل كإجراء مؤسسي، والنظام يحسب السلسلة المعدّلة بنفسه — لا تضرب الأسعار في ×1.5 يدوياً.', 'Prices are entered as actually traded. Bonus shares and splits are recorded as corporate actions and the system computes the adjusted series itself — don’t multiply prices by ×1.5 by hand.'),
+      L('الصندوق يُسعَّر بسعر الوثيقة (NAV) بلا فتح أو أعلى أو أقل.', 'A fund is priced at its NAV per unit, with no open, high or low.'),
+      L('إدخال سعر يوم موجود يعدّله ويُحفظ القديم في سجل التعديلات.', 'Entering a price for a day that has one replaces it and keeps the old one in the change history.'),
+    ],
+    cautions: [
+      L('الأسعار فقط: لا تتغير أي عملية أو كمية أو تكلفة أو رصيد محفظة.', 'Prices only: no transaction, quantity, cost or wallet balance changes.'),
+      L('لا يُخترع أي سعر أو قيمة مؤشر: ما لم تُدخله يبقى فارغاً.', 'No price or index value is invented: what you don’t enter stays empty.'),
+    ],
+    related: ['investments', 'portfolio', 'corporate-actions', 'intelligence-stock'],
+    sources: ['apps/web/src/pages/MarketDataPage.tsx', 'apps/web/src/features/investments/market-data.tsx', 'packages/shared/src/investments/market-data.ts', 'apps/api/src/services/market-data.service.ts'],
+    shot: { path: '/investments/prices' },
+    keywords: L('إدخال جماعي أسعار لصق Excel CSV سجل أسعار تاريخي مؤشرات EGX30 عائد كلي EGX100 الشريعة القطاعات صندوق سعر الوثيقة NAV حجم التداول', 'bulk prices paste Excel CSV price history import indices EGX30 total return EGX100 Shariah sectors fund NAV volume OHLC'),
+  },
+  {
     id: 'investment-goals',
     category: 'invest',
     routes: ['/investments/goals'],

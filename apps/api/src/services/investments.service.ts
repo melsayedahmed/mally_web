@@ -499,7 +499,7 @@ async function checkedAsset(q: Queryable, market: MarketData, input: InvestmentA
     // An admin-entered security has no provider quotes: it is priced manually.
     if (s && s.provider !== market.providerId) throw new FinancialRuleError('INVALID_INPUT', 'هذا السهم مُدخل من الإدارة ولا يصله سعر آلي؛ استخدم السعر اليدوي', { field: 'priceSource' });
   }
-  return { name, symbol, securityId: input.securityId, priceSource: input.priceSource, sector: input.sector };
+  return { name, symbol, securityId: input.securityId, priceSource: input.priceSource, sector: input.sector, assetType: input.assetType };
 }
 
 export async function addAsset(db: Database, market: MarketData, portfolioId: number, input: InvestmentAssetInput): Promise<number> {

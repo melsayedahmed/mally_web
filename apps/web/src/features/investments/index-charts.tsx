@@ -28,7 +28,9 @@ import { useMemo, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardHeader } from '../../components/ui/Card';
 import { TextField } from '../../components/ui/Field';
-import { segment, segmented } from '../../components/ui/Filters';
+import { filterControl, segment, segmented } from '../../components/ui/Filters';
+import { Link } from 'react-router';
+import { useBenchmarkStatuses } from './market-data-hooks';
 import { Modal } from '../../components/ui/Modal';
 import { EmptyState, ErrorState, SkeletonChart } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
@@ -63,8 +65,16 @@ export function indexChartSource(providerActive: boolean, providerPoints: number
 
 const signed = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${formatIndexPoints(String(Math.abs(v)))}`;
 
-/** Both indices, side by side on wide screens. */
+/** Shown by default; any other index appears once it has values (yours or a provider's), or when you open it. */
+const DEFAULT_INDICES: readonly MarketBenchmarkId[] = ['EGX30', 'EGX70EWI'];
+
+/** The indices worth a chart: EGX30 and EGX70 EWI, every index with values, and any you open from the list. */
 export function MarketIndexCharts() {
+  const statuses = useBenchmarkStatuses();
+  const [opened, setOpened] = useState<MarketBenchmarkId[]>([]);
+  const withData = (statuses.data ?? []).filter((s) => s.last || s.manualLast).map((s) => s.id);
+  const shown = MARKET_BENCHMARKS.map((b) => b.id).filter((id) => DEFAULT_INDICES.includes(id) || withData.includes(id) || opened.includes(id));
+  const others = MARKET_BENCHMARKS.filter((b) => !shown.includes(b.id));
   return (
     <section aria-labelledby="indices-heading" className="flex flex-col gap-3">
       <div>
@@ -74,10 +84,33 @@ export function MarketIndexCharts() {
         <p className="text-xs text-slate-500">{t('قيم الإغلاق اليومية بالنقاط — للمتابعة فقط، لا تدخل في قيمة محافظك أو عوائدها.')}</p>
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
-        {MARKET_BENCHMARKS.map((b) => (
-          <IndexChartCard key={b.id} id={b.id} />
+        {shown.map((id) => (
+          <IndexChartCard key={id} id={id} />
         ))}
       </div>
+      {others.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <label htmlFor="open-index" className="text-slate-600 dark:text-slate-400">
+            {t('مؤشر آخر')}
+          </label>
+          <select
+            id="open-index"
+            className={filterControl}
+            value=""
+            onChange={(e) => e.target.value && setOpened((o) => [...o, e.target.value as MarketBenchmarkId])}
+          >
+            <option value="">{t('اختر مؤشراً…')}</option>
+            {others.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.group === 'sector' ? `${b.name} — ${t(b.description)}` : b.name}
+              </option>
+            ))}
+          </select>
+          <Link to="/investments/prices?tab=indices" className="text-emerald-700 underline-offset-2 hover:underline dark:text-emerald-400">
+            {t('إدخال قيم المؤشرات دفعة واحدة')}
+          </Link>
+        </div>
+      )}
     </section>
   );
 }

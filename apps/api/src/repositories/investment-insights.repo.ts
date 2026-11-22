@@ -334,6 +334,23 @@ export async function indexObservations(q: Queryable, benchmark: string, provide
 }
 
 /** Your entered values of an index, oldest first, each with its recorded changes. */
+/** Your latest entered value of every index (one row per index). */
+export async function latestManualIndexCloses(q: Queryable): Promise<Map<string, { date: IsoDate; close: string }>> {
+  const { rows } = await q.query<{ benchmark: string; date: IsoDate; close: string }>(
+    `SELECT DISTINCT ON (benchmark) benchmark, market_date AS date, close FROM market_index_manual_closes ORDER BY benchmark, market_date DESC`,
+  );
+  return new Map(rows.map((r) => [r.benchmark, { date: r.date, close: r.close }]));
+}
+
+/** Your entered values of an index since a date, oldest first. */
+export async function manualIndexPoints(q: Queryable, benchmark: string, since: IsoDate): Promise<{ date: IsoDate; close: string }[]> {
+  const { rows } = await q.query<{ date: IsoDate; close: string }>(
+    `SELECT market_date AS date, close FROM market_index_manual_closes WHERE benchmark = $1 AND market_date >= $2 ORDER BY market_date`,
+    [benchmark, since],
+  );
+  return rows;
+}
+
 export async function manualIndexCloses(q: Queryable, benchmark: string): Promise<MarketIndexManualClose[]> {
   const days = await q.query(`SELECT market_date AS date, close, updated_at FROM market_index_manual_closes WHERE benchmark = $1 ORDER BY market_date`, [benchmark]);
   const updates = await q.query(

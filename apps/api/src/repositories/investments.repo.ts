@@ -55,7 +55,7 @@ export async function deletePortfolio(q: Queryable, id: number): Promise<void> {
 
 // ---------------------------------------------------------------- assets
 
-const ASSET = `a.id, a.portfolio_id, a.name, a.symbol, a.security_id, a.price_source, a.sector, a.created_at`;
+const ASSET = `a.id, a.portfolio_id, a.name, a.symbol, a.security_id, a.price_source, a.sector, a.asset_type, a.created_at`;
 
 export async function listAssets(q: Queryable, portfolioId?: number): Promise<Omit<InvestmentAsset, 'security'>[]> {
   const { rows } = await q.query(`SELECT ${ASSET} FROM investment_assets a ${portfolioId ? 'WHERE a.portfolio_id = $1' : ''} ORDER BY a.name, a.id`, portfolioId ? [portfolioId] : []);
@@ -67,20 +67,29 @@ export async function getAsset(q: Queryable, id: number): Promise<Omit<Investmen
   return rows[0] ? mapRow(rows[0]) : null;
 }
 
-export async function insertAsset(q: Queryable, v: { portfolioId: number; name: string; symbol: string | null; securityId: number | null; priceSource: string; sector: string | null }): Promise<number> {
-  const { rows } = await q.query<{ id: number }>('INSERT INTO investment_assets (portfolio_id, name, symbol, security_id, price_source, sector) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id', [
+export async function insertAsset(q: Queryable, v: { portfolioId: number; name: string; symbol: string | null; securityId: number | null; priceSource: string; sector: string | null; assetType?: string }): Promise<number> {
+  const { rows } = await q.query<{ id: number }>('INSERT INTO investment_assets (portfolio_id, name, symbol, security_id, price_source, sector, asset_type) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id', [
     v.portfolioId,
     v.name,
     v.symbol,
     v.securityId,
     v.priceSource,
     v.sector,
+    v.assetType ?? 'stock',
   ]);
   return rows[0]!.id;
 }
 
-export async function updateAsset(q: Queryable, id: number, v: { name: string; symbol: string | null; securityId: number | null; priceSource: string; sector: string | null }): Promise<void> {
-  await q.query('UPDATE investment_assets SET name = $1, symbol = $2, security_id = $3, price_source = $4, sector = $5 WHERE id = $6', [v.name, v.symbol, v.securityId, v.priceSource, v.sector, id]);
+export async function updateAsset(q: Queryable, id: number, v: { name: string; symbol: string | null; securityId: number | null; priceSource: string; sector: string | null; assetType?: string }): Promise<void> {
+  await q.query('UPDATE investment_assets SET name = $1, symbol = $2, security_id = $3, price_source = $4, sector = $5, asset_type = coalesce($7, asset_type) WHERE id = $6', [
+    v.name,
+    v.symbol,
+    v.securityId,
+    v.priceSource,
+    v.sector,
+    id,
+    v.assetType ?? null,
+  ]);
 }
 
 export async function deleteAsset(q: Queryable, id: number): Promise<void> {
@@ -186,7 +195,7 @@ export async function linkedWallets(q: Queryable, portfolioId?: number): Promise
 
 // ---------------------------------------------------------------- manual prices and valuations
 
-const PRICE = "id, asset_id, price, price_date, to_char(price_time, 'HH24:MI') AS price_time, note, created_at, updated_at";
+const PRICE = "id, asset_id, price, price_date, to_char(price_time, 'HH24:MI') AS price_time, note, open, high, low, volume, entry_method, created_at, updated_at";
 /** Chronological: by day, then time (a day has either one untimed price or timed readings), then entry order. */
 const PRICE_ORDER = 'price_date, price_time NULLS FIRST, id';
 
@@ -196,7 +205,34 @@ export async function listPrices(q: Queryable, assetIds: readonly number[]): Pro
   return mapRows<InvestmentPriceRecord>(rows);
 }
 
-type PriceValues = { price: string; priceDate: string; priceTime: string | null; note: string | null };
+export type PriceValues = {
+  price: string;
+  priceDate: string;
+  priceTime: string | null;
+  note: string | null;
+  open?: string | null;
+  high?: string | null;
+  low?: string | null;
+  volume?: string | null;
+  entryMethod?: 'single' | 'bulk' | 'paste' | 'csv';
+};
+type Bar = { open: string | null; high: string | null; low: string | null; volume: string | null };
+const barOf = (v: PriceValues): Bar => ({ open: v.open ?? null, high: v.high ?? null, low: v.low ?? null, volume: v.volume ?? null });
+const noBar = (b: Bar) => b.open === null && b.high === null && b.low === null && b.volume === null;
+/**
+ * The bar to store when a day's price is replaced: the new one when given; otherwise the stored one, kept only while
+ * it still contains the new close (an entry without open/high/low never wipes them, and never leaves them wrong).
+ */
+function mergedBar(price: string, incoming: Bar, stored: Bar | null): Bar {
+  if (!noBar(incoming) || !stored) return incoming;
+  const n = (x: string | null) => (x === null ? null : Number(x));
+  const p = Number(price);
+  const hi = n(stored.high);
+  const lo = n(stored.low);
+  const op = n(stored.open);
+  const fits = (hi === null || (hi >= p && (op === null || hi >= op))) && (lo === null || (lo <= p && (op === null || lo <= op)));
+  return fits ? stored : { open: null, high: null, low: null, volume: stored.volume };
+}
 
 /**
  * Save a price. Without a time it is the day's price (new, or replacing that day's untimed price, as before);
@@ -204,22 +240,30 @@ type PriceValues = { price: string; priceDate: string; priceTime: string | null;
  * `priceChanged` = a new price or a different value (a note alone is not).
  */
 export async function upsertPrice(q: Queryable, assetId: number, v: PriceValues): Promise<{ id: number; priceChanged: boolean }> {
+  const method = v.entryMethod ?? 'single';
   if (v.priceTime !== null) {
-    const { rows } = await q.query<{ id: number }>('INSERT INTO investment_prices (asset_id, price, price_date, price_time, note) VALUES ($1, $2, $3, $4, $5) RETURNING id', [
+    const { rows } = await q.query<{ id: number }>('INSERT INTO investment_prices (asset_id, price, price_date, price_time, note, entry_method) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id', [
       assetId,
       v.price,
       v.priceDate,
       v.priceTime,
       v.note,
+      method,
     ]);
     return { id: rows[0]!.id, priceChanged: true };
   }
-  const before = await q.query<{ price: string }>('SELECT price::text FROM investment_prices WHERE asset_id = $1 AND price_date = $2 AND price_time IS NULL', [assetId, v.priceDate]);
+  const before = await q.query<{ price: string; open: string | null; high: string | null; low: string | null; volume: string | null }>(
+    'SELECT price::text, open::text, high::text, low::text, volume::text FROM investment_prices WHERE asset_id = $1 AND price_date = $2 AND price_time IS NULL',
+    [assetId, v.priceDate],
+  );
+  const old = before.rows[0] ?? null;
+  const bar = mergedBar(v.price, barOf(v), old);
   const { rows } = await q.query<{ id: number; changed: boolean }>(
-    `INSERT INTO investment_prices (asset_id, price, price_date, note) VALUES ($1, $2, $3, $4)
-     ON CONFLICT (asset_id, price_date) WHERE price_time IS NULL DO UPDATE SET price = EXCLUDED.price, note = EXCLUDED.note
+    `INSERT INTO investment_prices (asset_id, price, price_date, note, open, high, low, volume, entry_method) VALUES ($1, $2, $3, $4, $6, $7, $8, $9, $10)
+     ON CONFLICT (asset_id, price_date) WHERE price_time IS NULL DO UPDATE SET price = EXCLUDED.price, note = EXCLUDED.note,
+       open = EXCLUDED.open, high = EXCLUDED.high, low = EXCLUDED.low, volume = EXCLUDED.volume, entry_method = EXCLUDED.entry_method
      RETURNING id, $5::numeric IS NULL OR price <> $5::numeric AS changed`,
-    [assetId, v.price, v.priceDate, v.note, before.rows[0]?.price ?? null],
+    [assetId, v.price, v.priceDate, v.note, old?.price ?? null, bar.open, bar.high, bar.low, bar.volume, method],
   );
   return { id: rows[0]!.id, priceChanged: rows[0]!.changed };
 }
@@ -227,8 +271,23 @@ export async function upsertPrice(q: Queryable, assetId: number, v: PriceValues)
 /** Change a manual price record in place (its stock stays); the old values stay in audit_log. */
 /** Returns whether the price value changed (a date, time or note edit alone is not a new price). */
 export async function updatePrice(q: Queryable, id: number, v: PriceValues): Promise<boolean> {
-  const before = await q.query<{ price: string }>('SELECT price::text FROM investment_prices WHERE id = $1', [id]);
-  await q.query('UPDATE investment_prices SET price = $1, price_date = $2, price_time = $3, note = $4 WHERE id = $5', [v.price, v.priceDate, v.priceTime, v.note, id]);
+  const before = await q.query<{ price: string; open: string | null; high: string | null; low: string | null; volume: string | null }>(
+    'SELECT price::text, open::text, high::text, low::text, volume::text FROM investment_prices WHERE id = $1',
+    [id],
+  );
+  // A reading with a time carries no bar; a day's price keeps its bar unless a new one is given (or it no longer fits).
+  const bar = v.priceTime !== null ? { open: null, high: null, low: null, volume: null } : mergedBar(v.price, barOf(v), before.rows[0] ?? null);
+  await q.query('UPDATE investment_prices SET price = $1, price_date = $2, price_time = $3, note = $4, open = $6, high = $7, low = $8, volume = $9 WHERE id = $5', [
+    v.price,
+    v.priceDate,
+    v.priceTime,
+    v.note,
+    id,
+    bar.open,
+    bar.high,
+    bar.low,
+    bar.volume,
+  ]);
   const after = await q.query<{ changed: boolean }>('SELECT price <> $2::numeric AS changed FROM investment_prices WHERE id = $1', [id, before.rows[0]?.price ?? null]);
   return after.rows[0]?.changed === true;
 }
@@ -240,6 +299,57 @@ export async function pricesOnDate(q: Queryable, assetId: number, date: string, 
     [assetId, date, exceptId],
   );
   return rows;
+}
+
+/** Every untimed (end-of-day) price of these assets on these days: "assetId|date" → price. */
+export async function dayPrices(q: Queryable, assetIds: readonly number[], dates: readonly string[]): Promise<Map<string, string>> {
+  if (!assetIds.length || !dates.length) return new Map();
+  const { rows } = await q.query<{ asset_id: number; price_date: string; price: string }>(
+    'SELECT asset_id, price_date, price::text FROM investment_prices WHERE asset_id = ANY($1::int[]) AND price_date = ANY($2::date[]) AND price_time IS NULL',
+    [assetIds, dates],
+  );
+  return new Map(rows.map((r) => [`${r.asset_id}|${r.price_date}`, r.price]));
+}
+
+/** Days of these assets that hold timed readings ("assetId|date"): an untimed price cannot be added beside them. */
+export async function timedReadingDays(q: Queryable, assetIds: readonly number[], dates: readonly string[]): Promise<Set<string>> {
+  if (!assetIds.length || !dates.length) return new Set();
+  const { rows } = await q.query<{ asset_id: number; price_date: string }>(
+    'SELECT DISTINCT asset_id, price_date FROM investment_prices WHERE asset_id = ANY($1::int[]) AND price_date = ANY($2::date[]) AND price_time IS NOT NULL',
+    [assetIds, dates],
+  );
+  return new Set(rows.map((r) => `${r.asset_id}|${r.price_date}`));
+}
+
+/**
+ * Save many end-of-day prices at once (one statement): a new day is inserted, an existing day's price replaced (its
+ * old values stay in audit_log). A row without open/high/low/volume keeps the stored ones while they still contain
+ * the new close, as upsertPrice does. Rows must be unique per asset and day.
+ */
+export async function bulkUpsertPrices(
+  q: Queryable,
+  rows: readonly { assetId: number; date: string; price: string; open: string | null; high: string | null; low: string | null; volume: string | null }[],
+  method: 'bulk' | 'paste' | 'csv',
+): Promise<number> {
+  if (!rows.length) return 0;
+  const col = <K extends keyof (typeof rows)[number]>(k: K) => rows.map((r) => r[k]);
+  const { rows: out } = await q.query<{ id: number }>(
+    `INSERT INTO investment_prices AS p (asset_id, price_date, price, open, high, low, volume, entry_method)
+       SELECT a, d, pr, o, h, l, v, $8 FROM unnest($1::int[], $2::date[], $3::numeric[], $4::numeric[], $5::numeric[], $6::numeric[], $7::numeric[]) AS x(a, d, pr, o, h, l, v)
+     ON CONFLICT (asset_id, price_date) WHERE price_time IS NULL DO UPDATE SET
+       price = EXCLUDED.price,
+       entry_method = EXCLUDED.entry_method,
+       open = CASE WHEN num_nonnulls(EXCLUDED.open, EXCLUDED.high, EXCLUDED.low, EXCLUDED.volume) > 0 THEN EXCLUDED.open
+                   WHEN (p.high IS NULL OR (p.high >= EXCLUDED.price AND (p.open IS NULL OR p.high >= p.open))) AND (p.low IS NULL OR (p.low <= EXCLUDED.price AND (p.open IS NULL OR p.low <= p.open))) THEN p.open END,
+       high = CASE WHEN num_nonnulls(EXCLUDED.open, EXCLUDED.high, EXCLUDED.low, EXCLUDED.volume) > 0 THEN EXCLUDED.high
+                   WHEN (p.high IS NULL OR (p.high >= EXCLUDED.price AND (p.open IS NULL OR p.high >= p.open))) AND (p.low IS NULL OR (p.low <= EXCLUDED.price AND (p.open IS NULL OR p.low <= p.open))) THEN p.high END,
+       low = CASE WHEN num_nonnulls(EXCLUDED.open, EXCLUDED.high, EXCLUDED.low, EXCLUDED.volume) > 0 THEN EXCLUDED.low
+                  WHEN (p.high IS NULL OR (p.high >= EXCLUDED.price AND (p.open IS NULL OR p.high >= p.open))) AND (p.low IS NULL OR (p.low <= EXCLUDED.price AND (p.open IS NULL OR p.low <= p.open))) THEN p.low END,
+       volume = CASE WHEN num_nonnulls(EXCLUDED.open, EXCLUDED.high, EXCLUDED.low, EXCLUDED.volume) > 0 THEN EXCLUDED.volume ELSE p.volume END
+     RETURNING p.id`,
+    [col('assetId'), col('date'), col('price'), col('open'), col('high'), col('low'), col('volume'), method],
+  );
+  return out.length;
 }
 
 export async function getPrice(q: Queryable, id: number): Promise<InvestmentPriceRecord | null> {

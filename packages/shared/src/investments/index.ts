@@ -14,6 +14,7 @@ export * from './news-integrity';
 export * from './news-search';
 export { EGX_REFERENCE } from './egx-companies.data';
 export * from './schemas';
+export * from './market-data';
 export * from './planning';
 export * from './planning-schemas';
 export * from './corporate-actions';

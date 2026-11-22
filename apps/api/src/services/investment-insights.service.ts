@@ -530,6 +530,7 @@ export async function deletePlan(db: Database, portfolioId: number): Promise<voi
 
 export async function benchmarkStatuses(q: Queryable, market: MarketData): Promise<BenchmarkStatus[]> {
   const out: BenchmarkStatus[] = [];
+  const manual = await repo.latestManualIndexCloses(q);
   for (const b of MARKET_BENCHMARKS) {
     const symbol = market.benchmarks?.find((x) => x.id === b.id);
     const base: BenchmarkStatus = {
@@ -537,7 +538,9 @@ export async function benchmarkStatuses(q: Queryable, market: MarketData): Promi
       name: b.name,
       currency: b.currency,
       kind: b.kind,
+      group: b.group,
       description: b.description,
+      manualLast: manual.get(b.id) ?? null,
       state: market.state,
       provider: market.providerId,
       providerName: market.providerName,
@@ -577,9 +580,16 @@ export async function benchmarkStatuses(q: Queryable, market: MarketData): Promi
   return out;
 }
 
-async function benchmarkPoints(q: Queryable, market: MarketData, id: MarketBenchmarkId, since: IsoDate): Promise<BenchmarkPoint[]> {
-  if (market.state !== 'active' || !market.providerId || !market.benchmarks?.some((b) => b.id === id)) return [];
-  return (await repo.benchmarkCloses(q, id, market.providerId, since)).map((r) => ({ date: r.date, close: r.close }));
+/**
+ * An index's closes since a date, for comparisons: the provider's when one is active and supplies the index, otherwise
+ * the values you entered yourself. Never mixed within one series (two sources can differ in level); never filled in.
+ */
+export async function benchmarkPoints(q: Queryable, market: MarketData, id: MarketBenchmarkId, since: IsoDate): Promise<BenchmarkPoint[]> {
+  if (market.state === 'active' && market.providerId && market.benchmarks?.some((b) => b.id === id)) {
+    const provider = (await repo.benchmarkCloses(q, id, market.providerId, since)).map((r) => ({ date: r.date, close: r.close }));
+    if (provider.length) return provider;
+  }
+  return repo.manualIndexPoints(q, id, since);
 }
 
 /**

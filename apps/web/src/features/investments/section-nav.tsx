@@ -1,4 +1,4 @@
-import { BrainCircuit, Cloud, Goal, Layers, Layers3, Receipt, Sparkles, Ticket } from 'lucide-react';
+import { BrainCircuit, Cloud, Goal, Layers, Layers3, Receipt, Sparkles, Table2, Ticket } from 'lucide-react';
 import { Link, useLocation } from 'react-router';
 import { segment, segmented } from '../../components/ui/Filters';
 import { cn } from '../../lib/cn';
@@ -7,6 +7,7 @@ import { t } from '@pfm/shared';
 const SECTIONS = [
   { to: '/investments', label: t('المحافظ الاستثمارية'), short: t('محافظ الأسهم'), icon: Layers },
   { to: '/investments/intelligence', label: t('ذكاء الاستثمار'), short: t('الذكاء'), icon: BrainCircuit },
+  { to: '/investments/prices', label: t('بيانات السوق'), short: t('الأسعار'), icon: Table2 },
   { to: '/investments/clouds', label: t('سحابات الادخار'), short: t('السحابات'), icon: Cloud },
   { to: '/investments/goals', label: t('الأهداف'), short: t('الأهداف'), icon: Goal },
   { to: '/investments/realized', label: t('الأرباح المحققة'), short: t('الأرباح'), icon: Receipt },

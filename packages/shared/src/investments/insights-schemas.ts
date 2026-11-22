@@ -246,13 +246,46 @@ export const marketNewsQuerySchema = z.object({
 
 // ---------------------------------------------------------------- benchmarks
 
-/** Indices a benchmark can be (shown only when a provider supplies their closes). */
+/**
+ * The EGX sector classification (the sectors the exchange groups listed companies into). Used for your stocks' sectors
+ * (concentration) and for the sector indices below. Never assigned to a stock automatically: you choose it.
+ */
+export const EGX_SECTORS = [
+  { code: 'BANKS', ar: tl('البنوك'), en: 'Banks' },
+  { code: 'NBFS', ar: tl('خدمات مالية غير مصرفية'), en: 'Non-bank Financial Services' },
+  { code: 'BASIC', ar: tl('الموارد الأساسية'), en: 'Basic Resources' },
+  { code: 'INDUSTRIAL', ar: tl('خدمات ومنتجات صناعية وسيارات'), en: 'Industrial Goods, Services and Automobiles' },
+  { code: 'REALESTATE', ar: tl('العقارات'), en: 'Real Estate' },
+  { code: 'TRAVEL', ar: tl('السياحة والترفيه'), en: 'Travel and Leisure' },
+  { code: 'FOOD', ar: tl('الأغذية والمشروبات والتبغ'), en: 'Food, Beverages and Tobacco' },
+  { code: 'HEALTH', ar: tl('الرعاية الصحية والأدوية'), en: 'Health Care and Pharmaceuticals' },
+  { code: 'CONSTRUCTION', ar: tl('المقاولات والإنشاءات الهندسية'), en: 'Contracting and Construction Engineering' },
+  { code: 'BUILDING', ar: tl('مواد البناء'), en: 'Building Materials' },
+  { code: 'TRADE', ar: tl('التجارة والموزعون'), en: 'Trade and Distributors' },
+  { code: 'ITMEDIA', ar: tl('الاتصالات والإعلام وتكنولوجيا المعلومات'), en: 'IT, Media and Communication Services' },
+  { code: 'TEXTILE', ar: tl('المنسوجات والسلع المعمرة'), en: 'Textile and Durables' },
+  { code: 'TRANSPORT', ar: tl('خدمات النقل والشحن'), en: 'Shipping and Transportation Services' },
+  { code: 'EDUCATION', ar: tl('خدمات تعليمية'), en: 'Education Services' },
+  { code: 'ENERGY', ar: tl('الطاقة والخدمات المساندة'), en: 'Energy and Support Services' },
+  { code: 'PAPER', ar: tl('الورق ومواد التعبئة والتغليف'), en: 'Paper and Packaging' },
+  { code: 'UTILITIES', ar: tl('المرافق'), en: 'Utilities' },
+] as const;
+export type EgxSectorCode = (typeof EGX_SECTORS)[number]['code'];
+
+export type MarketBenchmarkKind = 'price_index' | 'total_return_index';
+export type MarketBenchmarkGroup = 'main' | 'shariah' | 'sector';
+
+/**
+ * Indices you can follow and compare against. Their values come from a market-data provider when one is active, or
+ * from what you enter yourself (one at a time, in bulk, pasted from Excel or a CSV file) — never invented.
+ */
 export const MARKET_BENCHMARKS = [
   {
     id: 'EGX30',
     name: 'EGX 30',
     currency: 'EGP',
     kind: 'price_index',
+    group: 'main',
     description: tl('مؤشر أكبر 30 شركة في البورصة المصرية من حيث السيولة والنشاط — مؤشر أسعار لا يشمل توزيعات الأرباح'),
   },
   {
@@ -260,10 +293,53 @@ export const MARKET_BENCHMARKS = [
     name: 'EGX 70 EWI',
     currency: 'EGP',
     kind: 'price_index',
+    group: 'main',
     description: tl('مؤشر 70 شركة تلي شركات EGX30 في البورصة المصرية، بأوزان متساوية — مؤشر أسعار لا يشمل توزيعات الأرباح'),
   },
+  {
+    id: 'EGX30TR',
+    name: 'EGX 30 Total Return',
+    currency: 'EGP',
+    kind: 'total_return_index',
+    group: 'main',
+    description: tl('نفس شركات EGX30 مع إعادة استثمار توزيعات الأرباح — المقارنة العادلة لمحفظة تحصل على كوبونات'),
+  },
+  {
+    id: 'EGX30CAPPED',
+    name: 'EGX 30 Capped',
+    currency: 'EGP',
+    kind: 'price_index',
+    group: 'main',
+    description: tl('شركات EGX30 بحد أقصى لوزن الشركة الواحدة — مؤشر أسعار'),
+  },
+  {
+    id: 'EGX100EWI',
+    name: 'EGX 100 EWI',
+    currency: 'EGP',
+    kind: 'price_index',
+    group: 'main',
+    description: tl('أكبر 100 شركة (EGX30 وEGX70 معاً) بأوزان متساوية — مؤشر أسعار'),
+  },
+  {
+    id: 'EGX33SHARIAH',
+    name: 'EGX 33 Shariah',
+    currency: 'EGP',
+    kind: 'price_index',
+    group: 'shariah',
+    description: tl('33 شركة متوافقة مع أحكام الشريعة من بين شركات EGX100 — مؤشر أسعار'),
+  },
+  ...EGX_SECTORS.map((s) => ({
+    id: `SEC${s.code}` as `SEC${EgxSectorCode}`,
+    name: `EGX ${s.en}`,
+    currency: 'EGP' as const,
+    kind: 'price_index' as const,
+    group: 'sector' as const,
+    description: s.ar,
+  })),
 ] as const;
 export type MarketBenchmarkId = (typeof MARKET_BENCHMARKS)[number]['id'];
+/** The indices in one group, in display order. */
+export const benchmarksIn = (group: MarketBenchmarkGroup) => MARKET_BENCHMARKS.filter((b) => b.group === group);
 export const marketBenchmarkIdSchema = z.enum(MARKET_BENCHMARKS.map((b) => b.id) as [MarketBenchmarkId, ...MarketBenchmarkId[]], { error: tl('مؤشر غير معروف') });
 /** A value you enter for an index on a trading day (index points, up to 4 decimals). */
 export const marketIndexManualCloseSchema = z.object({ date: isoDate, close: indexPoints });
@@ -377,8 +453,11 @@ export interface BenchmarkStatus {
   id: MarketBenchmarkId;
   name: string;
   currency: string;
-  kind: 'price_index';
+  kind: MarketBenchmarkKind;
+  group: MarketBenchmarkGroup;
   description: string;
+  /** Your own latest entered value (shown when no provider supplies the index). */
+  manualLast?: { date: IsoDate; close: string } | null;
   state: BenchmarkState;
   provider: string | null;
   providerName: string | null;

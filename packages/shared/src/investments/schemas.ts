@@ -26,6 +26,18 @@ import { type DayChange, INVESTMENT_ALERT_CONDITIONS, type InvestmentAlertCondit
 import { t } from '../i18n';
 
 const choice = <T extends readonly [string, ...string[]]>(values: T) => z.enum(values, { error: t('اختر قيمة من القائمة') });
+
+/** What an asset is: a stock (priced per share), a fund (valued at its NAV per unit), an ETF, or other. */
+export const INVESTMENT_ASSET_TYPES = ['stock', 'fund', 'etf', 'other'] as const;
+export type InvestmentAssetType = (typeof INVESTMENT_ASSET_TYPES)[number];
+export const INVESTMENT_ASSET_TYPE_LABELS: Readonly<Record<InvestmentAssetType, string>> = {
+  stock: t('سهم'),
+  fund: t('صندوق استثمار'),
+  etf: t('صندوق مؤشرات متداول (ETF)'),
+  other: t('أخرى'),
+};
+/** Funds have no market trades: their price is the NAV per unit (سعر الوثيقة), and no daily bars or chart signals. */
+export const isFundLike = (type: InvestmentAssetType | null | undefined) => type === 'fund';
 const requestId = z.uuid({ error: t('قيمة غير صالحة') }).optional();
 
 const decimal = (pattern: RegExp, message: string) =>
@@ -110,6 +122,8 @@ export const investmentAssetSchema = z
     priceSource: choice(INVESTMENT_PRICE_SOURCES).default('manual'),
     /** Your own sector classification (optional; never filled in automatically). */
     sector: optionalText(60).transform((v) => (v ? v.replace(/\s+/g, ' ') : null)),
+    /** Stock (default), fund (valued at its NAV per unit), ETF or other. */
+    assetType: choice(INVESTMENT_ASSET_TYPES).default('stock'),
   })
   .superRefine((v, ctx) => {
     if (!v.name && !v.securityId) ctx.addIssue({ code: 'custom', path: ['name'], message: t('هذا الحقل مطلوب') });
@@ -151,8 +165,46 @@ const readingTime = z.preprocess(
   (v) => (v === '' || v === undefined ? null : v),
   z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, { error: t('الوقت بصيغة HH:MM') }).nullable(),
 );
+/** An optional price of the day (open / high / low): empty → none. */
+const optionalBarPrice = z.preprocess((v) => (v === '' || v === undefined ? null : v), sharePrice.nullable());
+/** A day's traded volume in shares: a whole number ≥ 0 (thousands separators allowed); empty → none. */
+export const optionalVolume = z.preprocess(
+  (v) => (v === '' || v === undefined ? null : typeof v === 'string' ? v.replace(/[,\s]/g, '') : v),
+  z
+    .union([z.string(), z.number()], { error: t('حجم التداول رقم صحيح موجب') })
+    .transform((v) => String(v).trim())
+    .refine((v) => /^\d{1,20}$/.test(v), { error: t('حجم التداول رقم صحيح موجب') })
+    .transform((v) => String(BigInt(v)))
+    .nullable(),
+);
+
+/** The day's open / high / low must contain the close and each other; an intraday reading (with a time) has none. */
+export function barProblems(v: { price: string; priceTime?: string | null; open?: string | null; high?: string | null; low?: string | null; volume?: string | null }): { path: string; message: string }[] {
+  const out: { path: string; message: string }[] = [];
+  const has = (x: string | null | undefined): x is string => x !== null && x !== undefined;
+  if (v.priceTime && (has(v.open) || has(v.high) || has(v.low) || has(v.volume))) out.push({ path: 'priceTime', message: t('الفتح والأعلى والأقل والحجم لسعر اليوم فقط (بدون وقت)') });
+  const d = (x: string) => new FinanceDecimal(x);
+  if (has(v.high) && has(v.low) && d(v.high).lt(v.low)) out.push({ path: 'high', message: t('الأعلى لا يقل عن الأقل') });
+  if (has(v.high) && (d(v.high).lt(v.price) || (has(v.open) && d(v.high).lt(v.open)))) out.push({ path: 'high', message: t('الأعلى لا يقل عن الإغلاق أو الفتح') });
+  if (has(v.low) && (d(v.low).gt(v.price) || (has(v.open) && d(v.low).gt(v.open)))) out.push({ path: 'low', message: t('الأقل لا يزيد عن الإغلاق أو الفتح') });
+  return out;
+}
+
 /** A manual price: one per stock and day without a time, or any number of readings with different times. */
-export const investmentPriceSchema = z.object({ price: sharePrice, priceDate: isoDate, priceTime: readingTime, note: optionalText(300) });
+export const investmentPriceSchema = z
+  .object({
+    price: sharePrice,
+    priceDate: isoDate,
+    priceTime: readingTime,
+    note: optionalText(300),
+    open: optionalBarPrice.optional().transform((v) => v ?? null),
+    high: optionalBarPrice.optional().transform((v) => v ?? null),
+    low: optionalBarPrice.optional().transform((v) => v ?? null),
+    volume: optionalVolume.optional().transform((v) => v ?? null),
+  })
+  .superRefine((v, ctx) => {
+    for (const p of barProblems(v)) ctx.addIssue({ code: 'custom', path: [p.path], message: p.message });
+  });
 export type InvestmentPriceInput = z.output<typeof investmentPriceSchema>;
 
 export const investmentValuationSchema = z.object({ valuationDate: isoDate, value: nonNegativeMoney, note: optionalText(300) });
@@ -253,6 +305,8 @@ export interface InvestmentAsset {
   priceSource: InvestmentPriceSource;
   /** Your own sector classification, if you entered one. */
   sector: string | null;
+  /** Stock, fund (priced at its NAV per unit), ETF or other. */
+  assetType: InvestmentAssetType;
   security: MarketSecurity | null;
   createdAt: string;
 }
@@ -296,9 +350,19 @@ export interface InvestmentPriceRecord {
   /** The reading's time of day ("HH:MM", application timezone), or null for a day's price without a time. */
   priceTime: string | null;
   note: string | null;
+  /** The day's open / high / low / volume, when entered (end-of-day prices only). */
+  open: string | null;
+  high: string | null;
+  low: string | null;
+  volume: string | null;
+  /** How it was entered: one at a time, the bulk screen, pasted from Excel, or a CSV file. */
+  entryMethod: PriceEntryMethod;
   createdAt: string;
   updatedAt: string;
 }
+
+export const PRICE_ENTRY_METHODS = ['single', 'bulk', 'paste', 'csv'] as const;
+export type PriceEntryMethod = (typeof PRICE_ENTRY_METHODS)[number];
 
 export interface InvestmentValuation {
   id: number;

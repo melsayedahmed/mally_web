@@ -17,14 +17,22 @@ const obs = (date: string, close: string): MarketIndexObservation => ({
 });
 
 describe('index charts', () => {
-  it('two indices, the daily ranges up to five years plus all history (no one-day range)', () => {
-    expect(MARKET_BENCHMARKS.map((b) => [b.id, b.name])).toEqual([
-      ['EGX30', 'EGX 30'],
-      ['EGX70EWI', 'EGX 70 EWI'],
+  it('the main, Shariah and sector indices; the daily ranges up to five years plus all history (no one-day range)', () => {
+    expect(MARKET_BENCHMARKS.slice(0, 6).map((b) => [b.id, b.name, b.kind, b.group])).toEqual([
+      ['EGX30', 'EGX 30', 'price_index', 'main'],
+      ['EGX70EWI', 'EGX 70 EWI', 'price_index', 'main'],
+      ['EGX30TR', 'EGX 30 Total Return', 'total_return_index', 'main'],
+      ['EGX30CAPPED', 'EGX 30 Capped', 'price_index', 'main'],
+      ['EGX100EWI', 'EGX 100 EWI', 'price_index', 'main'],
+      ['EGX33SHARIAH', 'EGX 33 Shariah', 'price_index', 'shariah'],
     ]);
+    // One sector index per EGX sector.
+    expect(MARKET_BENCHMARKS.filter((b) => b.group === 'sector')).toHaveLength(18);
+    expect(new Set(MARKET_BENCHMARKS.map((b) => b.id)).size).toBe(MARKET_BENCHMARKS.length);
     expect(INDEX_CHART_RANGES).toEqual(['1w', '1m', '3m', '6m', '1y', '3y', '5y', 'all']);
     expect(marketIndexParamSchema.safeParse({ id: 'egx70ewi' })).toMatchObject({ success: true, data: { id: 'EGX70EWI' } });
     expect(marketIndexParamSchema.safeParse({ id: 'EGX100' }).success).toBe(false);
+    expect(marketIndexParamSchema.safeParse({ id: 'egx100ewi' }).success).toBe(true);
   });
 
   it('maps each stored close to one provider point, nothing added', () => {

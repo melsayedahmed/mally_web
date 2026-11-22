@@ -13,6 +13,10 @@ import {
   PRICE_PATTERN,
   QUANTITY_PATTERN,
   investmentAssetSchema,
+  EGX_SECTORS,
+  INVESTMENT_ASSET_TYPES,
+  INVESTMENT_ASSET_TYPE_LABELS,
+  type InvestmentAssetType,
   investmentCorrectSchema,
   investmentPortfolioCreateSchema,
   investmentPortfolioUpdateSchema,
@@ -259,12 +263,21 @@ export function AssetFormModal({ detail, asset, onClose, onAdded }: { detail: In
     securityId: asset?.securityId ? String(asset.securityId) : '',
     priceSource: asset?.priceSource ?? 'manual',
     sector: asset?.sector ?? '',
+    assetType: asset?.assetType ?? 'stock',
   });
-  // Your own classification only: suggestions are the sectors you already used.
-  const sectors = [...new Set(detail.assets.map((a) => a.sector).filter((s): s is string => Boolean(s)))].sort((a, b) => a.localeCompare(b, 'ar'));
+  // Your own classification: suggestions are the EGX sectors and the ones you already used (never filled in for you).
+  const used = detail.assets.map((a) => a.sector).filter((s): s is string => Boolean(s));
+  const sectors = [...new Set([...EGX_SECTORS.map((s) => tl(s.ar)), ...used])];
   const chosen = asset?.security && String(asset.security.id) === form.securityId ? asset.security : search.data?.results.find((s) => String(s.id) === form.securityId);
   const busy = addAsset.isPending || updateAsset.isPending;
-  const prepare = (f: typeof form) => ({ name: f.name, symbol: f.securityId ? null : f.symbol, securityId: f.securityId ? Number(f.securityId) : null, priceSource: f.securityId ? f.priceSource : 'manual', sector: f.sector });
+  const prepare = (f: typeof form) => ({
+    name: f.name,
+    symbol: f.securityId ? null : f.symbol,
+    securityId: f.securityId ? Number(f.securityId) : null,
+    priceSource: f.securityId ? f.priceSource : 'manual',
+    sector: f.sector,
+    assetType: f.assetType,
+  });
   const onSubmit = submit(
     investmentAssetSchema,
     (data) =>
@@ -331,6 +344,19 @@ export function AssetFormModal({ detail, asset, onClose, onAdded }: { detail: In
           <TextField label={tl('اسم الشركة')} required={!form.securityId} maxLength={120} value={form.name} onChange={(e) => set('name', e.target.value)} error={errors.name} placeholder={tl('مثال: البنك التجاري الدولي')} />
           <TextField label={tl('الرمز (اختياري)')} dir="ltr" maxLength={20} disabled={Boolean(form.securityId)} value={form.symbol} onChange={(e) => set('symbol', e.target.value.toUpperCase())} error={errors.symbol} placeholder="COMI" />
         </div>
+        <SelectField
+          label={tl('النوع')}
+          value={form.assetType}
+          onChange={(e) => set('assetType', e.target.value as InvestmentAssetType)}
+          error={errors.assetType}
+          hint={form.assetType === 'fund' ? tl('الصندوق يُقيَّم بسعر الوثيقة (NAV) الذي تدخله، ولا تُحسب له مؤشرات فنية.') : undefined}
+        >
+          {INVESTMENT_ASSET_TYPES.map((k) => (
+            <option key={k} value={k}>
+              {INVESTMENT_ASSET_TYPE_LABELS[k]}
+            </option>
+          ))}
+        </SelectField>
         <TextField
           label={tl('القطاع (اختياري)')}
           maxLength={60}
@@ -339,7 +365,7 @@ export function AssetFormModal({ detail, asset, onClose, onAdded }: { detail: In
           onChange={(e) => set('sector', e.target.value)}
           error={errors.sector}
           placeholder={tl('مثال: البنوك')}
-          hint={tl('تصنيفك أنت، يُستخدم لحساب تركّز القطاعات فقط. لا يُملأ تلقائياً.')}
+          hint={tl('اختر من قطاعات البورصة المصرية أو اكتب تصنيفك — يُستخدم لتركّز القطاعات ولا يُملأ تلقائياً.')}
         />
         <datalist id="asset-sectors">
           {sectors.map((s) => (
@@ -636,16 +662,29 @@ export function PriceModal({ detail, assetId, record, onClose }: { detail: Inves
     // A new reading today gets the current time (several readings a day are kept apart by their time); empty = the day's price.
     priceTime: record ? (record.priceTime ?? '') : currentTime(),
     note: record?.note ?? '',
+    open: record?.open?.replace(/\.?0+$/, '') ?? '',
+    high: record?.high?.replace(/\.?0+$/, '') ?? '',
+    low: record?.low?.replace(/\.?0+$/, '') ?? '',
+    volume: record?.volume ?? '',
   });
   const [timeTouched, setTimeTouched] = useState(Boolean(record));
+  const [session, setSession] = useState(Boolean(record && (record.open || record.high || record.low || record.volume)));
   const holding = detail.holdings.find((h) => String(h.asset.id) === form.assetId);
+  const fund = detail.assets.find((a) => String(a.id) === form.assetId)?.assetType === 'fund';
   const busy = setPrice.isPending || updatePrice.isPending;
   const onSubmit = submit(
     investmentPriceSchema,
     (data) => (record ? updatePrice.mutateAsync({ id: record.id, body: data }) : setPrice.mutateAsync({ assetId: Number(form.assetId), body: data })),
     record ? tl('تم تعديل السعر') : tl('تم تحديث السعر'),
     onClose,
-    (f) => ({ price: f.price, priceDate: f.priceDate, priceTime: f.priceTime, note: f.note }),
+    (f) => ({
+      price: f.price,
+      priceDate: f.priceDate,
+      priceTime: f.priceTime,
+      note: f.note,
+      // The day's open / high / low / volume go with a day's price only (a timed reading has none).
+      ...(session && !f.priceTime && !fund ? { open: f.open, high: f.high, low: f.low, volume: f.volume } : {}),
+    }),
   );
   return (
     <Modal
@@ -675,7 +714,17 @@ export function PriceModal({ detail, assetId, record, onClose }: { detail: Inves
           </div>
         )}
         <div className="grid gap-3 sm:grid-cols-2">
-          <TextField money label={tl('السعر (ج.م)')} required inputMode="decimal" dir="ltr" value={form.price} onChange={(e) => set('price', e.target.value)} error={errors.price} hint={tl('حتى 4 منازل عشرية')} />
+          <TextField
+            money
+            label={fund ? tl('سعر الوثيقة NAV (ج.م)') : tl('السعر (ج.م)')}
+            required
+            inputMode="decimal"
+            dir="ltr"
+            value={form.price}
+            onChange={(e) => set('price', e.target.value)}
+            error={errors.price}
+            hint={tl('حتى 4 منازل عشرية')}
+          />
           <TextField
             label={tl('تاريخ السعر')}
             type="date"
@@ -702,6 +751,22 @@ export function PriceModal({ detail, assetId, record, onClose }: { detail: Inves
           error={errors.priceTime}
           hint={tl('بتوقيت القاهرة. سجّل أكثر من قراءة في اليوم بأوقات مختلفة؛ اتركه فارغًا لسعر اليوم بدون وقت.')}
         />
+        {!fund && !form.priceTime && (
+          <div className="flex flex-col gap-3">
+            <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+              <input type="checkbox" className="size-4 rounded" checked={session} onChange={(e) => setSession(e.target.checked)} />
+              {tl('بيانات الجلسة: الفتح والأعلى والأقل والحجم (اختياري)')}
+            </label>
+            {session && (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <TextField label={tl('الفتح')} inputMode="decimal" dir="ltr" value={form.open} onChange={(e) => set('open', e.target.value)} error={errors.open} />
+                <TextField label={tl('الأعلى')} inputMode="decimal" dir="ltr" value={form.high} onChange={(e) => set('high', e.target.value)} error={errors.high} />
+                <TextField label={tl('الأقل')} inputMode="decimal" dir="ltr" value={form.low} onChange={(e) => set('low', e.target.value)} error={errors.low} />
+                <TextField label={tl('الحجم')} inputMode="numeric" dir="ltr" value={form.volume} onChange={(e) => set('volume', e.target.value)} error={errors.volume} />
+              </div>
+            )}
+          </div>
+        )}
         <TextField label={tl('ملاحظة (اختياري)')} maxLength={300} value={form.note} onChange={(e) => set('note', e.target.value)} error={errors.note} placeholder={tl('مثال: سعر الإغلاق من تطبيق السمسرة')} />
       </form>
     </Modal>
