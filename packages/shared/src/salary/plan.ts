@@ -189,6 +189,31 @@ export interface SalaryCardDue {
   projected: boolean;
 }
 
+/** A debt payment due (from the debts module): an installment of a loan, or a simple debt's due date. */
+export interface SalaryDebtDue {
+  debtId: number;
+  /** The lender. */
+  name: string;
+  /** The loan installment (null for a simple debt with a due date). */
+  installmentId: number | null;
+  installmentNumber: number | null;
+  installmentCount: number | null;
+  dueDate: IsoDate;
+  /** The whole payment (installment: principal + interest + fees; simple debt: its principal). */
+  amount: MoneyString;
+  /** What is still owed of it. */
+  remaining: MoneyString;
+}
+
+/** A plan item (association installment, debt, card payment) the user moved to a later payday. */
+export interface SalaryPostponement {
+  key: string;
+  /** Its own due date. */
+  fromDate: IsoDate;
+  /** The date it is planned on now (the later payday). */
+  toDate: IsoDate;
+}
+
 export interface SalaryPlanInput {
   schedule: SalarySchedule;
   today: IsoDate;
@@ -206,6 +231,10 @@ export interface SalaryPlanInput {
   associations: SalaryAssociationInstallment[];
   /** Credit card payments due (optional). */
   cardDues?: SalaryCardDue[];
+  /** Debt payments due (optional). */
+  debtDues?: SalaryDebtDue[];
+  /** Items moved to a later payday (optional). */
+  postponements?: SalaryPostponement[];
 }
 
 /** The window of data a plan for [from, to] needs: the months around it (neighbouring payments, whole months). */
@@ -224,7 +253,7 @@ export type SalaryLineStatus = 'planned' | 'paid' | 'awaiting_confirmation' | 's
 
 export interface SalaryPlanLine {
   key: string;
-  source: 'deduction' | 'recurring' | 'association' | 'credit_card';
+  source: 'deduction' | 'recurring' | 'association' | 'credit_card' | 'debt';
   name: string;
   /** Secondary text: the linked recurring transaction, the category, the installment… */
   detail: string | null;
@@ -250,8 +279,15 @@ export interface SalaryPlanLine {
   associationId: number | null;
   installmentNumber: number | null;
   cardId: number | null;
+  debtId: number | null;
   /** An unlinked deduction this recurring obligation may duplicate. */
   duplicateOf: string | null;
+  /** Can be moved to the next payday (an unpaid association installment, debt or card payment). */
+  postponable: boolean;
+  /** Moved here from its own due date (dueDate is then the date it is planned on). */
+  postponedFrom: IsoDate | null;
+  /** In `postponed`: the later date it was moved to. */
+  postponedTo: IsoDate | null;
 }
 
 export type SalaryPaymentStatus = 'received' | 'partial' | 'overdue' | 'today' | 'upcoming';
@@ -292,6 +328,8 @@ export interface SalaryPaymentPlan {
   obligations: SalaryPlanLine[];
   /** Recurring transactions due in the period that the user left out of the plan. */
   excluded: SalaryPlanLine[];
+  /** Items of this period moved to a later payday (not counted here). */
+  postponed: SalaryPlanLine[];
   totals: SalaryPaymentTotals;
 }
 
@@ -439,7 +477,11 @@ const blankLine = (key: string, source: SalaryPlanLine['source'], name: string, 
   associationId: null,
   installmentNumber: null,
   cardId: null,
+  debtId: null,
   duplicateOf: null,
+  postponable: false,
+  postponedFrom: null,
+  postponedTo: null,
 });
 
 function recurringLine(o: SalaryRecurringOccurrence, p: Draft, deduction: SalaryDeductionRule | null): SalaryPlanLine {
@@ -469,6 +511,7 @@ export function buildSalaryPlan(input: SalaryPlanInput): SalaryPaymentPlan[] {
   const linked = new Map(input.deductions.filter((d) => d.recurringId !== null && d.active).map((d) => [d.recurringId!, d]));
   const amounts = new Map(input.deductionAmounts.map((a) => [`${a.deductionId}|${a.dueDate}`, a.amount]));
   const paid = new Map(input.deductionPayments.map((a) => [`${a.deductionId}|${a.dueDate}`, a]));
+  const moved = new Map((input.postponements ?? []).map((m) => [m.key, m]));
 
   const out: SalaryPaymentPlan[] = [];
   drafts.forEach((p, i) => {
@@ -540,15 +583,28 @@ export function buildSalaryPlan(input: SalaryPlanInput): SalaryPaymentPlan[] {
       else (o.included ? obligationLines : excluded).push(recurringLine(o, p, null));
     }
 
+    // ---- obligations the user can move to a later payday (associations, debts, cards)
+    const postponed: SalaryPlanLine[] = [];
+    const place = (line: SalaryPlanLine, appliesHere: boolean) => {
+      const postponable = line.status !== 'paid';
+      const m = moved.get(line.key);
+      if (!m) {
+        if (appliesHere) obligationLines.push({ ...line, postponable });
+      } else if (inPeriod(m.toDate)) {
+        obligationLines.push({ ...line, dueDate: m.toDate, onPaymentDate: m.toDate === p.expectedDate, postponedFrom: line.dueDate, postponable });
+      } else if (appliesHere) {
+        postponed.push({ ...line, postponedTo: m.toDate });
+      }
+    };
+
     // ---- association installments
     const timing = input.schedule.associationTiming;
     for (const a of input.associations) {
       const applies =
         timing === 'first_payment' ? p.ordinalInMonth === 1 && monthKey(a.dueDate) === monthKey(p.scheduledDate) : timing === 'due_date' ? inPeriod(a.dueDate) : false;
-      if (!applies) continue;
       // Partly paid: what is left is still planned (like a card's remaining due).
       const part = !a.paid && a.paidAmount !== undefined && Money.of(a.paidAmount).isPositive();
-      obligationLines.push({
+      place({
         ...blankLine(`a:${a.associationId}:${a.installmentNumber}`, 'association', a.name, a.dueDate, p),
         detail: part ? tl('القسط {0} — متبقٍ من {1}', [a.installmentNumber, Money.of(a.amount).toString()]) : tl('القسط {0}', [a.installmentNumber]),
         amount: part ? Money.of(a.amount).minus(a.paidAmount!).toString() : a.amount,
@@ -556,21 +612,44 @@ export function buildSalaryPlan(input: SalaryPlanInput): SalaryPaymentPlan[] {
         status: a.paid ? 'paid' : 'planned',
         associationId: a.associationId,
         installmentNumber: a.installmentNumber,
-      });
+      }, applies);
     }
 
     // ---- credit card payments due in the period (projections: nothing is paid until a repayment is recorded)
     for (const d of input.cardDues ?? []) {
-      if (!inPeriod(d.dueDate)) continue;
       const paidInFull = !Money.of(d.remaining).isPositive();
-      obligationLines.push({
+      place({
         ...blankLine(`c:${d.cardId}:${d.dueDate}`, 'credit_card', tl('بطاقة {0}', [d.cardName]), d.dueDate, p),
         detail: d.projected ? tl('كشف لم يُغلق بعد — المبلغ تقديري') : Money.of(d.remaining).lt(d.amount) && !paidInFull ? tl('متبقٍ من {0}', [Money.of(d.amount).toString()]) : tl('سداد البطاقة'),
         amount: paidInFull ? Money.of(d.amount).toString() : Money.of(d.remaining).toString(),
         paidAmount: paidInFull ? Money.of(d.amount).toString() : null,
         status: paidInFull ? 'paid' : 'planned',
         cardId: d.cardId,
-      });
+      }, inPeriod(d.dueDate));
+    }
+
+    // ---- debt payments due in the period: loan installments and simple debts' due dates
+    for (const d of input.debtDues ?? []) {
+      const paidInFull = !Money.of(d.remaining).isPositive();
+      const part = !paidInFull && Money.of(d.remaining).lt(d.amount);
+      const whole = Money.of(d.amount).toString();
+      const detail =
+        d.installmentNumber !== null
+          ? part
+            ? tl('القسط {0} من {1} — متبقٍ من {2}', [d.installmentNumber, d.installmentCount ?? d.installmentNumber, whole])
+            : tl('القسط {0} من {1}', [d.installmentNumber, d.installmentCount ?? d.installmentNumber])
+          : part
+            ? tl('سداد الدين — متبقٍ من {0}', [whole])
+            : tl('سداد الدين');
+      place({
+        ...blankLine(d.installmentId !== null ? `l:${d.installmentId}` : `s:${d.debtId}`, 'debt', tl('دين {0}', [d.name]), d.dueDate, p),
+        detail,
+        amount: paidInFull ? whole : Money.of(d.remaining).toString(),
+        paidAmount: paidInFull ? whole : null,
+        status: paidInFull ? 'paid' : 'planned',
+        debtId: d.debtId,
+        installmentNumber: d.installmentNumber,
+      }, inPeriod(d.dueDate));
     }
 
     // ---- percent of net: after this payment's other deductions
@@ -603,6 +682,7 @@ export function buildSalaryPlan(input: SalaryPlanInput): SalaryPaymentPlan[] {
     deductionLines.sort(byDate);
     obligationLines.sort(byDate);
     excluded.sort(byDate);
+    postponed.sort(byDate);
 
     // ---- totals
     const counted = (l: SalaryPlanLine) => l.status !== 'skipped';
@@ -632,6 +712,7 @@ export function buildSalaryPlan(input: SalaryPlanInput): SalaryPaymentPlan[] {
       deductions: deductionLines,
       obligations: obligationLines,
       excluded,
+      postponed,
       totals: {
         deductions: deductionsTotal,
         obligations: obligationsTotal,

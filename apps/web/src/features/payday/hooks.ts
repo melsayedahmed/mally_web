@@ -59,6 +59,11 @@ export function useSalaryMutations() {
       mutationFn: ({ date, body }: { date: string; body: unknown }) => api.post<SalaryPaymentPlan>(`/salary/payments/${date}/receive`, body),
       onSuccess: invalidate,
     }),
+    postpone: useMutation({
+      mutationFn: ({ date, key }: { date: string; key: string }) => api.post<SalaryPaymentPlan>(`/salary/payments/${date}/postpone`, { key }),
+      onSuccess: invalidate,
+    }),
+    undoPostpone: useMutation({ mutationFn: (key: string) => api.delete(`/salary/postponements?key=${encodeURIComponent(key)}`), onSuccess: invalidate }),
     unlinkReceipt: useMutation({
       mutationFn: ({ date, incomeId }: { date: string; incomeId: number }) => api.delete<SalaryPaymentPlan>(`/salary/payments/${date}/receipts/${incomeId}`),
       onSuccess: invalidate,

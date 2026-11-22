@@ -2031,22 +2031,22 @@
       }
     },
     "payday": {
-      "sourceHash": "2e49e7fe75a04e95",
-      "capturedAt": "2026-11-14T17:02:39.904Z",
-      "appVersion": "0.1.0+b0698c3+changes",
+      "sourceHash": "ef74cccb8bcc0f0d",
+      "capturedAt": "2026-11-22T15:55:43.392Z",
+      "appVersion": "0.1.0+cdb7356+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/payday.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 78411
+            "bytes": 78438
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/payday.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 77930
+            "bytes": 77853
           }
         },
         "en": {
@@ -2054,13 +2054,13 @@
             "src": "/guide/shots/en/desktop/payday.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 82924
+            "bytes": 82834
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/payday.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 83713
+            "bytes": 83710
           }
         }
       }
@@ -2136,22 +2136,22 @@
       }
     },
     "progress": {
-      "sourceHash": "0a980bdf62f843ac",
-      "capturedAt": "2026-11-09T23:22:50.159Z",
-      "appVersion": "0.1.0+eddfafa+changes",
+      "sourceHash": "8d7e843b150c377e",
+      "capturedAt": "2026-11-22T15:56:25.897Z",
+      "appVersion": "0.1.0+cdb7356+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/progress.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 86134
+            "bytes": 88890
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/progress.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 69995
+            "bytes": 71568
           }
         },
         "en": {
@@ -2159,13 +2159,13 @@
             "src": "/guide/shots/en/desktop/progress.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 92851
+            "bytes": 92743
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/progress.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 76233
+            "bytes": 73232
           }
         }
       }
@@ -2241,22 +2241,22 @@
       }
     },
     "referrals": {
-      "sourceHash": "e1661243a949c27f",
-      "capturedAt": "2026-11-14T17:14:21.504Z",
-      "appVersion": "0.1.0+b0698c3+changes",
+      "sourceHash": "5ca48f2db614c62b",
+      "capturedAt": "2026-11-22T15:57:14.148Z",
+      "appVersion": "0.1.0+cdb7356+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/referrals.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 72513
+            "bytes": 72470
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/referrals.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 72847
+            "bytes": 72236
           }
         },
         "en": {
@@ -2264,13 +2264,13 @@
             "src": "/guide/shots/en/desktop/referrals.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 76211
+            "bytes": 76128
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/referrals.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 75868
+            "bytes": 75772
           }
         }
       }

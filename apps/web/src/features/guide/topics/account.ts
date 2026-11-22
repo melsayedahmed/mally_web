@@ -372,7 +372,7 @@ export const ACCOUNT_TOPICS: GuideTopic[] = [
       L('كود الإحالة ورابطه، مع أزرار النسخ والمشاركة.', 'Your referral code and link, with copy and share buttons.'),
       L('التسجيلات الناجحة، والاشتراكات المدفوعة، وشهور Pro التي كسبتها، وتاريخ انتهاء Pro.', 'Successful sign-ups, paid subscriptions, the Pro months you earned, and when your Pro ends.'),
       L('التقدم نحو كل مكافأة (مثل 3 / 5 و 1 / 2).', 'Progress toward each reward (such as 3 / 5 and 1 / 2).'),
-      L('لوحة المتصدرين: المراكز الثلاثة الأولى وترتيبك، بالأسماء فقط.', 'The leaderboard: the top three and your own rank, by name only.'),
+      L('لوحة المتصدرين: المراكز الثلاثة الأولى وترتيبك، بالاسم والصورة الشخصية فقط — بدون أي بيانات مالية.', 'The leaderboard: the top three and your own rank, by name and profile photo only — no financial data.'),
       L('دعواتك بحالتها فقط (بانتظار تأكيد البريد، تسجيل ناجح، اشترك في Pro)، وسجل المكافآت.', 'Your invites by status only (awaiting email confirmation, successful sign-up, subscribed to Pro), and your reward history.'),
     ],
     workflows: [
@@ -391,7 +391,7 @@ export const ACCOUNT_TOPICS: GuideTopic[] = [
       L('المكافأة تُضاف بعد نهاية Pro الحالي، أو من اليوم إن لم تكن مشتركاً.', 'A reward is added after your current Pro ends, or from today if you’re not subscribed.'),
       L('لوحة المتصدرين للعرض فقط ولا تمنح مكافآت.', 'The leaderboard is for display only and grants no rewards.'),
     ],
-    cautions: [L('يمكنك الظهور كعضو مجهول في لوحة المتصدرين دون أن يتغير ترتيبك أو مكافآتك.', 'You can appear as an anonymous member on the leaderboard without changing your rank or rewards.')],
+    cautions: [L('يمكنك الظهور كعضو مجهول في لوحة المتصدرين (بلا اسم ولا صورة) دون أن يتغير ترتيبك أو مكافآتك.', 'You can appear as an anonymous member on the leaderboard (no name, no photo) without changing your rank or rewards.')],
     related: ['subscription', 'account-security'],
     sources: ['apps/web/src/pages/ReferralsPage.tsx', 'apps/web/src/features/referrals'],
     shot: { path: '/referrals' },

@@ -395,6 +395,35 @@ describe('recurring transactions in the plan', () => {
     expect(p!.obligations[0]).toMatchObject({ amount: '1500.00', status: 'planned', detail: 'القسط 3 — متبقٍ من 2000.00' });
     expect(p!.totals).toMatchObject({ obligations: '1500.00' });
   });
+
+  it('a postponed association installment or card payment is counted on the payday it moved to, and listed on its own', () => {
+    const associations = [{ associationId: 1, name: 'جمعية الشغل', installmentNumber: 3, dueDate: '2026-10-20', amount: '2000.00', paid: false }];
+    const cardDues = [{ cardId: 4, cardName: 'الأهلي', dueDate: '2026-10-05', amount: '900.00', remaining: '900.00', projected: false }];
+    const moved = plan({
+      associations,
+      cardDues,
+      postponements: [
+        { key: 'a:1:3', fromDate: '2026-10-20', toDate: '2026-10-16' }, // first_payment timing: from the 1st payday to the 16th
+        { key: 'c:4:2026-10-05', fromDate: '2026-10-05', toDate: '2026-10-16' },
+      ],
+    });
+    expect(moved[0]!.obligations).toEqual([]);
+    expect(moved[0]!.totals.obligations).toBe('0.00');
+    expect(moved[0]!.postponed.map((l) => [l.key, l.postponedTo])).toEqual([
+      ['c:4:2026-10-05', '2026-10-16'],
+      ['a:1:3', '2026-10-16'],
+    ]);
+    expect(moved[1]!.obligations.map((l) => [l.key, l.dueDate, l.postponedFrom, l.postponable]).sort()).toEqual([
+      ['a:1:3', '2026-10-16', '2026-10-20', true],
+      ['c:4:2026-10-05', '2026-10-16', '2026-10-05', true],
+    ]);
+    expect(moved[1]!.totals.obligations).toBe('2900.00');
+    // Without the postponements: both on the 1st payday, postponable.
+    expect(plan({ associations, cardDues })[0]!.obligations.map((l) => [l.key, l.postponable])).toEqual([
+      ['c:4:2026-10-05', true],
+      ['a:1:3', true],
+    ]);
+  });
 });
 
 describe('history', () => {

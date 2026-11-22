@@ -8,6 +8,7 @@ import {
   salaryDeductionStatusSchema,
   salaryPaymentAdjustSchema,
   salaryPlanQuerySchema,
+  salaryPostponeSchema,
   salaryReceiveSchema,
   salaryRecurringInclusionSchema,
   salaryScheduleSchema,
@@ -79,6 +80,15 @@ export function salaryRoutes(app: FastifyInstance, db: Database) {
   app.delete('/api/salary/payments/:date/receipts/:incomeId', async (req) => {
     const { date, incomeId } = validate(receiptParams, req.params);
     return { data: await salary.unlinkReceipt(db, date, incomeId, todayOf(req)) };
+  });
+
+  /** Move an association installment / debt / card payment of this payment to the next payday; and undo it. */
+  app.post('/api/salary/payments/:date/postpone', async (req) => ({
+    data: await salary.postponeLine(db, validate(scheduledDateParamSchema, req.params).date, validate(salaryPostponeSchema, req.body).key, todayOf(req)),
+  }));
+  app.delete('/api/salary/postponements', async (req, reply) => {
+    await salary.undoPostpone(db, validate(salaryPostponeSchema, req.query).key);
+    return reply.status(204).send();
   });
 
   // ---- recurring transactions in the plan

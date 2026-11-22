@@ -350,5 +350,10 @@ export async function seedDemo(page: Page, lang: Lang, password: string, { pro =
     if (project) ids.project = project.id;
   }
 
+  // The XP the demo earned levels it up: read the summary (it awards the day's visit) and mark the new level
+  // seen, so the level-up dialog doesn't cover the first screenshot.
+  await api('GET', '/api/gamification');
+  await api('POST', '/api/gamification/level-up/seen');
+
   return { ids, problems };
 }

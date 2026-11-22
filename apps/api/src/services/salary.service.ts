@@ -35,7 +35,10 @@ import {
   type RecurringFrequency,
   type RecurringStatus,
   SALARY_LIMITS,
+  SALARY_MAX_POSTPONE_DAYS,
   type SalaryAssociationInstallment,
+  type SalaryDebtDue,
+  type SalaryPostponement,
   type SalaryDeductionInput,
   type SalaryDeductionItem,
   type SalaryDeductionPay,
@@ -413,10 +416,55 @@ async function recurringBetween(q: Queryable, start: IsoDate, end: IsoDate) {
   return { rules, records };
 }
 
+/** Items the user moved to a later payday, around a plan window (by their own date or the date they moved to). */
+async function postponementsBetween(q: Queryable, start: IsoDate, end: IsoDate): Promise<SalaryPostponement[]> {
+  const { rows } = await q.query<{ item_key: string; from_date: string; to_date: string }>(
+    `SELECT item_key, from_date::text AS from_date, to_date::text AS to_date FROM salary_postponements
+      WHERE to_date BETWEEN $1 AND $2 OR from_date BETWEEN $1 AND $2`,
+    [start, end],
+  );
+  return rows.map((r) => ({ key: r.item_key, fromDate: r.from_date, toDate: r.to_date }));
+}
+
+/**
+ * Debt payments due between two dates: loan installments (what is left of each after its allocations) and
+ * simple debts with a due date (what is left of the principal). A debt already planned by a deduction
+ * linked to it (an active one) is left out, so it is never counted twice.
+ */
+async function debtDuesBetween(q: Queryable, start: IsoDate, end: IsoDate): Promise<SalaryDebtDue[]> {
+  const linked = `NOT EXISTS (SELECT 1 FROM salary_deductions sd WHERE sd.debt_id = d.id AND sd.is_active)`;
+  const [installments, simple] = await Promise.all([
+    q.query<{ id: number; debt_id: number; lender_name: string; number: number; count: number; due_date: string; amount: string; remaining: string }>(
+      `SELECT i.id, i.debt_id, d.lender_name, i.number, (SELECT count(*)::int FROM debt_installments x WHERE x.debt_id = i.debt_id) AS count,
+              i.due_date::text AS due_date, (i.principal + i.interest + i.fees)::numeric(20,2)::text AS amount,
+              greatest(i.principal + i.interest + i.fees - coalesce(a.paid, 0), 0)::numeric(20,2)::text AS remaining
+         FROM debt_installments i
+         JOIN debts d ON d.id = i.debt_id AND d.user_id = i.user_id
+         LEFT JOIN (SELECT installment_id, sum(principal + interest + fees) AS paid FROM debt_repayment_allocations GROUP BY installment_id) a ON a.installment_id = i.id
+        WHERE d.debt_type = 'installment' AND i.due_date BETWEEN $1 AND $2 AND ${linked}`,
+      [start, end],
+    ),
+    q.query<{ id: number; lender_name: string; due_date: string; amount: string; remaining: string }>(
+      `SELECT d.id, d.lender_name, d.due_date::text AS due_date, d.principal::text AS amount,
+              greatest(d.principal - coalesce((SELECT sum(r.amount) FROM debt_repayments r WHERE r.debt_id = d.id), 0), 0)::numeric(20,2)::text AS remaining
+         FROM debts d
+        WHERE d.debt_type = 'simple' AND d.due_date BETWEEN $1 AND $2 AND ${linked}`,
+      [start, end],
+    ),
+  ]);
+  return [
+    ...installments.rows.map((r) => ({ debtId: r.debt_id, name: r.lender_name, installmentId: r.id, installmentNumber: r.number, installmentCount: r.count, dueDate: r.due_date, amount: r.amount, remaining: r.remaining })),
+    ...simple.rows.map((r) => ({ debtId: r.id, name: r.lender_name, installmentId: null, installmentNumber: null, installmentCount: null, dueDate: r.due_date, amount: r.amount, remaining: r.remaining })),
+  ];
+}
+
 async function planBetween(q: Queryable, schedule: SalarySchedule, deductions: SalaryDeductionItem[], from: IsoDate, to: IsoDate, today: IsoDate): Promise<SalaryPaymentPlan[]> {
   const { start, end } = salaryPlanWindow(from, to);
   const margin = [addDays(start, -62), addDays(end, 62)];
-  const months = monthsBetween(start, end);
+  const postponements = await postponementsBetween(q, start, end);
+  // A postponed item can come from before the window (at most SALARY_MAX_POSTPONE_DAYS): read from there.
+  const earliest = postponements.reduce((min, m) => (m.fromDate < min ? m.fromDate : min), start);
+  const months = monthsBetween(earliest, end);
   const [plans, payments, receipts, amounts, paid, recurring, associations] = await Promise.all([
     q.query<{ year: number; month: number; expected_amount: string }>(
       'SELECT year, month, expected_amount FROM monthly_income_plans WHERE year * 12 + month BETWEEN $1 AND $2',
@@ -454,7 +502,9 @@ async function planBetween(q: Queryable, schedule: SalarySchedule, deductions: S
     recurringBetween(q, start, end),
     schedule.associationTiming === 'none' ? Promise.resolve([]) : Promise.all(months.map((m) => getMonthlyObligations(q, m))),
   ]);
-  const cardDues = (await allCardDues(q, today)).filter((d) => d.dueDate >= start && d.dueDate <= end);
+  const movedKeys = new Set(postponements.map((m) => m.key));
+  const cardDues = (await allCardDues(q, today)).filter((d) => (d.dueDate >= start && d.dueDate <= end) || movedKeys.has(`c:${d.cardId}:${d.dueDate}`));
+  const debtDues = await debtDuesBetween(q, earliest, end);
 
   const monthlyIncome: Record<string, MoneyString> = {};
   for (const p of plans.rows) monthlyIncome[`${p.year}-${String(p.month).padStart(2, '0')}`] = p.expected_amount;
@@ -523,6 +573,8 @@ async function planBetween(q: Queryable, schedule: SalarySchedule, deductions: S
     ),
     associations: installments,
     cardDues: cardDues.map((d) => ({ cardId: d.cardId, cardName: d.cardName, dueDate: d.dueDate, amount: d.amount, remaining: d.remaining, projected: d.kind === 'unbilled' })),
+    debtDues,
+    postponements,
   });
 }
 
@@ -680,6 +732,38 @@ export function adjustPayment(db: Database, scheduledDate: IsoDate, input: Salar
     await tx.query('UPDATE salary_payments SET expected_date = $2, expected_amount = $3, note = $4 WHERE id = $1', [id, input.expectedDate, input.expectedAmount, input.note]);
     return (await paymentOf(tx, scheduledDate, today)).plan;
   });
+}
+
+/**
+ * Move one unpaid obligation of a payment (an association installment, a debt payment, a card payment)
+ * to the next payday: it is planned — and counted — there instead. Nothing is recorded or paid; the
+ * association, debt or card itself is unchanged. Moving it again from the next payday moves it further,
+ * up to SALARY_MAX_POSTPONE_DAYS from its own due date.
+ */
+export function postponeLine(db: Database, scheduledDate: IsoDate, key: string, today: IsoDate): Promise<SalaryPaymentPlan> {
+  return db.transaction(async (tx) => {
+    const { plan } = await paymentOf(tx, scheduledDate, today);
+    const line = plan.obligations.find((l) => l.key === key);
+    if (!line) throw new NotFoundError('هذا البند ليس في خطة هذا القبض');
+    if (!line.postponable) throw new FinancialRuleError('INVALID_STATE', 'لا يمكن تأجيل بند مدفوع', { field: 'key' });
+    if (!plan.periodEnd) throw new FinancialRuleError('INVALID_STATE', 'لا يوجد قبض تالٍ في الجدول للتأجيل إليه', { field: 'key' });
+    const fromDate = line.postponedFrom ?? line.dueDate;
+    if (Math.abs(daysBetween(fromDate, plan.periodEnd)) > SALARY_MAX_POSTPONE_DAYS) {
+      throw new FinancialRuleError('INVALID_INPUT', `لا يمكن تأجيل بند أكثر من ${SALARY_MAX_POSTPONE_DAYS} يوماً عن موعده`, { field: 'key' });
+    }
+    await tx.query(
+      `INSERT INTO salary_postponements (item_key, from_date, to_date) VALUES ($1, $2, $3)
+       ON CONFLICT (user_id, item_key) DO UPDATE SET to_date = EXCLUDED.to_date`,
+      [key, fromDate, plan.periodEnd],
+    );
+    return (await paymentOf(tx, scheduledDate, today)).plan;
+  });
+}
+
+/** Undo a postponement: the item is planned on its own due date again. */
+export async function undoPostpone(db: Database, key: string): Promise<void> {
+  const { rows } = await db.query<{ id: number }>('DELETE FROM salary_postponements WHERE item_key = $1 RETURNING id', [key]);
+  if (!rows.length) throw new NotFoundError('هذا البند غير مؤجل');
 }
 
 /**

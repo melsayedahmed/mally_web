@@ -31,6 +31,7 @@ import {
   CircleDollarSign,
   CreditCard,
   Info,
+  Landmark,
   Link2,
   Pencil,
   Plus,
@@ -209,7 +210,7 @@ function PaymentTab({ p, selected, onSelect }: { p: SalaryPaymentPlan; selected:
 
 function LineRow({ line, actions }: { line: SalaryPlanLine; actions?: ReactNode }) {
   const s = LINE_STATUS[line.status];
-  const Icon = line.source === 'credit_card' ? CreditCard : line.source === 'association' ? Users : line.recurringKind === 'transfer' ? ArrowLeftRight : line.recurringId !== null ? Repeat : CircleDollarSign;
+  const Icon = line.source === 'credit_card' ? CreditCard : line.source === 'association' ? Users : line.source === 'debt' ? Landmark : line.recurringKind === 'transfer' ? ArrowLeftRight : line.recurringId !== null ? Repeat : CircleDollarSign;
   return (
     <li className={cn('flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:flex-nowrap', line.status === 'skipped' && 'opacity-60')}>
       <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
@@ -219,6 +220,11 @@ function LineRow({ line, actions }: { line: SalaryPlanLine; actions?: ReactNode 
         <p className="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-slate-800 dark:text-slate-100">
           {line.name}
           <Badge tone={line.overdue ? 'danger' : s.tone}>{line.overdue && line.status === 'planned' ? t('متأخر') : s.label}</Badge>
+          {line.postponedFrom && (
+            <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+              <CalendarClock className="size-3" aria-hidden />{' '}{t('مؤجل من')}{' '}<span className="num">{formatShortDate(line.postponedFrom)}</span>
+            </span>
+          )}
           {line.recurringId !== null && line.source === 'deduction' && (
             <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-brand-700 dark:text-brand-300">
               <Link2 className="size-3" aria-hidden />{' '}{t('متكررة')}
@@ -269,12 +275,51 @@ function PaymentDetail({
   onAmount: (line: SalaryPlanLine) => void;
 }) {
   const toast = useToast();
-  const { undoDeduction, unlinkReceipt } = useSalaryMutations();
+  const { undoDeduction, unlinkReceipt, postpone, undoPostpone } = useSalaryMutations();
   const { occurrence } = useRecurringMutations();
   const [undo, setUndo] = useState<SalaryPlanLine | null>(null);
   const byId = new Map(data.deductions.map((d) => [d.id, d]));
   const s = PAYMENT_STATUS[payment.status];
   const periodLast = payment.periodEnd ? addDays(payment.periodEnd, -1) : null;
+
+  const undoMove = (line: SalaryPlanLine) =>
+    undoPostpone.mutate(line.key, { onSuccess: () => toast.success(t('رجع «{0}» لموعده', [line.name])), onError: (err) => toast.error(errorText(err)) });
+  /** An association installment, debt or card payment: its page, and moving it to the next payday (or back). */
+  const obligationActions = (line: SalaryPlanLine, link: ReactNode) => (
+    <span className="flex items-center gap-1">
+      {link}
+      {line.postponable && payment.periodEnd && (
+        <Button
+          size="sm"
+          variant="ghost"
+          icon={<CalendarClock className="size-4" />}
+          title={t('انقله للقبض التالي ({0})', [formatShortDate(payment.periodEnd)])}
+          loading={postpone.isPending && postpone.variables?.key === line.key}
+          disabled={postpone.isPending}
+          onClick={() =>
+            postpone.mutate(
+              { date: payment.scheduledDate, key: line.key },
+              { onSuccess: () => toast.success(t('اتأجل «{0}» للقبض التالي', [line.name])), onError: (err) => toast.error(errorText(err)) },
+            )
+          }
+        >
+          {t('تأجيل')}
+        </Button>
+      )}
+      {line.postponedFrom && (
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label={t('إلغاء تأجيل {0}', [line.name])}
+          title={t('إلغاء التأجيل')}
+          icon={<Undo2 className="size-4" />}
+          loading={undoPostpone.isPending && undoPostpone.variables === line.key}
+          disabled={undoPostpone.isPending}
+          onClick={() => undoMove(line)}
+        />
+      )}
+    </span>
+  );
 
   const lineActions = (line: SalaryPlanLine) => {
     const d = line.deductionId !== null ? byId.get(line.deductionId) : undefined;
@@ -304,17 +349,27 @@ function PaymentDetail({
       );
     }
     if (line.source === 'credit_card') {
-      return (
+      return obligationActions(
+        line,
         <Link to={`/credit-cards/${line.cardId}`} className="whitespace-nowrap text-xs font-semibold text-brand-700 hover:underline dark:text-brand-300">
           {t('البطاقة')}
-        </Link>
+        </Link>,
       );
     }
     if (line.source === 'association') {
-      return (
+      return obligationActions(
+        line,
         <Link to="/associations" className="whitespace-nowrap text-xs font-semibold text-brand-700 hover:underline dark:text-brand-300">
           {t('الجمعيات')}
-        </Link>
+        </Link>,
+      );
+    }
+    if (line.source === 'debt') {
+      return obligationActions(
+        line,
+        <Link to={`/debts?id=${line.debtId}`} className="whitespace-nowrap text-xs font-semibold text-brand-700 hover:underline dark:text-brand-300">
+          {t('الدين')}
+        </Link>,
       );
     }
     if (!d) return null;
@@ -464,6 +519,33 @@ function PaymentDetail({
           <p className="mt-2 text-xs text-slate-500">
             {t('غير محسوبة في الخطة:')}{' '}{payment.excluded.map((l) => `${l.name} (${formatShortDate(l.dueDate)})`).join(t('، '))}
           </p>
+        )}
+        {payment.postponed.length > 0 && (
+          <div className="mt-2 rounded-xl border border-dashed border-amber-300/70 px-3 py-2 dark:border-amber-500/30">
+            <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">{t('مؤجلة لقبض لاحق — غير محسوبة في هذا القبض')}</p>
+            <ul className="mt-1 flex flex-col gap-1">
+              {payment.postponed.map((l) => (
+                <li key={l.key} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600 dark:text-slate-300">
+                  <span className="min-w-0 flex-1 truncate">
+                    {l.name}
+                    {l.detail && <span className="text-slate-400"> · {l.detail}</span>}
+                  </span>
+                  {money(l.amount, 'font-semibold')}
+                  <span className="whitespace-nowrap text-slate-500">
+                    {t('إلى')}{' '}<span className="num">{formatShortDate(l.postponedTo!)}</span>
+                  </span>
+                  <button
+                    type="button"
+                    className="font-semibold text-brand-700 hover:underline disabled:opacity-50 dark:text-brand-300"
+                    disabled={undoPostpone.isPending}
+                    onClick={() => undoMove(l)}
+                  >
+                    {t('إلغاء التأجيل')}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
       </section>
 

@@ -208,6 +208,13 @@ export type SalaryReceive = z.output<typeof salaryReceiveSchema>;
 
 export const salaryRecurringInclusionSchema = z.object({ included: z.boolean() }).strict();
 
+/** A plan item that can be postponed: an association installment, a card payment, a loan installment, a simple debt. */
+export const SALARY_POSTPONE_KEY = /^(a:[0-9]+:[0-9]+|c:[0-9]+:[0-9]{4}-[0-9]{2}-[0-9]{2}|l:[0-9]+|s:[0-9]+)$/;
+/** How far an item may move from its own due date. */
+export const SALARY_MAX_POSTPONE_DAYS = 62;
+export const salaryPostponeSchema = z.object({ key: z.string().regex(SALARY_POSTPONE_KEY, { error: t('بند غير معروف في الخطة') }) }).strict();
+export type SalaryPostpone = z.output<typeof salaryPostponeSchema>;
+
 export const salaryPlanQuerySchema = z.object({
   year: z.coerce.number().int().min(2000).max(2100).optional(),
   month: z.coerce.number().int().min(1).max(12).optional(),

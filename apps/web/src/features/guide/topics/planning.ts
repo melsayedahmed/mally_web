@@ -67,13 +67,14 @@ export const PLANNING_TOPICS: GuideTopic[] = [
     title: L('تخطيط يوم القبض', 'Payday planning'),
     summary: L('جدول راتبك، وما سيُخصم من كل قبضة، وما يتبقى لك حتى القبض التالي.', 'Your salary schedule, what each payment must cover, and what is left until the next one.'),
     purpose: L(
-      'قبل أن يصل الراتب تعرف ماذا ينتظره: الاستقطاعات، أقساط الجمعيات، الالتزامات المتكررة ومستحقات البطاقات في نفس الفترة. كل الأرقام هنا تقديرات لا تحرّك أي رصيد حتى تسجّل الاستلام أو الدفع.',
-      'Before your salary arrives you know what is waiting for it: deductions, association installments, recurring commitments and card dues in the same period. Every figure here is an estimate that moves no balance until you record a receipt or a payment.',
+      'قبل أن يصل الراتب تعرف ماذا ينتظره: الاستقطاعات، أقساط الجمعيات، أقساط القروض ومواعيد الديون، الالتزامات المتكررة ومستحقات البطاقات في نفس الفترة. كل الأرقام هنا تقديرات لا تحرّك أي رصيد حتى تسجّل الاستلام أو الدفع.',
+      'Before your salary arrives you know what is waiting for it: deductions, association installments, loan installments and debt due dates, recurring commitments and card dues in the same period. Every figure here is an estimate that moves no balance until you record a receipt or a payment.',
     ),
     elements: [
       L('بطاقة القبض القادم: التاريخ والمبلغ المتوقع وما يخصه من التزامات.', 'The next-payday card: date, expected amount and the obligations that fall on it.'),
       L('جدول الراتب: شهري أو مرتين أو أسبوعي أو كل أسبوعين أو أيام مخصصة.', 'The salary schedule: monthly, twice a month, weekly, every two weeks or custom days.'),
       L('الاستقطاعات (ثابتة، نسبة، متغيرة) وحالة كل منها في كل قبضة.', 'Deductions (fixed, percentage, variable) and the status of each one for every payment.'),
+      L('الالتزامات: الجمعيات، الديون (قسط القرض أو موعد سداد الدين — المتبقي منه فقط)، البطاقات والمعاملات المتكررة المستحقة قبل القبض التالي.', 'Obligations: associations, debts (a loan installment or a debt’s due date — only what is left of it), cards and recurring transactions due before the next payday.'),
     ],
     workflows: [
       {
@@ -90,15 +91,24 @@ export const PLANNING_TOPICS: GuideTopic[] = [
           L('ادفع كل استقطاع (مصروف أو تحويل أو سداد دين) أو علّمه كمجنَّب.', 'Pay each deduction (an expense, a transfer or a debt repayment) or mark it as set aside.'),
         ],
       },
+      {
+        title: L('تأجيل التزام للقبض التالي', 'Postpone an obligation to the next payday'),
+        steps: [
+          L('اضغط «تأجيل» بجوار قسط جمعية أو دين أو سداد بطاقة: ينتقل للقبض التالي ويُحسب هناك، ويظهر في قبضته الأصلية تحت «مؤجلة لقبض لاحق».', 'Press “Postpone” next to an association installment, a debt or a card payment: it moves to the next payday and is counted there, and its own payday lists it under “Postponed to a later payday”.'),
+          L('اضغط «إلغاء التأجيل» ليرجع لموعده.', 'Press “Undo postpone” to put it back on its own date.'),
+        ],
+      },
     ],
     rules: [
       L('خطة القبضة = الراتب المتوقع − الاستقطاعات − الالتزامات المستحقة حتى القبضة التالية.', 'A payment’s plan = expected salary − deductions − obligations due until the next payment.'),
       L('اليوم الذي لا يوجد في الشهر يصبح آخر يوم فيه (31 ← 30 أبريل).', 'A day the month lacks becomes its last day (31 → 30 April).'),
+      L('الدين يدخل الخطة بتاريخه: قسط القرض بموعده، والدين العادي بتاريخ استحقاقه (الدين بلا تاريخ لا يدخل). الدين المربوط باستقطاع نشط لا يتكرر.', 'A debt enters the plan by its date: a loan installment on its due date, a simple debt on its due date (a debt with no date stays out). A debt linked to an active deduction is not counted twice.'),
+      L('التأجيل يغيّر مكان حساب البند في الخطة فقط: لا يُدفع ولا يُسجَّل شيء، ولا يتغير الدين أو الجمعية أو البطاقة. حتى 62 يوماً من موعده الأصلي.', 'Postponing only changes where the plan counts the item: nothing is paid or recorded, and the debt, association or card is unchanged. Up to 62 days from its own date.'),
       L('الدخل المسجل بنفس المصدر والمبلغ خلال 5 أيام يُطلب ربطه أو تأكيد أنه دخل آخر — حتى لا يُحتسب مرتين.', 'Income with the same source and amount within 5 days must be linked or confirmed as separate — so nothing is counted twice.'),
       L('تُختار هنا محافظ عملة حسابك فقط — المبالغ بهذه العملة ولا تُحوَّل.', 'Only wallets in your account’s currency can be chosen here — the amounts are in that currency and are never converted.'),
     ],
     cautions: [L('بدون جدول محفوظ تُستخدم الخطة الافتراضية: يوما 1 و16 بنصف دخل الشهر المتوقع لكل منهما.', 'Without a saved schedule the default plan applies: the 1st and 16th, each with half the month’s expected income.')],
-    related: ['income-planning', 'associations', 'recurring', 'credit-cards'],
+    related: ['income-planning', 'associations', 'debts', 'recurring', 'credit-cards'],
     sources: ['apps/web/src/pages/PaydayPage.tsx', 'apps/web/src/features/payday'],
     shot: { path: '/payday' },
     keywords: L('راتب مرتب قبض استقطاع', 'salary paycheck deduction'),

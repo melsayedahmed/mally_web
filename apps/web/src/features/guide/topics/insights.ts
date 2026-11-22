@@ -82,7 +82,7 @@ export const INSIGHT_TOPICS: GuideTopic[] = [
     elements: [
       L('المستوى ونقاط الخبرة وسلسلة الأيام المتتالية، والمرحلة التالية من مراحل النقاط ومكافأتها.', 'Your level, XP and day streak, and the next XP milestone with its bonus.'),
       L('مركز التحديات (يومية، أسبوعية، شهرية، طويلة المدى) والإنجازات.', 'The challenges centre (daily, weekly, monthly, long-term) and achievements.'),
-      L('لوحة الدوري الشهري: الترتيب بالاسم والنقاط والدوري فقط.', 'The monthly league table: rank by name, XP and league only.'),
+      L('لوحة الدوري الشهري: الترتيب بالاسم والصورة الشخصية والنقاط والدوري فقط.', 'The monthly league table: rank by name, profile photo, XP and league only.'),
     ],
     workflows: [],
     rules: [
@@ -91,7 +91,7 @@ export const INSIGHT_TOPICS: GuideTopic[] = [
       L('تحديث سعر سهم أو سعر الذهب يمنح نقاطاً مرة واحدة في اليوم لكل منهما، مهما كان عدد الأسهم أو الأعيرة، وبشرط أن يتغير السعر فعلاً.', 'Updating a stock price or the gold price earns XP once a day for each, however many stocks or karats, and only when the price actually changes.'),
       L('عند الوصول إلى 1,000 ثم 2,500 و5,000 و10,000 و25,000 و50,000 نقطة، ثم كل 50,000، تحصل على مكافأة إضافية مرة واحدة لكل مرحلة.', 'Reaching 1,000, then 2,500, 5,000, 10,000, 25,000 and 50,000 XP, then every 50,000, earns a one-time bonus for each milestone.'),
     ],
-    cautions: [L('اسم العرض (أو الاسم الأول) يظهر لأعضاء دوريك في اللوحة، دون أي أرقام مالية.', 'Your display name (or first name) is shown to members of your league on the board, without any financial figures.')],
+    cautions: [L('اسم العرض (أو الاسم الأول) وصورتك الشخصية يظهران لأعضاء دوريك في اللوحة، دون أي أرقام مالية.', 'Your display name (or first name) and profile photo are shown to members of your league on the board, without any financial figures.')],
     related: ['investment-rewards', 'account-security'],
     sources: ['apps/web/src/pages/ProgressPage.tsx', 'apps/web/src/features/gamification'],
     shot: { path: '/progress' },
