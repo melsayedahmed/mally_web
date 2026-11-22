@@ -54,8 +54,41 @@ export function WatchlistPage() {
         <EmptyState icon={<Eye />} title={t('لا توجد أسهم في قائمة المتابعة')} description={t('أضف سهماً تتابعه، أو بع مركزاً بالكامل ليظهر هنا مع أدائه بعد البيع.')} />
       ) : (
         <Card>
-          <CardHeader title={t('{0} سهم', [rows.length])} subtitle={t('التغير من أسعارك المسجلة فقط، معدّل للمنح والتجزئة. سجّل أسعارها من «بيانات السوق».')} />
-          <div className="overflow-x-auto">
+          <CardHeader title={t('الأسهم ({0})', [rows.length])} subtitle={t('التغير من أسعارك المسجلة فقط، معدّل للمنح والتجزئة. سجّل أسعارها من «بيانات السوق».')} />
+          {/* Phones: one card per stock (the table needs a wide screen). */}
+          <ul className="divide-y divide-slate-100 sm:hidden dark:divide-slate-800">
+            {rows.map((r) => (
+              <li key={r.assetId} className="flex flex-col gap-1.5 px-4 py-3 text-sm">
+                <div className="flex items-start justify-between gap-2">
+                  <Link to={intelligenceStockPath(r.assetId)} className="font-semibold hover:underline" dir="auto">
+                    {r.name}
+                    {r.symbol ? ` (${r.symbol})` : ''}
+                  </Link>
+                  {r.price ? <span className="num font-semibold">{formatPrice(r.price.price)}</span> : <span className="text-xs text-slate-400">{t('لا يوجد سعر')}</span>}
+                </div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                  <Badge tone={r.kind === 'closed' ? 'neutral' : 'info'}>{r.kind === 'closed' ? t('مركز مقفول') : t('للمتابعة')}</Badge>
+                  {r.price && <span>{formatShortDate(r.price.date)}</span>}
+                  <span className="flex items-center gap-1">
+                    {t('يوم')} <PercentPill percent={r.dayChange} />
+                  </span>
+                  <span className="flex items-center gap-1">
+                    {t('شهر')} <PercentPill percent={r.monthChange} />
+                  </span>
+                </div>
+                {r.lastSale && (
+                  <p className="flex flex-wrap items-center gap-1 text-xs text-slate-600 dark:text-slate-300">
+                    {t('آخر بيع')} <span className="num">{formatPrice(r.lastSale.price)}</span> · {formatShortDate(r.lastSale.date)} · {t('منذ البيع')} <PercentPill percent={r.sinceSale} />
+                  </p>
+                )}
+                <Link to={`/investments/${r.portfolioId}?tab=alerts`} className="inline-flex w-max items-center gap-1 text-xs font-semibold text-brand-700 hover:underline dark:text-brand-300">
+                  <Bell className="size-3.5" aria-hidden />
+                  {r.activeAlerts ? t('{0} نشط', [r.activeAlerts]) : t('أضف تنبيهاً')}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <div className="hidden overflow-x-auto sm:block">
             <table className="w-full min-w-[52rem] text-sm">
               <thead className="bg-slate-50 text-xs text-slate-500 dark:bg-slate-900/60">
                 <tr>

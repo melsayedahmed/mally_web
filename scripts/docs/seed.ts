@@ -80,6 +80,8 @@ const N = {
     portfolio: 'محفظة البورصة',
     stockA: 'البنك التجاري الدولي',
     stockB: 'طلعت مصطفى',
+    stockC: 'أبوقير للأسمدة',
+    stockD: 'فوري',
     cloud: 'سحابة الطوارئ',
     client: 'شركة النور للتجارة',
     project: 'موقع المتجر الإلكتروني',
@@ -124,6 +126,8 @@ const N = {
     portfolio: 'EGX portfolio',
     stockA: 'Commercial International Bank',
     stockB: 'Talaat Moustafa',
+    stockC: 'Abou Kir Fertilizers',
+    stockD: 'Fawry',
     cloud: 'Emergency cloud',
     client: 'Al Nour Trading',
     project: 'Online store website',
@@ -286,6 +290,18 @@ export async function seedDemo(page: Page, lang: Lang, password: string, { pro =
       await api('POST', `/api/investments/portfolios/${pid}/transactions`, { type: 'sell', tradeDate: daysFromToday(-15), assetId: b.assetId, quantity: '200', unitPrice: '66', fees: '25' });
       await api('PUT', `/api/investments/assets/${b.assetId}/price`, { price: '63.2', priceDate: daysFromToday(-1) });
     }
+    // A closed position you keep pricing (the watchlist shows its move since the sale), a stock you only watch,
+    // and a dividend received without its stock (unassigned until linked).
+    const c = await api<{ assetId: number }>('POST', `/api/investments/portfolios/${pid}/assets`, { name: n.stockC, symbol: 'ABUK' });
+    if (c) {
+      await api('POST', `/api/investments/portfolios/${pid}/transactions`, { type: 'buy', tradeDate: daysFromToday(-70), assetId: c.assetId, quantity: '300', unitPrice: '38', fees: '30' });
+      await api('POST', `/api/investments/portfolios/${pid}/transactions`, { type: 'sell', tradeDate: daysFromToday(-30), assetId: c.assetId, quantity: '300', unitPrice: '45', fees: '35' });
+      await api('PUT', `/api/investments/assets/${c.assetId}/price`, { price: '41.5', priceDate: daysFromToday(-2) });
+      await api('PUT', `/api/investments/assets/${c.assetId}/price`, { price: '42.3', priceDate: daysFromToday(-1) });
+    }
+    const d = await api<{ assetId: number }>('POST', `/api/investments/portfolios/${pid}/assets`, { name: n.stockD, symbol: 'FWRY' });
+    if (d) await api('PUT', `/api/investments/assets/${d.assetId}/price`, { price: '12.6', priceDate: daysFromToday(-1) });
+    await api('POST', `/api/investments/portfolios/${pid}/transactions`, { type: 'dividend', tradeDate: daysFromToday(-20), amount: '150' });
     await api('POST', '/api/investments/clouds', { portfolioId: pid, name: n.cloud, apy: '22', startDate: daysFromToday(-60), returnMode: 'simulated', startingBalance: '20000', fromPortfolioCash: true });
   }
 

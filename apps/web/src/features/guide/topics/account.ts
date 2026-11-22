@@ -287,7 +287,7 @@ export const ACCOUNT_TOPICS: GuideTopic[] = [
     ),
     elements: [
       L('معالج الاستيراد: رفع الملف، مطابقة الأعمدة، معاينة الصفوف، ثم الحفظ.', 'The import wizard: upload, column mapping, row preview, then save.'),
-      L('قوالب جاهزة بقوائمك (المحافظ والتصنيفات) للتعبئة.', 'Ready templates filled with your own lists (wallets, categories).'),
+      L('قوالب جاهزة بقوائمك (المحافظ والتصنيفات) للتعبئة، أول صف فيها مثال واضح يبدأ بـ «مثال:» ويُتجاهل عند الاستيراد لو ما اتغيرش.', 'Ready templates filled with your own lists (wallets, categories); their first row is a clear example starting with “Example:”, skipped on import if left unchanged.'),
       L('سجل الاستيراد مع «تراجع» لكل عملية استيراد.', 'The import history with “undo” for each import.'),
       L('التصدير: النطاق (كل البيانات أو جزء) والفترة والصيغة.', 'Export: scope (everything or part), period and format.'),
     ],

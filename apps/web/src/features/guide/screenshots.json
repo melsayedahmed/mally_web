@@ -1260,6 +1260,41 @@
         }
       }
     },
+    "intelligence-performance": {
+      "sourceHash": "9c77c8f69d59432c",
+      "capturedAt": "2026-11-22T13:19:51.043Z",
+      "appVersion": "0.1.0+f96bec8+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/intelligence-performance.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 95511
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/intelligence-performance.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 92315
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/intelligence-performance.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 101566
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/intelligence-performance.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 103790
+          }
+        }
+      }
+    },
     "intelligence-portfolio": {
       "sourceHash": "eec5a0d9a7034743",
       "capturedAt": "2026-11-09T10:49:49.960Z",
@@ -1435,6 +1470,41 @@
         }
       }
     },
+    "intelligence-trading": {
+      "sourceHash": "ce176e04cefdce09",
+      "capturedAt": "2026-11-22T13:20:47.206Z",
+      "appVersion": "0.1.0+f96bec8+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/intelligence-trading.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 106945
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/intelligence-trading.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 92137
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/intelligence-trading.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 110482
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/intelligence-trading.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 96687
+          }
+        }
+      }
+    },
     "investment-goals": {
       "sourceHash": "c6e7efc79a3c6648",
       "capturedAt": "2026-11-09T10:51:25.111Z",
@@ -1501,6 +1571,41 @@
             "width": 780,
             "height": 1688,
             "bytes": 104547
+          }
+        }
+      }
+    },
+    "investment-reports": {
+      "sourceHash": "24cc6be7013d6092",
+      "capturedAt": "2026-11-22T13:23:49.534Z",
+      "appVersion": "0.1.0+f96bec8+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/investment-reports.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 73480
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/investment-reports.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 84352
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/investment-reports.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 78170
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/investment-reports.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 88327
           }
         }
       }
@@ -1676,6 +1781,76 @@
             "width": 780,
             "height": 1688,
             "bytes": 83542
+          }
+        }
+      }
+    },
+    "market-calendar": {
+      "sourceHash": "647854c9722cefb3",
+      "capturedAt": "2026-11-22T13:21:54.915Z",
+      "appVersion": "0.1.0+f96bec8+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/market-calendar.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 48835
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/market-calendar.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 56867
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/market-calendar.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 50894
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/market-calendar.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 58462
+          }
+        }
+      }
+    },
+    "market-data": {
+      "sourceHash": "65ee580149ba4725",
+      "capturedAt": "2026-11-22T13:18:59.939Z",
+      "appVersion": "0.1.0+f96bec8+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/market-data.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 68362
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/market-data.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 84759
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/market-data.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 71781
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/market-data.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 84571
           }
         }
       }
@@ -2170,6 +2345,41 @@
         }
       }
     },
+    "thndr-import": {
+      "sourceHash": "4a81e87f8fcbf96c",
+      "capturedAt": "2026-11-22T13:24:05.799Z",
+      "appVersion": "0.1.0+f96bec8+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/thndr-import.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 54584
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/thndr-import.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 63577
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/thndr-import.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 57609
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/thndr-import.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 70363
+          }
+        }
+      }
+    },
     "transaction-tags": {
       "sourceHash": "e907dc8c2c4f900a",
       "capturedAt": "2026-11-09T23:23:21.281Z",
@@ -2306,6 +2516,41 @@
             "width": 780,
             "height": 1688,
             "bytes": 76573
+          }
+        }
+      }
+    },
+    "watchlist": {
+      "sourceHash": "f3fc3397f3c27861",
+      "capturedAt": "2026-11-22T13:28:00.641Z",
+      "appVersion": "0.1.0+f96bec8+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/watchlist.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 58586
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/watchlist.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 71837
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/watchlist.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 61812
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/watchlist.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 77825
           }
         }
       }

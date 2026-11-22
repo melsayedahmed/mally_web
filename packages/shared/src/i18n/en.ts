@@ -11693,4 +11693,5 @@ export const en: Dictionary = {
   "موجودة بالفعل": "Already recorded",
   "نقدية المحفظة بعد الاستيراد": "Portfolio cash after the import",
   "هتتسجل": "To be recorded",
+  "الأسهم ({0})": "Stocks ({0})",
 };
