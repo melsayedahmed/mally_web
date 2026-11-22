@@ -11,7 +11,7 @@
  *   POST /api/investments/reference-rates             save values (all or nothing)
  *   DELETE /api/investments/reference-rates/:series/:date
  */
-import { addDays, bulkIndexClosesSchema, bulkPricesSchema, calendarEventSchema, fundamentalsSchema, idParamSchema, isoDate, referenceRatesSchema, referenceSeriesIdSchema, today } from '@pfm/shared';
+import { tradeReviewSchema, addDays, bulkIndexClosesSchema, bulkPricesSchema, calendarEventSchema, fundamentalsSchema, idParamSchema, isoDate, referenceRatesSchema, referenceSeriesIdSchema, today } from '@pfm/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Database } from '../db/client';
@@ -22,6 +22,7 @@ import * as data from '../services/market-data.service';
 import * as perf from '../services/performance-report.service';
 import * as intelligence from '../services/investment-intelligence.service';
 import * as fundamentals from '../services/fundamentals.service';
+import * as journal from '../services/trading-journal.service';
 
 const dryRunQuery = z.object({ dryRun: z.enum(['true', 'false']).optional().transform((v) => v === 'true') });
 const reportQuery = z
@@ -63,6 +64,13 @@ export function marketDataRoutes(app: FastifyInstance, db: Database, market: Mar
     const { id } = validate(idParamSchema, req.params);
     const q = validate(reportQuery, req.query);
     return { data: await perf.performanceReport(db, market, id, today(), q) };
+  });
+
+  // Phase 6: trading-journal statistics and your classification of a trade.
+  app.get('/api/investments/portfolios/:id/trading-journal', async (req) => ({ data: await journal.tradingJournal(db, market, validate(idParamSchema, req.params).id, today()) }));
+  app.put('/api/investments/transactions/:id/review', async (req) => {
+    await journal.saveTradeReview(db, validate(idParamSchema, req.params).id, validate(tradeReviewSchema, req.body));
+    return { data: { saved: true } };
   });
 
   // Phase 5: fundamentals and the calendar.

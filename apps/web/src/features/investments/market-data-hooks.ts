@@ -11,6 +11,7 @@ import type {
   ReferenceRatesInput,
   ReferenceSeriesView,
   TechnicalChartData,
+  TradingJournal,
 } from '@pfm/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
@@ -140,4 +141,17 @@ export function useCalendarMutations() {
     create: useMutation({ mutationFn: (body: unknown) => api.post<{ id: number }>('/investments/calendar/events', body), onSuccess }),
     remove: useMutation({ mutationFn: (id: number) => api.delete(`/investments/calendar/events/${id}`), onSuccess }),
   };
+}
+
+// ---------------------------------------------------------------- phase 6: the trading journal
+
+export const useTradingJournal = (portfolioId: number) =>
+  useQuery({ queryKey: [INVESTMENTS_KEY, 'trading-journal', portfolioId], queryFn: () => api.get<TradingJournal>(`/investments/portfolios/${portfolioId}/trading-journal`) });
+
+export function useTradeReview() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: number; body: unknown }) => api.put(`/investments/transactions/${id}/review`, body),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: [INVESTMENTS_KEY, 'trading-journal'] }),
+  });
 }
