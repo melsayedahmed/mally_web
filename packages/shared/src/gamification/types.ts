@@ -161,6 +161,8 @@ export interface LeaderboardEntry {
   level: number;
   title: string;
   league: League;
+  /** The member's photo (GET /api/avatars/:key), null without one. */
+  avatarKey: string | null;
 }
 
 export interface LeaderboardResponse {

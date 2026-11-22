@@ -241,10 +241,11 @@ export async function setLeaderboardHidden(db: Database, userId: number, hidden:
 
 /** The top referrers (public names only: never an email, phone or anything financial) and the account's own place. */
 export async function leaderboard(db: Queryable, userId: number, limit = 10): Promise<ReferralLeaderboard> {
-  const { rows } = await db.query<{ rank: number; name: string; hidden: boolean; registrations: number; paid: number; is_me: boolean; participants: number }>(
+  const { rows } = await db.query<{ rank: number; name: string; hidden: boolean; registrations: number; paid: number; is_me: boolean; participants: number; avatar: string | null }>(
     `WITH ranked AS (SELECT c.*, row_number() OVER (ORDER BY registrations DESC, reached_at, user_id)::int AS rank, count(*) OVER ()::int AS participants FROM (${RANKED}) c)
-     SELECT x.rank, ${NAME} AS name, coalesce(p.leaderboard_hidden, false) AS hidden, x.registrations, x.paid, x.user_id = $1 AS is_me, x.participants
+     SELECT x.rank, ${NAME} AS name, coalesce(p.leaderboard_hidden, false) AS hidden, x.registrations, x.paid, x.user_id = $1 AS is_me, x.participants, a.public_key AS avatar
        FROM ranked x JOIN users u ON u.id = x.user_id LEFT JOIN referral_profiles p ON p.user_id = x.user_id
+       LEFT JOIN user_avatars a ON a.user_id = x.user_id
       WHERE x.rank <= $2 OR x.user_id = $1
       ORDER BY x.rank`,
     [userId, limit],
@@ -256,6 +257,7 @@ export async function leaderboard(db: Queryable, userId: number, limit = 10): Pr
     registrations: r.registrations,
     paid: r.paid,
     isMe: r.is_me,
+    avatarKey: r.hidden ? null : r.avatar,
   });
   const entries = rows.filter((r) => r.rank <= limit).map(entry);
   const mine = rows.find((r) => r.is_me && r.rank > limit);

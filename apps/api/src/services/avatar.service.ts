@@ -27,7 +27,8 @@ export async function setAvatar(db: Queryable, userId: number, input: AvatarUplo
   const { bytes, type } = decode(input);
   const { rows } = await db.query<{ updated_at: Date }>(
     `INSERT INTO user_avatars (user_id, image, content_type, size) VALUES ($1, $2, $3, $4)
-     ON CONFLICT (user_id) DO UPDATE SET image = EXCLUDED.image, content_type = EXCLUDED.content_type, size = EXCLUDED.size, updated_at = clock_timestamp()
+     ON CONFLICT (user_id) DO UPDATE SET image = EXCLUDED.image, content_type = EXCLUDED.content_type, size = EXCLUDED.size, updated_at = clock_timestamp(),
+       public_key = replace(gen_random_uuid()::text, '-', '')
      RETURNING updated_at`,
     [userId, bytes, type, bytes.length],
   );
@@ -43,4 +44,23 @@ export async function getAvatar(db: Queryable, userId: number): Promise<{ type: 
   const r = rows[0];
   if (!r) throw new NotFoundError(t('لا توجد صورة للحساب'));
   return { type: r.content_type, data: Buffer.from(r.image), version: avatarVersionOf(r.updated_at)! };
+}
+
+/** Public keys are 32 hex characters (a random UUID without dashes); anything else is not a photo. */
+export const PUBLIC_AVATAR_KEY = /^[0-9a-f]{32}$/;
+
+/**
+ * Another member's photo, by the random key the leaderboards give (migration 0112) — never by user id.
+ * The key changes on every upload, so an old link stops working; a deleted photo or an inactive account
+ * is not found.
+ */
+export async function getPublicAvatar(db: Queryable, key: string): Promise<{ type: AvatarType; data: Buffer }> {
+  if (!PUBLIC_AVATAR_KEY.test(key)) throw new NotFoundError(t('لا توجد صورة للحساب'));
+  const { rows } = await db.query<{ image: Uint8Array; content_type: AvatarType }>(
+    `SELECT a.image, a.content_type FROM user_avatars a JOIN users u ON u.id = a.user_id AND u.status = 'active' WHERE a.public_key = $1`,
+    [key],
+  );
+  const r = rows[0];
+  if (!r) throw new NotFoundError(t('لا توجد صورة للحساب'));
+  return { type: r.content_type, data: Buffer.from(r.image) };
 }

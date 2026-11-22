@@ -287,7 +287,7 @@ describe('leaderboards and leagues', () => {
     ]);
     expect(board.me).toMatchObject({ rank: 3, isMe: true });
     const keys = new Set(board.entries.flatMap((e: object) => Object.keys(e)));
-    expect([...keys].sort()).toEqual(['anonymous', 'isMe', 'league', 'level', 'name', 'rank', 'title', 'xp']);
+    expect([...keys].sort()).toEqual(['anonymous', 'avatarKey', 'isMe', 'league', 'level', 'name', 'rank', 'title', 'xp']);
     // Even with financial records, the board carries none of them.
     await ctx.post('/api/expenses', { date: TODAY(), amount: '4321.09', walletId, categoryId, description: 'سري جداً' });
     const after = (await ctx.get('/api/gamification/leaderboard?scope=all')).body.data;
@@ -443,7 +443,8 @@ describe('existing users (migration 0032)', () => {
       const userRows = async () => (await db.query('SELECT id, email, display_name, full_name, status FROM users ORDER BY id')).rows;
       const [profilesBefore, usersBefore] = [await others(), await userRows()];
 
-      await runMigrations(db);
+      // Up to 0032 itself: its SQL is re-run below, and later migrations (0112) change leaderboard()'s result type.
+      await runMigrations(db, migrations.filter((m) => m.id <= '0032_leaderboard_names'));
       expect((await db.query('SELECT leaderboard_visibility AS v FROM gamification_profiles ORDER BY user_id')).rows).toEqual(users.map(() => ({ v: 'public' })));
       expect(await others()).toEqual(profilesBefore);
       expect(await userRows()).toEqual(usersBefore);

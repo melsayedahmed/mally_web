@@ -53,6 +53,36 @@ export function Avatar({ user, className }: { user: Pick<AccountProfile, 'displa
   );
 }
 
+/** Another member's photo, by the public key a leaderboard gives (it changes with every upload). */
+export const memberAvatarUrl = (key: string | null | undefined) => (key ? `/api/avatars/${encodeURIComponent(key)}` : null);
+
+/**
+ * Another member's photo laid over whatever its circle already shows (initials, an icon), like
+ * Avatar: the circle must be `relative overflow-hidden`; until the photo loads — or if it can't —
+ * the circle's own content stays visible. Nothing without a key.
+ */
+export function MemberPhoto({ avatarKey }: { avatarKey: string | null | undefined }) {
+  const src = memberAvatarUrl(avatarKey);
+  const [state, setState] = useState<{ src: string | null; status: 'loading' | 'loaded' | 'broken' }>({ src, status: 'loading' });
+  const status = state.src === src ? state.status : 'loading';
+  if (!src || status === 'broken') return null;
+  return (
+    <img
+      key={src}
+      src={src}
+      alt=""
+      aria-hidden
+      draggable={false}
+      decoding="async"
+      loading="lazy"
+      data-member-photo={status}
+      className={cn('absolute inset-0 size-full rounded-full object-cover transition-opacity duration-200', status === 'loaded' ? 'opacity-100' : 'opacity-0')}
+      onLoad={() => setState({ src, status: 'loaded' })}
+      onError={() => setState({ src, status: 'broken' })}
+    />
+  );
+}
+
 const toBlob = (canvas: HTMLCanvasElement, type: string, quality: number) => new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, quality));
 
 async function loadImage(file: File): Promise<CanvasImageSource & { width: number; height: number }> {

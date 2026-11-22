@@ -126,8 +126,8 @@ describe('the referrals page', () => {
     setMoneyDisplayResolver(() => ({ currency: 'EGP', lang: 'en' }));
     const html = render(DATA, BOARD);
     for (const x of ['Invite friends and earn Pro', 'Copy link', 'Leaderboard', 'First place', 'Anonymous member', 'Member #A1B2', 'Your rank', 'Invite #1', '6 months of Pro', 'Milestone reached', 'covered by your earlier rewards']) expect(html).toContain(x);
-    // Only the members' own names stay in Arabic.
-    const visible = html.replace(/<[^>]+>/g, ' ').replace(/سارة|منى|أنا/g, '');
+    // Only the members' own names (and their initials, in the photo circle) stay in Arabic.
+    const visible = html.replace(/<[^>]+>/g, ' ').replace(/سارة|منى|أنا/g, '').replace(/(^|\s)[سمأ](?=\s)/g, ' ');
     expect(visible).not.toMatch(/[\u0600-\u06FF]/);
   });
 

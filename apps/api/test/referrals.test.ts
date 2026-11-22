@@ -79,7 +79,7 @@ describe('codes and links', () => {
         await db.query(`INSERT INTO users (email, phone, password_hash) VALUES ($1, $2, 'x')`, [`old${i}@example.com`, `+2010000000${i}`]);
       }
       const before = (await db.query('SELECT * FROM users ORDER BY id')).rows;
-      expect((await runMigrations(db)).applied).toEqual(['0085_referrals', '0086_admin_support', '0087_assets', '0088_referral_paid_ladder', '0089_xp_price_rewards', '0090_multi_currency', '0091_conversion_settings', '0092_mcp', '0093_association_collection_income', '0094_financial_goals', '0095_life_events', '0096_life_event_entry_edits', '0097_market_news_integrity', '0098_price_history', '0099_strategy_lab', '0100_price_reading_time', '0101_investment_decisions', '0102_transaction_tags', '0103_user_avatars', '0104_request_ids_and_definer_search_path', '0105_association_twice_a_month', '0106_monitoring', '0107_market_data', '0108_reference_rates', '0109_fundamentals_calendar', '0110_trade_reviews', '0111_dividends_settlement_alerts']);
+      expect((await runMigrations(db)).applied).toEqual(['0085_referrals', '0086_admin_support', '0087_assets', '0088_referral_paid_ladder', '0089_xp_price_rewards', '0090_multi_currency', '0091_conversion_settings', '0092_mcp', '0093_association_collection_income', '0094_financial_goals', '0095_life_events', '0096_life_event_entry_edits', '0097_market_news_integrity', '0098_price_history', '0099_strategy_lab', '0100_price_reading_time', '0101_investment_decisions', '0102_transaction_tags', '0103_user_avatars', '0104_request_ids_and_definer_search_path', '0105_association_twice_a_month', '0106_monitoring', '0107_market_data', '0108_reference_rates', '0109_fundamentals_calendar', '0110_trade_reviews', '0111_dividends_settlement_alerts', '0112_public_avatars']);
       expect((await db.query('SELECT * FROM users ORDER BY id')).rows).toEqual(before);
       const codes = (await db.query<{ code: string }>('SELECT code FROM referral_profiles ORDER BY user_id')).rows.map((r) => r.code);
       expect(codes).toHaveLength(3);
@@ -416,8 +416,14 @@ describe('leaderboard', () => {
     const hidden = await make('سري', 1);
     const unconfirmedOnly = await make('بلا تأكيد', 0, 3);
     await ok(as(hidden, 'PUT', '/api/referrals/settings', { leaderboardHidden: true }));
+    // Photos: shown to the other members by their public key — but never for a hidden account.
+    await ok(as(first, 'PUT', '/api/account/avatar', { type: 'image/png', data: PNG }));
+    await ok(as(hidden, 'PUT', '/api/account/avatar', { type: 'image/png', data: PNG }));
 
     const lb = await ok<any>(as(unconfirmedOnly, 'GET', '/api/referrals/leaderboard'));
+    expect(lb.entries[0].avatarKey).toMatch(/^[0-9a-f]{32}$/);
+    expect(lb.entries.slice(1).map((e: any) => e.avatarKey)).toEqual([null, null, null]);
+    expect((await as(unconfirmedOnly, 'GET', `/api/avatars/${lb.entries[0].avatarKey}`)).status).toBe(200);
     expect(lb.entries.map((e: any) => [e.rank, e.name, e.registrations])).toEqual([
       [1, 'سارة', 3],
       [2, 'أحمد', 2],

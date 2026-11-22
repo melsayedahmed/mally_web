@@ -722,6 +722,7 @@ interface BoardRow {
   total_xp: number;
   league: League;
   members: number;
+  avatar: string | null;
 }
 
 export async function leaderboard(q: Queryable, scope: 'all' | 'league', period: string = monthOf(today())): Promise<LeaderboardResponse> {
@@ -731,7 +732,7 @@ export async function leaderboard(q: Queryable, scope: 'all' | 'league', period:
   const { rows } = await q.query<BoardRow>('SELECT * FROM leaderboard($1, $2, 20)', [period, league]);
   const entries = rows.map((r) => {
     const info = levelInfo(r.total_xp);
-    return { rank: r.rank, name: r.name, anonymous: r.anonymous, isMe: r.is_me, xp: r.xp, level: info.level, title: info.title, league: r.league };
+    return { rank: r.rank, name: r.name, anonymous: r.anonymous, isMe: r.is_me, xp: r.xp, level: info.level, title: info.title, league: r.league, avatarKey: r.avatar };
   });
   return {
     period,

@@ -6,12 +6,13 @@ import {
   type ReferralStatus,
   t,
 } from '@pfm/shared';
-import { Copy, Crown, Gift, Link2, Medal, Share2, Trophy, UserCheck, Users } from 'lucide-react';
+import { Copy, Crown, Gift, Link2, Medal, Share2, Trophy, UserCheck, UserRound, Users } from 'lucide-react';
 import { Badge, type BadgeTone, Card, CardHeader } from '../components/ui/Card';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
 import { useToast } from '../components/ui/Toast';
 import { COPY_FAILED, COPY_SUCCESS, copyText } from '../features/billing/checkout';
 import { useMyReferrals, useReferralLeaderboard, useReferralSettings } from '../features/referrals/hooks';
+import { MemberPhoto } from '../features/settings/avatar';
 import { ApiError } from '../lib/api';
 import { cn } from '../lib/cn';
 import { formatDate, formatTimestamp } from '../lib/format';
@@ -290,8 +291,9 @@ function Podium({ entries }: { entries: ReferralLeaderboardEntry[] }) {
             )}
             data-rank={e.rank}
           >
-            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-white/60 dark:bg-slate-900/60" aria-label={p.label()}>
+            <span className="relative grid size-10 shrink-0 place-items-center overflow-hidden rounded-full bg-white/60 dark:bg-slate-900/60" aria-label={p.label()}>
               {e.rank === 1 ? <Crown className="size-5" aria-hidden /> : <Medal className="size-5" aria-hidden />}
+              <MemberPhoto avatarKey={e.avatarKey} />
             </span>
             <div className="min-w-0 flex-1 sm:flex-none">
               <p className="truncate font-semibold text-slate-900 dark:text-white">
@@ -315,6 +317,10 @@ function Row({ e }: { e: ReferralLeaderboardEntry }) {
   return (
     <li className={cn('flex items-center gap-3 px-4 py-2.5 text-sm', e.isMe && 'bg-brand-50/60 dark:bg-brand-500/10')} data-rank={e.rank}>
       <span className="num w-8 shrink-0 text-center font-bold text-slate-500">{e.rank}</span>
+      <span aria-hidden className={cn('relative grid size-7 shrink-0 place-items-center overflow-hidden rounded-full text-xs font-bold', e.anonymous ? 'bg-slate-100 text-slate-400 dark:bg-slate-800' : 'bg-brand-100 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300')}>
+        {e.anonymous ? <UserRound className="size-3.5" /> : entryName(e).slice(0, 1)}
+        <MemberPhoto avatarKey={e.avatarKey} />
+      </span>
       <span className="min-w-0 flex-1 truncate text-slate-800 dark:text-slate-100">
         {entryName(e)}
         {e.isMe && <span className="ms-1 text-xs text-brand-600 dark:text-brand-400">{t('(أنت)')}</span>}

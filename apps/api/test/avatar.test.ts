@@ -74,4 +74,39 @@ describe('profile photo', () => {
     expect(gone.status, JSON.stringify(gone.body)).toBeLessThan(300);
     expect((await ctx.rawDb.query<{ n: number }>('SELECT count(*)::int AS n FROM user_avatars')).rows[0]!.n).toBe(0);
   });
+
+  it('other members see it on the leaderboard by a random key that changes with each upload (migration 0112)', async () => {
+    const other = await ctx.registerUser('viewer.avatar@example.com', testPhone());
+    const month = new Date().toISOString().slice(0, 7);
+    for (const [u, xp] of [[ctx.user, 500], [other, 200]] as const) {
+      await ctx.rawDb.query('INSERT INTO gamification_profiles (user_id, total_xp) VALUES ($1, $2) ON CONFLICT (user_id) DO UPDATE SET total_xp = $2', [u.id, xp]);
+      await ctx.rawDb.query("INSERT INTO league_memberships (user_id, period, league, xp) VALUES ($1, $2, 'bronze', $3) ON CONFLICT (user_id, period) DO UPDATE SET xp = $3", [u.id, month, xp]);
+    }
+    const board = async () => (await ctx.request('GET', `/api/gamification/leaderboard?scope=all&period=${month}`, undefined, other.cookie)).body.data;
+    expect((await board()).entries.map((e: { avatarKey: string | null }) => e.avatarKey)).toEqual([null, null]);
+
+    await upload('image/png', PNG);
+    const key1 = (await board()).entries[0].avatarKey as string;
+    expect(key1).toMatch(/^[0-9a-f]{32}$/);
+    const seen = await ctx.app.inject({ method: 'GET', url: `/api/avatars/${key1}`, headers: { cookie: other.cookie } });
+    expect(seen.statusCode).toBe(200);
+    expect(seen.headers['content-type']).toBe('image/png');
+    expect(seen.headers['x-content-type-options']).toBe('nosniff');
+    expect(seen.rawPayload.equals(PNG)).toBe(true);
+
+    // Signed-in members only; a malformed or unknown key is simply not found.
+    expect((await ctx.app.inject({ method: 'GET', url: `/api/avatars/${key1}` })).statusCode).toBe(401);
+    expect((await ctx.request('GET', `/api/avatars/${'0'.repeat(32)}`, undefined, other.cookie)).status).toBe(404);
+    expect((await ctx.request('GET', `/api/avatars/${ctx.user.id}`, undefined, other.cookie)).status).toBe(404);
+
+    // A new upload gets a new key (the old link stops working); removing the photo removes it everywhere.
+    await upload('image/jpeg', JPEG);
+    const key2 = (await board()).entries[0].avatarKey as string;
+    expect(key2).not.toBe(key1);
+    expect((await ctx.request('GET', `/api/avatars/${key1}`, undefined, other.cookie)).status).toBe(404);
+    expect((await ctx.request('GET', `/api/avatars/${key2}`, undefined, other.cookie)).status).toBe(200);
+    await ctx.del('/api/account/avatar');
+    expect((await board()).entries[0].avatarKey).toBeNull();
+    expect((await ctx.request('GET', `/api/avatars/${key2}`, undefined, other.cookie)).status).toBe(404);
+  });
 });

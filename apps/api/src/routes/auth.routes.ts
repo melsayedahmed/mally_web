@@ -142,6 +142,15 @@ export function authRoutes(app: FastifyInstance, deps: AuthRouteDeps) {
     const photo = await avatar.getAvatar(db, requireUser(req).userId);
     return reply.header('Content-Type', photo.type).send(photo.data);
   });
+  /**
+   * Another member's photo, for the leaderboards: by the photo's random public key (a new one on every
+   * upload), to signed-in members only — never by user id, and never anything but the photo.
+   */
+  app.get('/api/avatars/:key', ACCOUNT, async (req, reply) => {
+    requireUser(req);
+    const photo = await avatar.getPublicAvatar(db, String((req.params as { key: string }).key));
+    return reply.header('Content-Type', photo.type).send(photo.data);
+  });
   app.put('/api/account/avatar', { ...ACCOUNT, bodyLimit: 512 * 1024 }, async (req) => {
     const { userId } = requireUser(req);
     await avatar.setAvatar(db, userId, validate(avatarUploadSchema, req.body));

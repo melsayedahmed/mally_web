@@ -139,6 +139,8 @@ export interface ReferralLeaderboardEntry {
   registrations: number;
   paid: number;
   isMe: boolean;
+  /** The member's photo (GET /api/avatars/:key); null without one or when hidden. */
+  avatarKey: string | null;
 }
 export interface ReferralLeaderboard {
   entries: ReferralLeaderboardEntry[];
