@@ -1,3 +1,4 @@
+import type { TechnicalSummary } from './technical';
 /**
  * Quant signals and the market scanner (pure, read-only).
  *
@@ -364,6 +365,8 @@ export interface ScannedStock {
   signals: ScannerSignal[];
   unavailable: UnavailableCheck[];
   liquidity: Reading<{ averageDailyValue: number; days: number }>;
+  /** Above its 200-session average, volume against the usual, relative strength against EGX30 (phase 4; not for funds). */
+  technical?: TechnicalSummary;
 }
 
 export interface ScannerResult {

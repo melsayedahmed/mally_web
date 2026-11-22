@@ -20,6 +20,7 @@ import type { MarketData } from '../market-data/provider';
 import * as decisions from '../services/investment-decisions.service';
 import * as data from '../services/market-data.service';
 import * as perf from '../services/performance-report.service';
+import * as intelligence from '../services/investment-intelligence.service';
 
 const dryRunQuery = z.object({ dryRun: z.enum(['true', 'false']).optional().transform((v) => v === 'true') });
 const reportQuery = z
@@ -49,6 +50,8 @@ export function marketDataRoutes(app: FastifyInstance, db: Database, market: Mar
     const { dryRun } = validate(dryRunQuery, req.query);
     return { data: await data.bulkSetIndexCloses(db, validate(bulkIndexClosesSchema, req.body), today(), dryRun) };
   });
+
+  app.get('/api/investments/assets/:id/technical', async (req) => ({ data: await intelligence.technicalChart(db, market, validate(idParamSchema, req.params).id, today()) }));
 
   app.get('/api/investments/assets/:id/adjusted-prices', async (req) => ({
     data: await data.assetAdjustedSeries(db, market, validate(idParamSchema, req.params).id, today()),

@@ -8,6 +8,7 @@ import type {
   PerformanceReport,
   ReferenceRatesInput,
   ReferenceSeriesView,
+  TechnicalChartData,
 } from '@pfm/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
@@ -108,3 +109,7 @@ export function useBulkIndexCloses() {
     },
   });
 }
+
+/** A stock's technical chart: bars, averages, RSI, MACD, relative strength and your trades (phase 4). */
+export const useTechnicalChart = (assetId: number) =>
+  useQuery({ queryKey: [INVESTMENTS_KEY, 'technical', assetId], queryFn: () => api.get<TechnicalChartData>(`/investments/assets/${assetId}/technical`) });

@@ -87,7 +87,7 @@ import * as repo from '../repositories/investments.repo';
 import * as gold from './gold.service';
 import * as insights from './investment-insights.service';
 import * as refRepo from '../repositories/market-reference.repo';
-import { annualize, beta as betaOf, periodReturn, portfolioBeta, sectorWeights, sharpeRatio, topWeights, yieldReturn } from '@pfm/shared';
+import { type TechnicalChartData, annualize, beta as betaOf, chartSeries, periodReturn, portfolioBeta, sectorWeights, sharpeRatio, technicalSummary, topWeights, yieldReturn } from '@pfm/shared';
 import { type Computed, type Loaded, cloudParts, concentrationSettings, loadComputed, marketStatus, overviewWith, requireAsset, requirePortfolio } from './investments.service';
 
 /** About 13 months: enough for every indicator, the same window as the price chart. */
@@ -312,9 +312,15 @@ async function scanAsset(q: Queryable, market: MarketData, l: Loaded, c: Compute
 export async function scanner(q: Queryable, market: MarketData, today: IsoDate, now: Date = new Date()): Promise<ScannerResult> {
   const { overview, items } = await overviewWith(q, market, today);
   const stocks: ScannedStock[] = [];
+  // Phase 4: each stock's technical summary (above its 200-session average, today's volume against the usual,
+  // relative strength against EGX30) for the scanner's filters.
+  const index = (await insights.benchmarkPoints(q, market, 'EGX30', '1900-01-01')).map((p) => ({ date: p.date, close: Number(p.close) }));
   for (const { l, c } of items) {
     if (l.portfolio.status !== 'active') continue;
-    for (const asset of l.assets) stocks.push((await scanAsset(q, market, l, c, asset, today, now)).stock);
+    for (const asset of l.assets) {
+      const { stock, bars } = await scanAsset(q, market, l, c, asset, today, now);
+      stocks.push(asset.assetType === 'fund' ? stock : { ...stock, technical: technicalSummary(bars, index) });
+    }
   }
   const ranked = [...stocks].sort((a, b) => {
     const top = (s: ScannedStock) => s.signals[0];
@@ -334,6 +340,41 @@ export async function scanner(q: Queryable, market: MarketData, today: IsoDate, 
       withoutPrices: stocks.filter((s) => s.observations === 0).length,
     },
     market: overview.market,
+  };
+}
+
+/**
+ * A stock's technical chart (phase 4): its split-adjusted bars with the moving averages 20 / 50 / 200, RSI, MACD,
+ * relative strength against EGX30, and your purchases and sales at their adjusted price. Read-only; no XP.
+ */
+export async function technicalChart(q: Queryable, market: MarketData, assetId: number, today: IsoDate): Promise<TechnicalChartData> {
+  const asset = await requireAsset(q, assetId);
+  const portfolio = await requirePortfolio(q, asset.portfolioId);
+  const { l, c } = await loadComputed(q, market, portfolio, today);
+  const since = new Date(Date.parse(`${today}T00:00:00Z`) - 3 * 365 * 86_400_000).toISOString().slice(0, 10);
+  const points = (c.series.get(assetId) ?? []).filter((p) => p.date >= since && p.date <= today);
+  const volumes = market.state === 'active' && asset.securityId !== null ? await repo.quoteVolumes(q, asset.securityId, market.providerId ?? '') : new Map<string, number>();
+  const { bars, adjusted } = barsOf(points, volumes, l, assetId, today);
+  const index = (await insights.benchmarkPoints(q, market, 'EGX30', since)).map((p) => ({ date: p.date, close: Number(p.close) }));
+  const trades = l.transactions
+    .filter((x) => !x.reversedAt && x.assetId === assetId && (x.type === 'buy' || x.type === 'sell') && x.tradeDate >= since && x.unitPrice)
+    .map((x) => ({
+      date: x.tradeDate,
+      type: x.type as 'buy' | 'sell',
+      quantity: x.quantity ?? '0',
+      price: priceAdjustment(l.events, assetId, x.tradeDate, today).times(x.unitPrice!).toNumber(),
+    }));
+  return {
+    assetId,
+    name: asset.name,
+    symbol: asset.symbol,
+    fund: asset.assetType === 'fund',
+    bars: bars.map((b) => ({ date: b.date, open: b.open ?? null, high: b.high ?? null, low: b.low ?? null, close: b.close, volume: b.volume ?? null })),
+    ...chartSeries(bars, index),
+    benchmark: 'EGX30',
+    trades,
+    summary: technicalSummary(bars, index),
+    adjusted,
   };
 }
 

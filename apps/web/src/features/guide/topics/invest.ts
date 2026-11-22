@@ -367,6 +367,7 @@ export const INVEST_TOPICS: GuideTopic[] = [
       'To read a stock’s trend, momentum and levels from the prices you recorded, knowing what the data is not enough for.',
     ),
     elements: [
+      L('«الرسم الفني»: شموع حيث أدخلت الفتح والأعلى والأقل، ومتوسطات 20 و50 و200، والحجم وRSI وMACD والقوة النسبية أمام EGX30، وعلامات عمليات شرائك وبيعك على الرسم. و«السعر الحقيقي والمعدّل» بعده.', '“Technical chart”: candles where you entered open, high and low, the 20, 50 and 200 averages, volume, RSI, MACD and relative strength against EGX30, with your buys and sells marked on the chart. “Recorded and adjusted price” follows it.'),
       L('آخر سعر بمصدره وعمره، وعدد الأسعار المسجلة وفترتها، واختيار سهم آخر من المحفظة نفسها.', 'The latest price with its source and age, how many prices are recorded and over what period, and a picker for another stock in the same portfolio.'),
       L('القوة النسبية RSI وMACD والمتوسطان 20 و50 وOBV وMFI وطفرة الحجم والدعم والمقاومة.', 'RSI, MACD, the 20 and 50 averages, OBV, MFI, volume spikes, and support and resistance.'),
       L('«ما تقوله البيانات وحدودها»: الملاحظات المبنية على هذه القراءات وحدودها.', '“What the data says and its limits”: the notes built on these readings, and their limits.'),
@@ -440,6 +441,7 @@ export const INVEST_TOPICS: GuideTopic[] = [
       'To know which of your stocks deserve a look today and why, with the actual values behind each signal, the price’s source and age, and the limits of what the data says.',
     ),
     elements: [
+      L('«الفرز الفني»: الأسهم فوق متوسط 200، أو بحجم أعلى من المعتاد، أو أقوى من السوق في آخر 3 أشهر.', '“Technical screen”: stocks above their 200 average, trading more volume than usual, or stronger than the market over the last 3 months.'),
       L('ملخص الفحص: عدد الأسهم المفحوصة، والتي لها إشارات، والإشارات، والأسهم بدون أسعار، ووقت الحساب وزر «أعد الفحص».', 'The scan summary: stocks scanned, stocks with signals, signals, stocks without prices, when it was calculated, and a “Scan again” button.'),
       L('بحث بالاسم أو الرمز، وتصفية حسب الاتجاه وجودة الأدلة والمحفظة الاستثمارية، و«الأسهم التي لها إشارات فقط».', 'Search by name or symbol, and filters by direction, evidence quality and investment portfolio, plus “Only stocks with signals”.'),
       L('بطاقة لكل إشارة: السهم ورمزه، ونوع الإشارة واتجاهها، وجودة الأدلة والقوة، والسبب، وتاريخ السعر ومصدره وحداثته.', 'A card per signal: the stock and its symbol, the signal type and direction, evidence quality and strength, the reason, and the price’s date, source and freshness.'),

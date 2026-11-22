@@ -4,6 +4,7 @@ import { useCommandCenter, useScanner } from '../features/investments/hooks';
 import { NoPortfolios } from '../features/investments/intelligence';
 import { IntelligenceShell } from '../features/investments/intelligence-shell';
 import { NoScannedStocks, ScannerView, WatchForm } from '../features/investments/scanner';
+import { TechnicalScreener } from '../features/investments/screener';
 import { ApiError } from '../lib/api';
 
 /**
@@ -25,7 +26,7 @@ export function IntelligenceScannerPage() {
         <NoPortfolios />
       ) : (
         <>
-          {scan.data.stocks.length === 0 ? <NoScannedStocks /> : <ScannerView data={scan.data} onRescan={() => void scan.refetch()} rescanning={scan.isFetching} />}
+          {scan.data.stocks.length === 0 ? <NoScannedStocks /> : <><ScannerView data={scan.data} onRescan={() => void scan.refetch()} rescanning={scan.isFetching} /><TechnicalScreener stocks={scan.data.stocks} /></>}
           {center.data && <WatchForm center={center.data} />}
         </>
       )}

@@ -17,6 +17,7 @@ export * from './schemas';
 export * from './market-data';
 export * from './performance';
 export * from './risk-metrics';
+export * from './technical';
 export * from './planning';
 export * from './planning-schemas';
 export * from './corporate-actions';
