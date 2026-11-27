@@ -15,6 +15,9 @@
  */
 import { randomBytes } from 'node:crypto';
 import {
+  type PageQuery,
+  type Paged,
+  pageBounds,
   type AdminPaymentRequest,
   type BillingPeriod,
   type BillingSettings,
@@ -421,15 +424,20 @@ export async function myBilling(db: Database, userId: number): Promise<MyBilling
 
 // ---------------------------------------------------------------- administration: requests
 
-export async function listRequests(db: Queryable, status: string | null): Promise<AdminPaymentRequest[]> {
-  const { rows } = await db.query<Row>(
-    `SELECT ${REQUEST_COLUMNS}, r.user_id, u.email, r.proof_size, rv.email AS reviewed_by
-       FROM ${REQUEST_FROM} JOIN users u ON u.id = r.user_id LEFT JOIN users rv ON rv.id = r.reviewed_by
-      WHERE ($1::text IS NULL OR r.status = $1)
-      ORDER BY r.status = 'pending' DESC, r.created_at DESC, r.id DESC LIMIT 200`,
-    [status],
-  );
-  return mapRows<AdminPaymentRequest>(rows);
+/** Payment requests, pending first then newest — a page of them (the order is stable: it ends with the id). */
+export async function listRequests(db: Queryable, status: string | null, page: PageQuery = { page: 1, pageSize: 25 }): Promise<Paged<AdminPaymentRequest>> {
+  const { limit, offset } = pageBounds(page);
+  const [{ rows }, count] = await Promise.all([
+    db.query<Row>(
+      `SELECT ${REQUEST_COLUMNS}, r.user_id, u.email, r.proof_size, rv.email AS reviewed_by
+         FROM ${REQUEST_FROM} JOIN users u ON u.id = r.user_id LEFT JOIN users rv ON rv.id = r.reviewed_by
+        WHERE ($1::text IS NULL OR r.status = $1)
+        ORDER BY r.status = 'pending' DESC, r.created_at DESC, r.id DESC LIMIT $2 OFFSET $3`,
+      [status, limit, offset],
+    ),
+    db.query<{ n: number }>('SELECT count(*)::int AS n FROM payment_requests r WHERE ($1::text IS NULL OR r.status = $1)', [status]),
+  ]);
+  return { items: mapRows<AdminPaymentRequest>(rows), total: count.rows[0]!.n, page: page.page, pageSize: page.pageSize };
 }
 
 /** Pro time is added after the account's latest active time (so paying early extends rather than overlaps). */
@@ -539,18 +547,24 @@ export async function couponUsage(db: Queryable, id: number): Promise<CouponRede
 // ---------------------------------------------------------------- administration: subscribers
 
 /** Accounts that have or had Pro, or (with a search) any account matching the e-mail. */
-export async function listSubscribers(db: Queryable, search: string | null): Promise<Subscriber[]> {
-  const { rows } = await db.query<Row>(
-    `SELECT u.id AS user_id, u.email,
-            cur.ends_at AS pro_until, cur.source,
-            (SELECT count(*)::int FROM user_plans x WHERE x.user_id = u.id) AS periods
-       FROM users u
-       LEFT JOIN LATERAL (SELECT p.ends_at, p.source FROM user_plans p WHERE p.user_id = u.id AND ${COVERS_NOW} ORDER BY p.ends_at DESC LIMIT 1) cur ON true
-      WHERE CASE WHEN $1::text IS NULL THEN EXISTS (SELECT 1 FROM user_plans x WHERE x.user_id = u.id) ELSE u.email ILIKE '%' || $1 || '%' END
-      ORDER BY cur.ends_at DESC NULLS LAST, u.id DESC LIMIT 100`,
-    [search],
-  );
-  return rows.map((r) => ({ ...mapRow<Subscriber>(r), plan: r.pro_until ? 'pro' : 'free' }));
+/** Accounts with Pro time (or matching the search) — a page of them, current Pro first. */
+export async function listSubscribers(db: Queryable, search: string | null, page: PageQuery = { page: 1, pageSize: 25 }): Promise<Paged<Subscriber>> {
+  const { limit, offset } = pageBounds(page);
+  const where = `CASE WHEN $1::text IS NULL THEN EXISTS (SELECT 1 FROM user_plans x WHERE x.user_id = u.id) ELSE u.email ILIKE '%' || $1 || '%' END`;
+  const [{ rows }, count] = await Promise.all([
+    db.query<Row>(
+      `SELECT u.id AS user_id, u.email,
+              cur.ends_at AS pro_until, cur.source,
+              (SELECT count(*)::int FROM user_plans x WHERE x.user_id = u.id) AS periods
+         FROM users u
+         LEFT JOIN LATERAL (SELECT p.ends_at, p.source FROM user_plans p WHERE p.user_id = u.id AND ${COVERS_NOW} ORDER BY p.ends_at DESC LIMIT 1) cur ON true
+        WHERE ${where}
+        ORDER BY cur.ends_at DESC NULLS LAST, u.id DESC LIMIT $2 OFFSET $3`,
+      [search, limit, offset],
+    ),
+    db.query<{ n: number }>(`SELECT count(*)::int AS n FROM users u WHERE ${where}`, [search]),
+  ]);
+  return { items: rows.map((r) => ({ ...mapRow<Subscriber>(r), plan: r.pro_until ? 'pro' : 'free' })), total: count.rows[0]!.n, page: page.page, pageSize: page.pageSize };
 }
 
 export async function userPeriods(db: Queryable, userId: number): Promise<PlanPeriod[]> {

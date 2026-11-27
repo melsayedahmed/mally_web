@@ -399,7 +399,7 @@ describe('trial and administration', () => {
     expect(actions).toEqual(['settings_updated', 'pro_granted', 'pro_cancelled', 'pro_granted', 'pro_revoked']);
     const stats = await ok<any>(as(admin, 'GET', '/api/admin/billing/stats'));
     expect(stats).toMatchObject({ proAccounts: 0, pendingRequests: 0 });
-    expect((await ok<any[]>(as(admin, 'GET', `/api/admin/billing/subscribers?search=${user.email.slice(0, 10)}`)))[0]).toMatchObject({ userId: user.id, plan: 'free' });
+    expect((await ok<{ items: any[] }>(as(admin, 'GET', `/api/admin/billing/subscribers?search=${user.email.slice(0, 10)}`))).items[0]).toMatchObject({ userId: user.id, plan: 'free' });
   });
 
   it('a grace period keeps Pro for its days after the end, only when set', async () => {
@@ -528,8 +528,34 @@ describe('reset revenue («تصفير الإيرادات»)', () => {
     expect(log[0]?.detail).toMatchObject({ revenueTotal: '480.00', revenueThisMonth: '480.00', previousBaseline: null });
 
     // A payment approved after the reset counts as usual (here the pending one, 240).
-    const pending = (await ok<any[]>(as(admin, 'GET', '/api/admin/billing/requests?status=pending')))[0];
+    const pending = (await ok<{ items: any[] }>(as(admin, 'GET', '/api/admin/billing/requests?status=pending'))).items[0];
     await ok(as(admin, 'POST', `/api/admin/billing/requests/${pending.id}/approve`));
     expect(await stats()).toMatchObject({ revenueThisMonth: '240.00', revenueTotal: '240.00', proAccounts: 3, pendingRequests: 0, approvedThisMonth: 3 });
+  });
+});
+
+describe('administration lists are paged on the server', () => {
+  it('payment requests and subscribers come a page at a time, with the total; pages never overlap and keep their order', async () => {
+    const { admin, user } = await setup();
+    const others = [user, await ctx.registerUser(`plan.b${randomUUID().slice(0, 6)}@example.com`, testPhone()), await ctx.registerUser(`plan.c${randomUUID().slice(0, 6)}@example.com`, testPhone())];
+    for (const u of others) await ok(submit(u), 201);
+
+    const p1 = await ok<{ items: { id: number }[]; total: number; page: number; pageSize: number }>(as(admin, 'GET', '/api/admin/billing/requests?status=pending&pageSize=2&page=1'));
+    const p2 = await ok<{ items: { id: number }[]; total: number }>(as(admin, 'GET', '/api/admin/billing/requests?status=pending&pageSize=2&page=2'));
+    expect(p1).toMatchObject({ total: 3, page: 1, pageSize: 2 });
+    expect(p1.items).toHaveLength(2);
+    expect(p2.items).toHaveLength(1);
+    const all = await ok<{ items: { id: number }[] }>(as(admin, 'GET', '/api/admin/billing/requests?status=pending&pageSize=100'));
+    expect([...p1.items, ...p2.items].map((r) => r.id)).toEqual(all.items.map((r) => r.id));
+    // A status with no requests: an empty page, total 0.
+    expect(await ok(as(admin, 'GET', '/api/admin/billing/requests?status=approved'))).toMatchObject({ items: [], total: 0 });
+    // Out of range sizes are refused.
+    expect((await as(admin, 'GET', '/api/admin/billing/requests?pageSize=500')).status).toBe(400);
+
+    for (const u of others) await ok(as(admin, 'POST', `/api/admin/billing/subscribers/${u.id}/grant`, { days: 30 }));
+    const s1 = await ok<{ items: { userId: number }[]; total: number }>(as(admin, 'GET', '/api/admin/billing/subscribers?pageSize=2'));
+    const s2 = await ok<{ items: { userId: number }[]; total: number }>(as(admin, 'GET', '/api/admin/billing/subscribers?pageSize=2&page=2'));
+    expect(s1.total).toBeGreaterThanOrEqual(3);
+    expect(new Set([...s1.items, ...s2.items].map((s) => s.userId)).size).toBe(s1.items.length + s2.items.length);
   });
 });

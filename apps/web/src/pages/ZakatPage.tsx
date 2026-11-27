@@ -18,6 +18,7 @@ import { Badge, Card, CardHeader, MoneyText } from '../components/ui/Card';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { MoneyField, TextField } from '../components/ui/Field';
 import { Modal } from '../components/ui/Modal';
+import { Pager, usePaged } from '../components/ui/Pager';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
 import { useToast } from '../components/ui/Toast';
 import { StatTile } from '../features/transactions/charts';
@@ -71,6 +72,8 @@ export function ZakatPage() {
   };
   const preview = useZakatPreview(query);
   const request = { date, confirmations: conf, nisabPrice: manualOk ? { pricePerGram: manual.price.trim(), date: manual.date, source: manual.source || null } : null };
+  const calculationsPage = usePaged(overview.data?.calculations ?? []);
+  const paymentsPage = usePaged(overview.data?.payments ?? []);
 
   if (overview.isError) return <ErrorState message={overview.error instanceof ApiError ? overview.error.message : t('تعذر تحميل الزكاة')} onRetry={() => overview.refetch()} />;
   if (overview.isPending) return <Skeleton className="h-96 w-full rounded-2xl" />;
@@ -196,7 +199,7 @@ export function ZakatPage() {
           <EmptyState title={t('لا توجد حسابات محفوظة')} description={t('احفظ الحساب الحالي لتتابع ما دفعته منه.')} />
         ) : (
           <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-            {o.calculations.map((c) => (
+            {calculationsPage.visible.map((c) => (
               <li key={c.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-5">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -241,6 +244,7 @@ export function ZakatPage() {
             ))}
           </ul>
         )}
+        <Pager {...calculationsPage.pager} />
       </Card>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -269,7 +273,7 @@ export function ZakatPage() {
           <EmptyState title={t('لا توجد دفعات مسجلة')} description={t('سجل ما دفعته من الزكاة لتعرف المتبقي التقديري.')} />
         ) : (
           <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-            {o.payments.map((p) => (
+            {paymentsPage.visible.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-5">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -292,6 +296,7 @@ export function ZakatPage() {
             ))}
           </ul>
         )}
+        <Pager {...paymentsPage.pager} />
       </Card>
 
       <Card>

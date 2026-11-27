@@ -6,6 +6,7 @@ import { Link } from 'react-router';
 import { Button } from '../components/ui/Button';
 import { Badge, Card, CardHeader } from '../components/ui/Card';
 import { SelectField, TextField } from '../components/ui/Field';
+import { Pager, usePaged } from '../components/ui/Pager';
 import { EmptyState, ErrorState, SkeletonList } from '../components/ui/States';
 import { useToast } from '../components/ui/Toast';
 import { INVESTMENTS_KEY, useInvestmentMutations, useInvestments } from '../features/investments/hooks';
@@ -26,6 +27,7 @@ export function WatchlistPage() {
   const [adding, setAdding] = useState(false);
   const [filter, setFilter] = useState<'all' | WatchlistRow['kind']>('all');
   const rows = (q.data?.rows ?? []).filter((r) => filter === 'all' || r.kind === filter);
+  const { visible, pager } = usePaged(rows, { initialSize: 25, resetKey: filter });
   return (
     <div className="flex flex-col gap-5">
       <InvestmentSectionNav />
@@ -57,7 +59,7 @@ export function WatchlistPage() {
           <CardHeader title={t('الأسهم ({0})', [rows.length])} subtitle={t('التغير من أسعارك المسجلة فقط، معدّل للمنح والتجزئة. سجّل أسعارها من «بيانات السوق».')} />
           {/* Phones: one card per stock (the table needs a wide screen). */}
           <ul className="divide-y divide-slate-100 sm:hidden dark:divide-slate-800">
-            {rows.map((r) => (
+            {visible.map((r) => (
               <li key={r.assetId} className="flex flex-col gap-1.5 px-4 py-3 text-sm">
                 <div className="flex items-start justify-between gap-2">
                   <Link to={intelligenceStockPath(r.assetId)} className="font-semibold hover:underline" dir="auto">
@@ -100,7 +102,7 @@ export function WatchlistPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {rows.map((r) => (
+                {visible.map((r) => (
                   <tr key={r.assetId}>
                     <th scope="row" className="px-3 py-2 text-start font-medium">
                       <Link to={intelligenceStockPath(r.assetId)} className="hover:underline" dir="auto">
@@ -153,6 +155,7 @@ export function WatchlistPage() {
               </tbody>
             </table>
           </div>
+          <Pager {...pager} />
         </Card>
       )}
     </div>

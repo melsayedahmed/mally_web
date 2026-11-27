@@ -24,7 +24,8 @@ import {
   t,
 } from '@pfm/shared';
 import { Check, Crown, Eye, Pencil, Search, Tag, X } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
+import { Pager } from '../../components/ui/Pager';
 import { Button } from '../../components/ui/Button';
 import { Badge, type BadgeTone, Card, CardHeader } from '../../components/ui/Card';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
@@ -149,7 +150,11 @@ function Stats() {
 
 function Requests() {
   const [status, setStatus] = useState<PaymentRequestStatus | 'all'>('pending');
-  const q = usePaymentRequests(status);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+  useEffect(() => setPage(1), [status, pageSize]);
+  const paged = usePaymentRequests(status, page, pageSize);
+  const q = { ...paged, data: paged.data?.items };
   const m = useBillingAdmin();
   const fail = useFail();
   const toast = useToast();
@@ -216,6 +221,7 @@ function Requests() {
           </ul>
         )}
       </List>
+      {paged.data && <Pager total={paged.data.total} page={page} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} />}
       <ConfirmDialog
         open={approve !== null}
         title={t('قبول الطلب؟')}
@@ -401,7 +407,11 @@ function Coupons() {
 function Subscribers() {
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
-  const q = useSubscribers(query);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+  useEffect(() => setPage(1), [query, pageSize]);
+  const paged = useSubscribers(query, page, pageSize);
+  const q = { ...paged, data: paged.data?.items };
   const m = useBillingAdmin();
   const fail = useFail();
   const toast = useToast();
@@ -458,6 +468,7 @@ function Subscribers() {
           </ul>
         )}
       </List>
+      {paged.data && <Pager total={paged.data.total} page={page} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} />}
       <Modal
         open={grant !== null}
         onClose={() => setGrant(null)}

@@ -36,7 +36,6 @@ import { txDeletedMessage } from './messages';
 import { t } from '@pfm/shared';
 import { FirstUseHint } from '../hints/FirstUseHint';
 
-const PAGE_SIZE = 15;
 const control = filterControl;
 
 const isTransferFee = (r: TxRow): r is Extract<TxRow, { transferAmount: unknown }> => 'transferAmount' in r && r.transferAmount !== null;
@@ -124,6 +123,7 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
   const search = useDebounced(searchInput.trim());
   const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' }>({ key: 'date', dir: 'desc' });
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
 
   const query = useMemo<TxQuery>(
     () => ({
@@ -136,13 +136,13 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
       sortBy: sort.key,
       sortDir: sort.dir,
       page,
-      pageSize: PAGE_SIZE,
+      pageSize,
     }),
-    [dates, period, walletId, currency, refId, tagIds, search, sort, page, cfg.refField],
+    [dates, period, walletId, currency, refId, tagIds, search, sort, page, pageSize, cfg.refField],
   );
 
   // Any filter change goes back to page 1.
-  useEffect(() => setPage(1), [dates, period, walletId, currency, refId, tagIds, search]);
+  useEffect(() => setPage(1), [dates, period, walletId, currency, refId, tagIds, search, pageSize]);
 
   const list = useTxList(kind, query);
   const mode = dates.mode;
@@ -393,10 +393,11 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
               server={{
                 total: list.data?.total ?? 0,
                 page,
-                pageSize: PAGE_SIZE,
+                pageSize,
                 sort,
                 onSortChange: setSort,
                 onPageChange: setPage,
+                onPageSizeChange: setPageSize,
               }}
               empty={
                 filtersActive ? (

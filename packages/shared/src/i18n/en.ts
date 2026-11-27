@@ -11707,4 +11707,9 @@ export const en: Dictionary = {
   "سداد الدين — متبقٍ من {0}": "Debt repayment — left of {0}",
   "مؤجل من": "Postponed from",
   "مؤجلة لقبض لاحق — غير محسوبة في هذا القبض": "Postponed to a later payday — not counted on this one",
+  "{0}–{1} من {2}": "{0}–{1} of {2}",
+  "لكل صفحة": "Per page",
+  "عدد العناصر في الصفحة": "Items per page",
+  "الصفحة الأولى": "First page",
+  "الصفحة الأخيرة": "Last page",
 };

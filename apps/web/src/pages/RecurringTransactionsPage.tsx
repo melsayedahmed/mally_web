@@ -14,6 +14,7 @@ import { Button } from '../components/ui/Button';
 import { Badge, type BadgeTone, Card, MoneyText } from '../components/ui/Card';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { Modal } from '../components/ui/Modal';
+import { Pager, usePaged } from '../components/ui/Pager';
 import { EmptyState, ErrorState, Skeleton, SkeletonDetails } from '../components/ui/States';
 import { useToast } from '../components/ui/Toast';
 import { useRecurringDetail, useRecurringList, useRecurringMutations } from '../features/recurring/hooks';
@@ -76,6 +77,7 @@ function DetailsModal({ id, onClose, onEdit }: { id: number; onClose: () => void
       { onSuccess: () => toast.success(action === 'confirm' ? t('تم تسجيل العملية') : t('تم تخطي الموعد')), onError: (err) => toast.error(errorText(err)) },
     );
   const r = q.data;
+  const history = usePaged(r?.occurrences ?? []);
   return (
     <Modal
       open
@@ -147,7 +149,7 @@ function DetailsModal({ id, onClose, onEdit }: { id: number; onClose: () => void
                 <p className="text-sm text-slate-500">{t('لم يحن أي موعد بعد.')}</p>
               ) : (
                 <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-700">
-                  {r.occurrences.map((o) => (
+                  {history.visible.map((o) => (
                     <li key={o.id} className="flex flex-wrap items-center gap-2 px-3 py-2.5 text-sm">
                       <span className="num w-28 shrink-0 text-slate-700 dark:text-slate-200">{formatShortDate(o.date)}</span>
                       <Badge tone={OCCURRENCE[o.status].tone}>{OCCURRENCE[o.status].label}</Badge>
@@ -173,6 +175,7 @@ function DetailsModal({ id, onClose, onEdit }: { id: number; onClose: () => void
                   ))}
                 </ul>
               )}
+              <Pager {...history.pager} className="mt-2 rounded-xl border-0 px-0" />
             </section>
           </div>
         )
@@ -214,6 +217,7 @@ export function RecurringTransactionsPage() {
   const rows = list.data ?? [];
   const pending = rows.reduce((n, r) => n + r.pendingCount, 0);
   const problems = rows.filter((r) => r.lastError);
+  const listPage = usePaged(rows, { initialSize: 25, resetKey: status });
 
   return (
     <div className="flex flex-col gap-4">
@@ -292,7 +296,7 @@ export function RecurringTransactionsPage() {
           />
         ) : (
           <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-            {rows.map((r) => (
+            {listPage.visible.map((r) => (
               <li key={r.id} className={cn('flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center', r.status === 'ended' && 'opacity-70')}>
                 <button type="button" className="flex min-w-0 flex-1 items-start gap-3 text-start" onClick={() => setDetailsId(r.id)}>
                   <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
@@ -333,6 +337,7 @@ export function RecurringTransactionsPage() {
             ))}
           </ul>
         )}
+        <Pager {...listPage.pager} />
       </Card>
 
       {detailsId !== null && (

@@ -26,6 +26,7 @@ import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { SelectField, TextAreaField, TextField } from '../../components/ui/Field';
 import { SearchBox, filterControl } from '../../components/ui/Filters';
 import { Modal } from '../../components/ui/Modal';
+import { Pager, usePaged } from '../../components/ui/Pager';
 import { EmptyState, ErrorState, Skeleton } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
 import { ApiError } from '../../lib/api';
@@ -70,16 +71,6 @@ export function JournalPanel({
   const tags = useMemo(() => [...new Set(entries.flatMap((e) => e.tags))].sort((a, b) => a.localeCompare(b, 'ar')), [entries]);
   const linkedTxs = useMemo(() => entries.filter((e) => e.transaction).map((e) => ({ id: e.transaction!.id, label: txLabel(e.transaction!, e.assetName) })), [entries]);
   const set = (k: keyof Filters, v: string) => setF((x) => ({ ...x, [k]: v }));
-
-  if (q.isPending)
-    return (
-      <div className="flex flex-col gap-3 p-4 sm:p-5" aria-busy="true">
-        <Skeleton className="h-10" />
-        <Skeleton className="h-28" />
-      </div>
-    );
-  if (q.isError) return <ErrorState message={q.error instanceof ApiError ? q.error.message : tl('تعذر تحميل السجل')} onRetry={() => q.refetch()} />;
-
   const needle = f.text.trim().toLowerCase();
   const rows = entries.filter(
     (e) =>
@@ -91,6 +82,17 @@ export function JournalPanel({
       (!f.to || e.entryDate <= f.to) &&
       (!needle || [e.title, e.thesis, e.risks, e.assumptions, e.followUp, e.outcome, e.lessons, e.assetName, e.symbol].some((x) => x?.toLowerCase().includes(needle))),
   );
+  const { visible, pager } = usePaged(rows, { resetKey: JSON.stringify(f) });
+
+  if (q.isPending)
+    return (
+      <div className="flex flex-col gap-3 p-4 sm:p-5" aria-busy="true">
+        <Skeleton className="h-10" />
+        <Skeleton className="h-28" />
+      </div>
+    );
+  if (q.isError) return <ErrorState message={q.error instanceof ApiError ? q.error.message : tl('تعذر تحميل السجل')} onRetry={() => q.refetch()} />;
+
   const dueReview = entries.filter((e) => e.reviewDate && e.reviewDate <= today() && !e.outcome).length;
   const filtered = JSON.stringify(f) !== JSON.stringify(NO_FILTERS);
   const toggle = (id: number) => setOpen((s) => (s.has(id) ? new Set([...s].filter((x) => x !== id)) : new Set([...s, id])));
@@ -171,7 +173,7 @@ export function JournalPanel({
         />
       ) : (
         <ul className="flex flex-col gap-2.5">
-          {rows.map((e) => {
+          {visible.map((e) => {
             const expanded = open.has(e.id);
             const h = e.assetId ? detail.holdings.find((x) => x.asset.id === e.assetId) : undefined;
             const due = e.reviewDate && e.reviewDate <= today() && !e.outcome;
@@ -281,6 +283,7 @@ export function JournalPanel({
           })}
         </ul>
       )}
+      <Pager {...pager} className="rounded-xl border-0 px-0" />
 
       {editing && <JournalModal detail={detail} entry={editing === 'new' ? undefined : editing} initial={editing === 'new' ? initial : null} onClose={() => setEditing(null)} />}
       <ConfirmDialog

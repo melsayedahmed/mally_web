@@ -30,6 +30,7 @@ import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { MoneyField, SelectField, TextAreaField, TextField } from '../../components/ui/Field';
 import { filterControl, segment, segmented } from '../../components/ui/Filters';
 import { Modal } from '../../components/ui/Modal';
+import { Pager, usePaged } from '../../components/ui/Pager';
 import { EmptyState, ErrorState, Skeleton } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
 import { ApiError } from '../../lib/api';
@@ -67,6 +68,8 @@ export function DividendsPanel({ detail }: { detail: InvestmentPortfolioDetail }
   const [asset, setAsset] = useState('all');
   const close = () => setDialog(null);
   const active = detail.portfolio.status === 'active';
+  const filtered = (q.data?.entries ?? []).filter((e) => (status === 'all' || e.status === status) && (asset === 'all' || String(e.assetId) === asset));
+  const { visible, pager } = usePaged(filtered, { initialSize: 25, resetKey: `${status}|${asset}` });
 
   if (q.isPending)
     return (
@@ -79,7 +82,7 @@ export function DividendsPanel({ detail }: { detail: InvestmentPortfolioDetail }
   const v = q.data;
   const s = v.summary;
   const records = new Map(v.records.map((r) => [r.id, r]));
-  const rows = v.entries.filter((e) => (status === 'all' || e.status === status) && (asset === 'all' || String(e.assetId) === asset));
+  const rows = filtered;
   const nameOf = (id: number) => detail.assets.find((a) => a.id === id)?.name ?? '';
   const reconciles = Money.of(s.received.net).eq(v.figuresDividends);
 
@@ -170,7 +173,7 @@ export function DividendsPanel({ detail }: { detail: InvestmentPortfolioDetail }
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {rows.map((e) => {
+                {visible.map((e) => {
                   const r = e.recordId ? records.get(e.recordId) : undefined;
                   return (
                     <tr key={e.key} className="align-top">
@@ -227,6 +230,7 @@ export function DividendsPanel({ detail }: { detail: InvestmentPortfolioDetail }
             </table>
           </StackedTable>
         )}
+        <Pager {...pager} />
       </div>
 
       <ReinvestmentSection detail={detail} />

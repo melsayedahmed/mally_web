@@ -42,6 +42,7 @@ export * from './avatar';
 export * from './referrals';
 export * from './admin-support';
 export * from './assets';
+export * from './pagination';
 export * from './financial-reports';
 export * from './mcp';
 export * from './search';

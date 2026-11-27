@@ -98,10 +98,11 @@ export function AdminUsersPage() {
           server={{
             total: q.data?.total ?? 0,
             page: filters.page,
-            pageSize: q.data?.pageSize ?? 20,
+            pageSize: q.data?.pageSize ?? 25,
             sort: { key: sortKey, dir: sortDir },
             onSortChange: (s) => set('sort', s.key === 'created' ? (s.dir === 'asc' ? 'oldest' : 'newest') : (SORT_FOR[s.key] ?? 'newest')),
             onPageChange: (p) => set('page', p),
+            onPageSizeChange: (n) => set('pageSize', n),
           }}
         />
       )}

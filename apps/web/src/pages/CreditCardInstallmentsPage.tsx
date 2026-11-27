@@ -7,6 +7,7 @@ import { Button, buttonClass } from '../components/ui/Button';
 import { Badge, Card, CardHeader, MoneyText } from '../components/ui/Card';
 import { MoneyCurrency } from '../lib/currency';
 import { SelectField, TextField } from '../components/ui/Field';
+import { Pager, usePaged } from '../components/ui/Pager';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
 import { type InstallmentFilters, useCreditCards, useInstallmentPlans } from '../features/credit-cards/hooks';
 import { CardPurchaseDialog, LINE_STATUS, PLAN_STATUS, PlanProgress, lineTitle } from '../features/credit-cards/installments';
@@ -126,6 +127,7 @@ export function CreditCardInstallmentsPage() {
   const range = DURATIONS.find((d) => d.value === duration)!;
   const filters: InstallmentFilters = { cardId: cardId ? Number(cardId) : undefined, status: status || undefined, minCount: range.min, maxCount: range.max, dueFrom: dueFrom || undefined, dueTo: dueTo || undefined };
   const q = useInstallmentPlans(filters);
+  const plansPage = usePaged(q.data?.plans ?? [], { resetKey: JSON.stringify(filters) });
   const activeCards = cards.data?.cards.filter((c) => c.status === 'active') ?? [];
 
   return (
@@ -220,10 +222,13 @@ export function CreditCardInstallmentsPage() {
                   />
                 </Card>
               ) : (
-                <div className="grid gap-4 md:grid-cols-2">
-                  {q.data.plans.map((p) => (
-                    <PlanTile key={p.id} p={p} />
-                  ))}
+                <div className="flex flex-col gap-2">
+                  <div className="grid gap-4 md:grid-cols-2">
+                    {plansPage.visible.map((p) => (
+                      <PlanTile key={p.id} p={p} />
+                    ))}
+                  </div>
+                  <Pager {...plansPage.pager} className="rounded-2xl border-0 px-1" />
                 </div>
               )}
             </div>

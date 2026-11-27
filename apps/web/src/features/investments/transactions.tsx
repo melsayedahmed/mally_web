@@ -15,6 +15,7 @@ import { Link, useNavigate } from 'react-router';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Card';
 import { filterControl, segment, segmented } from '../../components/ui/Filters';
+import { Pager, usePaged } from '../../components/ui/Pager';
 import { EmptyState } from '../../components/ui/States';
 import { cn } from '../../lib/cn';
 import { formatShortDate } from '../../lib/format';
@@ -82,6 +83,7 @@ export function TransactionsTable({
   const rows = detail.transactions.filter(
     (t) => (showReversed || !t.reversedAt) && (kind === 'all' || KIND_TYPES[kind].includes(t.type)) && (!assetId || String(t.assetId) === assetId),
   );
+  const { visible, pager } = usePaged(rows, { initialSize: 25, resetKey: `${kind}|${assetId}|${showReversed}` });
   // A deleted (reversed) entry keeps only its history: it can't be edited again.
   // A cash ↔ cloud transfer is changed from its cloud (both sides together), never here.
   const menu = (t: InvestmentTransaction) => [
@@ -166,7 +168,7 @@ export function TransactionsTable({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {rows.map((t) => {
+                {visible.map((t) => {
                   const sale = sales.get(t.id);
                   const costs = Money.of(t.fees).plus(t.taxes);
                   return (
@@ -224,7 +226,7 @@ export function TransactionsTable({
           </div>
 
           <ul className="mt-3 divide-y divide-slate-100 border-t border-slate-100 lg:hidden dark:divide-slate-800 dark:border-slate-800" aria-label={tl('سجل العمليات')}>
-            {rows.map((t) => {
+            {visible.map((t) => {
               const sale = sales.get(t.id);
               const costs = Money.of(t.fees).plus(t.taxes);
               return (
@@ -278,6 +280,7 @@ export function TransactionsTable({
               );
             })}
           </ul>
+          <Pager {...pager} className="mt-1" />
         </>
       )}
     </div>

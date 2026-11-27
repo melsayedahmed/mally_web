@@ -3,13 +3,14 @@
  * its own stages (add, edit, reorder, move on — never a payment), payment
  * obligations and every receipt (by method; reversals kept), activity history.
  */
-import { FREELANCE_RECEIPT_METHOD_LABELS, type FreelanceObligation, type FreelanceReceipt, type FreelanceStage } from '@pfm/shared';
+import { FREELANCE_RECEIPT_METHOD_LABELS, type FreelanceEvent, type FreelanceObligation, type FreelanceReceipt, type FreelanceStage } from '@pfm/shared';
 import { Archive, ArchiveRestore, ArrowDown, ArrowRight, ArrowUp, Ban, HandCoins, Pencil, Plus, RotateCcw, Undo2 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { Button } from '../../components/ui/Button';
 import { Badge, Card, CardHeader, MoneyText } from '../../components/ui/Card';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { Pager, usePaged } from '../../components/ui/Pager';
 import { segment, segmented } from '../../components/ui/Filters';
 import { EmptyState, ErrorState, Skeleton } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
@@ -47,6 +48,25 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
       <dt className="text-slate-500">{label}</dt>
       <dd className="text-end">{orDash(children)}</dd>
     </div>
+  );
+}
+
+/** The project's history, newest first, a page at a time. */
+function ProjectEvents({ events }: { events: FreelanceEvent[] }) {
+  const { visible, pager } = usePaged(events, { initialSize: 25 });
+  return (
+    <>
+      <ol className="divide-y divide-slate-100 dark:divide-slate-800">
+        {visible.map((e) => (
+          <li key={e.id} className="flex flex-wrap items-baseline gap-x-2 px-5 py-2.5 text-sm">
+            <span className="font-semibold text-slate-800 dark:text-slate-100">{EVENT_LABELS[e.kind]}</span>
+            <span className="min-w-0 flex-1 break-words text-xs text-slate-500">{eventText(e)}</span>
+            <span className="num text-[11px] text-slate-400">{formatTimestamp(e.createdAt)}</span>
+          </li>
+        ))}
+      </ol>
+      <Pager {...pager} />
+    </>
   );
 }
 
@@ -331,15 +351,7 @@ export function FreelanceProjectDetailPage() {
       {tab === 'activity' && (
         <Card>
           <CardHeader title={tl('سجل المشروع')} subtitle={tl('كل تغيير مهم يُحفظ هنا')} />
-          <ol className="divide-y divide-slate-100 dark:divide-slate-800">
-            {p.events.map((e) => (
-              <li key={e.id} className="flex flex-wrap items-baseline gap-x-2 px-5 py-2.5 text-sm">
-                <span className="font-semibold text-slate-800 dark:text-slate-100">{EVENT_LABELS[e.kind]}</span>
-                <span className="min-w-0 flex-1 break-words text-xs text-slate-500">{eventText(e)}</span>
-                <span className="num text-[11px] text-slate-400">{formatTimestamp(e.createdAt)}</span>
-              </li>
-            ))}
-          </ol>
+          <ProjectEvents events={p.events} />
         </Card>
       )}
 

@@ -62,12 +62,13 @@ export interface UserFilters {
   activity: '' | 'active' | 'inactive';
   sort: 'newest' | 'oldest' | 'last_active';
   page: number;
+  pageSize?: number;
 }
 
 export const useAdminUsers = (f: UserFilters) =>
   useQuery({
     queryKey: ['admin', 'users', f],
-    queryFn: () => api.get<AdminUserList>('/admin/users', { ...f, pageSize: 20 }),
+    queryFn: () => api.get<AdminUserList>('/admin/users', { ...f, pageSize: f.pageSize ?? 25 }),
     placeholderData: keepPreviousData,
   });
 

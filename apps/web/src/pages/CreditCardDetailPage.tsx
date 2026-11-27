@@ -7,6 +7,7 @@ import { Badge, Card, CardHeader, MoneyText } from '../components/ui/Card';
 import { MoneyCurrency, useFormatMoney } from '../lib/currency';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { Modal } from '../components/ui/Modal';
+import { Pager, usePaged } from '../components/ui/Pager';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
 import { useToast } from '../components/ui/Toast';
 import { DeleteCardDialog } from '../features/credit-cards/delete-card';
@@ -160,6 +161,12 @@ function Body({ d }: { d: CreditCardDetail }) {
   const m = useCardMutations();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const f = d.figures;
+  // Long histories page in the browser (the card's ledger is read whole for its balances anyway).
+  const statementsPage = usePaged(d.statements);
+  const chargesPage = usePaged(d.charges);
+  const paymentKeys = [...d.credits.map((c) => `${c.movementKind}-${c.sourceId}`), ...d.reversedPayments.map((r) => `reversed-${r.id}`)];
+  const paymentsPage = usePaged(paymentKeys);
+  const paymentsShown = new Set(paymentsPage.visible);
   const close = () => setDialog(null);
   const fail = (e: unknown) => toast.error(errorText(e));
   const s = CARD_STATUS[f.status];
@@ -335,7 +342,7 @@ function Body({ d }: { d: CreditCardDetail }) {
               <EmptyState compact icon={<ReceiptText />} title={t('لا كشوف مغلقة بعد')} description={t('يُغلق الكشف تلقائياً بعد يوم الإغلاق.')} />
             ) : (
               <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-                {d.statements.map((st) => (
+                {statementsPage.visible.map((st) => (
                   <li key={st.id}>
                     <button type="button" className="flex w-full items-center gap-3 px-4 py-3 text-start text-sm hover:bg-slate-50 dark:hover:bg-slate-800/50" onClick={() => setDialog({ statement: st.id })}>
                       <span className="min-w-0 flex-1">
@@ -353,6 +360,7 @@ function Body({ d }: { d: CreditCardDetail }) {
                 ))}
               </ul>
             )}
+            <Pager {...statementsPage.pager} />
           </Card>
         )}
 
@@ -364,7 +372,7 @@ function Body({ d }: { d: CreditCardDetail }) {
             <EmptyState compact icon={<ShoppingBag />} title={t('لا مشتريات بعد')} />
           ) : (
             <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-              {d.charges.map((c) => (
+              {chargesPage.visible.map((c) => (
                 <li key={`${c.movementKind}-${c.sourceId}`} className="flex items-center gap-3 px-4 py-2.5 text-sm">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium text-slate-800 dark:text-slate-100">{c.description ?? c.categoryName ?? (c.movementKind === 'transfer_out' ? t('سحب / تحويل من البطاقة') : t('عملية'))}</span>
@@ -398,6 +406,7 @@ function Body({ d }: { d: CreditCardDetail }) {
               ))}
             </ul>
           )}
+          <Pager {...chargesPage.pager} />
         </Card>
 
         <Card>
@@ -406,7 +415,7 @@ function Body({ d }: { d: CreditCardDetail }) {
             <EmptyState compact icon={<Wallet />} title={t('لا مدفوعات بعد')} />
           ) : (
             <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-              {d.credits.map((c) => (
+              {d.credits.filter((c) => paymentsShown.has(`${c.movementKind}-${c.sourceId}`)).map((c) => (
                 <li key={`${c.movementKind}-${c.sourceId}`} className="flex items-center gap-3 px-4 py-2.5 text-sm">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium text-slate-800 dark:text-slate-100">{c.isRepayment ? t('سداد من {0}', [c.fromWalletName ?? t('محفظة')]) : (c.description ?? t('استرداد'))}</span>
@@ -427,7 +436,7 @@ function Body({ d }: { d: CreditCardDetail }) {
                   )}
                 </li>
               ))}
-              {d.reversedPayments.map((r) => (
+              {d.reversedPayments.filter((r) => paymentsShown.has(`reversed-${r.id}`)).map((r) => (
                 <li key={`reversed-${r.id}`} className="flex items-center gap-3 bg-slate-50/70 px-4 py-2.5 text-sm dark:bg-slate-800/30">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium text-slate-600 dark:text-slate-300">{t('سداد من {0}', [r.fromWalletName])}</span>
@@ -446,6 +455,7 @@ function Body({ d }: { d: CreditCardDetail }) {
               ))}
             </ul>
           )}
+          <Pager {...paymentsPage.pager} />
         </Card>
       </div>
 

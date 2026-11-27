@@ -373,7 +373,8 @@ function SecuritiesTab() {
   const debounced = useDebounced(search);
   const [filters, setFilters] = useState<Omit<SecurityFilters, 'search'>>({ exchange: '', status: '', source: '', missingArabic: false, sort: 'symbol', page: 1 });
   const set = <K extends keyof typeof filters>(k: K, v: (typeof filters)[K]) => setFilters((f) => ({ ...f, [k]: v, page: k === 'page' ? (v as number) : 1 }));
-  const q = useMarketSecurities({ ...filters, search: debounced });
+  const [pageSize, setPageSize] = useState(25);
+  const q = useMarketSecurities({ ...filters, search: debounced }, pageSize);
   const { securityStatus } = useMarketMutations();
   const toast = useToast();
   const [editing, setEditing] = useState<AdminMarketSecurity | 'new' | null>(null);
@@ -497,6 +498,10 @@ function SecuritiesTab() {
             sort: { key: filters.sort, dir: filters.sort === 'updated' ? 'desc' : 'asc' },
             onSortChange: (s) => set('sort', SORT_KEYS[s.key] ?? 'symbol'),
             onPageChange: (p) => set('page', p),
+            onPageSizeChange: (n) => {
+              setPageSize(n);
+              set('page', 1);
+            },
           }}
         />
       )}

@@ -1,4 +1,5 @@
 import type {
+  Paged,
   AdminPaymentRequest,
   BillingSettings,
   BillingSettingsInput,
@@ -15,7 +16,7 @@ import type {
   Subscriber,
 } from '@pfm/shared';
 import { t, translateText } from '@pfm/shared';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, api } from '../../lib/api';
 
 const MINE = ['billing'] as const;
@@ -91,12 +92,21 @@ export function fileToBase64(file: File): Promise<string> {
 
 export const useBillingStats = () => useQuery({ queryKey: [...ADMIN, 'stats'], queryFn: () => api.get<BillingStats>('/admin/billing/stats') });
 export const useBillingSettings = () => useQuery({ queryKey: [...ADMIN, 'settings'], queryFn: () => api.get<BillingSettings>('/admin/billing/settings') });
-export const usePaymentRequests = (status: PaymentRequestStatus | 'all') =>
-  useQuery({ queryKey: [...ADMIN, 'requests', status], queryFn: () => api.get<AdminPaymentRequest[]>('/admin/billing/requests', { status: status === 'all' ? undefined : status }) });
+export const usePaymentRequests = (status: PaymentRequestStatus | 'all', page = 1, pageSize = 25) =>
+  useQuery({
+    queryKey: [...ADMIN, 'requests', status, page, pageSize],
+    queryFn: () => api.get<Paged<AdminPaymentRequest>>('/admin/billing/requests', { status: status === 'all' ? undefined : status, page, pageSize }),
+    placeholderData: keepPreviousData,
+  });
 export const useCoupons = () => useQuery({ queryKey: [...ADMIN, 'coupons'], queryFn: () => api.get<Coupon[]>('/admin/billing/coupons') });
 export const useCouponUsage = (id: number | null) =>
   useQuery({ queryKey: [...ADMIN, 'coupon-usage', id], queryFn: () => api.get<CouponRedemption[]>(`/admin/billing/coupons/${id}/usage`), enabled: id !== null });
-export const useSubscribers = (search: string) => useQuery({ queryKey: [...ADMIN, 'subscribers', search], queryFn: () => api.get<Subscriber[]>('/admin/billing/subscribers', { search: search || undefined }) });
+export const useSubscribers = (search: string, page = 1, pageSize = 25) =>
+  useQuery({
+    queryKey: [...ADMIN, 'subscribers', search, page, pageSize],
+    queryFn: () => api.get<Paged<Subscriber>>('/admin/billing/subscribers', { search: search || undefined, page, pageSize }),
+    placeholderData: keepPreviousData,
+  });
 export const useSubscriberPeriods = (userId: number | null) =>
   useQuery({ queryKey: [...ADMIN, 'periods', userId], queryFn: () => api.get<PlanPeriod[]>(`/admin/billing/subscribers/${userId}`), enabled: userId !== null });
 

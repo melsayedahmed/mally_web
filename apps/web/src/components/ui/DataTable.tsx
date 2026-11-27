@@ -3,12 +3,13 @@
  * the rows it receives; list endpoints also support server-side paging for
  * large transaction tables.
  */
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Search } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
 import { cn } from '../../lib/cn';
 import { orDash } from '../../lib/display';
 import { filterControl } from './Filters';
 import { DESKTOP_QUERY, useMediaQuery } from '../../lib/media';
+import { Pager } from './Pager';
 import { EmptyState, Skeleton } from './States';
 import { t } from '@pfm/shared';
 
@@ -92,6 +93,7 @@ export interface DataTableProps<T> {
   /** Text searched by the search box. Omit to hide search. */
   searchText?: (row: T) => string;
   searchPlaceholder?: string;
+  /** The first page size (the user can change it: 10 / 25 / 50 / 100). */
   pageSize?: number;
   initialSort?: { key: string; dir: 'asc' | 'desc' };
   loading?: boolean;
@@ -113,6 +115,8 @@ export interface DataTableProps<T> {
     sort: { key: string; dir: 'asc' | 'desc' };
     onSortChange: (sort: { key: string; dir: 'asc' | 'desc' }) => void;
     onPageChange: (page: number) => void;
+    /** The user picked another page size (the page should go back to 1). Omit to hide the choice. */
+    onPageSizeChange?: (size: number) => void;
   };
 }
 
@@ -140,6 +144,7 @@ export function DataTable<T>({
   const [query, setQuery] = useState('');
   const [localSort, setLocalSort] = useState(initialSort);
   const [localPage, setLocalPage] = useState(1);
+  const [localSize, setLocalSize] = useState(pageSize);
   const sort = server ? server.sort : localSort;
 
   const filtered = useMemo(() => {
@@ -162,7 +167,7 @@ export function DataTable<T>({
     return sort.dir === 'desc' ? out.reverse() : out;
   }, [filtered, sort, columns, server]);
 
-  const size = server ? server.pageSize : pageSize;
+  const size = server ? server.pageSize : localSize;
   const totalRows = server ? server.total : sorted.length;
   const pageCount = Math.max(1, Math.ceil(totalRows / size));
   const current = Math.min(server ? server.page : localPage, pageCount);
@@ -314,35 +319,21 @@ export function DataTable<T>({
       {!loading && totalRows === 0 &&
         (query ? <EmptyState title={t('لا توجد نتائج')} description={t('لا شيء يطابق «{0}». جرّب كلمة أخرى أو امسح البحث.', [query])} /> : empty ?? <EmptyState title={t('لا توجد بيانات')} />)}
 
-      {!loading && totalRows > size && (
-        <nav className="flex items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 text-[13px] text-slate-500 dark:border-slate-800/80" aria-label={t('ترقيم الصفحات')}>
-          <span className="num">
-            {(current - 1) * size + 1}–{Math.min(current * size, totalRows)} / {totalRows}
-          </span>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setPage(current - 1)}
-              disabled={current === 1}
-              className="grid size-9 place-items-center rounded-lg text-slate-600 ring-1 ring-inset ring-slate-200 transition hover:bg-slate-50 hover:text-slate-900 disabled:pointer-events-none disabled:opacity-40 dark:text-slate-300 dark:ring-slate-700/80 dark:hover:bg-slate-800 dark:hover:text-white"
-              aria-label={t('الصفحة السابقة')}
-            >
-              <ChevronRight className="size-4" />
-            </button>
-            <span className="num min-w-14 px-1 text-center font-medium text-slate-700 dark:text-slate-300">
-              {current} / {pageCount}
-            </span>
-            <button
-              type="button"
-              onClick={() => setPage(current + 1)}
-              disabled={current === pageCount}
-              className="grid size-9 place-items-center rounded-lg text-slate-600 ring-1 ring-inset ring-slate-200 transition hover:bg-slate-50 hover:text-slate-900 disabled:pointer-events-none disabled:opacity-40 dark:text-slate-300 dark:ring-slate-700/80 dark:hover:bg-slate-800 dark:hover:text-white"
-              aria-label={t('الصفحة التالية')}
-            >
-              <ChevronLeft className="size-4" />
-            </button>
-          </div>
-        </nav>
+      {!loading && (
+        <Pager
+          total={totalRows}
+          page={current}
+          pageSize={size}
+          onPageChange={setPage}
+          onPageSizeChange={
+            server
+              ? server.onPageSizeChange
+              : (n) => {
+                  setLocalSize(n);
+                  setLocalPage(1);
+                }
+          }
+        />
       )}
     </div>
   );

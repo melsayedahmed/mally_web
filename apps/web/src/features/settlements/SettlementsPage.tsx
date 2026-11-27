@@ -24,7 +24,6 @@ import { ProgressBar, SettlementDetailsModal } from './SettlementDetailsModal';
 import { t } from '@pfm/shared';
 import { FirstUseHint } from '../hints/FirstUseHint';
 
-const PAGE_SIZE = 15;
 // Outstanding records can be from any month, so the list starts unfiltered by date.
 const INITIAL_DATES: DateFilterState = { mode: 'all', from: '', to: '' };
 
@@ -103,7 +102,8 @@ export function SettlementsPage({ kind }: { kind: SettlementKind }) {
   const search = useDebounced(searchInput.trim());
   const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' }>({ key: 'date', dir: 'desc' });
   const [page, setPage] = useState(1);
-  useEffect(() => setPage(1), [dates, period, status, walletId, search, debtType]);
+  const [pageSize, setPageSize] = useState(25);
+  useEffect(() => setPage(1), [dates, period, status, walletId, search, debtType, pageSize]);
 
   const query = useMemo(
     () => ({
@@ -115,9 +115,9 @@ export function SettlementsPage({ kind }: { kind: SettlementKind }) {
       sortBy: sort.key,
       sortDir: sort.dir,
       page,
-      pageSize: PAGE_SIZE,
+      pageSize,
     }),
-    [dates, period, status, debtType, walletId, search, sort, page],
+    [dates, period, status, debtType, walletId, search, sort, page, pageSize],
   );
   const list = useSettlementList(kind, query);
   const filtersActive = !!(status || debtType || walletId || searchInput || dates.mode !== 'all');
@@ -393,7 +393,7 @@ export function SettlementsPage({ kind }: { kind: SettlementKind }) {
                   </>
                 ),
               }}
-              server={{ total: list.data?.total ?? 0, page, pageSize: PAGE_SIZE, sort, onSortChange: setSort, onPageChange: setPage }}
+              server={{ total: list.data?.total ?? 0, page, pageSize, sort, onSortChange: setSort, onPageChange: setPage, onPageSizeChange: setPageSize }}
               empty={
                 filtersActive ? (
                   <EmptyState title={t('لا توجد نتائج')} description={t('لا توجد سجلات تطابق الفلاتر الحالية. غيّر الفلاتر أو امسحها لعرض كل السجلات.')} />

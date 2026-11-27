@@ -29,7 +29,6 @@ import { formatDate, formatShortDate } from '../lib/format';
 import { usePeriod } from '../state/period';
 import { t as tl } from '@pfm/shared';
 
-const PAGE_SIZE = 15;
 
 export function TransfersPage() {
   const { period } = usePeriod();
@@ -51,11 +50,12 @@ export function TransfersPage() {
   const search = useDebounced(searchInput.trim());
   const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' }>({ key: 'date', dir: 'desc' });
   const [page, setPage] = useState(1);
-  useEffect(() => setPage(1), [dates, period, walletId, currency, search]);
+  const [pageSize, setPageSize] = useState(25);
+  useEffect(() => setPage(1), [dates, period, walletId, currency, search, pageSize]);
 
   const query = useMemo(
-    () => ({ ...dateFilterQuery(dates, period), walletId: walletId || undefined, currency: currency || undefined, search: search || undefined, sortBy: sort.key, sortDir: sort.dir, page, pageSize: PAGE_SIZE }),
-    [dates, period, walletId, currency, search, sort, page],
+    () => ({ ...dateFilterQuery(dates, period), walletId: walletId || undefined, currency: currency || undefined, search: search || undefined, sortBy: sort.key, sortDir: sort.dir, page, pageSize }),
+    [dates, period, walletId, currency, search, sort, page, pageSize],
   );
   const list = useTransfers(query);
   const filtersActive = !!(walletId || currency || searchInput || dates.mode !== 'month');
@@ -222,7 +222,7 @@ export function TransfersPage() {
                   </>
                 ),
               }}
-              server={{ total: list.data?.total ?? 0, page, pageSize: PAGE_SIZE, sort, onSortChange: setSort, onPageChange: setPage }}
+              server={{ total: list.data?.total ?? 0, page, pageSize, sort, onSortChange: setSort, onPageChange: setPage, onPageSizeChange: setPageSize }}
               empty={
                 filtersActive ? (
                   <EmptyState title={tl('لا توجد نتائج')} description={tl('لا توجد تحويلات تطابق الفلاتر الحالية.')} />

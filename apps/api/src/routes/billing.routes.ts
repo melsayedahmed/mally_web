@@ -1,4 +1,4 @@
-import { billingSettingsSchema, couponEditSchema, couponSchema, endProSchema, grantProSchema, idParamSchema, paymentRequestSchema, PAYMENT_REQUEST_STATUSES, quoteSchema, rejectPaymentSchema } from '@pfm/shared';
+import { billingSettingsSchema, couponEditSchema, couponSchema, endProSchema, grantProSchema, idParamSchema, paymentRequestSchema, PAYMENT_REQUEST_STATUSES, pageQuerySchema, quoteSchema, rejectPaymentSchema } from '@pfm/shared';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import type { Database } from '../db/client';
@@ -15,6 +15,8 @@ const SUBMIT_BODY_LIMIT = 4_300_000;
 
 const statusQuery = z.object({ status: z.enum(PAYMENT_REQUEST_STATUSES).optional() });
 const searchQuery = z.object({ search: z.string().trim().max(120).optional() });
+const requestsQuery = statusQuery.extend(pageQuerySchema.shape);
+const subscribersQuery = searchQuery.extend(pageQuerySchema.shape);
 const EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'application/pdf': 'pdf' } as const;
 
 /** A payment proof: private, never cached, shown inline in a sandbox (a PDF or image can't run anything). */
@@ -67,7 +69,10 @@ export function billingRoutes(app: FastifyInstance, db: Database) {
     return { data: s };
   });
 
-  app.get('/api/admin/billing/requests', ADMIN, async (req) => ({ data: await billing.listRequests(db, validate(statusQuery, req.query).status ?? null) }));
+  app.get('/api/admin/billing/requests', ADMIN, async (req) => {
+    const { status, page, pageSize } = validate(requestsQuery, req.query);
+    return { data: await billing.listRequests(db, status ?? null, { page, pageSize }) };
+  });
   app.get('/api/admin/billing/requests/:id/proof', ADMIN, async (req, reply) => {
     const { id } = validate(idParamSchema, req.params);
     return sendProof(reply, await billing.proofOf(db, id, null), id);
@@ -100,7 +105,10 @@ export function billingRoutes(app: FastifyInstance, db: Database) {
   });
   app.get('/api/admin/billing/coupons/:id/usage', ADMIN, async (req) => ({ data: await billing.couponUsage(db, validate(idParamSchema, req.params).id) }));
 
-  app.get('/api/admin/billing/subscribers', ADMIN, async (req) => ({ data: await billing.listSubscribers(db, validate(searchQuery, req.query).search || null) }));
+  app.get('/api/admin/billing/subscribers', ADMIN, async (req) => {
+    const { search, page, pageSize } = validate(subscribersQuery, req.query);
+    return { data: await billing.listSubscribers(db, search || null, { page, pageSize }) };
+  });
   app.get('/api/admin/billing/subscribers/:id', ADMIN, async (req) => ({ data: await billing.userPeriods(db, validate(idParamSchema, req.params).id) }));
   app.post('/api/admin/billing/subscribers/:id/grant', ADMIN, async (req) => {
     const { id } = validate(idParamSchema, req.params);
