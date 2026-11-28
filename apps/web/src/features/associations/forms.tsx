@@ -192,7 +192,7 @@ export function AssociationFormModal({ association, onClose }: { association?: A
     shareAmount: association?.shareAmount ?? '',
     shares: association?.shares ?? '1',
     // How the shares split into turns: '' = the default (a whole turn per share), else the number of half turns.
-    halfTurns: association?.halfTurns == null ? '' : String(association.halfTurns),
+    halfTurns: association?.halfTurns === null || association?.halfTurns === undefined ? '' : String(association.halfTurns),
     collectionTurns: association?.turns.map((t) => String(t.periodNumber)) ?? ([] as string[]),
     currentInstallment: association ? String(association.currentInstallment) : '0',
     defaultWalletId: association?.defaultWalletId ? String(association.defaultWalletId) : '',

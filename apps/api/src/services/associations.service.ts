@@ -339,11 +339,11 @@ export function updateAssociation(db: Database, id: number, patch: AssociationUp
     const periods =
       patch.collectionTurns ?? (patch.myTurnNumber === undefined ? storedPeriods : patch.myTurnNumber === null ? [] : [patch.myTurnNumber]);
     // The split into whole and half turns: as given, else the stored one while it still fits the shares, else the default.
-    if (patch.halfTurns != null) {
+    if (patch.halfTurns !== null && patch.halfTurns !== undefined) {
       const split = halfTurnsProblem(shares, patch.halfTurns);
       if (split) throw new FinancialRuleError('INVALID_INPUT', split, { field: 'halfTurns' });
     }
-    const keptHalfTurns = existing.halfTurns != null && !halfTurnsProblem(shares, existing.halfTurns) ? existing.halfTurns : null;
+    const keptHalfTurns = existing.halfTurns !== null && existing.halfTurns !== undefined && !halfTurnsProblem(shares, existing.halfTurns) ? existing.halfTurns : null;
     const halfTurns = storedHalfTurns(shares, patch.halfTurns !== undefined ? patch.halfTurns : keptHalfTurns);
     const weights = collectionTurnWeights(shares, halfTurns);
     // Checked whenever turns, shares, their split or the number of periods change (a name edit never trips over older data).

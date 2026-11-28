@@ -929,7 +929,7 @@ function checkTurns(
   ctx: z.RefinementCtx,
 ): number[] | undefined {
   const periods = a.collectionTurns ?? (a.myTurnNumber === undefined ? undefined : a.myTurnNumber === null ? [] : [a.myTurnNumber]);
-  if (a.halfTurns != null) {
+  if (a.halfTurns !== null && a.halfTurns !== undefined) {
     const split = halfTurnsProblem(a.shares ?? '1', a.halfTurns);
     if (split) {
       ctx.addIssue({ code: 'custom', message: split, path: ['halfTurns'] });

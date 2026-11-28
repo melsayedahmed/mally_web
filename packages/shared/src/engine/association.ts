@@ -441,7 +441,7 @@ export function halfTurnsProblem(shares: string | number, halfTurns: number): st
 
 /** halfTurns as stored: null when it is the default split for the shares (so older rows and the default agree). */
 export function storedHalfTurns(shares: string | number, halfTurns: number | null | undefined): number | null {
-  return halfTurns == null || halfTurns === defaultHalfTurns(shares) ? null : halfTurns;
+  return halfTurns === null || halfTurns === undefined || halfTurns === defaultHalfTurns(shares) ? null : halfTurns;
 }
 
 /** Every way `shares` can be split into turns, fewest turns first (for a picker): 1 → [0, 2]; 1.5 → [1, 3]. */
@@ -475,7 +475,7 @@ export function collectionTurnsProblem(
   periods: readonly number[],
   halfTurns?: number | null,
 ): string | null {
-  if (halfTurns != null) {
+  if (halfTurns !== null && halfTurns !== undefined) {
     const split = halfTurnsProblem(shares, halfTurns);
     if (split) return split;
   }
