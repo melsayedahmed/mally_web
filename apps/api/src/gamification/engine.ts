@@ -47,7 +47,7 @@ import {
   xpActionLabel,
   xpForLevel,
 } from '@pfm/shared';
-import type { Queryable } from '../db/client';
+import type { Database, Queryable } from '../db/client';
 import type { GamificationEvent } from './actions';
 import { budgetMonth, budgetMonthsRun, featureDays, monthlyTargetFor, percentOf, recordMetrics, savingsMetrics, savingsTargets } from './metrics';
 
@@ -78,6 +78,34 @@ interface ProfileRow {
   streak_last_day: string | null;
   level_seen: number;
   leaderboard_visibility: LeaderboardVisibility;
+}
+
+/**
+ * The account's XP lock (migration 0118), to the end of the transaction. Every write to the account's
+ * gamification rows takes it first — award_xp() and the streak take it in the database, the writes below take
+ * it here — so two transactions of one account can never hold the profile and the lock the other way round.
+ * Taking it again in the same transaction never waits.
+ */
+async function lockXp(q: Queryable): Promise<void> {
+  await q.query('SELECT gamification_lock()');
+}
+
+/** Lock errors a transaction can be chosen for and simply run again: deadlock, lock not available, serialization. */
+const RETRYABLE = new Set(['40P01', '55P03', '40001']);
+
+/**
+ * `fn` in a savepoint of the current transaction (a nested transaction), run once more if it was stopped by a lock
+ * error: the savepoint is undone first, so nothing of the stopped run remains, and every write here is once-only
+ * (dedupe keys), so a second run never awards twice. Any other error, or a second lock error, is thrown as is.
+ */
+async function retryOnLockError<T>(q: Queryable, fn: (t: Queryable) => Promise<T>): Promise<T> {
+  const once = () => ('transaction' in q && typeof (q as Database).transaction === 'function' ? (q as Database).transaction(fn) : fn(q));
+  try {
+    return await once();
+  } catch (err) {
+    if (!RETRYABLE.has((err as { code?: string }).code ?? '')) throw err;
+    return once();
+  }
 }
 
 async function profile(q: Queryable): Promise<ProfileRow> {
@@ -120,6 +148,7 @@ async function notifyProgress(q: Queryable, type: string, title: string, message
 
 /** A meaningful action happened: streak, XP for the action, evaluation, level-up notice. */
 export async function onEvent(q: Queryable, ev: GamificationEvent, todayDate: string = today()): Promise<void> {
+  await lockXp(q);
   const before = await profile(q);
   if (ev.feature) {
     const { rows } = await q.query<{ streak: number; started: string; advanced: boolean }>('SELECT * FROM record_financial_activity($1)', [ev.feature]);
@@ -298,6 +327,8 @@ const toPeriod = (month: string): { year: number; month: number } => ({ year: Nu
  * leave a false completion; each period and milestone pays once.
  */
 export async function evaluate(q: Queryable, day: string = today()): Promise<Evaluation> {
+  // Progress and achievement rows are written below, then XP awarded: the lock first (one order).
+  await lockXp(q);
   const week = weekStart(day);
   const month = monthOf(day);
   const prevMonth = addMonths(monthStart(day), -1).slice(0, 7);
@@ -747,10 +778,16 @@ export async function leaderboard(q: Queryable, scope: 'all' | 'league', period:
 }
 
 export async function summary(q: Queryable, day: string = today()): Promise<GamificationSummary> {
-  const before = await profile(q);
-  await award(q, 'daily_visit');
-  const ev = await evaluate(q, day);
-  await levelNotice(q, before.total_xp);
+  // The summary's writes (daily visit, evaluation, level notice) in a savepoint, run once more after a lock error,
+  // so a transaction chosen as a deadlock victim does not fail the page; any other failure still does.
+  const ev = await retryOnLockError(q, async (t) => {
+    await lockXp(t);
+    const before = await profile(t);
+    await award(t, 'daily_visit');
+    const result = await evaluate(t, day);
+    await levelNotice(t, before.total_xp);
+    return result;
+  });
   const [prof, recent, rules, board, reviewed] = await Promise.all([
     profile(q),
     q.query<XpRow>('SELECT id::int AS id, action, category, xp, day, created_at FROM xp_transactions ORDER BY id DESC LIMIT 6'),
@@ -819,11 +856,13 @@ async function milestoneProgress(q: Queryable, total: number): Promise<XpMilesto
 }
 
 export async function acknowledgeLevel(q: Queryable): Promise<void> {
+  await lockXp(q);
   const prof = await profile(q);
   await q.query('UPDATE gamification_profiles SET level_seen = $1', [levelInfo(prof.total_xp).level]);
 }
 
 export async function setVisibility(q: Queryable, visibility: LeaderboardVisibility): Promise<void> {
+  await lockXp(q);
   await profile(q);
   await q.query('UPDATE gamification_profiles SET leaderboard_visibility = $1', [visibility]);
 }

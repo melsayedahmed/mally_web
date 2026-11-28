@@ -84,6 +84,8 @@ export async function finalizeLeagues(db: Database, day: string = today()): Prom
       for (const r of rows) moves.push({ userId: r.user_id, from: r.league, to: LEAGUES[LEAGUES.indexOf(r.league) - 1]! });
     }
     for (const m of moves) {
+      // The account's XP lock before its profile row, as every write to a profile (migration 0118).
+      await tx.query('SELECT pg_advisory_xact_lock(4711, $1)', [m.userId]);
       await tx.query('UPDATE gamification_profiles SET league = $2 WHERE user_id = $1', [m.userId, m.to]);
       const up = LEAGUES.indexOf(m.to) > LEAGUES.indexOf(m.from);
       if (up) promoted++;
