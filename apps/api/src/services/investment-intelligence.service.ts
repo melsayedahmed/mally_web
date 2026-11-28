@@ -6,6 +6,7 @@
  * makes no outside request. Another account's ids are simply not found.
  */
 import {
+  periodStart,
   type CommandCenter,
   type ConcentrationHolding,
   type FreshnessCounts,
@@ -88,10 +89,39 @@ import * as gold from './gold.service';
 import * as insights from './investment-insights.service';
 import * as refRepo from '../repositories/market-reference.repo';
 import { type TechnicalChartData, annualize, beta as betaOf, chartSeries, periodReturn, portfolioBeta, sectorWeights, sharpeRatio, technicalSummary, topWeights, yieldReturn } from '@pfm/shared';
-import { type Computed, type Loaded, cloudParts, concentrationSettings, loadComputed, marketStatus, overviewWith, requireAsset, requirePortfolio } from './investments.service';
+import {
+  type Computed,
+  type Loaded,
+  type PriceHistory,
+  type PriceWindow,
+  cloudParts,
+  concentrationSettings,
+  loadComputed,
+  marketStatus,
+  overviewWith,
+  pricesOf,
+  requireAsset,
+  requirePortfolio,
+} from './investments.service';
 
 /** About 13 months: enough for every indicator, the same window as the price chart. */
 const HISTORY_DAYS = 400;
+/** The first day of a stock's scanned bars (HISTORY_DAYS back). */
+const barsSince = (today: IsoDate) => new Date(Date.parse(`${today}T00:00:00Z`) - HISTORY_DAYS * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * What a decision check reads of the price history, and nothing older: each held stock's daily bars from
+ * barsSince (its signals, indicators, support, liquidity and beta) and the one-year risk window (the portfolio's
+ * and each stock's volatility and drawdown, measured from their last value on or before its start). The window
+ * starts at the last price day on or before the earlier of the two starts: every price from there on, and each
+ * stock's last one before it — so each of those figures is exactly the whole history's. (Every stock's prices
+ * in the window count, held or not: their days are days of the portfolio's own value series.)
+ */
+export const decisionPrices = (today: IsoDate): PriceWindow => {
+  const bars = barsSince(today);
+  const risk = periodStart('1y', today)!;
+  return { window: { upTo: bars < risk ? bars : risk, dates: 1 } };
+};
 
 /** The price that values a stock now, with when the market stamped it and when it reached the app. */
 function provenanceOf(l: Loaded, c: Computed, assetId: number, today: IsoDate, now: Date): PriceProvenance | null {
@@ -99,7 +129,7 @@ function provenanceOf(l: Loaded, c: Computed, assetId: number, today: IsoDate, n
   if (!point) return null;
   const asset = l.assets.find((a) => a.id === assetId);
   const quote = point.source === 'provider' && asset?.securityId ? l.quotes.get(asset.securityId)?.at(-1) : undefined;
-  const manual = point.source === 'manual' ? l.manual.filter((p) => p.assetId === assetId).at(-1) : undefined;
+  const manual = point.source === 'manual' ? pricesOf(l, assetId).at(-1) : undefined;
   return priceProvenance(point, { marketTime: quote?.marketTime ?? null, savedAt: manual?.updatedAt ?? null }, today, now);
 }
 
@@ -221,7 +251,7 @@ export async function portfolioIntelligence(q: Queryable, market: MarketData, id
  */
 export function barsOf(points: readonly PricePoint[], volumes: ReadonlyMap<string, number>, l: Loaded, assetId: number, today: IsoDate): { bars: PriceBar[]; adjusted: boolean } {
   let adjusted = false;
-  const manual = new Map(l.manual.filter((m) => m.assetId === assetId && m.priceTime === null).map((m) => [m.priceDate, m]));
+  const manual = new Map(pricesOf(l, assetId).filter((m) => m.priceTime === null).map((m) => [m.priceDate, m]));
   const bars = points.map((p) => {
     const factor = priceAdjustment(l.events, assetId, p.date, today);
     if (!factor.eq(1)) adjusted = true;
@@ -244,10 +274,12 @@ export function barsOf(points: readonly PricePoint[], volumes: ReadonlyMap<strin
   return { bars, adjusted };
 }
 
-export async function stockAnalysis(q: Queryable, market: MarketData, assetId: number, today: IsoDate, now: Date = new Date()): Promise<StockAnalysis> {
+/** `priceHistory` 'all': the same analysis from every stock's whole history (the equivalence tests compare the two). */
+export async function stockAnalysis(q: Queryable, market: MarketData, assetId: number, today: IsoDate, now: Date = new Date(), priceHistory?: 'all'): Promise<StockAnalysis> {
   const asset = await requireAsset(q, assetId);
   const portfolio = await requirePortfolio(q, asset.portfolioId);
-  const { l, c } = await loadComputed(q, market, portfolio, today);
+  // This stock's whole price history; the other stocks' latest prices (their valuation: weights, holdings).
+  const { l, c } = await loadComputed(q, market, portfolio, today, priceHistory ?? { stock: assetId });
   const since = new Date(Date.parse(`${today}T00:00:00Z`) - HISTORY_DAYS * 86_400_000).toISOString().slice(0, 10);
   const points = (c.series.get(assetId) ?? []).filter((p) => p.date >= since && p.date <= today);
   const volumes = market.state === 'active' && asset.securityId !== null ? await repo.quoteVolumes(q, asset.securityId, market.providerId ?? '') : new Map<string, number>();
@@ -276,7 +308,7 @@ export async function stockAnalysis(q: Queryable, market: MarketData, assetId: n
 
 /** One stock's signals from its recorded prices (restated for corporate actions), as of today. */
 async function scanAsset(q: Queryable, market: MarketData, l: Loaded, c: Computed, asset: Pick<InvestmentAsset, 'id' | 'name' | 'symbol' | 'securityId'>, today: IsoDate, now: Date): Promise<{ stock: ScannedStock; bars: PriceBar[] }> {
-  const since = new Date(Date.parse(`${today}T00:00:00Z`) - HISTORY_DAYS * 86_400_000).toISOString().slice(0, 10);
+  const since = barsSince(today);
   const points = (c.series.get(asset.id) ?? []).filter((p) => p.date >= since && p.date <= today);
   const volumes = market.state === 'active' && asset.securityId !== null ? await repo.quoteVolumes(q, asset.securityId, market.providerId ?? '') : new Map<string, number>();
   const { bars, adjusted } = barsOf(points, volumes, l, asset.id, today);
@@ -347,10 +379,12 @@ export async function scanner(q: Queryable, market: MarketData, today: IsoDate, 
  * A stock's technical chart (phase 4): its split-adjusted bars with the moving averages 20 / 50 / 200, RSI, MACD,
  * relative strength against EGX30, and your purchases and sales at their adjusted price. Read-only; no XP.
  */
-export async function technicalChart(q: Queryable, market: MarketData, assetId: number, today: IsoDate): Promise<TechnicalChartData> {
+/** `priceHistory` 'all': the same chart from every stock's whole history (the equivalence tests compare the two). */
+export async function technicalChart(q: Queryable, market: MarketData, assetId: number, today: IsoDate, priceHistory?: 'all'): Promise<TechnicalChartData> {
   const asset = await requireAsset(q, assetId);
   const portfolio = await requirePortfolio(q, asset.portfolioId);
-  const { l, c } = await loadComputed(q, market, portfolio, today);
+  // This stock's whole price history; the other stocks' latest prices (their valuation: weights, holdings).
+  const { l, c } = await loadComputed(q, market, portfolio, today, priceHistory ?? { stock: assetId });
   const since = new Date(Date.parse(`${today}T00:00:00Z`) - 3 * 365 * 86_400_000).toISOString().slice(0, 10);
   const points = (c.series.get(assetId) ?? []).filter((p) => p.date >= since && p.date <= today);
   const volumes = market.state === 'active' && asset.securityId !== null ? await repo.quoteVolumes(q, asset.securityId, market.providerId ?? '') : new Map<string, number>();
@@ -383,10 +417,12 @@ export async function technicalChart(q: Queryable, market: MarketData, assetId: 
 }
 
 /** One stock's signals in detail, and the signals the same rules gave on earlier dates with what followed. */
-export async function signalDetail(q: Queryable, market: MarketData, assetId: number, today: IsoDate, now: Date = new Date()): Promise<SignalDetail> {
+/** `priceHistory` 'all': the same signals from every stock's whole history (the equivalence tests compare the two). */
+export async function signalDetail(q: Queryable, market: MarketData, assetId: number, today: IsoDate, now: Date = new Date(), priceHistory?: 'all'): Promise<SignalDetail> {
   const asset = await requireAsset(q, assetId);
   const portfolio = await requirePortfolio(q, asset.portfolioId);
-  const { l, c } = await loadComputed(q, market, portfolio, today);
+  // This stock's whole price history; the other stocks' latest prices (their valuation: weights, holdings).
+  const { l, c } = await loadComputed(q, market, portfolio, today, priceHistory ?? { stock: assetId });
   const { stock, bars } = await scanAsset(q, market, l, c, asset, today, now);
   return { calculatedAt: now.toISOString(), stock, history: pastSignals(bars) };
 }
@@ -403,12 +439,23 @@ export async function riskReport(q: Queryable, market: MarketData, portfolioId: 
   return (await riskWithPerformance(q, market, portfolioId, today, now)).report;
 }
 
-/** The risk report and the performance analysis it was built from (one run, so Portfolio Intelligence reuses both). */
-export async function riskWithPerformance(q: Queryable, market: MarketData, portfolioId: number, today: IsoDate, now: Date): Promise<{ report: RiskReport; perf: InvestmentPerformanceAnalysis; l: Loaded; c: Computed; bars: Map<number, PriceBar[]>; bullish: Map<number, SignalCode[]> }> {
+/**
+ * The risk report and the performance analysis it was built from (one run, so Portfolio Intelligence reuses both).
+ * `priceHistory`: the whole history, or the decision check's window (decisionPrices, possibly joined with another
+ * window): the report is then exactly the whole history's; of `perf`, see performanceAnalysis.
+ */
+export async function riskWithPerformance(
+  q: Queryable,
+  market: MarketData,
+  portfolioId: number,
+  today: IsoDate,
+  now: Date,
+  priceHistory: PriceHistory = 'all',
+): Promise<{ report: RiskReport; perf: InvestmentPerformanceAnalysis; l: Loaded; c: Computed; bars: Map<number, PriceBar[]>; bullish: Map<number, SignalCode[]> }> {
   const portfolio = await requirePortfolio(q, portfolioId);
-  const { l, c } = await loadComputed(q, market, portfolio, today);
+  const { l, c } = await loadComputed(q, market, portfolio, today, priceHistory);
   const holdings = holdingsOf(l, c, today, now);
-  const [perf, status, alerts] = await Promise.all([insights.performanceAnalysis(q, market, portfolioId, today, {}), marketStatus(q, market), repo.listAlerts(q, { portfolioId })]);
+  const [perf, status, alerts] = await Promise.all([insights.performanceAnalysis(q, market, portfolioId, today, {}, priceHistory), marketStatus(q, market), repo.listAlerts(q, { portfolioId })]);
   const perfOf = new Map(perf.stocks.map((s) => [s.assetId, s]));
   const levelsOf = (assetId: number, condition: (cond: SavedLevel['condition']) => boolean): SavedLevel[] =>
     alerts

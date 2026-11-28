@@ -128,8 +128,10 @@ export interface Loaded {
    * allocation, concentration and day change are exactly those of 'all'), not for any history.
    * { since }: every price from `since` on plus each stock's last one before it — valuation as above, and any
    * series point from `since` on exactly as with 'all' (see PriceWindow).
+   * { stock }: that stock's whole history and each other stock's latest price — everything about that stock
+   * exactly as with 'all', and valuation as with 'latest' (see OneStock).
    */
-  priceHistory: 'all' | 'latest' | { since: IsoDate };
+  priceHistory: 'all' | 'latest' | { since: IsoDate } | { stock: number };
 }
 
 /**
@@ -138,13 +140,49 @@ export interface Loaded {
  * (those days are all series days, so the series' own day is never earlier than this). Fewer days than that:
  * every price. A series point on any day from the window's start is computed from exactly the same prices.
  */
-export interface PriceWindow {
-  window: { upTo: IsoDate; dates: number };
+export interface WindowNeed {
+  upTo: IsoDate;
+  dates: number;
 }
 
-export type PriceHistory = 'all' | 'latest' | PriceWindow;
+/**
+ * Several needs at once (e.g. a decision check and the portfolio page after it): the window starts at the
+ * earliest of their starts, so it holds everything each one needs (and any of them can be computed from it).
+ */
+export interface PriceWindow {
+  window: WindowNeed | readonly WindowNeed[];
+}
 
-const historyKey = (h: PriceHistory) => (typeof h === 'string' ? h : `window:${h.window.upTo}:${h.window.dates}`);
+/**
+ * One stock's whole price history, and each other stock's latest price only: for a page about one stock (its
+ * chart, indicators, signals), whose figures for the other stocks are their valuation (latest price) alone.
+ */
+export interface OneStock {
+  stock: number;
+}
+
+export type PriceHistory = 'all' | 'latest' | PriceWindow | OneStock;
+
+const needsOf = (w: PriceWindow): readonly WindowNeed[] => (Array.isArray(w.window) ? w.window : [w.window as WindowNeed]);
+const needKey = (n: WindowNeed) => `${n.upTo}:${n.dates}`;
+const historyKey = (h: PriceHistory) =>
+  typeof h === 'string' ? h : 'stock' in h ? `stock:${h.stock}` : `window:${[...new Set(needsOf(h).map(needKey))].sort().join(',')}`;
+
+/** A window holding both: `w`'s needs and, when `other` is a window too, its needs (otherwise `w` alone). */
+export function joinWindows(w: PriceWindow, other: PriceHistory | undefined): PriceWindow {
+  return other && typeof other === 'object' && 'window' in other ? { window: [...needsOf(w), ...needsOf(other)] } : w;
+}
+
+/**
+ * Whether records loaded with `have` give every figure `want` would, exactly: the whole history gives
+ * everything; a window gives any window made of some of its needs (its start is no later than theirs).
+ */
+function covers(have: PriceHistory, want: PriceHistory): boolean {
+  if (have === 'all') return true;
+  if (typeof have === 'string' || typeof want === 'string' || 'stock' in have || 'stock' in want) return historyKey(have) === historyKey(want);
+  const own = new Set(needsOf(have).map(needKey));
+  return needsOf(want).every((n) => own.has(needKey(n)));
+}
 
 /** The applied corporate actions of a portfolio, as engine events (every replay of its history includes them). */
 export async function eventsOf(q: Queryable, portfolioId: number): Promise<CorporateEvent[]> {
@@ -169,11 +207,25 @@ async function load(q: Queryable, market: MarketData, portfolio: InvestmentPortf
   let manual: InvestmentPriceRecord[];
   if (priceHistory === 'latest') manual = await repo.latestPrices(q, assetIds);
   else if (priceHistory === 'all') manual = await repo.listPrices(q, assetIds);
-  else {
+  else if ('stock' in priceHistory) {
+    // A stock of another portfolio (or none) would leave this one's own history out: never asked for, refused.
+    if (!assetIds.includes(priceHistory.stock)) throw new Error('One-stock prices of a stock outside the portfolio');
+    history = { stock: priceHistory.stock };
+    manual = await repo.pricesOfOneStock(q, assetIds, priceHistory.stock);
+  } else {
     // Stocks whose series is their own recorded prices (as priceSeries chooses): only their days are series days.
     const own = raw.filter((a) => !(a.priceSource === 'provider' && a.securityId && (quotes.get(a.securityId)?.length ?? 0) > 0)).map((a) => a.id);
-    const days = await repo.priceDates(q, own, priceHistory.window.upTo, priceHistory.window.dates);
-    const since = days.length >= priceHistory.window.dates ? days[priceHistory.window.dates - 1]! : null;
+    // Each need's start; the window starts at the earliest, and a need without enough days takes every price.
+    let since: IsoDate | null = null;
+    for (const need of needsOf(priceHistory)) {
+      const days = await repo.priceDates(q, own, need.upTo, need.dates);
+      const start = days.length >= need.dates ? days[need.dates - 1]! : null;
+      if (!start) {
+        since = null;
+        break;
+      }
+      if (!since || start < since) since = start;
+    }
     if (since) history = { since };
     manual = since ? await repo.pricesSince(q, assetIds, since) : await repo.listPrices(q, assetIds);
   }
@@ -182,16 +234,29 @@ async function load(q: Queryable, market: MarketData, portfolio: InvestmentPortf
   return { portfolio, assets: raw.map((a) => ({ ...a, security: a.securityId ? (byId.get(a.securityId) ?? null) : null })), transactions, manual, quotes, valuations, actions, events, priceHistory: history };
 }
 
-/** Each stock's recorded prices, in their loaded (chronological) order — one pass instead of one scan per stock. */
+const byAssetOf = new WeakMap<Loaded, Map<number, InvestmentPriceRecord[]>>();
+
+/**
+ * Each stock's recorded prices, in their loaded (chronological) order — one pass instead of one scan per stock,
+ * made once per load (the lists belong to that load's records, which nothing modifies; read them, never change them).
+ */
 function manualByAsset(l: Loaded): Map<number, InvestmentPriceRecord[]> {
+  const known = byAssetOf.get(l);
+  if (known) return known;
   const out = new Map<number, InvestmentPriceRecord[]>();
   for (const p of l.manual) {
     const list = out.get(p.assetId);
     if (list) list.push(p);
     else out.set(p.assetId, [p]);
   }
+  byAssetOf.set(l, out);
   return out;
 }
+
+const NO_PRICES: readonly InvestmentPriceRecord[] = Object.freeze([]);
+
+/** One stock's loaded prices, in loaded order: exactly `l.manual.filter((p) => p.assetId === assetId)`, without scanning every price. */
+export const pricesOf = (l: Loaded, assetId: number): readonly InvestmentPriceRecord[] => manualByAsset(l).get(assetId) ?? NO_PRICES;
 
 const manualPoint = (p: InvestmentPriceRecord): PricePoint => ({ price: p.price, date: p.priceDate, source: 'manual', dataType: 'manual', provider: null, retrievedAt: null, time: p.priceTime });
 const quotePoint = (q: MarketQuote): PricePoint => ({ price: q.price, date: q.marketDate, source: 'provider', dataType: q.dataType, provider: q.provider, retrievedAt: q.retrievedAt });
@@ -334,7 +399,7 @@ export type Computed = ReturnType<typeof compute>;
  * for the same portfolio record (any change to it misses), day and price history. Callers enable it where
  * nothing in the scope writes a portfolio's transactions, prices, valuations, assets or corporate actions.
  */
-const computedMemo = new AsyncLocalStorage<Map<string, { portfolio: string; value: Promise<{ l: Loaded; c: Computed }> }>>();
+const computedMemo = new AsyncLocalStorage<Map<string, { portfolio: string; history: PriceHistory; value: Promise<{ l: Loaded; c: Computed }> }>>();
 
 /** Run `fn` with the computed-portfolio memo (nested calls share the outer one). */
 export function withComputedMemo<T>(fn: () => Promise<T>): Promise<T> {
@@ -349,15 +414,16 @@ export async function loadComputed(q: Queryable, market: MarketData, portfolio: 
   };
   const memo = computedMemo.getStore();
   if (!memo) return run();
-  const key = `${portfolio.id}|${today}|${historyKey(priceHistory)}`;
+  const scope = `${portfolio.id}|${today}|`;
+  const key = scope + historyKey(priceHistory);
   const record = JSON.stringify(portfolio);
   const hit = memo.get(key);
   if (hit && hit.portfolio === record) return hit.value;
-  // The whole history, already computed in this scope, gives every figure and point a narrower load would.
-  const whole = memo.get(`${portfolio.id}|${today}|all`);
-  if (whole && whole.portfolio === record) return whole.value;
+  // Records already loaded in this scope that hold everything this load needs (the whole history gives every
+  // figure and point a narrower load would; a window, any window made of some of its needs).
+  for (const [k, e] of memo) if (k.startsWith(scope) && e.portfolio === record && covers(e.history, priceHistory)) return e.value;
   const value = run();
-  memo.set(key, { portfolio: record, value });
+  memo.set(key, { portfolio: record, history: priceHistory, value });
   // A failed computation is never reused.
   value.catch(() => memo.get(key)?.value === value && memo.delete(key));
   return value;
@@ -442,7 +508,7 @@ export const DETAIL_PERFORMANCE_POINTS = 240;
  * Prices the detail needs: valued by holdings, the window of its performance chart's last dates (every
  * figure and point is then exactly as from the whole history); valued by statements, the latest only.
  */
-const detailPrices = (p: InvestmentPortfolio, today: IsoDate): PriceHistory =>
+export const detailPrices = (p: InvestmentPortfolio, today: IsoDate): PriceHistory =>
   p.valuationMode === 'holdings' ? { window: { upTo: today, dates: DETAIL_PERFORMANCE_POINTS } } : 'latest';
 
 /** Each stock's latest recorded price, newest first (the full list is paged: portfolioPrices). */
@@ -487,16 +553,20 @@ export async function getPortfolioDetail(q: Queryable, market: MarketData, id: n
 
 const chartPoint = (p: PricePoint): PriceChartPoint => ({ date: p.date, price: p.price, source: p.source, dataType: p.dataType, provider: p.provider });
 
-/** One stock's recorded prices (about the last 13 months) for its chart, with your trades and average cost. Nothing is filled in between. */
-export async function priceHistory(q: Queryable, market: MarketData, assetId: number, today: IsoDate): Promise<InvestmentPriceHistory> {
+/**
+ * One stock's recorded prices (about the last 13 months) for its chart, with your trades and average cost. Nothing is filled in between.
+ * `history` 'all': the same chart from every stock's whole history (the equivalence tests compare the two).
+ */
+export async function priceHistory(q: Queryable, market: MarketData, assetId: number, today: IsoDate, history?: 'all'): Promise<InvestmentPriceHistory> {
   const a = await requireAsset(q, assetId);
   const portfolio = await requirePortfolio(q, a.portfolioId);
-  const l = await load(q, market, portfolio);
+  // This stock's own prices only (its whole history); the chart reads nothing of the other stocks' prices.
+  const l = await load(q, market, portfolio, history ?? { stock: assetId });
   const asset = l.assets.find((x) => x.id === assetId)!;
   // Five years (the chart's longest period) plus the price just before it; recorded prices only.
   const since = addDays(today, -PRICE_HISTORY_DAYS);
   // The chart is daily: a day with several readings shows its last one.
-  const manual = dailyPoints(l.manual.filter((p) => p.assetId === assetId).map(manualPoint));
+  const manual = dailyPoints(pricesOf(l, assetId).map(manualPoint));
   const quotes = asset.securityId ? dailyPoints((l.quotes.get(asset.securityId) ?? []).map(quotePoint)) : [];
   const valuedBy = asset.priceSource === 'provider' && quotes.length ? 'provider' : 'manual';
   const recent = (list: PricePoint[]) => list.filter((p) => p.date >= since && p.date <= today).map(chartPoint);

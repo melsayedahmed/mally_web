@@ -3,7 +3,17 @@
  * NUMERIC and DATE columns already arrive as exact strings (see db/client.ts);
  * TIMESTAMPTZ arrives as Date and is serialised to ISO-8601.
  */
-const camel = (key: string) => key.replace(/_([a-z0-9])/g, (_, c: string) => c.toUpperCase());
+const toCamel = (key: string) => key.replace(/_([a-z0-9])/g, (_, c: string) => c.toUpperCase());
+/** Column names come from code (a small, fixed set): each is converted once, not once per row (the same result). */
+const camelOf = new Map<string, string>();
+const camel = (key: string) => {
+  let name = camelOf.get(key);
+  if (name === undefined) {
+    name = toCamel(key);
+    if (camelOf.size < 5000) camelOf.set(key, name);
+  }
+  return name;
+};
 
 export function mapRow<T>(row: Record<string, unknown>): T {
   const out: Record<string, unknown> = {};

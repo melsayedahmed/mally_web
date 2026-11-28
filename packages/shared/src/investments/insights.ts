@@ -383,6 +383,27 @@ const median = (xs: number[]) => {
 
 /** Volatility, drawdown and monthly returns of a series of return steps (each from the previous record). */
 export function riskFromSteps(steps: readonly ReturnStep[], baselineDate: IsoDate | null, from: IsoDate | null, to: IsoDate): RiskAnalysis {
+  const series: RiskAnalysis['series'] = [];
+  const { volatility, maxDrawdown } = riskOfSteps(steps, baselineDate, series);
+  const months = new Map<string, ReturnStep[]>();
+  for (const s of steps) months.set(s.date.slice(0, 7), [...(months.get(s.date.slice(0, 7)) ?? []), s]);
+  const monthly = [...months]
+    .map(([month, list]) => ({ month, return: pct(chain(list).minus(1)), since: list[0]!.from, steps: list.length }))
+    .sort((a, b) => b.month.localeCompare(a.month));
+
+  return { from, to, volatility, maxDrawdown, series, monthly };
+}
+
+/**
+ * The volatility and maximum drawdown of riskFromSteps alone (exactly its figures: the same computation, without
+ * the index series and monthly returns), for callers that read only these two — e.g. each stock of an analysis.
+ */
+export function volatilityAndDrawdown(steps: readonly ReturnStep[], baselineDate: IsoDate | null): Pick<RiskAnalysis, 'volatility' | 'maxDrawdown'> {
+  return riskOfSteps(steps, baselineDate, null);
+}
+
+/** Volatility and drawdown of the steps; the index / drawdown series is written to `series` when one is given. */
+function riskOfSteps(steps: readonly ReturnStep[], baselineDate: IsoDate | null, series: RiskAnalysis['series'] | null): Pick<RiskAnalysis, 'volatility' | 'maxDrawdown'> {
   const n = steps.length;
   const gap = median(steps.map((s) => daysBetween(s.from, s.date)));
   let volatility: Volatility = { available: false, reason: 'too_few', observations: n, medianGapDays: gap, stepStdev: null, annualized: null };
@@ -394,13 +415,12 @@ export function riskFromSteps(steps: readonly ReturnStep[], baselineDate: IsoDat
     volatility = { ...volatility, available: true, reason: null, stepStdev: pct(sd), annualized: pct(sd.times(new FinanceDecimal(TRADING_DAYS_PER_YEAR).sqrt())) };
   }
 
-  const series: RiskAnalysis['series'] = [];
   let index = ONE;
   let peak = ONE;
   let peakDate = baselineDate;
   let worst = new FinanceDecimal(0);
   let dd: Drawdown = { available: false, reason: 'too_few', percent: null, peakDate: null, troughDate: null, recoveryDate: null };
-  if (baselineDate) series.push({ date: baselineDate, index: '1.0000', drawdown: '0.00' });
+  if (baselineDate) series?.push({ date: baselineDate, index: '1.0000', drawdown: '0.00' });
   for (const s of steps) {
     index = index.times(ONE.plus(s.r));
     if (index.gte(peak)) {
@@ -413,17 +433,10 @@ export function riskFromSteps(steps: readonly ReturnStep[], baselineDate: IsoDat
       worst = down;
       dd = { available: true, reason: null, percent: pct(down), peakDate, troughDate: s.date, recoveryDate: null };
     }
-    series.push({ date: s.date, index: index.toDecimalPlaces(4, FinanceDecimal.ROUND_HALF_UP).toFixed(4), drawdown: pct(down) });
+    series?.push({ date: s.date, index: index.toDecimalPlaces(4, FinanceDecimal.ROUND_HALF_UP).toFixed(4), drawdown: pct(down) });
   }
   if (!dd.available && n >= 1) dd = { available: true, reason: null, percent: '0.00', peakDate: null, troughDate: null, recoveryDate: null };
-
-  const months = new Map<string, ReturnStep[]>();
-  for (const s of steps) months.set(s.date.slice(0, 7), [...(months.get(s.date.slice(0, 7)) ?? []), s]);
-  const monthly = [...months]
-    .map(([month, list]) => ({ month, return: pct(chain(list).minus(1)), since: list[0]!.from, steps: list.length }))
-    .sort((a, b) => b.month.localeCompare(a.month));
-
-  return { from, to, volatility, maxDrawdown: dd, series, monthly };
+  return { volatility, maxDrawdown: dd };
 }
 
 /** The steps of a value series inside (from, to] and the baseline date they start from. */

@@ -269,6 +269,30 @@ export async function pricesSince(q: Queryable, assetIds: readonly number[], sin
   return mapRows<InvestmentPriceRecord>(rows);
 }
 
+/**
+ * One stock's whole price history and only the latest price of each other stock — in exactly `listPrices`'
+ * order. For a page about that stock: its own history, and the others' valuation (which uses nothing but
+ * their latest price — see `latestPrices`).
+ */
+export async function pricesOfOneStock(q: Queryable, assetIds: readonly number[], assetId: number): Promise<InvestmentPriceRecord[]> {
+  if (!assetIds.length) return [];
+  const { rows } = await q.query(
+    `SELECT ${PRICE} FROM investment_prices WHERE asset_id = $2 AND asset_id = ANY($1::int[])
+     UNION ALL
+     SELECT p.* FROM unnest($1::int[]) AS a(id)
+       CROSS JOIN LATERAL (
+         SELECT ${PRICE} FROM investment_prices
+          WHERE asset_id = a.id
+          ORDER BY price_date DESC, price_time DESC NULLS LAST, id DESC
+          LIMIT 1
+       ) p
+      WHERE a.id <> $2
+     ORDER BY asset_id, ${PRICE_ORDER}`,
+    [assetIds, assetId],
+  );
+  return mapRows<InvestmentPriceRecord>(rows);
+}
+
 /** How many prices a portfolio has recorded (all its stocks). */
 export async function priceCount(q: Queryable, portfolioId: number): Promise<number> {
   const { rows } = await q.query<{ n: number }>('SELECT count(*)::int AS n FROM investment_prices WHERE asset_id IN (SELECT id FROM investment_assets WHERE portfolio_id = $1)', [portfolioId]);

@@ -18,6 +18,7 @@ import {
   DEFAULT_EXIT_RULES,
   type ExitRules,
   type HoldingDecision,
+  type InvestmentPortfolio,
   type IsoDate,
   decisionSummary,
   holdingDecision,
@@ -28,11 +29,23 @@ import type { Database, Queryable } from '../db/client';
 import { runAsTenant } from '../db/tenant';
 import type { MarketData } from '../market-data/provider';
 import * as repo from '../repositories/investment-decisions.repo';
-import { riskWithPerformance } from './investment-intelligence.service';
-import { requirePortfolio } from './investments.service';
+import { decisionPrices, riskWithPerformance } from './investment-intelligence.service';
+import { type PriceHistory, joinWindows, requirePortfolio, withComputedMemo } from './investments.service';
 
-async function build(q: Queryable, market: MarketData, portfolioId: number, today: IsoDate, now: Date): Promise<{ report: Omit<DecisionReport, 'holdings'>; rows: HoldingDecision[] }> {
-  const run = await riskWithPerformance(q, market, portfolioId, today, now);
+/**
+ * `priceHistory`: what to load — the decision window (decisionPrices; every decision, target, stop and summary is
+ * exactly the whole history's), possibly joined with a window the caller computes next from the same load.
+ * The records are loaded once for the whole run (the risk report and the performance analysis share them).
+ */
+async function build(
+  q: Queryable,
+  market: MarketData,
+  portfolioId: number,
+  today: IsoDate,
+  now: Date,
+  priceHistory: PriceHistory = decisionPrices(today),
+): Promise<{ report: Omit<DecisionReport, 'holdings'>; rows: HoldingDecision[] }> {
+  const run = await withComputedMemo(() => riskWithPerformance(q, market, portfolioId, today, now, priceHistory));
   const rules: ExitRules = (await repo.getExitRules(q, portfolioId)) ?? DEFAULT_EXIT_RULES;
   const decidedAt = now.toISOString();
   const rows = run.report.holdings.map((h) => {
@@ -78,10 +91,13 @@ async function build(q: Queryable, market: MarketData, portfolioId: number, toda
   };
 }
 
-/** The decision report of one portfolio (read-only: the stored states only say what changed and when). */
-export async function decisionReport(q: Queryable, market: MarketData, portfolioId: number, today: IsoDate, now: Date = new Date()): Promise<DecisionReport> {
+/**
+ * The decision report of one portfolio (read-only: the stored states only say what changed and when).
+ * `priceHistory` 'all': the same report from the whole price history (the equivalence tests compare the two).
+ */
+export async function decisionReport(q: Queryable, market: MarketData, portfolioId: number, today: IsoDate, now: Date = new Date(), priceHistory?: 'all'): Promise<DecisionReport> {
   await requirePortfolio(q, portfolioId);
-  const [{ report, rows }, states] = await Promise.all([build(q, market, portfolioId, today, now), repo.listStates(q, portfolioId)]);
+  const [{ report, rows }, states] = await Promise.all([build(q, market, portfolioId, today, now, priceHistory), repo.listStates(q, portfolioId)]);
   return {
     ...report,
     holdings: rows
@@ -107,11 +123,19 @@ const NOTE = 'هذا تحليل لبياناتك المسجلة وليس توص�
  * `monitorDecisions` after a price write committed on its own: in its own transaction (savepoint), under the
  * portfolio's lock and reading only once it holds it, so checks for the same portfolio run one at a time and
  * the last one sees every saved price (two overlapping checks can never leave an older evaluation in place).
+ * `next`: the prices of what the caller computes right after from the same load (the portfolio page): the one
+ * load, made under the lock, then holds both.
  */
-export function monitorDecisionsLocked(db: Database, market: MarketData, portfolioId: number, today: IsoDate): Promise<{ evaluated: number; notified: number }> {
+export function monitorDecisionsLocked(
+  db: Database,
+  market: MarketData,
+  portfolioId: number,
+  today: IsoDate,
+  next?: (p: InvestmentPortfolio) => PriceHistory,
+): Promise<{ evaluated: number; notified: number }> {
   return db.transaction(async (tx) => {
-    await requirePortfolio(tx, portfolioId, true);
-    return monitorDecisions(tx, market, portfolioId, today);
+    const p = await requirePortfolio(tx, portfolioId, true);
+    return monitorDecisions(tx, market, portfolioId, today, new Date(), next ? joinWindows(decisionPrices(today), next(p)) : undefined);
   });
 }
 
@@ -120,10 +144,17 @@ export function monitorDecisionsLocked(db: Database, market: MarketData, portfol
  * many notifications were created. Safe to run repeatedly: an unchanged
  * decision, target or stop notifies nothing new.
  */
-export async function monitorDecisions(q: Queryable, market: MarketData, portfolioId: number, today: IsoDate, now: Date = new Date()): Promise<{ evaluated: number; notified: number }> {
+export async function monitorDecisions(
+  q: Queryable,
+  market: MarketData,
+  portfolioId: number,
+  today: IsoDate,
+  now: Date = new Date(),
+  priceHistory?: PriceHistory,
+): Promise<{ evaluated: number; notified: number }> {
   const portfolio = await requirePortfolio(q, portfolioId);
   if (portfolio.status !== 'active') return { evaluated: 0, notified: 0 };
-  const { rows } = await build(q, market, portfolioId, today, now);
+  const { rows } = await build(q, market, portfolioId, today, now, priceHistory);
   const before = await repo.listStates(q, portfolioId);
   let notified = 0;
   for (const r of rows) {

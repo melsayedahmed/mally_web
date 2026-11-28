@@ -18,7 +18,7 @@ import type { Database } from '../db/client';
 import { afterCommit } from '../lib/early-commit';
 import type { MarketData } from '../market-data/provider';
 import { monitorDecisionsLocked } from './investment-decisions.service';
-import { getPortfolioDetail, withComputedMemo } from './investments.service';
+import { detailPrices, getPortfolioDetail, withComputedMemo } from './investments.service';
 
 interface Slot {
   /** The latest follow-up (running or waiting). */
@@ -75,7 +75,8 @@ export function checkAndDetail(req: FastifyRequest, db: Database, market: Market
   return followUpPortfolio(`${portfolioId}|${JSON.stringify(req.auth?.display ?? null)}`, () =>
     afterCommit(req, () =>
       withComputedMemo(async () => {
-        const decisionCheck = await monitorDecisionsLocked(db, market, portfolioId, today()).then(
+        // One load for both: the decision window joined with the page's own (the page then reads that load).
+        const decisionCheck = await monitorDecisionsLocked(db, market, portfolioId, today(), (p) => detailPrices(p, today())).then(
           () => 'done' as const,
           (err: unknown) => (req.log.error({ err }, 'Decision check failed'), 'failed' as const),
         );

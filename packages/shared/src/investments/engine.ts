@@ -877,15 +877,29 @@ export interface PerformancePoint {
   netInvested: MoneyString;
 }
 
-/** Latest price on or before `date` from a list sorted by date ascending. */
-function priceOn(list: readonly PricePoint[] | undefined, date: IsoDate): PricePoint | null {
-  if (!list) return null;
-  let found: PricePoint | null = null;
-  for (const p of list) {
-    if (p.date > date) break;
-    found = p;
-  }
-  return found;
+/** What a series point reads from the replay at the end of a day: net invested, cash + held subscription money, open holdings. */
+interface DayEnd {
+  date: IsoDate;
+  netInvested: MoneyString;
+  base: Money;
+  holdings: { assetId: number; quantity: FinanceDecimal; costBasis: Money }[];
+}
+
+/**
+ * Latest price on or before a date from a list sorted by date ascending — the list read up to its first price
+ * after the date, the one before it is the answer. Asked for dates in ascending order (as a series is built), so
+ * each list is read once in all: the first price after a date never moves back for a later date.
+ */
+function priceLookup(pricesByAsset: ReadonlyMap<number, readonly PricePoint[]>): (assetId: number, date: IsoDate) => PricePoint | null {
+  const read = new Map<number, number>();
+  return (assetId, date) => {
+    const list = pricesByAsset.get(assetId);
+    if (!list) return null;
+    let i = read.get(assetId) ?? 0;
+    while (i < list.length && list[i]!.date <= date) i++;
+    read.set(assetId, i);
+    return i > 0 ? list[i - 1]! : null;
+  };
 }
 
 /**
@@ -919,15 +933,33 @@ export function performanceSeries(
   if (!firstTx) return [];
   const sorted = [...dates].filter((d) => d >= firstTx).sort().slice(-maxPoints);
   const points: PerformancePoint[] = [];
+  // One replay instead of one per date: the state a replay up to a date reaches is the state at the end of the
+  // last day with a transaction or corporate action on or before it (the steps are ordered by date first, so a
+  // replay up to a date runs exactly the first steps of the whole one). Kept per such day: what a point reads.
+  const days: DayEnd[] = [];
+  replayInvestments(txs, {
+    events,
+    onDayEnd: (date, state) => {
+      const holdings: DayEnd['holdings'] = [];
+      // Same holdings in the same order as the state's own (quantities and costs are immutable values).
+      for (const h of state.holdings.values()) if (h.quantity.gt(0)) holdings.push({ assetId: h.assetId, quantity: h.quantity, costBasis: h.costBasis });
+      days.push({ date, netInvested: stockNetInvested(state).toString(), base: state.cash.plus(state.subscriptionHeld), holdings });
+    },
+  });
+  // Before the first such day: the empty state (as a replay up to that date gives).
+  const empty = emptyState();
+  const NO_DAY: DayEnd = { date: firstTx, netInvested: stockNetInvested(empty).toString(), base: empty.cash.plus(empty.subscriptionHeld), holdings: [] };
+  const lookup = priceLookup(pricesByAsset);
+  let di = -1;
   for (const date of sorted) {
-    const { state } = replayInvestments(txs, { upTo: date, events });
-    const netInvested = stockNetInvested(state).toString();
+    while (di + 1 < days.length && days[di + 1]!.date <= date) di++;
+    const day = di >= 0 ? days[di]! : NO_DAY;
+    const netInvested = day.netInvested;
     let value: Money | null = null;
     if (mode === 'holdings') {
-      value = state.cash.plus(state.subscriptionHeld);
-      for (const h of state.holdings.values()) {
-        if (!h.quantity.gt(0)) continue;
-        const p = priceOn(pricesByAsset.get(h.assetId), date);
+      value = day.base;
+      for (const h of day.holdings) {
+        const p = lookup(h.assetId, date);
         value = value.plus(p ? Money.fromDecimal(h.quantity.times(p.price).times(priceAdjustment(events, h.assetId, p.date, date))) : h.costBasis);
       }
     } else {

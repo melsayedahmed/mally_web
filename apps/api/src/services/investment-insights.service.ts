@@ -62,6 +62,7 @@ import {
   rebalance,
   replayInvestments,
   riskFromSteps,
+  volatilityAndDrawdown,
   stepsInPeriod,
   toPercentString,
 } from '@pfm/shared';
@@ -86,9 +87,19 @@ const notFuture = (date: IsoDate, today: IsoDate, field: string) => {
 const activeOnly = (p: InvestmentPortfolio) => {
   if (p.status !== 'active') throw new FinancialRuleError('INVALID_STATE', 'المحفظة الاستثمارية مؤرشفة؛ أعد تفعيلها أولاً');
 };
-/** Every recorded value (the page's chart keeps the latest 240; the analysis needs them all). */
-export const fullSeries = (l: Loaded, c: Computed, today: IsoDate): PerformancePoint[] =>
-  performanceSeries(
+const fullSeriesOf = new WeakMap<Computed, { l: Loaded; today: IsoDate; series: PerformancePoint[] }[]>();
+
+/**
+ * Every recorded value (the page's chart keeps the latest 240; the analysis needs them all). Built once per
+ * computed portfolio and day: a request that reads it twice (the risk report reads it, and the performance
+ * analysis it calls does too) gets the same points. Kept with those objects only — a new load is a new series.
+ * Read it, never change it.
+ */
+export const fullSeries = (l: Loaded, c: Computed, today: IsoDate): PerformancePoint[] => {
+  const known = fullSeriesOf.get(c);
+  const hit = known?.find((e) => e.l === l && e.today === today);
+  if (hit) return hit.series;
+  const series = performanceSeries(
     l.portfolio.valuationMode,
     l.transactions,
     c.series,
@@ -97,6 +108,9 @@ export const fullSeries = (l: Loaded, c: Computed, today: IsoDate): PerformanceP
     100_000,
     l.events,
   );
+  fullSeriesOf.set(c, [...(known ?? []), { l, today, series }]);
+  return series;
+};
 
 // ---------------------------------------------------------------- dividends
 
@@ -625,15 +639,22 @@ export async function removeManualIndexClose(db: Database, market: MarketData, i
 
 // ---------------------------------------------------------------- performance and risk
 
+/**
+ * `priceHistory`: the whole history (the page, the reports). The decision check passes its window
+ * (decisionPrices): then the risk figures (portfolio and each stock, from the one-year start on) and the
+ * periods that start inside the window are exactly the whole history's; the "since inception" period and the
+ * number of recorded values are not, and the decision check reads neither.
+ */
 export async function performanceAnalysis(
   q: Queryable,
   market: MarketData,
   portfolioId: number,
   today: IsoDate,
   custom: { from?: IsoDate | undefined; to?: IsoDate | undefined },
+  priceHistory: PriceHistory = 'all',
 ): Promise<InvestmentPerformanceAnalysis> {
   const portfolio = await requirePortfolio(q, portfolioId);
-  const { l, c } = await loadComputed(q, market, portfolio, today);
+  const { l, c } = await loadComputed(q, market, portfolio, today, priceHistory);
   const series = fullSeries(l, c, today);
   const benchmark = (await benchmarkStatuses(q, market)).find((b) => b.id === 'EGX30')!;
   const firstDate = series.find((p) => p.value !== null)?.date ?? null;
@@ -661,7 +682,8 @@ export async function performanceAnalysis(
     risk: riskFromSteps(steps, baselineDate, riskFrom, riskTo),
     stocks: open.map((h) => {
       const s = priceSteps(adjustedTo(l, h.asset.id, c.series.get(h.asset.id) ?? [], riskTo), riskFrom, riskTo);
-      const r = riskFromSteps(s.steps, s.baselineDate, riskFrom, riskTo);
+      // Only these two figures are read per stock (the same computation, without the index series and months).
+      const r = volatilityAndDrawdown(s.steps, s.baselineDate);
       return {
         assetId: h.asset.id,
         name: h.asset.name,
@@ -795,7 +817,7 @@ const dashboardPrices =
  * are the very points of the whole series; the engine is asked for that many latest points).
  */
 function dashboardSeries(l: Loaded, c: Computed, today: IsoDate): PerformancePoint[] {
-  const since = typeof l.priceHistory === 'object' ? l.priceHistory.since : null;
+  const since = typeof l.priceHistory === 'object' && 'since' in l.priceHistory ? l.priceHistory.since : null;
   if (!since) return fullSeries(l, c, today);
   // The series' days from `since` on, by performanceSeries' own rule (transactions, events, prices; holdings mode).
   const days = new Set<IsoDate>();
