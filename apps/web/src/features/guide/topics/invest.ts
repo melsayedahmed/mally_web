@@ -311,6 +311,7 @@ export const INVEST_TOPICS: GuideTopic[] = [
       L('التوزيع والتركّز مع تنبيه عند تجاوز الحدود (25% / 40% للسهم افتراضياً).', 'Allocation and concentration, with a warning above the thresholds (25% / 40% per stock by default).'),
       L('الأداء الموزون زمنياً لعدة فترات، والتذبذب وأقصى تراجع عند توفر بيانات كافية.', 'Time-weighted performance over several periods, and volatility and maximum drawdown when there is enough data.'),
       L('تسوية النقدية: «متاح الآن» و«تحت التسوية» لحصيلة البيع اللي لسه ما اتسوتش، مع اختيار T+0 إلى T+3 للمحفظة (T+2 افتراضياً).', 'Cash settlement: “Available now” and “Settling” for sale proceeds not yet settled, with T+0 to T+3 chosen for the portfolio (T+2 by default).'),
+      L('تبويب «الأسعار»: كل الأسعار المسجلة، الأحدث أولاً، صفحة بصفحة؛ وفي لوحة السهم أسعاره هو.', 'The “Prices” tab: every recorded price, newest first, page by page; a stock’s panel lists its own.'),
       L('«المزيد» فيه «استيراد كشف ثاندر»، والتوزيعة النقدية تتسجل من غير سهم وتتربط بسهمها بعدين من تبويب التوزيعات.', '“More” has “Import a Thndr statement”, and a cash dividend can be recorded without its stock and linked to it later from the dividends tab.'),
     ],
     workflows: [
@@ -733,6 +734,7 @@ export const INVEST_TOPICS: GuideTopic[] = [
       L('الأسعار تُدخل كما تداولت فعلاً. المنح والتجزئة تُسجَّل كإجراء مؤسسي، والنظام يحسب السلسلة المعدّلة بنفسه — لا تضرب الأسعار في ×1.5 يدوياً.', 'Prices are entered as actually traded. Bonus shares and splits are recorded as corporate actions and the system computes the adjusted series itself — don’t multiply prices by ×1.5 by hand.'),
       L('الصندوق يُسعَّر بسعر الوثيقة (NAV) بلا فتح أو أعلى أو أقل.', 'A fund is priced at its NAV per unit, with no open, high or low.'),
       L('إدخال سعر يوم موجود يعدّله ويُحفظ القديم في سجل التعديلات.', 'Entering a price for a day that has one replaces it and keeps the old one in the change history.'),
+      L('الأسعار المحفوظة تبقى محفوظة حتى لو تعذّر تحديث أرقام محفظة بعدها مباشرة؛ تُذكر لك وتُحدَّث الأرقام عند فتح المحفظة.', 'Saved prices stay saved even if a portfolio’s figures can’t be updated right after; you’re told, and the figures update when you open the portfolio.'),
     ],
     cautions: [
       L('الأسعار فقط: لا تتغير أي عملية أو كمية أو تكلفة أو رصيد محفظة.', 'Prices only: no transaction, quantity, cost or wallet balance changes.'),

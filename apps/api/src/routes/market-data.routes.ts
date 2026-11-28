@@ -59,12 +59,16 @@ export function marketDataRoutes(app: FastifyInstance, db: Database, market: Mar
     if (!result.dryRun) {
       // The save is committed on its own (its portfolios are locked for the write only). Then the decision
       // checks (targets, stops, exit rules), once per portfolio, each in a transaction of its own under that
-      // portfolio's lock; a failure is logged and never undoes the save.
+      // portfolio's lock. A failure never undoes the save: the answer names those portfolios (followUp),
+      // whose follow-up can be run again alone.
       await commitNow(req);
+      const failed: number[] = [];
       for (const id of result.portfolioIds) {
         // Shared with the single updates of the same portfolio waiting for theirs (the figures go unused here).
-        await checkAndDetail(req, db, market, id).catch((err: unknown) => req.log.error({ err }, 'Decision check failed'));
+        const outcome = await checkAndDetail(req, db, market, id).catch((err: unknown) => (req.log.error({ err }, 'Price follow-up failed'), null));
+        if (!outcome || outcome.decisionCheck === 'failed') failed.push(id);
       }
+      return { data: { ...result, followUp: { status: failed.length ? 'failed' : 'done', failedPortfolios: failed, retry: failed.length ? '/api/investments/portfolios/:id/follow-up' : null } } };
     }
     return { data: result };
   });

@@ -207,11 +207,25 @@ export const investmentPriceSchema = z
     high: optionalBarPrice.optional().transform((v) => v ?? null),
     low: optionalBarPrice.optional().transform((v) => v ?? null),
     volume: optionalVolume.optional().transform((v) => v ?? null),
+    /** One id per price the app saves: the same price sent again (a retry after a lost answer) is not saved twice. */
+    requestId,
   })
   .superRefine((v, ctx) => {
     for (const p of barProblems(v)) ctx.addIssue({ code: 'custom', path: [p.path], message: p.message });
   });
 export type InvestmentPriceInput = z.output<typeof investmentPriceSchema>;
+
+/**
+ * What follows a saved price (sent beside the response's data): the portfolio's decision check and its figures.
+ * 'done': both ran (decisionCheck says whether the check itself succeeded). 'failed': the price IS saved, but its
+ * figures could not be built now (data is null) — call retry (POST, no body): it never saves the price again.
+ */
+export interface PriceWriteFollowUp {
+  status: 'done' | 'failed';
+  decisionCheck: 'done' | 'failed' | 'skipped' | 'unknown';
+  /** The follow-up alone, to call again (null when nothing needs retrying). */
+  retry: string | null;
+}
 
 export const investmentValuationSchema = z.object({ valuationDate: isoDate, value: nonNegativeMoney, note: optionalText(300) });
 export type InvestmentValuationInput = z.output<typeof investmentValuationSchema>;
@@ -427,7 +441,10 @@ export interface InvestmentPortfolioDetail extends InvestmentPortfolioSummary {
   holdings: InvestmentHolding[];
   transactions: InvestmentTransaction[];
   valuations: InvestmentValuation[];
+  /** Each stock's latest recorded price, newest first (the whole list is paged: GET /api/investments/portfolios/:id/prices). */
   prices: InvestmentPriceRecord[];
+  /** How many prices the portfolio has recorded in all. */
+  priceCount: number;
   performance: PerformancePoint[];
   market: MarketDataStatus;
   /** Each sale's cost of the shares sold and realized result (weighted average cost). */

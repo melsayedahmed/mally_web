@@ -46,9 +46,13 @@ import type {
   MarketBenchmarkId,
   MarketIndexHistory,
   MarketIndexManualCloseInput,
+  InvestmentPriceRecord,
+  Paged,
 } from '@pfm/shared';
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api } from '../../lib/api';
+import { t as tl } from '@pfm/shared';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useToast } from '../../components/ui/Toast';
+import { ApiError, api } from '../../lib/api';
 
 export const INVESTMENTS_KEY = 'investments';
 
@@ -241,7 +245,35 @@ export const useClouds = (portfolioId?: number) =>
 
 export const useCloud = (id: number) => useQuery({ queryKey: [INVESTMENTS_KEY, 'cloud', id], queryFn: () => api.get<CloudDetail>(`/investments/clouds/${id}`), enabled: id > 0 });
 
+/** A recorded price page by page, newest first (the portfolio's, or one stock's). */
+export const usePortfolioPrices = (portfolioId: number, opts: { assetId?: number; page: number; pageSize: number }) =>
+  useQuery({
+    queryKey: [INVESTMENTS_KEY, 'prices', portfolioId, opts.assetId ?? 'all', opts.page, opts.pageSize],
+    queryFn: () => api.get<Paged<InvestmentPriceRecord>>(`/investments/portfolios/${portfolioId}/prices`, { ...opts }),
+    placeholderData: keepPreviousData,
+    enabled: portfolioId > 0,
+  });
+
 export function useInvestmentMutations() {
+  const toast = useToast();
+  /**
+   * A price write: the price is saved whenever the answer is a success. When its follow-up (the portfolio's
+   * figures and decision check) failed, it is run once more on its own — never the save — and only if that
+   * fails too is the user told, accurately: saved, the figures will follow.
+   */
+  const priceWrite = async (method: 'PUT' | 'DELETE', path: string, body?: unknown): Promise<Detail | null> => {
+    const answer = await api.send<Detail | null>(method, path, body);
+    const retry = answer.followUp?.status === 'failed' || answer.followUp?.decisionCheck === 'failed' ? answer.followUp.retry : null;
+    if (!retry) return answer.data;
+    try {
+      const again = await api.send<Detail | null>('POST', retry.replace(/^\/api/, ''));
+      if (again.followUp?.status === 'done' && again.followUp.decisionCheck !== 'failed') return again.data;
+    } catch {
+      /* told below */
+    }
+    toast.info(tl('تم حفظ السعر، لكن تعذّر تحديث أرقام المحفظة الآن. ستُحدَّث عند فتحها مرة أخرى.'));
+    return answer.data;
+  };
   return {
     createPortfolio: useRefreshingMutation((body: unknown) => api.post<Detail>('/investments/portfolios', body)),
     updatePortfolio: useRefreshingMutation(({ id, body }: { id: number; body: unknown }) => api.put<Detail>(`/investments/portfolios/${id}`, body)),
@@ -260,10 +292,16 @@ export function useInvestmentMutations() {
     correct: useRefreshingMutation(({ id, body }: { id: number; body: unknown }) => api.post<{ transactionId: number; portfolio: Detail }>(`/investments/transactions/${id}/correct`, body)),
     updateNotes: useRefreshingMutation(({ id, notes }: { id: number; notes: string }) => api.put<Detail>(`/investments/transactions/${id}/notes`, { notes })),
     assignDividendStock: useRefreshingMutation(({ id, assetId }: { id: number; assetId: number }) => api.put<Detail>(`/investments/transactions/${id}/stock`, { assetId })),
-    updatePrice: useRefreshingMutation(({ id, body }: { id: number; body: unknown }) => api.put<Detail>(`/investments/prices/${id}`, body)),
+    updatePrice: useRefreshingMutation(({ id, body }: { id: number; body: unknown }) => priceWrite('PUT', `/investments/prices/${id}`, body)),
     updateValuation: useRefreshingMutation(({ id, body }: { id: number; body: unknown }) => api.put<Detail>(`/investments/valuations/${id}`, body)),
-    setPrice: useRefreshingMutation(({ assetId, body }: { assetId: number; body: unknown }) => api.put<Detail>(`/investments/assets/${assetId}/price`, body)),
-    removePrice: useRefreshingMutation((id: number) => api.delete<Detail>(`/investments/prices/${id}`)),
+    setPrice: useRefreshingMutation(({ assetId, body }: { assetId: number; body: unknown }) => priceWrite('PUT', `/investments/assets/${assetId}/price`, body)),
+    // Deleting a price that is already gone (a retry after a lost answer) is done, not an error.
+    removePrice: useRefreshingMutation((id: number) =>
+      priceWrite('DELETE', `/investments/prices/${id}`).catch((err: unknown) => {
+        if (err instanceof ApiError && err.status === 404) return null;
+        throw err;
+      }),
+    ),
     setValuation: useRefreshingMutation(({ portfolioId, body }: { portfolioId: number; body: unknown }) => api.put<Detail>(`/investments/portfolios/${portfolioId}/valuations`, body)),
     removeValuation: useRefreshingMutation((id: number) => api.delete<Detail>(`/investments/valuations/${id}`)),
     setConcentrationLimit: useRefreshingMutation(({ id, limit }: { id: number; limit: string }) => api.post<Detail>(`/investments/portfolios/${id}/concentration-limit`, { limit })),

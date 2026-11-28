@@ -68,6 +68,11 @@ export interface BulkPricesResult {
   issues: BulkRowIssue[];
   /** Portfolios whose prices changed. */
   portfolioIds: number[];
+  /**
+   * After a save: each portfolio's decision check and figures. 'failed': the prices ARE saved; those portfolios'
+   * follow-up can be run again with retry (POST /api/investments/portfolios/:id/follow-up, no body).
+   */
+  followUp?: { status: 'done' | 'failed'; failedPortfolios: number[]; retry: string | null };
 }
 
 /** What the bulk screen lists: every asset of an active portfolio, grouped by symbol (assets without one stand alone). */

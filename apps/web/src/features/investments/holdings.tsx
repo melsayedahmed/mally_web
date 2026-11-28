@@ -17,6 +17,7 @@ import { EmptyState } from '../../components/ui/States';
 import { cn } from '../../lib/cn';
 import { formatShortDate } from '../../lib/format';
 import { priceStamp } from './price-stamp';
+import { RecordedPrices } from './recorded-prices';
 import { AlertsPanel } from './alerts';
 import { PriceChartPanel } from './price-chart';
 import { ActionsMenu, ChangeText, type MenuAction, Monogram, PercentPill, PriceMeta, PriceSource, PriceText, formatPrice, formatQty } from './ui';
@@ -542,7 +543,6 @@ export function HoldingDetails({ detail, assetId, onAction, onClose }: { detail:
   const h = r.h;
   const active = detail.portfolio.status === 'active';
   const txs = detail.transactions.filter((t) => t.assetId === assetId);
-  const prices = detail.prices.filter((p) => p.assetId === assetId);
   const cell = (label: string, value: ReactNode) => (
     <div className="min-w-0 rounded-xl bg-slate-50 px-3 py-2.5 dark:bg-slate-800/50">
       <dt className="text-xs text-slate-500">{label}</dt>
@@ -605,22 +605,23 @@ export function HoldingDetails({ detail, assetId, onAction, onClose }: { detail:
           <h3 className="px-4 pb-1 text-sm font-bold text-slate-800 sm:px-5 dark:text-slate-100">{tl('عمليات السهم')}</h3>
           <TxList items={txs} showAsset={false} />
         </section>
-        {prices.length > 0 && (
-          <section>
-            <h3 className="pb-1 text-sm font-bold text-slate-800 dark:text-slate-100">{tl('الأسعار المسجلة')}</h3>
-            <ul className="divide-y divide-slate-100 text-sm dark:divide-slate-800">
-              {prices.map((p) => (
-                <li key={p.id} className="flex items-center justify-between gap-3 py-2">
-                  <span className="text-slate-500">
-                    {priceStamp(p)}
-                    {p.note ? ` · ${p.note}` : ''}
-                  </span>
-                  <PriceText value={p.price} className="font-semibold" />
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+        <section className="text-sm">
+          <RecordedPrices
+            portfolioId={detail.portfolio.id}
+            assetId={assetId}
+            initialSize={10}
+            title={<h3 className="pb-1 text-sm font-bold text-slate-800 dark:text-slate-100">{tl('الأسعار المسجلة')}</h3>}
+            render={(p) => (
+              <li key={p.id} className="flex items-center justify-between gap-3 py-2">
+                <span className="text-slate-500">
+                  {priceStamp(p)}
+                  {p.note ? ` · ${p.note}` : ''}
+                </span>
+                <PriceText value={p.price} className="font-semibold" />
+              </li>
+            )}
+          />
+        </section>
       </div>
     </Modal>
   );

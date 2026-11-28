@@ -81,7 +81,7 @@ describe('valuation from the latest price equals valuation from the whole histor
     await buy(p, daily, '100', '50');
     for (const n of [30, 20, 10, 5]) await price(daily, String(50 + n / 5), n);
     await price(daily, '58.75', 5); // same day again
-    const toEdit = (await ok(ctx.get(`/api/investments/portfolios/${p}`))).prices.find((x: any) => x.assetId === daily && x.priceDate === d(10));
+    const toEdit = (await ok(ctx.get(`/api/investments/portfolios/${p}/prices?pageSize=100`))).items.find((x: any) => x.assetId === daily && x.priceDate === d(10));
     await ok(ctx.put(`/api/investments/prices/${toEdit.id}`, { price: '61.25', priceDate: d(10) }));
 
     // Timed readings on the latest day, entered out of order; earlier untimed days.
@@ -104,7 +104,7 @@ describe('valuation from the latest price equals valuation from the whole histor
     await buy(p, deleted, '10', '100');
     await price(deleted, '101', 9);
     await price(deleted, '109', 4);
-    const latestId = (await ok(ctx.get(`/api/investments/portfolios/${p}`))).prices.find((x: any) => x.assetId === deleted && x.priceDate === d(4)).id;
+    const latestId = (await ok(ctx.get(`/api/investments/portfolios/${p}/prices?pageSize=100`))).items.find((x: any) => x.assetId === deleted && x.priceDate === d(4)).id;
     await ok(ctx.del(`/api/investments/prices/${latestId}`));
 
     // Held with no price at all (valued at cost, unpriced), each other asset type.
@@ -204,8 +204,8 @@ describe('the computed-portfolio memo', () => {
     await withComputedMemo(async () => {
       const first = await loadComputed(ctx.db, NO_MARKET_DATA, record, today());
       expect(await loadComputed(ctx.db, NO_MARKET_DATA, record, today())).toBe(first);
-      // Another day or price history is another entry; a changed record is computed afresh.
-      expect(await loadComputed(ctx.db, NO_MARKET_DATA, record, today(), 'latest')).not.toBe(first);
+      // A narrower price history reuses the whole history already computed (the same figures); a changed record is computed afresh.
+      expect(await loadComputed(ctx.db, NO_MARKET_DATA, record, today(), 'latest')).toBe(first);
       expect(await loadComputed(ctx.db, NO_MARKET_DATA, { ...record, concentrationLimit: '30.00' }, today())).not.toBe(first);
       expect(first.c).toEqual(outside[0]!.c);
     });

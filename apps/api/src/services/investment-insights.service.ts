@@ -70,7 +70,8 @@ import { NotFoundError } from '../lib/errors';
 import { type MarketData, NO_NEWS } from '../market-data/provider';
 import * as repo from '../repositories/investment-insights.repo';
 import * as invRepo from '../repositories/investments.repo';
-import { type Computed, type Loaded, eventsOf, insertDividendTransaction, loadComputed, overviewWith, requireAsset, requirePortfolio, reverseChecked } from './investments.service';
+import {
+  type PriceHistory, type Computed, type Loaded, eventsOf, insertDividendTransaction, loadComputed, overviewWith, requireAsset, requirePortfolio, reverseChecked } from './investments.service';
 
 /** A stock's recorded prices expressed in shares as of `to` (splits / bonuses after each price), for returns across those actions. Stored prices are unchanged. */
 const adjustedTo = (l: Loaded, assetId: number, points: readonly PricePoint[], to: IsoDate): PricePoint[] =>
@@ -770,8 +771,52 @@ export async function getNews(q: Queryable, market: MarketData, f: { portfolioId
  * of GET /api/investments), the largest holdings, received dividends, the
  * combined time-weighted performance, indices and headlines.
  */
-export async function dashboard(q: Queryable, market: MarketData, today: IsoDate): Promise<InvestmentDashboard> {
-  const { overview, items } = await overviewWith(q, market, today);
+/** The periods of the dashboard's combined return. */
+const DASHBOARD_PERIODS = ['1m', '3m', 'ytd', '1y'] as const;
+
+/**
+ * The prices the dashboard needs from a portfolio. Valued by holdings: from the latest day with a price on or
+ * before the earliest period start. Each period's return starts at the last point on or before its start, which
+ * is that day or later, so every point a return uses is in the window (and "since inception" is decided the
+ * same way: a real point on or before the start exists in both). Valued by statements: its series uses no
+ * price — the latest values the holdings.
+ */
+const dashboardPrices =
+  (today: IsoDate) =>
+  (p: InvestmentPortfolio): PriceHistory => {
+    if (p.valuationMode !== 'holdings') return 'latest';
+    const earliest = DASHBOARD_PERIODS.map((x) => periodStart(x, today)!).sort()[0]!;
+    return { window: { upTo: earliest, dates: 1 } };
+  };
+
+/**
+ * A portfolio's value series as the dashboard needs it: the whole series, or — with a price window — exactly its
+ * points from the window's start on (each point is computed from that day's holdings and prices alone, so these
+ * are the very points of the whole series; the engine is asked for that many latest points).
+ */
+function dashboardSeries(l: Loaded, c: Computed, today: IsoDate): PerformancePoint[] {
+  const since = typeof l.priceHistory === 'object' ? l.priceHistory.since : null;
+  if (!since) return fullSeries(l, c, today);
+  // The series' days from `since` on, by performanceSeries' own rule (transactions, events, prices; holdings mode).
+  const days = new Set<IsoDate>();
+  for (const t of l.transactions) if (!t.reversedAt && t.tradeDate <= today && t.tradeDate >= since) days.add(t.tradeDate);
+  for (const e of l.events) if (e.date <= today && e.date >= since) days.add(e.date);
+  for (const list of c.series.values()) for (const p of list) if (p.date <= today && p.date >= since) days.add(p.date);
+  const points = performanceSeries(
+    l.portfolio.valuationMode,
+    l.transactions,
+    c.series,
+    l.valuations.map((v) => ({ valuationDate: v.valuationDate, value: v.value })),
+    today,
+    Math.max(days.size, 1),
+    l.events,
+  );
+  return points.filter((p) => p.date >= since);
+}
+
+/** `priceHistory` 'all': the same dashboard from the whole price history (the equivalence tests compare the two). */
+export async function dashboard(q: Queryable, market: MarketData, today: IsoDate, priceHistory?: 'all'): Promise<InvestmentDashboard> {
+  const { overview, items } = await overviewWith(q, market, today, priceHistory ?? dashboardPrices(today));
   const active = items.filter((i) => i.l.portfolio.status === 'active');
   const holdings: DashboardHolding[] = active
     .flatMap(({ l, c }) =>
@@ -798,7 +843,7 @@ export async function dashboard(q: Queryable, market: MarketData, today: IsoDate
     .sort((a, b) => Money.of(b.marketValue).compare(a.marketValue) || a.name.localeCompare(b.name, 'ar'));
   const dividendTxs = active.flatMap(({ l }) => l.transactions.filter((t) => t.type === 'dividend' && !t.reversedAt));
   const sumSince = (from: IsoDate | null) => Money.sum(dividendTxs.filter((t) => !from || t.tradeDate >= from).map((t) => t.netAmount)).toString();
-  const seriesList = active.map(({ l, c }) => fullSeries(l, c, today));
+  const seriesList = active.map(({ l, c }) => dashboardSeries(l, c, today));
   const combinable = seriesList.filter((s) => s.every((p) => p.value !== null));
   const combined = combineSeries(combinable);
   const open = holdings;
@@ -807,7 +852,7 @@ export async function dashboard(q: Queryable, market: MarketData, today: IsoDate
     totals: overview.totals,
     holdings: holdings.slice(0, 6),
     dividends: { ytd: sumSince(`${today.slice(0, 4)}-01-01`), last12m: sumSince(addDays(today, -364)), all: sumSince(null) },
-    performance: (['1m', '3m', 'ytd', '1y'] as const).map((period) => {
+    performance: DASHBOARD_PERIODS.map((period) => {
       const r = periodReturn(combined, periodStart(period, today), today);
       return { period, twr: r.twr, available: r.available, startsAtInception: r.startsAtInception, endDate: r.endDate };
     }),

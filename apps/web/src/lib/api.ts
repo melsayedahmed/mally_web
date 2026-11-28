@@ -1,5 +1,5 @@
 /** Typed HTTP client for the PFM API. All money stays as decimal strings end-to-end. */
-import type { ApiErrorBody } from '@pfm/shared';
+import type { ApiErrorBody, PriceWriteFollowUp } from '@pfm/shared';
 import { currentLanguage, t, translateText } from '@pfm/shared';
 
 export class ApiError extends Error {
@@ -83,6 +83,17 @@ function buildUrl(path: string, query?: Query): string {
 }
 
 async function request<T>(method: string, path: string, body?: unknown, query?: Query): Promise<T> {
+  return (await requestEnvelope<T>(method, path, body, query)).data;
+}
+
+/** The whole answer: its data, and what the server sends beside it (e.g. a saved price's follow-up). */
+interface Envelope<T> {
+  data: T;
+  saved?: boolean;
+  followUp?: PriceWriteFollowUp;
+}
+
+async function requestEnvelope<T>(method: string, path: string, body?: unknown, query?: Query): Promise<Envelope<T>> {
   let res: Response;
   try {
     res = await fetch(buildUrl(path, query), {
@@ -94,8 +105,8 @@ async function request<T>(method: string, path: string, body?: unknown, query?: 
     const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
     throw new ApiError(offline ? t('أنت غير متصل بالإنترنت. لم يُحفظ شيء — حاول مرة أخرى عند عودة الاتصال.') : t('تعذر الاتصال بالخادم. حاول مرة أخرى بعد قليل.'), 0, 'NETWORK');
   }
-  if (res.status === 204) return undefined as T;
-  const json = (await res.json().catch(() => null)) as ({ data: T } & Partial<ApiErrorBody>) | null;
+  if (res.status === 204) return { data: undefined as T };
+  const json = (await res.json().catch(() => null)) as (Envelope<T> & Partial<ApiErrorBody>) | null;
   if (!res.ok || !json) {
     const err = json?.error;
     if (res.status === 401 && err?.code === 'UNAUTHORIZED') window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
@@ -104,8 +115,9 @@ async function request<T>(method: string, path: string, body?: unknown, query?: 
     throw new ApiError(err?.message ? translateText(err.message) : t('حدث خطأ غير متوقع'), res.status, err?.code ?? 'UNKNOWN', fields, err?.rule);
   }
   const under = (paths: string[]) => paths.some((p) => path === p || path.startsWith(p + '/') || path.startsWith(p + '?'));
-  if (currentLanguage() !== 'en' || under(CONTENT_PATHS)) return json.data;
-  return localize(json.data, under(CATALOG_PATHS)) as T;
+  const extra = { ...(json.saved !== undefined ? { saved: json.saved } : {}), ...(json.followUp ? { followUp: json.followUp } : {}) };
+  if (currentLanguage() !== 'en' || under(CONTENT_PATHS)) return { data: json.data, ...extra };
+  return { data: localize(json.data, under(CATALOG_PATHS)) as T, ...extra };
 }
 
 export const api = {
@@ -114,4 +126,6 @@ export const api = {
   patch: <T>(path: string, body: unknown) => request<T>('PATCH', path, body),
   put: <T>(path: string, body: unknown) => request<T>('PUT', path, body),
   delete: <T = void>(path: string, body?: unknown) => request<T>('DELETE', path, body),
+  /** The whole answer (its data and what comes beside it): for writes that report a follow-up. */
+  send: <T>(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown) => requestEnvelope<T>(method, path, body),
 };

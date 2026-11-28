@@ -38,6 +38,9 @@ const detail = async (p: number) => (await ctx.get(`/api/investments/portfolios/
 const holding = async (p: number, a: number) => (await detail(p)).holdings.find((h: any) => h.asset.id === a);
 const stored = async () => (await ctx.rawDb.query<{ n: number }>('SELECT count(*)::int AS n FROM investment_prices')).rows[0]!.n;
 
+/** Every recorded price of a portfolio, newest first (the paged list; the detail carries only each stock's latest). */
+const listed = async (p: number) => (await ctx.get(`/api/investments/portfolios/${p}/prices?pageSize=100`)).body.data.items;
+
 describe('several readings on one day', () => {
   it('keeps each reading, lists them newest first by time, and values the holding at the latest', async () => {
     const p = await setup();
@@ -48,7 +51,7 @@ describe('several readings on one day', () => {
     await ok(reading(a, '82.85', d(1), '14:00'));
     await ok(reading(a, '83.10', d(1), '12:30'));
     const det = await detail(p);
-    expect(det.prices.map((x: any) => `${x.priceDate} ${x.priceTime} ${x.price}`)).toEqual([`${d(1)} 14:00 82.8500`, `${d(1)} 12:30 83.1000`, `${d(1)} 10:00 82.5000`]);
+    expect((await listed(p)).map((x: any) => `${x.priceDate} ${x.priceTime} ${x.price}`)).toEqual([`${d(1)} 14:00 82.8500`, `${d(1)} 12:30 83.1000`, `${d(1)} 10:00 82.5000`]);
     const h = det.holdings.find((x: any) => x.asset.id === a);
     expect(h.price).toMatchObject({ price: '82.8500', date: d(1), source: 'manual', time: '14:00' });
     expect(h.marketValue).toBe('8285.00');
@@ -95,13 +98,13 @@ describe('several readings on one day', () => {
     await buy(p, a);
     await ok(reading(a, '10', d(1), '10:00'));
     await ok(reading(a, '12', d(1), '12:00'));
-    const [late, early] = (await detail(p)).prices;
+    const [late, early] = (await listed(p));
     const clash = await ctx.put(`/api/investments/prices/${early.id}`, { price: '10', priceDate: d(1), priceTime: '12:00' });
     expect(clash.status).toBe(409);
     await ok(ctx.put(`/api/investments/prices/${early.id}`, { price: '10', priceDate: d(1), priceTime: '13:00' }));
     // The moved reading is now the latest of the day.
     expect((await holding(p, a)).price).toMatchObject({ price: '10.0000', time: '13:00' });
-    expect((await detail(p)).prices.map((x: any) => x.id)).toEqual([early.id, late.id]);
+    expect((await listed(p)).map((x: any) => x.id)).toEqual([early.id, late.id]);
     // The audit history records the time change.
     const history = (await ctx.get(`/api/investments/prices/${early.id}/history`)).body.data;
     expect(history[0].oldData.price_time).toMatch(/^10:00/);
@@ -162,7 +165,7 @@ describe('XP, sources and isolation', () => {
     const p = await setup();
     const a = await asset(p, 'TSTO');
     await ok(reading(a, '10', d(1), '10:00'));
-    const mine = (await detail(p)).prices[0];
+    const mine = (await listed(p))[0];
     const other = await ctx.registerUser('price.readings.b@example.com', '01055500992');
     const as = (method: Parameters<typeof ctx.request>[0], path: string, body?: unknown) => ctx.request(method, path, body, other.cookie);
     expect((await as('PUT', `/api/investments/assets/${a}/price`, { price: '1', priceDate: d(1), priceTime: '11:00' })).status).toBe(404);
@@ -171,6 +174,6 @@ describe('XP, sources and isolation', () => {
     const theirs = await as('POST', '/api/investments/portfolios', { name: 'محفظة أخرى', initialDate: d(30) });
     const theirAsset = (await as('POST', `/api/investments/portfolios/${theirs.body.data.portfolio.id}/assets`, { name: 'سهم', symbol: 'TSTO' })).body.data.assetId;
     expect((await as('PUT', `/api/investments/assets/${theirAsset}/price`, { price: '20', priceDate: d(1), priceTime: '10:00' })).status).toBe(200);
-    expect((await detail(p)).prices).toHaveLength(1);
+    expect((await listed(p))).toHaveLength(1);
   });
 });

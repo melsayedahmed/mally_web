@@ -14,6 +14,8 @@ import type {
   TradingJournal,
 } from '@pfm/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { t as tl } from '@pfm/shared';
+import { useToast } from '../../components/ui/Toast';
 import { api } from '../../lib/api';
 import { INVESTMENTS_KEY } from './hooks';
 
@@ -87,12 +89,26 @@ export const useAdjustedPrices = (assetId: number | null) =>
     enabled: assetId !== null,
   });
 
-/** Check (dryRun) or save many prices; a save refreshes every investment view. */
+/**
+ * Check (dryRun) or save many prices; a save refreshes every investment view. When a portfolio's follow-up
+ * (figures, decision check) failed after the save, it is run once more on its own — never the save — and the
+ * user is told only if that fails too (the prices are saved either way).
+ */
 export function useBulkPrices() {
   const qc = useQueryClient();
+  const toast = useToast();
   return useMutation({
-    mutationFn: ({ method, rows, dryRun }: { method: BulkPriceMethod; rows: BulkPriceRowInput[]; dryRun: boolean }) =>
-      api.post<BulkPricesResult>(`/investments/prices/bulk${dryRun ? '?dryRun=true' : ''}`, { method, rows }),
+    mutationFn: async ({ method, rows, dryRun }: { method: BulkPriceMethod; rows: BulkPriceRowInput[]; dryRun: boolean }) => {
+      const result = await api.post<BulkPricesResult>(`/investments/prices/bulk${dryRun ? '?dryRun=true' : ''}`, { method, rows });
+      const failed = result.followUp?.status === 'failed' ? result.followUp.failedPortfolios : [];
+      const still: number[] = [];
+      for (const id of failed) {
+        const again = await api.send('POST', `/investments/portfolios/${id}/follow-up`).catch(() => null);
+        if (again?.followUp?.status !== 'done' || again.followUp.decisionCheck === 'failed') still.push(id);
+      }
+      if (still.length) toast.info(tl('تم حفظ الأسعار، لكن تعذّر تحديث أرقام بعض المحافظ الآن. ستُحدَّث عند فتحها مرة أخرى.'));
+      return result;
+    },
     onSuccess: (data) => {
       if (!data.dryRun) void qc.invalidateQueries({ queryKey: [INVESTMENTS_KEY] });
     },

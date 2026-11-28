@@ -11961,4 +11961,8 @@ export const en: Dictionary = {
   "أقصى اتصالات مستخدمة": "Most connections in use",
   "أقصى طلبات تنتظر اتصالاً": "Most requests waiting for a connection",
   "تأخر حلقة الأحداث p99 (مللي ثانية)": "Event loop delay p99 (milliseconds)",
+  "تم حفظ السعر، لكن تعذّر تحديث أرقام المحفظة الآن. ستُحدَّث عند فتحها مرة أخرى.": "The price is saved, but the portfolio's figures couldn't be updated right now. They'll update when you open it again.",
+  "تم حفظ الأسعار، لكن تعذّر تحديث أرقام بعض المحافظ الآن. ستُحدَّث عند فتحها مرة أخرى.": "The prices are saved, but some portfolios' figures couldn't be updated right now. They'll update when you open them again.",
+  "هذا الطلب سُجّل لسهم آخر": "This request was already recorded for another stock",
+  "السهم غير موجود في هذه المحفظة": "This stock isn't in this portfolio",
 };

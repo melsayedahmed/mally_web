@@ -1681,9 +1681,9 @@
       }
     },
     "investments": {
-      "sourceHash": "613a166da187ebff",
-      "capturedAt": "2026-11-28T02:26:58.880Z",
-      "appVersion": "0.1.0+af34bce+changes",
+      "sourceHash": "4c30dabf5180239a",
+      "capturedAt": "2026-11-28T09:18:27.493Z",
+      "appVersion": "0.1.0+844ada3+changes",
       "files": {
         "ar": {
           "desktop": {
@@ -1704,7 +1704,7 @@
             "src": "/guide/shots/en/desktop/investments.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 109475
+            "bytes": 109447
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/investments.jpg",
@@ -1856,22 +1856,22 @@
       }
     },
     "market-data": {
-      "sourceHash": "65ee580149ba4725",
-      "capturedAt": "2026-11-22T13:18:59.939Z",
-      "appVersion": "0.1.0+f96bec8+changes",
+      "sourceHash": "0178e0b837847442",
+      "capturedAt": "2026-11-28T09:18:49.510Z",
+      "appVersion": "0.1.0+844ada3+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/market-data.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 68362
+            "bytes": 68407
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/market-data.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 84759
+            "bytes": 84841
           }
         },
         "en": {
@@ -1879,13 +1879,13 @@
             "src": "/guide/shots/en/desktop/market-data.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 71781
+            "bytes": 71809
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/market-data.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 84571
+            "bytes": 84633
           }
         }
       }
@@ -2101,9 +2101,9 @@
       }
     },
     "portfolio": {
-      "sourceHash": "b80f6a64af36223a",
-      "capturedAt": "2026-11-28T02:27:10.046Z",
-      "appVersion": "0.1.0+af34bce+changes",
+      "sourceHash": "a3e5e1b3a88e5029",
+      "capturedAt": "2026-11-28T09:18:38.801Z",
+      "appVersion": "0.1.0+844ada3+changes",
       "files": {
         "ar": {
           "desktop": {
@@ -2124,7 +2124,7 @@
             "src": "/guide/shots/en/desktop/portfolio.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 99305
+            "bytes": 99243
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/portfolio.jpg",

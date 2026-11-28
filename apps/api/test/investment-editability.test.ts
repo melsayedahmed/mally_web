@@ -46,6 +46,9 @@ const rows = async () =>
             (SELECT count(*)::int FROM wallet_movements) AS m, (SELECT coalesce(string_agg(ratio_new::text || ':' || ratio_base::text, ','), '') FROM investment_corporate_actions) AS d`,
   )).rows[0]!;
 
+/** Every recorded price of a portfolio, newest first (the paged list; the detail carries only each stock's latest). */
+const listed = async (p: number) => (await ctx.get(`/api/investments/portfolios/${p}/prices?pageSize=100`)).body.data.items;
+
 describe('initial capital', () => {
   it('stand-alone: correcting the opening deposit changes portfolio cash by the difference only — no wallet moves; a cut below what was spent is refused and nothing changes', async () => {
     const { bank, p } = await setup();
@@ -141,13 +144,13 @@ describe('manual prices and valuations', () => {
     await tx(p, { type: 'buy', tradeDate: d(20), assetId: a, quantity: '10', unitPrice: '10' });
     await ctx.put(`/api/investments/assets/${a}/price`, { price: '12', priceDate: d(5) });
     await ctx.put(`/api/investments/assets/${a}/price`, { price: '11', priceDate: d(3) });
-    const [latest, older] = (await detail(p)).prices;
+    const [latest, older] = (await listed(p));
     expect((await holding(p, a)).marketValue).toBe('110.00');
 
     const res = await ctx.put(`/api/investments/prices/${latest.id}`, { price: '13.5', priceDate: d(2), note: 'إغلاق' });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect((await holding(p, a)).marketValue).toBe('135.00');
-    expect((await detail(p)).prices).toHaveLength(2);
+    expect((await listed(p))).toHaveLength(2);
     // Moving it onto the date of the other price: refused with the field.
     const dup = await ctx.put(`/api/investments/prices/${latest.id}`, { price: '13.5', priceDate: older.priceDate });
     expect(dup.status).toBe(409);
@@ -290,7 +293,7 @@ describe('isolation', () => {
     const a = await asset(p, 'سهم خاص', 'TSTO');
     const buy = await tx(p, { type: 'buy', tradeDate: d(50), assetId: a, quantity: '100', unitPrice: '10' });
     await ctx.put(`/api/investments/assets/${a}/price`, { price: '12', priceDate: d(5) });
-    const priceId = (await detail(p)).prices[0].id;
+    const priceId = (await listed(p))[0].id;
     const div = await ctx.post('/api/investments/dividends', { assetId: a, status: 'received', perShare: '1', quantity: '100', exDate: d(40), paymentDate: d(30) });
     const c0 = await rows();
 

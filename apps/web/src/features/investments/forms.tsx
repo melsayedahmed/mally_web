@@ -676,6 +676,8 @@ export function PriceModal({ detail, assetId, record, onClose }: { detail: Inves
   });
   const [timeTouched, setTimeTouched] = useState(Boolean(record));
   const [session, setSession] = useState(Boolean(record && (record.open || record.high || record.low || record.volume)));
+  // One id for this price while the form is open: sent again after a lost answer, the saved price is found, never saved twice.
+  const [requestId] = useState(() => crypto.randomUUID());
   const holding = detail.holdings.find((h) => String(h.asset.id) === form.assetId);
   const fund = detail.assets.find((a) => String(a.id) === form.assetId)?.assetType === 'fund';
   const busy = setPrice.isPending || updatePrice.isPending;
@@ -689,6 +691,7 @@ export function PriceModal({ detail, assetId, record, onClose }: { detail: Inves
       priceDate: f.priceDate,
       priceTime: f.priceTime,
       note: f.note,
+      ...(record ? {} : { requestId }),
       // The day's open / high / low / volume go with a day's price only (a timed reading has none).
       ...(session && !f.priceTime && !fund ? { open: f.open, high: f.high, low: f.low, volume: f.volume } : {}),
     }),

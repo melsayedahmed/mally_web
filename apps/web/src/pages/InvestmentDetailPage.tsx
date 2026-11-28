@@ -33,6 +33,7 @@ import { ApiError } from '../lib/api';
 import { cn } from '../lib/cn';
 import { formatShortDate } from '../lib/format';
 import { priceStamp } from '../features/investments/price-stamp';
+import { RecordedPrices } from '../features/investments/recorded-prices';
 import { t as tl } from '@pfm/shared';
 
 type Dialog =
@@ -331,11 +332,10 @@ export function InvestmentDetailPage() {
               )}
               <div>
                 <h3 className="mb-1 text-sm font-bold text-slate-800 dark:text-slate-100">{tl('الأسعار اليدوية المسجلة')}</h3>
-                {d.prices.length === 0 ? (
-                  <EmptyState compact icon={<Tag />} title={tl('لا توجد أسعار يدوية')} />
-                ) : (
-                  <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {d.prices.map((p) => (
+                <RecordedPrices
+                  portfolioId={d.portfolio.id}
+                  empty={<EmptyState compact icon={<Tag />} title={tl('لا توجد أسعار يدوية')} />}
+                  render={(p) => (
                       <li key={p.id} className="flex items-center gap-3 py-2.5 text-sm">
                         <div className="min-w-0 flex-1">
                           <p className="truncate font-semibold">{assetName(p.assetId)}</p>
@@ -355,9 +355,8 @@ export function InvestmentDetailPage() {
                           <Trash2 className="size-4" />
                         </Button>
                       </li>
-                    ))}
-                  </ul>
-                )}
+                  )}
+                />
               </div>
             </div>
           )}

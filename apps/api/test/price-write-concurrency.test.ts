@@ -107,6 +107,97 @@ describe('price writes commit on their own', () => {
   });
 });
 
+describe('a saved price whose follow-up fails, and retries', () => {
+  // A real failure of the read-only follow-up (the portfolio's figures read the savings clouds); the write never reads them.
+  const breakFigures = () => ctx!.rawDb.exec('ALTER TABLE investment_clouds RENAME TO investment_clouds_away');
+  const mendFigures = () => ctx!.rawDb.exec('ALTER TABLE investment_clouds_away RENAME TO investment_clouds');
+  const priceRows = async (a: number) => (await ctx!.rawDb.query<{ id: number; price: string }>('SELECT id, price::text FROM investment_prices WHERE asset_id = $1 ORDER BY id', [a])).rows;
+  const xp = async () => (await ctx!.rawDb.query<{ n: number }>('SELECT count(*)::int AS n FROM xp_transactions')).rows[0]!.n;
+
+  it('the answer says the price is saved and the follow-up failed; running the follow-up again writes nothing and succeeds', async () => {
+    const { p, ids } = await setup(1);
+    const a = ids[0]!;
+    const wallets = await walletState();
+    await breakFigures();
+    const res = await ctx!.put(`/api/investments/assets/${a}/price`, { price: '66', priceDate: d(1), requestId: crypto.randomUUID() });
+    await mendFigures();
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ data: null, saved: true, followUp: { status: 'failed', retry: `/api/investments/portfolios/${p}/follow-up` } });
+    const saved = await priceRows(a);
+    expect(saved.map((r) => r.price)).toEqual(['50.0000', '66.0000']);
+    const xpAfterSave = await xp();
+    // The follow-up alone: the figures and the decision check, no price written, nothing awarded again.
+    const retry = await ctx!.post(res.body.followUp.retry.replace(/^\/api/, '/api'), {});
+    expect(retry.status).toBe(200);
+    expect(retry.body).toMatchObject({ saved: true, followUp: { status: 'done', decisionCheck: 'done', retry: null } });
+    expect(retry.body.data.holdings[0].price).toMatchObject({ price: '66.0000', date: d(1) });
+    expect(await priceRows(a)).toEqual(saved);
+    expect(await xp()).toBe(xpAfterSave);
+    expect((await states(p)).get(a)).toBe('66.0000');
+    expect(await walletState()).toEqual(wallets);
+    // Another account's portfolio, or one that does not exist: not found, nothing run.
+    expect((await ctx!.post('/api/investments/portfolios/999999/follow-up', {})).status).toBe(404);
+  });
+
+  it('a successful save answers its figures with followUp done', async () => {
+    const { ids } = await setup(1);
+    const res = await ctx!.put(`/api/investments/assets/${ids[0]}/price`, { price: '61', priceDate: d(1) });
+    expect(res.body).toMatchObject({ saved: true, followUp: { status: 'done', decisionCheck: 'done', retry: null } });
+    expect(res.body.data.holdings[0].price.price).toBe('61.0000');
+    const del = await ctx!.del(`/api/investments/prices/${(await priceRows(ids[0]!)).at(-1)!.id}`);
+    expect(del.body).toMatchObject({ saved: true, followUp: { status: 'done', decisionCheck: 'skipped' } });
+  });
+
+  it('the same save sent again after a lost answer (same request id): one record, no error, nothing awarded twice — also two copies at once', async () => {
+    const { ids } = await setup(2);
+    const [a, b] = [ids[0]!, ids[1]!];
+    const wallets = await walletState();
+    // A timed reading: without the id the repeat would be refused as a duplicate reading.
+    const body = { price: '63', priceDate: d(1), priceTime: '11:15', requestId: crypto.randomUUID() };
+    const first = await ctx!.put(`/api/investments/assets/${a}/price`, body);
+    expect(first.status).toBe(200);
+    const xpOnce = await xp();
+    const again = await ctx!.put(`/api/investments/assets/${a}/price`, body);
+    expect(again.status, JSON.stringify(again.body)).toBe(200);
+    expect(again.body).toMatchObject({ saved: true, followUp: { status: 'done' } });
+    expect((await priceRows(a)).filter((r) => r.price === '63.0000')).toHaveLength(1);
+    expect(await xp()).toBe(xpOnce);
+    // A different save at the same time is still refused (a real duplicate reading).
+    expect((await ctx!.put(`/api/investments/assets/${a}/price`, { ...body, requestId: crypto.randomUUID() })).status).toBe(409);
+    // The id belongs to that stock's save: used for another stock it is refused, nothing written.
+    const misused = await ctx!.put(`/api/investments/assets/${b}/price`, body);
+    expect(misused.status).toBe(422);
+    expect(misused.body.error).toMatchObject({ rule: 'DUPLICATE' });
+    expect(await priceRows(b)).toHaveLength(1);
+    // Two copies of one request at once (a double send): one record.
+    const twin = { price: '64', priceDate: d(2), priceTime: '12:00', requestId: crypto.randomUUID() };
+    const both = await Promise.all([ctx!.put(`/api/investments/assets/${b}/price`, twin), ctx!.put(`/api/investments/assets/${b}/price`, twin)]);
+    expect(both.map((r) => r.status)).toEqual([200, 200]);
+    expect((await priceRows(b)).filter((r) => r.price === '64.0000')).toHaveLength(1);
+    // An untimed day's price repeated: still one record (as before), the same value.
+    const day = { price: '65', priceDate: d(3), requestId: crypto.randomUUID() };
+    await ok(ctx!.put(`/api/investments/assets/${b}/price`, day));
+    await ok(ctx!.put(`/api/investments/assets/${b}/price`, day));
+    expect((await priceRows(b)).filter((r) => r.price === '65.0000')).toHaveLength(1);
+    expect(await walletState()).toEqual(wallets);
+  });
+
+  it('a bulk save whose follow-up fails: the prices are saved, the answer names the portfolios to run again', async () => {
+    const { p, ids } = await setup(2);
+    await breakFigures();
+    const res = await ctx!.post('/api/investments/prices/bulk', { method: 'bulk', rows: ids.map((a, i) => ({ assetId: a, date: d(1), price: String(70 + i) })) });
+    await mendFigures();
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ dryRun: false, created: 2, followUp: { status: 'failed', failedPortfolios: [p] } });
+    expect((await ctx!.rawDb.query<{ n: number }>('SELECT count(*)::int AS n FROM investment_prices WHERE price_date = $1', [d(1)])).rows[0]!.n).toBe(2);
+    // The same rows again (a retry after a lost answer): unchanged, nothing duplicated.
+    const again = await ctx!.post('/api/investments/prices/bulk', { method: 'bulk', rows: ids.map((a, i) => ({ assetId: a, date: d(1), price: String(70 + i) })) });
+    expect(again.body.data).toMatchObject({ dryRun: false, created: 0, updated: 0, unchanged: 2, followUp: { status: 'done', failedPortfolios: [] } });
+    expect((await ctx!.rawDb.query<{ n: number }>('SELECT count(*)::int AS n FROM investment_prices WHERE price_date = $1', [d(1)])).rows[0]!.n).toBe(2);
+    expect((await ctx!.post(`/api/investments/portfolios/${p}/follow-up`, {})).body.followUp).toMatchObject({ status: 'done' });
+  });
+});
+
 describe('a finished request transaction', () => {
   it('refuses any statement after it is committed or rolled back (its connection may already serve another request)', async () => {
     ctx = await createTestContext();

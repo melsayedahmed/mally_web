@@ -12,7 +12,7 @@
  * Waiting here holds no database connection (a burst of updates cannot exhaust the pool). One API process
  * shares in memory; across processes the portfolio's row lock still serializes the checks.
  */
-import { type InvestmentPortfolioDetail, today } from '@pfm/shared';
+import { type InvestmentPortfolioDetail, type PriceWriteFollowUp, today } from '@pfm/shared';
 import type { FastifyRequest } from 'fastify';
 import type { Database } from '../db/client';
 import { afterCommit } from '../lib/early-commit';
@@ -58,19 +58,56 @@ export function followUpPortfolio<T>(key: string, run: () => Promise<T>): Promis
 /** Follow-ups not finished yet (tests). */
 export const pendingFollowUps = () => slots.size;
 
+/** What a follow-up achieved: the portfolio's figures, and whether its decision check succeeded. */
+export interface FollowUpOutcome {
+  detail: InvestmentPortfolioDetail;
+  decisionCheck: 'done' | 'failed';
+}
+
 /**
  * The follow-up of a committed price write: the portfolio's decision check (under its lock; a failure is
  * logged and never undoes the saved price) and its figures, computed once for both, in a transaction of its
- * own — shared by the writes of the same portfolio waiting for it (see followUpPortfolio).
+ * own — shared by the writes of the same portfolio waiting for it (see followUpPortfolio). Safe to run again:
+ * an unchanged decision notifies nothing new, and nothing else is written.
  */
-export function checkAndDetail(req: FastifyRequest, db: Database, market: MarketData, portfolioId: number): Promise<InvestmentPortfolioDetail> {
+export function checkAndDetail(req: FastifyRequest, db: Database, market: MarketData, portfolioId: number): Promise<FollowUpOutcome> {
   // Shared only with writes that would build the same answer (same account display: currency, language).
   return followUpPortfolio(`${portfolioId}|${JSON.stringify(req.auth?.display ?? null)}`, () =>
     afterCommit(req, () =>
       withComputedMemo(async () => {
-        await monitorDecisionsLocked(db, market, portfolioId, today()).catch((err: unknown) => req.log.error({ err }, 'Decision check failed'));
-        return getPortfolioDetail(db, market, portfolioId, today());
+        const decisionCheck = await monitorDecisionsLocked(db, market, portfolioId, today()).then(
+          () => 'done' as const,
+          (err: unknown) => (req.log.error({ err }, 'Decision check failed'), 'failed' as const),
+        );
+        return { detail: await getPortfolioDetail(db, market, portfolioId, today()), decisionCheck };
       }),
     ),
   );
+}
+
+/** The follow-up alone (POST, no body): never saves a price. */
+export const followUpPath = (portfolioId: number) => `/api/investments/portfolios/${portfolioId}/follow-up`;
+
+/** The answer to a committed price write (or a follow-up run again). `saved` is always true: the price is saved. */
+export interface SavedPriceAnswer {
+  data: InvestmentPortfolioDetail | null;
+  saved: true;
+  followUp: PriceWriteFollowUp;
+}
+
+/**
+ * After the price write is committed (commitNow): its follow-up, and an answer that never says the save failed.
+ * The figures could not be built: data null, followUp 'failed' with the path to run the follow-up again. The
+ * decision check alone failed: the figures, with decisionCheck 'failed' and that path.
+ */
+export async function answerSavedPrice(req: FastifyRequest, db: Database, market: MarketData, portfolioId: number, check: boolean): Promise<SavedPriceAnswer> {
+  try {
+    const r: { detail: InvestmentPortfolioDetail; decisionCheck: PriceWriteFollowUp['decisionCheck'] } = check
+      ? await checkAndDetail(req, db, market, portfolioId)
+      : { detail: await afterCommit(req, () => getPortfolioDetail(db, market, portfolioId, today())), decisionCheck: 'skipped' };
+    return { data: r.detail, saved: true, followUp: { status: 'done', decisionCheck: r.decisionCheck, retry: r.decisionCheck === 'failed' ? followUpPath(portfolioId) : null } };
+  } catch (err) {
+    req.log.error({ err }, 'Price saved; its follow-up failed');
+    return { data: null, saved: true, followUp: { status: 'failed', decisionCheck: 'unknown', retry: followUpPath(portfolioId) } };
+  }
 }

@@ -20,15 +20,16 @@ import {
   investmentValuationSchema,
   marketSecuritySearchSchema,
   today,
+  pageQuerySchema,
 } from '@pfm/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Database } from '../db/client';
-import { afterCommit, commitNow } from '../lib/early-commit';
+import { commitNow } from '../lib/early-commit';
 import { validate } from '../lib/validate';
 import type { MarketData } from '../market-data/provider';
 import * as inv from '../services/investments.service';
-import { checkAndDetail } from '../services/price-write-followup.service';
+import { answerSavedPrice } from '../services/price-write-followup.service';
 import { recordInteraction } from '../services/stock-rewards.service';
 
 /**
@@ -37,6 +38,8 @@ import { recordInteraction } from '../services/stock-rewards.service';
  * account's portfolio, holding, price, valuation or wallet id is simply not
  * found. Writes answer with the portfolio's fresh detail.
  */
+const portfolioPricesQuery = pageQuerySchema.extend({ assetId: z.coerce.number().int().positive().optional() });
+
 export function investmentRoutes(app: FastifyInstance, db: Database, market: MarketData) {
   const detail = (id: number) => inv.getPortfolioDetail(db, market, id, today());
 
@@ -118,20 +121,30 @@ export function investmentRoutes(app: FastifyInstance, db: Database, market: Mar
   app.get('/api/investments/transactions/:id/history', async (req) => ({ data: await inv.history(db, 'investment_transactions', validate(idParamSchema, req.params).id) }));
 
   // A price write is committed on its own (the portfolio is locked only for the write). Then, in a
-  // transaction of its own, the portfolio's decisions are re-evaluated (notifying only real changes;
-  // a failure is logged and never undoes the saved price) and its figures are returned, computed once
-  // for both — one follow-up per portfolio at a time, shared by the writes waiting for it.
+  // transaction of its own, the portfolio's decisions are re-evaluated (notifying only real changes) and its
+  // figures are returned, computed once for both — one follow-up per portfolio at a time, shared by the writes
+  // waiting for it. The answer always says the price is saved; a failed follow-up says so (followUp) and can
+  // be run again alone (POST …/follow-up) without saving the price twice.
   const afterPriceWrite = async (req: FastifyRequest, portfolioId: number, check: boolean) => {
     await commitNow(req);
-    return check ? checkAndDetail(req, db, market, portfolioId) : afterCommit(req, () => detail(portfolioId));
+    return answerSavedPrice(req, db, market, portfolioId, check);
   };
-  app.put('/api/investments/assets/:id/price', async (req) => ({
-    data: await afterPriceWrite(req, await inv.setPrice(db, market, validate(idParamSchema, req.params).id, validate(investmentPriceSchema, req.body), today()), true),
+  app.put('/api/investments/assets/:id/price', async (req) =>
+    afterPriceWrite(req, await inv.setPrice(db, market, validate(idParamSchema, req.params).id, validate(investmentPriceSchema, req.body), today()), true),
+  );
+  app.put('/api/investments/prices/:id', async (req) =>
+    afterPriceWrite(req, await inv.updatePrice(db, market, validate(idParamSchema, req.params).id, validate(investmentPriceSchema, req.body), today()), true),
+  );
+  app.delete('/api/investments/prices/:id', async (req) => afterPriceWrite(req, await inv.deletePrice(db, validate(idParamSchema, req.params).id), false));
+  // The follow-up alone (after a saved price whose follow-up failed): the decision check and the figures. No price is written.
+  app.post('/api/investments/portfolios/:id/follow-up', async (req) => {
+    const id = (await inv.requirePortfolio(db, validate(idParamSchema, req.params).id)).id;
+    return afterPriceWrite(req, id, true);
+  });
+  // The recorded prices, page by page (the detail carries only each stock's latest).
+  app.get('/api/investments/portfolios/:id/prices', async (req) => ({
+    data: await inv.portfolioPrices(db, validate(idParamSchema, req.params).id, validate(portfolioPricesQuery, req.query)),
   }));
-  app.put('/api/investments/prices/:id', async (req) => ({
-    data: await afterPriceWrite(req, await inv.updatePrice(db, market, validate(idParamSchema, req.params).id, validate(investmentPriceSchema, req.body), today()), true),
-  }));
-  app.delete('/api/investments/prices/:id', async (req) => ({ data: await afterPriceWrite(req, await inv.deletePrice(db, validate(idParamSchema, req.params).id), false) }));
   app.get('/api/investments/prices/:id/history', async (req) => ({ data: await inv.history(db, 'investment_prices', validate(idParamSchema, req.params).id) }));
 
   app.put('/api/investments/portfolios/:id/valuations', async (req) => {
