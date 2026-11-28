@@ -45,6 +45,9 @@ export const ASSET_PAYMENT_KINDS = {
   maintenance: { label: t('صيانة'), component: 'maintenance' },
   admin_fee: { label: t('رسوم إدارية'), component: 'fee' },
   extra_fee: { label: t('رسوم إضافية'), component: 'fee' },
+  change_fee: { label: t('رسوم تغيير موعد'), component: 'fee' },
+  extra_usage: { label: t('رسوم استخدام إضافية'), component: 'fee' },
+  special_maintenance: { label: t('صيانة استثنائية'), component: 'maintenance' },
   other: { label: t('دفعة أخرى'), component: 'principal' },
 } as const satisfies Record<string, { label: string; component: AssetPaymentComponent }>;
 export type AssetPaymentKind = keyof typeof ASSET_PAYMENT_KINDS;
@@ -390,8 +393,54 @@ export interface AssetUpdateItem {
   createdAt: string;
 }
 
+// ---------------------------------------------------------------- Time Share: maintenance year by year
+
+/**
+ * A Time Share's maintenance for one year: whether the owner will use the unit that year, the two
+ * amounts as they were when the year was set (later changes to the defaults never touch it), an
+ * amount typed by hand, and its due date. Its payment is a maintenance line of the plan.
+ */
+export const timeShareYearSchema = z.object({
+  year: z.coerce.number({ error: t('اختر السنة') }).int().min(1990, { error: t('اختر السنة') }).max(2200, { error: t('اختر السنة') }),
+  willUse: z.boolean().nullable(),
+  overrideAmount: nonNegativeMoney.nullish().transform((v) => v ?? null),
+  dueDate: optionalIsoDate,
+  notes: optionalText(300),
+});
+export type TimeShareYearInput = z.input<typeof timeShareYearSchema>;
+export type TimeShareYearData = z.output<typeof timeShareYearSchema>;
+
+export interface TimeShareYear {
+  id: number;
+  year: number;
+  /** null: not decided yet (the "used" amount is planned, the higher one). */
+  willUse: boolean | null;
+  usedAmount: MoneyString;
+  unusedAmount: MoneyString;
+  overrideAmount: MoneyString | null;
+  /** What is due this year: the amount typed, else the one for the choice. */
+  amount: MoneyString;
+  dueDate: IsoDate;
+  lineId: number | null;
+  paid: MoneyString;
+  remaining: MoneyString;
+  status: AssetLineStatus | null;
+  notes: string | null;
+}
+
+/** The year's amount: typed by hand, else used / not used (undecided plans the "used" one). */
+export const timeShareYearAmount = (y: { willUse: boolean | null; usedAmount: string; unusedAmount: string; overrideAmount: string | null }): MoneyString =>
+  Money.of(y.overrideAmount ?? (y.willUse === false ? y.unusedAmount : y.usedAmount)).toString();
+
+/** The default due date of a year's maintenance: the asset's due month / day (clamped), else 1 January. */
+export function timeShareDueDate(year: number, month: number | null, day: number | null): IsoDate {
+  return clampedDay(year, month ?? 1, day ?? 1);
+}
+
 export interface AssetPlanView {
   plan: AssetPlan;
+  /** Time Share: its maintenance year by year, newest first (empty for other assets). */
+  timeShareYears: TimeShareYear[];
   deliveryDate: IsoDate | null;
   /** Every payment, newest first (reversed ones kept with their reason). */
   payments: AssetPlanPaymentRecord[];

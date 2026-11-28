@@ -40,6 +40,7 @@ import { Pager, usePaged } from '../../components/ui/Pager';
 import { EmptyState } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
 import { ApiError } from '../../lib/api';
+import { formatMoney } from '../../lib/money';
 import { cn } from '../../lib/cn';
 import { formatDate, formatShortDate } from '../../lib/format';
 import { newRequestId } from '../../lib/request-id';
@@ -286,7 +287,7 @@ export function ScheduleTab({ assetId, view, editable, onPay }: { assetId: numbe
                     </td>
                     <td className="px-3 py-2.5 text-end">
                       <MoneyText value={l.net} />
-                      {!Money.of(l.discount).isZero() && <span className="block text-[11px] text-slate-500">{t('بعد خصم {0}', [Money.of(l.discount).toString()])}</span>}
+                      {!Money.of(l.discount).isZero() && <span className="block text-[11px] text-slate-500">{t('بعد خصم {0}', [formatMoney(l.discount)])}</span>}
                     </td>
                     <td className="px-3 py-2.5 text-end">{Money.of(l.paid).isZero() ? '—' : <MoneyText value={l.paid} />}</td>
                     <td className="px-3 py-2.5 text-end font-semibold">{Money.of(l.remaining).isZero() ? '—' : <MoneyText value={l.remaining} />}</td>
@@ -314,7 +315,7 @@ export function ScheduleTab({ assetId, view, editable, onPay }: { assetId: numbe
                   </p>
                   {Money.of(l.paid).isPositive() && Money.of(l.remaining).isPositive() && (
                     <p className="text-xs text-slate-500">
-                      {t('مدفوع {0} من {1}', [Money.of(l.paid).toString(), Money.of(l.net).toString()])}
+                      {t('مدفوع {0} من {1}', [formatMoney(l.paid), formatMoney(l.net)])}
                     </p>
                   )}
                 </div>
@@ -607,12 +608,12 @@ export function PayModal({ assetId, view, line, correcting, onClose }: { assetId
           <option value="auto">{t('أقدم الدفعات غير المدفوعة أولاً')}</option>
           {open.map((l) => (
             <option key={l.id} value={l.id}>
-              {`${l.label} — ${l.resolvedDate ? formatShortDate(l.resolvedDate) : t('بلا موعد')} — ${Money.of(l.remaining).toString()}`}
+              {`${l.label} — ${l.resolvedDate ? formatShortDate(l.resolvedDate) : t('بلا موعد')} — ${formatMoney(l.remaining)}`}
             </option>
           ))}
         </SelectField>
         <div className="grid gap-4 sm:grid-cols-2">
-          <MoneyField label={t('المبلغ')} hint={t('المتبقي: {0}', [Money.of(left).toString()])} value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount || undefined} required />
+          <MoneyField label={t('المبلغ')} hint={t('المتبقي: {0}', [formatMoney(left)])} value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount || undefined} required />
           <TextField type="date" label={t('تاريخ الدفع')} value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date || undefined} max={today()} required />
         </div>
         <div className="flex flex-col gap-1.5">

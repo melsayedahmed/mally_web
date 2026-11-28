@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
 import { MoneyText } from '../../components/ui/Card';
 import { Pager, usePaged } from '../../components/ui/Pager';
 import { orDash } from '../../lib/display';
+import { usageText } from './timeshare';
 import { formatDate } from '../../lib/format';
 
 export function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -46,8 +47,20 @@ export const DETAIL_LABELS: Record<string, string> = {
   brand: t('الماركة'),
   serialNumber: t('الرقم التسلسلي'),
   acquisition: t('تفاصيل الاقتناء'),
+  resort: t('المنتجع أو القرية السياحية'),
+  unitName: t('اسم الوحدة أو الشاليه'),
+  unitNumber: t('رقم الوحدة'),
+  maxPersons: t('عدد الأفراد المسموح بهم'),
+  usageAmount: t('مدة الاستخدام سنوياً'),
+  ownershipStart: t('بداية الملكية'),
+  ownershipEnd: t('نهاية الملكية'),
+  maintenanceUsed: t('الصيانة عند الاستخدام'),
+  maintenanceUnused: t('الصيانة بدون استخدام'),
+  maintenanceDueMonth: t('موعد الصيانة'),
 };
-const DATE_KEYS = new Set(['contractDate', 'expectedDelivery', 'actualDelivery']);
+const DATE_KEYS = new Set(['contractDate', 'expectedDelivery', 'actualDelivery', 'ownershipStart', 'ownershipEnd']);
+/** Shown with another key, or in their own section (Time Share's periods and beneficiaries). */
+const HIDDEN_KEYS = new Set(['areaUnit', 'description', 'usageUnit', 'maintenanceDueDay', 'periods', 'beneficiaries', 'customType']);
 
 /** One detail as shown: dates formatted, choices by their label, the area with its unit. */
 function detailValue(key: string, value: unknown, details: AssetDetail['asset']['details']): ReactNode {
@@ -55,6 +68,9 @@ function detailValue(key: string, value: unknown, details: AssetDetail['asset'][
   if (key === 'finishing') return t(FINISHING_TYPES[value as keyof typeof FINISHING_TYPES] ?? String(value));
   if (key === 'propertyStatus') return t(PROPERTY_STATUSES[value as keyof typeof PROPERTY_STATUSES] ?? String(value));
   if (key === 'area' && details.areaUnit) return `${String(value)} ${t(AREA_UNITS[details.areaUnit as keyof typeof AREA_UNITS])}`;
+  if (key === 'maintenanceUsed' || key === 'maintenanceUnused') return <MoneyText value={String(value)} />;
+  if (key === 'usageAmount') return usageText(Number(value), details.usageUnit === 'weeks');
+  if (key === 'maintenanceDueMonth') return details.maintenanceDueDay ? `${String(details.maintenanceDueDay)}/${String(value)}` : t('شهر {0}', [String(value)]);
   return String(value);
 }
 
@@ -63,7 +79,7 @@ export function AssetDataPanel({ data }: { data: AssetDetail }) {
   const rental = data.rental;
   const date = (v: string | null) => (v ? formatDate(v) : '—');
   const { visible, pager } = usePaged(data.valuations);
-  const details = Object.entries(a.details).filter(([k, v]) => v !== null && v !== '' && k !== 'areaUnit' && k !== 'description');
+  const details = Object.entries(a.details).filter(([k, v]) => v !== null && v !== '' && !HIDDEN_KEYS.has(k));
   return (
     <div className="grid gap-4 lg:grid-cols-2" data-asset-detail>
       <section className="rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900">

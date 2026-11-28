@@ -209,6 +209,7 @@ describe('net worth', () => {
       { category: 'vehicle', count: 1, attributableValue: '300000.00' },
       { category: 'business', count: 0, attributableValue: '0.00' },
       { category: 'other', count: 0, attributableValue: '0.00' },
+      { category: 'time_share', count: 0, attributableValue: '0.00' },
     ]);
 
     // Sold: out of holdings and net worth, history kept, the realized result shown; no transaction created.

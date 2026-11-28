@@ -1,4 +1,4 @@
-import type { AssetCreate, AssetDetail, AssetPaymentInput, AssetPaymentLineInput, AssetPaymentSeriesInput, AssetPlanView, AssetRevalue, AssetSell, AssetUpdate, AssetsOverview } from '@pfm/shared';
+import type { AssetCreate, AssetDetail, AssetPaymentInput, AssetPaymentLineInput, AssetPaymentSeriesInput, AssetPlanView, AssetRevalue, AssetSell, AssetUpdate, AssetsOverview, TimeShareYearInput } from '@pfm/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 
@@ -57,5 +57,7 @@ export function usePlanMutations(id: number) {
     deleteDocument: usePlanMutation(id, (documentId: number) => api.delete<AssetPlanView>(`${base}/documents/${documentId}`)),
     addUpdate: usePlanMutation(id, (v: { date: string; text: string }) => api.post<AssetPlanView>(`${base}/updates`, v)),
     deleteUpdate: usePlanMutation(id, (updateId: number) => api.delete<AssetPlanView>(`${base}/updates/${updateId}`)),
+    setYear: usePlanMutation(id, (v: TimeShareYearInput) => api.put<AssetPlanView>(`${base}/timeshare/years`, v)),
+    deleteYear: usePlanMutation(id, (year: number) => api.delete<AssetPlanView>(`${base}/timeshare/years/${year}`)),
   };
 }

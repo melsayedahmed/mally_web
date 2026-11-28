@@ -16,6 +16,8 @@ export interface DemoIds {
   asset?: number;
   /** An off-plan apartment bought in installments (its payment plan). */
   property?: number;
+  /** A Time Share with its yearly maintenance. */
+  timeshare?: number;
   client?: number;
   project?: number;
 }
@@ -304,6 +306,44 @@ export async function seedDemo(page: Page, lang: Lang, password: string, { pro =
     await api('POST', `/api/assets/${id}/payments`, { date: daysFromToday(-370), amount: '255000', method: 'external', requestId: crypto.randomUUID() });
     if (bank) await api('POST', `/api/assets/${id}/payments`, { date: daysFromToday(-20), amount: '40000', method: 'wallet', walletId: bank, requestId: crypto.randomUUID() });
     await api('POST', `/api/assets/${id}/updates`, { date: daysFromToday(-15), text: n.offPlan.startsWith('شقة') ? 'انتهى صب الدور الرابع' : 'The fourth floor slab is done' });
+  }
+
+  // A Time Share: a chalet week every summer, bought with a down payment and quarterly installments; maintenance by use.
+  const ar = n.offPlan.startsWith('شقة');
+  const ts = await api<{ asset: { id: number } }>('POST', '/api/assets', {
+    category: 'time_share',
+    subtype: 'time_share',
+    name: ar ? 'تايم شير الساحل' : 'North Coast Time Share',
+    purchaseDate: daysFromToday(-500),
+    purchasePrice: '180000',
+    currentValue: '180000',
+    details: {
+      resort: ar ? 'قرية سياحية بالساحل الشمالي' : 'A North Coast holiday village',
+      unitName: ar ? 'شاليه بحري' : 'Sea-view chalet',
+      unitNumber: 'C-07',
+      maxPersons: 6,
+      usageAmount: 1,
+      usageUnit: 'weeks',
+      ownershipStart: daysFromToday(-500),
+      maintenanceUsed: '5000',
+      maintenanceUnused: '800',
+      maintenanceDueMonth: 3,
+      maintenanceDueDay: 31,
+      periods: [{ label: ar ? 'الأسبوع 28' : 'Week 28', from: '07-10', to: '07-17' }],
+      beneficiaries: [{ name: ar ? 'سارة' : 'Sara', relation: ar ? 'ابنة' : 'Daughter', sharePercent: '50' }, { name: ar ? 'عمر' : 'Omar', relation: ar ? 'ابن' : 'Son', sharePercent: '50' }],
+    },
+  });
+  if (ts) {
+    const id = ts.asset.id;
+    ids.timeshare = id;
+    await api('POST', `/api/assets/${id}/plan/lines`, { kind: 'down_payment', amount: '60000', timing: { mode: 'date', dueDate: daysFromToday(-500) } });
+    await api('POST', `/api/assets/${id}/plan/series`, { kind: 'installment', amount: '15000', intervalMonths: 3, count: 8, startDate: daysFromToday(-410) });
+    await api('POST', `/api/assets/${id}/payments`, { date: daysFromToday(-30), amount: '135000', method: 'external', requestId: crypto.randomUUID() });
+    const year = Number(daysFromToday(0).slice(0, 4));
+    await api('PUT', `/api/assets/${id}/timeshare/years`, { year: year - 1, willUse: true });
+    await api('PUT', `/api/assets/${id}/timeshare/years`, { year, willUse: false });
+    await api('PUT', `/api/assets/${id}/timeshare/years`, { year: year + 1, willUse: null });
+    await api('POST', `/api/assets/${id}/plan/lines`, { kind: 'change_fee', amount: '750', timing: { mode: 'date', dueDate: daysFromToday(20) } });
   }
 
   // Stock portfolio with two holdings, prices and a savings cloud.

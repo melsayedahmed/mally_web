@@ -123,7 +123,7 @@ export const INVEST_TOPICS: GuideTopic[] = [
     category: 'invest',
     routes: ['/assets'],
     title: L('الأصول والممتلكات', 'Assets & properties'),
-    summary: L('عقاراتك وسياراتك ومشروعاتك وممتلكاتك الثمينة بقيمها التقديرية ونسبة ملكيتك، ضمن صافي الثروة.', 'Your property, vehicles, businesses and valuables at their estimated values and your ownership share, in your net worth.'),
+    summary: L('عقاراتك وسياراتك ومشروعاتك والتايم شير وممتلكاتك الثمينة بقيمها التقديرية ونسبة ملكيتك، ضمن صافي الثروة.', 'Your property, vehicles, businesses, Time Shares and valuables at their estimated values and your ownership share, in your net worth.'),
     purpose: L(
       'سجّل ما تملكه خارج المحافظ والاستثمارات — شقة أو أرض أو سيارة أو حصة في مشروع أو لوحة أو ساعة — بقيمته التقديرية. تُضاف حصتك منه إلى صافي الثروة، وتحدّث القيمة متى شئت فيحفظ التطبيق سجل التقييمات.',
       'Record what you own beyond wallets and investments — an apartment, land, a car, a business share, an artwork or a watch — at its estimated value. Your share of it is added to your net worth; update the value whenever you like and the app keeps the valuation history.',
@@ -179,6 +179,7 @@ export const INVEST_TOPICS: GuideTopic[] = [
       L('نظرة عامة: إجمالي المستحق والمدفوع والمتبقي والمتأخر، ونسبة سداد ثمن الأصل، والثمن والصيانة والرسوم كلٌّ منفصل، والدفعات المتأخرة والقادمة.', 'Overview: total due, paid, left and overdue, the share of the price paid, the price, maintenance and fees each apart, and the overdue and upcoming payments.'),
       L('جدول السداد: كل دفعة بموعدها (تاريخ محدد أو مرتبط بالاستلام) وقيمتها بعد الخصم والمدفوع والمتبقي والحالة: مدفوعة، جزئياً، متأخرة، مستحقة اليوم، قادمة، أو بانتظار موعد الاستلام.', 'Payment schedule: each payment with its date (fixed or linked to delivery), its amount after discount, paid, left and status: paid, partly paid, overdue, due today, upcoming, or awaiting the delivery date.'),
       L('المدفوعات: كل سداد بتاريخه وطريقته وما غطّاه، والملغاة تبقى في السجل بسببها. ثم المستندات (العقد والإيصالات والصور) والتحديثات، والبيانات والتقييم.', 'Payments: each one with its date, method and what it covered; reversed ones stay with their reason. Then documents (contract, receipts, photos), updates, and the details and valuation.'),
+      L('للتايم شير تبويب «التايم شير والصيانة»: قيمة الاشتراك والمدفوع والمتبقي، والصيانة المدفوعة والمستحقة، والمصاريف الإضافية، وفترات الاستخدام والمستفيدون، والصيانة سنة بسنة.', 'A Time Share has a “Time Share and maintenance” tab: the subscription value, paid and left, maintenance paid and due, extra charges, usage periods and beneficiaries, and the maintenance year by year.'),
     ],
     workflows: [
       {
@@ -197,20 +198,29 @@ export const INVEST_TOPICS: GuideTopic[] = [
           L('لإصلاح خطأ اختر «تصحيح» (يُلغى القديم ويُسجَّل الصحيح مكانه) أو «إلغاء» مع السبب.', 'To fix a mistake choose “Correct” (the old one is reversed and the right one recorded in its place) or “Reverse” with a reason.'),
         ],
       },
+      {
+        title: L('صيانة التايم شير كل سنة', 'A Time Share’s maintenance each year'),
+        steps: [
+          L('في بيانات الاشتراك حدد الصيانة عند الاستخدام وبدونه (مثلاً 5,000 و800) وشهر ويوم استحقاقها.', 'In the subscription details set the maintenance when used and when not (e.g. 5,000 and 800) and its due month and day.'),
+          L('أضف السنة واختر «سأستخدمها» أو «لن أستخدمها»؛ تُضاف صيانتها بالقيمة المناسبة إلى جدول السداد. يمكنك كتابة قيمة يدوية لأي سنة.', 'Add the year and choose “I’ll use it” or “I won’t use it”; its maintenance is added to the schedule at the matching amount. You can type an amount by hand for any year.'),
+          L('سددها مثل أي دفعة، على دفعة واحدة أو أكثر.', 'Pay it like any payment, at once or in parts.'),
+        ],
+      },
     ],
     rules: [
       L('من محفظة: ثمن الأصل يُخصم كحركة «قسط أصل» وليس مصروفاً، والصيانة والرسوم مصروف في «صيانة ورسوم الأصول» يُدار من هنا فقط.', 'From a wallet: the price leaves the wallet as an “Asset installment” movement, not an expense; maintenance and fees are an expense under “Asset maintenance and fees”, managed here only.'),
       L('بدون تأثير على المحافظ: يُسجَّل على الأصل فقط، ولا تتغير أي محفظة ولا يُنشأ دخل أو مصروف.', 'No effect on wallets: recorded on the asset only; no wallet changes and no income or expense is created.'),
       L('السداد نفسه لا يُسجَّل مرتين: إعادة الضغط أو إعادة المحاولة تعيد السداد الأول. ولا يُقبل سداد أكبر من المتبقي.', 'A payment is never recorded twice: pressing again or retrying returns the first one. A payment larger than what is left is refused.'),
       L('مواعيد الدفعات المتكررة لا تخرج تاريخاً غير صحيح: اليوم غير الموجود في شهر يصبح آخر يوم فيه (29 فبراير في السنة الكبيسة فقط).', 'Repeating dates never produce an invalid date: a day a month lacks becomes its last day (29 February only in leap years).'),
+      L('كل سنة من سنوات التايم شير تحتفظ بقيمتَي الصيانة كما كانتا يوم إضافتها: تغيير القيم لاحقاً لا يغيّر السنوات السابقة، ولا يقل مبلغ سنة عما دُفع منها.', 'Each Time Share year keeps both maintenance amounts as they were when it was added: changing them later never changes past years, and a year’s amount can’t go below what is paid of it.'),
     ],
     cautions: [
       L('السداد لا يُحذف: الإلغاء يُرجع المبلغ للمحفظة ويحذف مصروفه، ويبقى السداد في السجل بسببه. ودفعة عليها سداد لا تُحذف قبل إلغائه.', 'A payment is never deleted: reversing returns the amount to the wallet and removes its expense, and the payment stays in the history with its reason. A schedule payment with something paid can’t be removed before that is reversed.'),
     ],
     related: ['assets', 'wallets', 'monthly-report'],
-    sources: ['apps/web/src/pages/AssetDetailPage.tsx', 'apps/web/src/features/assets/plan.tsx', 'apps/web/src/features/assets/detail.tsx'],
+    sources: ['apps/web/src/pages/AssetDetailPage.tsx', 'apps/web/src/features/assets/plan.tsx', 'apps/web/src/features/assets/detail.tsx', 'apps/web/src/features/assets/timeshare.tsx'],
     shot: { path: '/assets/{property}' },
-    keywords: L('تقسيط عقار مطور مقدم حجز دفعة تعاقد استلام وديعة صيانة قسط دفعة أخيرة مستندات عقد', 'installments property developer booking contract delivery maintenance deposit installment balloon documents contract'),
+    keywords: L('تقسيط عقار مطور مقدم حجز دفعة تعاقد استلام وديعة صيانة قسط دفعة أخيرة مستندات عقد تايم شير شاليه منتجع', 'installments property developer booking contract delivery maintenance deposit installment balloon documents contract time share chalet resort'),
   },
   {
     id: 'zakat',

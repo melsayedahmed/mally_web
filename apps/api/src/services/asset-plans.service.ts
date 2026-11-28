@@ -30,6 +30,10 @@ import {
   type AssetPlanView,
   type AssetUpdateItem,
   FinancialRuleError,
+  type TimeShareYear,
+  type TimeShareYearData,
+  timeShareDueDate,
+  timeShareYearAmount,
   type IsoDate,
   Money,
   allocateAssetPayment,
@@ -162,17 +166,54 @@ interface AssetHead {
   id: number;
   name: string;
   status: string;
+  category: string;
   details: Record<string, unknown>;
 }
 async function assetHead(q: Queryable, id: number, lock = false): Promise<AssetHead> {
-  const { rows } = await q.query<AssetHead>(`SELECT id, name, status, details FROM assets WHERE id = $1${lock ? ' FOR UPDATE' : ''}`, [id]);
+  const { rows } = await q.query<AssetHead>(`SELECT id, name, status, category, details FROM assets WHERE id = $1${lock ? ' FOR UPDATE' : ''}`, [id]);
   if (!rows[0]) throw new NotFoundError('الأصل غير موجود');
   return rows[0];
 }
 
+interface YearRow {
+  id: number;
+  year: number;
+  will_use: boolean | null;
+  used_amount: string;
+  unused_amount: string;
+  override_amount: string | null;
+  due_date: string;
+  line_id: number | null;
+  notes: string | null;
+}
+const YEAR_COLUMNS = 'id, year, will_use, used_amount, unused_amount, override_amount, due_date::text AS due_date, line_id, notes';
+
+/** A Time Share's years with what is paid of each (from its maintenance line), newest first. */
+function yearsOf(rows: YearRow[], plan: AssetPlan): TimeShareYear[] {
+  const lines = new Map(plan.lines.map((l) => [l.id, l]));
+  return rows
+    .map((r) => {
+      const base = { willUse: r.will_use, usedAmount: Money.of(r.used_amount).toString(), unusedAmount: Money.of(r.unused_amount).toString(), overrideAmount: r.override_amount === null ? null : Money.of(r.override_amount).toString() };
+      const line = r.line_id === null ? undefined : lines.get(r.line_id);
+      return {
+        id: r.id,
+        year: r.year,
+        ...base,
+        amount: timeShareYearAmount(base),
+        dueDate: r.due_date,
+        lineId: line ? line.id : null,
+        paid: line ? line.paid : '0.00',
+        remaining: line ? line.remaining : '0.00',
+        status: line ? line.status : null,
+        notes: r.notes,
+      };
+    })
+    .sort((a, b) => b.year - a.year);
+}
+
 export async function planView(q: Queryable, assetId: number, todayDate: IsoDate = today()): Promise<AssetPlanView> {
   const a = await assetHead(q, assetId);
-  const [lines, payments, docs, updates] = await Promise.all([
+  const [lines, payments, docs, updates, years] = await Promise.all([
     linesOf(q, [assetId]),
     paymentsOf(q, [assetId]),
     q.query<{ id: number; name: string; content_type: AssetDocumentItem['contentType']; size: number; created_at: Date }>(
@@ -180,10 +221,13 @@ export async function planView(q: Queryable, assetId: number, todayDate: IsoDate
       [assetId],
     ),
     q.query<{ id: number; date: string; text: string; created_at: Date }>('SELECT id, date::text AS date, text, created_at FROM asset_updates WHERE asset_id = $1 ORDER BY date DESC, id DESC', [assetId]),
+    a.category === 'time_share' ? q.query<YearRow>(`SELECT ${YEAR_COLUMNS} FROM asset_timeshare_years WHERE asset_id = $1`, [assetId]) : Promise.resolve({ rows: [] as YearRow[] }),
   ]);
   const deliveryDate = deliveryDateOf(a.details);
+  const plan = buildAssetPlan(lines.get(assetId) ?? [], payments.get(assetId) ?? [], deliveryDate, todayDate);
   return {
-    plan: buildAssetPlan(lines.get(assetId) ?? [], payments.get(assetId) ?? [], deliveryDate, todayDate),
+    plan,
+    timeShareYears: yearsOf(years.rows, plan),
     deliveryDate,
     payments: payments.get(assetId) ?? [],
     documents: docs.rows.map((d) => ({ id: d.id, name: d.name, contentType: d.content_type, size: d.size, createdAt: new Date(d.created_at).toISOString() })),
@@ -440,6 +484,77 @@ export function correctPayment(db: Database, assetId: number, paymentId: number,
     owned(a);
     await reverseInside(q, assetId, paymentId, input.reason);
     await recordPayment(q, a, input.payment, todayDate, paymentId);
+    return planView(q, assetId, todayDate);
+  });
+}
+
+// ---------------------------------------------------------------- Time Share: maintenance year by year
+
+const timeShare = (a: AssetHead) => {
+  if (a.category !== 'time_share') throw new FinancialRuleError('INVALID_STATE', 'الصيانة السنوية بحسب الاستخدام خاصة بالتايم شير');
+  owned(a);
+};
+const detailMoney = (v: unknown) => (typeof v === 'string' && Money.isValid(v) ? Money.of(v).toString() : '0.00');
+const detailInt = (v: unknown) => (typeof v === 'number' ? v : typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : null);
+
+/**
+ * Set one year's maintenance: the choice (use / not / undecided), an amount by hand, the due date. The
+ * year keeps the two amounts it was first set with; its maintenance line follows (never below what is
+ * already paid of it). Other years are untouched.
+ */
+export function setTimeShareYear(db: Database, assetId: number, input: TimeShareYearData, todayDate: IsoDate = today()): Promise<AssetPlanView> {
+  return db.transaction(async (q) => {
+    const a = await assetHead(q, assetId, true);
+    timeShare(a);
+    const { rows } = await q.query<YearRow>(`SELECT ${YEAR_COLUMNS} FROM asset_timeshare_years WHERE asset_id = $1 AND year = $2 FOR UPDATE`, [assetId, input.year]);
+    const existing = rows[0];
+    const usedAmount = existing ? existing.used_amount : detailMoney(a.details.maintenanceUsed);
+    const unusedAmount = existing ? existing.unused_amount : detailMoney(a.details.maintenanceUnused);
+    const amount = Money.of(timeShareYearAmount({ willUse: input.willUse, usedAmount, unusedAmount, overrideAmount: input.overrideAmount }));
+    const dueDate = input.dueDate ?? existing?.due_date ?? timeShareDueDate(input.year, detailInt(a.details.maintenanceDueMonth), detailInt(a.details.maintenanceDueDay));
+    const label = `صيانة ${input.year}`;
+
+    let lineId = existing?.line_id ?? null;
+    const paid = lineId === null ? Money.zero() : await paidOfLine(q, lineId);
+    if (amount.lt(paid)) throw new FinancialRuleError('INVALID_INPUT', `المدفوع من صيانة ${input.year} هو ${paid.toString()} — لا يمكن أن تقل عنه`, { field: 'overrideAmount' });
+    if (amount.isPositive()) {
+      if (lineId === null) {
+        await assertRoom(q, assetId, 1);
+        const { rows: made } = await q.query<{ id: number }>(
+          `INSERT INTO asset_payment_lines (asset_id, kind, component, label, amount, due_date) VALUES ($1, 'maintenance', 'maintenance', $2, $3, $4) RETURNING id`,
+          [assetId, label, amount.toString(), dueDate],
+        );
+        lineId = made[0]!.id;
+      } else {
+        await q.query('UPDATE asset_payment_lines SET amount = $2, discount = 0, due_date = $3, relative_to = NULL, label = $4 WHERE id = $1', [lineId, amount.toString(), dueDate, label]);
+      }
+    } else if (lineId !== null) {
+      await q.query('DELETE FROM asset_payment_lines WHERE id = $1', [lineId]);
+      lineId = null;
+    }
+    if (existing) {
+      await q.query('UPDATE asset_timeshare_years SET will_use = $2, override_amount = $3, due_date = $4, line_id = $5, notes = $6 WHERE id = $1', [existing.id, input.willUse, input.overrideAmount, dueDate, lineId, input.notes]);
+    } else {
+      await q.query(
+        'INSERT INTO asset_timeshare_years (asset_id, year, will_use, used_amount, unused_amount, override_amount, due_date, line_id, notes) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)',
+        [assetId, input.year, input.willUse, usedAmount, unusedAmount, input.overrideAmount, dueDate, lineId, input.notes],
+      );
+    }
+    return planView(q, assetId, todayDate);
+  });
+}
+
+/** Remove a year nothing has paid (its maintenance line goes with it). */
+export function deleteTimeShareYear(db: Database, assetId: number, year: number, todayDate: IsoDate = today()): Promise<AssetPlanView> {
+  return db.transaction(async (q) => {
+    timeShare(await assetHead(q, assetId, true));
+    const { rows } = await q.query<{ id: number; line_id: number | null }>('SELECT id, line_id FROM asset_timeshare_years WHERE asset_id = $1 AND year = $2 FOR UPDATE', [assetId, year]);
+    if (!rows[0]) throw new NotFoundError('لا توجد صيانة مسجلة لهذه السنة');
+    if (rows[0].line_id !== null) {
+      if ((await paidOfLine(q, rows[0].line_id)).isPositive()) throw new FinancialRuleError('INVALID_STATE', 'سُجّل سداد على صيانة هذه السنة — ألغِ السداد أولاً');
+      await q.query('DELETE FROM asset_payment_lines WHERE id = $1', [rows[0].line_id]);
+    }
+    await q.query('DELETE FROM asset_timeshare_years WHERE id = $1', [rows[0].id]);
     return planView(q, assetId, todayDate);
   });
 }

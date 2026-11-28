@@ -15,13 +15,15 @@ import { AssetDataPanel } from '../features/assets/detail';
 import { AssetForm, RevalueForm, SellForm } from '../features/assets/forms';
 import { useAsset, useAssetMutations, useAssetPlan } from '../features/assets/hooks';
 import { DocumentsTab, PayModal, PaymentsTab, PlanOverview, ProgressLine, ScheduleTab, UpdatesTab } from '../features/assets/plan';
+import { TimeShareTab } from '../features/assets/timeshare';
 import { ApiError } from '../lib/api';
 import { cn } from '../lib/cn';
 
-const TABS = ['overview', 'schedule', 'payments', 'documents', 'updates', 'details'] as const;
+const TABS = ['overview', 'timeshare', 'schedule', 'payments', 'documents', 'updates', 'details'] as const;
 type Tab = (typeof TABS)[number];
 const TAB_LABELS: Record<Tab, string> = {
   overview: t('نظرة عامة'),
+  timeshare: t('التايم شير والصيانة'),
   schedule: t('جدول السداد'),
   payments: t('المدفوعات'),
   documents: t('المستندات'),
@@ -47,6 +49,7 @@ export function AssetDetailPage() {
   if (asset.isPending || !asset.data) return <Skeleton className="h-96 w-full rounded-2xl" />;
   const a = asset.data.asset;
   const editable = a.status !== 'archived';
+  const tabs = TABS.filter((k) => k !== 'timeshare' || a.category === 'time_share');
 
   return (
     <div className="flex flex-col gap-5" data-asset-page>
@@ -59,7 +62,7 @@ export function AssetDetailPage() {
           <div className="min-w-0">
             <h1 className="text-xl font-bold text-slate-900 dark:text-white">{a.name}</h1>
             <p className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-slate-500">
-              {t(ASSET_CATEGORIES[a.category].label)} · {a.details.customType ? String(a.details.customType) : t(assetSubtypeLabel(a.category, a.subtype))}
+              {[t(ASSET_CATEGORIES[a.category].label), a.details.customType ? String(a.details.customType) : t(assetSubtypeLabel(a.category, a.subtype))].filter((x, i, all) => all.indexOf(x) === i).join(' · ')}
               <Badge tone={STATUS_TONE[a.status]}>{t(ASSET_STATUS_LABELS[a.status])}</Badge>
               {a.status === 'owned' && !a.includeInNetWorth && <Badge tone="warning">{t('خارج صافي الثروة')}</Badge>}
             </p>
@@ -126,7 +129,7 @@ export function AssetDetailPage() {
 
       <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
         <div role="tablist" aria-label={t('أقسام الأصل')} className={cn(segmented, 'w-max')}>
-          {TABS.map((k) => (
+          {tabs.map((k) => (
             <button key={k} type="button" role="tab" id={`tab-${k}`} aria-selected={tab === k} aria-controls={`panel-${k}`} onClick={() => setTab(k)} className={cn(segment(tab === k), 'whitespace-nowrap px-3 py-1.5')}>
               {TAB_LABELS[k]}
             </button>
@@ -141,7 +144,9 @@ export function AssetDetailPage() {
           <ErrorState message={plan.error instanceof ApiError ? plan.error.message : t('تعذر تحميل جدول السداد')} onRetry={() => plan.refetch()} />
         ) : !plan.data ? (
           <Skeleton className="h-72 w-full rounded-2xl" />
-        ) : tab === 'overview' ? (
+        ) : tab === 'timeshare' && a.category === 'time_share' ? (
+          <TimeShareTab asset={a} view={plan.data} onPay={(line) => setPaying({ line })} />
+        ) : tab === 'overview' || tab === 'timeshare' ? (
           <PlanOverview view={plan.data} onPay={(line) => setPaying({ line })} onOpenSchedule={() => setTab('schedule')} />
         ) : tab === 'schedule' ? (
           <ScheduleTab assetId={id} view={plan.data} editable={editable} onPay={(line) => setPaying({ line })} />

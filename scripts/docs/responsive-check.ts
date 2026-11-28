@@ -91,6 +91,7 @@ const ID_ROUTES: Record<string, { path: string; note?: string }> = {
   '/credit-cards/:id': { path: '/credit-cards/{card}' },
   '/credit-cards/installments/:id': { path: '/credit-cards/installments/{plan}' },
   '/investments/:id': { path: '/investments/{portfolio}' },
+  '/assets/:id': { path: '/assets/{timeshare}?tab=timeshare', note: 'a Time Share, on its own tab (the guide shows an apartment)' },
   '/freelance/clients/:id': { path: '/freelance/clients/{client}' },
   '/freelance/projects/:id': { path: '/freelance/projects/{project}' },
   '/admin/users/:id': { path: '/admin/users/{demoUser}' },

@@ -43,6 +43,8 @@ export const ASSET_CATEGORIES = {
   vehicle: { label: t('السيارات والمركبات'), subtypes: { car: t('سيارة'), other_vehicle: t('مركبة أخرى') } },
   business: { label: t('المشروعات التجارية'), subtypes: { commercial_project: t('مشروع تجاري'), business_share: t('حصة في مشروع أو شركة') } },
   other: { label: t('أصول أخرى'), subtypes: { artwork: t('لوحة فنية'), watch: t('ساعة'), equipment: t('معدات وآلات'), other_valuable: t('ممتلكات ثمينة أخرى') } },
+  /** The right to use a holiday unit for a period every year (inheritable), with its yearly maintenance. */
+  time_share: { label: t('تايم شير'), subtypes: { time_share: t('تايم شير') } },
 } as const satisfies Record<string, { label: string; subtypes: Record<string, string> }>;
 export type AssetCategory = keyof typeof ASSET_CATEGORIES;
 export const ASSET_CATEGORY_KEYS = Object.keys(ASSET_CATEGORIES) as [AssetCategory, ...AssetCategory[]];
@@ -78,6 +80,25 @@ const choiceOf = <K extends string>(o: Record<K, string>) => z.enum(Object.keys(
 /** Every asset: a description and, for "other" kinds, the user's own name for its type. */
 const common = { description: text(1000), customType: text(60) };
 
+const monthDay = z.string().regex(/^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/, { error: t('اختر اليوم والشهر') });
+/** A usage period of a Time Share, every year (month-day to month-day; it may cross the new year). */
+export const timeSharePeriodSchema = z.object({ label: optionalText(60), from: monthDay, to: monthDay });
+export type TimeSharePeriod = z.output<typeof timeSharePeriodSchema>;
+/** Who inherits or benefits (an asset's own record — never an account of the app). */
+export const assetBeneficiarySchema = z.object({
+  name: requiredText(80),
+  relation: optionalText(60),
+  sharePercent: z
+    .union([z.string(), z.number()])
+    .transform((v) => String(v).trim())
+    .refine((v) => v === '' || (/^\d{1,3}(\.\d{1,2})?$/.test(v) && Number(v) > 0 && Number(v) <= 100), { error: t('النسبة من 0 إلى 100') })
+    .nullish()
+    .transform((v) => (v ? v : null)),
+  notes: optionalText(200),
+});
+export type AssetBeneficiary = z.output<typeof assetBeneficiarySchema>;
+const money = nonNegativeMoney.nullish().transform((v) => v ?? null);
+
 /** Optional details per category (none is required; unknown keys are dropped). */
 export const ASSET_DETAIL_SCHEMAS = {
   real_estate: z.object({
@@ -104,6 +125,24 @@ export const ASSET_DETAIL_SCHEMAS = {
   vehicle: z.object({ ...common, make: text(60), model: text(60), year: wholeNumber(1900, 2100), mileage: wholeNumber(0, 10_000_000) }),
   business: z.object({ ...common, location: text(200), businessType: text(80) }),
   other: z.object({ ...common, location: text(200), brand: text(80), model: text(80), serialNumber: text(80), acquisition: text(200) }),
+  time_share: z.object({
+    ...common,
+    resort: text(120),
+    location: text(200),
+    unitName: text(80),
+    unitNumber: text(40),
+    maxPersons: wholeNumber(1, 50),
+    usageAmount: wholeNumber(1, 366),
+    usageUnit: z.enum(['days', 'weeks']).nullish().transform((v) => v ?? null),
+    ownershipStart: optionalDate,
+    ownershipEnd: optionalDate,
+    maintenanceUsed: money,
+    maintenanceUnused: money,
+    maintenanceDueMonth: wholeNumber(1, 12),
+    maintenanceDueDay: wholeNumber(1, 31),
+    periods: z.array(timeSharePeriodSchema).max(12, { error: t('12 فترة على الأكثر') }).nullish().transform((v) => v ?? []),
+    beneficiaries: z.array(assetBeneficiarySchema).max(20, { error: t('20 مستفيداً على الأكثر') }).nullish().transform((v) => v ?? []),
+  }),
 } as const satisfies Record<AssetCategory, z.ZodType>;
 export type AssetDetailKey =
   | 'description'
@@ -133,8 +172,20 @@ export type AssetDetailKey =
   | 'businessType'
   | 'brand'
   | 'serialNumber'
-  | 'acquisition';
-export type AssetDetails = Partial<Record<AssetDetailKey, string | number | null>>;
+  | 'acquisition'
+  | 'resort'
+  | 'unitName'
+  | 'unitNumber'
+  | 'maxPersons'
+  | 'usageAmount'
+  | 'usageUnit'
+  | 'ownershipStart'
+  | 'ownershipEnd'
+  | 'maintenanceUsed'
+  | 'maintenanceUnused'
+  | 'maintenanceDueMonth'
+  | 'maintenanceDueDay';
+export type AssetDetails = Partial<Record<AssetDetailKey, string | number | null>> & { periods?: TimeSharePeriod[]; beneficiaries?: AssetBeneficiary[] };
 
 // ---------------------------------------------------------------- input
 

@@ -246,22 +246,22 @@
       }
     },
     "asset-detail": {
-      "sourceHash": "6ddfc2bcf96f0fa2",
-      "capturedAt": "2026-11-28T02:23:22.352Z",
-      "appVersion": "0.1.0+af34bce+changes",
+      "sourceHash": "95892815a46da0a8",
+      "capturedAt": "2026-11-28T02:59:35.377Z",
+      "appVersion": "0.1.0+34a8246+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/asset-detail.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 84806
+            "bytes": 84826
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/asset-detail.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 82241
+            "bytes": 82277
           }
         },
         "en": {
@@ -269,28 +269,28 @@
             "src": "/guide/shots/en/desktop/asset-detail.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 88706
+            "bytes": 88552
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/asset-detail.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 85562
+            "bytes": 85576
           }
         }
       }
     },
     "assets": {
-      "sourceHash": "d913ef3358643f29",
-      "capturedAt": "2026-11-28T02:21:34.827Z",
-      "appVersion": "0.1.0+af34bce+changes",
+      "sourceHash": "8f4288ee2c18bd71",
+      "capturedAt": "2026-11-28T02:45:59.507Z",
+      "appVersion": "0.1.0+34a8246+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/assets.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 89321
+            "bytes": 80715
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/assets.jpg",
@@ -304,7 +304,7 @@
             "src": "/guide/shots/en/desktop/assets.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 91306
+            "bytes": 80685
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/assets.jpg",

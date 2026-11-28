@@ -13,6 +13,7 @@ import {
   assetUpdateNoteSchema,
   assetUpdateSchema,
   idParamSchema,
+  timeShareYearSchema,
 } from '@pfm/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -27,6 +28,7 @@ const seriesParams = childParams('seriesId');
 const paymentParams = childParams('paymentId');
 const documentParams = childParams('documentId');
 const updateParams = childParams('updateId');
+const yearParams = z.object({ id: z.coerce.number().int().positive(), year: z.coerce.number().int().min(1990).max(2200) });
 const asNumbers = (p: Record<string, unknown>) => p as Record<string, number>;
 
 /** Assets & properties: the signed-in user's own (each request runs as that user). */
@@ -99,6 +101,12 @@ export function assetRoutes(app: FastifyInstance, db: Database) {
   app.delete('/api/assets/:id/documents/:documentId', async (req) => {
     const p = asNumbers(validate(documentParams, req.params));
     return { data: await plans.deleteDocument(db, p.id!, p.documentId!) };
+  });
+  /** Time Share: one year's maintenance (use / not used / by hand), and removing an unpaid year. */
+  app.put('/api/assets/:id/timeshare/years', async (req) => ({ data: await plans.setTimeShareYear(db, assetId(req), validate(timeShareYearSchema, req.body)) }));
+  app.delete('/api/assets/:id/timeshare/years/:year', async (req) => {
+    const p = validate(yearParams, req.params);
+    return { data: await plans.deleteTimeShareYear(db, p.id, p.year) };
   });
   app.post('/api/assets/:id/updates', async (req) => ({ data: await plans.addUpdate(db, assetId(req), validate(assetUpdateNoteSchema, req.body)) }));
   app.delete('/api/assets/:id/updates/:updateId', async (req) => {

@@ -14,7 +14,7 @@ import {
   assetSubtypeLabel,
   t,
 } from '@pfm/shared';
-import { Building2, Car, Copy, Gem, Landmark, Plus, Store } from 'lucide-react';
+import { Building2, Car, Copy, Gem, Landmark, Plus, Store, TreePalm } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { Button } from '../components/ui/Button';
@@ -34,6 +34,7 @@ const CATEGORY_STYLE: Record<AssetCategory, { color: string; icon: typeof Buildi
   vehicle: { color: 'var(--color-asset-bank)', icon: Car },
   business: { color: 'var(--color-asset-wallets)', icon: Store },
   other: { color: 'var(--color-asset-gold)', icon: Gem },
+  time_share: { color: 'var(--color-asset-certificates)', icon: TreePalm },
 };
 const STATUS_TONE: Record<AssetStatus, BadgeTone> = { owned: 'success', sold: 'info', archived: 'neutral' };
 type Filter = AssetStatus | 'all';

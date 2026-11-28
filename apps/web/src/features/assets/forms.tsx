@@ -20,7 +20,7 @@ import {
   t,
   today,
 } from '@pfm/shared';
-import { Info } from 'lucide-react';
+import { Info, Plus, Trash2 } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { MoneyField, SelectField, TextAreaField, TextField } from '../../components/ui/Field';
 import { Modal } from '../../components/ui/Modal';
@@ -82,7 +82,26 @@ const DETAIL_KEYS: Record<AssetCategory, string[]> = {
   vehicle: [...COMMON_KEYS, 'make', 'model', 'year', 'mileage'],
   business: [...COMMON_KEYS, 'location', 'businessType'],
   other: [...COMMON_KEYS, 'location', 'brand', 'model', 'serialNumber', 'acquisition'],
+  time_share: [
+    ...COMMON_KEYS,
+    'resort',
+    'location',
+    'unitName',
+    'unitNumber',
+    'maxPersons',
+    'usageAmount',
+    'usageUnit',
+    'ownershipStart',
+    'ownershipEnd',
+    'maintenanceUsed',
+    'maintenanceUnused',
+    'maintenanceDueMonth',
+    'maintenanceDueDay',
+  ],
 };
+type PeriodRow = { label: string; from: string; to: string };
+type BeneficiaryRow = { name: string; relation: string; sharePercent: string };
+const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
 /** A kind the user names themselves ("other …"). */
 const isCustomKind = (subtype: string) => subtype.startsWith('other');
 
@@ -113,6 +132,8 @@ type FormState = {
   incomeSourceId: string;
   notes: string;
   details: Record<string, string>;
+  periods: PeriodRow[];
+  beneficiaries: BeneficiaryRow[];
 };
 
 const firstSubtype = (c: AssetCategory) => Object.keys(ASSET_CATEGORIES[c].subtypes)[0]!;
@@ -134,9 +155,11 @@ export function AssetForm({ asset, onClose }: { asset?: AssetItem; onClose: () =
         includeInNetWorth: asset.includeInNetWorth,
         incomeSourceId: asset.incomeSourceId ? String(asset.incomeSourceId) : '',
         notes: asset.notes ?? '',
-        details: Object.fromEntries(Object.entries(asset.details).map(([k, v]) => [k, v === null || v === undefined ? '' : String(v)])),
+        details: Object.fromEntries(Object.entries(asset.details).filter(([, v]) => !Array.isArray(v)).map(([k, v]) => [k, v === null || v === undefined ? '' : String(v)])),
+        periods: (asset.details.periods ?? []).map((p) => ({ label: p.label ?? '', from: p.from, to: p.to })),
+        beneficiaries: (asset.details.beneficiaries ?? []).map((b) => ({ name: b.name, relation: b.relation ?? '', sharePercent: b.sharePercent ?? '' })),
       }
-    : { category: 'real_estate', subtype: 'apartment', name: '', purchaseDate: '', purchasePrice: '', currentValue: '', valuedOn: today(), ownershipPercent: '100', valueBasis: 'whole', includeInNetWorth: true, incomeSourceId: '', notes: '', details: {} };
+    : { category: 'real_estate', subtype: 'apartment', name: '', purchaseDate: '', purchasePrice: '', currentValue: '', valuedOn: today(), ownershipPercent: '100', valueBasis: 'whole', includeInNetWorth: true, incomeSourceId: '', notes: '', details: {}, periods: [], beneficiaries: [] };
   const { form, set, errors, submit } = useEntityForm(initial);
   const detail = (k: string) => form.details[k] ?? '';
   const setDetail = (k: string, v: string) => set('details', { ...form.details, [k]: v });
@@ -151,7 +174,15 @@ export function AssetForm({ asset, onClose }: { asset?: AssetItem; onClose: () =
     includeInNetWorth: f.includeInNetWorth,
     incomeSourceId: f.category === 'real_estate' && f.incomeSourceId ? Number(f.incomeSourceId) : null,
     notes: f.notes,
-    details: Object.fromEntries(DETAIL_KEYS[f.category].map((k) => [k, f.details[k] ? f.details[k] : null])),
+    details: {
+      ...Object.fromEntries(DETAIL_KEYS[f.category].map((k) => [k, f.details[k] ? f.details[k] : null])),
+      ...(f.category === 'time_share'
+        ? {
+            periods: f.periods.filter((p) => p.from || p.to).map((p) => ({ label: p.label || null, from: p.from, to: p.to })),
+            beneficiaries: f.beneficiaries.filter((b) => b.name.trim()).map((b) => ({ name: b.name, relation: b.relation || null, sharePercent: b.sharePercent || null })),
+          }
+        : {}),
+    },
     ...(asset ? {} : { currentValue: f.currentValue, valuedOn: f.valuedOn || null }),
   });
   const onSubmit = asset
@@ -194,7 +225,7 @@ export function AssetForm({ asset, onClose }: { asset?: AssetItem; onClose: () =
 
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField type="date" label={t('تاريخ الشراء')} value={form.purchaseDate} onChange={(e) => set('purchaseDate', e.target.value)} error={err('purchaseDate')} max={today()} />
-          <MoneyField label={form.category === 'business' ? t('مبلغ الاستثمار الأصلي') : t('سعر الشراء الأصلي')} value={form.purchasePrice} onChange={(e) => set('purchasePrice', e.target.value)} error={err('purchasePrice')} />
+          <MoneyField label={form.category === 'business' ? t('مبلغ الاستثمار الأصلي') : form.category === 'time_share' ? t('إجمالي قيمة الاشتراك') : t('سعر الشراء الأصلي')} value={form.purchasePrice} onChange={(e) => set('purchasePrice', e.target.value)} error={err('purchasePrice')} />
           {!asset && (
             <>
               <MoneyField label={t('القيمة السوقية التقديرية الحالية')} value={form.currentValue} onChange={(e) => set('currentValue', e.target.value)} error={err('currentValue')} required />
@@ -226,7 +257,7 @@ export function AssetForm({ asset, onClose }: { asset?: AssetItem; onClose: () =
           <TextField label={t('اسم النوع')} hint={t('مثال: مزرعة، جراج، معدات تصوير')} value={detail('customType')} onChange={(e) => setDetail('customType', e.target.value)} error={err('details.customType')} maxLength={60} />
         )}
         <TextAreaField label={t('الوصف')} value={detail('description')} onChange={(e) => setDetail('description', e.target.value)} error={err('details.description')} maxLength={1000} rows={2} />
-        {form.category !== 'real_estate' && form.category !== 'vehicle' && (
+        {(form.category === 'business' || form.category === 'other') && (
           <TextField label={t('الموقع أو العنوان')} value={detail('location')} onChange={(e) => setDetail('location', e.target.value)} error={err('details.location')} maxLength={200} />
         )}
         {form.category === 'real_estate' && (
@@ -316,6 +347,76 @@ export function AssetForm({ asset, onClose }: { asset?: AssetItem; onClose: () =
             <TextField label={t('الرقم التسلسلي')} value={detail('serialNumber')} onChange={(e) => setDetail('serialNumber', e.target.value)} error={err('details.serialNumber')} maxLength={80} />
             <TextField label={t('تفاصيل الاقتناء')} value={detail('acquisition')} onChange={(e) => setDetail('acquisition', e.target.value)} error={err('details.acquisition')} maxLength={200} />
           </div>
+        )}
+
+        {form.category === 'time_share' && (
+          <>
+            <Section title={t('المنتجع والوحدة')} open>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <TextField label={t('المنتجع أو القرية السياحية')} value={detail('resort')} onChange={(e) => setDetail('resort', e.target.value)} error={err('details.resort')} maxLength={120} />
+                <TextField label={t('الموقع أو العنوان')} value={detail('location')} onChange={(e) => setDetail('location', e.target.value)} error={err('details.location')} maxLength={200} />
+                <TextField label={t('اسم الوحدة أو الشاليه')} value={detail('unitName')} onChange={(e) => setDetail('unitName', e.target.value)} error={err('details.unitName')} maxLength={80} />
+                <TextField label={t('رقم الوحدة')} value={detail('unitNumber')} onChange={(e) => setDetail('unitNumber', e.target.value)} error={err('details.unitNumber')} maxLength={40} />
+              </div>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <TextField label={t('عدد الأفراد المسموح بهم')} hint={t('من بيانات الاشتراك، لا عدد مستخدمي التطبيق')} inputMode="numeric" value={detail('maxPersons')} onChange={(e) => setDetail('maxPersons', e.target.value)} error={err('details.maxPersons')} />
+                <TextField label={t('مدة الاستخدام سنوياً')} inputMode="numeric" value={detail('usageAmount')} onChange={(e) => setDetail('usageAmount', e.target.value)} error={err('details.usageAmount')} />
+                <SelectField label={t('الوحدة')} value={detail('usageUnit')} onChange={(e) => setDetail('usageUnit', e.target.value)} error={err('details.usageUnit')}>
+                  <option value="">—</option>
+                  <option value="days">{t('أيام')}</option>
+                  <option value="weeks">{t('أسابيع')}</option>
+                </SelectField>
+                <TextField type="date" label={t('بداية الملكية')} value={detail('ownershipStart')} onChange={(e) => setDetail('ownershipStart', e.target.value)} error={err('details.ownershipStart')} />
+                <TextField type="date" label={t('نهاية الملكية (اختياري)')} value={detail('ownershipEnd')} onChange={(e) => setDetail('ownershipEnd', e.target.value)} error={err('details.ownershipEnd')} />
+              </div>
+            </Section>
+            <Section title={t('فترات الاستخدام')} open={form.periods.length > 0}>
+              {form.periods.map((p, i) => (
+                <div key={i} className="grid grid-cols-[1fr_auto] items-end gap-2 sm:grid-cols-[2fr_1fr_1fr_auto]">
+                  <TextField label={t('الوصف (اختياري)')} placeholder={t('مثال: الأسبوع 28')} value={p.label} onChange={(e) => set('periods', form.periods.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} maxLength={60} className="col-span-2 sm:col-span-1" />
+                  <TextField label={t('من (شهر-يوم)')} placeholder="07-10" dir="ltr" value={p.from} onChange={(e) => set('periods', form.periods.map((x, j) => (j === i ? { ...x, from: e.target.value } : x)))} error={err(`details.periods.${i}.from`)} />
+                  <TextField label={t('إلى (شهر-يوم)')} placeholder="07-17" dir="ltr" value={p.to} onChange={(e) => set('periods', form.periods.map((x, j) => (j === i ? { ...x, to: e.target.value } : x)))} error={err(`details.periods.${i}.to`)} />
+                  <Button type="button" size="icon-sm" variant="ghost" aria-label={t('حذف')} icon={<Trash2 className="size-4" />} onClick={() => set('periods', form.periods.filter((_, j) => j !== i))} />
+                </div>
+              ))}
+              {form.periods.length < 12 && (
+                <Button type="button" size="sm" variant="secondary" icon={<Plus className="size-4" />} onClick={() => set('periods', [...form.periods, { label: '', from: '', to: '' }])} className="w-fit">
+                  {t('فترة')}
+                </Button>
+              )}
+            </Section>
+            <Section title={t('الصيانة السنوية')} open>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <MoneyField label={t('الصيانة عند الاستخدام')} value={detail('maintenanceUsed')} onChange={(e) => setDetail('maintenanceUsed', e.target.value)} error={err('details.maintenanceUsed')} />
+                <MoneyField label={t('الصيانة بدون استخدام')} value={detail('maintenanceUnused')} onChange={(e) => setDetail('maintenanceUnused', e.target.value)} error={err('details.maintenanceUnused')} />
+                <SelectField label={t('شهر الاستحقاق')} value={detail('maintenanceDueMonth')} onChange={(e) => setDetail('maintenanceDueMonth', e.target.value)} error={err('details.maintenanceDueMonth')}>
+                  <option value="">—</option>
+                  {MONTHS.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </SelectField>
+                <TextField label={t('يوم الاستحقاق')} inputMode="numeric" value={detail('maintenanceDueDay')} onChange={(e) => setDetail('maintenanceDueDay', e.target.value)} error={err('details.maintenanceDueDay')} />
+              </div>
+              <p className="text-xs text-slate-500">{t('تُطبَّق على السنوات التي تضيفها من الآن؛ كل سنة تحتفظ بقيمتها ولا تتغير بتغيير هذه القيم.')}</p>
+            </Section>
+            <Section title={t('المستفيدون والتوريث')} open={form.beneficiaries.length > 0}>
+              {form.beneficiaries.map((b, i) => (
+                <div key={i} className="grid grid-cols-[1fr_auto] items-end gap-2 sm:grid-cols-[2fr_1fr_1fr_auto]">
+                  <TextField label={t('الاسم')} value={b.name} onChange={(e) => set('beneficiaries', form.beneficiaries.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} error={err(`details.beneficiaries.${i}.name`)} maxLength={80} className="col-span-2 sm:col-span-1" />
+                  <TextField label={t('صلة القرابة')} value={b.relation} onChange={(e) => set('beneficiaries', form.beneficiaries.map((x, j) => (j === i ? { ...x, relation: e.target.value } : x)))} maxLength={60} />
+                  <TextField label={t('النسبة %')} inputMode="decimal" value={b.sharePercent} onChange={(e) => set('beneficiaries', form.beneficiaries.map((x, j) => (j === i ? { ...x, sharePercent: e.target.value } : x)))} error={err(`details.beneficiaries.${i}.sharePercent`)} />
+                  <Button type="button" size="icon-sm" variant="ghost" aria-label={t('حذف')} icon={<Trash2 className="size-4" />} onClick={() => set('beneficiaries', form.beneficiaries.filter((_, j) => j !== i))} />
+                </div>
+              ))}
+              {form.beneficiaries.length < 20 && (
+                <Button type="button" size="sm" variant="secondary" icon={<Plus className="size-4" />} onClick={() => set('beneficiaries', [...form.beneficiaries, { name: '', relation: '', sharePercent: '' }])} className="w-fit">
+                  {t('مستفيد')}
+                </Button>
+              )}
+            </Section>
+          </>
         )}
 
         <label className="flex items-start gap-2 text-sm">
