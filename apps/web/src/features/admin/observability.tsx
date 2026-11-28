@@ -261,12 +261,12 @@ export function DatabaseHistory({ h }: { h: MonitoringHistory }) {
 
 // ---------------------------------------------------------------- application performance
 
-function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
+function Stat({ label, value, hint, warn = false }: { label: string; value: ReactNode; hint?: string; warn?: boolean }) {
   return (
     <div className="rounded-xl bg-slate-50 px-4 py-3 dark:bg-slate-800/50">
       <p className="text-xs text-slate-500">{label}</p>
       <p className="num mt-1 text-lg font-bold text-slate-900 dark:text-white">{value}</p>
-      {hint && <p className="mt-0.5 text-[11px] text-slate-400">{hint}</p>}
+      {hint && <p className={warn ? 'mt-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300' : 'mt-0.5 text-[11px] text-slate-400'}>{hint}</p>}
     </div>
   );
 }
@@ -276,19 +276,37 @@ export function LiveRequests({ s }: { s: AdminSystemStatus }) {
   const h = s.details.http;
   if (!h) return <EmptyState compact title={t('لا تُقاس الطلبات في هذه البيئة')} />;
   const window = t('آخر {0} دقيقة', [count(h.windowMinutes)]);
-  const opt = (v: number | null) => (v === null ? '—' : ms(v));
+  const opt = (v: number | null, above = false) => (v === null ? '—' : above ? t('أكثر من {0}', [ms(v)]) : ms(v));
   const codes = Object.entries(h.codes).sort(([a], [b]) => Number(a) - Number(b));
+  // Older API versions send none of these.
+  const sample = h.lowSample ? t('عينة صغيرة: {0} طلب فقط', [count(h.requests)]) : t('من {0} طلب', [count(h.requests)]);
   return (
     <Card>
       <CardHeader title={t('الطلبات الآن')} subtitle={t('{0} · آخر فحص {1}', [window, ago(h.checkedAt)])} icon={<Activity className="size-4" />} />
       <div className="grid gap-3 p-5 sm:grid-cols-3 lg:grid-cols-6">
         <Stat label={t('الطلبات')} value={count(h.requests)} hint={t('{0} طلب/دقيقة', [num1(h.perMinute)])} />
         <Stat label={t('المتوسط')} value={opt(h.avgMs)} />
-        <Stat label={t('الوسيط p50')} value={opt(h.p50Ms)} />
-        <Stat label="p95" value={opt(h.p95Ms)} />
-        <Stat label="p99" value={opt(h.p99Ms)} />
-        <Stat label={t('الأبطأ')} value={opt(h.maxMs)} />
+        <Stat label={t('الوسيط p50')} value={opt(h.p50Ms, h.p50Above)} />
+        <Stat label="p95" value={opt(h.p95Ms, h.p95Above)} hint={h.requests > 0 ? sample : undefined} warn={h.lowSample} />
+        <Stat label="p99" value={opt(h.p99Ms, h.p99Above)} />
+        <Stat label={t('الأبطأ')} value={opt(h.maxMs)} hint={h.requests > 0 ? t('طلب واحد، وليس نسبة') : undefined} />
       </div>
+      {(h.eventLoop || h.pool) && (
+        <div className="grid gap-3 px-5 pb-5 sm:grid-cols-2 lg:grid-cols-4">
+          {h.eventLoop && (
+            <>
+              <Stat label={t('تأخر حلقة الأحداث p99')} value={ms(h.eventLoop.p99Ms)} hint={t('المتوسط {0}', [ms(h.eventLoop.meanMs)])} />
+              <Stat label={t('أقصى تأخر لحلقة الأحداث')} value={ms(h.eventLoop.maxMs)} />
+            </>
+          )}
+          {h.pool && (
+            <>
+              <Stat label={t('أقصى اتصالات مستخدمة')} value={t('{0} من {1}', [count(h.pool.peakInUse), count(h.pool.size)])} />
+              <Stat label={t('أقصى طلبات تنتظر اتصالاً')} value={count(h.pool.peakWaiting)} warn={h.pool.peakWaiting > 0} />
+            </>
+          )}
+        </div>
+      )}
       <div className="flex flex-wrap gap-2 px-5 pb-5 text-xs">
         {codes.length === 0 ? (
           <span className="text-slate-500">{t('لا توجد طلبات في آخر ساعة')}</span>
@@ -322,7 +340,13 @@ export function PerformanceHistory({ h }: { h: MonitoringHistory }) {
       sortValue: (e) => e.route,
     },
     { key: 'n', header: t('الطلبات'), align: 'end', render: (e) => count(e.requests), sortValue: (e) => e.requests },
-    { key: 'p95', header: 'p95', align: 'end', render: (e) => (e.p95Ms === null ? '—' : ms(e.p95Ms)), sortValue: (e) => e.p95Ms ?? -1 },
+    {
+      key: 'p95',
+      header: 'p95',
+      align: 'end',
+      render: (e) => (e.p95Ms === null ? '—' : e.p95Above ? t('أكثر من {0}', [ms(e.p95Ms)]) : ms(e.p95Ms)),
+      sortValue: (e) => (e.p95Ms ?? -1) + (e.p95Above ? 0.5 : 0),
+    },
     { key: 'avg', header: t('المتوسط'), align: 'end', render: (e) => (e.avgMs === null ? '—' : ms(e.avgMs)), sortValue: (e) => e.avgMs ?? -1, hideOnMobile: true },
     { key: 'max', header: t('الأبطأ'), align: 'end', render: (e) => (e.maxMs === null ? '—' : ms(e.maxMs)), sortValue: (e) => e.maxMs ?? -1, hideOnMobile: true },
     { key: 'e4', header: '4xx', align: 'end', render: (e) => count(e.errors4xx), sortValue: (e) => e.errors4xx, hideOnMobile: true },

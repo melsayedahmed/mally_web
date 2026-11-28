@@ -52,6 +52,50 @@ describe('RequestMetrics (unit)', () => {
     expect(next).toMatchObject({ total: 0, health: 0, routes: [], errors: [], from: '2026-11-21T12:05:00.000Z' });
   });
 
+  it('slow responses are also split by 20 / 30 / 60 s (overall and per route); the split always adds up', () => {
+    const m = new RequestMetrics(() => new Date('2026-11-21T12:00:00Z'));
+    for (const ms of [50, 9_000, 12_000, 25_000, 45_000, 75_000]) m.record('GET', '/api/reports/monthly', 200, ms);
+    const s = m.take();
+    expect(s.hist.at(-1)).toBe(4);
+    expect(s.slow).toEqual([1, 1, 1, 1]);
+    expect(s.routes[0]!.slow).toEqual([1, 1, 1, 1]);
+    expect(m.take().slow).toEqual([0, 0, 0, 0]);
+  });
+
+  it('the connection pool is looked at every second: busiest moments and the mean wait, per window', () => {
+    const m = new RequestMetrics(() => new Date('2026-11-21T12:00:00Z'));
+    const states = [
+      { total: 3, idle: 1, waiting: 0, max: 10 },
+      { total: 10, idle: 0, waiting: 4, max: 10 },
+      { total: 6, idle: 2, waiting: 0, max: 10 },
+    ];
+    let i = 0;
+    m.measurePool(() => states[i++]!);
+    m.samplePool();
+    m.samplePool();
+    m.samplePool();
+    expect(m.take().pool).toEqual({ size: 10, peakInUse: 10, peakWaiting: 4, meanWaiting: 1.33 });
+    expect(m.take().pool).toBeUndefined(); // nothing looked at in this window
+    m.stop();
+    expect(new RequestMetrics().take().pool).toBeUndefined(); // no pool (PGlite): nothing reported
+  });
+
+  it('the event loop delay: a computation that holds the thread shows in the window', async () => {
+    const m = new RequestMetrics();
+    m.measureEventLoop();
+    await new Promise((r) => setTimeout(r, 60));
+    const until = Date.now() + 250;
+    while (Date.now() < until) {
+      /* hold the only JavaScript thread, like a long computation in a request */
+    }
+    await new Promise((r) => setTimeout(r, 60));
+    const loop = m.take().loop!;
+    m.stop();
+    expect(loop.maxMs).toBeGreaterThanOrEqual(150);
+    expect(loop.p99Ms).toBeGreaterThan(0);
+    expect(loop.meanMs).toBeGreaterThan(0);
+  });
+
   it('memory is bounded: the busiest 40 routes and an "other" line; the last 20 server errors', () => {
     const m = new RequestMetrics();
     for (let i = 0; i < 60; i++) for (let k = 0; k <= i; k++) m.record('GET', `/api/r${i}`, 200, 1);
@@ -133,5 +177,37 @@ describe('request metrics in the API', () => {
     expect(h.database.length).toBeGreaterThanOrEqual(1);
     for (const r of ['7d', '30d']) expect((await ctx.request('GET', `/api/admin/system/history?range=${r}`, undefined, ctx.user.cookie)).status).toBe(200);
     expect(JSON.stringify(h)).not.toContain(SECRET);
+  });
+
+  it('older samples (no slow split, no event loop or pool) read with new ones: "more than 10 s", never the maximum as a percentile', async () => {
+    const hist = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 20];
+    const old = {
+      v: 1,
+      from: new Date(Date.now() - 600_000).toISOString(),
+      to: new Date().toISOString(),
+      total: 20,
+      health: 0,
+      byClass: { '2xx': 20, '3xx': 0, '4xx': 0, '5xx': 0 },
+      codes: { '200': 20 },
+      hist,
+      sumMs: 700_000,
+      maxMs: 70_000,
+      aborted: 0,
+      timeouts: 0,
+      exceptions: 0,
+      routes: [{ m: 'GET', r: '/api/old', n: 20, e4: 0, e5: 0, sumMs: 700_000, maxMs: 70_000, hist }],
+      errors: [],
+    };
+    await ctx.rawDb.query("INSERT INTO monitoring_samples (kind, data) VALUES ('application', $1::jsonb)", [JSON.stringify(old)]);
+    const s = (await ctx.request('GET', '/api/admin/system', undefined, ctx.user.cookie)).body.data;
+    expect(s.details.http).toMatchObject({ p95Ms: 10_000, p95Above: true, maxMs: 70_000 });
+    expect(typeof s.details.http.lowSample).toBe('boolean');
+    const p95 = s.health.parts.application.checks.find((c: { key: string }) => c.key === 'perf.p95');
+    expect(p95.detail).toMatchObject({ above: 'yes' });
+    expect(p95.detail.requests).toBe(s.details.http.requests);
+    clearHistoryCache();
+    const h = (await ctx.request('GET', '/api/admin/system/history?range=24h', undefined, ctx.user.cookie)).body.data;
+    expect(h.endpoints.find((e: { route: string }) => e.route === '/api/old')).toMatchObject({ requests: 20, p95Ms: 10_000, p95Above: true, maxMs: 70_000 });
+    expect(h.application.some((p: { p95Above: boolean }) => p.p95Above)).toBe(true);
   });
 });

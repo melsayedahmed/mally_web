@@ -59,6 +59,8 @@ export const MONITORING_THRESHOLDS = {
   marketFailed24h: { warning: 1, critical: 5, direction: 'above', unit: 'count', min: 1, max: 10_000, group: 'application' },
   http5xxPct: { warning: 1, critical: 5, direction: 'above', unit: 'pct', min: 0.01, max: 100, group: 'application' },
   p95Ms: { warning: 1000, critical: 3000, direction: 'above', unit: 'ms', min: 1, max: 120_000, group: 'application' },
+  eventLoopP99Ms: { warning: 200, critical: 1000, direction: 'above', unit: 'ms', min: 1, max: 60_000, group: 'application' },
+  dbPoolWaiting: { warning: 1, critical: 5, direction: 'above', unit: 'count', min: 1, max: 10_000, group: 'application' },
   appExceptions1h: { warning: 1, critical: 10, direction: 'above', unit: 'count', min: 1, max: 100_000, group: 'application' },
   requestTimeouts1h: { warning: 5, critical: 50, direction: 'above', unit: 'count', min: 1, max: 100_000, group: 'application' },
   newsAgeHours: { warning: 2, critical: 12, direction: 'above', unit: 'hours', min: 1, max: 720, group: 'application' },

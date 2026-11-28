@@ -80,6 +80,7 @@ import {
   tradeGross,
   transactionNet,
 } from '@pfm/shared';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Database, Queryable } from '../db/client';
 import { awardWithSave } from '../gamification/engine';
 import { runAsTenant } from '../db/tenant';
@@ -118,23 +119,29 @@ export interface Loaded {
   /** Corporate actions of the portfolio, and the applied ones as engine events. */
   actions: CorporateActionRecord[];
   events: CorporateEvent[];
+  /**
+   * 'all': every recorded price (history consumers: charts, indicators, performance, the detail's price list).
+   * 'latest': only each stock's latest recorded price — enough for valuation (its figures, holdings,
+   * allocation, concentration and day change are exactly those of 'all'), not for any history.
+   */
+  priceHistory: PriceHistory;
 }
+
+export type PriceHistory = 'all' | 'latest';
 
 /** The applied corporate actions of a portfolio, as engine events (every replay of its history includes them). */
 export async function eventsOf(q: Queryable, portfolioId: number): Promise<CorporateEvent[]> {
   return (await actionsRepo.listActions(q, { portfolioId })).map(corporateEvent).filter((e): e is CorporateEvent => e !== null);
 }
 
-async function load(q: Queryable, market: MarketData, portfolio: InvestmentPortfolio): Promise<Loaded> {
+async function load(q: Queryable, market: MarketData, portfolio: InvestmentPortfolio, priceHistory: PriceHistory = 'all'): Promise<Loaded> {
   const raw = await repo.listAssets(q, portfolio.id);
   const securityIds = [...new Set(raw.map((a) => a.securityId).filter((id): id is number => id !== null))];
+  const assetIds = raw.map((a) => a.id);
   const [securities, transactions, manual, valuations, quoteRows, actions] = await Promise.all([
     repo.securitiesByIds(q, securityIds),
     repo.listTransactions(q, portfolio.id),
-    repo.listPrices(
-      q,
-      raw.map((a) => a.id),
-    ),
+    priceHistory === 'latest' ? repo.latestPrices(q, assetIds) : repo.listPrices(q, assetIds),
     repo.listValuations(q, portfolio.id),
     // Provider prices are shown only while the provider is active (configured and licensed).
     market.state === 'active' ? repo.quotesFor(q, securityIds) : Promise.resolve([]),
@@ -144,7 +151,18 @@ async function load(q: Queryable, market: MarketData, portfolio: InvestmentPortf
   const quotes = new Map<number, MarketQuote[]>();
   for (const r of quoteRows) quotes.set(r.securityId, [...(quotes.get(r.securityId) ?? []), { ...r, stale: false }]);
   const events = actions.map(corporateEvent).filter((e): e is CorporateEvent => e !== null);
-  return { portfolio, assets: raw.map((a) => ({ ...a, security: a.securityId ? (byId.get(a.securityId) ?? null) : null })), transactions, manual, quotes, valuations, actions, events };
+  return { portfolio, assets: raw.map((a) => ({ ...a, security: a.securityId ? (byId.get(a.securityId) ?? null) : null })), transactions, manual, quotes, valuations, actions, events, priceHistory };
+}
+
+/** Each stock's recorded prices, in their loaded (chronological) order — one pass instead of one scan per stock. */
+function manualByAsset(l: Loaded): Map<number, InvestmentPriceRecord[]> {
+  const out = new Map<number, InvestmentPriceRecord[]>();
+  for (const p of l.manual) {
+    const list = out.get(p.assetId);
+    if (list) list.push(p);
+    else out.set(p.assetId, [p]);
+  }
+  return out;
 }
 
 const manualPoint = (p: InvestmentPriceRecord): PricePoint => ({ price: p.price, date: p.priceDate, source: 'manual', dataType: 'manual', provider: null, retrievedAt: null, time: p.priceTime });
@@ -159,10 +177,10 @@ const quotePoint = (q: MarketQuote): PricePoint => ({ price: q.price, date: q.ma
  * One point per day (the day's last reading): several manual readings on a day are intraday prices,
  * so valuation uses the latest one and daily consumers (indicators, charts, changes) see daily data.
  */
-function priceSeries(l: Loaded): Map<number, PricePoint[]> {
+function priceSeries(l: Loaded, byAsset: Map<number, InvestmentPriceRecord[]> = manualByAsset(l)): Map<number, PricePoint[]> {
   const out = new Map<number, PricePoint[]>();
   for (const a of l.assets) {
-    const manual = dailyPoints(l.manual.filter((p) => p.assetId === a.id).map(manualPoint));
+    const manual = dailyPoints((byAsset.get(a.id) ?? []).map(manualPoint));
     const quotes = a.securityId ? dailyPoints((l.quotes.get(a.securityId) ?? []).map(quotePoint)) : [];
     out.set(a.id, a.priceSource === 'provider' && quotes.length ? quotes : manual);
   }
@@ -171,7 +189,8 @@ function priceSeries(l: Loaded): Map<number, PricePoint[]> {
 
 function compute(l: Loaded, today: IsoDate) {
   const { state } = replayInvestments(l.transactions, { events: l.events });
-  const series = priceSeries(l);
+  const byAsset = manualByAsset(l);
+  const series = priceSeries(l, byAsset);
   const holdings: InvestmentHolding[] = [];
   for (const a of l.assets) {
     const h = state.holdings.get(a.id);
@@ -180,7 +199,7 @@ function compute(l: Loaded, today: IsoDate) {
     const last = list[list.length - 1] ?? null;
     // A price recorded before a split / bonus is expressed in today's shares for valuation (the stored price is unchanged).
     const figures = holdingFigures(h, adjustResolvedPrice(resolvePrice(last, today), last ? priceAdjustment(l.events, a.id, last.date, today) : priceAdjustment([], a.id, today, today)));
-    const manual = l.manual.filter((p) => p.assetId === a.id);
+    const manual = byAsset.get(a.id) ?? [];
     const quotes = a.securityId ? (l.quotes.get(a.securityId) ?? []) : [];
     const quote = quotes[quotes.length - 1] ?? null;
     holdings.push({
@@ -281,24 +300,58 @@ function summaryOf(
 
 export type Computed = ReturnType<typeof compute>;
 
+/**
+ * Computed portfolios kept for one unit of work (a request's read-only part), so services that each need the
+ * same portfolio compute it once. Only inside `withComputedMemo`, never across requests; an entry is used only
+ * for the same portfolio record (any change to it misses), day and price history. Callers enable it where
+ * nothing in the scope writes a portfolio's transactions, prices, valuations, assets or corporate actions.
+ */
+const computedMemo = new AsyncLocalStorage<Map<string, { portfolio: string; value: Promise<{ l: Loaded; c: Computed }> }>>();
+
+/** Run `fn` with the computed-portfolio memo (nested calls share the outer one). */
+export function withComputedMemo<T>(fn: () => Promise<T>): Promise<T> {
+  return computedMemo.getStore() ? fn() : computedMemo.run(new Map(), fn);
+}
+
 /** One portfolio's records and the figures computed from them (the insights use exactly these). */
-export async function loadComputed(q: Queryable, market: MarketData, portfolio: InvestmentPortfolio, today: IsoDate): Promise<{ l: Loaded; c: Computed }> {
-  const l = await load(q, market, portfolio);
-  return { l, c: compute(l, today) };
+export async function loadComputed(q: Queryable, market: MarketData, portfolio: InvestmentPortfolio, today: IsoDate, priceHistory: PriceHistory = 'all'): Promise<{ l: Loaded; c: Computed }> {
+  const run = async () => {
+    const l = await load(q, market, portfolio, priceHistory);
+    return { l, c: compute(l, today) };
+  };
+  const memo = computedMemo.getStore();
+  if (!memo) return run();
+  const key = `${portfolio.id}|${today}|${priceHistory}`;
+  const record = JSON.stringify(portfolio);
+  const hit = memo.get(key);
+  if (hit && hit.portfolio === record) return hit.value;
+  const value = run();
+  memo.set(key, { portfolio: record, value });
+  // A failed computation is never reused.
+  value.catch(() => memo.get(key)?.value === value && memo.delete(key));
+  return value;
 }
 
+/** The overview (valuation only: each stock's latest price, never its history). */
 export async function getOverview(q: Queryable, market: MarketData, today: IsoDate): Promise<InvestmentsOverview> {
-  return (await overviewWith(q, market, today)).overview;
+  return (await overviewWith(q, market, today, 'latest')).overview;
 }
 
-/** The overview and every portfolio it was computed from (the dashboard reuses both, so its totals are the same numbers). */
-export async function overviewWith(q: Queryable, market: MarketData, today: IsoDate): Promise<{ overview: InvestmentsOverview; items: { l: Loaded; c: Computed }[] }> {
+/**
+ * The overview and every portfolio it was computed from (the dashboard reuses both, so its totals are the same numbers).
+ * `priceHistory` 'latest' for callers that use only the figures and holdings (valuation); the default keeps every price.
+ */
+export async function overviewWith(
+  q: Queryable,
+  market: MarketData,
+  today: IsoDate,
+  priceHistory: PriceHistory = 'all',
+): Promise<{ overview: InvestmentsOverview; items: { l: Loaded; c: Computed }[] }> {
   const [portfolios, wallets, all, clouds] = await Promise.all([repo.listPortfolios(q), repo.linkedWallets(q), repo.listAllTransactions(q), cloudParts(q, today)]);
   const summaries: InvestmentPortfolioSummary[] = [];
   const items: { l: Loaded; c: Computed }[] = [];
   for (const p of portfolios) {
-    const l = await load(q, market, p);
-    const c = compute(l, today);
+    const { l, c } = await loadComputed(q, market, p, today, priceHistory);
     items.push({ l, c });
     summaries.push(summaryOf(l, c.figures, c.holdings, wallets, clouds.get(p.id)));
   }
@@ -340,8 +393,7 @@ export async function requirePortfolio(q: Queryable, id: number, forUpdate = fal
 }
 
 export async function getPortfolioDetail(q: Queryable, market: MarketData, id: number, today: IsoDate): Promise<InvestmentPortfolioDetail> {
-  const l = await load(q, market, await requirePortfolio(q, id));
-  const c = compute(l, today);
+  const { l, c } = await loadComputed(q, market, await requirePortfolio(q, id), today);
   const [wallets, clouds] = await Promise.all([repo.linkedWallets(q, id), cloudParts(q, today, id)]);
   return {
     ...summaryOf(l, c.figures, c.holdings, wallets, clouds.get(id)),

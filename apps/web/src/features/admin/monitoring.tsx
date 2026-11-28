@@ -12,6 +12,7 @@ import {
   type MonitoringPart,
   type MonitoringSource,
   type ThresholdKey,
+  LOW_SAMPLE_REQUESTS,
   formatNumber,
   t,
 } from '@pfm/shared';
@@ -105,8 +106,13 @@ export const deployResultText = (r: string): string =>
     refused: t('رُفض'),
   }) as Record<string, string>)[r] ?? r;
 
-/** A check's value in its unit (— when there is no reading). */
-export function valueText(c: Pick<MonitoringCheck, 'value' | 'unit'>): string {
+/** A check's value in its unit (— when there is no reading); "more than …" for a percentile in the open-ended slowest bucket. */
+export function valueText(c: Pick<MonitoringCheck, 'value' | 'unit'> & { detail?: MonitoringCheck['detail'] }): string {
+  const text = plainValueText(c);
+  return c.detail?.above === 'yes' && text !== '—' ? t('أكثر من {0}', [text]) : text;
+}
+
+function plainValueText(c: Pick<MonitoringCheck, 'value' | 'unit'>): string {
   const v = c.value;
   if (v === null || v === undefined) return '—';
   if (typeof v === 'string') {
@@ -177,6 +183,8 @@ export const checkLabel = (key: string): string =>
   'perf.requests': t('الطلبات في الدقيقة (آخر ساعة)'),
   'perf.p95': t('زمن الاستجابة p95 (آخر ساعة)'),
   'perf.latency': t('متوسط زمن الاستجابة (آخر ساعة)'),
+  'perf.eventLoop': t('تأخر حلقة الأحداث p99 (آخر ساعة)'),
+  'perf.dbPool': t('طلبات انتظرت اتصالاً بقاعدة البيانات (آخر ساعة)'),
   'err.rate5xx': t('نسبة أخطاء الخادم 5xx (آخر ساعة)'),
   'err.exceptions': t('أخطاء غير متوقعة في التطبيق (آخر ساعة)'),
   'err.timeouts': t('طلبات انتهت مهلتها أو أُلغيت (آخر ساعة)'),
@@ -311,8 +319,22 @@ function detailText(c: MonitoringCheck): string | null {
       return t('نشطة {0} · خاملة {1} · داخل معاملة {2} · تنتظر قفلاً {3} · الحد {4}', [d.active, d.idle, d.idleInTransaction, d.waiting, d.max].map((n) => count(Number(n ?? 0))));
     case 'perf.requests':
       return typeof d.requests === 'number' ? t('{0} طلب خلال {1} دقيقة', [count(d.requests), count(Number(d.minutes ?? 0))]) : null;
-    case 'perf.latency':
-      return t('الوسيط p50 {0} · p99 {1} · الأقصى {2}', [d.p50, d.p99, d.max].map((n) => (typeof n === 'number' ? ms(n) : '—')));
+    case 'perf.p95':
+      return [
+        typeof d.requests === 'number' ? t('من {0} طلب', [count(d.requests)]) : null,
+        d.lowSample === 'yes' ? t('عينة صغيرة (أقل من {0} طلب): النسبة تعتمد على طلبات قليلة', [count(LOW_SAMPLE_REQUESTS)]) : null,
+        d.above === 'yes' ? t('في أبطأ فئة قياس: القيمة حدها الأدنى وليست أبطأ طلب') : null,
+      ]
+        .filter(Boolean)
+        .join(' · ') || null;
+    case 'perf.latency': {
+      const v = (n: unknown, above: unknown) => (typeof n === 'number' ? (above === 'yes' ? t('أكثر من {0}', [ms(n)]) : ms(n)) : '—');
+      return t('الوسيط p50 {0} · p99 {1} · الأقصى {2}', [v(d.p50, d.p50Above), v(d.p99, d.p99Above), v(d.max, 'no')]);
+    }
+    case 'perf.eventLoop':
+      return t('المتوسط {0} · الأقصى {1}', [d.mean, d.max].map((n) => (typeof n === 'number' ? ms(n) : '—')));
+    case 'perf.dbPool':
+      return t('أقصى اتصالات مستخدمة {0} من {1} · متوسط الانتظار {2}', [count(Number(d.peakInUse ?? 0)), count(Number(d.size ?? 0)), formatNumber(Number(d.meanWaiting ?? 0), { maximumFractionDigits: 2 })]);
     case 'err.rate5xx':
     case 'err.rate4xx':
       return typeof d.count === 'number' ? t('{0} من {1} طلب', [count(d.count), count(Number(d.requests ?? 0))]) : null;

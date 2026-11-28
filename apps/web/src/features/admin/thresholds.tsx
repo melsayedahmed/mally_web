@@ -34,6 +34,8 @@ export const THRESHOLD_LABEL: Record<ThresholdKey, string> = {
   marketFailed24h: t('تشغيلات بيانات السوق الفاشلة خلال 24 ساعة'),
   http5xxPct: t('نسبة أخطاء الخادم 5xx (%)'),
   p95Ms: t('زمن استجابة الطلبات p95 (مللي ثانية)'),
+  eventLoopP99Ms: t('تأخر حلقة الأحداث p99 (مللي ثانية)'),
+  dbPoolWaiting: t('طلبات تنتظر اتصالاً بقاعدة البيانات'),
   appExceptions1h: t('أخطاء غير متوقعة في التطبيق خلال ساعة'),
   requestTimeouts1h: t('طلبات انتهت مهلتها أو أُلغيت خلال ساعة'),
   newsAgeHours: t('ساعات منذ آخر تحديث ناجح للأخبار'),

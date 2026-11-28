@@ -36,17 +36,26 @@ export const tenantDb: Database = {
   close: async () => undefined,
 };
 
-/** A transaction client as a Database: statements run one at a time; nested transactions are savepoints. */
-function scoped(tx: Queryable): Database {
+/**
+ * A transaction client as a Database: statements run one at a time; nested transactions are savepoints.
+ * `end()` closes it for good: once its transaction is decided, its connection goes back to the pool (and may
+ * serve another request), so any later statement is refused instead of running there.
+ */
+function scoped(tx: Queryable): Database & { end: () => void } {
   let queue: Promise<unknown> = Promise.resolve();
   let savepoints = 0;
+  let ended = false;
   // One connection runs one statement at a time; keep concurrent callers (Promise.all) in order.
-  const serial = <R>(run: () => Promise<R>): Promise<R> => {
+  const serial = <R>(work: () => Promise<R>): Promise<R> => {
+    const run = () => (ended ? Promise.reject(new Error('The request transaction is already finished')) : work());
     const next = queue.then(run, run);
     queue = next.catch(() => undefined);
     return next;
   };
-  const self: Database = {
+  const self: Database & { end: () => void } = {
+    end: () => {
+      ended = true;
+    },
     query: <T>(sql: string, params?: unknown[]): Promise<QueryResult<T>> => serial(() => tx.query<T>(sql, params)),
     exec: (sql: string) => serial(() => tx.exec(sql)),
     async transaction<T>(fn: (inner: Queryable) => Promise<T>): Promise<T> {
@@ -67,7 +76,7 @@ function scoped(tx: Queryable): Database {
 }
 
 /** Inside an open transaction: become `userId` (row-level security scope) as the restricted role. */
-async function enterTenant(tx: Queryable, userId: number): Promise<Database> {
+async function enterTenant(tx: Queryable, userId: number): Promise<Database & { end: () => void }> {
   if (!Number.isSafeInteger(userId) || userId <= 0) throw new Error('Invalid tenant user id');
   await tx.query(`SELECT set_config('app.user_id', $1, true)`, [String(userId)]);
   await tx.exec(`SET LOCAL ROLE ${TENANT_ROLE}`);
@@ -140,7 +149,14 @@ export function openRequestTransaction<T>(db: Database, userId: number, run: () 
           result,
           db: tenant,
           finish(commit) {
-            decide(commit);
+            // Wait for statements already sent (in order), then refuse any new one: the connection is
+            // committed / rolled back and released, and must never run another statement for this request.
+            const settled = tenant.query('SELECT 1').then(
+              () => undefined,
+              () => undefined,
+            );
+            tenant.end();
+            void settled.then(() => decide(commit));
             return done;
           },
         });

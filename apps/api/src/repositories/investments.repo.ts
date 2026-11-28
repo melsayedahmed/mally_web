@@ -214,6 +214,27 @@ export async function listPrices(q: Queryable, assetIds: readonly number[]): Pro
   return mapRows<InvestmentPriceRecord>(rows);
 }
 
+/**
+ * Each stock's latest recorded price only — exactly the record `listPrices` would list last for it (the
+ * same order, reversed; one row per stock, read from idx_investment_prices_asset_date). For valuation,
+ * which uses nothing but the latest price; anything that needs the history uses `listPrices`.
+ */
+export async function latestPrices(q: Queryable, assetIds: readonly number[]): Promise<InvestmentPriceRecord[]> {
+  if (!assetIds.length) return [];
+  const { rows } = await q.query(
+    `SELECT p.* FROM unnest($1::int[]) AS a(id)
+       CROSS JOIN LATERAL (
+         SELECT ${PRICE} FROM investment_prices
+          WHERE asset_id = a.id
+          ORDER BY price_date DESC, price_time DESC NULLS LAST, id DESC
+          LIMIT 1
+       ) p
+      ORDER BY p.asset_id`,
+    [assetIds],
+  );
+  return mapRows<InvestmentPriceRecord>(rows);
+}
+
 export type PriceValues = {
   price: string;
   priceDate: string;

@@ -8,7 +8,29 @@
  * time it took. For a server error also a code: an UPPER_CASE error code or the error's class name, nothing
  * else — never a message, a body, a header, a cookie, a token, a user, an IP or an amount.
  */
-import { type ApplicationSample, type RecentError, type RouteWindowStats, type StatusClass, emptyHistogram, latencyBucket, roundTo, statusClass } from '@pfm/shared';
+import { type IntervalHistogram, monitorEventLoopDelay } from 'node:perf_hooks';
+import {
+  type ApplicationSample,
+  type EventLoopWindow,
+  LATENCY_BUCKETS_MS,
+  type PoolWindow,
+  type RecentError,
+  type RouteWindowStats,
+  type StatusClass,
+  emptyHistogram,
+  emptySlowHistogram,
+  latencyBucket,
+  roundTo,
+  slowBucket,
+  statusClass,
+} from '@pfm/shared';
+
+/** Responses slower than this are also counted in the slow split (20 / 30 / 60 s). */
+const SLOW_FROM_MS = LATENCY_BUCKETS_MS[LATENCY_BUCKETS_MS.length - 1]!;
+/** How often the connection pool is looked at (a cheap read of three counters). */
+const POOL_SAMPLE_MS = 1000;
+
+type PoolStats = () => { total: number; idle: number; waiting: number; max: number };
 
 /** Routes kept per sample (the busiest); the rest are summed as one "other" line. */
 const MAX_ROUTES = 40;
@@ -41,6 +63,7 @@ export class RequestMetrics {
   private byClass: Record<StatusClass, number> = { '2xx': 0, '3xx': 0, '4xx': 0, '5xx': 0 };
   private codes = new Map<number, number>();
   private hist = emptyHistogram();
+  private slow = emptySlowHistogram();
   private sumMs = 0;
   private maxMs = 0;
   private aborted = 0;
@@ -48,6 +71,10 @@ export class RequestMetrics {
   private exceptions = 0;
   private routes = new Map<string, RouteWindowStats>();
   private errors: RecentError[] = [];
+  private loop: IntervalHistogram | null = null;
+  private poolStats: PoolStats | null = null;
+  private poolTimer: NodeJS.Timeout | null = null;
+  private pool = { samples: 0, waitingSum: 0, peakWaiting: 0, peakInUse: 0, size: 0 };
 
   constructor(private readonly clock: () => Date = () => new Date()) {
     this.from = clock();
@@ -67,13 +94,14 @@ export class RequestMetrics {
     this.byClass[cls]++;
     this.codes.set(status, (this.codes.get(status) ?? 0) + 1);
     this.hist[latencyBucket(t)]!++;
+    if (t > SLOW_FROM_MS) this.slow[slowBucket(t)]!++;
     this.sumMs += t;
     if (t > this.maxMs) this.maxMs = t;
     if (status === 408 || status === 503 || status === 504) this.timeouts++;
     const key = `${m} ${route}`;
     let r = this.routes.get(key);
     if (!r) {
-      r = { m, r: route, n: 0, e4: 0, e5: 0, sumMs: 0, maxMs: 0, hist: emptyHistogram() };
+      r = { m, r: route, n: 0, e4: 0, e5: 0, sumMs: 0, maxMs: 0, hist: emptyHistogram(), slow: emptySlowHistogram() };
       this.routes.set(key, r);
     }
     r.n++;
@@ -82,10 +110,52 @@ export class RequestMetrics {
     r.sumMs += t;
     if (t > r.maxMs) r.maxMs = t;
     r.hist[latencyBucket(t)]!++;
+    if (t > SLOW_FROM_MS) r.slow![slowBucket(t)]!++;
     if (status >= 500) {
       if (errorCode) this.exceptions++;
       this.errors.push({ at: this.clock().toISOString(), method: m, route, status, code: errorCode ?? `HTTP_${status}` });
       if (this.errors.length > MAX_ERRORS) this.errors.shift();
+    }
+  }
+
+  /**
+   * Measure the event loop's delay (how long callbacks wait for the single JavaScript thread: a long
+   * computation in one request delays all the others). Long-running server only.
+   */
+  measureEventLoop(): void {
+    if (this.loop) return;
+    this.loop = monitorEventLoopDelay({ resolution: 20 });
+    this.loop.enable();
+  }
+
+  /** Look at the database connection pool every second (connections in use, requests waiting for one). */
+  measurePool(stats: PoolStats | undefined): void {
+    if (!stats || this.poolTimer) return;
+    this.poolStats = stats;
+    this.poolTimer = setInterval(() => this.samplePool(), POOL_SAMPLE_MS);
+    this.poolTimer.unref?.();
+  }
+
+  /** Stop the measurements (tests, shutdown). */
+  stop(): void {
+    this.loop?.disable();
+    this.loop = null;
+    if (this.poolTimer) clearInterval(this.poolTimer);
+    this.poolTimer = null;
+  }
+
+  /** One look at the pool (also called by tests). */
+  samplePool(): void {
+    try {
+      const s = this.poolStats?.();
+      if (!s) return;
+      this.pool.samples++;
+      this.pool.waitingSum += s.waiting;
+      this.pool.peakWaiting = Math.max(this.pool.peakWaiting, s.waiting);
+      this.pool.peakInUse = Math.max(this.pool.peakInUse, s.total - s.idle);
+      this.pool.size = s.max;
+    } catch {
+      /* metrics are best effort */
     }
   }
 
@@ -109,17 +179,32 @@ export class RequestMetrics {
     this.byClass = { '2xx': 0, '3xx': 0, '4xx': 0, '5xx': 0 };
     this.codes = new Map();
     this.hist = emptyHistogram();
+    this.slow = emptySlowHistogram();
     this.routes = new Map();
     this.errors = [];
+    this.loop?.reset();
+    this.pool = { samples: 0, waitingSum: 0, peakWaiting: 0, peakInUse: 0, size: 0 };
     return sample;
+  }
+
+  /** The event loop's delay since the window began (null when not measured or nothing recorded yet). */
+  private loopWindow(): EventLoopWindow | null {
+    const h = this.loop;
+    if (!h || !h.count || !Number.isFinite(h.mean)) return null;
+    return { meanMs: nsToMs(h.mean), p99Ms: nsToMs(h.percentile(99)), maxMs: nsToMs(h.max) };
+  }
+
+  private poolWindow(): PoolWindow {
+    const p = this.pool;
+    return { size: p.size, peakInUse: p.peakInUse, peakWaiting: p.peakWaiting, meanWaiting: roundTo(p.waitingSum / p.samples, 2) };
   }
 
   private build(now: Date): ApplicationSample {
     const sorted = [...this.routes.values()].sort((a, b) => b.n - a.n);
-    const kept = sorted.slice(0, MAX_ROUTES).map((r) => ({ ...r, sumMs: round(r.sumMs), maxMs: round(r.maxMs), hist: [...r.hist] }));
+    const kept: RouteWindowStats[] = sorted.slice(0, MAX_ROUTES).map((r) => ({ ...r, sumMs: round(r.sumMs), maxMs: round(r.maxMs), hist: [...r.hist], slow: [...(r.slow ?? emptySlowHistogram())] }));
     const rest = sorted.slice(MAX_ROUTES);
     if (rest.length) {
-      const other: RouteWindowStats = { m: 'ALL', r: 'other', n: 0, e4: 0, e5: 0, sumMs: 0, maxMs: 0, hist: emptyHistogram() };
+      const other: RouteWindowStats = { m: 'ALL', r: 'other', n: 0, e4: 0, e5: 0, sumMs: 0, maxMs: 0, hist: emptyHistogram(), slow: emptySlowHistogram() };
       for (const r of rest) {
         other.n += r.n;
         other.e4 += r.e4;
@@ -127,6 +212,7 @@ export class RequestMetrics {
         other.sumMs += r.sumMs;
         other.maxMs = Math.max(other.maxMs, r.maxMs);
         r.hist.forEach((v, i) => (other.hist[i]! += v));
+        (r.slow ?? []).forEach((v, i) => (other.slow![i]! += v));
       }
       kept.push({ ...other, sumMs: round(other.sumMs), maxMs: round(other.maxMs) });
     }
@@ -139,8 +225,11 @@ export class RequestMetrics {
       byClass: { ...this.byClass },
       codes: Object.fromEntries([...this.codes.entries()].map(([k, v]) => [String(k), v])),
       hist: [...this.hist],
+      slow: [...this.slow],
       sumMs: round(this.sumMs),
       maxMs: round(this.maxMs),
+      ...(this.loopWindow() ? { loop: this.loopWindow()! } : {}),
+      ...(this.pool.samples > 0 ? { pool: this.poolWindow() } : {}),
       aborted: this.aborted,
       timeouts: this.timeouts,
       exceptions: this.exceptions,
@@ -151,3 +240,4 @@ export class RequestMetrics {
 }
 
 const round = (n: number) => roundTo(n, 1);
+const nsToMs = (ns: number) => roundTo(ns / 1e6, 1);

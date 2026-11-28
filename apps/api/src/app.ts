@@ -1,7 +1,7 @@
 import cors from '@fastify/cors';
-import Fastify, { type FastifyInstance, type RouteOptions } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyRequest, type RouteOptions } from 'fastify';
 import type { Database } from './db/client';
-import { type RequestTransaction, openRequestTransaction, tenantDb } from './db/tenant';
+import { type RequestTransaction, openRequestTransaction, runAsTenant, tenantDb } from './db/tenant';
 import { activityFor } from './lib/activity';
 import { SESSION_COOKIE, readCookie } from './lib/auth';
 import { INTERNAL_ERROR_MESSAGE, errorHandler } from './lib/errors';
@@ -71,6 +71,15 @@ declare module 'fastify' {
     auth?: ResolvedSession & { deviceId?: number };
     /** The request's data transaction (committed or rolled back when the response is sent). */
     tenantTxn?: RequestTransaction<unknown>;
+    /**
+     * Data routes whose write is done before a long read-only part (e.g. a price update, then the
+     * portfolio's figures): commit the write now, with everything saved at commit as usual (feature
+     * usage, gamification, budget thresholds), so its locks are held for the write only. Use through
+     * `commitNow` / `afterCommit` (lib/early-commit).
+     */
+    commitEarly?: () => Promise<void>;
+    /** After `commitEarly`: run `fn` as the signed-in user in a transaction of its own. */
+    runAfterCommit?: <T>(fn: () => Promise<T>) => Promise<T>;
     /** A budget threshold notice was created by this request (its devices are woken once it is saved). */
     budgetNoticed?: boolean;
     /** The error the error handler answered (a safe code only), for the request metrics. */
@@ -270,6 +279,18 @@ export async function buildApp({
         return withDisplay(display, () => handler.call(this, req, reply));
       });
       req.tenantTxn = txn;
+      req.commitEarly = async () => {
+        if (req.tenantTxn !== txn) throw new Error('The request transaction is already finished');
+        // Exactly what onSend saves before a successful commit (the response will be a success).
+        await beforeCommit(req, 200, undefined);
+        await txn.finish(true);
+        req.tenantTxn = undefined;
+      };
+      const userId = req.auth.userId;
+      req.runAfterCommit = <T>(fn: () => Promise<T>) => {
+        if (req.tenantTxn) throw new Error('runAfterCommit is for after commitEarly');
+        return runAsTenant(db, userId, () => withDisplay(display, fn));
+      };
       attached();
       try {
         return await txn.result;
@@ -280,33 +301,37 @@ export async function buildApp({
     };
   });
 
+  /** What is saved with a request's data just before its transaction commits; none of it can fail the request. */
+  async function beforeCommit(req: FastifyRequest, statusCode: number, payload: unknown): Promise<void> {
+    const txn = req.tenantTxn;
+    if (!txn) return;
+    // Feature usage (no values) is saved with the data it describes.
+    const event = activityFor(req.method, req.routeOptions.url, statusCode);
+    if (event) {
+      await txn.db
+        .transaction((tx) => tx.query('INSERT INTO activity_events (kind, feature) VALUES ($1, $2) ON CONFLICT DO NOTHING', [event.kind, event.feature]))
+        .catch((err: unknown) => req.log.warn({ err }, 'Activity event not recorded'));
+    }
+    // Gamification (streak, XP, challenges, achievements) for meaningful actions.
+    const gEvent = gamificationEventFor(req.method, req.routeOptions.url, statusCode, payload);
+    if (gEvent) {
+      await txn.db.transaction((tx) => onEvent(tx, gEvent)).catch((err: unknown) => req.log.warn({ err }, 'Gamification not updated'));
+    }
+    // Budget thresholds of the current month, after any change (and when the budget or dashboard is read, which
+    // also catches expenses a scheduled job created); recorded once each.
+    const url = req.routeOptions.url;
+    if (req.auth && statusCode < 400 && (req.method !== 'GET' || url === '/api/budgets' || url === '/api/dashboard')) {
+      const display = req.auth.display;
+      const notices = await txn.db
+        .transaction((tx) => checkBudgetThresholds(tx, today(), display))
+        .catch((err: unknown) => (req.log.warn({ err }, 'Budget thresholds not checked'), []));
+      if (notices.some((n) => n.notified)) req.budgetNoticed = true;
+    }
+  }
+
   app.addHook('onSend', async (req, reply, payload) => {
     if (req.tenantTxn) {
-      // Feature usage (no values) is saved with the data it describes; it can never fail the request.
-      const event = activityFor(req.method, req.routeOptions.url, reply.statusCode);
-      if (event) {
-        await req.tenantTxn.db
-          .transaction((tx) =>
-            tx.query('INSERT INTO activity_events (kind, feature) VALUES ($1, $2) ON CONFLICT DO NOTHING', [event.kind, event.feature]),
-          )
-          .catch((err: unknown) => req.log.warn({ err }, 'Activity event not recorded'));
-      }
-      // Gamification (streak, XP, challenges, achievements) for meaningful actions; never fails the request.
-      const gEvent = gamificationEventFor(req.method, req.routeOptions.url, reply.statusCode, payload);
-      if (gEvent) {
-        const txn = req.tenantTxn;
-        await txn.db.transaction((tx) => onEvent(tx, gEvent)).catch((err: unknown) => req.log.warn({ err }, 'Gamification not updated'));
-      }
-      // Budget thresholds of the current month, after any change (and when the budget or dashboard is read, which
-      // also catches expenses a scheduled job created); recorded once each, never fails the request.
-      const url = req.routeOptions.url;
-      if (req.auth && reply.statusCode < 400 && (req.method !== 'GET' || url === '/api/budgets' || url === '/api/dashboard')) {
-        const display = req.auth.display;
-        const notices = await req.tenantTxn.db
-          .transaction((tx) => checkBudgetThresholds(tx, today(), display))
-          .catch((err: unknown) => (req.log.warn({ err }, 'Budget thresholds not checked'), []));
-        if (notices.some((n) => n.notified)) req.budgetNoticed = true;
-      }
+      await beforeCommit(req, reply.statusCode, payload);
       try {
         await req.tenantTxn.finish(reply.statusCode < 400);
       } catch (err) {

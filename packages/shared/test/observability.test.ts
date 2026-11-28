@@ -20,8 +20,12 @@ import {
   defaultThresholds,
   emptyHistogram,
   evaluateMonitoring,
+  emptySlowHistogram,
   latencyBucket,
   percentile,
+  percentileOf,
+  slowBucket,
+  sumHistograms,
 } from '../src';
 
 const NOW = new Date('2026-11-21T12:00:00Z');
@@ -54,9 +58,45 @@ describe('latency buckets and percentiles', () => {
     expect(p95).toBeGreaterThan(250);
     expect(p95).toBeLessThanOrEqual(500);
     expect(percentile(h, 99, 320)).toBeLessThanOrEqual(320);
-    // The slowest bucket has no upper bound: the observed maximum, not an invented number.
-    expect(percentile(hist([[30_000, 1]]), 99, 31_250)).toBe(31_250);
+    // The slowest bucket has no upper bound: "more than" its lower bound — never the maximum (one response, not a percentile).
+    expect(percentileOf(hist([[30_000, 1]]), 99, 31_250)).toEqual({ value: 10_000, above: true });
     expect(percentile(hist([[30_000, 1]]), 99)).toBe(10_000);
+  });
+
+  it('with the slow split the buckets go on to 20 / 30 / 60 s; past 60 s it is "more than 60 s"', async () => {
+    expect([10_001, 20_000, 20_001, 30_000, 60_000, 60_001].map(slowBucket)).toEqual([0, 0, 1, 1, 2, 3]);
+    const h = hist([[100, 90], [15_000, 6], [25_000, 3], [90_000, 1]]);
+    const slow = [6, 3, 0, 1];
+    // 95th of 100 lies among the 6 between 10 and 20 s: interpolated there, not reported as the 90 s maximum.
+    expect(percentileOf(h, 95, 90_000, slow)).toEqual({ value: 18_333, above: false });
+    expect(percentileOf(h, 99.5, 90_000, slow)).toEqual({ value: 60_000, above: true });
+    // Without the split (older samples) the same responses are only known to be over 10 s.
+    expect(percentileOf(h, 95, 90_000)).toEqual({ value: 10_000, above: true });
+    // A split that does not add up is not used.
+    expect(percentileOf(h, 95, 90_000, [1, 1, 1, 1])).toEqual({ value: 10_000, above: true });
+  });
+
+  it('windows sum their slow split only while every slow response has one (older samples make it unknown)', async () => {
+    const withSplit = (ms: number) => [hist([[ms, 1]]), (() => { const s = emptySlowHistogram(); s[slowBucket(ms)]! += 1; return s; })()] as const;
+    expect(sumHistograms([withSplit(15_000), withSplit(45_000), [hist([[50, 3]]), undefined]]).slow).toEqual([1, 0, 1, 0]);
+    expect(sumHistograms([withSplit(15_000), [hist([[45_000, 1]]), undefined]]).slow).toBeNull();
+    const r = combineWindows([{ total: 2, hist: withSplit(15_000)[0].map((v, i) => v + withSplit(70_000)[0][i]!), slow: [1, 0, 0, 1], maxMs: 70_000 }], 60, NOW.toISOString());
+    expect(r).toMatchObject({ p99Ms: 60_000, p99Above: true, lowSample: true, maxMs: 70_000 });
+  });
+
+  it('combines the event loop and the connection pool of the windows; none measured is null', async () => {
+    const r = combineWindows(
+      [
+        { total: 60, hist: hist([[50, 60]]), loop: { meanMs: 10, p99Ms: 40, maxMs: 300 }, pool: { size: 10, peakInUse: 4, peakWaiting: 0, meanWaiting: 0 } },
+        { total: 60, hist: hist([[50, 60]]), loop: { meanMs: 20, p99Ms: 900, maxMs: 1200 }, pool: { size: 10, peakInUse: 10, peakWaiting: 6, meanWaiting: 0.5 } },
+      ],
+      10,
+      NOW.toISOString(),
+    );
+    expect(r.eventLoop).toEqual({ meanMs: 15, p99Ms: 900, maxMs: 1200 });
+    expect(r.pool).toEqual({ size: 10, peakInUse: 10, peakWaiting: 6, meanWaiting: 0.25 });
+    expect(r.lowSample).toBe(false);
+    expect(combineWindows([{ total: 1, hist: hist([[50, 1]]) }], 10, NOW.toISOString())).toMatchObject({ eventLoop: null, pool: null, lowSample: true });
   });
 });
 
@@ -126,7 +166,13 @@ const http = (over: Partial<HttpReadings> = {}): HttpReadings => ({
   p50Ms: 20,
   p95Ms: 120,
   p99Ms: 300,
+  p50Above: false,
+  p95Above: false,
+  p99Above: false,
+  lowSample: false,
   maxMs: 900,
+  eventLoop: { meanMs: 5, p99Ms: 20, maxMs: 40 },
+  pool: { size: 10, peakInUse: 2, peakWaiting: 0, meanWaiting: 0 },
   rate4xxPct: 1.7,
   rate5xxPct: 0,
   aborted: 0,

@@ -373,13 +373,14 @@ function performanceChecks(a: ApplicationReadings, th: MonitoringThresholds, now
       live({ key: 'perf.requests', state: 'unknown', value: null, unit: 'perMin', threshold: null, reason: 'not_measured', source: 'requests', checkedAt: null }),
       live({ key: 'perf.p95', state: 'unknown', value: null, unit: 'ms', threshold: 'p95Ms', reason: 'not_measured', source: 'requests', checkedAt: null }),
       live({ key: 'perf.latency', state: 'unknown', value: null, unit: 'ms', threshold: null, reason: 'not_measured', source: 'requests', checkedAt: null }),
+      live({ key: 'perf.eventLoop', state: 'unknown', value: null, unit: 'ms', threshold: 'eventLoopP99Ms', reason: 'not_measured', source: 'requests', checkedAt: null }),
     );
   } else {
     const quiet = h.requests === 0;
     checks.push(
       live({ key: 'perf.requests', state: 'healthy', value: h.perMinute, unit: 'perMin', threshold: null, reason: null, detail: { requests: h.requests, minutes: h.windowMinutes }, source: 'requests', checkedAt: h.checkedAt }),
       // No request in the window: the latency is not known (said so), never shown as healthy.
-      live({ key: 'perf.p95', state: quiet ? 'unknown' : stateFor('p95Ms', h.p95Ms, th), value: h.p95Ms, unit: 'ms', threshold: 'p95Ms', reason: quiet ? 'no_requests' : null, detail: { minutes: h.windowMinutes }, source: 'requests', checkedAt: h.checkedAt }),
+      live({ key: 'perf.p95', state: quiet ? 'unknown' : stateFor('p95Ms', h.p95Ms, th), value: h.p95Ms, unit: 'ms', threshold: 'p95Ms', reason: quiet ? 'no_requests' : null, detail: { minutes: h.windowMinutes, requests: h.requests, lowSample: h.lowSample ? 'yes' : 'no', above: h.p95Above ? 'yes' : 'no' }, source: 'requests', checkedAt: h.checkedAt }),
       live({
         key: 'perf.latency',
         state: quiet ? 'unknown' : 'healthy',
@@ -387,7 +388,34 @@ function performanceChecks(a: ApplicationReadings, th: MonitoringThresholds, now
         unit: 'ms',
         threshold: null,
         reason: quiet ? 'no_requests' : null,
-        detail: { p50: h.p50Ms, p99: h.p99Ms, max: h.maxMs },
+        detail: { p50: h.p50Ms, p99: h.p99Ms, max: h.maxMs, p50Above: h.p50Above ? 'yes' : 'no', p99Above: h.p99Above ? 'yes' : 'no' },
+        source: 'requests',
+        checkedAt: h.checkedAt,
+      }),
+      // The single JavaScript thread: a long computation delays every other request (and the health check).
+      live({
+        key: 'perf.eventLoop',
+        state: h.eventLoop ? stateFor('eventLoopP99Ms', h.eventLoop.p99Ms, th) : 'unknown',
+        value: h.eventLoop?.p99Ms ?? null,
+        unit: 'ms',
+        threshold: 'eventLoopP99Ms',
+        reason: h.eventLoop ? null : 'not_measured',
+        detail: h.eventLoop ? { mean: h.eventLoop.meanMs, max: h.eventLoop.maxMs } : undefined,
+        source: 'requests',
+        checkedAt: h.checkedAt,
+      }),
+    );
+    // Requests that waited for a database connection (the pool was full) at the busiest moment — only where
+    // there is a pool (PostgreSQL; PGlite has none, so nothing to report rather than an unknown).
+    if (h.pool) checks.push(
+      live({
+        key: 'perf.dbPool',
+        state: stateFor('dbPoolWaiting', h.pool.peakWaiting, th),
+        value: h.pool.peakWaiting,
+        unit: 'count',
+        threshold: 'dbPoolWaiting',
+        reason: null,
+        detail: { size: h.pool.size, peakInUse: h.pool.peakInUse, meanWaiting: h.pool.meanWaiting },
         source: 'requests',
         checkedAt: h.checkedAt,
       }),

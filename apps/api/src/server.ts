@@ -14,6 +14,9 @@ const trustProxy = ['1', 'true'].includes(process.env.TRUST_PROXY?.trim().toLowe
 // The API's own request metrics for the admin status page (in memory; sampled below).
 const requestMetrics = new RequestMetrics();
 const { app, db, migrations } = await createApplication(config, { trustProxy, requestMetrics });
+// With them, each window's event-loop delay and (PostgreSQL) the connection pool's busiest moments.
+requestMetrics.measureEventLoop();
+requestMetrics.measurePool(db.poolStats);
 
 app.log.info(
   { database: config.databaseUrl ? 'postgres (DATABASE_URL)' : config.dataDir, timezone: config.timezone, applied: migrations.applied, email: config.mail.smtp ? `smtp (${config.mail.smtp.host}:${config.mail.smtp.port})` : config.mail.resendApiKey ? 'resend' : config.production ? 'disabled' : 'console' },
@@ -39,6 +42,7 @@ const releases = startReleaseWatch(db, { monitorDir: config.monitorDir, producti
 const shutdown = async () => {
   news.stop();
   sampler.stop();
+  requestMetrics.stop();
   releases.stop();
   await app.close();
   await db.close();

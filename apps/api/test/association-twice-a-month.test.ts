@@ -188,7 +188,7 @@ describe('migration 0105', () => {
       (await db.query(`SELECT id, name, frequency, installments_count, installment_amount::text, start_date::text, prior_paid_count, shares::text, status FROM associations ORDER BY id`)).rows;
     const before = await snapshot();
 
-    expect((await runMigrations(db)).applied).toEqual(['0105_association_twice_a_month', '0106_monitoring', '0107_market_data', '0108_reference_rates', '0109_fundamentals_calendar', '0110_trade_reviews', '0111_dividends_settlement_alerts', '0112_public_avatars', '0113_salary_postponements', '0114_asset_payment_plans', '0115_timeshare_years']);
+    expect((await runMigrations(db)).applied).toEqual(['0105_association_twice_a_month', '0106_monitoring', '0107_market_data', '0108_reference_rates', '0109_fundamentals_calendar', '0110_trade_reviews', '0111_dividends_settlement_alerts', '0112_public_avatars', '0113_salary_postponements', '0114_asset_payment_plans', '0115_timeshare_years', '0116_investment_prices_asset_date']);
     expect(await snapshot()).toEqual(before);
     expect((await db.query(`SELECT count(*)::int AS n FROM associations WHERE month_day_1 IS NOT NULL OR month_day_2 IS NOT NULL`)).rows[0]).toEqual({ n: 0 });
 

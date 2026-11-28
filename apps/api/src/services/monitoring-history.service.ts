@@ -15,11 +15,11 @@ import {
   type HistoryRange,
   type MonitoringHistory,
   type RecentError,
-  addHistograms,
   combineEndpoints,
-  emptyHistogram,
   percentile,
+  percentileOf,
   roundTo,
+  sumHistograms,
 } from '@pfm/shared';
 import type { Database, Queryable } from '../db/client';
 import type { RequestMetrics } from '../lib/request-metrics';
@@ -55,6 +55,12 @@ interface DbCounters {
   blksHit?: number | null;
   blksRead?: number | null;
   connections?: { total?: number } | null;
+}
+
+/** [hist, slow] pairs from the database (older rows: a plain list of histograms). */
+function pairsOf(v: unknown): (readonly [unknown, unknown])[] {
+  if (!Array.isArray(v)) return [];
+  return v.map((x) => (Array.isArray(x) && x.length === 2 && (Array.isArray(x[0]) || x[0] === null) ? ([x[0], x[1]] as const) : ([x, undefined] as const)));
 }
 
 /** Database samples: connections and size as read; transactions and deadlocks as differences between samples (a counter reset gives no point). */
@@ -124,7 +130,10 @@ export async function monitoringHistory(db: Database, range: HistoryRange, opts:
                   sum((data->>'sumMs')::float8) AS sum_ms,
                   max((data->>'maxMs')::float8) AS max_ms,
                   sum(extract(epoch FROM ((data->>'to')::timestamptz - (data->>'from')::timestamptz))) AS secs,
-                  jsonb_agg(data->'hist') AS hists
+                  max((data->'loop'->>'p99Ms')::float8) AS loop_p99,
+                  max((data->'pool'->>'peakWaiting')::float8) AS pool_waiting,
+                  -- Each window's histogram with its slow split (absent in older samples), kept together.
+                  jsonb_agg(jsonb_build_array(data->'hist', data->'slow')) AS hists
              FROM monitoring_samples
             WHERE kind = 'application' AND taken_at >= $1
             GROUP BY 1 ORDER BY 1`,
@@ -137,7 +146,7 @@ export async function monitoringHistory(db: Database, range: HistoryRange, opts:
         await q.query<{ routes: unknown }>(
           `SELECT jsonb_agg(r) AS routes FROM (
              SELECT jsonb_build_object('m', e->>'m', 'r', e->>'r', 'n', sum((e->>'n')::bigint), 'e4', sum((e->>'e4')::bigint), 'e5', sum((e->>'e5')::bigint),
-                                       'sumMs', sum((e->>'sumMs')::float8), 'maxMs', max((e->>'maxMs')::float8), 'hists', jsonb_agg(e->'hist')) AS r
+                                       'sumMs', sum((e->>'sumMs')::float8), 'maxMs', max((e->>'maxMs')::float8), 'hists', jsonb_agg(jsonb_build_array(e->'hist', e->'slow'))) AS r
                FROM monitoring_samples s, jsonb_array_elements(s.data->'routes') e
               WHERE s.kind = 'application' AND s.taken_at >= $1
               GROUP BY e->>'m', e->>'r') x`,
@@ -157,11 +166,12 @@ export async function monitoringHistory(db: Database, range: HistoryRange, opts:
   ]);
 
   const application: ApplicationHistoryPoint[] = appRows.map((r) => {
-    const hist = emptyHistogram();
-    for (const h of (r.hists as unknown[] | null) ?? []) addHistograms(hist, h);
+    const { hist, slow } = sumHistograms(pairsOf(r.hists));
     const total = n(r.total);
     const minutes = n(r.secs) > 0 ? n(r.secs) / 60 : bucket;
     const max = n(r.max_ms);
+    const p95 = percentileOf(hist, 95, max, slow);
+    const p99 = percentileOf(hist, 99, max, slow);
     return {
       t: new Date(r.b as string).toISOString(),
       requests: total,
@@ -170,18 +180,22 @@ export async function monitoringHistory(db: Database, range: HistoryRange, opts:
       errors5xx: n(r.e5),
       timeouts: n(r.timeouts),
       exceptions: n(r.exceptions),
-      p50Ms: percentile(hist, 50, max),
-      p95Ms: percentile(hist, 95, max),
-      p99Ms: percentile(hist, 99, max),
+      p50Ms: percentile(hist, 50, max, slow),
+      p95Ms: p95.value,
+      p99Ms: p99.value,
+      p95Above: p95.above,
+      p99Above: p99.above,
       avgMs: total > 0 ? round1(n(r.sum_ms) / total) : null,
+      eventLoopP99Ms: r.loop_p99 === null || r.loop_p99 === undefined ? null : round1(n(r.loop_p99)),
+      poolPeakWaiting: r.pool_waiting === null || r.pool_waiting === undefined ? null : n(r.pool_waiting),
     };
   });
   // Per-route sums arrive with each route's list of histograms: sum them, then the shared code ranks them.
-  const routes = ((routeRows[0] as { hists?: unknown[] }[] | null) ?? []).map((r) => {
-    const hist = emptyHistogram();
-    for (const h of r.hists ?? []) addHistograms(hist, h);
-    return { ...r, hist };
-  });
+  // Each route: its sums once (no histogram), then each window's [hist, slow] (no counts) — the shared code adds them up.
+  const routes = ((routeRows[0] as ({ hists?: unknown } & Record<string, unknown>)[] | null) ?? []).flatMap(({ hists, ...sums }) => [
+    { ...sums, hist: [] },
+    ...pairsOf(hists).map(([hist, slow]) => ({ m: sums.m, r: sums.r, n: 0, e4: 0, e5: 0, sumMs: 0, maxMs: 0, hist, slow })),
+  ]);
   const live = opts.requestMetrics?.peek().errors ?? [];
   const value: MonitoringHistory = {
     range,

@@ -81,7 +81,7 @@ describe('Time Share', () => {
     v = await ok(setYear(a.id, { year: 2027, willUse: null }));
     expect(yearOf(v, 2027).amount).toBe('5000.00');
     // The maintenance lines are maintenance (apart from the price).
-    expect(v.plan.totals.byComponent.maintenance.total).toBe('10800.00');
+    expect(v.plan.totals.byComponent.maintenance?.total).toBe('10800.00');
     expect(v.plan.lines.find((l) => l.label === 'صيانة 2026')).toMatchObject({ component: 'maintenance', net: '800.00' });
 
     // Change of mind for 2027: not used.

@@ -21,13 +21,14 @@ import {
   marketSecuritySearchSchema,
   today,
 } from '@pfm/shared';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Database } from '../db/client';
+import { afterCommit, commitNow } from '../lib/early-commit';
 import { validate } from '../lib/validate';
 import type { MarketData } from '../market-data/provider';
-import * as decisions from '../services/investment-decisions.service';
 import * as inv from '../services/investments.service';
+import { checkAndDetail } from '../services/price-write-followup.service';
 import { recordInteraction } from '../services/stock-rewards.service';
 
 /**
@@ -116,19 +117,21 @@ export function investmentRoutes(app: FastifyInstance, db: Database, market: Mar
   }));
   app.get('/api/investments/transactions/:id/history', async (req) => ({ data: await inv.history(db, 'investment_transactions', validate(idParamSchema, req.params).id) }));
 
-  // A saved price re-evaluates the portfolio's decisions (notifying only real changes). The price is
-  // already committed: a failure here is logged and never undoes it.
-  const monitor = async (req: { log: { error: (o: object, m: string) => void } }, portfolioId: number) => {
-    await db.transaction((tx) => decisions.monitorDecisions(tx, market, portfolioId, today())).catch((err: unknown) => req.log.error({ err }, 'Decision check failed'));
-    return portfolioId;
+  // A price write is committed on its own (the portfolio is locked only for the write). Then, in a
+  // transaction of its own, the portfolio's decisions are re-evaluated (notifying only real changes;
+  // a failure is logged and never undoes the saved price) and its figures are returned, computed once
+  // for both — one follow-up per portfolio at a time, shared by the writes waiting for it.
+  const afterPriceWrite = async (req: FastifyRequest, portfolioId: number, check: boolean) => {
+    await commitNow(req);
+    return check ? checkAndDetail(req, db, market, portfolioId) : afterCommit(req, () => detail(portfolioId));
   };
   app.put('/api/investments/assets/:id/price', async (req) => ({
-    data: await detail(await monitor(req, await inv.setPrice(db, market, validate(idParamSchema, req.params).id, validate(investmentPriceSchema, req.body), today()))),
+    data: await afterPriceWrite(req, await inv.setPrice(db, market, validate(idParamSchema, req.params).id, validate(investmentPriceSchema, req.body), today()), true),
   }));
   app.put('/api/investments/prices/:id', async (req) => ({
-    data: await detail(await monitor(req, await inv.updatePrice(db, market, validate(idParamSchema, req.params).id, validate(investmentPriceSchema, req.body), today()))),
+    data: await afterPriceWrite(req, await inv.updatePrice(db, market, validate(idParamSchema, req.params).id, validate(investmentPriceSchema, req.body), today()), true),
   }));
-  app.delete('/api/investments/prices/:id', async (req) => ({ data: await detail(await inv.deletePrice(db, validate(idParamSchema, req.params).id)) }));
+  app.delete('/api/investments/prices/:id', async (req) => ({ data: await afterPriceWrite(req, await inv.deletePrice(db, validate(idParamSchema, req.params).id), false) }));
   app.get('/api/investments/prices/:id/history', async (req) => ({ data: await inv.history(db, 'investment_prices', validate(idParamSchema, req.params).id) }));
 
   app.put('/api/investments/portfolios/:id/valuations', async (req) => {

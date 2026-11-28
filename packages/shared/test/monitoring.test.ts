@@ -51,7 +51,7 @@ const application = (over: Partial<ApplicationReadings> = {}): ApplicationReadin
   sessions: { active: 25, online15m: 2, usersActive24h: 5, usersActive7d: 12 },
   http: {
     checkedAt: at(0), windowMinutes: 60, requests: 600, perMinute: 10, byClass: { '2xx': 560, '3xx': 0, '4xx': 40, '5xx': 0 }, codes: { '200': 560, '401': 40 },
-    avgMs: 30, p50Ms: 20, p95Ms: 120, p99Ms: 300, maxMs: 450, rate4xxPct: 6.7, rate5xxPct: 0, aborted: 0, timeouts: 0, exceptions: 0, recentErrors: [],
+    avgMs: 30, p50Ms: 20, p95Ms: 120, p99Ms: 300, p50Above: false, p95Above: false, p99Above: false, lowSample: false, maxMs: 450, eventLoop: { meanMs: 5, p99Ms: 20, maxMs: 40 }, pool: { size: 10, peakInUse: 2, peakWaiting: 0, meanWaiting: 0 }, rate4xxPct: 6.7, rate5xxPct: 0, aborted: 0, timeouts: 0, exceptions: 0, recentErrors: [],
   },
   jobs: null,
   ...over,

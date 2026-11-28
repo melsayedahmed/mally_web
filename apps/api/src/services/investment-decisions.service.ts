@@ -104,6 +104,18 @@ const priceLine = (r: HoldingDecision) => `السعر ${priceText(r.price ?? '0'
 const NOTE = 'هذا تحليل لبياناتك المسجلة وليس توصية مؤكدة، ولا يُنفَّذ أي بيع تلقائيًا.';
 
 /**
+ * `monitorDecisions` after a price write committed on its own: in its own transaction (savepoint), under the
+ * portfolio's lock and reading only once it holds it, so checks for the same portfolio run one at a time and
+ * the last one sees every saved price (two overlapping checks can never leave an older evaluation in place).
+ */
+export function monitorDecisionsLocked(db: Database, market: MarketData, portfolioId: number, today: IsoDate): Promise<{ evaluated: number; notified: number }> {
+  return db.transaction(async (tx) => {
+    await requirePortfolio(tx, portfolioId, true);
+    return monitorDecisions(tx, market, portfolioId, today);
+  });
+}
+
+/**
  * Re-evaluate a portfolio's held stocks and notify what changed. Returns how
  * many notifications were created. Safe to run repeatedly: an unchanged
  * decision, target or stop notifies nothing new.

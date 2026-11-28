@@ -48,14 +48,15 @@ import { type ReportView, accountFactor, currencyOnly, isAccountView, viewInfo }
 import { getExpenseSummary } from './expense.service';
 import * as gold from './gold.service';
 import { getClouds } from './investment-clouds.service';
-import { overviewWith } from './investments.service';
+import { type PriceHistory, overviewWith } from './investments.service';
 import { getOverview as settlementOverview } from './settlement.service';
 import { listWalletsWithBalances } from './wallet.service';
 import * as assets from './assets.service';
 
 /** The stock market's part of the investments — exactly the stock page's figures (active portfolios) and the clouds' actual balances. */
-export async function stockInvestments(q: Queryable, market: MarketData, todayDate: IsoDate): Promise<StockInvestmentsSummary> {
-  const [{ overview, items }, clouds] = await Promise.all([overviewWith(q, market, todayDate), getClouds(q, todayDate)]);
+export async function stockInvestments(q: Queryable, market: MarketData, todayDate: IsoDate, priceHistory: PriceHistory = 'latest'): Promise<StockInvestmentsSummary> {
+  // Valuation only (figures and holdings): each stock's latest price, never its history ('all' gives the same figures).
+  const [{ overview, items }, clouds] = await Promise.all([overviewWith(q, market, todayDate, priceHistory), getClouds(q, todayDate)]);
   const t = overview.totals;
   const active = items.filter((i) => i.l.portfolio.status === 'active');
   const valued = active.filter((i) => i.c.figures.value !== null);

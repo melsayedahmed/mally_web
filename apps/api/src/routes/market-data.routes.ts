@@ -18,9 +18,10 @@ import { type MonthlyReportResponse, tradeReviewSchema, addDays, bulkIndexCloses
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Database } from '../db/client';
+import { commitNow } from '../lib/early-commit';
 import { validate } from '../lib/validate';
+import { checkAndDetail } from '../services/price-write-followup.service';
 import type { MarketData } from '../market-data/provider';
-import * as decisions from '../services/investment-decisions.service';
 import * as data from '../services/market-data.service';
 import * as perf from '../services/performance-report.service';
 import * as intelligence from '../services/investment-intelligence.service';
@@ -56,9 +57,13 @@ export function marketDataRoutes(app: FastifyInstance, db: Database, market: Mar
     const input = validate(bulkPricesSchema, req.body);
     const result = await data.bulkSetPrices(db, market, input, today(), dryRun);
     if (!result.dryRun) {
-      // Decision checks (targets, stops, exit rules) once per portfolio, after the save; a failure is logged and never undoes it.
+      // The save is committed on its own (its portfolios are locked for the write only). Then the decision
+      // checks (targets, stops, exit rules), once per portfolio, each in a transaction of its own under that
+      // portfolio's lock; a failure is logged and never undoes the save.
+      await commitNow(req);
       for (const id of result.portfolioIds) {
-        await db.transaction((tx) => decisions.monitorDecisions(tx, market, id, today())).catch((err: unknown) => req.log.error({ err }, 'Decision check failed'));
+        // Shared with the single updates of the same portfolio waiting for theirs (the figures go unused here).
+        await checkAndDetail(req, db, market, id).catch((err: unknown) => req.log.error({ err }, 'Decision check failed'));
       }
     }
     return { data: result };
