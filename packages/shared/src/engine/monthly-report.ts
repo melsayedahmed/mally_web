@@ -50,7 +50,9 @@ export interface MonthlyReport {
     assetsValue: MoneyString;
     /** Wallets + card credit + loans owed to you + investments + assets. */
     totalAssets: MoneyString;
-    /** Debts + credit-card debt. */
+    /** What is left of the price of assets bought in installments (counted assets only). */
+    assetInstallments: MoneyString;
+    /** Debts + credit-card debt + asset installments left. */
     totalLiabilities: MoneyString;
     /** totalAssets − totalLiabilities. */
     netFinancialPosition: MoneyString;
@@ -91,7 +93,9 @@ export function buildMonthlyReport(o: DashboardOverview): MonthlyReport {
   const assetsValue = Money.of(o.assets.attributableValue);
   // Everything owned, and everything owed — each counted once (see the money fields below).
   const totalAssets = wallets.plus(cardCredit).plus(loans).plus(investments).plus(assetsValue);
-  const totalLiabilities = debts.plus(cardDebt);
+  // An asset counts at its full value, so what is still owed on its price is owed here (its own line).
+  const assetInstallments = Money.of(o.assets.installmentsRemaining ?? '0');
+  const totalLiabilities = debts.plus(cardDebt).plus(assetInstallments);
   const top = o.expensesByCategory.reduce<DashboardOverview['expensesByCategory'][number] | null>(
     (best, c) => (best === null || Money.of(c.amount).gt(best.amount) ? c : best),
     null,
@@ -121,6 +125,7 @@ export function buildMonthlyReport(o: DashboardOverview): MonthlyReport {
       cloudsValue: cloudsValue.toString(),
       assetsValue: assetsValue.toString(),
       totalAssets: totalAssets.toString(),
+      assetInstallments: assetInstallments.toString(),
       totalLiabilities: totalLiabilities.toString(),
       netFinancialPosition: totalAssets.minus(totalLiabilities).toString(),
     },
@@ -170,6 +175,7 @@ export function monthlyReportRows(r: MonthlyReport): [string, string, string][] 
     [t('الأموال'), t('البورصة'), r.money.stocksValue],
     [t('الأموال'), t('سحابات الادخار'), r.money.cloudsValue],
     [t('الأموال'), t('الأصول والممتلكات'), r.money.assetsValue],
+    [t('الأموال'), t('أقساط الأصول المتبقية'), r.money.assetInstallments],
     [t('الأموال'), t('صافي المركز المالي'), r.money.netFinancialPosition],
     [t('الميزانية'), t('إجمالي الميزانية'), r.budget.totalBudget],
     [t('الميزانية'), t('الصرف الفعلي'), r.budget.totalActual],

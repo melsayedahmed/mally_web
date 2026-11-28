@@ -87,6 +87,7 @@ const CASH_LINE: Readonly<Partial<Record<WalletMovementKind, CashFlowLine>>> = {
   investment_return: 'investment_return',
   cloud_funding: 'cloud_funding',
   cloud_return: 'cloud_return',
+  asset_payment: 'asset_payment',
   debt_received: 'debt_received',
   debt_repayment: 'debt_principal_repayment',
   loan_given: 'loan_given',

@@ -25,12 +25,15 @@ import {
   FinancialRuleError,
   type IsoDate,
   Money,
+  type AssetPlan,
   assetFigures,
+  planSummaryOf,
   summarizeAssets,
   today,
 } from '@pfm/shared';
 import type { Database, Queryable } from '../db/client';
 import { NotFoundError } from '../lib/errors';
+import { plansFor } from './asset-plans.service';
 
 interface AssetRow {
   id: number;
@@ -65,7 +68,7 @@ const SELECT = `
 const money = (v: string | null) => (v === null ? null : Money.of(v).toString());
 const percent = (v: string) => Money.of(v).toString();
 
-function toItem(r: AssetRow, duplicateOf: number | null = null): AssetItem {
+function toItem(r: AssetRow, duplicateOf: number | null = null, plan: AssetPlan | null = null): AssetItem {
   const base = {
     currentValue: Money.of(r.current_value).toString(),
     purchasePrice: money(r.purchase_price),
@@ -88,6 +91,7 @@ function toItem(r: AssetRow, duplicateOf: number | null = null): AssetItem {
     details: r.details ?? {},
     notes: r.notes,
     duplicateOf,
+    plan: plan ? planSummaryOf(plan) : null,
     createdAt: new Date(r.created_at).toISOString(),
     updatedAt: new Date(r.updated_at).toISOString(),
     ...base,
@@ -168,7 +172,8 @@ async function history(q: Queryable, rows: AssetRow[], todayDate: IsoDate): Prom
 export async function overview(q: Queryable, todayDate: IsoDate = today()): Promise<AssetsOverview> {
   const { rows } = await q.query<AssetRow>(`${SELECT} ORDER BY (a.status = 'owned') DESC, a.category, a.id`);
   const dup = duplicates(rows);
-  const assets = rows.map((r) => toItem(r, dup.get(r.id) ?? null));
+  const plans = await plansFor(q, rows.map((r) => ({ id: r.id, details: r.details ?? {} })), todayDate);
+  const assets = rows.map((r) => toItem(r, dup.get(r.id) ?? null, plans.get(r.id) ?? null));
   return { assets, summary: summarizeAssets(assets, await history(q, rows, todayDate)) };
 }
 
@@ -200,7 +205,8 @@ export async function getAsset(q: Queryable, id: number, todayDate: IsoDate = to
       count: rent[0]?.n ?? 0,
     };
   }
-  return { asset: toItem(r, duplicates(all).get(r.id) ?? null), valuations, rental };
+  const plan = (await plansFor(q, [{ id: r.id, details: r.details ?? {} }], todayDate)).get(r.id) ?? null;
+  return { asset: toItem(r, duplicates(all).get(r.id) ?? null, plan), valuations, rental };
 }
 
 // ---------------------------------------------------------------- writing

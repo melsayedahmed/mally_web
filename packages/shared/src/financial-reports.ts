@@ -38,6 +38,7 @@ export const CASH_FLOW_LINES = [
   'investment_return',
   'cloud_funding',
   'cloud_return',
+  'asset_payment',
   // financing
   'debt_received',
   'debt_principal_repayment',
@@ -65,6 +66,7 @@ export const CASH_FLOW_LINE_SECTION: Readonly<Record<CashFlowLine, CashFlowSecti
   investment_return: 'investing',
   cloud_funding: 'investing',
   cloud_return: 'investing',
+  asset_payment: 'investing',
   debt_received: 'financing',
   debt_principal_repayment: 'financing',
   debt_costs: 'financing',
@@ -189,6 +191,7 @@ export const CASH_FLOW_LINE_LABELS: Readonly<Record<CashFlowLine, string>> = {
   investment_return: 'سحب من محافظ الأسهم',
   cloud_funding: 'تمويل السحابات',
   cloud_return: 'سحب من السحابات',
+  asset_payment: 'أقساط الأصول والعقارات',
   debt_received: 'ديون مستلمة',
   debt_principal_repayment: 'سداد أصل الديون',
   debt_costs: 'فوائد ورسوم الديون',

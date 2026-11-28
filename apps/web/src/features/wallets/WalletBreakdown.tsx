@@ -28,6 +28,7 @@ const LINES: { kind: WalletMovementKind; label: string; sign: 1 | -1; always: bo
   { kind: 'cloud_funding', label: t('إيداع في سحابات الادخار'), sign: -1, always: false },
   { kind: 'cloud_return', label: t('سحب من سحابات الادخار'), sign: 1, always: false },
   { kind: 'card_external_payment', label: t('أقساط سُددت بدون محفظة'), sign: 1, always: false },
+  { kind: 'asset_payment', label: t('أقساط الأصول والعقارات'), sign: -1, always: false },
 ];
 
 export function WalletBreakdown({ wallet }: { wallet: WalletListItem }) {

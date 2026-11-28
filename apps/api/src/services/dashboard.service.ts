@@ -199,6 +199,7 @@ function convertAccountFigures(a: AccountFigures, f: FinanceDecimal): AccountFig
       ...a.assets,
       attributableValue: m(a.assets.attributableValue),
       totalMarketValue: m(a.assets.totalMarketValue),
+      installmentsRemaining: m(a.assets.installmentsRemaining),
       byCategory: a.assets.byCategory.map((x) => ({ ...x, attributableValue: m(x.attributableValue) })),
       history: a.assets.history.map((h) => ({ ...h, value: mn(h.value) })),
     },

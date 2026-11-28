@@ -111,7 +111,12 @@ function ReportBody({ r }: { r: MonthlyReport }) {
           <Row label={t('إجمالي الأصول')} hint={t('المحافظ + السلف + الاستثمارات + الأصول')}>
             <MoneyText value={r.money.totalAssets} />
           </Row>
-          <Row label={t('إجمالي الالتزامات')} hint={t('الديون + مديونية البطاقات')}>
+          {(r.money.assetInstallments ?? '0.00') !== '0.00' && (
+            <Row label={t('أقساط الأصول المتبقية')} hint={t('ما تبقى من ثمن الأصول المشتراة بالتقسيط')}>
+              <MoneyText value={r.money.assetInstallments} />
+            </Row>
+          )}
+          <Row label={t('إجمالي الالتزامات')} hint={(r.money.assetInstallments ?? '0.00') !== '0.00' ? t('الديون + مديونية البطاقات + أقساط الأصول') : t('الديون + مديونية البطاقات')}>
             <MoneyText value={r.money.totalLiabilities} />
           </Row>
           <Row label={t('صافي المركز المالي')} hint={t('إجمالي الأصول − إجمالي الالتزامات')} strong>

@@ -13,6 +13,7 @@
  *           − certificate purchases + certificate redemptions
  *           − investment funding    + investment returns (linked stock portfolios)
  *           + association payouts (collecting the pot: return of contributions)
+ *           − asset payments (the principal paid on an asset bought in installments)
  *
  * Association installments and received certificate returns reach wallets
  * through their linked expense / income transactions, so they are not
@@ -41,6 +42,7 @@ export const WALLET_MOVEMENT_KINDS = [
   'cloud_funding',
   'cloud_return',
   'card_external_payment',
+  'asset_payment',
 ] as const;
 export type WalletMovementKind = (typeof WALLET_MOVEMENT_KINDS)[number];
 
@@ -64,6 +66,7 @@ export const WALLET_MOVEMENT_EFFECT: Readonly<Record<WalletMovementKind, 1 | -1>
   cloud_funding: -1,
   cloud_return: 1,
   card_external_payment: 1,
+  asset_payment: -1,
 };
 
 /**
@@ -95,6 +98,8 @@ export const WALLET_MOVEMENT_CLASS: Readonly<Record<WalletMovementKind, Movement
   cloud_return: 'investment',
   /** An installment paid from money outside the app: only the card's debt falls (no money wallet moves; never income). */
   card_external_payment: 'liability',
+  /** The price paid on an asset in installments: money becomes the asset (never an expense — its maintenance and fees are expenses of their own). */
+  asset_payment: 'investment',
 };
 
 export const WALLET_MOVEMENT_LABELS: Readonly<Record<WalletMovementKind, string>> = {
@@ -116,6 +121,7 @@ export const WALLET_MOVEMENT_LABELS: Readonly<Record<WalletMovementKind, string>
   cloud_funding: t('إيداع في سحابة ادخار'),
   cloud_return: t('سحب من سحابة ادخار'),
   card_external_payment: t('سداد قسط بدون محفظة'),
+  asset_payment: t('قسط أصل'),
 };
 
 export function isCountedAsIncome(kind: WalletMovementKind): boolean {

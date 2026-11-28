@@ -57,6 +57,9 @@ function assertEditable(row: ExpenseListItem): void {
   if (row.linkedTo === 'debt') {
     throw new FinancialRuleError('LINKED_RECORD', 'هذا المصروف فوائد ورسوم دفعة قرض بالتقسيط ويُدار من صفحة الديون (يتغير أو يُحذف مع الدفعة)');
   }
+  if (row.linkedTo === 'asset') {
+    throw new FinancialRuleError('LINKED_RECORD', 'هذا المصروف صيانة أو رسوم سداد على أصل ويُدار من صفحة الأصل (يُلغى مع السداد)');
+  }
   if (row.linkedTo === 'installment_plan') {
     throw new FinancialRuleError('LINKED_RECORD', 'هذا المصروف جزء من خطة تقسيط على بطاقة ائتمان ويُدار من صفحة الخطة (تعديل أو إعادة جدولة أو إلغاء)');
   }

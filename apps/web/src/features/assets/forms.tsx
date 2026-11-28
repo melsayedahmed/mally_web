@@ -6,6 +6,8 @@
 import {
   AREA_UNITS,
   ASSET_CATEGORIES,
+  FINISHING_TYPES,
+  PROPERTY_STATUSES,
   ASSET_CATEGORY_KEYS,
   type AssetCategory,
   type AssetItem,
@@ -54,12 +56,48 @@ const GUIDANCE: Partial<Record<AssetCategory, string>> = {
   other: t('الذهب والفضة (السبائك والمشغولات) يُسجَّلان في «الذهب والفضة» بقيمة معدنهما، لا هنا، حتى لا يُحتسبا مرتين.'),
 };
 
+const COMMON_KEYS = ['description', 'customType'];
 const DETAIL_KEYS: Record<AssetCategory, string[]> = {
-  real_estate: ['location', 'area', 'areaUnit'],
-  vehicle: ['make', 'model', 'year', 'mileage'],
-  business: ['businessType'],
-  other: ['brand', 'model', 'serialNumber', 'acquisition'],
+  real_estate: [
+    ...COMMON_KEYS,
+    'location',
+    'district',
+    'city',
+    'governorate',
+    'project',
+    'developer',
+    'building',
+    'unit',
+    'floor',
+    'area',
+    'areaUnit',
+    'rooms',
+    'bathrooms',
+    'finishing',
+    'propertyStatus',
+    'contractDate',
+    'expectedDelivery',
+    'actualDelivery',
+  ],
+  vehicle: [...COMMON_KEYS, 'make', 'model', 'year', 'mileage'],
+  business: [...COMMON_KEYS, 'location', 'businessType'],
+  other: [...COMMON_KEYS, 'location', 'brand', 'model', 'serialNumber', 'acquisition'],
 };
+/** A kind the user names themselves ("other …"). */
+const isCustomKind = (subtype: string) => subtype.startsWith('other');
+
+/** A titled, collapsible group of fields (keeps a long property form readable). */
+function Section({ title, children, open = false }: { title: string; children: React.ReactNode; open?: boolean }) {
+  return (
+    <details open={open} className="group rounded-xl ring-1 ring-slate-200 dark:ring-slate-800">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2.5 text-sm font-semibold text-slate-800 dark:text-slate-100">
+        {title}
+        <span className="text-xs font-normal text-slate-500 group-open:hidden">{t('إظهار')}</span>
+      </summary>
+      <div className="flex flex-col gap-4 border-t border-slate-100 p-3.5 dark:border-slate-800">{children}</div>
+    </details>
+  );
+}
 
 type FormState = {
   category: AssetCategory;
@@ -184,27 +222,81 @@ export function AssetForm({ asset, onClose }: { asset?: AssetItem; onClose: () =
           {form.valueBasis === 'whole' ? t('حصتك = القيمة × نسبة ملكيتك. سعر الشراء يُعامل بالطريقة نفسها.') : t('القيمة وسعر الشراء لحصتك أنت؛ تُستنتج قيمة الأصل كاملاً من نسبة الملكية.')}
         </p>
 
-        {form.category === 'real_estate' && <TextField label={t('الموقع أو العنوان')} value={detail('location')} onChange={(e) => setDetail('location', e.target.value)} error={err('details.location')} maxLength={200} />}
+        {isCustomKind(form.subtype) && (
+          <TextField label={t('اسم النوع')} hint={t('مثال: مزرعة، جراج، معدات تصوير')} value={detail('customType')} onChange={(e) => setDetail('customType', e.target.value)} error={err('details.customType')} maxLength={60} />
+        )}
+        <TextAreaField label={t('الوصف')} value={detail('description')} onChange={(e) => setDetail('description', e.target.value)} error={err('details.description')} maxLength={1000} rows={2} />
+        {form.category !== 'real_estate' && form.category !== 'vehicle' && (
+          <TextField label={t('الموقع أو العنوان')} value={detail('location')} onChange={(e) => setDetail('location', e.target.value)} error={err('details.location')} maxLength={200} />
+        )}
         {form.category === 'real_estate' && (
-          <div className="grid gap-4 sm:grid-cols-3">
-            <TextField grouped label={t('المساحة')} inputMode="decimal" value={detail('area')} onChange={(e) => setDetail('area', e.target.value)} error={err('details.area')} />
-            <SelectField label={t('وحدة المساحة')} value={detail('areaUnit')} onChange={(e) => setDetail('areaUnit', e.target.value)} error={err('details.areaUnit')}>
-              <option value="">—</option>
-              {Object.entries(AREA_UNITS).map(([k, label]) => (
-                <option key={k} value={k}>
-                  {t(label)}
-                </option>
-              ))}
-            </SelectField>
-            <SelectField label={t('مصدر دخل الإيجار')} hint={t('اختياري: يعرض الإيجار المسجل دخلاً من هذا المصدر')} value={form.incomeSourceId} onChange={(e) => set('incomeSourceId', e.target.value)} error={err('incomeSourceId')}>
-              <option value="">{t('بدون')}</option>
-              {selectableOptions(sources.data, asset?.incomeSourceId ?? undefined).map((o) => (
-                <option key={o.id} value={o.id}>
-                  {optionLabel(o)}
-                </option>
-              ))}
-            </SelectField>
-          </div>
+          <>
+            <Section title={t('الموقع')} open={!!(detail('location') || detail('city'))}>
+              <TextField label={t('الموقع أو العنوان')} value={detail('location')} onChange={(e) => setDetail('location', e.target.value)} error={err('details.location')} maxLength={200} />
+              <div className="grid gap-4 sm:grid-cols-3">
+                <TextField label={t('المنطقة')} value={detail('district')} onChange={(e) => setDetail('district', e.target.value)} error={err('details.district')} maxLength={80} />
+                <TextField label={t('المدينة')} value={detail('city')} onChange={(e) => setDetail('city', e.target.value)} error={err('details.city')} maxLength={80} />
+                <TextField label={t('المحافظة')} value={detail('governorate')} onChange={(e) => setDetail('governorate', e.target.value)} error={err('details.governorate')} maxLength={80} />
+              </div>
+            </Section>
+            <Section title={t('المشروع والوحدة')} open={!!(detail('project') || detail('unit'))}>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <TextField label={t('اسم المشروع')} value={detail('project')} onChange={(e) => setDetail('project', e.target.value)} error={err('details.project')} maxLength={120} />
+                <TextField label={t('المطور العقاري')} value={detail('developer')} onChange={(e) => setDetail('developer', e.target.value)} error={err('details.developer')} maxLength={120} />
+              </div>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <TextField label={t('رقم العمارة')} value={detail('building')} onChange={(e) => setDetail('building', e.target.value)} error={err('details.building')} maxLength={40} />
+                <TextField label={t('رقم الوحدة')} value={detail('unit')} onChange={(e) => setDetail('unit', e.target.value)} error={err('details.unit')} maxLength={40} />
+                <TextField label={t('الدور')} value={detail('floor')} onChange={(e) => setDetail('floor', e.target.value)} error={err('details.floor')} maxLength={20} />
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <TextField grouped label={t('المساحة')} inputMode="decimal" value={detail('area')} onChange={(e) => setDetail('area', e.target.value)} error={err('details.area')} />
+                <SelectField label={t('وحدة المساحة')} value={detail('areaUnit')} onChange={(e) => setDetail('areaUnit', e.target.value)} error={err('details.areaUnit')}>
+                  <option value="">—</option>
+                  {Object.entries(AREA_UNITS).map(([k, label]) => (
+                    <option key={k} value={k}>
+                      {t(label)}
+                    </option>
+                  ))}
+                </SelectField>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <TextField label={t('عدد الغرف')} inputMode="numeric" value={detail('rooms')} onChange={(e) => setDetail('rooms', e.target.value)} error={err('details.rooms')} />
+                <TextField label={t('عدد الحمامات')} inputMode="numeric" value={detail('bathrooms')} onChange={(e) => setDetail('bathrooms', e.target.value)} error={err('details.bathrooms')} />
+                <SelectField label={t('التشطيب')} value={detail('finishing')} onChange={(e) => setDetail('finishing', e.target.value)} error={err('details.finishing')}>
+                  <option value="">—</option>
+                  {Object.entries(FINISHING_TYPES).map(([k, label]) => (
+                    <option key={k} value={k}>
+                      {t(label)}
+                    </option>
+                  ))}
+                </SelectField>
+              </div>
+            </Section>
+            <Section title={t('التعاقد والاستلام')} open={!!(detail('contractDate') || detail('expectedDelivery'))}>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <SelectField label={t('حالة العقار')} value={detail('propertyStatus')} onChange={(e) => setDetail('propertyStatus', e.target.value)} error={err('details.propertyStatus')}>
+                  <option value="">—</option>
+                  {Object.entries(PROPERTY_STATUSES).map(([k, label]) => (
+                    <option key={k} value={k}>
+                      {t(label)}
+                    </option>
+                  ))}
+                </SelectField>
+                <TextField type="date" label={t('تاريخ التعاقد')} value={detail('contractDate')} onChange={(e) => setDetail('contractDate', e.target.value)} error={err('details.contractDate')} />
+                <TextField type="date" label={t('الاستلام المتوقع')} hint={t('دفعات «مرتبطة بالاستلام» تأخذ موعدها منه')} value={detail('expectedDelivery')} onChange={(e) => setDetail('expectedDelivery', e.target.value)} error={err('details.expectedDelivery')} />
+                <TextField type="date" label={t('الاستلام الفعلي')} value={detail('actualDelivery')} onChange={(e) => setDetail('actualDelivery', e.target.value)} error={err('details.actualDelivery')} />
+              </div>
+              <SelectField label={t('مصدر دخل الإيجار')} hint={t('اختياري: يعرض الإيجار المسجل دخلاً من هذا المصدر')} value={form.incomeSourceId} onChange={(e) => set('incomeSourceId', e.target.value)} error={err('incomeSourceId')}>
+                <option value="">{t('بدون')}</option>
+                {selectableOptions(sources.data, asset?.incomeSourceId ?? undefined).map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {optionLabel(o)}
+                  </option>
+                ))}
+              </SelectField>
+            </Section>
+          </>
         )}
         {form.category === 'vehicle' && (
           <div className="grid gap-4 sm:grid-cols-2">

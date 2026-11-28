@@ -86,6 +86,7 @@ const MOVEMENT_PAGE: Partial<Record<WalletMovementKind, string>> = {
   cloud_funding: '/investments/clouds',
   cloud_return: '/investments/clouds',
   card_external_payment: '/credit-cards',
+  asset_payment: '/assets',
 };
 const PAGE_SIZE = 30;
 /** GET /ledger returns at most this many movements (the newest). */

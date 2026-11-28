@@ -131,14 +131,15 @@ export const INVEST_TOPICS: GuideTopic[] = [
     elements: [
       L('حصتك من قيمة الأصول (المحسوبة في صافي الثروة) والقيمة السوقية الكاملة قبل نسبة الملكية، ثم الإجمالي لكل فئة: العقارات، والسيارات والمركبات، والمشروعات التجارية، والأصول الأخرى.', 'Your share of asset value (what counts in net worth) and the full market value before your ownership share, then the total per category: real estate, vehicles, business projects and other assets.'),
       L('توزيع الأصول حسب الفئة، وتطور القيمة في آخر 5 سنوات: نهاية كل سنة وهذه السنة حتى اليوم، من التقييمات المسجلة فقط. سنة بلا تقييم مسجل تظهر «لا توجد بيانات» ولا تُحسب صفراً، وسنة بعض أصولها بلا تقييم تُعلَّم «جزئي».', 'The split by category, and the value over the last 5 years: each year’s end and this year up to today, from recorded valuations only. A year without any recorded valuation shows “No data” rather than zero, and a year where some assets had no valuation yet is marked “Partial”.'),
-      L('بطاقة لكل أصل: النوع والحالة وحصتك والربح أو الخسارة غير المحققة، مع شارة «خارج صافي الثروة» أو «قد يكون مكرراً» عند الحاجة. تفتح البطاقة تفاصيله وسجل تقييماته والإيجار المسجل إن ربطته بمصدر دخل.', 'A card per asset: kind, status, your share and the unrealized gain or loss, with a “Not in net worth” or “Possible duplicate” badge when relevant. The card opens its details, its valuation history and the recorded rent if you linked an income source.'),
+      L('بطاقة لكل أصل: النوع والحالة وحصتك والربح أو الخسارة غير المحققة، ونسبة سداد ثمنه إن كان بالتقسيط، مع شارة «خارج صافي الثروة» أو «قد يكون مكرراً» أو «دفعات متأخرة» عند الحاجة. تفتح البطاقة صفحة الأصل.', 'A card per asset: kind, status, your share, the unrealized gain or loss and, if bought in installments, how much of its price is paid, with a “Not in net worth”, “Possible duplicate” or “overdue payments” badge when relevant. The card opens the asset’s page.'),
+      L('«أقساط الأصول المتبقية»: ما تبقى من ثمن الأصول المشتراة بالتقسيط، ويُطرح من صافي الثروة كالتزام.', '“Asset installments left”: what is left of the price of assets bought in installments, taken off net worth as a liability.'),
     ],
     workflows: [
       {
         title: L('إضافة أصل', 'Add an asset'),
         steps: [
           L('اختر الفئة والنوع، ثم الاسم وسعر الشراء (اختياري) والقيمة التقديرية الحالية وتاريخ التقدير.', 'Choose the category and kind, then the name, the purchase price (optional), the current estimated value and the valuation date.'),
-          L('حدد نسبة ملكيتك وهل القيم المسجلة للأصل كاملاً أم لحصتك فقط، وأكمل ما يناسب النوع من بيانات اختيارية (الموقع والمساحة، الماركة والموديل والسنة، نوع النشاط، الرقم التسلسلي…).', 'Set your ownership share and whether the amounts are for the whole asset or your share only, and fill in the optional fields that fit the kind (location and area; make, model and year; business type; serial number…).'),
+          L('حدد نسبة ملكيتك وهل القيم المسجلة للأصل كاملاً أم لحصتك فقط، وأكمل ما يناسب النوع من بيانات اختيارية: للعقار أقسام الموقع، والمشروع والوحدة (المطور، العمارة، الوحدة، الدور، المساحة، الغرف، التشطيب)، والتعاقد والاستلام؛ ولغيره الماركة والموديل أو نوع النشاط أو الرقم التسلسلي.', 'Set your ownership share and whether the amounts are for the whole asset or your share only, and fill in the optional details that fit the kind: for property, the location, the project and unit (developer, building, unit, floor, area, rooms, finishing) and the contract and delivery; for others, make and model, business type or serial number.'),
           L('للعقار المؤجَّر يمكنك ربط مصدر دخل الإيجار ليظهر ما سجلته منه.', 'For a rented property you can link its rental income source to see the rent you recorded.'),
         ],
       },
@@ -153,16 +154,63 @@ export const INVEST_TOPICS: GuideTopic[] = [
     rules: [
       L('حصتك = آخر قيمة تقديرية × نسبة ملكيتك (أو القيمة كما هي إن أدخلتها لحصتك)، والقيمة السوقية الكاملة = قيمة الأصل كاملاً.', 'Your share = the latest estimated value × your ownership (or the value as entered if it is for your share); full market value = the whole asset’s value.'),
       L('الربح أو الخسارة غير المحققة = حصتك من القيمة − حصتك من سعر الشراء، ولا يُحسب بدون سعر شراء.', 'Unrealized gain or loss = your share of the value − your share of the purchase price; it isn’t calculated without a purchase price.'),
-      L('صافي الثروة = المحافظ + السلف + الاستثمارات + الأصول − الديون − مديونية البطاقات الائتمانية. تُحسب الأصول المملوكة فقط، ولا تُحسب المُباعة ولا المؤرشفة ولا ما ألغيت تحديد «احسبه ضمن صافي الثروة» له.', 'Net worth = wallets + loans + investments + assets − debts − credit card debt. Only owned assets count — never sold or archived ones, nor any you unticked “Count it in net worth” for.'),
+      L('صافي الثروة = المحافظ + السلف + الاستثمارات + الأصول − الديون − مديونية البطاقات الائتمانية − أقساط الأصول المتبقية. تُحسب الأصول المملوكة فقط، ولا تُحسب المُباعة ولا المؤرشفة ولا ما ألغيت تحديد «احسبه ضمن صافي الثروة» له (ولا أقساطه).', 'Net worth = wallets + loans + investments + assets − debts − credit card debt − asset installments left. Only owned assets count — never sold or archived ones, nor any you unticked “Count it in net worth” for (nor their installments).'),
     ],
     cautions: [
       L('التقدير ليس دخلاً ولا عملية: إضافة أصل أو تحديث قيمته أو تسجيل بيعه لا يغيّر أي محفظة ولا يُنشئ أي عملية. سجّل ما تدفعه أو تستلمه بنفسك من صفحاته.', 'An estimate is neither income nor a transaction: adding an asset, updating its value or recording its sale changes no wallet and creates no transaction. Record what you pay or receive yourself on its own page.'),
       L('الذهب والفضة والأسهم المقيدة في البورصة والمحافظ لها صفحاتها وقيمها في صافي الثروة؛ لا تسجلها هنا حتى لا تُحتسب مرتين.', 'Gold, silver, listed shares and wallets have their own pages and values in net worth; don’t enter them here, so they aren’t counted twice.'),
     ],
-    related: ['gold', 'investments', 'monthly-report', 'dashboard'],
-    sources: ['apps/web/src/pages/AssetsPage.tsx', 'apps/web/src/features/assets'],
+    related: ['asset-detail', 'gold', 'investments', 'monthly-report', 'dashboard'],
+    sources: ['apps/web/src/pages/AssetsPage.tsx', 'apps/web/src/features/assets/forms.tsx', 'apps/web/src/features/assets/YearsChart.tsx'],
     shot: { path: '/assets' },
-    keywords: L('أصول ممتلكات عقار شقة أرض سيارة مشروع حصة لوحة ساعة صافي الثروة', 'assets property real estate apartment land car vehicle business share artwork watch net worth'),
+    keywords: L('أصول ممتلكات عقار شقة فيلا أرض سيارة مشروع حصة لوحة ساعة صافي الثروة', 'assets property real estate apartment villa land car vehicle business share artwork watch net worth'),
+  },
+  {
+    id: 'asset-detail',
+    category: 'invest',
+    routes: ['/assets/:id'],
+    title: L('صفحة الأصل: جدول السداد والمدفوعات والمستندات', 'An asset’s page: payment schedule, payments and documents'),
+    summary: L('أصل اشتريته بالتقسيط — عقار من مطور أو أرض أو سيارة: جدول سداد مرن كالعقد الحقيقي، وكل دفعة بمستحقها ومدفوعها وحالتها.', 'An asset bought in installments — a developer’s property, land, a car: a payment schedule as free as the real contract, and every payment with what is due, paid and its status.'),
+    purpose: L(
+      'لتتابع ما دفعته وما تبقى وما تأخر، دون أن يفرض عليك التطبيق أقساطاً متساوية أو مواعيد منتظمة، وتختار لكل دفعة هل تخصمها من محفظة أم تسجلها على الأصل فقط.',
+      'To follow what you paid, what is left and what is late, without the app forcing equal installments or regular dates, and to choose for each payment whether it leaves a wallet or is recorded on the asset only.',
+    ),
+    elements: [
+      L('نظرة عامة: إجمالي المستحق والمدفوع والمتبقي والمتأخر، ونسبة سداد ثمن الأصل، والثمن والصيانة والرسوم كلٌّ منفصل، والدفعات المتأخرة والقادمة.', 'Overview: total due, paid, left and overdue, the share of the price paid, the price, maintenance and fees each apart, and the overdue and upcoming payments.'),
+      L('جدول السداد: كل دفعة بموعدها (تاريخ محدد أو مرتبط بالاستلام) وقيمتها بعد الخصم والمدفوع والمتبقي والحالة: مدفوعة، جزئياً، متأخرة، مستحقة اليوم، قادمة، أو بانتظار موعد الاستلام.', 'Payment schedule: each payment with its date (fixed or linked to delivery), its amount after discount, paid, left and status: paid, partly paid, overdue, due today, upcoming, or awaiting the delivery date.'),
+      L('المدفوعات: كل سداد بتاريخه وطريقته وما غطّاه، والملغاة تبقى في السجل بسببها. ثم المستندات (العقد والإيصالات والصور) والتحديثات، والبيانات والتقييم.', 'Payments: each one with its date, method and what it covered; reversed ones stay with their reason. Then documents (contract, receipts, photos), updates, and the details and valuation.'),
+    ],
+    workflows: [
+      {
+        title: L('إنشاء جدول السداد كما في العقد', 'Build the schedule as in the contract'),
+        steps: [
+          L('«دفعة» لأي دفعة منفردة: مقدم حجز، دفعة تعاقد، دفعة مقدمة، مرحلة إنشاء، دفعة استلام، وديعة صيانة، دفعة أخيرة، رسوم… بتاريخ محدد أو بعد الاستلام بعدد شهور وأيام.', '“Payment” for any single one: booking, contract, down payment, construction stage, delivery, maintenance deposit, final payment, fees… on a fixed date or a number of months and days after delivery.'),
+          L('«دفعات متكررة» لأقساط شهرية أو كل 3 أو 6 شهور أو سنوية أو كل عدد شهور تحدده، بعددها وأول موعد ويوم الاستحقاق؛ تُكتب دفعات منفصلة.', '“Repeating payments” for monthly installments or every 3, 6 or 12 months or any number of months, with their count, first date and due day; they are written as separate payments.'),
+          L('من قائمة أي دفعة: تعديل أو إعادة جدولة (يُحفظ الموعد القديم) أو حذف، دون أن تتأثر الباقية.', 'From any payment’s menu: edit, reschedule (the old date is kept) or delete, without changing the rest.'),
+        ],
+      },
+      {
+        title: L('تسجيل سداد', 'Record a payment'),
+        steps: [
+          L('اضغط «سداد» على دفعة أو «تسجيل سداد» لأي مبلغ: يُوزَّع على أقدم الدفعات غير المدفوعة أولاً (سداد جزئي أو إضافي أو مبكر).', 'Press “Pay” on a payment, or “Record a payment” for any amount: it goes to the earliest unpaid payments first (partial, extra or early).'),
+          L('اختر «خصم من محفظة» أو «بدون تأثير على المحافظ» لهذا السداد بالذات.', 'Choose “From a wallet” or “No effect on wallets” for this payment alone.'),
+          L('لإصلاح خطأ اختر «تصحيح» (يُلغى القديم ويُسجَّل الصحيح مكانه) أو «إلغاء» مع السبب.', 'To fix a mistake choose “Correct” (the old one is reversed and the right one recorded in its place) or “Reverse” with a reason.'),
+        ],
+      },
+    ],
+    rules: [
+      L('من محفظة: ثمن الأصل يُخصم كحركة «قسط أصل» وليس مصروفاً، والصيانة والرسوم مصروف في «صيانة ورسوم الأصول» يُدار من هنا فقط.', 'From a wallet: the price leaves the wallet as an “Asset installment” movement, not an expense; maintenance and fees are an expense under “Asset maintenance and fees”, managed here only.'),
+      L('بدون تأثير على المحافظ: يُسجَّل على الأصل فقط، ولا تتغير أي محفظة ولا يُنشأ دخل أو مصروف.', 'No effect on wallets: recorded on the asset only; no wallet changes and no income or expense is created.'),
+      L('السداد نفسه لا يُسجَّل مرتين: إعادة الضغط أو إعادة المحاولة تعيد السداد الأول. ولا يُقبل سداد أكبر من المتبقي.', 'A payment is never recorded twice: pressing again or retrying returns the first one. A payment larger than what is left is refused.'),
+      L('مواعيد الدفعات المتكررة لا تخرج تاريخاً غير صحيح: اليوم غير الموجود في شهر يصبح آخر يوم فيه (29 فبراير في السنة الكبيسة فقط).', 'Repeating dates never produce an invalid date: a day a month lacks becomes its last day (29 February only in leap years).'),
+    ],
+    cautions: [
+      L('السداد لا يُحذف: الإلغاء يُرجع المبلغ للمحفظة ويحذف مصروفه، ويبقى السداد في السجل بسببه. ودفعة عليها سداد لا تُحذف قبل إلغائه.', 'A payment is never deleted: reversing returns the amount to the wallet and removes its expense, and the payment stays in the history with its reason. A schedule payment with something paid can’t be removed before that is reversed.'),
+    ],
+    related: ['assets', 'wallets', 'monthly-report'],
+    sources: ['apps/web/src/pages/AssetDetailPage.tsx', 'apps/web/src/features/assets/plan.tsx', 'apps/web/src/features/assets/detail.tsx'],
+    shot: { path: '/assets/{property}' },
+    keywords: L('تقسيط عقار مطور مقدم حجز دفعة تعاقد استلام وديعة صيانة قسط دفعة أخيرة مستندات عقد', 'installments property developer booking contract delivery maintenance deposit installment balloon documents contract'),
   },
   {
     id: 'zakat',

@@ -15,7 +15,7 @@ import { orDash } from '../../lib/display';
 import { cn } from '../../lib/cn';
 import { DESKTOP_QUERY, useMediaQuery } from '../../lib/media';
 
-const LINK_TEXT: Record<'association' | 'certificate' | 'freelance' | 'transfer' | 'expense_fee' | 'installment_plan' | 'debt', string> = {
+const LINK_TEXT: Record<'association' | 'certificate' | 'freelance' | 'transfer' | 'expense_fee' | 'installment_plan' | 'debt' | 'asset', string> = {
   expense_fee: t('هذه رسوم عملية على مصروف وتُدار مع المصروف الأصلي: تتغير أو تُحذف معه.'),
   association: t('هذا المصروف ناتج عن قسط جمعية ويُدار من شاشة الجمعيات.'),
   transfer: t('هذا المصروف رسوم تحويل ويُدار من شاشة التحويلات: يتغير أو يُحذف مع التحويل.'),
@@ -23,6 +23,7 @@ const LINK_TEXT: Record<'association' | 'certificate' | 'freelance' | 'transfer'
   freelance: t('هذا الدخل تحصيل من مشروع فريلانس ويُدار من شاشة الفريلانس: التراجع عن التحصيل يحذفه.'),
   installment_plan: t('هذا المصروف جزء من خطة تقسيط على بطاقة ائتمان ويُدار من صفحة الخطة في البطاقات.'),
   debt: t('هذا المصروف فوائد ورسوم دفعة على قرض بالتقسيط ويُدار من صفحة الديون: يتغير أو يُحذف مع الدفعة.'),
+  asset: t('هذا المصروف صيانة أو رسوم سداد على أصل ويُدار من صفحة الأصل: يُلغى مع السداد.'),
 };
 
 function Row({ label, children }: { label: string; children: ReactNode }) {

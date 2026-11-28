@@ -62,7 +62,8 @@ const EXPENSE: TxSpec = {
          WHEN t.transfer_id IS NOT NULL THEN 'transfer'
          WHEN t.fee_for_expense_id IS NOT NULL THEN 'expense_fee'
          WHEN EXISTS (SELECT 1 FROM credit_card_installment_plans ip WHERE t.id IN (ip.purchase_expense_id, ip.interest_expense_id, ip.fees_expense_id)) THEN 'installment_plan'
-         WHEN EXISTS (SELECT 1 FROM debt_repayments dr WHERE dr.cost_expense_id = t.id) THEN 'debt' END AS linked_to,
+         WHEN EXISTS (SELECT 1 FROM debt_repayments dr WHERE dr.cost_expense_id = t.id) THEN 'debt'
+         WHEN EXISTS (SELECT 1 FROM asset_payments xp WHERE xp.cost_expense_id = t.id) THEN 'asset' END AS linked_to,
     fe.id AS fee_expense_id, pe.amount AS parent_amount,
     tr.amount AS transfer_amount, tr.fee_payer AS transfer_fee_payer,
     CASE WHEN tr.fee_payer = 'source' THEN (tr.amount + t.amount)::numeric(14,2) END AS outgoing_total,

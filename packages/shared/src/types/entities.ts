@@ -159,7 +159,7 @@ export interface ExpenseListItem extends ExpenseTransaction {
   categoryColor: string;
   /** The account's tags on this record (organising only; never part of any total). */
   tags: TagRef[];
-  linkedTo: 'association' | 'transfer' | 'expense_fee' | 'installment_plan' | 'debt' | null;
+  linkedTo: 'association' | 'transfer' | 'expense_fee' | 'installment_plan' | 'debt' | 'asset' | null;
   /** The fee row of this expense (null when no fee was charged). */
   feeExpenseId: number | null;
   /** On a fee row: the amount of the expense it belongs to. */

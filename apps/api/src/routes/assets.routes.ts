@@ -1,8 +1,33 @@
-import { assetCreateSchema, assetRevalueSchema, assetSellSchema, assetStatusSchema, assetUpdateSchema, idParamSchema } from '@pfm/shared';
+import {
+  assetCreateSchema,
+  assetDocumentUploadSchema,
+  assetLineRescheduleSchema,
+  assetPaymentCorrectSchema,
+  assetPaymentLineSchema,
+  assetPaymentReverseSchema,
+  assetPaymentSchema,
+  assetPaymentSeriesSchema,
+  assetRevalueSchema,
+  assetSellSchema,
+  assetStatusSchema,
+  assetUpdateNoteSchema,
+  assetUpdateSchema,
+  idParamSchema,
+} from '@pfm/shared';
 import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
 import type { Database } from '../db/client';
 import { validate } from '../lib/validate';
+import * as plans from '../services/asset-plans.service';
 import * as assets from '../services/assets.service';
+
+const childParams = (name: string) => z.object({ id: z.coerce.number().int().positive(), [name]: z.coerce.number().int().positive() });
+const lineParams = childParams('lineId');
+const seriesParams = childParams('seriesId');
+const paymentParams = childParams('paymentId');
+const documentParams = childParams('documentId');
+const updateParams = childParams('updateId');
+const asNumbers = (p: Record<string, unknown>) => p as Record<string, number>;
 
 /** Assets & properties: the signed-in user's own (each request runs as that user). */
 export function assetRoutes(app: FastifyInstance, db: Database) {
@@ -29,5 +54,55 @@ export function assetRoutes(app: FastifyInstance, db: Database) {
   app.put('/api/assets/:id/status', async (req) => {
     const { id } = validate(idParamSchema, req.params);
     return { data: await assets.setAssetStatus(db, id, validate(assetStatusSchema, req.body).status) };
+  });
+
+  // ---- payment plan (schedule, payments, documents, updates) — every write returns the whole plan view
+  const assetId = (req: { params: unknown }) => validate(idParamSchema, req.params).id;
+  app.get('/api/assets/:id/plan', async (req) => ({ data: await plans.planView(db, assetId(req)) }));
+  app.post('/api/assets/:id/plan/lines', async (req) => ({ data: await plans.addLine(db, assetId(req), validate(assetPaymentLineSchema, req.body)) }));
+  app.put('/api/assets/:id/plan/lines/:lineId', async (req) => {
+    const p = asNumbers(validate(lineParams, req.params));
+    return { data: await plans.updateLine(db, p.id!, p.lineId!, validate(assetPaymentLineSchema, req.body)) };
+  });
+  app.post('/api/assets/:id/plan/lines/:lineId/reschedule', async (req) => {
+    const p = asNumbers(validate(lineParams, req.params));
+    return { data: await plans.rescheduleLine(db, p.id!, p.lineId!, validate(assetLineRescheduleSchema, req.body)) };
+  });
+  app.delete('/api/assets/:id/plan/lines/:lineId', async (req) => {
+    const p = asNumbers(validate(lineParams, req.params));
+    return { data: await plans.deleteLine(db, p.id!, p.lineId!) };
+  });
+  app.post('/api/assets/:id/plan/series', async (req) => ({ data: await plans.addSeries(db, assetId(req), validate(assetPaymentSeriesSchema, req.body)) }));
+  app.delete('/api/assets/:id/plan/series/:seriesId', async (req) => {
+    const p = asNumbers(validate(seriesParams, req.params));
+    return { data: await plans.deleteSeries(db, p.id!, p.seriesId!) };
+  });
+  /** Pay (to one line or the earliest unpaid): from a wallet or outside the wallets. A retried request returns the first one. */
+  app.post('/api/assets/:id/payments', async (req) => ({ data: await plans.pay(db, assetId(req), validate(assetPaymentSchema, req.body)) }));
+  app.post('/api/assets/:id/payments/:paymentId/reverse', async (req) => {
+    const p = asNumbers(validate(paymentParams, req.params));
+    return { data: await plans.reversePayment(db, p.id!, p.paymentId!, validate(assetPaymentReverseSchema, req.body).reason) };
+  });
+  app.post('/api/assets/:id/payments/:paymentId/correct', async (req) => {
+    const p = asNumbers(validate(paymentParams, req.params));
+    return { data: await plans.correctPayment(db, p.id!, p.paymentId!, validate(assetPaymentCorrectSchema, req.body)) };
+  });
+  app.post('/api/assets/:id/documents', { bodyLimit: 3 * 1024 * 1024 }, async (req) => ({ data: await plans.addDocument(db, assetId(req), validate(assetDocumentUploadSchema, req.body)) }));
+  app.get('/api/assets/:id/documents/:documentId', async (req, reply) => {
+    const p = asNumbers(validate(documentParams, req.params));
+    const doc = await plans.getDocument(db, p.id!, p.documentId!);
+    return reply
+      .header('Content-Type', doc.type)
+      .header('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(doc.name)}`)
+      .send(doc.data);
+  });
+  app.delete('/api/assets/:id/documents/:documentId', async (req) => {
+    const p = asNumbers(validate(documentParams, req.params));
+    return { data: await plans.deleteDocument(db, p.id!, p.documentId!) };
+  });
+  app.post('/api/assets/:id/updates', async (req) => ({ data: await plans.addUpdate(db, assetId(req), validate(assetUpdateNoteSchema, req.body)) }));
+  app.delete('/api/assets/:id/updates/:updateId', async (req) => {
+    const p = asNumbers(validate(updateParams, req.params));
+    return { data: await plans.deleteUpdate(db, p.id!, p.updateId!) };
   });
 }

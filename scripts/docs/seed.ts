@@ -14,6 +14,8 @@ export interface DemoIds {
   plan?: number;
   portfolio?: number;
   asset?: number;
+  /** An off-plan apartment bought in installments (its payment plan). */
+  property?: number;
   client?: number;
   project?: number;
 }
@@ -65,6 +67,8 @@ const N = {
     rent: 'إيجار الشقة',
     certificate: 'شهادة البنك الأهلي',
     flat: 'شقة التجمع',
+    offPlan: 'شقة العاصمة الإدارية',
+    developer: 'شركة مطور عقاري',
     car: 'سيارة العائلة',
     shop: 'حصة في محل بقالة',
     wedding: 'زواج أحمد وسارة',
@@ -111,6 +115,8 @@ const N = {
     rent: 'Apartment rent',
     certificate: 'National Bank certificate',
     flat: 'New Cairo apartment',
+    offPlan: 'New Capital apartment',
+    developer: 'A property developer',
     car: 'Family car',
     shop: 'Share in a grocery shop',
     wedding: 'Ahmed and Sara’s wedding',
@@ -272,6 +278,33 @@ export async function seedDemo(page: Page, lang: Lang, password: string, { pro =
   const car = await api<{ asset: { id: number } }>('POST', '/api/assets', { category: 'vehicle', subtype: 'car', name: n.car, purchaseDate: daysFromToday(-700), purchasePrice: '650000', currentValue: '540000', valuedOn: daysFromToday(-100), details: { year: 2022 } });
   if (car) await api('POST', `/api/assets/${car.asset.id}/valuations`, { value: '650000', valuedOn: daysFromToday(-700) });
   await api('POST', '/api/assets', { category: 'business', subtype: 'business_share', name: n.shop, purchasePrice: '120000', currentValue: '150000', valuedOn: daysFromToday(-150), ownershipPercent: '30' });
+
+  // An off-plan apartment bought in installments: booking, contract, monthly and quarterly installments, delivery and maintenance deposit.
+  const offPlan = await api<{ asset: { id: number } }>('POST', '/api/assets', {
+    category: 'real_estate',
+    subtype: 'apartment',
+    name: n.offPlan,
+    purchaseDate: daysFromToday(-400),
+    purchasePrice: '2400000',
+    currentValue: '2700000',
+    valuedOn: daysFromToday(-30),
+    details: { developer: n.developer, unit: 'B-12', floor: '4', rooms: 3, bathrooms: 2, area: '150', areaUnit: 'sqm', propertyStatus: 'under_construction', contractDate: daysFromToday(-400), expectedDelivery: daysFromToday(700) },
+  });
+  if (offPlan) {
+    const id = offPlan.asset.id;
+    ids.property = id;
+    const line = (body: Record<string, unknown>) => api('POST', `/api/assets/${id}/plan/lines`, body);
+    await line({ kind: 'booking', amount: '50000', timing: { mode: 'date', dueDate: daysFromToday(-400) } });
+    await line({ kind: 'contract', amount: '200000', timing: { mode: 'date', dueDate: daysFromToday(-370) } });
+    await api('POST', `/api/assets/${id}/plan/series`, { kind: 'installment', amount: '20000', intervalMonths: 1, count: 36, startDate: daysFromToday(-340) });
+    await api('POST', `/api/assets/${id}/plan/series`, { kind: 'installment', label: n.offPlan.startsWith('شقة') ? 'دفعة ربع سنوية' : 'Quarterly payment', amount: '60000', intervalMonths: 3, count: 8, startDate: daysFromToday(-300) });
+    await line({ kind: 'maintenance_deposit', amount: '100000', timing: { mode: 'delivery', relativeMonths: 0, relativeDays: 0 } });
+    await line({ kind: 'delivery', amount: '250000', timing: { mode: 'delivery', relativeMonths: 0, relativeDays: 0 } });
+    await line({ kind: 'admin_fee', amount: '5000', timing: { mode: 'date', dueDate: daysFromToday(-370) } });
+    await api('POST', `/api/assets/${id}/payments`, { date: daysFromToday(-370), amount: '255000', method: 'external', requestId: crypto.randomUUID() });
+    if (bank) await api('POST', `/api/assets/${id}/payments`, { date: daysFromToday(-20), amount: '40000', method: 'wallet', walletId: bank, requestId: crypto.randomUUID() });
+    await api('POST', `/api/assets/${id}/updates`, { date: daysFromToday(-15), text: n.offPlan.startsWith('شقة') ? 'انتهى صب الدور الرابع' : 'The fourth floor slab is done' });
+  }
 
   // Stock portfolio with two holdings, prices and a savings cloud.
   const portfolio = await api<{ portfolio: { id: number } } & { id?: number }>('POST', '/api/investments/portfolios', { name: n.portfolio, initialDate: daysFromToday(-120), initialCapital: '150000' });

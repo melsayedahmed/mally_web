@@ -96,6 +96,7 @@ describe('monthly report', () => {
       cloudsValue: '0.00',
       investmentValue: '148900.00',
       assetsValue: '0.00',
+      assetInstallments: '0.00', // no asset bought in installments
       totalAssets: '193400.50', // 42000.50 + 2500 loans + 148900
       totalLiabilities: '4000.00', // debts (no card debt)
       netFinancialPosition: '189400.50', // 42000.50 + 2500 + 148900 − 4000

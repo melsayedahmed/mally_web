@@ -20,10 +20,26 @@ import { z } from 'zod';
 import { t } from './i18n';
 import { Money, type MoneyString, toPercentString } from './money';
 import { isoDate, nonNegativeMoney, optionalIsoDate, optionalText, requiredText } from './validation/primitives';
+import type { AssetPlanSummary } from './asset-plans';
 
 /** Categories and their kinds. Adding a kind here is all a new asset type needs (the database stores keys). */
 export const ASSET_CATEGORIES = {
-  real_estate: { label: t('العقارات'), subtypes: { apartment: t('شقة'), land: t('أرض'), other_real_estate: t('عقار آخر') } },
+  real_estate: {
+    label: t('العقارات'),
+    subtypes: {
+      apartment: t('شقة'),
+      villa: t('فيلا'),
+      duplex: t('دوبلكس'),
+      penthouse: t('بنتهاوس'),
+      chalet: t('شاليه'),
+      shop: t('محل'),
+      office: t('مكتب إداري'),
+      clinic: t('عيادة'),
+      commercial_unit: t('وحدة تجارية أو إدارية'),
+      land: t('أرض'),
+      other_real_estate: t('عقار آخر'),
+    },
+  },
   vehicle: { label: t('السيارات والمركبات'), subtypes: { car: t('سيارة'), other_vehicle: t('مركبة أخرى') } },
   business: { label: t('المشروعات التجارية'), subtypes: { commercial_project: t('مشروع تجاري'), business_share: t('حصة في مشروع أو شركة') } },
   other: { label: t('أصول أخرى'), subtypes: { artwork: t('لوحة فنية'), watch: t('ساعة'), equipment: t('معدات وآلات'), other_valuable: t('ممتلكات ثمينة أخرى') } },
@@ -36,6 +52,11 @@ export const ASSET_STATUS_LABELS: Record<AssetStatus, string> = { owned: t('مم
 export type AssetValueBasis = 'whole' | 'share';
 export const AREA_UNITS = { sqm: t('متر مربع'), qirat: t('قيراط'), feddan: t('فدان') } as const;
 export type AreaUnit = keyof typeof AREA_UNITS;
+export const FINISHING_TYPES = { core_shell: t('بدون تشطيب'), semi_finished: t('نصف تشطيب'), fully_finished: t('تشطيب كامل'), furnished: t('مفروش') } as const;
+export type FinishingType = keyof typeof FINISHING_TYPES;
+/** Where a property is in its life (off-plan purchases are the norm in Egypt). */
+export const PROPERTY_STATUSES = { off_plan: t('على الماكيت'), under_construction: t('تحت الإنشاء'), ready: t('جاهز للاستلام'), delivered: t('تم الاستلام'), rented: t('مؤجَّر'), resale: t('إعادة بيع') } as const;
+export type PropertyStatus = keyof typeof PROPERTY_STATUSES;
 
 export const assetSubtypeLabel = (category: string, subtype: string): string =>
   (ASSET_CATEGORIES[category as AssetCategory]?.subtypes as Record<string, string> | undefined)?.[subtype] ?? subtype;
@@ -52,14 +73,68 @@ const positiveDecimal = z
   .transform((v) => v ?? null);
 const wholeNumber = (min: number, max: number) => z.coerce.number().int({ error: t('قيمة غير صالحة') }).min(min, { error: t('قيمة غير صالحة') }).max(max, { error: t('قيمة غير صالحة') }).nullish().transform((v) => v ?? null);
 
+const optionalDate = optionalIsoDate.optional().transform((v) => v ?? null);
+const choiceOf = <K extends string>(o: Record<K, string>) => z.enum(Object.keys(o) as [K, ...K[]]).nullish().transform((v) => v ?? null);
+/** Every asset: a description and, for "other" kinds, the user's own name for its type. */
+const common = { description: text(1000), customType: text(60) };
+
 /** Optional details per category (none is required; unknown keys are dropped). */
 export const ASSET_DETAIL_SCHEMAS = {
-  real_estate: z.object({ location: text(200), area: positiveDecimal, areaUnit: z.enum(Object.keys(AREA_UNITS) as [AreaUnit, ...AreaUnit[]]).nullish().transform((v) => v ?? null) }),
-  vehicle: z.object({ make: text(60), model: text(60), year: wholeNumber(1900, 2100), mileage: wholeNumber(0, 10_000_000) }),
-  business: z.object({ businessType: text(80) }),
-  other: z.object({ brand: text(80), model: text(80), serialNumber: text(80), acquisition: text(200) }),
+  real_estate: z.object({
+    ...common,
+    location: text(200),
+    area: positiveDecimal,
+    areaUnit: choiceOf(AREA_UNITS),
+    project: text(120),
+    developer: text(120),
+    district: text(80),
+    city: text(80),
+    governorate: text(80),
+    building: text(40),
+    unit: text(40),
+    floor: text(20),
+    rooms: wholeNumber(0, 100),
+    bathrooms: wholeNumber(0, 50),
+    finishing: choiceOf(FINISHING_TYPES),
+    propertyStatus: choiceOf(PROPERTY_STATUSES),
+    contractDate: optionalDate,
+    expectedDelivery: optionalDate,
+    actualDelivery: optionalDate,
+  }),
+  vehicle: z.object({ ...common, make: text(60), model: text(60), year: wholeNumber(1900, 2100), mileage: wholeNumber(0, 10_000_000) }),
+  business: z.object({ ...common, location: text(200), businessType: text(80) }),
+  other: z.object({ ...common, location: text(200), brand: text(80), model: text(80), serialNumber: text(80), acquisition: text(200) }),
 } as const satisfies Record<AssetCategory, z.ZodType>;
-export type AssetDetails = Partial<Record<'location' | 'area' | 'areaUnit' | 'make' | 'model' | 'year' | 'mileage' | 'businessType' | 'brand' | 'serialNumber' | 'acquisition', string | number | null>>;
+export type AssetDetailKey =
+  | 'description'
+  | 'customType'
+  | 'location'
+  | 'area'
+  | 'areaUnit'
+  | 'project'
+  | 'developer'
+  | 'district'
+  | 'city'
+  | 'governorate'
+  | 'building'
+  | 'unit'
+  | 'floor'
+  | 'rooms'
+  | 'bathrooms'
+  | 'finishing'
+  | 'propertyStatus'
+  | 'contractDate'
+  | 'expectedDelivery'
+  | 'actualDelivery'
+  | 'make'
+  | 'model'
+  | 'year'
+  | 'mileage'
+  | 'businessType'
+  | 'brand'
+  | 'serialNumber'
+  | 'acquisition';
+export type AssetDetails = Partial<Record<AssetDetailKey, string | number | null>>;
 
 // ---------------------------------------------------------------- input
 
@@ -186,6 +261,8 @@ export interface AssetItem extends AssetFigures {
   notes: string | null;
   /** Another owned asset of the same category with the same name (a possible duplicate). */
   duplicateOf: number | null;
+  /** Its payment plan's totals (null: no plan). */
+  plan: AssetPlanSummary | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -214,6 +291,8 @@ export interface AssetsSummary {
   attributableValue: MoneyString;
   totalMarketValue: MoneyString;
   byCategory: { category: AssetCategory; count: number; attributableValue: MoneyString }[];
+  /** What is left of the price of the counted assets bought in installments — a liability in net worth. */
+  installmentsRemaining: MoneyString;
   /** The value at the end of each of the last five calendar years (the current one: today), oldest first. */
   history: AssetYearValue[];
 }
@@ -243,10 +322,10 @@ export interface AssetsOverview {
   summary: AssetsSummary;
 }
 
-export const EMPTY_ASSETS_SUMMARY: AssetsSummary = { count: 0, excludedCount: 0, attributableValue: '0.00', totalMarketValue: '0.00', byCategory: [], history: [] };
+export const EMPTY_ASSETS_SUMMARY: AssetsSummary = { count: 0, excludedCount: 0, attributableValue: '0.00', totalMarketValue: '0.00', byCategory: [], installmentsRemaining: '0.00', history: [] };
 
 /** Totals of the assets that count, by category (every category listed, in order). */
-export function summarizeAssets(items: Pick<AssetItem, 'category' | 'status' | 'includeInNetWorth' | 'attributableValue' | 'totalMarketValue'>[], history: AssetsSummary['history'] = []): AssetsSummary {
+export function summarizeAssets(items: (Pick<AssetItem, 'category' | 'status' | 'includeInNetWorth' | 'attributableValue' | 'totalMarketValue'> & { plan?: AssetPlanSummary | null })[], history: AssetsSummary['history'] = []): AssetsSummary {
   const counted = items.filter(assetCounts);
   return {
     count: counted.length,
@@ -257,6 +336,7 @@ export function summarizeAssets(items: Pick<AssetItem, 'category' | 'status' | '
       const inCat = counted.filter((a) => a.category === category);
       return { category, count: inCat.length, attributableValue: Money.sum(inCat.map((a) => a.attributableValue)).toString() };
     }),
+    installmentsRemaining: Money.sum(counted.map((a) => a.plan?.principalRemaining ?? '0')).toString(),
     history,
   };
 }
