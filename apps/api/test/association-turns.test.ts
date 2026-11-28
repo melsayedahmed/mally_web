@@ -215,9 +215,9 @@ describe('existing associations', () => {
       await insert('بدون دور', null);
       const before = (await db.query('SELECT * FROM associations ORDER BY id')).rows;
       await runMigrations(db);
-      // Every existing column unchanged; later migrations only add columns (0105's month days stay empty).
+      // Every existing column unchanged; later migrations only add columns (0105's month days and 0119's half turns stay empty).
       const after = (await db.query<Record<string, unknown>>('SELECT * FROM associations ORDER BY id')).rows;
-      expect(after.map(({ month_day_1, month_day_2, ...rest }) => (expect([month_day_1, month_day_2]).toEqual([null, null]), rest))).toEqual(before);
+      expect(after.map(({ month_day_1, month_day_2, half_turns, ...rest }) => (expect([month_day_1, month_day_2, half_turns]).toEqual([null, null, null]), rest))).toEqual(before);
       const turns = (
         await db.query<{ turn_number: number; period_number: number; weight: string }>(
           `SELECT turn_number, period_number, weight::float8::text AS weight FROM association_turns`,

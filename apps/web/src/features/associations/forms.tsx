@@ -14,6 +14,7 @@ import {
   associationPoolPerPeriod,
   associationShareName,
   collectionTurnAmount,
+  collectionTurnLayouts,
   collectionTurnWeights,
   associationPaymentCreateSchema,
   associationPaymentReverseSchema,
@@ -158,6 +159,16 @@ function TurnsField({
   );
 }
 
+/** «1 دور كامل + 2 دور نص فرد»: how a split of the shares reads in the picker. */
+function layoutLabel(weights: string[]): string {
+  const whole = weights.filter((w) => w === '1').length;
+  const half = weights.length - whole;
+  const parts = [];
+  if (whole) parts.push(whole === 1 ? tl('دور كامل') : tl('{0} أدوار كاملة', [whole]));
+  if (half) parts.push(half === 1 ? tl('دور نص فرد') : tl('{0} أدوار، كل دور نص فرد', [half]));
+  return parts.join(' + ');
+}
+
 function PreviewRow({ label, children, strong }: { label: string; children: React.ReactNode; strong?: boolean }) {
   return (
     <>
@@ -180,6 +191,8 @@ export function AssociationFormModal({ association, onClose }: { association?: A
     installmentsCount: association ? String(association.installmentsCount) : '',
     shareAmount: association?.shareAmount ?? '',
     shares: association?.shares ?? '1',
+    // How the shares split into turns: '' = the default (a whole turn per share), else the number of half turns.
+    halfTurns: association?.halfTurns == null ? '' : String(association.halfTurns),
     collectionTurns: association?.turns.map((t) => String(t.periodNumber)) ?? ([] as string[]),
     currentInstallment: association ? String(association.currentInstallment) : '0',
     defaultWalletId: association?.defaultWalletId ? String(association.defaultWalletId) : '',
@@ -190,11 +203,22 @@ export function AssociationFormModal({ association, onClose }: { association?: A
   const turnsLocked = !!association && Money.of(association.receivedAmount).isPositive();
   // The schedule gave recorded installments and collections their dates: it stays as it is once there are any.
   const scheduleLocked = locked || turnsLocked;
+  const halfTurns = form.halfTurns === '' ? null : Number(form.halfTurns);
   let weights: string[] = [];
   try {
-    weights = collectionTurnWeights(form.shares.trim());
+    weights = collectionTurnWeights(form.shares.trim(), halfTurns);
   } catch {
-    weights = association ? collectionTurnWeights(association.shares) : ['1'];
+    try {
+      weights = collectionTurnWeights(form.shares.trim());
+    } catch {
+      weights = association ? collectionTurnWeights(association.shares, association.halfTurns) : ['1'];
+    }
+  }
+  let layouts: ReturnType<typeof collectionTurnLayouts> = [];
+  try {
+    layouts = collectionTurnLayouts(form.shares.trim());
+  } catch {
+    layouts = [];
   }
   const prepare = (f: typeof form) => ({
     name: f.name,
@@ -205,6 +229,8 @@ export function AssociationFormModal({ association, onClose }: { association?: A
     installmentsCount: int(f.installmentsCount),
     shareAmount: f.shareAmount,
     shares: f.shares.trim(),
+    // A split that no longer fits the shares (they changed) falls back to the default.
+    halfTurns: layouts.some((l) => l.halfTurns === halfTurns) ? halfTurns : null,
     // Chosen turns in share order; none chosen = not decided yet. A partial choice is reported by validation.
     collectionTurns: f.collectionTurns.slice(0, weights.length).filter((v) => v !== '').map(Number),
     currentInstallment: int(f.currentInstallment) ?? 0,
@@ -369,6 +395,31 @@ export function AssociationFormModal({ association, onClose }: { association?: A
             disabled={locked || turnsLocked}
             hint={locked || turnsLocked ? tl('لا يتغير بعد تسجيل أقساط أو استلام') : tl('بالحصة أو نصف الحصة: 1، 2، 1.5 (حصة ونصف)')}
           />
+          {layouts.length > 1 && (
+            <SelectField
+              label={tl('تقسيم الأدوار')}
+              value={String(layouts.find((l) => l.halfTurns === halfTurns)?.halfTurns ?? layouts[0]!.halfTurns)}
+              onChange={(e) => {
+                const h = Number(e.target.value);
+                set('halfTurns', h === layouts[0]!.halfTurns ? '' : String(h));
+                // The number of turns follows the split: a previous turns error no longer applies.
+                set('collectionTurns', form.collectionTurns);
+              }}
+              error={errors.halfTurns}
+              disabled={turnsLocked}
+              hint={
+                turnsLocked
+                  ? tl('لا يتغير بعد تسجيل استلام من الجمعية')
+                  : tl('دور نص فرد: تستلم نص مبلغ الدور، وكل دورين نص = حصة واحدة في القسط')
+              }
+            >
+              {layouts.map((l) => (
+                <option key={l.halfTurns} value={l.halfTurns}>
+                  {layoutLabel(l.weights)}
+                </option>
+              ))}
+            </SelectField>
+          )}
         </div>
         <TurnsField
           weights={weights}

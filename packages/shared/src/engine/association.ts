@@ -404,14 +404,53 @@ export function associationShareName(turnNumber: number, weight: string = '1'): 
 }
 
 /**
- * The turns a member with `shares` has: one whole turn per whole share, plus
- * one half turn for a half share. 2 → ["1", "1"]; 1.5 → ["1", "0.5"]; 0.5 → ["0.5"].
+ * The turns a member with `shares` has. By default one whole turn per whole share, plus one half turn for a
+ * half share: 2 → ["1", "1"]; 1.5 → ["1", "0.5"]; 0.5 → ["0.5"].
+ *
+ * `halfTurns` (optional) splits whole shares into half turns: the member holds that many half turns («نص فرد»
+ * each — pays half an installment, collects half the pot) and whole turns for the rest. 1 share with 2 half
+ * turns → ["0.5", "0.5"]; 2 shares with 2 → ["1", "0.5", "0.5"]. The shares (what is paid and collected in
+ * all) never change, only how the collection is split. null / undefined = the default.
  */
-export function collectionTurnWeights(shares: string | number): string[] {
+export function collectionTurnWeights(shares: string | number, halfTurns?: number | null): string[] {
   const s = new FinanceDecimal(shares);
   if (!s.isFinite() || s.lte(0) || !s.times(2).isInteger()) throw new RangeError('shares must be a positive multiple of 0.5');
-  const whole = s.floor().toNumber();
-  return [...Array.from({ length: whole }, () => '1'), ...(s.isInteger() ? [] : ['0.5'])];
+  const halves = halfTurns ?? (s.isInteger() ? 0 : 1);
+  if (halfTurnsProblem(shares, halves)) throw new RangeError('halfTurns does not fit the shares');
+  const whole = s.minus(new FinanceDecimal(halves).div(2)).toNumber();
+  return [...Array.from({ length: whole }, () => '1'), ...Array.from({ length: halves }, () => '0.5')];
+}
+
+/** The default number of half turns for `shares`: one for a half share (1.5), none otherwise. */
+export function defaultHalfTurns(shares: string | number): number {
+  return new FinanceDecimal(shares).isInteger() ? 0 : 1;
+}
+
+/**
+ * Why `halfTurns` can't split `shares`, or null: a whole number from 0, at most two per share, and leaving whole
+ * shares only (1 share → 0 or 2 half turns; 1.5 → 1 or 3).
+ */
+export function halfTurnsProblem(shares: string | number, halfTurns: number): string | null {
+  const s = new FinanceDecimal(shares);
+  if (!Number.isInteger(halfTurns) || halfTurns < 0) return tl('عدد أدوار النص يكون رقمًا صحيحًا من 0');
+  const rest = s.minus(new FinanceDecimal(halfTurns).div(2));
+  if (rest.isNegative()) return tl('عدد أدوار النص لا يتجاوز ضعف عدد الحصص ({0})', [s.times(2).toNumber()]);
+  if (!rest.isInteger()) return s.isInteger() ? tl('عدد أدوار النص يكون زوجيًا مع عدد حصص صحيح (كل حصة دور كامل أو دوران نص)') : tl('عدد أدوار النص يكون فرديًا مع نصف حصة');
+  return null;
+}
+
+/** halfTurns as stored: null when it is the default split for the shares (so older rows and the default agree). */
+export function storedHalfTurns(shares: string | number, halfTurns: number | null | undefined): number | null {
+  return halfTurns == null || halfTurns === defaultHalfTurns(shares) ? null : halfTurns;
+}
+
+/** Every way `shares` can be split into turns, fewest turns first (for a picker): 1 → [0, 2]; 1.5 → [1, 3]. */
+export function collectionTurnLayouts(shares: string | number): { halfTurns: number; weights: string[] }[] {
+  const s = new FinanceDecimal(shares);
+  if (!s.isFinite() || s.lte(0) || !s.times(2).isInteger()) return [];
+  const out: { halfTurns: number; weights: string[] }[] = [];
+  for (let h = defaultHalfTurns(shares); h <= s.times(2).toNumber(); h += 2) out.push({ halfTurns: h, weights: collectionTurnWeights(shares, h) });
+  return out;
 }
 
 /** The pot collected in one slot: total shares (= number of periods) × contribution per share. */
@@ -430,8 +469,17 @@ export function collectionTurnAmount(shareAmount: MoneyInput, installmentsCount:
  * association, never two in the same period (one slot per period). Returns
  * the problem, or null.
  */
-export function collectionTurnsProblem(shares: string | number, installmentsCount: number, periods: readonly number[]): string | null {
-  const weights = collectionTurnWeights(shares);
+export function collectionTurnsProblem(
+  shares: string | number,
+  installmentsCount: number,
+  periods: readonly number[],
+  halfTurns?: number | null,
+): string | null {
+  if (halfTurns != null) {
+    const split = halfTurnsProblem(shares, halfTurns);
+    if (split) return split;
+  }
+  const weights = collectionTurnWeights(shares, halfTurns);
   if (weights.length > installmentsCount) return tl('عدد الحصص ({0} دور) أكبر من عدد الفترات ({1}) — كل فترة دور استلام واحد', [weights.length, installmentsCount]);
   if (periods.length === 0) return null;
   if (periods.length !== weights.length) return weights.length === 1 ? tl('حدد دور استلام واحد') : tl('حدد {0} أدوار استلام — دور لكل حصة', [weights.length]);

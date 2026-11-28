@@ -444,6 +444,11 @@ export interface Association extends Auditable {
   installmentsCount: number;
   /** «عدد الأفراد»: 0.5, 1, 1.5, 2 … */
   shares: string;
+  /**
+   * How many of the turns are half turns («نص فرد»: half the installment, half the pot), e.g. 1 share as two half
+   * turns = 2. null = the default split (one whole turn per whole share, one half turn for a half share).
+   */
+  halfTurns: number | null;
   /** Contribution per share per period. */
   shareAmount: MoneyString;
   /** What the member pays each period = shares × shareAmount. */
@@ -485,7 +490,7 @@ export interface AssociationListItem extends Association {
   poolPerPeriod: MoneyString;
   /** What ONE whole-share turn collects (= poolPerPeriod); a half share collects half. */
   turnAmount: MoneyString;
-  /** How many turns the shares give (2 shares → 2; 1.5 → 2, the second a half turn). */
+  /** How many turns the shares give (2 shares → 2; 1.5 → 2, the second a half turn; 1 share as two half turns → 2). */
   turnsRequired: number;
   /** The member's collection turns, one per share, each with its amount and state. */
   turns: CollectionTurn[];

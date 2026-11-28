@@ -4,7 +4,7 @@
  */
 import { z } from 'zod';
 import { FinancialRuleError } from '../errors';
-import { associationScheduleProblem, collectionTurnsProblem, monthDaysProblem, resolveAssociationAmounts } from '../engine/association';
+import { associationScheduleProblem, collectionTurnsProblem, monthDaysProblem, halfTurnsProblem, resolveAssociationAmounts, storedHalfTurns } from '../engine/association';
 import { floatingRate } from '../engine/certificate';
 import { DEBT_TYPES, LOAN_FEES_TIMINGS, LOAN_FREQUENCIES, LOAN_INTEREST_METHODS, LOAN_RATE_BASES, MAX_LOAN_INSTALLMENTS } from '../engine/installment-loan';
 import { exactDecimal, isValidCalculatorAmount } from '../engine/gold';
@@ -917,14 +917,27 @@ const sharesField = z.union([z.number({ error: MSG.invalid }), z.string({ error:
 /** The period of each collection turn, in share order (share 1, share 2 …). */
 const collectionTurnsField = z.array(z.number({ error: MSG.invalid }).int({ error: MSG.invalid }), { error: MSG.invalid }).max(120);
 
+/**
+ * How many of the member's turns are half turns («نص فرد»: half the installment, half the pot): 1 share as two
+ * half turns = 2. null = the default split (one whole turn per share, a half turn for a half share).
+ */
+const halfTurnsField = z.number({ error: MSG.invalid }).int({ error: MSG.invalid }).min(0, { error: MSG.invalid }).max(240, { error: MSG.invalid });
+
 /** Turns chosen (or the single legacy myTurnNumber), checked against the shares and periods. */
 function checkTurns(
-  a: { shares?: string; installmentsCount?: number; collectionTurns?: number[]; myTurnNumber?: number | null },
+  a: { shares?: string; installmentsCount?: number; collectionTurns?: number[]; myTurnNumber?: number | null; halfTurns?: number | null },
   ctx: z.RefinementCtx,
 ): number[] | undefined {
   const periods = a.collectionTurns ?? (a.myTurnNumber === undefined ? undefined : a.myTurnNumber === null ? [] : [a.myTurnNumber]);
+  if (a.halfTurns != null) {
+    const split = halfTurnsProblem(a.shares ?? '1', a.halfTurns);
+    if (split) {
+      ctx.addIssue({ code: 'custom', message: split, path: ['halfTurns'] });
+      return periods;
+    }
+  }
   if (periods === undefined || a.installmentsCount === undefined) return periods;
-  const problem = collectionTurnsProblem(a.shares ?? '1', a.installmentsCount, periods);
+  const problem = collectionTurnsProblem(a.shares ?? '1', a.installmentsCount, periods, a.halfTurns);
   if (problem) ctx.addIssue({ code: 'custom', message: problem, path: [a.collectionTurns ? 'collectionTurns' : 'myTurnNumber'] });
   return periods;
 }
@@ -951,8 +964,9 @@ export const associationCreateSchema = z
     installmentsCount,
     currentInstallment: z.number({ error: MSG.invalid }).int({ error: MSG.invalid }).min(0, { error: MSG.invalid }).default(0),
     startDate: isoDate,
-    /** One period per share (share order); empty = not chosen yet. */
+    /** One period per turn (turn order: whole turns, then half turns); empty = not chosen yet. */
     collectionTurns: collectionTurnsField.optional(),
+    halfTurns: halfTurnsField.nullish().transform((v) => v ?? null),
     /** Older clients: the single turn of a one-share member. */
     myTurnNumber: z.number({ error: MSG.invalid }).int().min(1, { error: MSG.invalid }).nullish().transform((v) => v ?? null),
     organizerName: optionalText(80),
@@ -976,9 +990,11 @@ export const associationCreateSchema = z
     try {
       const collectionTurns = a.collectionTurns ?? (a.myTurnNumber === null ? [] : [a.myTurnNumber]);
       const twiceAMonth = a.frequency === 'semimonthly';
+      const amounts = resolveAssociationAmounts(a);
       return {
         ...a,
-        ...resolveAssociationAmounts(a),
+        ...amounts,
+        halfTurns: storedHalfTurns(amounts.shares, a.halfTurns),
         monthDay1: twiceAMonth ? (a.monthDay1 ?? null) : null,
         monthDay2: twiceAMonth ? (a.monthDay2 ?? null) : null,
         collectionTurns,
@@ -1006,6 +1022,7 @@ export const associationUpdateSchema = z
     currentInstallment: z.number({ error: MSG.invalid }).int({ error: MSG.invalid }).min(0, { error: MSG.invalid }).optional(),
     startDate: isoDate.optional(),
     collectionTurns: collectionTurnsField.optional(),
+    halfTurns: halfTurnsField.nullable().optional(),
     myTurnNumber: z.number({ error: MSG.invalid }).int().min(1, { error: MSG.invalid }).nullable().optional(),
     organizerName: optionalText(80).optional(),
     defaultWalletId: entityId.nullable().optional(),

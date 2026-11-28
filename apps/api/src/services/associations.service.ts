@@ -49,6 +49,8 @@ import {
   associationStatus,
   associationTimeline,
   collectionTurnWeights,
+  halfTurnsProblem,
+  storedHalfTurns,
   collectionTurnsProblem,
   installmentDueDate,
   installmentPaymentState,
@@ -131,7 +133,8 @@ function toItem(row: repo.AssociationRow, todayDate: string, turnRows: repo.Turn
     totalShares: row.installmentsCount,
     poolPerPeriod: pool,
     turnAmount: pool,
-    turnsRequired: collectionTurnWeights(amounts.shares).length,
+    halfTurns: row.halfTurns ?? null,
+    turnsRequired: collectionTurnWeights(amounts.shares, row.halfTurns).length,
     turns,
     openInstallmentPaid: Money.of(openPaid).toString(),
     action: associationAction(terms, { currentInstallment: current, turns, openPaid }),
@@ -227,6 +230,7 @@ export function createAssociation(db: Database, input: AssociationCreate): Promi
       month_day_2: input.monthDay2,
       installments_count: input.installmentsCount,
       shares: input.shares,
+      half_turns: input.halfTurns ?? undefined,
       share_amount: input.shareAmount,
       installment_amount: input.installmentAmount,
       start_date: input.startDate,
@@ -236,7 +240,7 @@ export function createAssociation(db: Database, input: AssociationCreate): Promi
       notes: input.notes,
       status: associationStatus(terms, input.currentInstallment),
     });
-    await repo.replaceTurns(tx, id, input.collectionTurns, collectionTurnWeights(input.shares));
+    await repo.replaceTurns(tx, id, input.collectionTurns, collectionTurnWeights(input.shares, input.halfTurns));
     return getAssociation(tx, id);
   });
 }
@@ -334,19 +338,28 @@ export function updateAssociation(db: Database, id: number, patch: AssociationUp
     const storedPeriods = storedTurns.map((t) => t.periodNumber);
     const periods =
       patch.collectionTurns ?? (patch.myTurnNumber === undefined ? storedPeriods : patch.myTurnNumber === null ? [] : [patch.myTurnNumber]);
-    const weights = collectionTurnWeights(shares);
-    // Checked whenever turns, shares or the number of periods change (a name edit never trips over older data).
-    const turnsTouched = patch.collectionTurns !== undefined || patch.myTurnNumber !== undefined || amounts !== null || patch.installmentsCount !== undefined;
-    const problem = turnsTouched ? collectionTurnsProblem(shares, count, periods) : null;
+    // The split into whole and half turns: as given, else the stored one while it still fits the shares, else the default.
+    if (patch.halfTurns != null) {
+      const split = halfTurnsProblem(shares, patch.halfTurns);
+      if (split) throw new FinancialRuleError('INVALID_INPUT', split, { field: 'halfTurns' });
+    }
+    const keptHalfTurns = existing.halfTurns != null && !halfTurnsProblem(shares, existing.halfTurns) ? existing.halfTurns : null;
+    const halfTurns = storedHalfTurns(shares, patch.halfTurns !== undefined ? patch.halfTurns : keptHalfTurns);
+    const weights = collectionTurnWeights(shares, halfTurns);
+    // Checked whenever turns, shares, their split or the number of periods change (a name edit never trips over older data).
+    const turnsTouched =
+      patch.collectionTurns !== undefined || patch.myTurnNumber !== undefined || patch.halfTurns !== undefined || amounts !== null || patch.installmentsCount !== undefined;
+    const problem = turnsTouched ? collectionTurnsProblem(shares, count, periods, halfTurns) : null;
     if (problem) {
-      const field = patch.collectionTurns !== undefined ? 'collectionTurns' : patch.myTurnNumber !== undefined ? 'myTurnNumber' : 'shares';
-      throw new FinancialRuleError('INVALID_INPUT', patch.collectionTurns === undefined && patch.shares !== undefined ? `${problem} — عدّل أدوار الاستلام مع عدد الحصص` : problem, { field });
+      const field = patch.collectionTurns !== undefined ? 'collectionTurns' : patch.myTurnNumber !== undefined ? 'myTurnNumber' : patch.halfTurns !== undefined ? 'halfTurns' : 'shares';
+      const withTurns = patch.collectionTurns === undefined && (patch.shares !== undefined || patch.halfTurns !== undefined);
+      throw new FinancialRuleError('INVALID_INPUT', withTurns ? `${problem} — عدّل أدوار الاستلام مع عدد الحصص` : problem, { field });
     }
     const turnsChanged =
       periods.length !== storedTurns.length || periods.some((p, i) => p !== storedTurns[i]!.periodNumber || weights[i] !== storedTurns[i]!.weight);
     if (turnsChanged && Money.of(existing.receivedAmount).isPositive()) {
       throw new FinancialRuleError('INVALID_STATE', 'لا يمكن تغيير أدوار الاستلام أو عدد الحصص بعد تسجيل استلام من الجمعية؛ احذف الاستلام أولاً', {
-        field: patch.collectionTurns !== undefined ? 'collectionTurns' : 'shares',
+        field: patch.collectionTurns !== undefined ? 'collectionTurns' : patch.halfTurns !== undefined ? 'halfTurns' : 'shares',
       });
     }
 
@@ -360,6 +373,7 @@ export function updateAssociation(db: Database, id: number, patch: AssociationUp
       month_day_2: scheduleChanged ? monthDay2 : undefined,
       installmentsCount: patch.installmentsCount,
       shares: amounts?.shares,
+      halfTurns: halfTurns !== (existing.halfTurns ?? null) ? halfTurns : undefined,
       shareAmount: amounts?.shareAmount,
       installmentAmount: amounts?.installmentAmount,
       startDate: patch.startDate,
