@@ -36,6 +36,16 @@ async function run() {
   }
 }
 
+// The process is the container's PID 1, which Linux shields from signals it has no handler for: without these,
+// `docker stop` (every deployment) waits 10 s and kills it, an exit 137 the monitor counts as a failure. The endpoint
+// is idempotent, so stopping during a run only means the next start's run does it again.
+for (const sig of ['SIGTERM', 'SIGINT']) {
+  process.on(sig, () => {
+    log(`daily jobs stopping (${sig})`);
+    process.exit(0);
+  });
+}
+
 log(`daily jobs at ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')} UTC`);
 for (;;) {
   await sleep(msUntilNext());

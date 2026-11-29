@@ -117,10 +117,17 @@ containers=$(for c in mally-app-1 mally-postgres-1 mally-web-1 mally-cron-1 mall
          cpu_pct:$cpu, mem_used_bytes:$used, mem_limit_bytes:$limit}' \
     || jq -nc --arg n "$c" '{name:$n, status:"missing", health:null, restarts:0}'
 done | jq -sc .)
-# Exits with an error code (not 0 or 143, a clean stop) of Mally's containers in the last 24 hours.
-if ev=$(timeout 20 docker events --since 24h --until "$(date +%s)" --filter label=com.docker.compose.project=mally --filter event=die \
-  --format '{{.Actor.Attributes.exitCode}}' 2>/dev/null); then
-  exits=$(printf '%s\n' "$ev" | grep -cvE '^(0|143)?$' || true)
+# Exits with an error code (not 0 or 143, a clean stop) of Mally's containers in the last 24 hours. Docker keeps only
+# its last 256 events in memory (health checks fill that in about 8 minutes), so each run reads the events since the
+# previous run and keeps the error exits in a ledger (epoch, container, exit code) pruned to 24 hours.
+exits_ledger="$OUT/.exits.tsv"; exits_since="$OUT/.exits-since"
+last=$(cat "$exits_since" 2>/dev/null || true); [[ "$last" =~ ^[0-9]+$ ]] && [ "$last" -le "$now" ] || last=$((now - 86400))
+if ev=$(timeout 20 docker events --since "$last" --until "$now" --filter label=com.docker.compose.project=mally --filter event=die \
+  --format '{{.Time}}	{{.Actor.Attributes.name}}	{{.Actor.Attributes.exitCode}}' 2>/dev/null); then
+  { cat "$exits_ledger" 2>/dev/null || true; printf '%s\n' "$ev" | awk -F'\t' 'NF == 3 && $3 != "" && $3 != 0 && $3 != 143'; } \
+    | awk -F'\t' -v cut=$((now - 86400)) 'NF == 3 && $1 >= cut' | sort -u > "$exits_ledger.part" \
+    && mv "$exits_ledger.part" "$exits_ledger" && echo "$now" > "$exits_since"
+  exits=$(wc -l < "$exits_ledger" 2>/dev/null || echo null)
 else exits=null; fi
 # Docker's disk usage (images, containers, volumes, build cache) — measured once an hour: it walks the storage.
 dfcache="$OUT/.docker-df.json"
