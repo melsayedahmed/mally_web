@@ -12,7 +12,7 @@ import { toErrorResponse } from '../src/lib/errors';
 import { databaseHostOf, privacyFactsFrom, senderAddress } from '../src/lib/privacy-facts';
 import { type TestContext, createTestContext } from './helpers';
 
-const base = { VERCEL: '1', VERCEL_PROJECT_PRODUCTION_URL: 'mally.example.com' };
+const base = { VERCEL: '1', VERCEL_PROJECT_PRODUCTION_URL: 'mally.example.com', SECURITY_LOG_SECRET: 'test-security-log-secret-0123456789abcdef', MFA_ENCRYPTION_KEY: 'ab'.repeat(32) };
 
 describe('privacy facts from the configuration', () => {
   it('names the configured providers and the sender address — and nothing secret', () => {

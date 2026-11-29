@@ -9,6 +9,10 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pfm_app') THEN
     CREATE ROLE pfm_app NOLOGIN;
   END IF;
+  -- The API's runtime privileges (migration 0124; scripts/owner-separation.sql), granted to a dump's roles on restore.
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'mally_runtime') THEN
+    CREATE ROLE mally_runtime NOLOGIN;
+  END IF;
 END $$;
 SQL
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" -c "GRANT pfm_app TO \"$POSTGRES_USER\";"

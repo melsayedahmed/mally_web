@@ -33,9 +33,10 @@ describe('the database network', () => {
     expect(service('postgres')).not.toMatch(/^ {4}ports:/m);
   });
 
-  it('only app and backup join it; app keeps the default network (web → app, the internet)', () => {
+  it('only app, backup and the migrate job join it; app keeps the default network (web → app, the internet)', () => {
     expect(networksOf('app')).toEqual(['default', 'db']);
     expect(networksOf('backup')).toEqual(['db']);
+    expect(networksOf('migrate')).toEqual(['db']);
     // No networks key → the default network only.
     expect(networksOf('web')).toBeNull();
     expect(networksOf('cron')).toBeNull();
@@ -47,6 +48,33 @@ describe('the database network', () => {
     expect(rules.every((r) => r.at(-1) === 'scram-sha-256' || r.at(-1) === 'reject')).toBe(true);
     expect(rules.filter((r) => r[0] === 'host').map((r) => r[3])).toEqual(['127.0.0.1/32', '::1/128', 'samenet', 'all']);
     expect(rules.at(-1)).toEqual(['host', 'all', 'all', 'all', 'reject']);
+  });
+});
+
+describe('schema owner and runtime login (security audit 2026-11-29, M1)', () => {
+  it('the migrate job runs first, as the owner login, with nothing but its connection; the API only verifies', () => {
+    const m = service('migrate');
+    expect(m).toMatch(/^ {4}command: \["node", "migrate\.mjs"\]$/m);
+    expect(m).toMatch(/^ {4}restart: "no"$/m);
+    expect(m).toContain('postgresql://${MIGRATION_DB_USER:-');
+    expect(m).not.toMatch(/env_file|APP_DB_PASSWORD|SMTP|CRON_SECRET/);
+    const app = service('app');
+    expect(app).toMatch(/^ {6}migrate:\n {8}condition: service_completed_successfully$/m);
+    expect(app).toMatch(/^ {6}MIGRATE_ON_START: "false"$/m);
+    expect(app).toContain('postgresql://${APP_DB_USER:-');
+    expect(readFileSync(resolve(vps, 'build-server.mjs'), 'utf8')).toContain("outfile: join(out, 'migrate.mjs')");
+  });
+  it('the separation script refuses to run twice and never grants superuser, BYPASSRLS or CREATEROLE to the owner', () => {
+    const s = readFileSync(resolve(vps, 'scripts/owner-separation.sql'), 'utf8');
+    expect(s).toContain('REASSIGN OWNED BY mally_app TO mally_owner');
+    expect(s).toMatch(/ALTER ROLE mally_owner LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE/);
+    expect(s).toContain('REVOKE CREATE ON SCHEMA public FROM mally_app');
+    expect(s).toContain('owns the schema already');
+    expect(existsSync(resolve(vps, 'scripts/owner-separation-rollback.sql'))).toBe(true);
+  });
+  it('restores know the runtime role (a dump grants to it)', () => {
+    expect(readFileSync(resolve(vps, 'scripts/backup-restore-test.sh'), 'utf8')).toContain('CREATE ROLE mally_runtime NOLOGIN');
+    expect(readFileSync(resolve(vps, 'initdb/01-roles.sh'), 'utf8')).toContain('CREATE ROLE mally_runtime NOLOGIN');
   });
 });
 

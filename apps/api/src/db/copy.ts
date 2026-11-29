@@ -114,7 +114,9 @@ export async function copyDatabase(source: Database, target: Database, { replace
 
   const result: CopyResult = { tables: [] };
   await target.transaction(async (tx) => {
-    // TRUNCATE fires no row triggers, so no audit entries are written for the reset.
+    // TRUNCATE fires no row triggers, so no audit entries are written for the reset. The append-only audit logs
+    // (migration 0123) allow it only for this copy, named for this transaction alone.
+    await tx.query(`SELECT set_config('mally.database_copy', 'replace-target', true)`);
     await tx.exec(`TRUNCATE ${tables.map(q).join(', ')} RESTART IDENTITY CASCADE`);
     // Deferrable foreign keys (a cycle the insert order can't satisfy) are checked when the copy commits.
     await tx.exec('SET CONSTRAINTS ALL DEFERRED');

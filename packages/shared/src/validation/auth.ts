@@ -67,7 +67,7 @@ export const newPasswordField = z
   .refine((p) => /\p{L}/u.test(p) && /\p{N}/u.test(p), AUTH_MSG.passwordWeak);
 
 /** An existing password being checked (no strength rules: they may predate them). */
-const currentPasswordField = z.string({ error: AUTH_MSG.required }).min(1, AUTH_MSG.required).max(PASSWORD_MAX_LENGTH);
+export const currentPasswordField = z.string({ error: AUTH_MSG.required }).min(1, AUTH_MSG.required).max(PASSWORD_MAX_LENGTH);
 
 const confirmed = <T extends { password: string; confirmPassword: string }>(v: T, ctx: z.RefinementCtx) => {
   if (v.password !== v.confirmPassword) ctx.addIssue({ code: 'custom', path: ['confirmPassword'], message: AUTH_MSG.passwordMismatch });

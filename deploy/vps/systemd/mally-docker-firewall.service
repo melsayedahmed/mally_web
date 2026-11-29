@@ -1,0 +1,15 @@
+[Unit]
+Description=Mally: firewall policy in front of Docker's published ports (DOCKER-USER), IPv4 and IPv6
+After=docker.service ufw.service
+Wants=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# ALLOW_PORTS=3000 there while Tamleha confirms whether :3000 is meant to be public (2026-11-29).
+EnvironmentFile=-/etc/mally/docker-firewall.env
+ExecStart=/bin/bash /opt/mally/deploy/vps/scripts/docker-firewall.sh apply
+ExecStop=/bin/bash /opt/mally/deploy/vps/scripts/docker-firewall.sh remove
+
+[Install]
+WantedBy=multi-user.target

@@ -103,6 +103,8 @@ jobs:
           --health-cmd "pg_isready -U mally -d mally_test" --health-interval 5s --health-timeout 5s --health-retries 20
     env:
       TEST_DATABASE_URL: postgresql://mally:ci-only-password@localhost:5432/mally_test
+      # The API runs as a login that owns nothing, like production's mally_app (security audit 2026-11-29, M1).
+      TEST_APP_DATABASE_URL: postgresql://mally_app_test:ci-only-app-password@localhost:5432/mally_test
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -112,6 +114,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --no-audit --no-fund
+      - name: The runtime login (no owner, no superuser; BYPASSRLS like production's)
+        run: |
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE ROLE pfm_app NOLOGIN" -c "CREATE ROLE mally_runtime NOLOGIN" \
+            -c "CREATE ROLE mally_app_test LOGIN BYPASSRLS PASSWORD 'ci-only-app-password'" -c "GRANT mally_runtime, pfm_app TO mally_app_test"
       - run: npx vitest run --project api --no-file-parallelism --reporter=dot
 
   deploy:

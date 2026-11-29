@@ -20,8 +20,17 @@ export interface RateRule {
 }
 
 export const DEFAULT_RATE_LIMITS = {
-  /** Failed sign-ins per client address / per email (successful sign-ins don't count). */
-  login: { max: 10, windowSec: 15 * 60 },
+  /**
+   * Failed sign-ins (successful ones don't count), security audit 2026-11-29 M6:
+   * - login       per client address (generous: one office or mobile carrier NAT can share an address);
+   * - loginPair   per email AND address: one source guessing one account is stopped first;
+   * - loginEmail  per email from every address together — applied only to devices NOT known to that account
+   *               (no device cookie of a previous sign-in), so strangers' failures can never lock the member's
+   *               own devices out. A password reset clears it.
+   * A known device of the account skips the address limit too (a neighbour on the same NAT can't block it).
+   */
+  login: { max: 30, windowSec: 15 * 60 },
+  loginPair: { max: 10, windowSec: 15 * 60 },
   loginEmail: { max: 20, windowSec: 15 * 60 },
   register: { max: 10, windowSec: 15 * 60 },
   /** Password-reset requests per client / per email. */
@@ -29,6 +38,9 @@ export const DEFAULT_RATE_LIMITS = {
   resetEmail: { max: 3, windowSec: 15 * 60 },
   /** Submitting or checking a reset link, per client. */
   resetSubmit: { max: 20, windowSec: 15 * 60 },
+  /** Wrong two-factor codes, per user (any step: sign-in, re-check, turning it off); sign-in second steps per address. */
+  mfa: { max: 10, windowSec: 15 * 60 },
+  mfaSubmit: { max: 30, windowSec: 15 * 60 },
   /** Wrong current password when changing it, per user. */
   passwordChange: { max: 10, windowSec: 15 * 60 },
   /** Verification emails sent, per user; link submissions per client. */
@@ -98,6 +110,11 @@ export class RateLimitError extends HttpError {
   }
 }
 
+/** How many hits a bucket's key has in its window right now (e.g. to slow down repeated failures). */
+export async function hitCount(q: Queryable, bucket: RateBucket, key: string, rule: RateRule): Promise<number> {
+  return (await usage(q, bucket, key, rule)).count;
+}
+
 /** Throws RateLimitError when the bucket is full (does not count this request). */
 export async function checkLimit(q: Queryable, bucket: RateBucket, key: string, rule: RateRule): Promise<void> {
   const u = await usage(q, bucket, key, rule);
@@ -131,10 +148,11 @@ export async function consume(db: Database, bucket: RateBucket, key: string, rul
  * the hit's id so a successful attempt can give its slot back with `release` (successful attempts
  * don't count). Throws RateLimitError when the bucket is already full.
  */
-export async function reserve(db: Database, bucket: RateBucket, key: string, rule: RateRule): Promise<string> {
+export async function reserve(db: Database, bucket: RateBucket, key: string, rule: RateRule, message?: string): Promise<string> {
   return db.transaction(async (tx) => {
     await lockKey(tx, bucket, key);
-    await checkLimit(tx, bucket, key, rule);
+    const u = await usage(tx, bucket, key, rule);
+    if (u.count >= rule.max) throw new RateLimitError(bucket, u.retryAfter, message);
     const { rows } = await tx.query<{ id: string }>('INSERT INTO login_attempts (kind, client) VALUES ($1, $2) RETURNING id::text', [bucket, key]);
     return rows[0]!.id;
   });

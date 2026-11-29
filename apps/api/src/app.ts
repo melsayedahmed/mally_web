@@ -64,6 +64,7 @@ import { withDisplay } from './lib/display';
 import { type PrivacyFacts, today } from '@pfm/shared';
 import { checkBudgetThresholds } from './services/budget-alerts.service';
 import { pushToUser } from './services/push.service';
+import { MFA_STEP_UP_SECONDS, isEnabled as isMfaEnabled } from './services/mfa.service';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -84,6 +85,13 @@ declare module 'fastify' {
     budgetNoticed?: boolean;
     /** The error the error handler answered (a safe code only), for the request metrics. */
     monitoringErrorCode?: string;
+  }
+  interface FastifyInstance {
+    /**
+     * How each route reaches the database (for the request-scope inventory test): 'tenant' routes run as
+     * pfm_app under row-level security; 'public', 'account', 'device' and 'admin' use the API's own rights.
+     */
+    routeScopes: { method: string; url: string; scope: 'tenant' | 'public' | 'account' | 'device' | 'admin' }[];
   }
   interface FastifyContextConfig {
     /** Reachable without signing in. */
@@ -128,6 +136,11 @@ export interface BuildAppOptions {
   mailDailyLimit?: number;
   /** Production deployment (admin health card). */
   production?: boolean;
+  /**
+   * Administrators need two-factor sign-in for every admin route, and a fresh second factor (MFA_STEP_UP_SECONDS)
+   * for changes and for reading an account's support data (security audit 2026-11-29, H4). Production: on.
+   */
+  adminMfaRequired?: boolean;
   /** Secret for the daily wealth-snapshot cron endpoint. */
   cronSecret?: string;
   /** The host's monitoring folder (MONITOR_DIR, read-only) for the status page's server and backup checks. */
@@ -183,6 +196,7 @@ export async function buildApp({
   emailConfigured = false,
   mailDailyLimit,
   production = false,
+  adminMfaRequired = false,
   cronSecret,
   monitorDir,
   requestMetrics,
@@ -200,6 +214,7 @@ export async function buildApp({
   const app = Fastify({ logger, trustProxy });
   // Production always uses the server's date (lib/clock.ts).
   app.decorate('clientDates', clientDates);
+  app.decorate('routeScopes', [] as FastifyInstance['routeScopes']);
   const hosts = new Set(allowedHosts.map((h) => h.toLowerCase()));
 
   // DNS-rebinding protection: a hostile page whose domain resolves to
@@ -244,6 +259,21 @@ export async function buildApp({
     if (req.routeOptions.config.admin && session.role !== 'admin') {
       return reply.status(403).send({ error: { code: 'FORBIDDEN', message: 'هذه الصفحة متاحة لمديري المنصة فقط' } });
     }
+    // Administrators: two-factor sign-in for every admin route, and a recent second factor for changes and for an
+    // account's support data. No other route or token reaches admin routes (device and bearer routes are never admin).
+    if (req.routeOptions.config.admin && adminMfaRequired) {
+      const url = req.routeOptions.url ?? '';
+      const refuse = async (code: string, message: string) => {
+        await logSecurityEvent(db, { kind: 'mfa_required_refused', userId: session.userId, client: req.ip, detail: { code, route: url } });
+        return reply.status(403).send({ error: { code, message } });
+      };
+      if (!(await isMfaEnabled(db, session.userId))) return refuse('MFA_ENROLLMENT_REQUIRED', 'صفحات الإدارة تحتاج تفعيل التحقق بخطوتين لحسابك أولاً (الإعدادات ← الحساب).');
+      if (!session.mfaAt) return refuse('MFA_REQUIRED', 'سجّل الدخول من جديد بالتحقق بخطوتين للوصول إلى صفحات الإدارة.');
+      const sensitive = req.method !== 'GET' || url.startsWith('/api/admin/support/');
+      if (sensitive && Date.now() - session.mfaAt.getTime() > MFA_STEP_UP_SECONDS * 1000) {
+        return refuse('MFA_STEP_UP_REQUIRED', 'أدخل رمز التحقق من تطبيق المصادقة لتأكيد هذا الإجراء.');
+      }
+    }
   });
 
   // Rate limits on sensitive / expensive routes (after authentication, so a user's own budget is used).
@@ -259,7 +289,14 @@ export async function buildApp({
   // response is about to be sent — and rolled back for an error response — so a
   // client never receives success for data that wasn't saved.
   app.addHook('onRoute', (route: RouteOptions) => {
-    const config = (route.config ?? {}) as { public?: boolean; tenant?: boolean; admin?: boolean };
+    const config = (route.config ?? {}) as { public?: boolean; tenant?: boolean; admin?: boolean; device?: boolean };
+    for (const method of [route.method].flat()) {
+      app.routeScopes.push({
+        method,
+        url: route.url,
+        scope: config.public ? 'public' : config.tenant !== false ? 'tenant' : config.admin ? 'admin' : config.device ? 'device' : 'account',
+      });
+    }
     // Fail closed: an /api/admin route that forgot `admin: true` would serve any signed-in user, so it never starts.
     if (route.url.startsWith('/api/admin') && (config.admin !== true || config.public)) {
       throw new Error(`Admin route ${route.method} ${route.url} must be declared with config.admin = true`);
@@ -395,7 +432,7 @@ export async function buildApp({
     return { data: { status: 'ok', database: rows[0]?.ok === 1 ? 'ok' : 'error' } };
   });
 
-  authRoutes(app, { db, mailer, appUrl, secureCookies, failureDelayMs, rateLimits, sessionIdleDays, mailDailyLimit });
+  authRoutes(app, { db, mailer, appUrl, secureCookies, failureDelayMs, rateLimits, sessionIdleDays, mailDailyLimit, adminMfaRequired });
   adminRoutes(app, {
     db,
     emailConfigured,

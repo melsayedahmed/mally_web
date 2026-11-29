@@ -1,0 +1,8 @@
+[Unit]
+Description=Mally: retention of the event dumps (pre-deploy / pre-migration); archives encrypted before deleting
+After=docker.service mally-backup-encrypt.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/mally/deploy/vps/scripts/backup-retention.sh --apply
+Nice=10

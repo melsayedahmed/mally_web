@@ -6,7 +6,7 @@
  * - an email that doesn't belong to an account is stored only as a hash.
  * Writing never fails the request that triggered it.
  */
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import type { Queryable } from '../db/client';
 
 export type SecurityEventKind =
@@ -45,12 +45,50 @@ export type SecurityEventKind =
   | 'admin_user_suspended'
   | 'admin_user_reactivated'
   | 'admin_support_viewed'
-  | 'admin_support_change';
+  | 'admin_support_change'
+  | 'mfa_challenge_issued'
+  | 'mfa_login_succeeded'
+  | 'mfa_failed'
+  | 'mfa_enabled'
+  | 'mfa_disabled'
+  | 'mfa_recovery_code_used'
+  | 'mfa_recovery_codes_renewed'
+  | 'mfa_step_up'
+  | 'mfa_reset_by_operator'
+  | 'mfa_required_refused';
 
-const SALT = process.env.SECURITY_LOG_SECRET ?? 'pfm-security-log';
+/**
+ * The key of the pseudonyms (HMAC-SHA256). Production requires SECURITY_LOG_SECRET (config.ts, audit 2026-11-29 M3):
+ * with a key anyone knows, an address's hash could be reversed by trying every IPv4 address. Development and tests
+ * keep the old built-in key, which is also what every row written before migration 0122 used ("legacy").
+ * Each row records which key made its hashes (hash_key), so hashes of different keys are never compared by mistake,
+ * and `pseudonymsFor` gives a value's hash under every key in use, so earlier records stay searchable.
+ */
+export const LEGACY_SECURITY_LOG_KEY = 'pfm-security-log';
+let configured: { secret: string; previous: string | null } | null = null;
 
-/** Pseudonymous, stable hash (16 hex chars) of a client address or an email. */
-export const pseudonym = (value: string) => createHmac('sha256', SALT).update(value.trim().toLowerCase()).digest('hex').slice(0, 16);
+/** Set at startup from the configuration (bootstrap.ts); scripts without it read SECURITY_LOG_SECRET themselves. */
+export function configureSecurityLog(o: { secret?: string | null; previous?: string | null }): void {
+  configured = { secret: o.secret?.trim() || LEGACY_SECURITY_LOG_KEY, previous: o.previous?.trim() || null };
+}
+const currentSecret = () => configured?.secret ?? (process.env.SECURITY_LOG_SECRET?.trim() || LEGACY_SECURITY_LOG_KEY);
+const previousSecret = () => (configured ? configured.previous : process.env.SECURITY_LOG_SECRET_PREVIOUS?.trim() || null);
+
+/** A short public name of a key (never the key): "legacy", or "k" + 8 hex of a hash of it. */
+export const keyIdOf = (secret: string) =>
+  secret === LEGACY_SECURITY_LOG_KEY ? 'legacy' : 'k' + createHash('sha256').update(`mally-security-log-key:${secret}`).digest('hex').slice(0, 8);
+const hmac = (secret: string, value: string) => createHmac('sha256', secret).update(value.trim().toLowerCase()).digest('hex').slice(0, 16);
+
+/** Pseudonymous, stable hash (16 hex chars) of a client address or an email, with the current key. */
+export const pseudonym = (value: string) => hmac(currentSecret(), value);
+/** The key id new rows are written with. */
+export const currentHashKey = () => keyIdOf(currentSecret());
+
+/** A value's pseudonym under every key that wrote rows (current, previous, legacy), to search the whole log for it. */
+export function pseudonymsFor(value: string): { hashKey: string; hash: string }[] {
+  const keys = [currentSecret(), previousSecret(), LEGACY_SECURITY_LOG_KEY].filter((k, i, a): k is string => !!k && a.indexOf(k) === i);
+  return keys.map((k) => ({ hashKey: keyIdOf(k), hash: hmac(k, value) }));
+}
 
 export interface SecurityEvent {
   kind: SecurityEventKind;
@@ -63,15 +101,18 @@ export interface SecurityEvent {
   detail?: Record<string, unknown>;
 }
 
+const hasHashKey = async (q: Queryable) =>
+  (await q.query<{ ok: boolean }>(`SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'security_events'::regclass AND attname = 'hash_key' AND NOT attisdropped) AS ok`)).rows[0]?.ok === true;
+
 export async function logSecurityEvent(q: Queryable, e: SecurityEvent, onError?: (err: unknown) => void): Promise<void> {
   try {
-    await q.query('INSERT INTO security_events (user_id, kind, subject_hash, client_hash, detail) VALUES ($1, $2, $3, $4, $5::jsonb)', [
-      e.userId ?? null,
-      e.kind,
-      e.subject ? pseudonym(e.subject) : null,
-      e.client ? pseudonym(e.client) : null,
-      JSON.stringify(e.detail ?? {}),
-    ]);
+    // hash_key since migration 0122 (an older database — tests of earlier migrations — has no such column).
+    const keyed = await hasHashKey(q);
+    await q.query(
+      `INSERT INTO security_events (user_id, kind, subject_hash, client_hash, detail${keyed ? ', hash_key' : ''})
+       SELECT $1, $2, $3, $4, $5::jsonb${keyed ? ', $6' : ' WHERE $6::text IS NOT NULL'}`,
+      [e.userId ?? null, e.kind, e.subject ? pseudonym(e.subject) : null, e.client ? pseudonym(e.client) : null, JSON.stringify(e.detail ?? {}), currentHashKey()],
+    );
   } catch (err) {
     onError?.(err);
   }

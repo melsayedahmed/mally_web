@@ -155,6 +155,8 @@ Recovery objectives: **RPO 24 hours** (nightly dump; take `--now` before risky w
 | 2. Second copy | `/var/backups/mally/mirror/` (compared byte for byte) | 14 days | same run |
 | 3. Encrypted | `/var/backups/mally/encrypted/{daily,weekly,monthly}/*.cms` | 14 / 8 / 12 | `mally-backup-encrypt.timer` (02:15 UTC) |
 | 4. Off-server | the owner's Windows PC, `%USERPROFILE%\mally-backups\offsite\` | all | `windows/pull-backups.ps1` (Task Scheduler, daily) |
+| 5. Event dumps | `./backups/{pre-deploy,pre-migration,pre-redeploy,manual}-*.dump` (+ mirror) | newest 5 and all < 30 days | `ci-deploy.sh` / `deploy.sh` / a person, before a deployment or migration |
+| 6. Encrypted event archives | `/var/backups/mally/encrypted/events/*.cms` (pulled to Windows) | newest 24 and all < 1 year | `scripts/backup-retention.sh` (`mally-backup-retention.timer`, Sundays 03:00 UTC) |
 
 - Encryption: `openssl cms`, AES-256-GCM, key wrapped for an RSA-4096 certificate. The server holds
   only the **public** certificate (`/etc/mally/backup-recipient.pem`); the private key exists only on
@@ -162,7 +164,17 @@ Recovery objectives: **RPO 24 hours** (nightly dump; take `--now` before risky w
   it offline, e.g. on a USB drive — without it the encrypted copies cannot be read).
 - The Windows task test-decrypts every new file and compares its SHA-256 with the server's record.
 - A backup now: `docker compose exec -T backup bash /backup-loop.sh --now` (dump + mirror + status).
-- Old dumps are removed only after the new one is verified in both places; nothing else deletes backups.
+- Nightly dumps older than 14 days are removed only after the new one is verified in both places, and the newest
+  `BACKUP_MIN_KEEP` (3) are always kept.
+- Event dumps (taken before deployments and migrations) are a separate class with their own policy
+  (`scripts/backup-retention.sh`; dry run by default, `--apply` from the timer). An event dump older than 30 days,
+  beyond the newest 5, is encrypted into `encrypted/events/` first and its plaintext copies are deleted only when:
+  the newest nightly dump is ok and lists, its encrypted copy exists, a real restore test
+  (`scripts/backup-restore-test.sh`, run by a person) passed within 8 days on a newer dump, and the archive parses.
+  Otherwise nothing is deleted and `retention.json` says why. Install: copy the two `mally-backup-retention.*` units
+  to `/etc/systemd/system`, `systemctl daemon-reload && systemctl enable --now mally-backup-retention.timer`.
+- Storage alerts (`monitor.sh`): disk at 75%, backups above 20% of the disk, more than 20 event dumps, a failed
+  or missing weekly retention run.
 
 ### Restore
 
@@ -179,12 +191,13 @@ backup-private.pem -in <file>.dump.cms -out <file>.dump`, check `sha256sum` agai
 
 Real restore: `docker compose stop app cron`; restore into a **new** database
 (`createdb`, `pg_restore --no-owner`), compare it, rename the current database aside (keep it), rename the
-new one to `mally`, run `scripts/least-privilege.sql` ownership step for the new objects, start `app cron`.
+new one to `mally`, give its objects to the owner (`scripts/least-privilege.sql`, then `scripts/owner-separation.sql`;
+`mally` is the bootstrap superuser, so never `REASSIGN OWNED BY mally`), run the `migrate` service, start `app cron`.
 
 ## Monitoring
 
 `mally-monitor.timer` runs `scripts/monitor.sh` every 5 minutes: containers, health and database,
-disk (< 85%), memory, nightly backup (< 26 h), mirror, encrypted copy (< 27 h), daily jobs (< 26 h).
+disk (< 75%), backup storage (< 20% of the disk), event dumps (≤ 20), retention run, memory, nightly backup (< 26 h), mirror, encrypted copy (< 27 h), daily jobs (< 26 h).
 Alerts stay on the server: `journalctl -t mally-alert`, and `/var/lib/mally-monitor/status.json`
 (pulled to Windows daily; a problem raises a Windows Application event, source `MallyBackup`).
 No email or external message is sent.
@@ -211,11 +224,41 @@ old is never healthy), its source, when it was read, and 24-hour / 7-day / 30-da
 
 ## Database roles
 
-The API connects as `mally_app` (`APP_DB_USER` / `APP_DB_PASSWORD` in `.env`): no superuser, no
-BYPASSRLS, owner of the application's objects (so migrations run), and switches every user request to
-`pfm_app` under Row Level Security. Backups, monitoring and manual work use the superuser `mally`.
-Set up once with `scripts/least-privilege.sql`; undo with `scripts/least-privilege-rollback.sql`
-(after removing the two variables from `.env` and `docker compose up -d app cron`).
+Since the owner separation (security audit 2026-11-29, M1; `scripts/owner-separation.sql`):
+
+| Login / role | Used by | Can |
+| --- | --- | --- |
+| `mally` (superuser) | backups, `monitor.sh`, `audit-anchor.sh`, a person | everything; never the running API |
+| `mally_owner` (`MIGRATION_DB_USER` / `MIGRATION_DB_PASSWORD` in `.env`) | the `migrate` service only (runs, then exits) | owns the schema: DDL, migrations |
+| `mally_app` (`APP_DB_USER` / `APP_DB_PASSWORD`) | the API | data (via `mally_runtime`, migration 0124); BYPASSRLS for platform work (sign-in, admin, jobs) — the row access it had as the owner; owns nothing, no CREATE, no TRUNCATE, cannot touch the audit history |
+| `pfm_app` (no login) | every user request (`SET LOCAL ROLE`) | that user's rows only (Row Level Security) |
+
+The API starts with `MIGRATE_ON_START=false`: it verifies that every migration it knows is applied (and refuses to
+start otherwise); `docker compose up` runs `migrate` first. The job refuses to run as a superuser unless
+`MIGRATE_AS_SUPERUSER=true` (a brand-new install only, before the separation).
+
+Switching an existing server (once; staging-tested 2026-11-29 on PostgreSQL 18): `SECURITY-ROLLOUT-2026-11-29.md`
+step 3, i.e. `scripts/security-rollout.sh` (stop → verified dump → `owner-separation.sql` → `migrate` as
+`mally_owner` → new images, each with its stop point and rollback). Undo: `scripts/security-rollout.sh rollback`
+(ownership back FIRST: the previous release cannot start on a separated schema — it migrates on start and has no
+CREATE on `public` any more).
+
+## Keys
+
+`app.env` holds two keys the API refuses to start without in production; `scripts/app-secrets.sh` creates only the
+missing ones (`openssl rand -hex 32`), never replaces one, never prints one (`status` shows fingerprints: the
+`security_events.hash_key` id and the two-step key id), and escrows both, encrypted to the backup certificate, into
+`/var/backups/mally/encrypted/keys` (the Windows pull test-decrypts it).
+
+| Key | Losing it | Replacing it (deliberately, never automatically) |
+| --- | --- | --- |
+| `SECURITY_LOG_SECRET` | older security-log rows can no longer be matched to an address/email (nothing else) | move the old value to `SECURITY_LOG_SECRET_PREVIOUS`, add a new one, recreate `app`, `app-secrets.sh escrow` |
+| `MFA_ENCRYPTION_KEY` | every account with two-step verification must be reset (`node mfa-reset.mjs <email>`) | same with `MFA_ENCRYPTION_KEY_PREVIOUS`; secrets are re-sealed with the new key as they are used |
+
+To read the escrow (Windows, private key only there): `openssl cms -decrypt -binary -inform DER -inkey backup-private.pem -in app-keys-….cms`
+— print it only where nobody else sees the screen, and never paste it into a chat, ticket or file in git.
+Before the separation (older installs): `scripts/least-privilege.sql` made `mally_app` the owner (rollback
+`scripts/least-privilege-rollback.sql`).
 
 ## Looking inside
 

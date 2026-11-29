@@ -373,6 +373,8 @@ export async function resolveAccessToken(db: Database, token: string | undefined
       userId: r.user_id,
       sessionId: 0,
       tokenHash: h,
+      // A token of an AI client never reaches admin routes; it proves no second factor.
+      mfaAt: null,
       role: r.role,
       email: r.email,
       name: r.full_name,

@@ -23,7 +23,7 @@ done
 h=$(curl -s -m 10 -H 'Host: mally-finance.com' http://127.0.0.1:8080/api/health || true)
 echo "$h" | grep -q '"database":"ok"' || add "health check failed"
 # Disk and memory
-disk=$(df --output=pcent / | tail -1 | tr -dc 0-9); [ "$disk" -lt 85 ] || add "disk ${disk}% used"
+disk=$(df --output=pcent / | tail -1 | tr -dc 0-9); [ "$disk" -lt "${DISK_ALERT_PCT:-75}" ] || add "disk ${disk}% used (alert at ${DISK_ALERT_PCT:-75}%)"
 mem=$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo); [ "$mem" -gt 1024 ] || add "memory available ${mem}MB"
 # Nightly backup (written by the backup container), its mirror, and the encrypted copy
 read -r bst bts bname < "$VPS/backups/.status" 2>/dev/null || bst=missing
@@ -33,6 +33,29 @@ read -r bst bts bname < "$VPS/backups/.status" 2>/dev/null || bst=missing
 read -r est ets ename < /var/backups/mally/encrypted/.status 2>/dev/null || est=missing
 [ "$est" = ok ] || add "encrypted backup status: ${est} ${ename:-}"
 [ "$est" = ok ] && [ "$(age_h "$ets")" -gt 27 ] && add "encrypted backup is $(age_h "$ets")h old"
+# Backup storage: the dumps on this server (nightly + event dumps, the mirror, the encrypted sets) must stay under
+# BACKUP_BUDGET_PCT of the root filesystem, warned well before the disk itself is full.
+disk_total=$(df --output=size -B1 / | tail -1 | tr -dc 0-9)
+backup_bytes=$(du -sb "$VPS/backups" /var/backups/mally 2>/dev/null | awk '{s+=$1} END{printf "%.0f", s}')
+[ -n "$disk_total" ] && [ "$disk_total" -gt 0 ] && [ $(( backup_bytes * 100 / disk_total )) -ge "${BACKUP_BUDGET_PCT:-20}" ] \
+  && add "backups use $(( backup_bytes * 100 / disk_total ))% of the disk (budget ${BACKUP_BUDGET_PCT:-20}%)"
+# Event dumps (pre-deploy / pre-migration …) and their retention (scripts/backup-retention.sh, weekly).
+event_count=$(find "$VPS/backups" /var/backups/mally/mirror -maxdepth 1 -type f -regextype posix-extended -regex '.*/(pre-deploy|pre-migration|pre-redeploy|manual)-.*\.dump' 2>/dev/null | wc -l)
+event_bytes=$(find "$VPS/backups" /var/backups/mally/mirror -maxdepth 1 -type f -regextype posix-extended -regex '.*/(pre-deploy|pre-migration|pre-redeploy|manual)-.*\.dump' -printf '%s\n' 2>/dev/null | awk '{s+=$1} END{printf "%.0f", s}')
+ret=$(jq -c . "$OUT/retention.json" 2>/dev/null || echo null)
+if systemctl is-enabled mally-backup-retention.timer >/dev/null 2>&1; then
+  rts=$(jq -r '.checked_at // empty' <<<"$ret" 2>/dev/null || true)
+  [ "$(jq -r '.status // "missing"' <<<"$ret" 2>/dev/null)" = failed ] && add "backup retention failed"
+  { [ -z "$rts" ] || [ "$(age_h "$rts")" -gt 200 ]; } && add "backup retention has not run for 8 days"
+fi
+# Audit log integrity (scripts/audit-anchor.sh, hourly): a failed check is an alert, and so is a check that stopped running.
+audit=$(jq -c . "$OUT/audit-integrity.json" 2>/dev/null || echo null)
+if systemctl is-enabled mally-audit-anchor.timer >/dev/null 2>&1; then
+  ats=$(jq -r '.checked_at // empty' <<<"$audit" 2>/dev/null || true)
+  [ "$(jq -r '.status // "missing"' <<<"$audit" 2>/dev/null)" = failed ] && add "AUDIT LOG INTEGRITY: $(jq -r '.problem // "check failed"' <<<"$audit")"
+  { [ -z "$ats" ] || [ "$(age_h "$ats")" -gt 3 ]; } && add "audit log check has not run for 3 hours"
+fi
+[ "$event_count" -gt "${EVENT_DUMPS_MAX:-20}" ] && add "event dumps accumulating: ${event_count} (retention: $(jq -r '.blocked // "not run"' <<<"$ret" 2>/dev/null))"
 # Daily jobs: the newest run must be ok and under 26 hours old
 set -a; . "$VPS/.env"; set +a
 psql_su() { PGPASSWORD="$POSTGRES_PASSWORD" docker exec -e PGPASSWORD mally-postgres-1 psql -h 127.0.0.1 -U "${POSTGRES_USER:-mally}" -d "${POSTGRES_DB:-mally}" -XAt -c "$1" 2>/dev/null; }
@@ -133,7 +156,7 @@ updates=null
 if [ -s "$updcache" ] && IFS=';' read -r ut us < "$updcache"; then updates=$(jq -nc --argjson t "$ut" --argjson s "$us" '{total:$t, security:$s}'); fi
 [ -e /var/run/reboot-required ] && reboot=true || reboot=false
 # The host's scheduled jobs: is each timer active, when it last ran, and how its last run ended.
-timers=$(for t in mally-monitor mally-host-metrics mally-backup-encrypt; do
+timers=$(for t in mally-monitor mally-host-metrics mally-backup-encrypt mally-backup-retention mally-audit-anchor; do
   systemctl cat "$t.timer" >/dev/null 2>&1 || continue
   act=$(systemctl show "$t.timer" -p ActiveState --value 2>/dev/null); lt=$(systemctl show "$t.timer" -p LastTriggerUSec --value 2>/dev/null)
   res=$(systemctl show "$t.service" -p Result --value 2>/dev/null)
@@ -169,12 +192,13 @@ jq -nc \
   --argjson docker "${docker_df:-null}" --argjson pg "${pgstat:-null}" --argjson services "${services:-null}" \
   --argjson updates "${updates:-null}" --argjson reboot "$reboot" --argjson timers "${timers:-null}" --argjson kept "${kept:-null}" \
   --arg deployed "$deployed" --arg main "$main" \
+  --argjson evc "${event_count:-0}" --argjson evb "${event_bytes:-0}" --argjson bkb "${backup_bytes:-0}" --argjson ret "${ret:-null}" --argjson audit "${audit:-null}" \
   --arg bst "$bst" --arg bat "$(iso "${bts:-}")" --arg bname "${bname:-}" --argjson bsize "$bsize" --argjson mirror "$mirror" \
   --arg est "$est" --arg eat "$(iso "${ets:-}")" --arg ename "${ename:-}" \
   '{state:$state, checked_at:$at, disk_pct:$disk, mem_available_mb:$mem, backup:$backup, encrypted:$encrypted, daily_jobs:$daily,
     problems:$ARGS.positional, v:2, containers:$containers, unexpected_exits_24h:$exits, docker_df:$docker, postgres:$pg,
     firewall:(if $fw=="null" then null else $fw end), fail2ban:$f2b, services:$services, updates:$updates, reboot_required:$reboot,
-    timers:$timers, backups_kept:$kept,
+    timers:$timers, backups_kept:$kept, event_dumps_kept:{count:$evc, total_bytes:$evb}, backup_storage_bytes:$bkb, retention:$ret, audit_integrity:$audit,
     deployed_commit:(if $deployed=="" then null else $deployed end), main_commit:(if $main=="" then null else $main end),
     backup_detail:{status:(if $bst=="ok" or $bst=="failed" then $bst else "missing" end), at:(if $bat=="" then null else $bat end), name:(if $bname=="" then null else $bname end), size_bytes:$bsize, mirror:$mirror},
     encrypted_detail:{status:(if $est=="ok" or $est=="failed" then $est else "missing" end), at:(if $eat=="" then null else $eat end), name:(if $ename=="" then null else $ename end)}}' \

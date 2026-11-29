@@ -26,13 +26,13 @@ const as = (u: TestUser) => ({
   del: (url: string) => ctx.request('DELETE', url, undefined, u.cookie),
 });
 
-/** Tables holding a user's data (everything with a user_id except sign-in sessions, linked-device, MCP connection, reset and verification tokens). */
+/** Tables holding a user's data (everything with a user_id except sign-in sessions, known sign-in devices, two-factor secrets and challenges, linked-device, MCP connection, reset and verification tokens). */
 async function userTables(): Promise<string[]> {
   const { rows } = await ctx.rawDb.query<{ t: string }>(
     `SELECT c.relname AS t FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname = 'public' AND c.relkind = 'r'
         AND EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'user_id' AND NOT a.attisdropped)
-        AND c.relname NOT IN ('sessions', 'password_resets', 'email_verifications', 'security_events', 'device_tokens', 'mcp_connections', 'mcp_auth_codes')
+        AND c.relname NOT IN ('sessions', 'password_resets', 'email_verifications', 'security_events', 'device_tokens', 'mcp_connections', 'mcp_auth_codes', 'login_known_devices', 'user_mfa', 'user_mfa_recovery_codes', 'mfa_challenges')
       ORDER BY 1`,
   );
   return rows.map((r) => r.t);

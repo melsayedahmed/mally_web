@@ -21,6 +21,8 @@ export interface TestContext {
   db: Database;
   /** The whole database with the API's owner rights (setup / cross-user assertions). */
   rawDb: Database;
+  /** The API's own database: rawDb, or (TEST_APP_DATABASE_URL) the non-owner login's connection. */
+  appDb: Database;
   app: FastifyInstance;
   /** The signed-in user every call below acts as. */
   user: TestUser;
@@ -84,7 +86,7 @@ export async function openTestDatabase(poolMax = 1): Promise<Database> {
   return db;
 }
 
-export type TestContextOptions = Pick<BuildAppOptions, 'adminMinContributors' | 'adminCacheMs' | 'rateLimits' | 'sessionIdleDays' | 'appUrl' | 'corsOrigin' | 'aiProvider' | 'aiLimits' | 'vapid' | 'mailDailyLimit' | 'marketData' | 'production' | 'clientDates' | 'monitorDir' | 'requestMetrics'> & {
+export type TestContextOptions = Pick<BuildAppOptions, 'adminMinContributors' | 'adminCacheMs' | 'adminMfaRequired' | 'rateLimits' | 'sessionIdleDays' | 'appUrl' | 'corsOrigin' | 'aiProvider' | 'aiLimits' | 'vapid' | 'mailDailyLimit' | 'marketData' | 'production' | 'clientDates' | 'monitorDir' | 'requestMetrics'> & {
   /** Connections in the PostgreSQL pool (TEST_DATABASE_URL only). */
   poolMax?: number;
   /** false: behave like production without an email provider. */
@@ -93,9 +95,11 @@ export type TestContextOptions = Pick<BuildAppOptions, 'adminMinContributors' | 
   failNotificationMail?: boolean;
   /** The Free plan's limits apply (billing tests). Off by default: other tests create more than a Free account may. */
   planLimits?: boolean;
+  /** Extra routes to register before the app starts (they go through the same hooks as the real ones). */
+  beforeReady?: (app: FastifyInstance) => void;
 };
 
-export async function createTestContext({ mailerEnabled = true, failNotificationMail = false, poolMax, planLimits = false, ...options }: TestContextOptions = {}): Promise<TestContext> {
+export async function createTestContext({ mailerEnabled = true, failNotificationMail = false, poolMax, planLimits = false, beforeReady, ...options }: TestContextOptions = {}): Promise<TestContext> {
   const rawDb = await openTestDatabase(poolMax);
   await runMigrations(rawDb);
   if (!planLimits) await rawDb.query(`UPDATE billing_settings SET free_limits = (SELECT jsonb_object_agg(key, null) FROM jsonb_each(free_limits))`);
@@ -115,7 +119,11 @@ export async function createTestContext({ mailerEnabled = true, failNotification
       notificationMail.push(m);
     },
   };
-  const app = await buildApp({ db: rawDb, mailer, failureDelayMs: 0, adminCacheMs: 0, cronSecret: TEST_CRON_SECRET, ...options });
+  // TEST_APP_DATABASE_URL (PostgreSQL only): the API runs as that login — like production's mally_app, which owns
+  // nothing (security audit 2026-11-29, M1) — while setup and checks keep the owner's connection (rawDb).
+  const appUrl = process.env.TEST_DATABASE_URL && process.env.TEST_APP_DATABASE_URL;
+  const appDb = appUrl ? await openDatabase({ databaseUrl: appUrl, poolMax: poolMax ?? 1 }) : rawDb;
+  const app = await buildApp({ db: appDb, mailer, failureDelayMs: 0, adminCacheMs: 0, cronSecret: TEST_CRON_SECRET, ...options });
 
   const request = async (method: Method, url: string, payload?: unknown, cookie?: string) => {
     const res = await app.inject({
@@ -135,6 +143,7 @@ export async function createTestContext({ mailerEnabled = true, failNotification
     return { id: res.body.data.user.id, email, cookie };
   };
 
+  beforeReady?.(app);
   const user = await registerUser('user.a@example.com', testPhone());
   const call = async (method: Method, url: string, payload?: unknown) => {
     const { status, body } = await request(method, url, payload, user.cookie);
@@ -144,6 +153,7 @@ export async function createTestContext({ mailerEnabled = true, failNotification
   return {
     db: databaseForUser(rawDb, user.id),
     rawDb,
+    appDb,
     app,
     user,
     mail,
@@ -162,6 +172,7 @@ export async function createTestContext({ mailerEnabled = true, failNotification
     put: (url, payload) => call('PUT', url, payload),
     close: async () => {
       await app.close();
+      if (appDb !== rawDb) await appDb.close();
       await rawDb.close();
     },
   };

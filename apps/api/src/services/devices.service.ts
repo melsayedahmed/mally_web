@@ -133,6 +133,8 @@ export async function resolveDevice(db: Database, token: string | undefined): Pr
     userId: row.user_id,
     sessionId: 0,
     tokenHash,
+    // A widget token works on its own routes only (never admin); it proves no second factor.
+    mfaAt: null,
     role: row.role,
     email: row.email,
     name: row.name,

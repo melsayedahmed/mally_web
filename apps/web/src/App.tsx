@@ -7,6 +7,7 @@ import { ALL_NAV_ITEMS, APP_HOME } from './components/layout/navigation';
 import { Card } from './components/ui/Card';
 import { EmptyState, Spinner } from './components/ui/States';
 import { ToastProvider } from './components/ui/Toast';
+import { MfaPrompt } from './features/admin/MfaPrompt';
 import { UnsavedChangesGuard } from './components/ui/UnsavedChanges';
 import { IconTooltips } from './components/ui/IconTooltips';
 import { ApiError } from './lib/api';
@@ -156,6 +157,7 @@ export function App() {
         <AuthProvider>
           <IconTooltips />
           <UnsavedChangesGuard />
+          <MfaPrompt />
           <SplashScreen />
           <ScrollManager />
           <Routes>

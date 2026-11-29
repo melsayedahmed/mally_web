@@ -205,16 +205,17 @@ describe('price rows read and computations per request', () => {
     await history(ids, 600, 1);
     const total = (await c().rawDb.query<{ n: number }>('SELECT count(*)::int AS n FROM investment_prices')).rows[0]!.n;
     // Count the rows of every statement that reads prices (all connections of the test database).
-    const raw = c().rawDb as any;
+    // Both connections: the API's (requests) and the test's own (c().db); one and the same on PGlite.
+    const dbs = [...new Set([c().appDb, c().rawDb])] as any[];
     const seen = { rows: 0, loads: 0 };
     const count = (sql: string, rows: unknown[]) => {
       if (!/FROM investment_prices/.test(sql) || !/^\s*SELECT/i.test(sql) || /count\(\*\)|DISTINCT price_date/.test(sql)) return;
       seen.rows += rows.length;
       seen.loads++;
     };
-    const tx0 = raw.transaction.bind(raw);
-    raw.transaction = (fn: any) =>
-      tx0((t: any) =>
+    const tx0s = dbs.map((raw) => raw.transaction.bind(raw));
+    dbs.forEach((raw, i) => (raw.transaction = (fn: any) =>
+      tx0s[i]((t: any) =>
         fn(
           new Proxy(t, {
             get: (target, k) =>
@@ -229,7 +230,7 @@ describe('price rows read and computations per request', () => {
                   : target[k],
           }),
         ),
-      );
+      )));
     const measure = async (url: string) => {
       seen.rows = 0;
       seen.loads = 0;
@@ -249,6 +250,6 @@ describe('price rows read and computations per request', () => {
       await getPortfolioDetail(c().db, NO_MARKET_DATA, p, today());
     });
     expect(seen.loads).toBe(1); // the whole history, then reused (it gives the same figures)
-    raw.transaction = tx0;
+    dbs.forEach((raw, i) => (raw.transaction = tx0s[i]));
   });
 });

@@ -17,6 +17,7 @@ import { displayOf } from '../lib/display';
 import type { Database, Queryable } from '../db/client';
 import { TENANT_ROLE } from '../db/tenant';
 import {
+  KNOWN_DEVICE_TTL_SECONDS,
   RESET_TOKEN_TTL_MINUTES,
   SESSION_TTL_SECONDS,
   burnPasswordCheck,
@@ -31,13 +32,14 @@ import { type AppLanguage, tIn, today } from '@pfm/shared';
 import type { ClientContext } from '../lib/device';
 import { HttpError } from '../lib/errors';
 import { describeMailError } from '../lib/mailer';
-import { DEFAULT_RATE_LIMITS, type RateLimits, RateLimitError, clearHits, consume, pruneHits, release, reserve } from '../lib/rate-limit';
+import { DEFAULT_RATE_LIMITS, type RateBucket, type RateLimits, RateLimitError, clearHits, consume, hitCount, pruneHits, release, reserve } from '../lib/rate-limit';
 import { logSecurityEvent } from '../lib/security-log';
 import { notify } from './notifications.service';
 import * as referrals from './referrals.service';
 import { processDueForUser } from './recurring.service';
 import { creditCardReminders } from './credit-card.service';
 import { generateReminders } from './reminders.service';
+import * as mfa from './mfa.service';
 import type { Mailer } from '../lib/mailer';
 
 export interface AuthDeps {
@@ -126,6 +128,7 @@ const MSG = {
   emailSendFailed: 'تعذر إرسال رسالة التأكيد الآن. حاول مرة أخرى بعد قليل، وإن تكرر ذلك فتواصل مع الدعم.',
   verifyCooldown: 'أُرسل إليك رابط تأكيد للتو. يمكنك طلب رابط جديد بعد دقيقة.',
   wrongPassword: 'كلمة المرور غير صحيحة',
+  emailThrottled: 'محاولات دخول كثيرة على هذا الحساب من أجهزة غير معروفة. سجّل الدخول من جهاز استخدمته من قبل، أو أعد تعيين كلمة المرور، أو حاول بعد قليل.',
   lastAdmin: 'لا يمكن حذف حساب المدير الوحيد للمنصة. عيّن مديراً آخر أولاً.',
 } as const;
 
@@ -156,10 +159,12 @@ const USER_COLUMNS =
 
 // ---------------------------------------------------------------- sessions
 
-async function createSession(q: Queryable, userId: number, ctx?: ClientContext): Promise<string> {
+async function createSession(q: Queryable, userId: number, ctx?: ClientContext, mfaProved = false): Promise<string> {
   const { token, hash } = newToken();
+  // mfa_at (migration 0125) is written only when the second factor was proved, which needs that migration anyway.
   await q.query(
-    `INSERT INTO sessions (token_hash, user_id, expires_at, device, location) VALUES ($1, $2, now() + make_interval(secs => $3), $4, $5)`,
+    `INSERT INTO sessions (token_hash, user_id, expires_at, device, location${mfaProved ? ', mfa_at' : ''})
+     VALUES ($1, $2, now() + make_interval(secs => $3), $4, $5${mfaProved ? ', now()' : ''})`,
     [hash, userId, SESSION_TTL_SECONDS, ctx?.device?.slice(0, 120) ?? null, ctx?.location?.slice(0, 120) ?? null],
   );
   return token;
@@ -177,6 +182,8 @@ export interface ResolvedSession {
   name: string | null;
   /** The account's ledger currency and interface language (settings), for the request's formatting and messages. */
   display: MoneyDisplay;
+  /** When this session last proved the second factor (null: never; migration 0125). */
+  mfaAt: Date | null;
 }
 
 /**
@@ -196,9 +203,11 @@ export async function resolveSession(db: Database, token: string | undefined, id
     name: string | null;
     currency_code: string | null;
     language: string | null;
+    mfa_at: string | null;
   }>(
     `SELECT s.id AS session_id, s.user_id, u.role, u.status, u.email, coalesce(u.full_name, u.display_name) AS name, s.last_seen_at < now() - interval '1 hour' AS stale,
-            st.currency_code, to_jsonb(st) ->> 'language' AS language -- (a database before migration 0068 has no language: Arabic)
+            st.currency_code, to_jsonb(st) ->> 'language' AS language, -- (a database before migration 0068 has no language: Arabic)
+            to_jsonb(s) ->> 'mfa_at' AS mfa_at -- (before migration 0125: none)
        FROM sessions s JOIN users u ON u.id = s.user_id
        LEFT JOIN settings st ON st.user_id = s.user_id
       WHERE s.token_hash = $1 AND s.expires_at > now() AND s.last_seen_at > now() - make_interval(days => $2)`,
@@ -210,11 +219,71 @@ export async function resolveSession(db: Database, token: string | undefined, id
     await db.query('UPDATE sessions SET last_seen_at = now() WHERE token_hash = $1', [tokenHash]);
     await db.query('UPDATE users SET last_active_at = now() WHERE id = $1', [row.user_id]);
   }
-  return { userId: row.user_id, sessionId: Number(row.session_id), tokenHash, role: row.role, email: row.email, name: row.name, display: displayOf(row) };
+  return {
+    userId: row.user_id,
+    sessionId: Number(row.session_id),
+    tokenHash,
+    role: row.role,
+    email: row.email,
+    name: row.name,
+    display: displayOf(row),
+    mfaAt: row.mfa_at ? new Date(row.mfa_at) : null,
+  };
 }
 
 export async function endSession(db: Database, token: string | undefined) {
   if (token) await db.query('DELETE FROM sessions WHERE token_hash = $1', [hashToken(token)]);
+}
+
+// ---------------------------------------------------------------- known sign-in devices (migration 0121)
+
+/** The newest this many devices of an account are remembered. */
+export const KNOWN_DEVICES_PER_USER = 10;
+const DEVICE_TOKEN = /^[A-Za-z0-9_-]{43}$/;
+
+/** Is `token` (the pfm_device cookie) a remembered device of the account with this email? */
+/** The table exists (migration 0121; an older database — tests of earlier migrations — has none). */
+const hasKnownDevices = async (q: Queryable) => Boolean((await q.query<{ t: string | null }>(`SELECT to_regclass('login_known_devices')::text AS t`)).rows[0]?.t);
+
+async function isKnownDevice(q: Queryable, token: string | undefined, email: string): Promise<boolean> {
+  if (!token || !DEVICE_TOKEN.test(token) || !(await hasKnownDevices(q))) return false;
+  const { rows } = await q.query(
+    `SELECT 1 FROM login_known_devices d JOIN users u ON u.id = d.user_id
+      WHERE d.token_hash = $1 AND u.email = $2 AND d.last_used_at > now() - make_interval(secs => $3)`,
+    [hashToken(token), email, KNOWN_DEVICE_TTL_SECONDS],
+  );
+  return rows.length > 0;
+}
+
+/** After a successful sign-in: this device's token (the presented one when it is the account's, else a new one). */
+async function rememberDevice(q: Queryable, userId: number, presented: string | undefined): Promise<string> {
+  if (!(await hasKnownDevices(q))) return newToken().token; // nothing to remember it in yet
+  if (presented && DEVICE_TOKEN.test(presented)) {
+    const { rows } = await q.query('UPDATE login_known_devices SET last_used_at = now() WHERE token_hash = $1 AND user_id = $2 RETURNING 1', [hashToken(presented), userId]);
+    if (rows.length) return presented;
+  }
+  const { token, hash } = newToken();
+  await q.query('INSERT INTO login_known_devices (token_hash, user_id) VALUES ($1, $2)', [hash, userId]);
+  await q.query(
+    `DELETE FROM login_known_devices WHERE user_id = $1 AND token_hash NOT IN
+       (SELECT token_hash FROM login_known_devices WHERE user_id = $1 ORDER BY last_used_at DESC, created_at DESC LIMIT $2)`,
+    [userId, KNOWN_DEVICES_PER_USER],
+  );
+  return token;
+}
+
+/** The per-email throttle closed for strangers: tell the member (once a day), who can still sign in from a known device. */
+async function onEmailThrottled(db: Database, email: string): Promise<void> {
+  const { rows } = await db.query<{ id: number }>('SELECT id FROM users WHERE email = $1', [email]);
+  if (!rows[0]) return;
+  await notify(db, rows[0].id, {
+    category: 'security',
+    type: 'login_throttled',
+    title: 'محاولات دخول كثيرة على حسابك',
+    message: 'تم إيقاف تسجيل الدخول مؤقتاً من الأجهزة غير المعروفة بعد محاولات كثيرة بكلمة مرور خاطئة. أجهزتك التي سجّلت منها من قبل تعمل كالمعتاد. إذا لم تكن أنت، غيّر كلمة المرور.',
+    actionUrl: '/settings/account',
+    dedupeKey: `login_throttled:${today()}`,
+  }).catch(() => undefined);
 }
 
 // ---------------------------------------------------------------- registration & sign-in
@@ -224,7 +293,7 @@ export async function register(
   input: { email: string; phone: string; password: string; language?: 'ar' | 'en'; referralCode?: string },
   client: string,
   ctx?: ClientContext,
-): Promise<{ user: AccountProfile; token: string }> {
+): Promise<{ user: AccountProfile; token: string; deviceToken: string }> {
   const { db } = deps;
   await pruneHits(db, limitsOf(deps));
   await consume(db, 'register', client, limitsOf(deps).register);
@@ -249,6 +318,7 @@ export async function register(
       );
       const user = rows[0]!;
       const token = await createSession(tx, user.id, ctx);
+      const deviceToken = await rememberDevice(tx, user.id, undefined);
       await logEvent(tx, user.id, 'account_created');
       // Its own referral code, and its referrer when it came with another account's valid code (set once, here).
       await referrals.onRegistered(tx, user.id, input.referralCode);
@@ -271,7 +341,7 @@ export async function register(
         await tx.query('UPDATE settings SET language = $1', [language]);
         await nameStarterData(tx, language);
       }
-      return { user: { ...toProfile(user), language }, token };
+      return { user: { ...toProfile(user), language }, token, deviceToken };
     });
   } catch (err) {
     // Two registrations racing for the same email/phone.
@@ -282,42 +352,99 @@ export async function register(
   }
 }
 
+/**
+ * Sign in. Brute force and credential stuffing are limited per address, per email+address and per email, but the
+ * per-email limit (the one strangers can fill) never applies to a device the account already knows (its
+ * pfm_device cookie), so nobody can lock a member out of their own devices (audit 2026-11-29, M6).
+ * Repeated failures for one email are also slowed down progressively.
+ */
 export async function login(
   { db, failureDelayMs = 600, rateLimits }: AuthDeps,
   input: { email: string; password: string },
   client: string,
   ctx?: ClientContext,
-): Promise<{ user: AccountProfile; token: string }> {
+  knownDeviceToken?: string,
+): Promise<SignIn> {
   const limits = limitsOf({ rateLimits });
   await pruneHits(db, limits);
+  const known = await isKnownDevice(db, knownDeviceToken, input.email);
+  const pairKey = `${input.email}|${client}`;
   // Each attempt takes its slots before the password is checked, so parallel guesses can't exceed the limits.
-  const ipHit = await reserve(db, 'login', client, limits.login);
-  try {
-    await reserve(db, 'loginEmail', input.email, limits.loginEmail);
-  } catch (err) {
-    await release(db, ipHit); // refused before any check: not an attempt
-    throw err;
+  // A refused attempt gives back the slots it already took (refused before any check: not an attempt).
+  const hits: string[] = [];
+  const take = async (bucket: RateBucket, key: string, message?: string) => {
+    try {
+      hits.push(await reserve(db, bucket, key, limits[bucket], message));
+    } catch (err) {
+      for (const h of hits) await release(db, h);
+      throw err;
+    }
+  };
+  if (!known) await take('login', client);
+  await take('loginPair', pairKey);
+  if (!known) {
+    try {
+      await take('loginEmail', input.email, MSG.emailThrottled);
+    } catch (err) {
+      if (err instanceof RateLimitError) await onEmailThrottled(db, input.email);
+      throw err;
+    }
   }
   const { rows } = await db.query<UserRow>(`SELECT ${USER_COLUMNS} FROM users WHERE email = $1`, [input.email]);
   const user = rows[0];
   const ok = user?.password_hash ? await verifyPassword(input.password, user.password_hash) : await burnPasswordCheck(input.password);
   if (!user || !ok) {
-    await logSecurityEvent(db, { kind: 'login_failed', userId: user?.id ?? null, subject: user ? null : input.email, client, detail: { device: ctx?.device ?? null } });
-    if (failureDelayMs > 0) await new Promise((r) => setTimeout(r, failureDelayMs));
+    await logSecurityEvent(db, { kind: 'login_failed', userId: user?.id ?? null, subject: user ? null : input.email, client, detail: { device: ctx?.device ?? null, knownDevice: known } });
+    if (failureDelayMs > 0) {
+      // Slower as failures for this email pile up (x1 to x4), whoever sends them; it never blocks anyone.
+      const recent = await hitCount(db, 'loginEmail', input.email, limits.loginEmail).catch(() => 0);
+      await new Promise((r) => setTimeout(r, failureDelayMs * Math.min(4, 1 + Math.floor(recent / 5))));
+    }
     throw new HttpError(401, 'INVALID_CREDENTIALS', MSG.invalidCredentials);
   }
-  // Successful sign-ins don't count.
-  await release(db, ipHit);
+  // Successful sign-ins don't count, and this source's earlier failures for this email are forgotten. Strangers'
+  // failures for the email are NOT cleared by a success (they expire, or a password reset clears them).
+  for (const h of hits) await release(db, h);
+  await clearHits(db, 'loginPair', pairKey);
   // A password stored with older, weaker hashing parameters is upgraded now (the password itself is unchanged).
   if (needsRehash(user.password_hash!)) {
     await db.query('UPDATE users SET password_hash = $1 WHERE id = $2 AND password_hash = $3', [await hashPassword(input.password), user.id, user.password_hash]);
   }
-  await clearHits(db, 'loginEmail', input.email);
   // Only after the right password, so a suspended state reveals nothing to a guesser.
   if (user.status !== 'active') throw new HttpError(403, 'FORBIDDEN', MSG.suspended);
-  const token = await createSession(db, user.id, ctx);
+  // Two-factor sign-in: no session until the second step (completeMfaSignIn) gives the code.
+  if (await mfa.isEnabled(db, user.id)) {
+    const challenge = await mfa.createChallenge(db, user.id, ctx);
+    await logSecurityEvent(db, { kind: 'mfa_challenge_issued', userId: user.id, client, detail: { device: ctx?.device ?? null } });
+    return { kind: 'mfa', challenge };
+  }
+  return { kind: 'session', ...(await finishSignIn(db, user, client, ctx, knownDeviceToken, false)) };
+}
+
+/** What a right password leads to: a session, or (two-factor sign-in) the challenge of the second step. */
+export type SignIn = { kind: 'session'; user: AccountProfile; token: string; deviceToken: string } | { kind: 'mfa'; challenge: string };
+
+/** The sign-in's second step: the challenge from the password step and the authenticator's code (or a recovery code). */
+export async function completeMfaSignIn(
+  { db, rateLimits }: AuthDeps,
+  input: { challenge: string; code?: string; recoveryCode?: string },
+  client: string,
+  ctx?: ClientContext,
+  knownDeviceToken?: string,
+): Promise<{ user: AccountProfile; token: string; deviceToken: string }> {
+  const userId = await mfa.completeChallenge(db, input.challenge, input, rateLimits);
+  const { rows } = await db.query<UserRow>(`SELECT ${USER_COLUMNS} FROM users WHERE id = $1`, [userId]);
+  const user = rows[0];
+  if (!user || user.status !== 'active') throw new HttpError(403, 'FORBIDDEN', MSG.suspended);
+  return finishSignIn(db, user, client, ctx, knownDeviceToken, true);
+}
+
+/** A signed-in session for a fully authenticated user (password, and the second factor when it is on). */
+async function finishSignIn(db: Database, user: UserRow, client: string, ctx: ClientContext | undefined, knownDeviceToken: string | undefined, mfaProved: boolean) {
+  const token = await createSession(db, user.id, ctx, mfaProved);
+  const deviceToken = await rememberDevice(db, user.id, knownDeviceToken);
   await db.query('UPDATE users SET last_login_at = now(), last_active_at = now() WHERE id = $1', [user.id]);
-  await logSecurityEvent(db, { kind: 'login_succeeded', userId: user.id, client, detail: { device: ctx?.device ?? null, location: ctx?.location ?? null } });
+  await logSecurityEvent(db, { kind: 'login_succeeded', userId: user.id, client, detail: { device: ctx?.device ?? null, location: ctx?.location ?? null, mfa: mfaProved } });
   await logEvent(db, user.id, 'login');
   // Security notice once per device per day; the device is described, never fingerprinted by IP.
   const fingerprint = createHash('sha256').update(`${ctx?.device ?? ''}|${ctx?.location ?? ''}`).digest('hex').slice(0, 16);
@@ -335,7 +462,7 @@ export async function login(
   await processDueForUser(db, user.id, today()).catch(() => undefined);
   await generateReminders(db, today(), user.id);
   await creditCardReminders(db, today(), user.id).catch(() => undefined);
-  return { user: toProfile(user), token };
+  return { user: toProfile(user), token, deviceToken };
 }
 
 // ---------------------------------------------------------------- password reset
@@ -408,6 +535,14 @@ export async function resetPassword({ db }: AuthDeps, token: string, password: s
     await tx.query('DELETE FROM device_tokens WHERE user_id = $1', [userId]);
     // AI clients (MCP) connected to the account stop working too.
     await tx.query('UPDATE mcp_connections SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [userId]);
+    // Every remembered sign-in device is forgotten, and the sign-in throttles on this email (which strangers may have
+    // filled) are cleared: the owner proved control of the mailbox.
+    if (await hasKnownDevices(tx)) await tx.query('DELETE FROM login_known_devices WHERE user_id = $1', [userId]);
+    await tx.query(
+      `DELETE FROM login_attempts WHERE (kind = 'loginEmail' AND client = (SELECT email FROM users WHERE id = $1))
+          OR (kind = 'loginPair' AND starts_with(client, (SELECT email FROM users WHERE id = $1) || '|'))`,
+      [userId],
+    );
     await logEvent(tx, userId, 'password_reset');
     await logSecurityEvent(tx, { kind: 'password_reset_completed', userId, detail: { sessionsRevoked: 'all' } });
     await notify(tx, userId, {

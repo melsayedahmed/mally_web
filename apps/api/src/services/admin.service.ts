@@ -534,8 +534,8 @@ const ADMIN_ACTIONS = `e.kind LIKE 'admin\\_%' AND e.kind NOT IN ('admin_user_vi
 
 /** Newest first, keyset-paged. Pseudonymous by design: no passwords, tokens or IP addresses exist in this table. */
 export async function securityEvents(q: Queryable, f: { kind?: string; adminActions?: boolean; before?: number; limit: number }): Promise<SecurityEventItem[]> {
-  const { rows } = await q.query<{ id: number | string; kind: string; user_id: number | null; email: string | null; subject_hash: string | null; client_hash: string | null; detail: Record<string, unknown>; created_at: Date }>(
-    `SELECT e.id, e.kind, e.user_id, u.email, e.subject_hash, e.client_hash, e.detail, e.created_at
+  const { rows } = await q.query<{ id: number | string; kind: string; user_id: number | null; email: string | null; subject_hash: string | null; client_hash: string | null; hash_key: string; detail: Record<string, unknown>; created_at: Date }>(
+    `SELECT e.id, e.kind, e.user_id, u.email, e.subject_hash, e.client_hash, e.hash_key, e.detail, e.created_at
        FROM security_events e LEFT JOIN users u ON u.id = e.user_id
       WHERE ($1::text IS NULL OR e.kind = $1) AND ($2::bigint IS NULL OR e.id < $2)${f.adminActions ? ` AND ${ADMIN_ACTIONS}` : ''}
       ORDER BY e.id DESC LIMIT $3`,
@@ -548,6 +548,7 @@ export async function securityEvents(q: Queryable, f: { kind?: string; adminActi
     userEmail: r.email,
     subjectHash: r.subject_hash,
     clientHash: r.client_hash,
+    hashKey: r.hash_key,
     detail: r.detail ?? {},
     createdAt: new Date(r.created_at).toISOString(),
   }));

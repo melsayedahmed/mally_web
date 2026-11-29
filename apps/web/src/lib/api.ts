@@ -16,6 +16,9 @@ export class ApiError extends Error {
 
 /** Fired on window when the API answers 401 (session missing or expired); the auth gate shows sign-in. */
 export const UNAUTHORIZED_EVENT = 'pfm:unauthorized';
+/** Fired on window (detail: the code) when an admin route needs the second factor: features/admin/MfaPrompt.tsx asks for it. */
+export const MFA_EVENT = 'pfm:mfa-required';
+const MFA_CODES = new Set(['MFA_STEP_UP_REQUIRED', 'MFA_ENROLLMENT_REQUIRED', 'MFA_REQUIRED']);
 
 type Query = Record<string, string | number | boolean | undefined | null>;
 
@@ -110,6 +113,7 @@ async function requestEnvelope<T>(method: string, path: string, body?: unknown, 
   if (!res.ok || !json) {
     const err = json?.error;
     if (res.status === 401 && err?.code === 'UNAUTHORIZED') window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    if (res.status === 403 && err?.code && MFA_CODES.has(err.code)) window.dispatchEvent(new CustomEvent(MFA_EVENT, { detail: err.code }));
     // The server writes its messages in Arabic; they are shown in the interface language (translateText: exact or pattern).
     const fields = err?.fields ? Object.fromEntries(Object.entries(err.fields).map(([k, v]) => [k, translateText(v)])) : undefined;
     throw new ApiError(err?.message ? translateText(err.message) : t('حدث خطأ غير متوقع'), res.status, err?.code ?? 'UNKNOWN', fields, err?.rule);

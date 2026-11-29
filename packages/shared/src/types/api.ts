@@ -21,7 +21,12 @@ export interface ApiErrorBody {
       | 'AI_TIMEOUT'
       | 'AI_CONSENT_REQUIRED'
       | 'AI_LIMIT_REACHED'
-      | 'EMAIL_SEND_FAILED';
+      | 'EMAIL_SEND_FAILED'
+      | 'INVALID_MFA_CODE'
+      | 'MFA_CHALLENGE_INVALID'
+      | 'MFA_ENROLLMENT_REQUIRED'
+      | 'MFA_REQUIRED'
+      | 'MFA_STEP_UP_REQUIRED';
     /** Human-readable Arabic message. */
     message: string;
     /** Business rule code when code = BUSINESS_RULE. */
@@ -71,6 +76,34 @@ export interface AccountProfile {
 export interface SessionState {
   authenticated: boolean;
   user: AccountProfile | null;
+  /**
+   * Sign-in only: the password was right and the account uses two-factor sign-in. No session exists yet; send this
+   * token with the authenticator's code (or a recovery code) to POST /api/auth/mfa within a few minutes.
+   */
+  mfaChallenge?: string;
+}
+
+/** Two-factor sign-in of the signed-in account (Settings → الحساب). */
+export interface MfaStatus {
+  enabled: boolean;
+  enabledAt: string | null;
+  /** Recovery codes not used yet. */
+  recoveryCodesLeft: number;
+  /** Administrators must use it (the admin pages ask for it). */
+  required: boolean;
+}
+
+/** Enrolment, step 1: the secret for the authenticator app (shown once, until confirmed). */
+export interface MfaSetup {
+  /** Base32, for typing into the app ("enter a setup key"). */
+  secret: string;
+  /** otpauth:// link (opens the authenticator app on a phone). */
+  otpauthUri: string;
+}
+
+/** Enrolment confirmed (or codes renewed): the recovery codes, shown this once. */
+export interface MfaRecoveryCodes {
+  recoveryCodes: string[];
 }
 
 /** A signed-in device of the account (Settings → الحساب). Never includes the session token or IP address. */

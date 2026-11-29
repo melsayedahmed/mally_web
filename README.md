@@ -464,7 +464,7 @@ Anyone can register; each account is a private workspace.
   - A query that forgot a `WHERE` still only sees the user's rows, and new rows are stamped with the user automatically.
   - Composite foreign keys `(user_id, x_id)` stop a record from pointing at another user's wallet, category or certificate.
   - The `pfm_app` role has no access to the account tables.
-- **Throttling:** sign-in, registration and reset requests are limited per address (and per email), stored in the database.
+- **Throttling:** sign-in, registration and reset requests are limited per address (and per email), stored in the database. Failed sign-ins are limited per address (30 / 15 min, NAT-friendly), per email + address (10) and per email (20) — the per-email limit only for devices the account does not know: a successful sign-in leaves an HttpOnly `pfm_device` cookie (Path `/api/auth`, hashed in `login_known_devices`), so strangers' failures can never lock a member out of their own devices. Failures are slowed progressively; a password reset clears the throttle and forgets the devices.
 - **No account enumeration:** sign-in failures and reset requests answer identically whether or not the email exists. Registration necessarily reports a duplicate email or phone.
 
 ### Platform administration (`/admin`)

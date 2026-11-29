@@ -225,6 +225,8 @@ export interface SecurityEventItem {
   userEmail: string | null;
   subjectHash: string | null;
   clientHash: string | null;
+  /** Which key made the hashes ("legacy" before migration 0122): only hashes of the same key can be compared. */
+  hashKey: string;
   detail: Record<string, unknown>;
   createdAt: string;
 }

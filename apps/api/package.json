@@ -11,6 +11,7 @@
     "db:migrate": "tsx src/db/migrate-cli.ts",
     "db:copy": "tsx src/db/copy-cli.ts",
     "account:claim-owner": "tsx src/db/claim-owner-cli.ts",
+    "account:reset-mfa": "tsx --env-file-if-exists=.env src/db/mfa-reset-cli.ts",
     "rewards:backfill": "tsx src/db/stock-rewards-backfill-cli.ts",
     "xp:backfill": "tsx src/db/xp-backfill-cli.ts"
   },

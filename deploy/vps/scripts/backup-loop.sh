@@ -10,8 +10,18 @@ set -uo pipefail
 umask 077
 at="${BACKUP_AT_UTC:-01:30}"
 keep="${BACKUP_KEEP_DAYS:-14}"
+# Never fewer than this many nightly dumps per directory, however old (e.g. after a long backup outage).
+min_keep="${BACKUP_MIN_KEEP:-3}"
 mirror=/backups-mirror
 mkdir -p /backups
+
+# Remove nightly dumps older than $keep days from $1, but always keep the newest $min_keep (event dumps such as
+# pre-deploy-* are never touched here: scripts/backup-retention.sh handles them).
+prune() {
+  ls -t "$1"/mally-*.dump 2>/dev/null | tail -n +"$(( min_keep + 1 ))" | while read -r f; do
+    [ -n "$(find "$f" -maxdepth 0 -mtime +"$keep" 2>/dev/null)" ] && rm -f -- "$f" && echo "$(date -u +%FT%TZ) pruned $(basename "$f")"
+  done
+}
 
 status() { printf '%s %s %s\n' "$1" "$(date -u +%FT%TZ)" "${2:-}" > /backups/.status.part && mv /backups/.status.part /backups/.status; }
 
@@ -32,7 +42,7 @@ run_backup() {
   if [ -d "$mirror" ]; then
     if cp "$file" "${mirror}/${name}.part" && cmp -s "$file" "${mirror}/${name}.part" && mv "${mirror}/${name}.part" "${mirror}/${name}"; then
       echo "$(date -u +%FT%TZ) mirror ok: ${mirror}/${name}"
-      find "$mirror" -name 'mally-*.dump' -mtime +"$keep" -delete
+      prune "$mirror"
     else
       rm -f "${mirror}/${name}.part"
       echo "$(date -u +%FT%TZ) MIRROR COPY FAILED" >&2
@@ -40,7 +50,7 @@ run_backup() {
       return 1
     fi
   fi
-  find /backups -name 'mally-*.dump' -mtime +"$keep" -delete
+  prune /backups
   status ok "$name"
 }
 

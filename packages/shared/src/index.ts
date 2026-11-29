@@ -11,6 +11,7 @@ export * from './engine';
 export * from './validation/primitives';
 export * from './validation/schemas';
 export * from './validation/auth';
+export * from './validation/mfa';
 export type * from './types/entities';
 export type * from './types/api';
 export type * from './types/admin';

@@ -16,6 +16,7 @@ import { useAuth } from '../../state/auth';
 import { GamificationWidget } from '../gamification/GamificationWidget';
 import { DeleteAccountCard, EmailVerificationStatus, SessionsCard } from './AccountSecurity';
 import { WidgetCard } from './WidgetCard';
+import { MfaCard } from './MfaCard';
 import { AvatarRow } from './avatar';
 import { FormAlert, PasswordRules, useAuthForm } from '../auth/components';
 import { t } from '@pfm/shared';
@@ -259,6 +260,7 @@ export function AccountSection() {
       </div>
       <ProfileCard user={user} />
       <ChangePasswordCard />
+      <MfaCard />
       <SessionsCard />
       <WidgetCard />
       <DeleteAccountCard />

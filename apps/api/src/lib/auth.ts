@@ -80,6 +80,18 @@ export function sessionCookie(token: string, secure: boolean): string {
   return `${SESSION_COOKIE}=${token}; Path=/api; HttpOnly; SameSite=Strict; Max-Age=${SESSION_TTL_SECONDS}${secure ? '; Secure' : ''}`;
 }
 
+/**
+ * The "known device" cookie (migration 0121): a random token left by a successful sign-in, sent back only to
+ * /api/auth (never to data routes, never readable by JavaScript). It lets this device sign in while strangers'
+ * failures have throttled the account's email (lib/rate-limit.ts, loginEmail).
+ */
+export const KNOWN_DEVICE_COOKIE = 'pfm_device';
+export const KNOWN_DEVICE_TTL_SECONDS = 365 * 24 * 60 * 60;
+
+export function knownDeviceCookie(token: string, secure: boolean): string {
+  return `${KNOWN_DEVICE_COOKIE}=${token}; Path=/api/auth; HttpOnly; SameSite=Strict; Max-Age=${KNOWN_DEVICE_TTL_SECONDS}${secure ? '; Secure' : ''}`;
+}
+
 export function clearedSessionCookie(secure: boolean): string {
   return `${SESSION_COOKIE}=; Path=/api; HttpOnly; SameSite=Strict; Max-Age=0${secure ? '; Secure' : ''}`;
 }

@@ -210,7 +210,7 @@ describe('account settings', () => {
 
 describe('deployment configuration', () => {
   it('Vercel: needs a database; derives the reset-link origin from the production domain', () => {
-    const config = loadConfig({ VERCEL: '1', DATABASE_URL: 'postgres://u:p@db/app', VERCEL_PROJECT_PRODUCTION_URL: 'app.example.com' });
+    const config = loadConfig({ VERCEL: '1', DATABASE_URL: 'postgres://u:p@db/app', VERCEL_PROJECT_PRODUCTION_URL: 'app.example.com', SECURITY_LOG_SECRET: 'test-security-log-secret-0123456789abcdef', MFA_ENCRYPTION_KEY: 'ab'.repeat(32) });
     expect(config.appUrl).toBe('https://app.example.com');
     expect(config.production).toBe(true);
     expect(() => loadConfig({ VERCEL: '1' })).toThrow(ConfigError);

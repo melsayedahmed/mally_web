@@ -9,9 +9,11 @@ import { enabledSources } from './market-data/news-sources';
 import { marketDataFrom } from './market-data/provider';
 import type { AppConfig } from './config';
 import { type Database, openDatabase } from './db/client';
-import { type MigrationResult, runMigrations } from './db/migrate';
+import { type MigrationResult, runMigrations, verifyMigrations } from './db/migrate';
 import { type Mailer, consoleMailer, disabledMailer, resendMailer, smtpMailer } from './lib/mailer';
 import { privacyFactsFrom } from './lib/privacy-facts';
+import { configureSecurityLog } from './lib/security-log';
+import { configureSecretBox } from './lib/secret-box';
 
 export interface Application {
   app: FastifyInstance;
@@ -29,13 +31,24 @@ export function mailerFor(config: AppConfig): Mailer {
 export async function createApplication(config: AppConfig, { trustProxy = false, requestMetrics }: { trustProxy?: boolean; requestMetrics?: RequestMetrics } = {}): Promise<Application> {
   // The one place the application timezone is applied (shared helpers + DB sessions).
   configureTimeZone(config.timezone);
+  // The security log's pseudonym key (required in production: config.ts).
+  configureSecurityLog({ secret: config.securityLogSecret, previous: config.securityLogSecretPrevious });
+  // The authenticator secrets' key (required in production: config.ts).
+  configureSecretBox({ key: config.mfaEncryptionKey, previous: config.mfaEncryptionKeyPrevious });
   if (!config.databaseUrl) mkdirSync(config.dataDir, { recursive: true });
 
   const db = await openDatabase(
     config.databaseUrl ? { databaseUrl: config.databaseUrl, poolMax: config.databasePoolMax } : { dataDir: config.dataDir },
   );
   try {
-    const migrations = await runMigrations(db);
+    // On the VPS the schema owner's job has already migrated (MIGRATE_ON_START=false): this login may only verify.
+    let migrations: MigrationResult;
+    if (config.migrateOnStart) migrations = await runMigrations(db);
+    else {
+      const { pending } = await verifyMigrations(db);
+      if (pending.length) throw new Error(`The database schema is not up to date (${pending.length} pending: ${pending.slice(0, 5).join(', ')}); run the migrate job first`);
+      migrations = { applied: [], skipped: [] };
+    }
     if (config.mail.warning) console.error(config.mail.warning);
     const app = await buildApp({
       db,
@@ -49,6 +62,7 @@ export async function createApplication(config: AppConfig, { trustProxy = false,
       emailConfigured: Boolean(config.mail.smtp || config.mail.resendApiKey),
       mailDailyLimit: config.mail.dailyLimit,
       production: config.production,
+      adminMfaRequired: config.adminMfaRequired,
       cronSecret: config.cronSecret,
       monitorDir: config.monitorDir,
       requestMetrics,

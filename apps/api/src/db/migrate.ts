@@ -15,6 +15,26 @@ const MIGRATION_LOCK_KEY = 7_340_211;
 const lock = (tx: Queryable) => tx.query('SELECT pg_advisory_xact_lock($1)', [MIGRATION_LOCK_KEY]);
 
 /**
+ * Check, without changing anything, that every migration this code knows is applied with the same checksum
+ * (security audit 2026-11-29, M1): on the VPS the API's runtime login owns nothing and may not run DDL, so the
+ * migrations run in their own job as the schema owner (src/db/migrate-job.ts) and the API only verifies.
+ * Returns the pending migration ids (empty: up to date); throws on a checksum mismatch or an unknown database.
+ */
+export async function verifyMigrations(db: Database, migrations: readonly Migration[] = allMigrations): Promise<{ pending: string[] }> {
+  const { rows: exists } = await db.query<{ t: string | null }>(`SELECT to_regclass('schema_migrations')::text AS t`);
+  if (!exists[0]?.t) return { pending: migrations.map((m) => m.id) };
+  const { rows } = await db.query<{ id: string; checksum: string }>('SELECT id, checksum FROM schema_migrations');
+  const known = new Map(rows.map((r) => [r.id, r.checksum]));
+  const pending: string[] = [];
+  for (const m of migrations) {
+    const existing = known.get(m.id);
+    if (!existing) pending.push(m.id);
+    else if (existing !== checksum(m.sql)) throw new Error(`Migration ${m.id} was modified after being applied (checksum mismatch)`);
+  }
+  return { pending };
+}
+
+/**
  * Apply pending migrations in order. Each migration runs in its own
  * transaction together with its bookkeeping row. Applied migrations are
  * checksummed; editing one after it ran is detected and refused.

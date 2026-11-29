@@ -45,7 +45,7 @@ mkdir -p "$D" && chown postgres:postgres "$D"
 gosu postgres initdb -D "$D" -U postgres --auth=trust >/dev/null
 gosu postgres pg_ctl -D "$D" -w -l /tmp/pg.log -o "-c listen_addresses= -c unix_socket_directories=/tmp -c fsync=off -c full_page_writes=off" start >/dev/null
 q() { psql -h /tmp -U postgres -XAtq -v ON_ERROR_STOP=1 "$@"; }
-q -c "CREATE ROLE pfm_app NOLOGIN" -c "CREATE ROLE mally_app LOGIN" -c "CREATE DATABASE restoretest"
+q -c "CREATE ROLE pfm_app NOLOGIN" -c "CREATE ROLE mally_app LOGIN" -c "CREATE ROLE mally_runtime NOLOGIN" -c "CREATE ROLE mally_owner NOLOGIN" -c "CREATE DATABASE restoretest"
 pg_restore -h /tmp -U postgres -d restoretest --no-owner --exit-on-error /dump.dump
 echo "COUNTS $(q -d restoretest -c "SELECT count(*) FROM pg_tables WHERE schemaname = '"'"'public'"'"'") $(q -d restoretest -c "SELECT count(*) FROM schema_migrations") $(q -d restoretest -c "SELECT max(id) FROM schema_migrations")"'
 

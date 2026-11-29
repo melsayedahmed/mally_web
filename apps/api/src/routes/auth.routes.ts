@@ -8,6 +8,12 @@ import {
   changePasswordSchema,
   deleteAccountSchema,
   idParamSchema,
+  loginMfaSchema,
+  mfaDisableSchema,
+  mfaEnableSchema,
+  mfaRecoveryCodesSchema,
+  mfaSetupSchema,
+  mfaVerifySchema,
   verifyEmailSchema,
   forgotPasswordSchema,
   loginSchema,
@@ -20,13 +26,14 @@ import {
 } from '@pfm/shared';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { SESSION_COOKIE, clearedSessionCookie, readCookie, sessionCookie } from '../lib/auth';
+import { KNOWN_DEVICE_COOKIE, SESSION_COOKIE, clearedSessionCookie, knownDeviceCookie, readCookie, sessionCookie } from '../lib/auth';
 import { HttpError } from '../lib/errors';
 import { clientContext } from '../lib/device';
 import { logSecurityEvent } from '../lib/security-log';
 import { validate } from '../lib/validate';
 import * as auth from '../services/auth.service';
 import * as avatar from '../services/avatar.service';
+import * as mfa from '../services/mfa.service';
 import { deliverEmails } from '../services/email-delivery.service';
 
 /** Route config flags read by the authentication hook in app.ts. */
@@ -36,10 +43,12 @@ export const ACCOUNT = { config: { tenant: false } } as const;
 
 export interface AuthRouteDeps extends auth.AuthDeps {
   secureCookies: boolean;
+  /** Administrators must use two-factor sign-in (shown on the account's two-factor card). */
+  adminMfaRequired?: boolean;
 }
 
 /** Rate-limited public route (keyed by client address). */
-const limited = (bucket: 'resetSubmit' | 'verifyEmailSubmit') => ({ config: { public: true, rateLimit: bucket } }) as const;
+const limited = (bucket: 'resetSubmit' | 'verifyEmailSubmit' | 'mfaSubmit') => ({ config: { public: true, rateLimit: bucket } }) as const;
 
 const signedOut: SessionState = { authenticated: false, user: null };
 
@@ -50,7 +59,9 @@ function requireUser(req: FastifyRequest) {
 
 export function authRoutes(app: FastifyInstance, deps: AuthRouteDeps) {
   const { db, secureCookies } = deps;
-  const setSession = (reply: FastifyReply, token: string) => reply.header('Set-Cookie', sessionCookie(token, secureCookies));
+  // The session cookie first (tests and clients read it as the first Set-Cookie), then this device's sign-in cookie.
+  const setSession = (reply: FastifyReply, token: string, deviceToken: string) =>
+    reply.header('Set-Cookie', [sessionCookie(token, secureCookies), knownDeviceCookie(deviceToken, secureCookies)]);
   const client = (req: FastifyRequest) => req.ip || 'unknown';
   /**
    * Email this account's new notices (welcome, security) right away, to its own
@@ -71,17 +82,30 @@ export function authRoutes(app: FastifyInstance, deps: AuthRouteDeps) {
 
   app.post('/api/auth/register', PUBLIC, async (req, reply) => {
     const input = validate(registerSchema, req.body);
-    const { user, token } = await auth.register(deps, input, client(req), clientContext(req));
+    const { user, token, deviceToken } = await auth.register(deps, input, client(req), clientContext(req));
     await emailNow(req, user.id);
-    setSession(reply, token);
+    setSession(reply, token, deviceToken);
     return reply.status(201).send({ data: { authenticated: true, user } satisfies SessionState });
   });
 
   app.post('/api/auth/login', PUBLIC, async (req, reply) => {
     const input = validate(loginSchema, req.body);
-    const { user, token } = await auth.login(deps, input, client(req), clientContext(req));
+    const result = await auth.login(deps, input, client(req), clientContext(req), readCookie(req.headers.cookie, KNOWN_DEVICE_COOKIE));
+    // Two-factor sign-in: the password was right, but no session exists until the code is given (POST /api/auth/mfa).
+    if (result.kind === 'mfa') return { data: { authenticated: false, user: null, mfaChallenge: result.challenge } satisfies SessionState };
+    const { user, token, deviceToken } = result;
     await emailNow(req, user.id);
-    setSession(reply, token);
+    setSession(reply, token, deviceToken);
+    return { data: { authenticated: true, user } satisfies SessionState };
+  });
+
+  /** The sign-in's second step (two-factor accounts): the challenge and the authenticator's code or a recovery code. */
+  app.post('/api/auth/mfa', limited('mfaSubmit'), async (req, reply) => {
+    const input = validate(loginMfaSchema, req.body);
+    const { user, token, deviceToken } = await auth.completeMfaSignIn(deps, input, client(req), clientContext(req), readCookie(req.headers.cookie, KNOWN_DEVICE_COOKIE));
+    await logSecurityEvent(db, { kind: 'mfa_login_succeeded', userId: user.id, client: client(req), detail: { recovery: !!input.recoveryCode } });
+    await emailNow(req, user.id);
+    setSession(reply, token, deviceToken);
     return { data: { authenticated: true, user } satisfies SessionState };
   });
 
@@ -198,6 +222,44 @@ export function authRoutes(app: FastifyInstance, deps: AuthRouteDeps) {
   app.post('/api/account/sessions/revoke-others', { config: { tenant: false, rateLimit: 'sessions' } }, async (req) => {
     const { userId, tokenHash } = requireUser(req);
     return { data: await auth.revokeOtherSessions(db, userId, tokenHash, client(req)) };
+  });
+
+  // ---------------------------------------------------------------- two-factor sign-in (migration 0125)
+
+  app.get('/api/account/mfa', ACCOUNT, async (req) => {
+    const me = requireUser(req);
+    return { data: await mfa.status(db, me.userId, !!deps.adminMfaRequired && me.role === 'admin') };
+  });
+  /** Enrolment, step 1 (the password again): the secret for the authenticator app. */
+  app.post('/api/account/mfa/setup', ACCOUNT, async (req) => {
+    const me = requireUser(req);
+    const { password } = validate(mfaSetupSchema, req.body);
+    return { data: await mfa.setup(db, me.userId, me.email, password, deps.rateLimits) };
+  });
+  /** Enrolment, step 2: a first code; answers with the recovery codes (shown once). Other sessions are signed out. */
+  app.post('/api/account/mfa/enable', ACCOUNT, async (req) => {
+    const me = requireUser(req);
+    const { code } = validate(mfaEnableSchema, req.body);
+    const data = await mfa.enable(db, me.userId, me.tokenHash, code, client(req), deps.rateLimits);
+    await emailNow(req, me.userId);
+    return { data };
+  });
+  app.post('/api/account/mfa/disable', ACCOUNT, async (req) => {
+    const me = requireUser(req);
+    const { password, ...factor } = validate(mfaDisableSchema, req.body);
+    await mfa.disable(db, me.userId, password, factor, client(req), deps.rateLimits);
+    await emailNow(req, me.userId);
+    return { data: await mfa.status(db, me.userId, !!deps.adminMfaRequired && me.role === 'admin') };
+  });
+  app.post('/api/account/mfa/recovery-codes', ACCOUNT, async (req) => {
+    const me = requireUser(req);
+    const { password, ...factor } = validate(mfaRecoveryCodesSchema, req.body);
+    return { data: await mfa.renewRecoveryCodes(db, me.userId, password, factor, client(req), deps.rateLimits) };
+  });
+  /** Re-check the second factor for this session (administrators' sensitive actions ask for it). */
+  app.post('/api/account/mfa/verify', ACCOUNT, async (req) => {
+    const me = requireUser(req);
+    return { data: await mfa.verifySession(db, me.userId, me.tokenHash, validate(mfaVerifySchema, req.body), client(req), deps.rateLimits) };
   });
 
   /** Permanently delete this account and all of its data (password + typed confirmation). */

@@ -85,6 +85,30 @@ services:
       - caddy-config:/config
     logging: *logs
 
+  # Applies pending database migrations as the schema OWNER (mally_owner, scripts/owner-separation.sql), then exits.
+  # The API's own login owns nothing and may not change the schema (security audit 2026-11-29, M1). Gets nothing but
+  # the owner's connection: no API secrets, no internet (db network only).
+  migrate:
+    <<: [*app-image, *hardened]
+    restart: "no"
+    networks: [db]
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 512m
+    cpus: 1
+    pids_limit: 64
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${MIGRATION_DB_USER:-${POSTGRES_USER:-mally}}:${MIGRATION_DB_PASSWORD:-${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}}@postgres:5432/${POSTGRES_DB:-mally}
+      # Only a brand-new install migrates as the superuser (before owner-separation.sql); the job refuses otherwise.
+      MIGRATE_AS_SUPERUSER: ${MIGRATE_AS_SUPERUSER:-false}
+    command: ["node", "migrate.mjs"]
+    healthcheck:
+      disable: true
+    logging: *logs
+
   app:
     <<: [*app-image, *hardened]
     restart: unless-stopped
@@ -98,6 +122,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     env_file:
       - path: .env
         required: true
@@ -111,6 +137,8 @@ services:
       ALLOWED_HOSTS: ${APP_DOMAIN},app,127.0.0.1,localhost
       TRUST_PROXY: "true"
       NODE_ENV: production
+      # The migrate service has applied the migrations; this login only verifies the schema is up to date.
+      MIGRATE_ON_START: "false"
       MONITOR_DIR: /monitor
     volumes:
       # The host's monitoring folder, READ-ONLY, for the admin status page: the unprivileged host collector's

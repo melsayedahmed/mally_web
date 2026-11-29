@@ -92,7 +92,8 @@ async function bigPortfolio() {
 
 /** Count the rows of every statement that reads prices (all connections of the test database). */
 function countPriceRows() {
-  const raw = c().rawDb as any;
+  // Both connections: the API's (requests) and the test's own (jobs called directly); one and the same on PGlite.
+  const dbs = [...new Set([c().appDb, c().rawDb])] as any[];
   const seen = { rows: 0, loads: 0 };
   const count = (sql: string, rows: unknown[]) => {
     if (!/FROM investment_prices/.test(sql) || !/^\s*SELECT/i.test(sql) || /count\(\*\)|DISTINCT price_date/.test(sql)) return;
@@ -114,13 +115,13 @@ function countPriceRows() {
               ? target[k].bind(target)
               : target[k],
     });
-  const tx0 = raw.transaction.bind(raw);
-  raw.transaction = (fn: any) => tx0((t: any) => fn(wrap(t)));
+  const originals = dbs.map((raw) => raw.transaction.bind(raw));
+  dbs.forEach((raw, i) => (raw.transaction = (fn: any) => originals[i]((t: any) => fn(wrap(t)))));
   return {
     seen,
     reset: () => Object.assign(seen, { rows: 0, loads: 0 }),
     restore: () => {
-      raw.transaction = tx0;
+      dbs.forEach((raw, i) => (raw.transaction = originals[i]));
     },
   };
 }
