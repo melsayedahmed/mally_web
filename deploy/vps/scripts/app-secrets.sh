@@ -76,10 +76,14 @@ generate() {
   local n v f created=0
   [ -f "$APP_ENV" ] || die "$APP_ENV not found (run from the deploy/vps checkout)"
   [ -f "$DOT_ENV" ] || die "$DOT_ENV not found"
+  # Every existing value is checked BEFORE anything is written: an invalid one stops the run with both files unchanged.
+  for n in "${NAMES[@]}"; do
+    f=$(file_of "$n"); v=$(value_of "$n" "$f")
+    [ -z "$v" ] || valid "$n" "$v" || die "$n in $f is set but invalid: fix it by hand (it is never replaced automatically; nothing was written)"
+  done
   for n in "${NAMES[@]}"; do
     f=$(file_of "$n"); v=$(value_of "$n" "$f")
     if [ -n "$v" ]; then
-      valid "$n" "$v" || die "$n in $f is set but invalid: fix it by hand (it is never replaced automatically)"
       echo "$n: already set, kept ($(fingerprint "$n" "$v"))"
       continue
     fi

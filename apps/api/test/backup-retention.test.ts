@@ -82,7 +82,7 @@ describe.skipIf(!runnable)('backup retention: a real run', () => {
     const before = [...files('src'), ...files('mirror')];
     expect(run().status).toBe(0);
     expect([...files('src'), ...files('mirror')]).toEqual(before);
-    expect(report()).toMatchObject({ mode: 'dry-run', pending: 5, deleted: 0 });
+    expect(report()).toMatchObject({ mode: 'dry-run', pending: 4, deleted: 0 });
   });
 
   it('without a recent passing restore test nothing is deleted', () => {
@@ -97,17 +97,17 @@ describe.skipIf(!runnable)('backup retention: a real run', () => {
     }
   });
 
-  it('applies: keeps the newest 5 and those under 30 days, archives the rest encrypted, never touches nightly dumps', () => {
+  it('applies: keeps the newest 5 (here 20–70 days) and those under 30 days, archives the rest encrypted, never touches nightly dumps', () => {
     setup();
     expect(run('--apply').status).toBe(0);
-    expect(files('src')).toEqual(['mally-20200101-013000.dump', 'mally-20261128-013000.dump', 'pre-deploy-20.dump', 'pre-deploy-40.dump', 'pre-deploy-50.dump', 'pre-deploy-60.dump']);
+    expect(files('src')).toEqual(['mally-20200101-013000.dump', 'mally-20261128-013000.dump', 'pre-deploy-20.dump', 'pre-deploy-40.dump', 'pre-deploy-50.dump', 'pre-deploy-60.dump', 'pre-deploy-70.dump']);
     expect(files('mirror')).toEqual([]);
-    expect(files('enc/events').filter((f) => f.endsWith('.cms'))).toEqual(['pre-deploy-100.dump.cms', 'pre-deploy-70.dump.cms', 'pre-deploy-80.dump.cms', 'pre-deploy-90.dump.cms', 'pre-migration-old.dump.cms']);
+    expect(files('enc/events').filter((f) => f.endsWith('.cms'))).toEqual(['pre-deploy-100.dump.cms', 'pre-deploy-80.dump.cms', 'pre-deploy-90.dump.cms', 'pre-migration-old.dump.cms']);
     // Each archive decrypts to the original (the private key is the owner's; here the test's).
     const out = join(dir, 'dec');
     execFileSync('openssl', ['cms', '-decrypt', '-binary', '-inform', 'DER', '-inkey', join(dir, 'key.pem'), '-in', join(dir, 'enc/events/pre-deploy-100.dump.cms'), '-out', out]);
     expect(readFileSync(out, 'utf8')).toBe('PGDMP pre-deploy-100.dump');
-    expect(report()).toMatchObject({ status: 'ok', deleted: 5, archived: 5, pending: 0 });
+    expect(report()).toMatchObject({ status: 'ok', deleted: 4, archived: 4, pending: 0 });
   });
 
   it('a failed nightly backup blocks every deletion', () => {
