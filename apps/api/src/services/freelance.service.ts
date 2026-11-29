@@ -26,6 +26,7 @@ import {
   FREELANCE_STAGE_STATUS_LABELS,
   FinancialRuleError,
   type FreelanceClient,
+  type FreelanceClientDeletion,
   type FreelanceClientDetail,
   type FreelanceClientInput,
   type FreelanceEvent,
@@ -299,6 +300,68 @@ export function setClientArchived(db: Database, id: number, archived: boolean, t
     if (!(await repo.getClient(tx, id, true))) throw notFound('العميل');
     await tx.query(`UPDATE freelance_clients SET archived_at = ${archived ? 'COALESCE(archived_at, now())' : 'NULL'} WHERE id = $1`, [id]);
     return getClient(tx, id, today);
+  });
+}
+
+/**
+ * What deleting the client would remove (nothing is changed): its projects and everything under them, and the
+ * income of its wallet collections, per wallet.
+ */
+export async function clientDeletion(q: Queryable, id: number): Promise<FreelanceClientDeletion> {
+  const c = await repo.getClient(q, id);
+  if (!c) throw notFound('العميل');
+  const { rows } = await q.query<{ projects: number; stages: number; obligations: number; receipts: number }>(
+    `SELECT count(*)::int AS projects,
+            (SELECT count(*)::int FROM freelance_stages s JOIN freelance_projects p ON p.id = s.project_id WHERE p.client_id = $1) AS stages,
+            (SELECT count(*)::int FROM freelance_obligations o JOIN freelance_projects p ON p.id = o.project_id WHERE p.client_id = $1) AS obligations,
+            (SELECT count(*)::int FROM freelance_receipts r JOIN freelance_projects p ON p.id = r.project_id WHERE p.client_id = $1) AS receipts
+       FROM freelance_projects WHERE client_id = $1`,
+    [id],
+  );
+  const income = await q.query<{ wallet_id: number; wallet_name: string; currency: string; amount: string; count: number }>(
+    `SELECT w.id AS wallet_id, w.name AS wallet_name, w.currency, sum(i.amount)::numeric(20,2)::text AS amount, count(*)::int AS count
+       FROM freelance_receipts r
+       JOIN freelance_projects p ON p.id = r.project_id
+       JOIN income_transactions i ON i.id = r.income_transaction_id
+       JOIN wallets w ON w.id = i.wallet_id
+      WHERE p.client_id = $1
+      GROUP BY w.id, w.name, w.currency
+      ORDER BY w.name, w.id`,
+    [id],
+  );
+  return {
+    clientId: id,
+    name: c.name,
+    ...rows[0]!,
+    walletIncome: income.rows.map((r) => ({ walletId: r.wallet_id, walletName: r.wallet_name, currency: r.currency, amount: Money.of(r.amount).toString(), count: r.count })),
+  };
+}
+
+/**
+ * Deletes the client and everything under it, in one transaction: collections (and the income records of wallet
+ * collections — the wallets go down by those amounts, as a reversal does), history, obligations, stages,
+ * projects, then the client. The client and its projects are locked first, so a collection or edit running at
+ * the same time either finishes before (and is deleted too) or fails after. Returns what was removed.
+ */
+export function deleteClient(db: Database, id: number): Promise<FreelanceClientDeletion> {
+  return db.transaction(async (tx) => {
+    if (!(await repo.getClient(tx, id, true))) throw notFound('العميل');
+    const projects = (await tx.query<{ id: number }>('SELECT id FROM freelance_projects WHERE client_id = $1 ORDER BY id FOR UPDATE', [id])).rows.map((r) => r.id);
+    const removed = await clientDeletion(tx, id);
+    if (projects.length > 0) {
+      const receipts = await tx.query<{ income_transaction_id: number | null }>(
+        'DELETE FROM freelance_receipts WHERE project_id = ANY($1::int[]) RETURNING income_transaction_id',
+        [projects],
+      );
+      const incomeIds = receipts.rows.map((r) => r.income_transaction_id).filter((v): v is number => v !== null);
+      if (incomeIds.length > 0) await tx.query('DELETE FROM income_transactions WHERE id = ANY($1::int[])', [incomeIds]);
+      await tx.query('DELETE FROM freelance_events WHERE project_id = ANY($1::int[])', [projects]);
+      await tx.query('DELETE FROM freelance_obligations WHERE project_id = ANY($1::int[])', [projects]);
+      await tx.query('DELETE FROM freelance_stages WHERE project_id = ANY($1::int[])', [projects]);
+      await tx.query('DELETE FROM freelance_projects WHERE id = ANY($1::int[])', [projects]);
+    }
+    await tx.query('DELETE FROM freelance_clients WHERE id = $1', [id]);
+    return removed;
   });
 }
 

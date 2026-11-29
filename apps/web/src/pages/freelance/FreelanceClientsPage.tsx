@@ -1,6 +1,6 @@
 /** Clients: search, filter by tag, sort, page (client-side, as the other lists); create, open, edit, archive. */
-import type { FreelanceClient, FreelanceProjectSummary } from '@pfm/shared';
-import { Archive, ArchiveRestore, ArrowRight, Briefcase, Pencil, Plus } from 'lucide-react';
+import type { FreelanceClient, FreelanceClientDeletion, FreelanceProjectSummary } from '@pfm/shared';
+import { Archive, ArchiveRestore, ArrowRight, Briefcase, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Button } from '../../components/ui/Button';
@@ -11,11 +11,12 @@ import { filterControl } from '../../components/ui/Filters';
 import { EmptyState, ErrorState, Skeleton } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
 import { ClientFormModal, ProjectFormModal } from '../../features/freelance/forms';
-import { useFreelanceClient, useFreelanceClients, useFreelanceMutations, useFreelanceTags } from '../../features/freelance/hooks';
+import { useFreelanceClient, useFreelanceClientDeletion, useFreelanceClients, useFreelanceMutations, useFreelanceTags } from '../../features/freelance/hooks';
 import { FreelanceNav } from '../../features/freelance/nav';
 import { PaymentStatusBadge, ProgressBar, ProjectStatusBadge, TagChips } from '../../features/freelance/ui';
 import { StatTile } from '../../features/transactions/charts';
 import { ApiError } from '../../lib/api';
+import { formatMoney } from '../../lib/money';
 import { formatShortDate } from '../../lib/format';
 import { t as tl } from '@pfm/shared';
 
@@ -116,13 +117,28 @@ export function FreelanceClientsPage() {
   );
 }
 
+/** The confirmation text: everything the deletion removes, and what it does to wallet balances. */
+function deletionMessage(d: FreelanceClientDeletion | undefined, failed: boolean): string {
+  if (failed) return tl('تعذر تحميل ما سيُحذف مع العميل. أغلق النافذة وحاول مرة أخرى.');
+  if (!d) return tl('جاري تحميل ما سيُحذف مع العميل…');
+  const lines = [tl('سيُحذف العميل «{0}» نهائيًا مع كل ما يخصه:', [d.name])];
+  if (d.projects === 0) lines.push(tl('• لا مشاريع لهذا العميل.'));
+  else lines.push(tl('• {0} مشروع، {1} مرحلة، {2} دفعة متوقعة، {3} تحصيل، وسجل نشاطها.', [d.projects, d.stages, d.obligations, d.receipts]));
+  for (const w of d.walletIncome) {
+    lines.push(tl('• دخل التحصيلات في «{0}»: {1} ({2} تحصيل) — يُحذف ويقل رصيد المحفظة بنفس المبلغ.', [w.walletName, formatMoney(w.amount, { currency: w.currency }), w.count]));
+  }
+  lines.push('', tl('لا يمكن التراجع عن الحذف. لإخفاء العميل مع الاحتفاظ بسجلاته استخدم «أرشفة».'));
+  return lines.join('\n');
+}
+
 export function FreelanceClientDetailPage() {
   const id = Number(useParams().id);
   const q = useFreelanceClient(id);
   const m = useFreelanceMutations();
   const toast = useToast();
   const navigate = useNavigate();
-  const [dialog, setDialog] = useState<'edit' | 'project' | 'archive' | null>(null);
+  const [dialog, setDialog] = useState<'edit' | 'project' | 'archive' | 'delete' | null>(null);
+  const deletion = useFreelanceClientDeletion(id, dialog === 'delete');
   const c = q.data;
   if (q.isLoading) return <Skeleton className="h-64" />;
   if (q.isError || !c) return <ErrorState message={q.error instanceof ApiError ? q.error.message : tl('تعذر تحميل العميل')} onRetry={() => void q.refetch()} />;
@@ -130,6 +146,11 @@ export function FreelanceClientDetailPage() {
     m.archiveClient.mutateAsync({ id, archived: !c.archivedAt }).then(
       () => (toast.success(c.archivedAt ? tl('تمت استعادة العميل') : tl('تمت أرشفة العميل')), setDialog(null)),
       (e: unknown) => toast.error(e instanceof ApiError ? e.message : tl('تعذر الحفظ')),
+    );
+  const remove = () =>
+    m.deleteClient.mutateAsync(id).then(
+      () => (toast.success(tl('تم حذف العميل')), setDialog(null), navigate('/freelance/clients', { replace: true })),
+      (e: unknown) => toast.error(e instanceof ApiError ? e.message : tl('تعذر الحذف')),
     );
   const projectColumns: Column<FreelanceProjectSummary>[] = [
     { key: 'name', header: tl('المشروع'), sortValue: (p) => p.name, render: (p) => <span className="font-semibold">{p.name}</span> },
@@ -165,6 +186,9 @@ export function FreelanceClientDetailPage() {
             </Button>
             <Button size="sm" variant="ghost" icon={c.archivedAt ? <ArchiveRestore className="size-4" /> : <Archive className="size-4" />} onClick={() => setDialog('archive')}>
               {c.archivedAt ? tl('استعادة') : tl('أرشفة')}
+            </Button>
+            <Button size="sm" variant="ghost" className="text-rose-600 dark:text-rose-400" icon={<Trash2 className="size-4" />} onClick={() => setDialog('delete')}>
+              {tl('حذف')}
             </Button>
           </div>
         </div>
@@ -216,6 +240,17 @@ export function FreelanceClientDetailPage() {
         tone={c.archivedAt ? 'primary' : 'danger'}
         busy={m.archiveClient.isPending}
         onConfirm={() => void archive()}
+        onCancel={() => setDialog(null)}
+      />
+      <ConfirmDialog
+        open={dialog === 'delete'}
+        title={tl('حذف العميل')}
+        message={deletionMessage(deletion.data, deletion.isError)}
+        confirmLabel={tl('حذف نهائي')}
+        tone="danger"
+        focusCancel
+        busy={m.deleteClient.isPending || deletion.isFetching || !deletion.data}
+        onConfirm={() => void remove()}
         onCancel={() => setDialog(null)}
       />
     </div>

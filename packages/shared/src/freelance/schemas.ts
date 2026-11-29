@@ -185,6 +185,22 @@ export interface FreelanceClientDetail extends FreelanceClient {
   projects: FreelanceProjectSummary[];
 }
 
+/**
+ * What deleting a client removes with it: its projects and everything recorded under them. A collection into a
+ * wallet takes its income record with it, so that wallet's balance goes down by the amount (per wallet below).
+ */
+export interface FreelanceClientDeletion {
+  clientId: number;
+  name: string;
+  projects: number;
+  stages: number;
+  obligations: number;
+  /** Every collection, valid or reversed. */
+  receipts: number;
+  /** Income records removed with their collections, per wallet (in the wallet's currency). */
+  walletIncome: { walletId: number; walletName: string; currency: string; amount: MoneyString; count: number }[];
+}
+
 export interface FreelanceProjectSummary {
   id: number;
   clientId: number;

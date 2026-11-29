@@ -1,4 +1,4 @@
-import type { FreelanceClient, FreelanceClientDetail, FreelanceObligation, FreelanceObligationDetail, FreelanceOverview, FreelanceProjectDetail, FreelanceProjectSummary, FreelanceTag } from '@pfm/shared';
+import type { FreelanceClient, FreelanceClientDeletion, FreelanceClientDetail, FreelanceObligation, FreelanceObligationDetail, FreelanceOverview, FreelanceProjectDetail, FreelanceProjectSummary, FreelanceTag } from '@pfm/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 
@@ -8,6 +8,9 @@ export const useFreelanceOverview = () => useQuery({ queryKey: [FREELANCE_KEY, '
 export const useFreelanceTags = () => useQuery({ queryKey: [FREELANCE_KEY, 'tags'], queryFn: () => api.get<FreelanceTag[]>('/freelance/tags') });
 export const useFreelanceClients = () => useQuery({ queryKey: [FREELANCE_KEY, 'clients'], queryFn: () => api.get<FreelanceClient[]>('/freelance/clients') });
 export const useFreelanceClient = (id: number) => useQuery({ queryKey: [FREELANCE_KEY, 'client', id], queryFn: () => api.get<FreelanceClientDetail>(`/freelance/clients/${id}`) });
+/** What deleting the client would remove (asked only while the confirmation is open). */
+export const useFreelanceClientDeletion = (id: number, enabled: boolean) =>
+  useQuery({ queryKey: [FREELANCE_KEY, 'client', id, 'deletion'], queryFn: () => api.get<FreelanceClientDeletion>(`/freelance/clients/${id}/deletion`), enabled, staleTime: 0 });
 export const useFreelanceProjects = () => useQuery({ queryKey: [FREELANCE_KEY, 'projects'], queryFn: () => api.get<FreelanceProjectSummary[]>('/freelance/projects') });
 export const useFreelanceProject = (id: number) => useQuery({ queryKey: [FREELANCE_KEY, 'project', id], queryFn: () => api.get<FreelanceProjectDetail>(`/freelance/projects/${id}`) });
 export const useFreelanceObligations = () => useQuery({ queryKey: [FREELANCE_KEY, 'obligations'], queryFn: () => api.get<FreelanceObligation[]>('/freelance/obligations') });
@@ -28,6 +31,7 @@ export function useFreelanceMutations() {
     deleteTag: useM((id: number) => api.delete<FreelanceTag[]>(`/freelance/tags/${id}`)),
     createClient: useM((body: unknown) => api.post<FreelanceClientDetail>('/freelance/clients', body)),
     updateClient: useM(({ id, body }: { id: number; body: unknown }) => api.put<FreelanceClientDetail>(`/freelance/clients/${id}`, body)),
+    deleteClient: useM((id: number) => api.delete<FreelanceClientDeletion>(`/freelance/clients/${id}`)),
     archiveClient: useM(({ id, archived }: { id: number; archived: boolean }) => api.post<FreelanceClientDetail>(`/freelance/clients/${id}/${archived ? 'archive' : 'restore'}`, {})),
     createProject: useM((body: unknown) => api.post<FreelanceProjectDetail>('/freelance/projects', body)),
     updateProject: useM(({ id, body }: { id: number; body: unknown }) => api.put<FreelanceProjectDetail>(`/freelance/projects/${id}`, body)),

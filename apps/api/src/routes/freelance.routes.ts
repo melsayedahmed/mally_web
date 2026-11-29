@@ -40,6 +40,9 @@ export function freelanceRoutes(app: FastifyInstance, db: Database) {
   app.put('/api/freelance/clients/:id', async (req) => ({ data: await freelance.updateClient(db, id(req), validate(freelanceClientSchema, req.body), todayOf(req)) }));
   app.post('/api/freelance/clients/:id/archive', async (req) => ({ data: await freelance.setClientArchived(db, id(req), true, todayOf(req)) }));
   app.post('/api/freelance/clients/:id/restore', async (req) => ({ data: await freelance.setClientArchived(db, id(req), false, todayOf(req)) }));
+  // What deleting would remove (nothing changes), then the deletion itself.
+  app.get('/api/freelance/clients/:id/deletion', async (req) => ({ data: await freelance.clientDeletion(db, id(req)) }));
+  app.delete('/api/freelance/clients/:id', async (req) => ({ data: await freelance.deleteClient(db, id(req)) }));
 
   // Projects
   app.get('/api/freelance/projects', async (req) => ({ data: await freelance.listProjects(db, todayOf(req)) }));
