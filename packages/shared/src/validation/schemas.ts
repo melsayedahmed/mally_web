@@ -1058,6 +1058,11 @@ export const associationPaymentCreateSchema = z.object({
   walletId: entityId,
   amount: positiveMoney.optional(),
   notes: optionalText(),
+  /**
+   * "تطبيق رسوم العملية": the paying wallet's fee rule (InstaPay, a wallet's transfer fee…) applies on top of the
+   * installment — default on. Only the choice is sent: the fee and the total are always worked out by the server.
+   */
+  applyFee: z.boolean().optional(),
 });
 export type AssociationPaymentCreate = z.infer<typeof associationPaymentCreateSchema>;
 
@@ -1075,6 +1080,8 @@ export const associationPaymentUpdateSchema = z.object({
   date: isoDate.optional(),
   walletId: entityId.optional(),
   notes: optionalText().optional(),
+  /** Changing it (or the wallet) works the fee out again with the wallet's current rule. */
+  applyFee: z.boolean().optional(),
 });
 export type AssociationPaymentUpdate = z.infer<typeof associationPaymentUpdateSchema>;
 

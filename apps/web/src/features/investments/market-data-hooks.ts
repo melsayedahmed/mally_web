@@ -23,6 +23,8 @@ export interface BulkPriceRowInput {
   assetId?: number;
   symbol?: string;
   date: string;
+  /** "HH:MM" Cairo for an intraday reading; null / absent for the day's close. */
+  time?: string | null;
   price: string;
   open?: string | null;
   high?: string | null;

@@ -50,6 +50,13 @@ export interface PoliteHttpConfig {
   now?: () => number;
 }
 
+/** A head that names the page. */
+const HEAD_TITLE = /<title[\s>]|<meta[^>]+(?:property|name)=["']og:title["']/i;
+/** The only tags kept from after the head when the page streams its metadata there. */
+const STREAMED_META = /(?:property|name)=["'](?:og:title|article:published_time)["']/i;
+/** Icons' <svg> (with their own <title>) removed — one cut off by the read limit too. */
+const withoutSvg = (html: string) => html.replace(/<svg\b[\s\S]*?(?:<\/svg>|$)/gi, '');
+
 export const NEWS_USER_AGENT = 'PFM-News/1.0 (personal finance app; headline and link only; low-rate)';
 const BLOCK_PAGE = /Request Rejected|You are not authorized to access|Attention Required|cf-chl|captcha/i;
 
@@ -98,13 +105,27 @@ export function createPoliteHttp(cfg: PoliteHttpConfig = {}) {
       if (done) break;
       bytes += value.byteLength;
       out += dec.decode(value, { stream: true });
-      if (bytes >= maxBytes || (headOnly && /<\/head>/i.test(out))) break;
+      if (bytes >= maxBytes) break;
+      if (headOnly) {
+        const end = out.search(/<\/head>/i);
+        // The head names the page; or (streamed metadata, e.g. Next.js) its title follows the head: read up to it.
+        if (end >= 0 && (HEAD_TITLE.test(out.slice(0, end)) || /<\/title>/i.test(withoutSvg(out.slice(end))))) break;
+      }
     }
     await reader.cancel().catch(() => undefined);
     if (headOnly) {
-      // Keep only the head: the rest of the chunk that contained </head> is dropped, never parsed or stored.
+      // Keep only the head: the rest of the page is dropped, never parsed or stored — except, when the head has no
+      // title, the page's own <title> and title/time <meta> tags streamed after it (icons' <svg><title> excluded).
       const end = out.search(/<\/head>/i);
-      if (end >= 0) out = out.slice(0, end + 7);
+      if (end >= 0) {
+        const head = out.slice(0, end);
+        if (HEAD_TITLE.test(head)) out = `${head}</head>`;
+        else {
+          const rest = withoutSvg(out.slice(end));
+          const tags = [rest.match(/<title[^>]*>[\s\S]*?<\/title>/i)?.[0], ...(rest.match(/<meta\b[^>]*>/gi) ?? []).filter((m) => STREAMED_META.test(m))];
+          out = `${head}${tags.filter(Boolean).join('')}</head>`;
+        }
+      }
     }
     return out.length > maxBytes ? out.slice(0, maxBytes) : out;
   }

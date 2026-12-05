@@ -612,7 +612,17 @@ export interface InvestmentDashboard {
   /** Received dividends (net) — income already in the portfolios. */
   dividends: { ytd: MoneyString; last12m: MoneyString; all: MoneyString };
   /** All active portfolios combined, time-weighted. */
-  performance: { period: ReturnPeriod; twr: string | null; available: boolean; startsAtInception: boolean; endDate: IsoDate | null }[];
+  performance: {
+    period: ReturnPeriod;
+    twr: string | null;
+    available: boolean;
+    startsAtInception: boolean;
+    endDate: IsoDate | null;
+    /** Return on invested capital (gain ÷ peak capital), percent — the primary figure; and the gain itself. */
+    capitalReturn?: string | null;
+    gain?: string | null;
+    smallStart?: PeriodReturn['smallStart'];
+  }[];
   /** Portfolios left out of the combined performance (manual valuation not recorded from the start). */
   performanceExcluded: number;
   indices: BenchmarkStatus[];

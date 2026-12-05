@@ -13,16 +13,108 @@ import { t } from '../i18n';
 import { type CorporateEvent, PRICE_PATTERN, eventPriceFactor, priceAdjustment } from './engine';
 import { barProblems, indexPoints, optionalVolume, sharePrice } from './schemas';
 
+// ---------------------------------------------------------------- the trading session (Cairo time)
+
+/** EGX's continuous trading session, Africa/Cairo. */
+export const MARKET_OPEN_TIME = '10:00';
+/**
+ * The official close. A day's price recorded without a time IS that day's close and sorts at this time; a reading
+ * typed at exactly this time in a bulk import is saved as the close. On a day with a close, no reading may be at or
+ * after it (the close is the day's last price).
+ */
+export const MARKET_CLOSE_TIME = '14:30';
+/** "YYYY-MM-DD HH:MM" of a price: its time, or the official close for a day's price. Sorts chronologically as text. */
+export const priceInstant = (p: { priceDate: string; priceTime: string | null }): string => `${p.priceDate} ${p.priceTime ?? MARKET_CLOSE_TIME}`;
+
+// ---------------------------------------------------------------- intraday (hourly) series
+
+/** The most calendar days one intraday chart covers (three months). */
+export const INTRADAY_MAX_DAYS = 92;
+
+export interface IntradayReading {
+  /** "HH:MM" Cairo; the official close at MARKET_CLOSE_TIME. */
+  time: string;
+  price: string;
+  /** The day's recorded close (a price without a time). */
+  official: boolean;
+}
+export interface IntradayHour {
+  /** "HH:00" Cairo: the hour the readings fall in. */
+  hour: string;
+  open: string;
+  high: string;
+  low: string;
+  close: string;
+  /** Readings in the hour (including the close when it falls in it). */
+  count: number;
+}
+export interface IntradaySession {
+  date: IsoDate;
+  readings: IntradayReading[];
+  hourly: IntradayHour[];
+  /** The recorded close of the day, or null when only intraday readings were recorded. */
+  close: string | null;
+  /** Only the close was recorded (no intraday reading): a single point, nothing in between is drawn. */
+  closeOnly: boolean;
+}
+
+/**
+ * Recorded prices of one stock grouped into trading sessions (oldest first): each session's readings in time order
+ * (its untimed price is the close at 14:30) and their hourly bars (first, highest, lowest and last reading of each
+ * hour). Only days with a recorded price are sessions — weekends, holidays and days you did not record are absent,
+ * never filled in.
+ */
+export function intradaySessions(points: readonly { date: IsoDate; time: string | null; price: string }[]): IntradaySession[] {
+  const byDay = new Map<IsoDate, IntradayReading[]>();
+  for (const p of points) {
+    const list = byDay.get(p.date) ?? [];
+    list.push({ time: p.time ?? MARKET_CLOSE_TIME, price: new FinanceDecimal(p.price).toFixed(), official: p.time === null });
+    byDay.set(p.date, list);
+  }
+  return [...byDay.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([date, list]) => {
+      // By time; at the same minute the close comes last (it is the day's last price).
+      const readings = list.sort((a, b) => a.time.localeCompare(b.time) || Number(a.official) - Number(b.official));
+      const hours = new Map<string, IntradayReading[]>();
+      for (const r of readings) hours.set(`${r.time.slice(0, 2)}:00`, [...(hours.get(`${r.time.slice(0, 2)}:00`) ?? []), r]);
+      const hourly = [...hours.entries()].map(([hour, rs]): IntradayHour => {
+        const prices = rs.map((r) => new FinanceDecimal(r.price));
+        return {
+          hour,
+          open: rs[0]!.price,
+          high: FinanceDecimal.max(...prices).toFixed(),
+          low: FinanceDecimal.min(...prices).toFixed(),
+          close: rs.at(-1)!.price,
+          count: rs.length,
+        };
+      });
+      const close = readings.find((r) => r.official)?.price ?? null;
+      return { date, readings, hourly, close, closeOnly: readings.length === 1 && readings[0]!.official };
+    });
+}
+
 // ---------------------------------------------------------------- bulk prices (validated by the API)
 
 export const BULK_PRICE_METHODS = ['bulk', 'paste', 'csv'] as const;
 export type BulkPriceMethod = (typeof BULK_PRICE_METHODS)[number];
-/** Rows one bulk save accepts (a year of daily prices for ~20 stocks). */
-export const BULK_PRICE_MAX_ROWS = 5000;
+/**
+ * Rows one bulk save accepts: a year of daily prices for ~40 stocks, or three months of hourly readings (5 a
+ * session × ~65 sessions) for ~60.
+ */
+export const BULK_PRICE_MAX_ROWS = 20000;
 
 const optionalBar = z.preprocess((v) => (v === '' || v === undefined ? null : v), sharePrice.nullable()).optional().transform((v) => v ?? null);
+/** "HH:MM" (24-hour, Cairo); empty = the day's close. */
+const optionalTime = z
+  .preprocess((v) => (v === '' || v === undefined ? null : v), z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, { error: t('الوقت بصيغة HH:MM') }).nullable())
+  .optional()
+  .transform((v) => v ?? null);
 
-/** One row: which stock (one of your assets, or a symbol — every asset with it), the day, the close and optional OHLCV. */
+/**
+ * One row: which stock (one of your assets, or a symbol — every asset with it), the day, an optional time, the price
+ * and, for a day's close only, optional OHLCV. A row timed at the official close (14:30) is the day's close.
+ */
 export const bulkPriceRowSchema = z
   .object({
     assetId: z.number().int().positive().optional(),
@@ -33,15 +125,17 @@ export const bulkPriceRowSchema = z
       .regex(/^[A-Z0-9.]{1,20}$/, { error: t('رمز غير صالح') })
       .optional(),
     date: isoDate,
+    time: optionalTime,
     price: sharePrice,
     open: optionalBar,
     high: optionalBar,
     low: optionalBar,
     volume: optionalVolume.optional().transform((v) => v ?? null),
   })
+  .transform((v) => (v.time === MARKET_CLOSE_TIME ? { ...v, time: null } : v))
   .superRefine((v, ctx) => {
     if (!v.assetId && !v.symbol) ctx.addIssue({ code: 'custom', path: ['symbol'], message: t('حدد السهم') });
-    for (const p of barProblems(v)) ctx.addIssue({ code: 'custom', path: [p.path], message: p.message });
+    for (const p of barProblems({ ...v, priceTime: v.time })) ctx.addIssue({ code: 'custom', path: [p.path === 'priceTime' ? 'time' : p.path], message: p.message });
   });
 export type BulkPriceRow = z.output<typeof bulkPriceRowSchema>;
 
@@ -66,6 +160,14 @@ export interface BulkPricesResult {
   updated: number;
   unchanged: number;
   issues: BulkRowIssue[];
+  /**
+   * Saved, but worth a look: a price more than the daily limit (20%) away from the stock's previous close within a
+   * week (a typo, or a corporate action to record), or a reading outside the day's recorded high–low.
+   */
+  warnings?: BulkRowIssue[];
+  /** Of `records`: intraday readings (with a time) and days' closes. */
+  readings?: number;
+  closes?: number;
   /** Portfolios whose prices changed. */
   portfolioIds: number[];
   /**
@@ -101,12 +203,13 @@ export type BulkIndexClosesInput = z.output<typeof bulkIndexClosesSchema>;
 
 // ---------------------------------------------------------------- reading a pasted / CSV table
 
-export type PriceTableColumn = 'symbol' | 'name' | 'date' | 'close' | 'open' | 'high' | 'low' | 'volume' | 'benchmark';
+export type PriceTableColumn = 'symbol' | 'name' | 'date' | 'time' | 'close' | 'open' | 'high' | 'low' | 'volume' | 'benchmark';
 
 const HEADERS: Record<PriceTableColumn, readonly string[]> = {
   symbol: ['symbol', 'ticker', 'code', 'الرمز', 'رمز', 'كود', 'رمز السهم'],
   name: ['name', 'stock', 'company', 'الاسم', 'السهم', 'الشركة', 'اسم السهم'],
-  date: ['date', 'day', 'trading date', 'التاريخ', 'تاريخ', 'اليوم'],
+  date: ['date', 'day', 'trading date', 'datetime', 'date time', 'timestamp', 'التاريخ', 'تاريخ', 'اليوم', 'التاريخ والوقت'],
+  time: ['time', 'hour', 'الوقت', 'وقت', 'الساعة', 'الساعه'],
   close: ['close', 'price', 'last', 'closing price', 'nav', 'الإغلاق', 'الاغلاق', 'إغلاق', 'اغلاق', 'السعر', 'سعر الإغلاق', 'سعر الاغلاق', 'سعر الوثيقة', 'آخر سعر', 'اخر سعر'],
   open: ['open', 'opening', 'الفتح', 'فتح', 'سعر الفتح', 'الافتتاح'],
   high: ['high', 'max', 'الأعلى', 'الاعلى', 'أعلى', 'اعلى', 'أعلى سعر', 'اعلى سعر'],
@@ -175,6 +278,33 @@ export function readTableDate(raw: string): IsoDate | null {
   return date.toISOString().slice(0, 10) as IsoDate;
 }
 
+/**
+ * A time of day as written — "11:00", "9:05", "11:00:00", "2:30 PM", "2:30 م" — as 24-hour "HH:MM"; null when it is
+ * not one. Seconds are accepted only when they are zero (readings are kept to the minute; nothing is rounded).
+ */
+export function readTableTime(raw: string): string | null {
+  const s = westernDigits(raw).trim().toLowerCase().replace(/\s+/g, ' ');
+  const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.|ص|م)?$/.exec(s);
+  if (!m) return null;
+  let h = Number(m[1]);
+  const min = Number(m[2]);
+  if (m[3] !== undefined && Number(m[3]) !== 0) return null;
+  const half = m[4] ? (/^(pm|p\.m\.|م)$/.test(m[4]) ? 'pm' : 'am') : null;
+  if (half) {
+    if (h < 1 || h > 12) return null;
+    h = (h % 12) + (half === 'pm' ? 12 : 0);
+  }
+  if (h > 23 || min > 59) return null;
+  return `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
+}
+
+/** A date cell that carries its time too ("2026-11-04 11:00", "04/11/2026 2:30 PM", "2026-11-04T11:00"). */
+function splitDateTime(raw: string): { date: string; time: string | null } {
+  const s = westernDigits(raw).trim();
+  const m = /^(\S+?)(?:[T\s,]+)(\d{1,2}:\d{2}(?::\d{2})?(?:\s*(?:[AaPp]\.?[Mm]\.?|ص|م))?)$/.exec(s);
+  return m ? { date: m[1]!, time: m[2]! } : { date: s, time: null };
+}
+
 /** A number as written ("1,234.50", "١٢٣٤٫٥", "12.30 ج.م"): the decimal, or null when it is not one. */
 export function readTableNumber(raw: string): string | null {
   // Only text around the number is dropped (a currency like "ج.م" or "EGP"); the number itself must be clean.
@@ -190,6 +320,8 @@ export interface PriceTableRow {
   name: string | null;
   benchmark: string | null;
   date: IsoDate | null;
+  /** "HH:MM" Cairo when the row is an intraday reading; null for a day's close (no time, or the close time itself). */
+  time: string | null;
   close: string | null;
   open: string | null;
   high: string | null;
@@ -246,10 +378,20 @@ export function readPriceTable(text: string, opts: { defaultDate?: IsoDate | nul
     if (symbolRaw && !symbol) errors.push(t('رمز غير صالح: {0}', [at('symbol')]));
     const name = at('name') || null;
     const benchmark = at('benchmark') ? westernDigits(at('benchmark')).toUpperCase().replace(/[\s_-]+/g, '') : null;
-    const dateRaw = at('date');
+    const both = splitDateTime(at('date'));
+    const dateRaw = both.date;
     const date = dateRaw ? readTableDate(dateRaw) : (opts.defaultDate ?? null);
     if (dateRaw && !date) errors.push(t('تاريخ غير صالح: {0}', [dateRaw]));
     if (!date && !dateRaw) errors.push(t('التاريخ مطلوب'));
+    const timeRaw = at('time') || both.time || '';
+    let time = timeRaw ? readTableTime(timeRaw) : null;
+    if (timeRaw && time === null) errors.push(t('وقت غير صالح: {0} (الصيغة 11:00 أو 2:30 PM، بالدقيقة)', [timeRaw]));
+    if (opts.kind === 'index' && time !== null) {
+      errors.push(t('قيم المؤشرات يومية فقط (بدون وقت)'));
+      time = null;
+    }
+    // A reading at the official close is the day's close.
+    if (time === MARKET_CLOSE_TIME) time = null;
     const close = num('close', t('السعر'));
     if (close === null && !at('close')) errors.push(t('السعر مطلوب'));
     if (close !== null && !(PRICE_PATTERN.test(close) && new FinanceDecimal(close).gt(0))) errors.push(t('السعر رقم موجب بحد أقصى 4 منازل عشرية'));
@@ -261,8 +403,8 @@ export function readPriceTable(text: string, opts: { defaultDate?: IsoDate | nul
     const volume = volRaw ? (/^\d{1,20}$/.test(volDigits) ? volDigits : null) : null;
     if (volRaw && volume === null) errors.push(t('حجم التداول غير صالح: {0}', [volRaw]));
     if (opts.kind === 'index' ? !benchmark : !symbol && !name) errors.push(opts.kind === 'index' ? t('المؤشر مطلوب') : t('حدد السهم بالرمز أو الاسم'));
-    if (close !== null && errors.length === 0) for (const p of barProblems({ price: close, open, high, low, volume })) errors.push(p.message);
-    return { line: i + (hasHeader ? 2 : 1), symbol, name, benchmark, date, close, open, high, low, volume, errors };
+    if (close !== null && errors.length === 0) for (const p of barProblems({ price: close, priceTime: time, open, high, low, volume })) errors.push(p.message);
+    return { line: i + (hasHeader ? 2 : 1), symbol, name, benchmark, date, time, close, open, high, low, volume, errors };
   });
   return { columns, hasHeader, rows };
 }

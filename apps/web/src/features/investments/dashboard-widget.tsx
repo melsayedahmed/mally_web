@@ -118,10 +118,11 @@ function WidgetBody({ d }: { d: InvestmentDashboard }) {
           <MoneyText value={d.dividends[divPeriod]} />
         </Stat>
         <Stat
-          label={tl('الأداء (موزون زمنياً)')}
+          label={tl('الأداء (على رأس المال)')}
           hint={<PeriodSelect label={tl('فترة الأداء')} value={perf} options={d.performance.map((x) => [x.period, RETURN_PERIOD_LABELS[x.period]] as const)} onChange={setPerf} />}
         >
-          {p?.available ? <PercentPill percent={p.twr} className="text-sm" /> : <span className="text-sm font-medium text-slate-400">{tl('غير متاح')}</span>}
+          {p?.available ? <PercentPill percent={p.capitalReturn ?? p.twr} className="text-sm" /> : <span className="text-sm font-medium text-slate-400">{tl('غير متاح')}</span>}
+          {p?.available && p.capitalReturn && <span className="block text-[10px] font-normal text-slate-500">{tl('زمني {0}%', [p.twr ?? '—'])}{p.smallStart ? ' ⚠' : ''}</span>}
         </Stat>
       </div>
       <p className="-mt-1 text-[11px] leading-4 text-slate-500">

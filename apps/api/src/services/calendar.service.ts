@@ -4,7 +4,8 @@
  * Read only: every event comes from the service or table that already owns
  * its schedule — recurring rules and their occurrences, the payday plan, the
  * card dues, the association timeline, the certificate returns, the loan
- * installments, debts and loans, freelance obligations and life events — so the
+ * installments, debts and loans, freelance obligations and life events — plus the
+ * account's own tasks (tasks.service), the one thing kept for the calendar itself — so the
  * calendar always agrees with each feature's own page. Each event is keyed
  * by its record and date; a key seen twice is kept once.
  */
@@ -26,6 +27,7 @@ import {
   type RecurringKind,
   addDays,
   calendarStatusOf,
+  currentTime,
   firstIndexOnOrAfter,
   obligationState,
   occurrenceDate,
@@ -36,6 +38,7 @@ import { getAssociation, listAssociations } from './associations.service';
 import { allCardDues } from './credit-card.service';
 import { accountCurrency } from './currency.service';
 import { paymentsBetween } from './salary.service';
+import { taskCalendarItems } from './tasks.service';
 
 interface Wallets {
   get(id: number | null): { name: string; currency: string } | undefined;
@@ -47,6 +50,8 @@ type Draft = Omit<CalendarEvent, 'key' | 'type' | 'flow' | 'currency' | 'walletN
   currency?: string;
   /** done / skipped, or null to work it out from the date. */
   state: 'done' | 'skipped' | 'overdue' | null;
+  /** The status as its owner works it out (tasks: a deadline or a time of day), used as it is. */
+  status?: CalendarStatus;
 };
 
 const money = (v: string | null | undefined): MoneyString | null => (v === null || v === undefined ? null : Money.of(v).toString());
@@ -407,6 +412,24 @@ async function lifeEventEvents(q: Queryable, from: IsoDate, to: IsoDate): Promis
   ];
 }
 
+/** Tasks (calls, meetings, follow-ups…): no amount and no wallet; their state is the task's own (tasks.service). */
+async function taskEvents(q: Queryable, from: IsoDate, to: IsoDate, today: IsoDate): Promise<Draft[]> {
+  return (await taskCalendarItems(q, from, to, today, currentTime())).map((i) => ({
+    source: 'task',
+    record: i.record,
+    date: i.date,
+    name: i.name,
+    number: null,
+    count: null,
+    amount: null,
+    total: null,
+    walletId: null,
+    url: i.url,
+    state: null,
+    status: i.status,
+  }));
+}
+
 // ---------------------------------------------------------------- assembling
 
 async function walletsOf(q: Queryable): Promise<Wallets> {
@@ -417,7 +440,8 @@ async function walletsOf(q: Queryable): Promise<Wallets> {
 
 function finish(d: Draft, wallets: Wallets, account: string, today: IsoDate): CalendarEvent {
   const wallet = wallets.get(d.walletId);
-  const status: CalendarStatus = d.state === 'done' || d.state === 'skipped' ? d.state : d.state === 'overdue' && d.date < today ? 'overdue' : calendarStatusOf(d.date, today);
+  const status: CalendarStatus =
+    d.status ?? (d.state === 'done' || d.state === 'skipped' ? d.state : d.state === 'overdue' && d.date < today ? 'overdue' : calendarStatusOf(d.date, today));
   return {
     key: `${d.source}:${d.record}:${d.date}`,
     type: CALENDAR_SOURCE_TYPE[d.source],
@@ -485,6 +509,7 @@ export async function getCalendar(q: Queryable, query: CalendarQuery, today: Iso
     dueDateEvents(q, start, end),
     freelanceEvents(q, start, end, today),
     lifeEvents ? lifeEventEvents(q, start, end) : Promise.resolve([]),
+    taskEvents(q, start, end, today),
   ]);
   const seen = new Map<string, CalendarEvent>();
   for (const d of lists.flat()) {

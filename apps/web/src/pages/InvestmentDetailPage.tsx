@@ -10,7 +10,7 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { segment, segmented } from '../components/ui/Filters';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
 import { useToast } from '../components/ui/Toast';
-import { AssetFormModal, NotesModal, PortfolioFormModal, PriceModal, ReverseModal, TransactionModal, ValuationModal, ValuationModeModal } from '../features/investments/forms';
+import { AssetFormModal, FeeCategoryModal, NotesModal, PortfolioFormModal, PriceModal, ReverseModal, TransactionModal, ValuationModal, ValuationModeModal } from '../features/investments/forms';
 import { AlertModal, AlertsPanel } from '../features/investments/alerts';
 import { AllocationSection } from '../features/investments/allocation';
 import { CloudsPanel } from '../features/investments/clouds';
@@ -25,6 +25,8 @@ import { type HistoryTarget, HistoryModal } from '../features/investments/histor
 import { type HoldingAction, HoldingDetails, HoldingsTable } from '../features/investments/holdings';
 import { useAlerts, useInvestmentMutations, useInvestments, usePortfolio } from '../features/investments/hooks';
 import { PerformanceSummary } from '../features/investments/summary';
+import { PendingOrdersPanel, usePendingOrders } from '../features/investments/pending-orders';
+import { PerformanceSettings } from '../features/investments/performance-settings';
 import { InvestmentSectionNav } from '../features/investments/section-nav';
 import { PORTFOLIO_TAB_GROUPS, type PortfolioTab, groupOfTab, tabFromParam } from '../features/investments/tabs';
 import { TransactionsTable } from '../features/investments/transactions';
@@ -41,6 +43,7 @@ type Dialog =
   | { type: 'correct'; tx: InvestmentTransaction }
   | { type: 'reverse'; tx: InvestmentTransaction }
   | { type: 'notes'; tx: InvestmentTransaction }
+  | { type: 'fee-category'; tx: InvestmentTransaction }
   | { type: 'asset'; assetId?: number }
   | { type: 'details'; assetId: number }
   | { type: 'alert'; assetId?: number }
@@ -86,6 +89,7 @@ export function InvestmentDetailPage() {
   const q = usePortfolio(id);
   const all = useInvestments();
   const alerts = useAlerts(Number.isInteger(id) ? id : undefined);
+  const pendingOrders = usePendingOrders({ portfolioId: id });
   const navigate = useNavigate();
   const toast = useToast();
   const { setStatus, setSettlementDays, removePortfolio, removeValuation, removePrice, removeAsset } = useInvestmentMutations();
@@ -125,6 +129,8 @@ export function InvestmentDetailPage() {
   const alertCounts = new Map<number, number>();
   for (const a of alerts.data ?? []) if (a.status === 'active') alertCounts.set(a.assetId, (alertCounts.get(a.assetId) ?? 0) + 1);
   const triggeredAlerts = (alerts.data ?? []).filter((a) => a.status === 'triggered').length;
+  const openOrders = (pendingOrders.data ?? []).filter((o) => o.status === 'pending');
+  const nearOrders = openOrders.filter((o) => o.near).length;
 
   const onHolding = (a: HoldingAction) => {
     if (a.type === 'addStock') return setDialog({ type: 'asset' });
@@ -156,6 +162,7 @@ export function InvestmentDetailPage() {
     { key: 'actions', label: tl('الإجراءات المؤسسية') },
     { key: 'journal', label: tl('سجل القرارات') },
     { key: 'alerts', label: triggeredAlerts ? tl('التنبيهات ({0} تحقق)', [triggeredAlerts]) : tl('التنبيهات') },
+    { key: 'orders', label: nearOrders ? tl('الأوامر المعلقة ({0} قريب)', [nearOrders]) : openOrders.length ? tl('الأوامر المعلقة ({0})', [openOrders.length]) : tl('الأوامر المعلقة') },
     { key: 'performance', label: tl('الأداء والمخاطر') },
     { key: 'whatif', label: tl('ماذا لو؟') },
     { key: 'rebalance', label: tl('إعادة التوازن') },
@@ -266,6 +273,7 @@ export function InvestmentDetailPage() {
                 onReverse={(tx) => setDialog({ type: 'reverse', tx })}
                 onCorrect={(tx) => setDialog({ type: 'correct', tx })}
                 onNotes={(tx) => setDialog({ type: 'notes', tx })}
+                onFeeCategory={(tx) => setDialog({ type: 'fee-category', tx })}
                 onHistory={(tx) => setDialog({ type: 'history', target: { kind: 'transactions', id: tx.id, title: txTitle(tx) } })}
               />
             </div>
@@ -290,6 +298,7 @@ export function InvestmentDetailPage() {
               <AlertsPanel detail={d} />
             </div>
           )}
+          {tab === 'orders' && <PendingOrdersPanel portfolioId={d.portfolio.id} assets={d.assets} active={d.portfolio.status === 'active'} />}
           {tab === 'performance' && <PerformanceAnalysisPanel detail={d} />}
           {tab === 'prices' && (
             <div className="flex flex-col gap-4 p-4 sm:p-5">
@@ -383,6 +392,8 @@ export function InvestmentDetailPage() {
                 <FundingExplainer />
               </div>
 
+              <PerformanceSettings portfolio={d.portfolio} />
+
               <div className="flex flex-col gap-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">{tl('رأس المال')}</h3>
@@ -464,6 +475,7 @@ export function InvestmentDetailPage() {
       {dialog?.type === 'correct' && <TransactionModal detail={d} correcting={dialog.tx} onClose={close} />}
       {dialog?.type === 'reverse' && <ReverseModal tx={dialog.tx} onClose={close} />}
       {dialog?.type === 'notes' && <NotesModal tx={dialog.tx} onClose={close} />}
+      {dialog?.type === 'fee-category' && <FeeCategoryModal tx={dialog.tx} onClose={close} />}
       {dialog?.type === 'asset' && <AssetFormModal detail={d} asset={editing} onClose={close} onAdded={(assetId) => setDialog({ type: 'tx', txType: 'buy', assetId })} />}
       {dialog?.type === 'price' && <PriceModal detail={d} assetId={dialog.assetId} record={dialog.record} onClose={close} />}
       {dialog?.type === 'valuation' && <ValuationModal detail={d} record={dialog.record} onClose={close} />}

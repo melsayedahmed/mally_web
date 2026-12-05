@@ -8,7 +8,8 @@ import { intelligencePortfolioPath, intelligenceStockPath } from '../features/in
 import { IntelligenceNotFound, IntelligenceShell, routeId } from '../features/investments/intelligence-shell';
 import { RelatedNewsPanel } from '../features/investments/market-intel';
 import { AdjustedPricesPanel } from '../features/investments/adjusted-prices';
-import { TechnicalChartPanel } from '../features/investments/technical-chart';
+import { StockChartPanel } from '../features/investments/intraday-chart';
+import { PendingOrdersPanel } from '../features/investments/pending-orders';
 import { FundamentalsPanel } from '../features/investments/fundamentals';
 import { ApiError } from '../lib/api';
 
@@ -54,7 +55,8 @@ export function IntelligenceStockPage() {
       ) : (
         <>
           <StockAnalysisView data={q.data} />
-          <TechnicalChartPanel assetId={id} />
+          <PendingOrdersPanel portfolioId={q.data.portfolioId} assets={[{ id, name: q.data.name, symbol: q.data.symbol }]} assetId={id} />
+          <StockChartPanel assetId={id} />
           <AdjustedPricesPanel assetId={id} />
           <FundamentalsPanel assetId={id} />
           <RelatedNewsPanel assetIds={[id]} />

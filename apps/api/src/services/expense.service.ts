@@ -14,8 +14,8 @@
  * settings alone. A retried create with the same requestId returns the first
  * expense. Editing the amount, the wallet or the choice works the fee out
  * again with the wallet's current rule; other edits keep the recorded fee.
- * Expenses created elsewhere (imports, recurring, cards, salary,
- * associations) never ask for a fee.
+ * Association installments use the same rule and fee row (associations.service);
+ * other expenses created elsewhere (imports, recurring, cards, salary) never ask for a fee.
  */
 import {
   type ExpenseCreate,
@@ -65,15 +65,15 @@ function assertEditable(row: ExpenseListItem): void {
   }
 }
 
-interface ExpenseFee {
+export interface ExpenseFee {
   amount: string;
   rule: TransferFeeRule | null;
 }
 
-const NO_FEE: ExpenseFee = { amount: '0.00', rule: null };
+export const NO_FEE: ExpenseFee = { amount: '0.00', rule: null };
 
 /** The wallet's fee on an expense of `amount` — paid by that wallet itself — or none when skipped or not set. */
-function expenseFeeFor(wallet: Wallet, amount: string, apply: boolean): ExpenseFee {
+export function expenseFeeFor(wallet: Wallet, amount: string, apply: boolean): ExpenseFee {
   if (!apply) return NO_FEE;
   const rule: TransferFeeRule = { ...walletTransferFeeRule(wallet), payer: 'source' };
   const quote = quoteTransferFee(rule, amount);
@@ -81,7 +81,7 @@ function expenseFeeFor(wallet: Wallet, amount: string, apply: boolean): ExpenseF
 }
 
 /** Keep the fee row equal to the expense's recorded fee (same wallet and date). */
-async function syncFee(q: Queryable, id: number, e: { walletId: number; date: string; label: string }, fee: ExpenseFee): Promise<void> {
+export async function syncFee(q: Queryable, id: number, e: { walletId: number; date: string; label: string }, fee: ExpenseFee): Promise<void> {
   if (!Money.of(fee.amount).isPositive()) return repo.syncExpenseFeeRow(q, id, null);
   await repo.syncExpenseFeeRow(q, id, {
     amount: fee.amount,

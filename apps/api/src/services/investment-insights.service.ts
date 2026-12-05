@@ -660,7 +660,7 @@ export async function performanceAnalysis(
   const firstDate = series.find((p) => p.value !== null)?.date ?? null;
   const closes = firstDate ? await benchmarkPoints(q, market, 'EGX30', addDays(firstDate, -30)) : [];
   const compare = (period: ReturnPeriod | 'custom', from: IsoDate | null, to: IsoDate): InvestmentPeriodComparison => {
-    const r = periodReturn(series, from, to);
+    const r = periodReturn(series, from, to, { minStart: portfolio.performanceMinStart });
     const bm = r.available && closes.length ? benchmarkReturn(closes, r.baselineDate!, r.endDate!) : null;
     return { ...r, period, benchmark: bm, difference: bm?.available ? benchmarkDifference(r.twr, bm.percent) : null };
   };
@@ -876,7 +876,7 @@ export async function dashboard(q: Queryable, market: MarketData, today: IsoDate
     dividends: { ytd: sumSince(`${today.slice(0, 4)}-01-01`), last12m: sumSince(addDays(today, -364)), all: sumSince(null) },
     performance: DASHBOARD_PERIODS.map((period) => {
       const r = periodReturn(combined, periodStart(period, today), today);
-      return { period, twr: r.twr, available: r.available, startsAtInception: r.startsAtInception, endDate: r.endDate };
+      return { period, twr: r.twr, available: r.available, startsAtInception: r.startsAtInception, endDate: r.endDate, capitalReturn: r.capitalReturn ?? null, gain: r.gain, smallStart: r.smallStart ?? null };
     }),
     performanceExcluded: seriesList.length - combinable.length,
     indices: await benchmarkStatuses(q, market),

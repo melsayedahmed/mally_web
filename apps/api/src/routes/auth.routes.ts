@@ -34,6 +34,7 @@ import { validate } from '../lib/validate';
 import * as auth from '../services/auth.service';
 import * as avatar from '../services/avatar.service';
 import * as mfa from '../services/mfa.service';
+import { EXTENSION, uploadHeaders } from '../lib/image-upload';
 import { deliverEmails } from '../services/email-delivery.service';
 
 /** Route config flags read by the authentication hook in app.ts. */
@@ -164,7 +165,7 @@ export function authRoutes(app: FastifyInstance, deps: AuthRouteDeps) {
    */
   app.get('/api/account/avatar', ACCOUNT, async (req, reply) => {
     const photo = await avatar.getAvatar(db, requireUser(req).userId);
-    return reply.header('Content-Type', photo.type).send(photo.data);
+    return reply.headers(uploadHeaders(photo.type, `avatar.${EXTENSION[photo.type]}`)).send(photo.data);
   });
   /**
    * Another member's photo, for the leaderboards: by the photo's random public key (a new one on every
@@ -173,7 +174,7 @@ export function authRoutes(app: FastifyInstance, deps: AuthRouteDeps) {
   app.get('/api/avatars/:key', ACCOUNT, async (req, reply) => {
     requireUser(req);
     const photo = await avatar.getPublicAvatar(db, String((req.params as { key: string }).key));
-    return reply.header('Content-Type', photo.type).send(photo.data);
+    return reply.headers(uploadHeaders(photo.type, `avatar.${EXTENSION[photo.type]}`)).send(photo.data);
   });
   app.put('/api/account/avatar', { ...ACCOUNT, bodyLimit: 512 * 1024 }, async (req) => {
     const { userId } = requireUser(req);

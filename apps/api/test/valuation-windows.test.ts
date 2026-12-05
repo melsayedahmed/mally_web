@@ -54,7 +54,7 @@ async function expectSame(market: MarketData = NO_MARKET_DATA) {
     // The old detail listed every price, newest first (by day, the reading's time, entry order).
     const oldPrices = (
       await c().rawDb.query<{ id: number; assetId: number }>(
-        "SELECT p.id, p.asset_id AS \"assetId\" FROM investment_prices p JOIN investment_assets a ON a.id = p.asset_id WHERE a.portfolio_id = $1 ORDER BY p.price_date DESC, to_char(p.price_time, 'HH24:MI') DESC NULLS LAST, p.id DESC",
+        "SELECT p.id, p.asset_id AS \"assetId\" FROM investment_prices p JOIN investment_assets a ON a.id = p.asset_id WHERE a.portfolio_id = $1 ORDER BY p.price_date DESC, coalesce(p.price_time, '14:30'::time) DESC, p.id DESC",
         [id],
       )
     ).rows;

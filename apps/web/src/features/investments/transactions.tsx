@@ -7,7 +7,7 @@
  * replay the whole history and are refused if a later sale would oversell.
  * A note alone is edited in place (nothing financial changes).
  */
-import { CLOUD_TRANSFER_TX_TYPES, INVESTMENT_TX_LABELS, type InvestmentPortfolioDetail, type InvestmentTransaction, type InvestmentTxType, Money } from '@pfm/shared';
+import { CLOUD_TRANSFER_TX_TYPES, INVESTMENT_FEE_CATEGORY_LABELS, INVESTMENT_TX_LABELS, type InvestmentPortfolioDetail, type InvestmentTransaction, type InvestmentTxType, Money } from '@pfm/shared';
 import { formatMoney } from '../../lib/money';
 import { BookOpenText, Cloud, History, NotebookPen, Pencil, Plus, Receipt, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -55,6 +55,7 @@ export function TransactionsTable({
   onCorrect,
   onReverse,
   onNotes,
+  onFeeCategory,
   onJournal,
   onHistory,
   initialAssetId,
@@ -65,6 +66,8 @@ export function TransactionsTable({
   onReverse: (t: InvestmentTransaction) => void;
   /** Edit the note only (no reversal). */
   onNotes?: (t: InvestmentTransaction) => void;
+  /** Classify a stand-alone fee (platform subscription, settlement, ...). */
+  onFeeCategory?: (t: InvestmentTransaction) => void;
   /** Write a decision-journal note about this transaction. */
   onJournal?: (t: InvestmentTransaction) => void;
   /** Show the transaction's edit history (audit log). */
@@ -97,6 +100,7 @@ export function TransactionsTable({
         : [
           { key: 'edit', label: tl('تعديل المبلغ أو التاريخ أو الكمية'), icon: <Pencil />, onSelect: () => onCorrect(t), disabled: !active },
           ...(onNotes ? [{ key: 'notes', label: tl('تعديل الملاحظة فقط'), icon: <NotebookPen />, onSelect: () => onNotes(t) }] : []),
+          ...(onFeeCategory && t.type === 'fee' ? [{ key: 'fee-category', label: tl('نوع الرسوم'), icon: <NotebookPen />, onSelect: () => onFeeCategory(t) }] : []),
           ...(onJournal ? [{ key: 'journal', label: tl('ملاحظة عن القرار'), icon: <BookOpenText />, onSelect: () => onJournal(t) }] : []),
         ]),
     ...(onHistory ? [{ key: 'history', label: tl('سجل التعديلات'), icon: <History />, onSelect: () => onHistory(t) }] : []),
@@ -183,6 +187,7 @@ export function TransactionsTable({
                           {t.correctsId && <Badge tone="info">{tl('معدّلة')}</Badge>}
                           {t.reversedAt && <Badge tone="neutral">{tl('محذوفة')}</Badge>}
                           {t.walletName && <Badge tone="brand" dot={false}>{t.type === 'deposit' ? tl('من {0}', [t.walletName]) : tl('إلى {0}', [t.walletName])}</Badge>}
+                          {t.feeCategory && <Badge tone="neutral" dot={false}>{INVESTMENT_FEE_CATEGORY_LABELS[t.feeCategory]}</Badge>}
                           {t.subscriptionId && (
                             <Link to={`/investments/subscriptions/applications/${t.subscriptionId}`} className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50">
                               <Badge tone="info" dot={false}>
@@ -235,6 +240,7 @@ export function TransactionsTable({
                     <p className="flex items-baseline justify-between gap-2">
                       <span className={cn('truncate font-semibold text-slate-900 dark:text-white', t.reversedAt && 'line-through')}>
                         {INVESTMENT_TX_LABELS[t.type]}
+                        {t.feeCategory ? ` · ${INVESTMENT_FEE_CATEGORY_LABELS[t.feeCategory]}` : ''}
                         {t.assetName ? ` · ${t.assetName}` : ''}
                       </span>
                       <span className={cn('shrink-0 font-bold', INFLOW[t.type] ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-900 dark:text-white')}>

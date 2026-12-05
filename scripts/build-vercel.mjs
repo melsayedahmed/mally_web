@@ -16,6 +16,7 @@ import { execSync } from 'node:child_process';
 import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { NATIVE_PACKAGES, copyNativeDeps } from './native-deps.mjs';
 import { build } from 'esbuild';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -61,7 +62,7 @@ await build({
   legalComments: 'none',
   // PGlite is the local-development driver and is loaded only without DATABASE_URL;
   // pg-native is an optional add-on of `pg`. Neither is used on Vercel.
-  external: ['@electric-sql/pglite', 'pg-native'],
+  external: ['@electric-sql/pglite', 'pg-native', ...NATIVE_PACKAGES],
   // CommonJS dependencies (fastify, pg) call require() for Node built-ins.
   // (Aliased: bundled ESM dependencies such as pdfkit import createRequire themselves.)
   banner: { js: "import { createRequire as __bannerCreateRequire } from 'node:module'; const require = __bannerCreateRequire(import.meta.url);" },
@@ -69,6 +70,8 @@ await build({
 });
 // Fonts for the PDF report (the bundled code looks for ./fonts next to index.mjs).
 cpSync(join(root, 'apps', 'api', 'assets', 'fonts'), join(fn, 'fonts'), { recursive: true });
+// Native packages (sharp, for image uploads) beside the function, as npm ci installed them on Vercel's Linux.
+copyNativeDeps(root, fn);
 // 60 s (the most every Vercel plan allows): an AI question can take up to three provider
 // rounds, each bounded by AI_TIMEOUT_MS (15 s recommended on Vercel).
 writeFileSync(

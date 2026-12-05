@@ -215,6 +215,7 @@ function valuesOf(portfolioId: number, e: ThndrEntry, assetId: number | null, re
     taxes: '0.00',
     netAmount: transactionNet(e.type, gross, fees, '0.00'),
     notes: `ثاندر: ${e.label}`,
+    feeCategory: e.type === 'fee' ? (e.feeCategory ?? null) : null,
     walletId: null,
     requestId,
     correctsId: null,

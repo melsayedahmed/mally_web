@@ -258,7 +258,10 @@ export interface FeesReport {
   /** Commissions and taxes on trades, separate fee / tax entries, and taxes withheld from dividends. */
   tradeFees: string;
   tradeTaxes: string;
+  /** Stand-alone fees and taxes, the platform subscription excluded. */
   otherFees: string;
+  /** Stand-alone fees classified as the trading platform's subscription (e.g. Thndr's plan). */
+  platformSubscriptions: string;
   dividendTaxes: string;
   total: string;
   /** total ÷ the period's average capital, percent: how much of the return the costs took. */
@@ -269,6 +272,35 @@ export interface FeesReport {
   turnoverPercent: string | null;
 }
 
+export interface CapitalView {
+  /** The portfolio's first recorded value (its inception) and the period measured. */
+  inception: IsoDate | null;
+  from: IsoDate;
+  to: IsoDate;
+  startValue: string;
+  /** Capital deposits and withdrawals recorded in the period, gross (a move to savings and back counts both ways). */
+  deposits: string;
+  withdrawals: string;
+  /** Net capital added (deposits − withdrawals, savings clouds included), as the value series measures it. */
+  netFlows: string;
+  endValue: string;
+  /** endValue − startValue − netFlows. */
+  gain: string;
+  peakCapital: string;
+  /** gain ÷ peakCapital, percent. */
+  capitalReturn: string | null;
+  /** Where the gain came from: sales realized in the period, the change in value of what is still held, dividends
+   *  (net), stand-alone costs (fees and taxes recorded on their own, the platform subscription included), and any rest
+   *  (e.g. cash moved to / from savings clouds, rounding) so the parts add up to the gain. */
+  realized: string;
+  unrealized: string;
+  dividends: string;
+  standaloneCosts: string;
+  other: string;
+  /** Commissions and taxes paid on trades in the period (already inside realized / unrealized). */
+  tradeCosts: string;
+}
+
 export interface PerformanceReport {
   portfolioId: number;
   asOf: IsoDate;
@@ -276,7 +308,24 @@ export interface PerformanceReport {
   to: IsoDate;
   period: string;
   /** Time-weighted (your choices) and money-weighted (your money) returns. */
-  twr: { available: boolean; percent: string | null; annual: string | null; baselineDate: IsoDate | null; endDate: IsoDate | null; gain: string | null; startValue: string | null; endValue: string | null; netFlows: string | null };
+  twr: {
+    available: boolean;
+    percent: string | null;
+    annual: string | null;
+    baselineDate: IsoDate | null;
+    endDate: IsoDate | null;
+    gain: string | null;
+    startValue: string | null;
+    endValue: string | null;
+    netFlows: string | null;
+    /** The period starts from a tiny balance: the TWR measured from the first day the value reached the threshold. */
+    smallStart?: { threshold: string; startValue: string; adjustedBaselineDate: IsoDate | null; adjustedTwr: string | null } | null;
+  };
+  /**
+   * The money view of the period — the primary figures: what you put in and took out, the value, the gain and where
+   * it came from, and the return on invested capital (gain ÷ the most capital that was in the portfolio).
+   */
+  capital?: CapitalView | null;
   mwr: MoneyWeighted;
   benchmarks: BenchmarkComparison[];
   inflation: Measured;

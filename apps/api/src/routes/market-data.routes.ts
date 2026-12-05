@@ -14,7 +14,7 @@
 import * as reports from '../services/investment-reports.service';
 import { planState } from '../services/billing.service';
 import { watchlist } from '../services/watchlist.service';
-import { type MonthlyReportResponse, tradeReviewSchema, addDays, bulkIndexClosesSchema, bulkPricesSchema, calendarEventSchema, fundamentalsSchema, idParamSchema, isoDate, referenceRatesSchema, referenceSeriesIdSchema, today } from '@pfm/shared';
+import { INTRADAY_MAX_DAYS, type MonthlyReportResponse, tradeReviewSchema, addDays, bulkIndexClosesSchema, bulkPricesSchema, calendarEventSchema, fundamentalsSchema, idParamSchema, isoDate, referenceRatesSchema, referenceSeriesIdSchema, today } from '@pfm/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Database } from '../db/client';
@@ -37,7 +37,8 @@ const calendarQuery = z.object({ from: isoDate.optional(), to: isoDate.optional(
 const yearQuery = z.object({ year: z.coerce.number().int().min(2000).max(2100).optional() });
 const monthQuery = z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, { error: 'الشهر بصيغة YYYY-MM' }).optional() });
 /** 5,000 rows of OHLCV as JSON. */
-const BULK_BODY_LIMIT = 4 * 1024 * 1024;
+const BULK_BODY_LIMIT = 6 * 1024 * 1024;
+const intradayQuery = z.object({ days: z.coerce.number().int().min(1).max(INTRADAY_MAX_DAYS).default(INTRADAY_MAX_DAYS) });
 
 export function marketDataRoutes(app: FastifyInstance, db: Database, market: MarketData) {
   app.get('/api/investments/watchlist', async () => ({ data: await watchlist(db, market, today()) }));
@@ -79,6 +80,11 @@ export function marketDataRoutes(app: FastifyInstance, db: Database, market: Mar
   });
 
   app.get('/api/investments/assets/:id/technical', async (req) => ({ data: await intelligence.technicalChart(db, market, validate(idParamSchema, req.params).id, today()) }));
+
+  /** Hourly readings and closes by session, the last ?days= calendar days (default and at most 92, Cairo times). */
+  app.get('/api/investments/assets/:id/intraday', async (req) => ({
+    data: await data.assetIntraday(db, validate(idParamSchema, req.params).id, today(), validate(intradayQuery, req.query).days),
+  }));
 
   app.get('/api/investments/assets/:id/adjusted-prices', async (req) => ({
     data: await data.assetAdjustedSeries(db, market, validate(idParamSchema, req.params).id, today()),

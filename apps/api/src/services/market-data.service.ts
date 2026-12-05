@@ -15,11 +15,17 @@ import {
   type BulkPriceSheetRow,
   type BulkPricesResult,
   type BulkRowIssue,
+  DAILY_MOVE_LIMIT_PERCENT,
   type DividendEvent,
   FinanceDecimal,
   type InvestmentAssetType,
   type IsoDate,
   MARKET_BENCHMARKS,
+  INTRADAY_MAX_DAYS,
+  type IntradaySession,
+  MARKET_CLOSE_TIME,
+  addDays,
+  intradaySessions,
   type SuspectedAction,
   adjustedSeries,
   bulkPriceRowSchema,
@@ -32,7 +38,7 @@ import { awardWithSave } from '../gamification/engine';
 import type { MarketData } from '../market-data/provider';
 import * as insightsRepo from '../repositories/investment-insights.repo';
 import * as repo from '../repositories/investments.repo';
-import { evaluateAlerts, loadComputed, overviewWith, requireAsset, requirePortfolio } from './investments.service';
+import { evaluateAlerts, eventsOf, loadComputed, overviewWith, requireAsset, requirePortfolio } from './investments.service';
 
 // ---------------------------------------------------------------- the sheet
 
@@ -82,10 +88,18 @@ interface Target {
   portfolioId: number;
 }
 
+/** "HH:MM" now in Cairo (the app's timezone). */
+const cairoTime = (now: Date) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now);
+/** Calendar days between two ISO dates. */
+const dayGap = (a: string, b: string) => (Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000;
+
 /**
  * Check every row (and, unless `dryRun`, save them all in one transaction). A symbol is saved to every asset with that
- * symbol in your active portfolios; an asset id to that asset. Refused rows: unknown stock, a future day, a day that
- * already holds timed readings, the same stock and day twice, or values that do not form a valid bar.
+ * symbol in your active portfolios; an asset id to that asset. A row without a time (or timed at the 14:30 close) is
+ * the day's close; a row with a time is an intraday reading. Refused rows: unknown stock, a future day or time, the
+ * same stock and timestamp twice, a reading at or after the close of a day that has (or gets) a close, or values that
+ * do not form a valid bar. Warnings (saved anyway): a move beyond the 20% daily limit from the previous close within a
+ * week, or a reading outside the day's recorded high–low.
  */
 export async function bulkSetPrices(
   db: Database,
@@ -93,8 +107,10 @@ export async function bulkSetPrices(
   input: { method: BulkPriceMethod; rows: unknown[] },
   today: IsoDate,
   dryRun: boolean,
+  now: Date = new Date(),
 ): Promise<BulkPricesResult> {
   const issues: BulkRowIssue[] = [];
+  const warnings: BulkRowIssue[] = [];
   const parsed: { index: number; row: BulkPriceRow }[] = [];
   input.rows.forEach((raw, index) => {
     const p = bulkPriceRowSchema.safeParse(raw);
@@ -111,9 +127,14 @@ export async function bulkSetPrices(
 
     const writes: { index: number; target: Target; row: BulkPriceRow }[] = [];
     const seen = new Map<string, number>();
+    const nowTime = cairoTime(now);
     for (const { index, row } of parsed) {
       if (row.date > today) {
         issues.push({ index, message: t('التاريخ لا يمكن أن يكون في المستقبل') });
+        continue;
+      }
+      if (row.time !== null && row.date === today && row.time > nowTime) {
+        issues.push({ index, message: t('الوقت لا يمكن أن يكون في المستقبل') });
         continue;
       }
       const targets = row.assetId ? (byId.has(row.assetId) ? [byId.get(row.assetId)!] : []) : (bySymbol.get(row.symbol!) ?? []);
@@ -122,10 +143,13 @@ export async function bulkSetPrices(
         continue;
       }
       for (const target of targets) {
-        const k = `${target.assetId}|${row.date}`;
+        const k = `${target.assetId}|${row.date}|${row.time ?? 'close'}`;
         const first = seen.get(k);
         if (first !== undefined) {
-          issues.push({ index, message: t('السهم نفسه في نفس اليوم مكرر (الصف {0})', [String(first + 1)]) });
+          issues.push({
+            index,
+            message: row.time === null ? t('سعر إغلاق السهم نفسه في نفس اليوم مكرر (الصف {0})', [String(first + 1)]) : t('السهم نفسه في نفس اليوم والوقت مكرر (الصف {0})', [String(first + 1)]),
+          });
           continue;
         }
         seen.set(k, index);
@@ -133,30 +157,102 @@ export async function bulkSetPrices(
       }
     }
     const ids = [...new Set(writes.map((w) => w.target.assetId))];
-    const dates = [...new Set(writes.map((w) => w.row.date))];
-    const timed = await repo.timedReadingDays(tx, ids, dates);
-    for (const w of writes) {
-      if (timed.has(`${w.target.assetId}|${w.row.date}`)) issues.push({ index: w.index, message: t('لهذا السهم قراءات بأوقات في هذا التاريخ؛ أدخل السعر من صفحة السهم بوقت القراءة') });
+    const dates = writes.map((w) => w.row.date).sort();
+    // What is stored around these days: the closes and readings they replace or sit beside, and the closes before
+    // them (a week back) for the daily-limit check.
+    const stored = dates.length ? await repo.pricesBetween(tx, ids, addDays(dates[0]!, -10), dates.at(-1)!) : [];
+    const storedAt = new Map(stored.map((p) => [`${p.assetId}|${p.date}|${p.time ?? 'close'}`, p]));
+    // After this save, per stock and day: its close (stored or new) and its latest reading time (stored or new).
+    const closeOf = new Map<string, { price: string; high: string | null; low: string | null; index: number | null }>();
+    const lastReading = new Map<string, { time: string; index: number | null }>();
+    for (const p of stored) {
+      const k = `${p.assetId}|${p.date}`;
+      if (p.time === null) closeOf.set(k, { price: p.price, high: p.high, low: p.low, index: null });
+      else if (!lastReading.has(k) || lastReading.get(k)!.time < p.time) lastReading.set(k, { time: p.time, index: null });
     }
-    const existing = await repo.dayPrices(tx, ids, dates);
+    for (const w of writes) {
+      const k = `${w.target.assetId}|${w.row.date}`;
+      if (w.row.time === null) {
+        const old = closeOf.get(k);
+        // The bar the day keeps: the new one, or the stored one when no new bar is given (as the save does).
+        const keep = w.row.open ?? w.row.high ?? w.row.low ?? w.row.volume;
+        closeOf.set(k, { price: w.row.price, high: keep !== null ? w.row.high : (old?.high ?? null), low: keep !== null ? w.row.low : (old?.low ?? null), index: w.index });
+      } else if (!lastReading.has(k) || lastReading.get(k)!.time < w.row.time) lastReading.set(k, { time: w.row.time, index: w.index });
+    }
+    // The close is the day's last price: no reading at or after 14:30 on a day with a close.
+    const refused = new Set<number>();
+    for (const [k, r] of lastReading) {
+      const close = closeOf.get(k);
+      if (!close || r.time < MARKET_CLOSE_TIME) continue;
+      const late = writes.filter((w) => `${w.target.assetId}|${w.row.date}` === k && w.row.time !== null && w.row.time >= MARKET_CLOSE_TIME);
+      const blamed = late.length ? late.map((w) => w.index) : close.index !== null ? [close.index] : [];
+      for (const index of blamed) {
+        if (refused.has(index)) continue;
+        refused.add(index);
+        issues.push({
+          index,
+          message: late.length
+            ? t('قراءة بعد الإغلاق الرسمي (14:30) في يوم له سعر إغلاق؛ سعر الإغلاق هو آخر سعر في اليوم')
+            : t('لهذا السهم قراءة مسجلة الساعة {0} أو بعد الإغلاق الرسمي (14:30) في هذا اليوم؛ عدّل وقتها أو احذفها قبل إضافة سعر الإغلاق', [r.time]),
+        });
+      }
+    }
+    // Accuracy checks (warnings): a reading outside the day's high–low; a move beyond the daily limit.
+    const closesByAsset = new Map<number, { date: string; price: string }[]>();
+    for (const [k, c] of closeOf) {
+      const [a, d] = k.split('|');
+      const list = closesByAsset.get(Number(a)) ?? [];
+      list.push({ date: d!, price: c.price });
+      closesByAsset.set(Number(a), list);
+    }
+    for (const list of closesByAsset.values()) list.sort((x, y) => x.date.localeCompare(y.date));
+    const limit = new FinanceDecimal(DAILY_MOVE_LIMIT_PERCENT).dividedBy(100);
+    const warned = new Set<number>();
+    for (const w of writes) {
+      if (warned.has(w.index) || refused.has(w.index)) continue;
+      const k = `${w.target.assetId}|${w.row.date}`;
+      const close = closeOf.get(k);
+      const price = new FinanceDecimal(w.row.price);
+      if (w.row.time !== null && close && ((close.high !== null && price.gt(close.high)) || (close.low !== null && price.lt(close.low)))) {
+        warned.add(w.index);
+        warnings.push({ index: w.index, message: t('القراءة {0} خارج مدى اليوم المسجل ({1} – {2})', [w.row.price, close.low ?? '—', close.high ?? '—']) });
+        continue;
+      }
+      const prev = (closesByAsset.get(w.target.assetId) ?? []).filter((c) => c.date < w.row.date).at(-1);
+      if (prev && dayGap(prev.date, w.row.date) <= 7) {
+        const move = price.dividedBy(prev.price).minus(1);
+        if (move.abs().gt(limit)) {
+          warned.add(w.index);
+          warnings.push({
+            index: w.index,
+            message: t('تغير {0}% عن إغلاق {1} ({2}) — أكبر من حد التغير اليومي؛ راجع السعر أو سجّل الإجراء المؤسسي', [move.times(100).toDecimalPlaces(1).toFixed(1), prev.date, prev.price]),
+          });
+        }
+      }
+    }
+
     let created = 0;
     let updated = 0;
     let unchanged = 0;
     for (const w of writes) {
-      const old = existing.get(`${w.target.assetId}|${w.row.date}`);
+      const old = storedAt.get(`${w.target.assetId}|${w.row.date}|${w.row.time ?? 'close'}`);
       if (old === undefined) created++;
-      else if (new FinanceDecimal(old).eq(w.row.price)) unchanged++;
+      else if (new FinanceDecimal(old.price).eq(w.row.price)) unchanged++;
       else updated++;
     }
     const portfolioIds = [...new Set(writes.map((w) => w.target.portfolioId))].sort((a, b) => a - b);
+    const readings = writes.filter((w) => w.row.time !== null);
     const result: BulkPricesResult = {
       dryRun: true,
       rows: parsed.length,
       records: writes.length,
+      readings: readings.length,
+      closes: writes.length - readings.length,
       created,
       updated,
       unchanged,
       issues: issues.sort((a, b) => a.index - b.index),
+      warnings: warnings.sort((a, b) => a.index - b.index),
       portfolioIds,
     };
     if (dryRun || issues.length) return result;
@@ -165,7 +261,14 @@ export async function bulkSetPrices(
     for (const id of portfolioIds) await requirePortfolio(tx, id, true);
     await repo.bulkUpsertPrices(
       tx,
-      writes.map((w) => ({ assetId: w.target.assetId, date: w.row.date, price: w.row.price, open: w.row.open, high: w.row.high, low: w.row.low, volume: w.row.volume })),
+      writes
+        .filter((w) => w.row.time === null)
+        .map((w) => ({ assetId: w.target.assetId, date: w.row.date, price: w.row.price, open: w.row.open, high: w.row.high, low: w.row.low, volume: w.row.volume })),
+      input.method,
+    );
+    await repo.bulkUpsertReadings(
+      tx,
+      readings.map((w) => ({ assetId: w.target.assetId, date: w.row.date, time: w.row.time!, price: w.row.price })),
       input.method,
     );
     // A changed stock price earns the day's XP once, however many were saved.
@@ -199,6 +302,48 @@ export async function bulkSetIndexCloses(db: Database, input: BulkIndexClosesInp
     for (const r of input.rows) if (await insightsRepo.setManualIndexClose(tx, r.benchmark, r.date, r.close)) changed++;
     return { ...result, dryRun: false, updated: changed, unchanged: input.rows.length - changed };
   });
+}
+
+// ---------------------------------------------------------------- intraday (hourly) chart
+
+export interface AssetIntraday {
+  assetId: number;
+  name: string;
+  symbol: string | null;
+  from: IsoDate;
+  to: IsoDate;
+  /** Times are Cairo local; a day's untimed price is its close at this time. */
+  timezone: 'Africa/Cairo';
+  closeTime: string;
+  sessions: IntradaySession[];
+  /** Days with intraday readings, and days with only a close. */
+  intradayDays: number;
+  closeOnlyDays: number;
+  /** Splits / bonus shares in the window: prices are shown as recorded (not restated), so a jump there is the action. */
+  actions: { date: IsoDate; kind: 'split' | 'bonus' | 'spinoff' }[];
+}
+
+/** One stock's recorded readings and closes over the last `days` calendar days (at most three months), by session. */
+export async function assetIntraday(q: Queryable, assetId: number, today: IsoDate, days: number): Promise<AssetIntraday> {
+  const asset = await requireAsset(q, assetId);
+  const span = Math.max(1, Math.min(INTRADAY_MAX_DAYS, Math.floor(days)));
+  const from = addDays(today, -(span - 1));
+  const points = await repo.pricesBetween(q, [assetId], from, today);
+  const sessions = intradaySessions(points.map((p) => ({ date: p.date as IsoDate, time: p.time, price: p.price })));
+  const events = await eventsOf(q, asset.portfolioId);
+  return {
+    assetId,
+    name: asset.name,
+    symbol: asset.symbol,
+    from,
+    to: today,
+    timezone: 'Africa/Cairo',
+    closeTime: MARKET_CLOSE_TIME,
+    sessions,
+    intradayDays: sessions.filter((s) => !s.closeOnly).length,
+    closeOnlyDays: sessions.filter((s) => s.closeOnly).length,
+    actions: events.filter((e) => e.assetId === assetId && e.date >= from && e.date <= today).map((e) => ({ date: e.date, kind: e.kind })),
+  };
 }
 
 // ---------------------------------------------------------------- adjusted series

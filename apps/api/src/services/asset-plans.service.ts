@@ -46,7 +46,7 @@ import type { Database, Queryable } from '../db/client';
 import { NotFoundError, ValidationError } from '../lib/errors';
 import { findNameConflict, getSystemCategory } from '../repositories/reference.repo';
 import * as tx from '../repositories/transactions.repo';
-import { detectProofType } from './billing.service';
+import { DOCUMENT_IMAGE, checkPdf, sanitizeImage, sniffType } from '../lib/image-upload';
 import { requireWallet } from './guards';
 
 // ---------------------------------------------------------------- reading
@@ -566,12 +566,20 @@ export async function addDocument(db: Database, assetId: number, input: AssetDoc
   const bytes = Buffer.from(input.data, 'base64');
   if (!bytes.length) throw new ValidationError({ data: 'اختر ملفاً' });
   if (bytes.length > ASSET_PLAN_LIMITS.documentBytes) throw new ValidationError({ data: 'الملف كبير — 2 ميجابايت على الأكثر' });
-  if (detectProofType(bytes) !== input.type) throw new ValidationError({ data: 'الملف بصيغة PDF أو PNG أو JPG أو WEBP' });
+  const sniffed = sniffType(bytes);
+  if (!sniffed || sniffed !== input.type) throw new ValidationError({ data: 'الملف بصيغة PDF أو PNG أو JPG أو WEBP' });
+  // An image is decoded and re-encoded (no metadata or hidden content); a PDF must not be able to run anything.
+  let stored: Buffer = bytes;
+  if (sniffed === 'application/pdf') checkPdf(bytes, 'data');
+  else stored = (await sanitizeImage(bytes, sniffed, DOCUMENT_IMAGE, 'data')).bytes;
+  if (stored.length > ASSET_PLAN_LIMITS.documentBytes) throw new ValidationError({ data: 'الملف كبير — 2 ميجابايت على الأكثر' });
+  // The name is a label only (downloads get a name the server chooses): no folders, no control characters.
+  const name = input.name.split(/[/\\]/).pop()!.replace(/\p{Cc}/gu, '').trim().slice(0, 120) || 'document';
   return db.transaction(async (q) => {
     await assetHead(q, assetId, true);
     const { rows } = await q.query<{ n: number }>('SELECT count(*)::int AS n FROM asset_documents WHERE asset_id = $1', [assetId]);
     if (rows[0]!.n >= ASSET_PLAN_LIMITS.documentsPerAsset) throw new FinancialRuleError('INVALID_STATE', `${ASSET_PLAN_LIMITS.documentsPerAsset} مستنداً لكل أصل على الأكثر — احذف مستنداً قديماً أولاً`);
-    await q.query('INSERT INTO asset_documents (asset_id, name, content_type, size, data) VALUES ($1, $2, $3, $4, $5)', [assetId, input.name, input.type, bytes.length, bytes]);
+    await q.query('INSERT INTO asset_documents (asset_id, name, content_type, size, data) VALUES ($1, $2, $3, $4, $5)', [assetId, name, input.type, stored.length, stored]);
     return planView(q, assetId, todayDate);
   });
 }

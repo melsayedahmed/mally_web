@@ -10,7 +10,13 @@
  * association and the wallet rows are locked, so concurrent payments can
  * neither overpay an installment nor spend the same balance twice). A
  * payment may be reversed: it stays in the history, marked, and its expense
- * leaves the ledger (the wallet gets the amount back). Totals, the period schedule (monthly / biweekly / weekly),
+ * leaves the ledger (the wallet gets the amount back). Fees: a payment from a
+ * wallet with a fee rule (InstaPay, a wallet's transfer fee…) carries that
+ * fee unless the user turns it off for the payment (applyFee, default on) —
+ * worked out here with the wallet's rule (engine/transfer-fee.ts, as for an
+ * expense), never taken from the client, recorded on the payment's expense
+ * and booked as its own «رسوم التحويل» expense (one per payment, removed with
+ * it). The installment counts the amount only; the wallet pays amount + fee. Totals, the period schedule (monthly / biweekly / weekly),
  * end date, status, today's period and monthly obligations all come from the
  * financial engine (engine/association.ts) — never computed here.
  */
@@ -67,6 +73,7 @@ import * as repo from '../repositories/associations.repo';
 import { insertExpense, insertIncome } from '../repositories/ledger.repo';
 import { findNameConflict, getSystemCategory } from '../repositories/reference.repo';
 import { assertNotOnClosedStatement } from './credit-card-guards';
+import { type ExpenseFee, expenseFeeFor, syncFee } from './expense.service';
 import { requireWallet, requireWalletForEdit } from './guards';
 import { assertWalletCovers } from './wallet.service';
 
@@ -423,21 +430,26 @@ export function payNextInstallment(db: Database, id: number, input: AssociationP
       throw new FinancialRuleError('INVALID_INPUT', 'تاريخ دفع القسط لا يمكن أن يسبق تاريخ بداية الجمعية', { field: 'date' });
     }
     const wallet = await requireWallet(tx, input.walletId, input.date);
-    await assertWalletCovers(tx, wallet, amount, `قسط الجمعية «${a.name}»`);
+    // The wallet's fee on this payment, from its own rule — the client only says whether to apply it.
+    const applyFee = input.applyFee ?? true;
+    const fee = expenseFeeFor(wallet, amount, applyFee);
+    await assertWalletCovers(tx, wallet, Money.of(amount).plus(fee.amount).toString(), `قسط الجمعية «${a.name}»`);
 
     const category = await getSystemCategory(tx, ASSOCIATIONS_CATEGORY_NAME);
     if (!category) throw new FinancialRuleError('INVALID_STATE', 'تصنيف "جمعيات" غير موجود في النظام');
 
     const installmentNumber = current + 1;
     const partial = Money.of(amount).lt(a.installmentAmount);
+    const description = partial ? `دفعة من قسط جمعية "${a.name}" رقم ${installmentNumber}` : `قسط جمعية "${a.name}" رقم ${installmentNumber}`;
     const expense = await insertExpense(tx, {
       date: input.date,
       amount,
       walletId: input.walletId,
       categoryId: category.id,
-      description: partial ? `دفعة من قسط جمعية "${a.name}" رقم ${installmentNumber}` : `قسط جمعية "${a.name}" رقم ${installmentNumber}`,
+      description,
       notes: input.notes,
     });
+    await recordFee(tx, expense.id, { walletId: input.walletId, date: input.date, label: description }, applyFee, fee);
     await repo.insertPayment(tx, {
       associationId: id,
       installmentNumber,
@@ -465,13 +477,40 @@ export function updatePayment(db: Database, id: number, paymentId: number, patch
       throw new FinancialRuleError('INVALID_INPUT', 'تاريخ دفع القسط لا يمكن أن يسبق تاريخ بداية الجمعية', { field: 'date' });
     }
     const walletId = patch.walletId ?? payment.walletId;
-    if (date !== payment.date || walletId !== payment.walletId) await assertNotOnClosedStatement(tx, 'expense', payment.expenseTransactionId);
-    const wallet = await requireWalletForEdit(tx, walletId, date, walletId !== payment.walletId);
-    // Moving the payment to another wallet: that wallet must hold it.
-    if (walletId !== payment.walletId) await assertWalletCovers(tx, wallet, payment.amount, `قسط الجمعية «${a.name}»`);
-    await repo.updatePaymentAndExpense(tx, payment, patch);
+    const recorded = await repo.getPaymentFee(tx, payment.expenseTransactionId);
+    const applyFee = patch.applyFee ?? recorded.applyFee;
+    const moved = walletId !== payment.walletId;
+    // A new wallet or a new choice works the fee out again with the wallet's current rule; otherwise the recorded fee stays.
+    const refigure = moved || applyFee !== recorded.applyFee;
+    if (date !== payment.date || refigure) {
+      await assertNotOnClosedStatement(tx, 'expense', payment.expenseTransactionId);
+      if (recorded.feeExpenseId) await assertNotOnClosedStatement(tx, 'expense', recorded.feeExpenseId);
+    }
+    const wallet = await requireWalletForEdit(tx, walletId, date, moved);
+    const fee: ExpenseFee = refigure ? expenseFeeFor(wallet, payment.amount, applyFee) : { amount: recorded.feeAmount, rule: recorded.feeRule };
+    // The wallet must hold what it pays now: all of it when it is a new wallet; on the same wallet, what it already paid is released.
+    const what = `قسط الجمعية «${a.name}»`;
+    const debit = Money.of(payment.amount).plus(fee.amount).toString();
+    if (moved) await assertWalletCovers(tx, wallet, debit, what);
+    else if (Money.of(fee.amount).gt(recorded.feeAmount)) await assertWalletCovers(tx, wallet, debit, what, Money.of(payment.amount).plus(recorded.feeAmount).toString());
+    await repo.updatePaymentAndExpense(tx, payment, { date: patch.date, walletId: patch.walletId, notes: patch.notes });
+    const description = (await tx.query<{ description: string | null }>('SELECT description FROM expense_transactions WHERE id = $1', [payment.expenseTransactionId])).rows[0]?.description;
+    await recordFee(tx, payment.expenseTransactionId, { walletId, date, label: description || a.name }, applyFee, fee);
     return getAssociation(tx, id);
   });
+}
+
+/** The fee on a payment's expense (applied, amount, rule) and its «رسوم التحويل» row, kept equal (same wallet and date). */
+async function recordFee(q: Queryable, expenseId: number, e: { walletId: number; date: string; label: string }, applyFee: boolean, fee: ExpenseFee): Promise<void> {
+  await repo.setPaymentFee(q, expenseId, { applyFee, amount: fee.amount, rule: fee.rule });
+  await syncFee(q, expenseId, e, fee);
+}
+
+/** A payment's fee row billed on a closed card statement is history, like the payment's expense. */
+async function assertFeeNotBilled(q: Queryable, expenseId: number | null): Promise<void> {
+  if (expenseId === null) return;
+  const { feeExpenseId } = await repo.getPaymentFee(q, expenseId);
+  if (feeExpenseId) await assertNotOnClosedStatement(q, 'expense', feeExpenseId);
 }
 
 /** Undo the most recent recorded payment (payment + its expense); a fully paid installment becomes partly paid or unpaid again. */
@@ -486,6 +525,8 @@ export function deletePayment(db: Database, id: number, paymentId: number): Prom
       throw new FinancialRuleError('INVALID_STATE', 'يمكن حذف آخر دفعة مسجلة فقط');
     }
     await assertNotOnClosedStatement(tx, 'expense', payment.expenseTransactionId ?? []);
+    await assertFeeNotBilled(tx, payment.expenseTransactionId);
+    // The expense's fee row goes with it (fee_for_expense_id cascades): the wallet gets amount + fee back.
     await repo.deletePaymentAndExpense(tx, payment);
     await refreshStatus(tx, id);
     return getAssociation(tx, id);
@@ -494,8 +535,8 @@ export function deletePayment(db: Database, id: number, paymentId: number): Prom
 
 /**
  * التراجع عن دفعة: reverse ONE payment of the latest installment, keeping it in
- * the history. Its expense leaves the ledger, so its wallet gets exactly the
- * amount back and it stops counting as an expense; the installment and the
+ * the history. Its expense (and its fee row) leaves the ledger, so its wallet gets exactly the
+ * amount (+ fee) back and it stops counting as an expense; the installment and the
  * association are recomputed from the payments still active. The association
  * row is locked first, so of two concurrent reversals only one succeeds.
  */
@@ -516,6 +557,7 @@ export function reversePayment(db: Database, id: number, paymentId: number, inpu
       );
     }
     await assertNotOnClosedStatement(tx, 'expense', expense.id);
+    await assertFeeNotBilled(tx, expense.id);
     if (!(await repo.reversePayment(tx, payment, input.reason))) throw new HttpError(409, 'CONFLICT', 'تم التراجع عن هذه الدفعة من قبل');
     await refreshStatus(tx, id);
     return getAssociation(tx, id);

@@ -78,7 +78,7 @@ export async function performanceReport(
   const label = opts.from || opts.to ? 'custom' : (opts.period ?? '1y');
 
   // Time- and money-weighted returns over the same recorded values.
-  const r = periodReturn(series, from, to);
+  const r = periodReturn(series, from, to, { minStart: portfolio.performanceMinStart });
   const mwr = moneyWeightedReturn(series, from, to);
   const span = r.baselineDate && r.endDate ? days(r.baselineDate, r.endDate) : 0;
   const twr = {
@@ -92,6 +92,7 @@ export async function performanceReport(
     startValue: r.startValue,
     endValue: r.endValue,
     netFlows: r.netFlows,
+    smallStart: r.smallStart ?? null,
   };
   const a = r.baselineDate;
   const b = r.endDate;
@@ -157,7 +158,7 @@ export async function performanceReport(
 
   // Each stock's part of the gain over (a, b].
   const contributions: AssetContribution[] = [];
-  const fees = { tradeFees: new FinanceDecimal(0), tradeTaxes: new FinanceDecimal(0), otherFees: new FinanceDecimal(0), dividendTaxes: new FinanceDecimal(0), bought: new FinanceDecimal(0), sold: new FinanceDecimal(0) };
+  const fees = { tradeFees: new FinanceDecimal(0), tradeTaxes: new FinanceDecimal(0), otherFees: new FinanceDecimal(0), platformSubscriptions: new FinanceDecimal(0), dividendTaxes: new FinanceDecimal(0), bought: new FinanceDecimal(0), sold: new FinanceDecimal(0) };
   if (a && b) {
     const startState = replayInvestments(l.transactions, { upTo: a, events: l.events }).state;
     const endState = replayInvestments(l.transactions, { upTo: b, events: l.events }).state;
@@ -177,7 +178,8 @@ export async function performanceReport(
         fees.tradeFees = fees.tradeFees.plus(x.fees);
         fees.tradeTaxes = fees.tradeTaxes.plus(x.taxes);
         fees.sold = fees.sold.plus(x.grossAmount);
-      } else if (x.type === 'fee' || x.type === 'tax') fees.otherFees = fees.otherFees.plus(x.netAmount);
+      } else if (x.type === 'fee' && x.feeCategory === 'platform_subscription') fees.platformSubscriptions = fees.platformSubscriptions.plus(x.netAmount);
+      else if (x.type === 'fee' || x.type === 'tax') fees.otherFees = fees.otherFees.plus(x.netAmount);
       else if (x.type === 'dividend') fees.dividendTaxes = fees.dividendTaxes.plus(x.fees).plus(x.taxes);
     }
     const ids = new Set<number>([...startState.holdings.keys(), ...endState.holdings.keys()]);
@@ -211,11 +213,12 @@ export async function performanceReport(
     }
     contributions.sort((x, y) => new FinanceDecimal(y.gain).cmp(x.gain));
   }
-  const total = fees.tradeFees.plus(fees.tradeTaxes).plus(fees.otherFees).plus(fees.dividendTaxes);
+  const total = fees.tradeFees.plus(fees.tradeTaxes).plus(fees.otherFees).plus(fees.platformSubscriptions).plus(fees.dividendTaxes);
   const feesReport: FeesReport = {
     tradeFees: money(fees.tradeFees),
     tradeTaxes: money(fees.tradeTaxes),
     otherFees: money(fees.otherFees),
+    platformSubscriptions: money(fees.platformSubscriptions),
     dividendTaxes: money(fees.dividendTaxes),
     total: money(total),
     dragPercent: averageCapital ? total.dividedBy(averageCapital).times(100).toDecimalPlaces(2, FinanceDecimal.ROUND_HALF_UP).toFixed(2) : null,
@@ -226,6 +229,38 @@ export async function performanceReport(
         : null,
   };
 
+  // The money view: the gain split into its sources (they add up to the gain; anything else is shown as "other").
+  let capital: PerformanceReport['capital'] = null;
+  if (a && b && r.gain !== null) {
+    const live = l.transactions.filter((x) => !x.reversedAt && x.tradeDate > a && x.tradeDate <= b);
+    const sum = (list: readonly { netAmount: string }[]) => list.reduce((acc, x) => acc.plus(x.netAmount), new FinanceDecimal(0));
+    const realized = contributions.reduce((acc, x) => acc.plus(x.realized), new FinanceDecimal(0));
+    const unrealized = contributions.reduce((acc, x) => acc.plus(x.unrealized), new FinanceDecimal(0));
+    const dividends = sum(live.filter((x) => x.type === 'dividend'));
+    const standalone = sum(live.filter((x) => x.type === 'fee' || x.type === 'tax'));
+    const gain = new FinanceDecimal(r.gain);
+    capital = {
+      inception: series.find((p) => p.value !== null)?.date ?? null,
+      from: a,
+      to: b,
+      startValue: r.startValue!,
+      // Gross, as recorded (a move to savings and back is a withdrawal and a deposit); the peak capital uses net money.
+      deposits: money(sum(live.filter((x) => x.type === 'deposit'))),
+      withdrawals: money(sum(live.filter((x) => x.type === 'withdrawal'))),
+      netFlows: r.netFlows!,
+      endValue: r.endValue!,
+      gain: r.gain,
+      peakCapital: r.peakCapital ?? '0.00',
+      capitalReturn: r.capitalReturn ?? null,
+      realized: money(realized),
+      unrealized: money(unrealized),
+      dividends: money(dividends),
+      standaloneCosts: money(standalone),
+      other: money(gain.minus(realized).minus(unrealized).minus(dividends).plus(standalone)),
+      tradeCosts: money(fees.tradeFees.plus(fees.tradeTaxes)),
+    };
+  }
+
   return {
     portfolioId,
     asOf: today,
@@ -233,6 +268,7 @@ export async function performanceReport(
     to,
     period: label,
     twr,
+    capital,
     mwr,
     benchmarks,
     inflation,

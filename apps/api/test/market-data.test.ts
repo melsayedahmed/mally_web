@@ -109,12 +109,15 @@ describe('bulk prices', () => {
     expect(await prices(a1)).toEqual([]);
   });
 
-  it('a day with timed readings is refused in bulk; another user’s asset is not found', async () => {
+  it('a close beside a reading after 14:30 is refused in bulk (beside earlier readings it is fine); another user’s asset is not found', async () => {
     const p1 = await portfolio('ثاندر');
     const a1 = await asset(p1, { name: 'أوراسكوم', symbol: 'ORAS' });
     expect((await ctx.put(`/api/investments/assets/${a1}/price`, { price: '300', priceDate: '2026-11-19', priceTime: '11:00' })).status).toBe(200);
-    const res = (await ctx.post('/api/investments/prices/bulk', { rows: [{ assetId: a1, date: '2026-11-19', price: '301' }] })).body.data;
-    expect(res.issues[0].message).toMatch(/قراءات بأوقات/);
+    expect((await ctx.put(`/api/investments/assets/${a1}/price`, { price: '300', priceDate: '2026-11-18', priceTime: '15:00' })).status).toBe(200);
+    const fine = (await ctx.post('/api/investments/prices/bulk?dryRun=true', { rows: [{ assetId: a1, date: '2026-11-19', price: '301' }] })).body.data;
+    expect(fine.issues).toEqual([]);
+    const res = (await ctx.post('/api/investments/prices/bulk', { rows: [{ assetId: a1, date: '2026-11-18', price: '301' }] })).body.data;
+    expect(res.issues[0].message).toMatch(/15:00/);
     const other = await ctx.registerUser('other@example.com', testPhone());
     const res2 = await ctx.request('POST', '/api/investments/prices/bulk', { rows: [{ assetId: a1, date: '2026-11-18', price: '301' }] }, other.cookie);
     expect(res2.body.data.issues[0].message).toMatch(/غير موجود/);

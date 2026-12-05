@@ -1,6 +1,8 @@
 import {
   FinanceDecimal,
   INVESTMENT_TX_LABELS,
+  INVESTMENT_FEE_CATEGORIES,
+  INVESTMENT_FEE_CATEGORY_LABELS,
   type InvestmentAsset,
   type InvestmentPortfolio,
   type InvestmentPortfolioDetail,
@@ -23,6 +25,7 @@ import {
   investmentPriceSchema,
   investmentReverseSchema,
   investmentTransactionNotesSchema,
+  investmentFeeCategorySchema,
   investmentTransactionSchema,
   investmentValuationSchema,
   currentTime,
@@ -420,6 +423,7 @@ export function TransactionModal({
     useWallet: Boolean(c?.walletId),
     walletId: c?.walletId ? String(c.walletId) : '',
     fundFromNewCapital: false,
+    feeCategory: (c?.feeCategory ?? '') as string,
     reason: '',
   });
   const t = form.type;
@@ -436,6 +440,7 @@ export function TransactionModal({
     }
     if (f.type === 'dividend') return { ...base, assetId: f.assetId ? Number(f.assetId) : null, amount: f.amount, fees: f.fees || '0', taxes: f.taxes || '0' };
     if (f.type === 'deposit' || f.type === 'withdrawal') return { ...base, amount: f.amount, walletId: fundingWalletId(f.useWallet, f.walletId) };
+    if (f.type === 'fee') return { ...base, amount: f.amount, assetId: f.assetId ? Number(f.assetId) : null, feeCategory: f.feeCategory || null };
     return { ...base, amount: f.amount, assetId: f.assetId ? Number(f.assetId) : null };
   };
 
@@ -517,6 +522,22 @@ export function TransactionModal({
           </SelectField>
         )}
         {needsAsset && detail.assets.length === 0 && <p className="text-xs text-amber-700 dark:text-amber-300">{tl('أضف السهم أولاً من «إضافة سهم».')}</p>}
+        {t === 'fee' && (
+          <SelectField
+            label={tl('نوع الرسوم')}
+            value={form.feeCategory}
+            onChange={(e) => set('feeCategory', e.target.value)}
+            error={err('feeCategory')}
+            hint={tl('عمولة الشراء والبيع تُسجَّل مع العملية نفسها؛ اشتراك المنصة (مثل ثاندر) يظهر منفصلاً في التقارير.')}
+          >
+            <option value="">{tl('غير محدد')}</option>
+            {INVESTMENT_FEE_CATEGORIES.map((k) => (
+              <option key={k} value={k}>
+                {INVESTMENT_FEE_CATEGORY_LABELS[k]}
+              </option>
+            ))}
+          </SelectField>
+        )}
         <div className="grid gap-3 sm:grid-cols-2">
           <TextField label={tl('التاريخ')} type="date" required max={today()} value={form.tradeDate} onChange={(e) => set('tradeDate', e.target.value)} error={err('tradeDate')} />
           <TextField label={tl('الوقت (اختياري)')} type="time" value={form.tradeTime} onChange={(e) => set('tradeTime', e.target.value)} error={err('tradeTime')} />
@@ -653,6 +674,35 @@ export function NotesModal({ tx, onClose }: { tx: InvestmentTransaction; onClose
     >
       <form id="notes-form" noValidate onSubmit={onSubmit}>
         <TextAreaField label={tl('ملاحظات')} rows={3} maxLength={500} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
+      </form>
+    </Modal>
+  );
+}
+
+/** Classify a stand-alone fee (only its category changes; amounts and dates stay). */
+export function FeeCategoryModal({ tx, onClose }: { tx: InvestmentTransaction; onClose: () => void }) {
+  const { updateFeeCategory } = useInvestmentMutations();
+  const { form, set, errors, submit } = useEntityForm({ feeCategory: (tx.feeCategory ?? '') as string });
+  const onSubmit = submit(investmentFeeCategorySchema, (data) => updateFeeCategory.mutateAsync({ id: tx.id, feeCategory: data.feeCategory }), tl('تم حفظ نوع الرسوم'), onClose);
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      busy={updateFeeCategory.isPending}
+      size="sm"
+      title={tl('نوع الرسوم')}
+      description={tl('{0} · {1}. يتغير التصنيف فقط؛ المبلغ والتاريخ كما هما.', [formatShortDate(tx.tradeDate), formatMoney(tx.netAmount)])}
+      footer={<Footer onClose={onClose} busy={updateFeeCategory.isPending} form="fee-category-form" label={tl('حفظ')} />}
+    >
+      <form id="fee-category-form" noValidate onSubmit={onSubmit}>
+        <SelectField label={tl('نوع الرسوم')} value={form.feeCategory} onChange={(e) => set('feeCategory', e.target.value)} error={errors.feeCategory}>
+          <option value="">{tl('غير محدد')}</option>
+          {INVESTMENT_FEE_CATEGORIES.map((k) => (
+            <option key={k} value={k}>
+              {INVESTMENT_FEE_CATEGORY_LABELS[k]}
+            </option>
+          ))}
+        </SelectField>
       </form>
     </Modal>
   );

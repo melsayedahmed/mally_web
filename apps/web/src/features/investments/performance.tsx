@@ -3,7 +3,7 @@
  * money-weighted return / XIRR (your money), the Egyptian benchmarks, the real and dollar returns, each stock's part of
  * the gain and what the costs took. Every figure without enough data says so instead of showing a number.
  */
-import { type BenchmarkComparison, type Measured, type PerformanceReport, RETURN_PERIOD_LABELS, formatPercent, t, today } from '@pfm/shared';
+import { type BenchmarkComparison, type CapitalView, type Measured, type PerformanceReport, RETURN_PERIOD_LABELS, formatPercent, t, today } from '@pfm/shared';
 import { Info } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
@@ -14,7 +14,7 @@ import { ApiError } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { formatDate } from '../../lib/format';
 import { type ReportQuery, usePerformanceReport } from './market-data-hooks';
-import { Kpi, PercentPill } from './ui';
+import { Kpi, PercentPill, formatPrice } from './ui';
 
 const PERIODS = ['1m', '3m', '6m', 'ytd', '1y', '3y', 'all'] as const;
 const periodLabel = (p: (typeof PERIODS)[number]) => (p === '3y' ? t('3 سنوات') : RETURN_PERIOD_LABELS[p]);
@@ -110,12 +110,30 @@ function Report({ r }: { r: PerformanceReport }) {
           </>
         )}
       </p>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label={t('العائد المرجّح بالزمن (TWR)')} emphasis hint={r.twr.annual ? t('سنوياً {0}', [formatPercent(r.twr.annual)]) : t('يقيس جودة اختياراتك، بعيداً عن توقيت إيداعاتك')}>
-          <PercentPill percent={r.twr.percent} className="text-base" />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <Kpi
+          label={t('العائد على رأس المال المستثمر')}
+          emphasis
+          hint={r.capital ? t('ربح {0} على أقصى رأس مال {1}', [formatSigned(r.capital.gain), formatAmount(r.capital.peakCapital)]) : t('الربح ÷ أقصى مبلغ كان في المحفظة')}
+        >
+          {r.capital?.capitalReturn ? <PercentPill percent={r.capital.capitalReturn} className="text-base" /> : <span className="text-slate-400">—</span>}
         </Kpi>
         <Kpi label={t('العائد المرجّح بالفلوس (XIRR)')} hint={r.mwr.available ? t('سنوياً {0} — ما حدث لفلوسك فعلاً', [formatPercent(r.mwr.annual)]) : reasonOf(r.mwr)}>
           {r.mwr.available ? <PercentPill percent={r.mwr.period} className="text-base" /> : <span className="text-slate-400">—</span>}
+        </Kpi>
+        <Kpi
+          label={t('العائد المرجّح بالزمن (TWR)')}
+          hint={
+            r.twr.smallStart
+              ? r.twr.smallStart.adjustedTwr !== null
+                ? t('من {0}: {1} — البداية كانت صغيرة', [formatDate(r.twr.smallStart.adjustedBaselineDate!), formatPercent(r.twr.smallStart.adjustedTwr)])
+                : t('البداية كانت صغيرة: النسبة لا تعبّر عن فلوسك')
+              : r.twr.annual
+                ? t('سنوياً {0}', [formatPercent(r.twr.annual)])
+                : t('يقيس جودة اختياراتك، بعيداً عن توقيت إيداعاتك')
+          }
+        >
+          <PercentPill percent={r.twr.percent} className="text-base" />
         </Kpi>
         <Kpi label={t('العائد الحقيقي (بعد التضخم)')} hint={r.inflation.available ? t('التضخم {0}{1}', [formatPercent(r.inflation.percent), r.inflation.method === 'annual_rate' ? ` ${t('(تقريبي من المعدل السنوي)')}` : '']) : reasonOf(r.inflation)}>
           {r.real !== null ? <PercentPill percent={r.real} className="text-base" /> : <span className="text-slate-400">—</span>}
@@ -127,6 +145,20 @@ function Report({ r }: { r: PerformanceReport }) {
           {r.dollar.available ? <PercentPill percent={r.dollar.percent} className="text-base" /> : <span className="text-slate-400">—</span>}
         </Kpi>
       </div>
+      {r.twr.smallStart && (
+        <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200 dark:bg-amber-950/40 dark:text-amber-100 dark:ring-amber-900">
+          {t('الفترة بدأت بقيمة صغيرة ({0}) مقارنة بالفلوس اللي دخلت بعدها، فالعائد المرجّح بالزمن ({1}) بيكبّر نسبة الفترة الأولى ولا يعبّر عن ربحك أو خسارتك الفعلية. اعتمد على العائد على رأس المال ({2}).', [
+            formatAmount(r.twr.smallStart.startValue),
+            formatPercent(r.twr.percent ?? '0'),
+            r.capital?.capitalReturn ? formatPercent(r.capital.capitalReturn) : '—',
+          ])}{' '}
+          {r.twr.smallStart.adjustedTwr !== null
+            ? t('محسوبًا من {0} (أول يوم وصلت فيه المحفظة {1}): {2}.', [formatDate(r.twr.smallStart.adjustedBaselineDate!), formatAmount(r.twr.smallStart.threshold), formatPercent(r.twr.smallStart.adjustedTwr)])
+            : t('المحفظة لم تصل {0} خلال الفترة.', [formatAmount(r.twr.smallStart.threshold)])}
+        </p>
+      )}
+      {r.capital && <CapitalCard c={r.capital} />}
+      <Methodology />
       {tbill && tbill.result.available && r.twr.percent && (
         <p className={cn('rounded-xl px-4 py-3 text-sm ring-1', Number(tbill.difference) >= 0 ? 'bg-emerald-50 text-emerald-900 ring-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-100 dark:ring-emerald-900' : 'bg-amber-50 text-amber-900 ring-amber-200 dark:bg-amber-950/40 dark:text-amber-100 dark:ring-amber-900')}>
           {Number(tbill.difference) >= 0
@@ -253,5 +285,82 @@ function ContributionBar({ value, max }: { value: string | null; max: number }) 
         {value}
       </span>
     </span>
+  );
+}
+
+/** Privacy-aware (masked while amounts are hidden). */
+const formatAmount = (v: string) => formatPrice(v);
+const formatSigned = (v: string) => `${Number(v) > 0 ? '+' : ''}${formatPrice(v)}`;
+
+/** The money view: what went in and out, the value, and where the gain came from (the parts add up to it). */
+function CapitalCard({ c }: { c: CapitalView }) {
+  const rows: [string, string, string?][] = [
+    [t('القيمة في بداية الفترة'), c.startValue, formatDate(c.from)],
+    [t('إيداعات'), c.deposits, t('تشمل التحويل من محفظة التوفير')],
+    [t('سحب'), c.withdrawals, t('يشمل التحويل إلى محفظة التوفير')],
+    [t('القيمة الحالية'), c.endValue, formatDate(c.to)],
+    [t('أقصى رأس مال كان في المحفظة'), c.peakCapital, t('القيمة في البداية + صافي الإيداعات حتى أعلى نقطة')],
+  ];
+  const parts: [string, string][] = [
+    [t('أرباح وخسائر محققة (مبيعات)'), c.realized],
+    [t('أرباح وخسائر غير محققة (ما زال محتفظًا به)'), c.unrealized],
+    [t('توزيعات (صافي)'), c.dividends],
+    [t('رسوم وضرائب مستقلة (منها اشتراك المنصة)'), Number(c.standaloneCosts) ? `-${c.standaloneCosts}` : c.standaloneCosts],
+    ...(Number(c.other) !== 0 ? ([[t('أخرى (سحابات الادخار وتقريب)'), c.other]] as [string, string][]) : []),
+  ];
+  return (
+    <Card>
+      <CardHeader
+        title={t('فلوسك في الفترة')}
+        subtitle={c.inception ? t('بداية المحفظة: {0}. عمولات التداول في الفترة {1} (داخل الأرباح والخسائر).', [formatDate(c.inception), formatAmount(c.tradeCosts)]) : undefined}
+      />
+      <div className="grid gap-4 p-4 sm:p-5 lg:grid-cols-2">
+        <dl className="divide-y divide-slate-100 text-sm dark:divide-slate-800">
+          {rows.map(([k, v, hint]) => (
+            <div key={k} className="flex items-baseline justify-between gap-2 py-2">
+              <dt className="text-slate-600 dark:text-slate-300">
+                {k}
+                {hint && <span className="block text-[11px] text-slate-400">{hint}</span>}
+              </dt>
+              <dd className="font-semibold">
+                <MoneyText value={v} />
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <dl className="divide-y divide-slate-100 text-sm dark:divide-slate-800">
+          <div className="flex items-baseline justify-between gap-2 py-2">
+            <dt className="font-semibold text-slate-800 dark:text-slate-100">{t('الربح أو الخسارة في الفترة')}</dt>
+            <dd className={cn('font-bold', Number(c.gain) < 0 ? 'text-rose-700 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400')}>
+              <MoneyText value={c.gain} />
+            </dd>
+          </div>
+          {parts.map(([k, v]) => (
+            <div key={k} className="flex items-baseline justify-between gap-2 py-2">
+              <dt className="text-slate-600 dark:text-slate-300">{k}</dt>
+              <dd className="font-medium">
+                <MoneyText value={v} />
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </Card>
+  );
+}
+
+/** How each figure is calculated, in plain words. */
+function Methodology() {
+  return (
+    <details className="rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-700 ring-1 ring-slate-200 dark:bg-slate-900/60 dark:text-slate-300 dark:ring-slate-800">
+      <summary className="cursor-pointer font-semibold">{t('إزاي الأرقام دي بتتحسب؟')}</summary>
+      <ul className="mt-2 list-inside list-disc space-y-1.5">
+        <li>{t('الربح أو الخسارة = القيمة الحالية − القيمة في البداية − (الإيداعات − السحب). الإيداع مش ربح، والسحب مش خسارة.')}</li>
+        <li>{t('العائد على رأس المال المستثمر = الربح ÷ أقصى مبلغ كان في المحفظة خلال الفترة. ده الرقم اللي يجاوب: فلوسي كسبت ولا خسرت وبكام في المية؟')}</li>
+        <li>{t('العائد المرجّح بالفلوس (XIRR) = المعدل السنوي اللي يخلّي كل إيداعاتك وسحوباتك والقيمة الحالية متوازنة؛ توقيت دخول الفلوس بيفرق فيه.')}</li>
+        <li>{t('العائد المرجّح بالزمن (TWR) = عوائد الفترات بين كل تسجيلين مضروبة في بعض، بعد استبعاد الإيداع والسحب. بيقيس اختياراتك كأن المبلغ ثابت، ولذلك يُستخدم للمقارنة بالمؤشرات — لكن لو البداية صغيرة (أقل من الحد اللي تحدده في إعدادات المحفظة أو 10% من رأس المال) بيبالغ في نسبة الفترة الأولى، فبنعرضه كمان من أول يوم وصلت فيه المحفظة لحجم معقول.')}</li>
+        <li>{t('القيمة في أي يوم = النقدية + الأسهم بآخر سعر مسجل حتى اليوم ده. السهم بدون سعر يُحسب بتكلفته. لا يُخترع أي سعر.')}</li>
+      </ul>
+    </details>
   );
 }

@@ -291,6 +291,7 @@ export function useInvestmentMutations() {
     reverse: useRefreshingMutation(({ id, reason }: { id: number; reason: string }) => api.post<Detail>(`/investments/transactions/${id}/reverse`, { reason })),
     correct: useRefreshingMutation(({ id, body }: { id: number; body: unknown }) => api.post<{ transactionId: number; portfolio: Detail }>(`/investments/transactions/${id}/correct`, body)),
     updateNotes: useRefreshingMutation(({ id, notes }: { id: number; notes: string }) => api.put<Detail>(`/investments/transactions/${id}/notes`, { notes })),
+    updateFeeCategory: useRefreshingMutation(({ id, feeCategory }: { id: number; feeCategory: string | null }) => api.put<Detail>(`/investments/transactions/${id}/fee-category`, { feeCategory })),
     assignDividendStock: useRefreshingMutation(({ id, assetId }: { id: number; assetId: number }) => api.put<Detail>(`/investments/transactions/${id}/stock`, { assetId })),
     updatePrice: useRefreshingMutation(({ id, body }: { id: number; body: unknown }) => priceWrite('PUT', `/investments/prices/${id}`, body)),
     updateValuation: useRefreshingMutation(({ id, body }: { id: number; body: unknown }) => api.put<Detail>(`/investments/valuations/${id}`, body)),

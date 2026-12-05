@@ -93,6 +93,13 @@ export type InvestmentPortfolioCreate = z.output<typeof investmentPortfolioCreat
 
 export const investmentPortfolioUpdateSchema = z.object({ name: requiredText(60), description: optionalText(500) });
 /** T+N: business days until a sale's cash is available. */
+/** The starting value (EGP) below which a period's time-weighted percentage is flagged; 0 = only the 10% rule. */
+export const investmentPerformanceSettingsSchema = z.object({
+  minStart: z
+    .union([z.string(), z.number()], { error: t('أدخل مبلغًا من 0 إلى 100,000,000') })
+    .transform((v) => String(v).trim().replace(/,/g, ''))
+    .refine((v) => /^\d{1,9}(\.\d{1,2})?$/.test(v) && Number(v) <= 100_000_000, { error: t('أدخل مبلغًا من 0 إلى 100,000,000') }),
+});
 export const investmentSettlementDaysSchema = z.object({ settlementDays: z.coerce.number({ error: t('اختر عدد أيام التسوية') }).int().min(0, { error: t('بين 0 و3 أيام') }).max(3, { error: t('بين 0 و3 أيام') }) });
 export type InvestmentPortfolioUpdate = z.output<typeof investmentPortfolioUpdateSchema>;
 
@@ -135,6 +142,26 @@ export const investmentAssetSchema = z
 export type InvestmentAssetInput = z.output<typeof investmentAssetSchema>;
 
 const base = { tradeDate: isoDate, tradeTime, notes: optionalText(500), requestId };
+
+/**
+ * What a stand-alone fee was for. Trading commissions are not here: they stay on their purchase / sale. A platform
+ * subscription (e.g. Thndr's monthly / yearly plan) is kept apart from commissions and other costs in every report.
+ */
+export const INVESTMENT_FEE_CATEGORIES = ['platform_subscription', 'settlement', 'bank', 'custody', 'other'] as const;
+export type InvestmentFeeCategory = (typeof INVESTMENT_FEE_CATEGORIES)[number];
+export const INVESTMENT_FEE_CATEGORY_LABELS: Readonly<Record<InvestmentFeeCategory, string>> = {
+  platform_subscription: t('اشتراك منصة التداول (ثاندر وغيرها)'),
+  settlement: t('رسوم تسوية'),
+  bank: t('رسوم بنكية وتحويل'),
+  custody: t('رسوم حفظ'),
+  other: t('رسوم أخرى'),
+};
+const feeCategoryInput = z
+  .preprocess((v) => (v === '' || v === undefined ? null : v), z.enum(INVESTMENT_FEE_CATEGORIES, { error: t('نوع الرسوم غير صالح') }).nullable())
+  .optional()
+  .transform((v) => v ?? null);
+/** Classify a recorded stand-alone fee (only its category changes). */
+export const investmentFeeCategorySchema = z.object({ feeCategory: feeCategoryInput });
 const trade = { ...base, assetId: entityId, quantity: shareQuantity, unitPrice: sharePrice, fees: zeroMoney, taxes: zeroMoney };
 
 export const investmentTransactionSchema = z.discriminatedUnion(
@@ -151,7 +178,8 @@ export const investmentTransactionSchema = z.discriminatedUnion(
     z.object({ type: z.literal('dividend'), ...base, assetId: optionalEntityId, amount: positiveMoney, fees: zeroMoney, taxes: zeroMoney }),
     z.object({ type: z.literal('deposit'), ...base, amount: positiveMoney, walletId: optionalEntityId }),
     z.object({ type: z.literal('withdrawal'), ...base, amount: positiveMoney, walletId: optionalEntityId }),
-    z.object({ type: z.literal('fee'), ...base, amount: positiveMoney, assetId: optionalEntityId }),
+    /** feeCategory: what the fee was for (the broker's subscription, settlement, bank, custody, other); empty = not classified. */
+    z.object({ type: z.literal('fee'), ...base, amount: positiveMoney, assetId: optionalEntityId, feeCategory: feeCategoryInput }),
     z.object({ type: z.literal('tax'), ...base, amount: positiveMoney, assetId: optionalEntityId }),
   ],
   { error: t('نوع العملية غير صالح') },
@@ -299,6 +327,11 @@ export interface InvestmentPortfolio {
   sectorLimit: string;
   /** Business days until a sale's cash is available (T+0 … T+3). */
   settlementDays: number;
+  /**
+   * Performance: a period starting below this value (EGP) has its time-weighted return also measured from the first
+   * day the portfolio reached it ("0" turns the absolute minimum off; 10% of the period's peak capital still applies).
+   */
+  performanceMinStart: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -373,6 +406,8 @@ export interface InvestmentTransaction {
   externalReference: string | null;
   /** cloud_deposit / cloud_withdrawal: the savings-cloud transaction this cash transfer belongs to. */
   cloudTransactionId: number | null;
+  /** A stand-alone fee: what it was for (null = not classified). */
+  feeCategory: InvestmentFeeCategory | null;
 }
 
 export interface InvestmentPriceRecord {

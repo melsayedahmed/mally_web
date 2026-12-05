@@ -55,6 +55,7 @@ import {
 import type { z } from 'zod';
 import type { Database, Queryable } from '../db/client';
 import { NotFoundError, ValidationError } from '../lib/errors';
+import { DOCUMENT_IMAGE, checkPdf, sanitizeImage, sniffType } from '../lib/image-upload';
 import { buildUpdate, mapRow, mapRows } from '../lib/rows';
 import * as referrals from './referrals.service';
 
@@ -296,22 +297,23 @@ export async function quote(db: Database, userId: number, input: { billingPeriod
 // ---------------------------------------------------------------- payment requests
 
 /** What a file is, by its first bytes (the declared type is not trusted). */
-export function detectProofType(b: Buffer): ProofType | null {
-  if (b.length >= 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
-  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
-  if (b.length >= 12 && b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') return 'image/webp';
-  if (b.length >= 5 && b.toString('latin1', 0, 5) === '%PDF-') return 'application/pdf';
-  return null;
-}
+export const detectProofType = (b: Buffer): ProofType | null => sniffType(b);
 
-function decodeProof(proof: { type: ProofType; data: string }): { bytes: Buffer; type: ProofType } {
+/** The proof as stored: an image decoded and re-encoded (no metadata or hidden content), or a PDF that can't run anything. */
+async function decodeProof(proof: { type: ProofType; data: string }): Promise<{ bytes: Buffer; type: ProofType }> {
   if (!/^[A-Za-z0-9+/]*={0,2}$/.test(proof.data)) throw new ValidationError({ proof: t('ملف الإثبات تالف') });
   const bytes = Buffer.from(proof.data, 'base64');
   if (!bytes.length) throw new ValidationError({ proof: t('أرفق إثبات الدفع') });
   if (bytes.length > MAX_PROOF_BYTES) throw new ValidationError({ proof: t('حجم الإثبات 3 ميجابايت على الأكثر') });
   const type = detectProofType(bytes);
   if (!type || type !== proof.type) throw new ValidationError({ proof: t('الإثبات صورة (PNG أو JPG أو WEBP) أو PDF') });
-  return { bytes, type };
+  if (type === 'application/pdf') {
+    checkPdf(bytes, 'proof');
+    return { bytes, type };
+  }
+  const image = await sanitizeImage(bytes, type, DOCUMENT_IMAGE, 'proof');
+  if (image.bytes.length > MAX_PROOF_BYTES) throw new ValidationError({ proof: t('حجم الإثبات 3 ميجابايت على الأكثر') });
+  return { bytes: image.bytes, type: image.type };
 }
 
 const REQUEST_COLUMNS = `r.id, r.reference, r.billing_period, r.method, r.list_price, r.discount, r.fee_amount, r.fee, r.amount, c.code AS coupon_code, r.payer_reference,
@@ -345,7 +347,7 @@ export function submitRequest(db: Database, userId: number, input: z.infer<typeo
     if (!PAYMENT_METHODS.includes(input.method) || !method?.enabled) throw new FinancialRuleError('INVALID_INPUT', 'طريقة الدفع هذه غير متاحة حالياً', { field: 'method' });
     // Price, discount and fee from the settings now — never from the client — and kept on the request as they are.
     const { coupon, listPrice, discount, fee, feeAmount, amount } = await price(tx, userId, s, input, true);
-    const proof = input.proof ? decodeProof(input.proof) : null;
+    const proof = input.proof ? await decodeProof(input.proof) : null;
     if (Money.of(amount).isPositive() && !proof) throw new ValidationError({ proof: t('أرفق إثبات الدفع') });
     let id: number | undefined;
     for (let attempt = 0; id === undefined; attempt++) {

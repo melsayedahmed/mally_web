@@ -71,7 +71,8 @@ export function PeriodsTable({ rows, benchmark }: { rows: InvestmentPeriodCompar
         <thead>
           <tr className="border-b border-slate-100 text-xs text-slate-500 dark:border-slate-800">
             <th className="px-3 py-2 text-start font-medium">{tl('الفترة')}</th>
-            <th className="px-3 py-2 text-end font-medium">{tl('عائد المحفظة')}</th>
+            <th className="px-3 py-2 text-end font-medium" title={tl('الربح ÷ أقصى مبلغ كان في المحفظة خلال الفترة')}>{tl('على رأس المال')}</th>
+            <th className="px-3 py-2 text-end font-medium" title={tl('يستبعد توقيت الإيداع والسحب؛ يُقارن بالمؤشر')}>{tl('مرجّح زمنياً')}</th>
             <th className="px-3 py-2 text-end font-medium">{tl('الربح في الفترة')}</th>
             {withBenchmark && <th className="px-3 py-2 text-end font-medium">{benchmark.name}</th>}
             {withBenchmark && <th className="px-3 py-2 text-end font-medium">{tl('الفرق (نقطة)')}</th>}
@@ -90,8 +91,10 @@ export function PeriodsTable({ rows, benchmark }: { rows: InvestmentPeriodCompar
                       : tl('لا توجد قيمة مسجلة بعد بداية الفترة')}
                 </p>
               </td>
-              <td className="px-3 py-2.5 text-end">
+              <td className="px-3 py-2.5 text-end">{r.capitalReturn ? <PercentPill percent={r.capitalReturn} /> : <span className="text-slate-400">—</span>}</td>
+              <td className="px-3 py-2.5 text-end" title={r.smallStart ? (r.smallStart.adjustedTwr !== null ? tl('البداية كانت صغيرة ({0}); من {1}: {2}%', [r.smallStart.startValue, formatShortDate(r.smallStart.adjustedBaselineDate!), r.smallStart.adjustedTwr]) : tl('البداية كانت صغيرة ({0}): النسبة لا تعبّر عن فلوسك', [r.smallStart.startValue])) : undefined}>
                 <PercentPill percent={r.twr} />
+                {r.smallStart && <span className="block text-[10px] text-amber-700 dark:text-amber-400">{r.smallStart.adjustedTwr !== null ? tl('⚠ بداية صغيرة · من {0}: {1}%', [formatShortDate(r.smallStart.adjustedBaselineDate!), r.smallStart.adjustedTwr]) : tl('⚠ بداية صغيرة')}</span>}
               </td>
               <td className="px-3 py-2.5 text-end">{r.gain === null ? <span className="text-slate-400">—</span> : <ChangeText value={r.gain} bare />}</td>
               {withBenchmark && (

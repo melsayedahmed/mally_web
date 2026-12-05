@@ -4,7 +4,8 @@
  * carries its version; deleting the account deletes it.
  */
 import { ACCOUNT_DELETE_CONFIRMATION, MAX_AVATAR_BYTES } from '@pfm/shared';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import sharp from 'sharp';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { TEST_PASSWORD, type TestContext, createTestContext, testPhone } from './helpers';
 
 let ctx: TestContext;
@@ -13,9 +14,14 @@ beforeEach(async () => {
 });
 afterEach(() => ctx.close());
 
-/** A real 1×1 PNG, and the same bytes padded to a given size. */
-const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkqF9fDwAEsAH7ZQ3nVQAAAABJRU5ErkJggg==', 'base64');
-const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(40, 1)]);
+/** A real, valid 1×1 PNG (every chunk checksum correct: a broken one is refused), and the same bytes padded to a given size. */
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADUlEQVQImWNgYGBgAAAABQABh6FO1AAAAABJRU5ErkJggg==', 'base64');
+let JPEG: Buffer;
+beforeAll(async () => {
+  JPEG = await sharp({ create: { width: 32, height: 32, channels: 3, background: '#2a6' } }).jpeg().toBuffer();
+});
+/** The stored photo is the upload decoded and re-encoded (lib/image-upload.ts): same format and size, not the same bytes. */
+const samePicture = async (payload: Buffer, format: string, width = 1, height = 1) => expect(await sharp(payload).metadata()).toMatchObject({ format, width, height });
 const upload = (type: string, bytes: Buffer, cookie = ctx.user.cookie) => ctx.request('PUT', '/api/account/avatar', { type, data: bytes.toString('base64') }, cookie);
 
 describe('profile photo', () => {
@@ -32,10 +38,10 @@ describe('profile photo', () => {
     const img = await ctx.inject({ method: 'GET', url: `/api/account/avatar?v=${v1}` });
     expect(img.statusCode).toBe(200);
     expect(img.headers['content-type']).toBe('image/png');
-    expect(img.headers['cache-control']).toBe('no-store');
+    expect(img.headers['cache-control']).toContain('no-store');
     expect(img.headers['x-content-type-options']).toBe('nosniff');
     expect(img.headers['content-security-policy']).toContain("default-src 'none'");
-    expect(img.rawPayload.equals(PNG)).toBe(true);
+    await samePicture(img.rawPayload, 'png');
 
     const replaced = await upload('image/jpeg', JPEG);
     expect(replaced.status).toBe(200);
@@ -92,7 +98,7 @@ describe('profile photo', () => {
     expect(seen.statusCode).toBe(200);
     expect(seen.headers['content-type']).toBe('image/png');
     expect(seen.headers['x-content-type-options']).toBe('nosniff');
-    expect(seen.rawPayload.equals(PNG)).toBe(true);
+    await samePicture(seen.rawPayload, 'png');
 
     // Signed-in members only; a malformed or unknown key is simply not found.
     expect((await ctx.app.inject({ method: 'GET', url: `/api/avatars/${key1}` })).statusCode).toBe(401);

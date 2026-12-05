@@ -227,7 +227,7 @@ describe('net worth, documents and isolation', () => {
 
   it('documents: PDF or images up to 2 MB, checked by content; downloaded as they were; removed', async () => {
     const id = await apartment();
-    const pdf = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(100, 7)]);
+    const pdf = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(100, 7), Buffer.from('\n%%EOF\n')]);
     const v = await ok(ctx.post(`/api/assets/${id}/documents`, { name: 'العقد.pdf', type: 'application/pdf', data: pdf.toString('base64') }));
     expect(v.documents).toEqual([expect.objectContaining({ name: 'العقد.pdf', size: pdf.length })]);
     const file = await ctx.inject({ method: 'GET', url: `/api/assets/${id}/documents/${v.documents[0]!.id}` });

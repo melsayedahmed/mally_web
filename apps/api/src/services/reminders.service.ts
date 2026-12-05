@@ -26,6 +26,8 @@
  *   your offerings (IPO / public offering you track) — the subscription's last day
  *   dividends you recorded (expected / announced / confirmed) — the ex-date (coupon date) and the payment day
  *   your stock calendar — each event (general assembly, results, dividend, disclosure, other)
+ * Calendar tasks (those that ask for one): the day before, on the day (with the time when it has one), and once
+ *   when its deadline (else its date) passed without it being completed (1–7 days ago)
  * Late runs never back-fill old events (bounded windows above).
  */
 import { type AssociationFrequency, type IsoDate, type PayoutFrequency, Money, certificateReturnLabel, addDays, addMonths, associationPeriodName, associationShareName, daysBetween, formatMoney, periodStartDate } from '@pfm/shared';
@@ -417,6 +419,37 @@ export async function generateReminders(q: Queryable, today: IsoDate, userId: nu
       const what = `${KIND[e.kind] ?? 'حدث'}${e.symbol ? ` — ${e.symbol}` : ''}`;
       await event(e.user_id, `calendar:${e.id}`, e.event_date, e.d, what, `«${e.title}» ${when(e.d)} (${e.event_date}).`, '/investments/calendar', { eventId: e.id, kind: e.kind });
     }
+  }
+
+  // ---------------------------------------------------- calendar tasks (calls, meetings, follow-ups…)
+  // Open tasks that ask for a reminder: the day before, on the day, and once when the deadline (else the date) passed
+  // (1–7 days ago). One per task, stage and date — a moved task is reminded again for its new date.
+  const { rows: taskRows } = await q.query<{ id: number; user_id: number; title: string; date: string; time: string | null; deadline: string | null; days: number; late: number }>(
+    `SELECT t.id, t.user_id, t.title, t.date::text AS date, to_char(t.time, 'HH24:MI') AS time, t.deadline::text AS deadline,
+            (t.date - $1::date) AS days, ($1::date - coalesce(t.deadline, t.date)) AS late
+       FROM calendar_tasks t
+      WHERE t.remind AND t.status IN ('not_started', 'in_progress')
+        AND (t.date BETWEEN $1::date AND $1::date + 1 OR coalesce(t.deadline, t.date) BETWEEN $1::date - 7 AND $1::date - 1)
+        AND ($2::int IS NULL OR t.user_id = $2)`,
+    [today, userId],
+  );
+  for (const k of taskRows) {
+    const at = k.time ? ` الساعة ${k.time}` : '';
+    const [stage, title, message, on] =
+      k.late > 0
+        ? ['overdue', 'مهمة متأخرة', `«${k.title}» تأخرت عن موعدها (${k.deadline ?? k.date}) ولم تُكمل بعد.`, k.deadline ?? k.date]
+        : k.days === 1
+          ? ['tomorrow', 'مهمة غداً', `«${k.title}» غداً${at} (${k.date}).`, k.date]
+          : ['today', 'مهمة اليوم', `«${k.title}» اليوم${at} (${k.date}).`, k.date];
+    await send(k.user_id, {
+      category: 'system',
+      type: stage === 'overdue' ? 'task_overdue' : 'task_due',
+      title,
+      message,
+      actionUrl: `/calendar?task=${k.id}`,
+      metadata: { taskId: k.id, date: k.date, time: k.time, deadline: k.deadline },
+      dedupeKey: `task:${k.id}:${stage}:${on}`,
+    });
   }
 
   return run;

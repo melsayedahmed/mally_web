@@ -477,6 +477,9 @@ function DetailsModal({
                                   {p.reversalReason && <span className="min-w-0 break-words">{tl('السبب: {0}', [p.reversalReason])}</span>}
                                 </span>
                               )}
+                              {!p.reversedAt && Money.of(p.feeAmount).isPositive() && (
+                                <span className="block text-xs text-amber-700 dark:text-amber-400">{tl('+ رسوم الدفع {0}', [formatMoney(p.feeAmount)])}</span>
+                              )}
                               {p.notes && <span className="block truncate text-xs text-slate-400">{p.notes}</span>}
                             </span>
                             <MoneyText value={p.amount} className={cn('font-semibold', p.reversedAt && 'text-slate-400 line-through dark:text-slate-500')} />

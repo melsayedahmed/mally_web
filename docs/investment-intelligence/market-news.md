@@ -144,11 +144,17 @@ Approved by you after the Step E.1 proof of concept. You handle the legal and us
 
 | Source id | Publisher | Language | Read from | Time |
 |---|---|---|---|---|
-| `arabfinance_ar` | Arab Finance | Arabic | 10 RSS category feeds | `a10:updated` → **feed update time** |
-| `arabfinance_en` | Arab Finance | English | 10 RSS category feeds | `a10:updated` → **feed update time** |
+| `arabfinance_ar` | Arab Finance | Arabic | the Google News sitemap (`sitemap-google-news.xml`), Arabic items | `news:publication_date` (with its zone) → **publisher** |
+| `arabfinance_en` | Arab Finance | English | the same sitemap, English items | `news:publication_date` (with its zone) → **publisher** |
 | `almal_ar` | Al Mal News | Arabic | 3 listing pages (stocks, economy-markets, latest) | the article page's own `article:published_time` → **publisher**; else the sitemap's time read as Africa/Cairo → **sitemap** |
 | `dailynewsegypt_en` | Daily News Egypt | English | business RSS feed | `pubDate` → **publisher** |
 
+- **Arab Finance since 2026-11-30:**
+  - Its redesign removed the RSS feeds: every `/{ar,en}/rss/rssbycat/1..10` URL answers 404.
+  - Both sources now read the Google News sitemap. The site publishes it for news aggregators, and `robots.txt` allows it. It lists about 55 of the latest stories, each with its headline, link, time and language.
+  - Article links are now slugs (`/<lang>/news/newdetails/<slug>`), not numeric ids.
+  - The site streams each page's `<title>` after `</head>`. The link check reads on to that title only, and never keeps the page body.
+  - A story listed again under a new link isn't stored twice: the same headline from the same source within a day is skipped.
 - **Defined but off:**
   - `amwalalghad_en`: it added no unique coverage in the proof of concept.
   - `investgate_en`: its parser is fixed, but the source isn't revalidated yet.

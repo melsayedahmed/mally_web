@@ -13,7 +13,9 @@
  * - certificates: each return and the maturity (the principal comes back);
  * - debts and loans with a due date; freelance payments expected from
  *   clients; life events' planned payments and target dates (Pro; planned
- *   amounts only — never counted as income or expenses).
+ *   amounts only — never counted as income or expenses);
+ * - tasks (calls, meetings, follow-ups, personal errands…: tasks.ts) — the
+ *   one table the calendar has of its own, never counted as money.
  *
  * One event per record and date (the key), so a record reached through two
  * paths is listed once. Amounts are in the event's own currency (its
@@ -28,7 +30,7 @@ import { t } from './i18n';
 import type { MoneyString } from './money';
 import { MSG, isoDate } from './validation/primitives';
 
-export const CALENDAR_TYPES = ['recurring', 'salary', 'installments', 'cards', 'associations', 'certificates', 'debts', 'loans', 'freelance', 'life_events'] as const;
+export const CALENDAR_TYPES = ['recurring', 'salary', 'installments', 'cards', 'associations', 'certificates', 'debts', 'loans', 'freelance', 'life_events', 'tasks'] as const;
 export type CalendarType = (typeof CALENDAR_TYPES)[number];
 export const CALENDAR_TYPE_LABELS: Record<CalendarType, () => string> = {
   recurring: () => t('المعاملات المتكررة'),
@@ -41,6 +43,7 @@ export const CALENDAR_TYPE_LABELS: Record<CalendarType, () => string> = {
   loans: () => t('السلف'),
   freelance: () => t('الفريلانس'),
   life_events: () => t('المناسبات الكبرى'),
+  tasks: () => t('المهام'),
 };
 
 export const CALENDAR_SOURCES = [
@@ -59,6 +62,7 @@ export const CALENDAR_SOURCES = [
   'freelance_payment',
   'life_event_payment',
   'life_event_target',
+  'task',
 ] as const;
 export type CalendarSource = (typeof CALENDAR_SOURCES)[number];
 
@@ -79,6 +83,7 @@ export const CALENDAR_SOURCE_LABELS: Record<CalendarSource, () => string> = {
   freelance_payment: () => t('دفعة فريلانس'),
   life_event_payment: () => t('دفعة مخططة لمناسبة'),
   life_event_target: () => t('موعد مناسبة'),
+  task: () => t('مهمة'),
 };
 
 export const CALENDAR_SOURCE_TYPE: Record<CalendarSource, CalendarType> = {
@@ -97,6 +102,7 @@ export const CALENDAR_SOURCE_TYPE: Record<CalendarSource, CalendarType> = {
   freelance_payment: 'freelance',
   life_event_payment: 'life_events',
   life_event_target: 'life_events',
+  task: 'tasks',
 };
 
 export type CalendarFlow = 'income' | 'expense' | 'neutral';
@@ -118,6 +124,8 @@ export const CALENDAR_SOURCE_FLOW: Record<CalendarSource, CalendarFlow> = {
   // Planned, not yet money: never added to the expected income or expenses.
   life_event_payment: 'neutral',
   life_event_target: 'neutral',
+  // A task is something to do, not money: never counted in the expected income or expenses.
+  task: 'neutral',
 };
 
 /**

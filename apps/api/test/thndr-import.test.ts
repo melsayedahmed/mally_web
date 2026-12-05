@@ -146,3 +146,44 @@ describe('Thndr import with bonus shares the statement leaves out', () => {
     expect(bad.violations[0].message).toContain('لا أسهم مسجلة');
   });
 });
+
+describe('Thndr raw tables pasted as they are', () => {
+  const RAW_ORDERS = [
+    ['Order ID', 'Date', 'Symbol', 'Side', 'Status', 'Quantity', 'Executed Qty', 'Price', 'Avg. Price', 'Total', 'Settlement Fees'],
+    ['T1', '12 Jan 2026, 11:12 AM', 'COMI', 'Buy', 'Filled', '10', '10', '80', '80', 'EGP 800.00', '2.00'],
+    ['T2', '20 Feb 2026, 1:30 PM', 'COMI', 'Sell', 'Filled', '4', '4', '90', '90', '360.00', '3.00'],
+    ['T3', '21 Feb 2026, 10:00 AM', 'COMI', 'Buy', 'Cancelled', '5', '0', '70', '', '', ''],
+  ];
+  const RAW_CASH = [
+    ['Date', 'Description', 'Amount', 'Status'],
+    ['08 Jan 2026, 8:23 PM', 'Deposit via InstaPay', '1,500.00', 'Completed'],
+    ['12 Jan 2026, 11:12 AM', 'Buy COMI', '-802.00', 'Completed'],
+    ['20 Feb 2026, 1:35 PM', 'Sell COMI', '357.00', 'Completed'],
+    ['20 Feb 2026, 3:17 PM', 'Commission refund', '1.00', 'Completed'],
+    ['02 Mar 2026, 1:40 PM', 'Thndr Gold subscription', '-245.00', 'Completed'],
+    ['03 Mar 2026, 9:00 AM', 'Withdrawal', '-100.00', 'Failed'],
+  ];
+
+  it('previews with every skipped row explained, imports once (fees net of refunds, the subscription classified), and re-imports nothing', async () => {
+    const p = (await ok(ctx.post('/api/investments/portfolios', { name: 'ثاندر', initialDate: '2026-01-01' }), 201)).portfolio.id;
+    const body = { orders: tsv(RAW_ORDERS), transactions: tsv(RAW_CASH) };
+    const pre = (await ok(ctx.post(`/api/investments/portfolios/${p}/thndr/paste`, body))).plan;
+    expect(pre.counts).toMatchObject({ new: 4, byType: { buy: 1, sell: 1, deposit: 1, fee: 1 } });
+    expect(pre.checks).toMatchObject({ refundSource: 'statement', refundsInOrders: '1.00', refundsInStatement: '1.00', tradeMismatches: [], notExecuted: 1 });
+    expect(pre.checks.importedCash).toBe(pre.checks.statementCash);
+    expect(pre.issues.filter((i: any) => i.level === 'skipped').map((i: any) => `${i.sheet}:${i.row}`)).toEqual(['orders:4', 'transactions:7']);
+    const sale = pre.entries.find((e: any) => e.type === 'sell');
+    expect(sale).toMatchObject({ fees: '2.00', commission: '3.00', refund: '1.00', orderId: 'T2', links: { cash: [4], refunds: [5] } });
+
+    const done = await ok(ctx.post(`/api/investments/portfolios/${p}/thndr/paste?commit=true`, body));
+    expect(done.recorded).toBe(4);
+    const fees = await ctx.db.query<{ fee_category: string; net_amount: string }>("SELECT fee_category, net_amount::text FROM investment_transactions WHERE type = 'fee'");
+    expect(fees.rows).toEqual([{ fee_category: 'platform_subscription', net_amount: '245.00' }]);
+    const report = await ok(ctx.get(`/api/investments/annual-report?year=2026`));
+    expect(report.costs).toMatchObject({ platformSubscriptions: '245.00', otherFees: '0.00', tradeFees: '4.00' });
+
+    // The same tables again, and orders alone (partial data): nothing new.
+    expect((await ok(ctx.post(`/api/investments/portfolios/${p}/thndr/paste`, body))).plan.counts).toMatchObject({ new: 0, imported: 4 });
+    expect((await ok(ctx.post(`/api/investments/portfolios/${p}/thndr/paste`, { orders: tsv(RAW_ORDERS) }))).plan.counts).toMatchObject({ new: 0 });
+  });
+});

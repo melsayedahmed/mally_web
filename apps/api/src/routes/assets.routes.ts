@@ -20,6 +20,7 @@ import { z } from 'zod';
 import type { Database } from '../db/client';
 import { validate } from '../lib/validate';
 import * as plans from '../services/asset-plans.service';
+import { EXTENSION, uploadHeaders } from '../lib/image-upload';
 import * as assets from '../services/assets.service';
 
 const childParams = (name: string) => z.object({ id: z.coerce.number().int().positive(), [name]: z.coerce.number().int().positive() });
@@ -93,10 +94,8 @@ export function assetRoutes(app: FastifyInstance, db: Database) {
   app.get('/api/assets/:id/documents/:documentId', async (req, reply) => {
     const p = asNumbers(validate(documentParams, req.params));
     const doc = await plans.getDocument(db, p.id!, p.documentId!);
-    return reply
-      .header('Content-Type', doc.type)
-      .header('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(doc.name)}`)
-      .send(doc.data);
+    // Served under a name the server chooses (the stored name is a label), never sniffed or cached, sandboxed.
+    return reply.headers(uploadHeaders(doc.type, `asset-${p.id}-document-${p.documentId}.${EXTENSION[doc.type] ?? 'bin'}`)).send(doc.data);
   });
   app.delete('/api/assets/:id/documents/:documentId', async (req) => {
     const p = asNumbers(validate(documentParams, req.params));

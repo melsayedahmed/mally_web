@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { Database } from '../db/client';
 import { logSecurityEvent } from '../lib/security-log';
 import { validate } from '../lib/validate';
+import { uploadHeaders } from '../lib/image-upload';
 import * as billing from '../services/billing.service';
 
 /** The account's own requests: the API's rights, always filtered to the signed-in account (it never sees another's). */
@@ -21,13 +22,7 @@ const EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'ap
 
 /** A payment proof: private, never cached, shown inline in a sandbox (a PDF or image can't run anything). */
 function sendProof(reply: FastifyReply, proof: { type: keyof typeof EXT; data: Buffer }, id: number) {
-  return reply
-    .header('Content-Type', proof.type)
-    .header('Content-Disposition', `inline; filename="payment-proof-${id}.${EXT[proof.type]}"`)
-    .header('Cache-Control', 'private, no-store')
-    .header('X-Content-Type-Options', 'nosniff')
-    .header('Content-Security-Policy', "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox")
-    .send(proof.data);
+  return reply.headers(uploadHeaders(proof.type, `payment-proof-${id}.${EXT[proof.type]}`)).send(proof.data);
 }
 
 /**

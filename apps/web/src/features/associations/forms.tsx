@@ -29,10 +29,14 @@ import {
   nextMonthDayDate,
   periodStartDate,
   resolveAssociationAmounts,
+  type TransferFeeQuote,
+  quoteTransferFee,
   today,
+  walletTransferFeeRule,
 } from '@pfm/shared';
 import { useState } from 'react';
 import { formatMoney } from '../../lib/money';
+import { MoneyCurrency } from '../../lib/currency';
 import { newRequestId } from '../../lib/request-id';
 import { Button } from '../../components/ui/Button';
 import { MoneyText } from '../../components/ui/Card';
@@ -530,9 +534,41 @@ export function PaymentFormModal({
     walletId: String(payment?.walletId ?? association.defaultWalletId ?? ''),
     amount: payment ? '' : left,
     notes: payment?.notes ?? '',
+    // "تطبيق رسوم العملية": on for a new payment from a wallet with fees; an edit starts from what it recorded.
+    applyFee: payment ? payment.applyFee : true,
   });
   const busy = pay.isPending || updatePayment.isPending;
-  const prepare = ({ amount, ...f }: typeof form) => ({ ...f, ...(payment ? {} : { amount }), walletId: f.walletId ? Number(f.walletId) : undefined });
+
+  // The paying wallet's fee, as the server will work it out (its saved rule, paid by the wallet itself), shown live
+  // and recalculated whenever the wallet, the amount or the choice changes. An edit keeps the recorded fee unless the
+  // wallet or the choice changes. Only the choice is sent — the server always works the fee and the total out itself.
+  const wallet = wallets.data?.find((w) => String(w.id) === form.walletId);
+  const walletHasFee = !!wallet?.transferFeeEnabled;
+  const recordedFee = !!payment && Money.of(payment.feeAmount).isPositive();
+  const showFee = !!wallet && (walletHasFee || recordedFee);
+  const base = payment ? payment.amount : form.amount.trim();
+  const amountValid = Money.isValid(base) && Money.of(base).isPositive();
+  const refigured = !payment || String(payment.walletId) !== form.walletId || form.applyFee !== payment.applyFee;
+  let fee: TransferFeeQuote | null = null;
+  let feeError: string | null = null;
+  if (showFee && wallet && amountValid) {
+    try {
+      fee = refigured
+        ? quoteTransferFee({ ...walletTransferFeeRule(wallet), payer: 'source' }, base, form.applyFee)
+        : { ...quoteTransferFee(null, base), enabled: recordedFee, fee: payment!.feeAmount };
+    } catch (err) {
+      feeError = err instanceof Error ? err.message : null;
+    }
+  }
+  const feeCharged = !!fee && Money.of(fee.fee).isPositive();
+  const total = fee && amountValid ? Money.of(base).plus(fee.fee).toString() : null;
+
+  const prepare = ({ amount, applyFee, ...f }: typeof form) => ({
+    ...f,
+    ...(payment ? {} : { amount }),
+    walletId: f.walletId ? Number(f.walletId) : undefined,
+    ...(showFee ? { applyFee } : payment ? {} : { applyFee: false }),
+  });
   // Live: what will be left of the installment after this payment.
   let after: Money | null = null;
   try {
@@ -624,6 +660,51 @@ export function PaymentFormModal({
             </option>
           ))}
         </SelectField>
+        {showFee && wallet && (
+          <MoneyCurrency currency={wallet.currency}>
+            <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700">
+              <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-brand-600" checked={form.applyFee} onChange={(e) => set('applyFee', e.target.checked)} />
+              <span className="min-w-0">
+                <span className="block font-semibold text-slate-800 dark:text-slate-100">{tl('تطبيق رسوم العملية')}</span>
+                <span className="block text-xs leading-5 text-slate-500">{tl('سيتم تطبيق الرسوم المحددة لمحفظة «{0}» على هذه الدفعة. يمكنك إلغاء التحديد لتسجيلها بدون رسوم.', [wallet.name])}</span>
+                {walletHasFee && !form.applyFee && <span className="mt-1 block text-xs text-slate-400">{tl('لهذه الدفعة فقط — إعدادات رسوم المحفظة لا تتغير.')}</span>}
+              </span>
+            </label>
+            {feeError && <p className="rounded-xl bg-rose-50 p-3 text-xs text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">{feeError}</p>}
+            {fee && total && (
+              <div
+                aria-live="polite"
+                className={cn(
+                  'rounded-xl border p-3 text-sm',
+                  feeCharged ? 'border-amber-200 bg-amber-50 dark:border-amber-900/60 dark:bg-amber-950/30' : 'border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/50',
+                )}
+              >
+                <p className={cn('mb-2 text-xs font-medium', feeCharged ? 'text-amber-800 dark:text-amber-300' : 'text-slate-500')}>
+                  {tl('ملخص الدفعة')}{payment && !refigured ? tl(' (الرسوم المسجلة)') : ''}
+                </p>
+                <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 text-[13px]">
+                  <dt className="text-slate-600 dark:text-slate-400">{tl('مبلغ القسط')}</dt>
+                  <dd className="text-end">
+                    <MoneyText value={base} />
+                  </dd>
+                  <dt className="text-slate-600 dark:text-slate-400">
+                    {tl('رسوم الدفع')}
+                    {refigured && fee.limit && <span className="ms-1 text-[11px]">({fee.limit === 'min' ? tl('الحد الأدنى') : tl('الحد الأقصى')}{tl('؛ المحسوب {0})', [fee.calculatedFee])}</span>}
+                  </dt>
+                  <dd className="text-end font-semibold">
+                    <MoneyText value={fee.fee} />
+                  </dd>
+                  <dt className="text-slate-600 dark:text-slate-400">{tl('الإجمالي المخصوم من «{0}»', [wallet.name])}</dt>
+                  <dd className="text-end font-semibold">
+                    <MoneyText value={total} />
+                  </dd>
+                </dl>
+                {feeCharged && <p className="mt-2 text-[11px] text-slate-500">{tl('تُسجل الرسوم مصروفاً منفصلاً تحت «رسوم التحويل»؛ القسط يُحتسب بمبلغه فقط.')}</p>}
+                {payment && refigured && <p className="mt-1 text-[11px] text-amber-800 dark:text-amber-300">{tl('تغيير المحفظة أو اختيار الرسوم يعيد حساب الرسوم بإعدادات المحفظة الحالية.')}</p>}
+              </div>
+            )}
+          </MoneyCurrency>
+        )}
         <TextAreaField label={tl('ملاحظات')} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
       </form>
     </Modal>
@@ -791,12 +872,14 @@ export function ReversePaymentModal({
   const { form, set, errors, submit } = useEntityForm({ reason: '' });
   const busy = reversePayment.isPending;
   // The installment once this payment no longer counts.
+  // The wallet gets back what it paid: the amount and the fee charged with it.
+  const refund = Money.of(payment.amount).plus(payment.feeAmount).toString();
   const paidAfter = Money.max(Money.of(installment.paidAmount).minus(payment.amount), Money.of(0));
   const remainingAfter = Money.of(installment.amount).minus(paidAfter);
   const onSubmit = submit(
     associationPaymentReverseSchema,
     (data) => reversePayment.mutateAsync({ id: association.id, paymentId: payment.id, body: data }),
-    tl('تم التراجع عن الدفعة وعاد {0} إلى «{1}»', [formatMoney(payment.amount), payment.walletName]),
+    tl('تم التراجع عن الدفعة وعاد {0} إلى «{1}»', [formatMoney(refund), payment.walletName]),
     onClose,
   );
   return (
@@ -836,7 +919,8 @@ export function ReversePaymentModal({
         </dl>
         <ul className="flex list-disc flex-col gap-1 ps-5 text-slate-600 dark:text-slate-300">
           <li>
-            {tl('يعود')}{' '}<MoneyText value={payment.amount} className="font-semibold" />{' '}{tl('إلى «{0}».', [payment.walletName])}
+            {tl('يعود')}{' '}<MoneyText value={refund} className="font-semibold" />{' '}{tl('إلى «{0}».', [payment.walletName])}
+            {Money.of(payment.feeAmount).isPositive() && <> {tl('(شاملاً رسوم الدفع {0})', [formatMoney(payment.feeAmount)])}</>}
           </li>
           <li>{tl('يُلغى المصروف المرتبط بها تحت «جمعيات» فلا يُحتسب في المصروفات والتقارير.')}</li>
           <li>

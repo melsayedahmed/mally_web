@@ -6,6 +6,8 @@ import {
   investmentAssetSchema,
   investmentConcentrationSchema,
   investmentCorrectSchema,
+  investmentFeeCategorySchema,
+  investmentPerformanceSettingsSchema,
   investmentFundingModeSchema,
   investmentPortfolioCreateSchema,
   investmentPortfolioStatusSchema,
@@ -31,6 +33,7 @@ import type { MarketData } from '../market-data/provider';
 import * as inv from '../services/investments.service';
 import { answerSavedPrice } from '../services/price-write-followup.service';
 import { recordInteraction } from '../services/stock-rewards.service';
+import { pendingOrderRoutes } from './pending-orders.routes';
 
 /**
  * EGX stock portfolios. Everything runs in the signed-in user's Row Level
@@ -42,6 +45,8 @@ const portfolioPricesQuery = pageQuerySchema.extend({ assetId: z.coerce.number()
 
 export function investmentRoutes(app: FastifyInstance, db: Database, market: MarketData) {
   const detail = (id: number) => inv.getPortfolioDetail(db, market, id, today());
+  // Pending orders (records only; checked for 'near your target' with the price alerts).
+  pendingOrderRoutes(app, db, market);
 
   app.get('/api/investments', async () => ({ data: await inv.getOverview(db, market, today()) }));
   app.get('/api/investments/market', async () => ({ data: await inv.marketStatus(db, market) }));
@@ -75,6 +80,11 @@ export function investmentRoutes(app: FastifyInstance, db: Database, market: Mar
   app.post('/api/investments/portfolios/:id/settlement-days', async (req) => {
     const { id } = validate(idParamSchema, req.params);
     await inv.setSettlementDays(db, id, validate(investmentSettlementDaysSchema, req.body).settlementDays);
+    return { data: await detail(id) };
+  });
+  app.post('/api/investments/portfolios/:id/performance-settings', async (req) => {
+    const { id } = validate(idParamSchema, req.params);
+    await inv.setPerformanceMinStart(db, id, validate(investmentPerformanceSettingsSchema, req.body).minStart);
     return { data: await detail(id) };
   });
   app.post('/api/investments/portfolios/:id/status', async (req) => {
@@ -117,6 +127,10 @@ export function investmentRoutes(app: FastifyInstance, db: Database, market: Mar
   }));
   app.put('/api/investments/transactions/:id/notes', async (req) => ({
     data: await detail(await inv.updateTransactionNotes(db, validate(idParamSchema, req.params).id, validate(investmentTransactionNotesSchema, req.body).notes)),
+  }));
+  /** What a stand-alone fee was for (platform subscription, settlement, bank, custody, other; null = not classified). */
+  app.put('/api/investments/transactions/:id/fee-category', async (req) => ({
+    data: await detail(await inv.updateFeeCategory(db, validate(idParamSchema, req.params).id, validate(investmentFeeCategorySchema, req.body).feeCategory)),
   }));
   app.get('/api/investments/transactions/:id/history', async (req) => ({ data: await inv.history(db, 'investment_transactions', validate(idParamSchema, req.params).id) }));
 

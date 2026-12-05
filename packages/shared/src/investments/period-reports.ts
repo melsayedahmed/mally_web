@@ -34,8 +34,10 @@ export interface AnnualInvestmentReport {
     tradeFees: MoneyString;
     /** Taxes on purchases and sales (stamp duty and the like, as you recorded them). */
     tradeTaxes: MoneyString;
-    /** Fees recorded on their own (bank transfer fees, custody, subscription fees...). */
+    /** Fees recorded on their own (bank transfer fees, custody, settlement...), the platform subscription excluded. */
     otherFees: MoneyString;
+    /** The trading platform's subscription (e.g. Thndr's plan): a fee classified as such, kept apart from commissions. */
+    platformSubscriptions: MoneyString;
     /** Taxes recorded on their own. */
     otherTaxes: MoneyString;
     total: MoneyString;

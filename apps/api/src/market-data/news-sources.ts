@@ -3,14 +3,16 @@
  * Only the headline, link, time and the feed's id of each item are read — an
  * item's description or full text (some feeds embed it) is never read or kept.
  *
- * Approved in Step E.2: Arab Finance (Arabic + English, 10 feeds each), Al Mal
+ * Approved in Step E.2: Arab Finance (Arabic + English; since its 2026-11-30 redesign removed the RSS feeds — every
+ * /rss/rssbycat URL answers 404 — its Google News sitemap, the machine-readable list of its latest stories it publishes
+ * for news aggregators and allows in robots.txt: headline, link, publication time with zone, language), Al Mal
  * (Arabic listing pages; time from each article's own metadata, else its
  * sitemap read as Cairo time), Daily News Egypt (business feed). Amwal Al Ghad
  * and Invest-Gate are defined but off by default (see `enabledByDefault`).
  */
 import type { NewsTimeKind } from '@pfm/shared';
 
-export type SourceFeedKind = 'rss' | 'almal_list';
+export type SourceFeedKind = 'rss' | 'almal_list' | 'news_sitemap';
 
 export interface NewsSourceFeed {
   url: string;
@@ -35,15 +37,18 @@ export interface NewsSource {
   enabledByDefault: boolean;
 }
 
-const AF_CATEGORIES = 10;
+/**
+ * Arab Finance: one Google News sitemap for both languages (~55 latest stories, cached 5 min by the site); each source
+ * keeps the stories in its own language. Article links are /<lang>/news/newdetails/<slug> (numeric ids before the redesign).
+ */
 const arabFinance = (language: 'ar' | 'en'): NewsSource => ({
   id: `arabfinance_${language}`,
   publisher: 'Arab Finance',
   language,
   hosts: ['arabfinance.com'],
-  feeds: Array.from({ length: AF_CATEGORIES }, (_, i) => ({ url: `https://www.arabfinance.com/${language}/rss/rssbycat/${i + 1}`, label: `rssbycat/${i + 1}`, kind: 'rss' as const })),
+  feeds: [{ url: 'https://www.arabfinance.com/sitemap-google-news.xml', label: 'google-news-sitemap', kind: 'news_sitemap' }],
   publisherWords: ['Arab Finance', 'آراب فاينانس', 'اراب فاينانس', 'عرب فاينانس'],
-  articleId: /\/newdetails\/(\d+)/,
+  articleId: /\/newdetails\/([^/?#]+)/,
   enabledByDefault: true,
 });
 
@@ -163,6 +168,27 @@ export function parseRss(xml: string): ParsedItem[] {
       time: pub ?? upd,
       timeKind: pub ? 'publisher' : upd ? 'feed_updated' : null,
     });
+  }
+  return out;
+}
+
+/**
+ * A Google News sitemap (<url><loc> + <news:news>: title, publication_date, language): the stories in `language`
+ * (an item with no language is kept; one in another language is not). The time is the publisher's own, with its zone.
+ */
+export function parseNewsSitemap(xml: string, language: string): ParsedItem[] {
+  if (!/<urlset\b/i.test(xml)) throw new Error('not a sitemap');
+  const out: ParsedItem[] = [];
+  for (const m of xml.matchAll(/<url>([\s\S]*?)<\/url>/gi)) {
+    const b = m[1]!;
+    if (!/<news:news\b/i.test(b)) continue;
+    const lang = field(b, 'news:language');
+    if (lang && lang.toLowerCase().split(/[-_]/)[0] !== language) continue;
+    const headline = field(b, 'news:title');
+    const link = field(b, 'loc');
+    if (!headline || !link) continue;
+    const time = field(b, 'news:publication_date');
+    out.push({ headline, link: link.trim(), guid: null, time, timeKind: time ? 'publisher' : null });
   }
   return out;
 }

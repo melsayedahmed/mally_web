@@ -6,6 +6,7 @@
 import type {
   InvestmentAlertCondition,
   InvestmentAsset,
+  InvestmentFeeCategory,
   InvestmentPortfolio,
   InvestmentPriceRecord,
   InvestmentTransaction,
@@ -21,7 +22,7 @@ import { likePattern, mapRow, mapRows } from '../lib/rows';
 
 // ---------------------------------------------------------------- portfolios
 
-const PORTFOLIO = 'id, name, description, currency, funding_mode, valuation_mode, status, concentration_limit, concentration_high_limit, sector_limit, settlement_days, created_at, updated_at';
+const PORTFOLIO = 'id, name, description, currency, funding_mode, valuation_mode, status, concentration_limit, concentration_high_limit, sector_limit, settlement_days, performance_min_start, created_at, updated_at';
 
 export async function listPortfolios(q: Queryable): Promise<InvestmentPortfolio[]> {
   const { rows } = await q.query(`SELECT ${PORTFOLIO} FROM investment_portfolios ORDER BY status, created_at, id`);
@@ -44,7 +45,7 @@ export async function insertPortfolio(q: Queryable, v: { name: string; descripti
   return rows[0]!.id;
 }
 
-export async function updatePortfolio(q: Queryable, id: number, patch: Partial<Record<'name' | 'description' | 'funding_mode' | 'valuation_mode' | 'status' | 'concentration_limit' | 'concentration_high_limit' | 'sector_limit' | 'settlement_days', string | null>>): Promise<void> {
+export async function updatePortfolio(q: Queryable, id: number, patch: Partial<Record<'name' | 'description' | 'funding_mode' | 'valuation_mode' | 'status' | 'concentration_limit' | 'concentration_high_limit' | 'sector_limit' | 'settlement_days' | 'performance_min_start', string | null>>): Promise<void> {
   const entries = Object.entries(patch).filter(([, v]) => v !== undefined);
   if (!entries.length) return;
   await q.query(`UPDATE investment_portfolios SET ${entries.map(([k], i) => `${k} = $${i + 1}`).join(', ')} WHERE id = $${entries.length + 1}`, [...entries.map(([, v]) => v), id]);
@@ -106,7 +107,7 @@ export async function assetHasTransactions(q: Queryable, id: number): Promise<bo
 
 const TX = `t.id, t.portfolio_id, t.asset_id, a.name AS asset_name, t.type, t.trade_date, to_char(t.trade_time, 'HH24:MI') AS trade_time,
   t.quantity, t.unit_price, t.gross_amount, t.fees, t.taxes, t.net_amount, t.notes, t.wallet_id, w.name AS wallet_name,
-  t.corrects_id, t.reversed_at, t.reversal_reason, t.created_at, t.subscription_id, t.external_reference, t.cloud_transaction_id`;
+  t.corrects_id, t.reversed_at, t.reversal_reason, t.created_at, t.subscription_id, t.external_reference, t.cloud_transaction_id, t.fee_category`;
 const TX_FROM = `investment_transactions t
   LEFT JOIN investment_assets a ON a.id = t.asset_id AND a.user_id = t.user_id
   LEFT JOIN wallets w ON w.id = t.wallet_id AND w.user_id = t.user_id`;
@@ -147,16 +148,18 @@ export interface TransactionValues {
   externalReference?: string | null;
   /** Savings clouds: the cloud transaction a cash ↔ cloud transfer belongs to. */
   cloudTransactionId?: number | null;
+  /** A stand-alone fee: what it was for (null = not classified). */
+  feeCategory?: InvestmentFeeCategory | null;
 }
 
 /** Insert once per request id: a retried request returns the first record (created = false). */
 export async function insertTransactionOnce(q: Queryable, v: TransactionValues): Promise<{ id: number; created: boolean }> {
   const { rows } = await q.query<{ id: number }>(
-    `INSERT INTO investment_transactions (portfolio_id, asset_id, type, trade_date, trade_time, quantity, unit_price, gross_amount, fees, taxes, net_amount, notes, wallet_id, request_id, corrects_id, subscription_id, external_reference, cloud_transaction_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+    `INSERT INTO investment_transactions (portfolio_id, asset_id, type, trade_date, trade_time, quantity, unit_price, gross_amount, fees, taxes, net_amount, notes, wallet_id, request_id, corrects_id, subscription_id, external_reference, cloud_transaction_id, fee_category)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
      ON CONFLICT (user_id, request_id) WHERE request_id IS NOT NULL DO NOTHING
      RETURNING id`,
-    [v.portfolioId, v.assetId, v.type, v.tradeDate, v.tradeTime, v.quantity, v.unitPrice, v.grossAmount, v.fees, v.taxes, v.netAmount, v.notes, v.walletId, v.requestId, v.correctsId, v.subscriptionId ?? null, v.externalReference ?? null, v.cloudTransactionId ?? null],
+    [v.portfolioId, v.assetId, v.type, v.tradeDate, v.tradeTime, v.quantity, v.unitPrice, v.grossAmount, v.fees, v.taxes, v.netAmount, v.notes, v.walletId, v.requestId, v.correctsId, v.subscriptionId ?? null, v.externalReference ?? null, v.cloudTransactionId ?? null, v.feeCategory ?? null],
   );
   if (rows[0]) return { id: rows[0].id, created: true };
   const found = await q.query<{ id: number }>('SELECT id FROM investment_transactions WHERE request_id = $1', [v.requestId]);
@@ -193,6 +196,12 @@ export async function updateTransactionNotes(q: Queryable, id: number, notes: st
   return rows.length > 0;
 }
 
+/** Classify a live stand-alone fee (its category only; amounts never change). */
+export async function updateFeeCategory(q: Queryable, id: number, category: InvestmentFeeCategory | null): Promise<boolean> {
+  const { rows } = await q.query<{ id: number }>("UPDATE investment_transactions SET fee_category = $1 WHERE id = $2 AND type = 'fee' AND reversed_at IS NULL RETURNING id", [category, id]);
+  return rows.length > 0;
+}
+
 /** Non-reversed transactions of a portfolio that moved money to / from a wallet. */
 export async function linkedWallets(q: Queryable, portfolioId?: number): Promise<{ portfolioId: number; id: number; name: string }[]> {
   const { rows } = await q.query<{ portfolio_id: number; id: number; name: string }>(
@@ -206,8 +215,17 @@ export async function linkedWallets(q: Queryable, portfolioId?: number): Promise
 // ---------------------------------------------------------------- manual prices and valuations
 
 const PRICE = "id, asset_id, price, price_date, to_char(price_time, 'HH24:MI') AS price_time, note, open, high, low, volume, entry_method, created_at, updated_at";
-/** Chronological: by day, then time (a day has either one untimed price or timed readings), then entry order. */
-const PRICE_ORDER = 'price_date, price_time NULLS FIRST, id';
+/**
+ * Chronological: by day, then time — a day's untimed price is its official close and sorts at 14:30 Cairo
+ * (MARKET_CLOSE_TIME; no reading of a day with a close is at or after it) — then entry order. Days that hold only one
+ * kind sort exactly as before the close time was introduced.
+ */
+const CLOSE_TIME_SQL = "'14:30'::time";
+const PRICE_ORDER = `price_date, coalesce(price_time, ${CLOSE_TIME_SQL}), id`;
+/** PRICE_ORDER over a UNION of PRICE rows (there price_time is its "HH:MM" text, which sorts the same way). */
+const UNION_PRICE_ORDER = "asset_id, price_date, coalesce(price_time, '14:30'), id";
+/** PRICE_ORDER reversed: the latest price first. */
+const PRICE_ORDER_DESC = `price_date DESC, coalesce(price_time, ${CLOSE_TIME_SQL}) DESC, id DESC`;
 
 export async function listPrices(q: Queryable, assetIds: readonly number[]): Promise<InvestmentPriceRecord[]> {
   if (!assetIds.length) return [];
@@ -227,7 +245,7 @@ export async function latestPrices(q: Queryable, assetIds: readonly number[]): P
        CROSS JOIN LATERAL (
          SELECT ${PRICE} FROM investment_prices
           WHERE asset_id = a.id
-          ORDER BY price_date DESC, price_time DESC NULLS LAST, id DESC
+          ORDER BY ${PRICE_ORDER_DESC}
           LIMIT 1
        ) p
       ORDER BY p.asset_id`,
@@ -254,16 +272,17 @@ export async function priceDates(q: Queryable, assetIds: readonly number[], upTo
 export async function pricesSince(q: Queryable, assetIds: readonly number[], since: IsoDate): Promise<InvestmentPriceRecord[]> {
   if (!assetIds.length) return [];
   const { rows } = await q.query(
-    `SELECT ${PRICE} FROM investment_prices WHERE asset_id = ANY($1::int[]) AND price_date >= $2
+    `SELECT * FROM (
+     SELECT ${PRICE} FROM investment_prices WHERE asset_id = ANY($1::int[]) AND price_date >= $2
      UNION ALL
      SELECT p.* FROM unnest($1::int[]) AS a(id)
        CROSS JOIN LATERAL (
          SELECT ${PRICE} FROM investment_prices
           WHERE asset_id = a.id AND price_date < $2
-          ORDER BY price_date DESC, price_time DESC NULLS LAST, id DESC
+          ORDER BY ${PRICE_ORDER_DESC}
           LIMIT 1
        ) p
-     ORDER BY asset_id, ${PRICE_ORDER}`,
+     ) u ORDER BY ${UNION_PRICE_ORDER}`,
     [assetIds, since],
   );
   return mapRows<InvestmentPriceRecord>(rows);
@@ -277,17 +296,18 @@ export async function pricesSince(q: Queryable, assetIds: readonly number[], sin
 export async function pricesOfOneStock(q: Queryable, assetIds: readonly number[], assetId: number): Promise<InvestmentPriceRecord[]> {
   if (!assetIds.length) return [];
   const { rows } = await q.query(
-    `SELECT ${PRICE} FROM investment_prices WHERE asset_id = $2 AND asset_id = ANY($1::int[])
+    `SELECT * FROM (
+     SELECT ${PRICE} FROM investment_prices WHERE asset_id = $2 AND asset_id = ANY($1::int[])
      UNION ALL
      SELECT p.* FROM unnest($1::int[]) AS a(id)
        CROSS JOIN LATERAL (
          SELECT ${PRICE} FROM investment_prices
           WHERE asset_id = a.id
-          ORDER BY price_date DESC, price_time DESC NULLS LAST, id DESC
+          ORDER BY ${PRICE_ORDER_DESC}
           LIMIT 1
        ) p
       WHERE a.id <> $2
-     ORDER BY asset_id, ${PRICE_ORDER}`,
+     ) u ORDER BY ${UNION_PRICE_ORDER}`,
     [assetIds, assetId],
   );
   return mapRows<InvestmentPriceRecord>(rows);
@@ -303,7 +323,7 @@ export async function priceCount(q: Queryable, portfolioId: number): Promise<num
 export async function pricePage(q: Queryable, portfolioId: number, assetId: number | null, limit: number, offset: number): Promise<{ items: InvestmentPriceRecord[]; total: number }> {
   const where = 'asset_id IN (SELECT id FROM investment_assets WHERE portfolio_id = $1) AND ($2::int IS NULL OR asset_id = $2)';
   const [page, count] = await Promise.all([
-    q.query(`SELECT ${PRICE} FROM investment_prices WHERE ${where} ORDER BY price_date DESC, price_time DESC NULLS LAST, id DESC LIMIT $3 OFFSET $4`, [portfolioId, assetId, limit, offset]),
+    q.query(`SELECT ${PRICE} FROM investment_prices WHERE ${where} ORDER BY ${PRICE_ORDER_DESC} LIMIT $3 OFFSET $4`, [portfolioId, assetId, limit, offset]),
     q.query<{ n: number }>(`SELECT count(*)::int AS n FROM investment_prices WHERE ${where}`, [portfolioId, assetId]),
   ]);
   return { items: mapRows<InvestmentPriceRecord>(page.rows), total: count.rows[0]?.n ?? 0 };
@@ -415,24 +435,43 @@ export async function pricesOnDate(q: Queryable, assetId: number, date: string, 
   return rows;
 }
 
-/** Every untimed (end-of-day) price of these assets on these days: "assetId|date" → price. */
-export async function dayPrices(q: Queryable, assetIds: readonly number[], dates: readonly string[]): Promise<Map<string, string>> {
-  if (!assetIds.length || !dates.length) return new Map();
-  const { rows } = await q.query<{ asset_id: number; price_date: string; price: string }>(
-    'SELECT asset_id, price_date, price::text FROM investment_prices WHERE asset_id = ANY($1::int[]) AND price_date = ANY($2::date[]) AND price_time IS NULL',
-    [assetIds, dates],
-  );
-  return new Map(rows.map((r) => [`${r.asset_id}|${r.price_date}`, r.price]));
+export interface StoredPricePoint {
+  assetId: number;
+  date: string;
+  /** "HH:MM", or null for the day's close. */
+  time: string | null;
+  price: string;
+  high: string | null;
+  low: string | null;
 }
 
-/** Days of these assets that hold timed readings ("assetId|date"): an untimed price cannot be added beside them. */
-export async function timedReadingDays(q: Queryable, assetIds: readonly number[], dates: readonly string[]): Promise<Set<string>> {
-  if (!assetIds.length || !dates.length) return new Set();
-  const { rows } = await q.query<{ asset_id: number; price_date: string }>(
-    'SELECT DISTINCT asset_id, price_date FROM investment_prices WHERE asset_id = ANY($1::int[]) AND price_date = ANY($2::date[]) AND price_time IS NOT NULL',
-    [assetIds, dates],
+/** Every price (closes and readings) of these assets from `from` to `to`, in chronological order. */
+export async function pricesBetween(q: Queryable, assetIds: readonly number[], from: string, to: string): Promise<StoredPricePoint[]> {
+  if (!assetIds.length) return [];
+  const { rows } = await q.query<{ asset_id: number; price_date: string; time: string | null; price: string; high: string | null; low: string | null }>(
+    `SELECT asset_id, price_date, to_char(price_time, 'HH24:MI') AS time, price::text, high::text, low::text
+       FROM investment_prices WHERE asset_id = ANY($1::int[]) AND price_date BETWEEN $2 AND $3
+      ORDER BY asset_id, ${PRICE_ORDER}`,
+    [assetIds, from, to],
   );
-  return new Set(rows.map((r) => `${r.asset_id}|${r.price_date}`));
+  return rows.map((r) => ({ assetId: r.asset_id, date: r.price_date, time: r.time, price: r.price, high: r.high, low: r.low }));
+}
+
+/**
+ * Save many intraday readings at once (one statement): a new time is inserted, a reading at an existing time of
+ * that day replaced (its old value stays in audit_log). Rows must be unique per asset, day and time.
+ */
+export async function bulkUpsertReadings(q: Queryable, rows: readonly { assetId: number; date: string; time: string; price: string }[], method: 'bulk' | 'paste' | 'csv'): Promise<number> {
+  if (!rows.length) return 0;
+  const { rows: out } = await q.query<{ id: number }>(
+    `INSERT INTO investment_prices AS p (asset_id, price_date, price_time, price, entry_method)
+       SELECT a, d, tm, pr, $5 FROM unnest($1::int[], $2::date[], $3::time[], $4::numeric[]) AS x(a, d, tm, pr)
+     ON CONFLICT (asset_id, price_date, price_time) WHERE price_time IS NOT NULL DO UPDATE SET price = EXCLUDED.price, entry_method = EXCLUDED.entry_method
+       WHERE p.price <> EXCLUDED.price
+     RETURNING p.id`,
+    [rows.map((r) => r.assetId), rows.map((r) => r.date), rows.map((r) => r.time), rows.map((r) => r.price), method],
+  );
+  return out.length;
 }
 
 /**

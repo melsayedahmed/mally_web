@@ -10,6 +10,11 @@ import {
   lifeEventUpdateSchema,
   lifeItemSchema,
   lifePlanSchema,
+  TASK_LINK_TYPES,
+  currentTime,
+  taskCreateSchema,
+  taskListQuerySchema,
+  taskUpdateSchema,
   today,
 } from '@pfm/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -20,6 +25,7 @@ import { type MarketData, NO_MARKET_DATA } from '../market-data/provider';
 import { planState } from '../services/billing.service';
 import { getCalendar } from '../services/calendar.service';
 import * as life from '../services/life-events.service';
+import * as tasks from '../services/tasks.service';
 
 const positiveId = z.coerce.number().int().positive();
 const itemParams = z.object({ id: positiveId, itemId: positiveId });
@@ -45,6 +51,23 @@ export function planningRoutes(app: FastifyInstance, db: Database, market: Marke
 
   /** Every dated money event between two dates, with filters and per-currency totals (read only). */
   app.get('/api/calendar', async (req) => ({ data: await getCalendar(db, validate(calendarQuerySchema, req.query), today(), { lifeEvents: await isPro(req) }) }));
+
+  /**
+   * Calendar tasks (calls, meetings, follow-ups, personal tasks…): the account's own, for every plan. Dates and
+   * times are the application timezone's ("today" and "now" are read here, never from the client).
+   */
+  app.get('/api/tasks', async (req) => ({ data: await tasks.listTasks(db, validate(taskListQuerySchema, req.query).view, today(), currentTime()) }));
+  app.get('/api/tasks/link-options', async (req) => ({ data: await tasks.linkOptions(db, validate(z.object({ type: z.enum(TASK_LINK_TYPES) }), req.query).type) }));
+  app.get('/api/tasks/:id', async (req) => ({ data: await tasks.getTask(db, validate(idParamSchema, req.params).id, today(), currentTime()) }));
+  app.post('/api/tasks', async (req, reply) => reply.status(201).send({ data: await tasks.createTask(db, validate(taskCreateSchema, req.body), today(), currentTime()) }));
+  app.patch('/api/tasks/:id', async (req) => ({ data: await tasks.updateTask(db, validate(idParamSchema, req.params).id, validate(taskUpdateSchema, req.body), today(), currentTime()) }));
+  app.post('/api/tasks/:id/complete', async (req) => ({ data: await tasks.closeTask(db, validate(idParamSchema, req.params).id, 'completed', today(), currentTime()) }));
+  app.post('/api/tasks/:id/cancel', async (req) => ({ data: await tasks.closeTask(db, validate(idParamSchema, req.params).id, 'cancelled', today(), currentTime()) }));
+  app.post('/api/tasks/:id/reopen', async (req) => ({ data: await tasks.reopenTask(db, validate(idParamSchema, req.params).id, today(), currentTime()) }));
+  app.delete('/api/tasks/:id', async (req, reply) => {
+    await tasks.deleteTask(db, validate(idParamSchema, req.params).id);
+    return reply.status(204).send();
+  });
 
   app.get('/api/life-events', async (req) => {
     await requirePro(req);

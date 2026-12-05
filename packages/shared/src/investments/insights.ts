@@ -214,10 +214,38 @@ export interface PeriodReturn {
   gain: MoneyString | null;
   /** Recorded values inside the period. */
   observations: number;
+  /** Capital added and taken out in the period (each recorded day's net move; savings round trips are netted that day). */
+  deposits?: MoneyString | null;
+  withdrawals?: MoneyString | null;
+  /**
+   * The most money that was in the portfolio during the period: the start value plus the net capital added up to each
+   * recorded day, at its highest. The base of `capitalReturn`.
+   */
+  peakCapital?: MoneyString | null;
+  /**
+   * Return on invested capital, percent: gain ÷ peakCapital — what your money made, as a share of the most money you
+   * had in. Not distorted by a tiny starting balance or by when you added money (unlike the time-weighted return).
+   */
+  capitalReturn?: string | null;
+  /**
+   * The period starts from a balance too small for a meaningful percentage (below `threshold`: the portfolio's minimum
+   * starting value, or 10% of the peak capital if that is higher). `adjustedTwr` is the time-weighted return measured
+   * from the first recorded day the value reached the threshold (null when it never did); `twr` stays the full period.
+   */
+  smallStart?: { threshold: MoneyString; startValue: MoneyString; adjustedBaselineDate: IsoDate | null; adjustedTwr: string | null } | null;
 }
 
-/** Time-weighted return of a recorded value series over (from, to]. */
-export function periodReturn(series: readonly PerformancePoint[], from: IsoDate | null, to: IsoDate): PeriodReturn {
+/** The starting value below which a period's time-weighted percentage is flagged (EGP), unless the portfolio sets its own. */
+export const DEFAULT_PERFORMANCE_MIN_START = '1000';
+/** …or this share of the period's peak capital, if higher: a start that small says little about the money later added. */
+const SMALL_START_SHARE = '0.10';
+
+/**
+ * Time-weighted return of a recorded value series over (from, to], with the money view beside it: the capital added
+ * and withdrawn, the peak capital and the return on it, and — when the period starts from a tiny balance — the
+ * time-weighted return from the first day the portfolio reached a meaningful size (`opts.minStart`, EGP).
+ */
+export function periodReturn(series: readonly PerformancePoint[], from: IsoDate | null, to: IsoDate, opts: { minStart?: string | null } = {}): PeriodReturn {
   const none = (reason: PeriodReturn['reason']): PeriodReturn => ({
     available: false,
     reason,
@@ -242,6 +270,37 @@ export function periodReturn(series: readonly PerformancePoint[], from: IsoDate 
   const start = window[0]!;
   const end = window[window.length - 1]!;
   const netFlows = Money.of(end.netInvested).minus(start.netInvested);
+  const gain = Money.of(end.value).minus(start.value).minus(netFlows);
+
+  // The money view: capital in and out, and the most capital at work (start value + net capital added so far).
+  let deposits = Money.zero();
+  let withdrawals = Money.zero();
+  let capital = Money.of(start.value);
+  let peak = capital;
+  for (let i = 1; i < window.length; i++) {
+    const flow = Money.of(window[i]!.netInvested).minus(window[i - 1]!.netInvested);
+    if (flow.isPositive()) deposits = deposits.plus(flow);
+    else withdrawals = withdrawals.plus(flow.abs());
+    capital = capital.plus(flow);
+    if (capital.compare(peak) > 0) peak = capital;
+  }
+  const capitalReturn = peak.isPositive() ? pct(gain.toDecimal().dividedBy(peak.toDecimal())) : null;
+
+  // A tiny starting balance: also measure the time-weighted return from the first day the value reached the threshold.
+  let smallStart: PeriodReturn['smallStart'] = null;
+  const min = new FinanceDecimal(opts.minStart ?? DEFAULT_PERFORMANCE_MIN_START);
+  const threshold = FinanceDecimal.max(min, peak.toDecimal().times(SMALL_START_SHARE));
+  // From inception the start is the zero point: the first capital put in is the starting balance.
+  const startCapital = Money.of(b === 0 && window.length > 1 ? window[1]!.value : start.value);
+  if (min.gt(0) && threshold.gt(0) && startCapital.toDecimal().lt(threshold)) {
+    const k = window.findIndex((p, i) => i > 0 && i < window.length - 1 && new FinanceDecimal(p.value).gte(threshold));
+    smallStart = {
+      threshold: Money.fromDecimal(threshold).toString(),
+      startValue: startCapital.toString(),
+      adjustedBaselineDate: k > 0 ? window[k]!.date : null,
+      adjustedTwr: k > 0 ? pct(chain(returnSteps(window.slice(k))).minus(1)) : null,
+    };
+  }
   return {
     available: true,
     reason: null,
@@ -254,8 +313,13 @@ export function periodReturn(series: readonly PerformancePoint[], from: IsoDate 
     startValue: Money.of(start.value).toString(),
     endValue: Money.of(end.value).toString(),
     netFlows: netFlows.toString(),
-    gain: Money.of(end.value).minus(start.value).minus(netFlows).toString(),
+    gain: gain.toString(),
     observations: window.length - 1,
+    deposits: deposits.toString(),
+    withdrawals: withdrawals.toString(),
+    peakCapital: peak.toString(),
+    capitalReturn,
+    smallStart,
   };
 }
 

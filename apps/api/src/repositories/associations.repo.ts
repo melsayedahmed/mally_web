@@ -5,7 +5,7 @@
  * A reversed payment stays in the table for the history but counts nowhere:
  * every total below reads active payments only (reversed_at IS NULL).
  */
-import type { Association, AssociationPayment, AssociationPaymentItem, AssociationPayout, AssociationPayoutItem, AssociationStatus } from '@pfm/shared';
+import type { Association, AssociationPayment, AssociationPaymentItem, AssociationPayout, AssociationPayoutItem, AssociationStatus, TransferFeeRule } from '@pfm/shared';
 import type { Queryable } from '../db/client';
 import { buildUpdate, mapRow, mapRows } from '../lib/rows';
 
@@ -105,8 +105,9 @@ export async function deleteAssociation(q: Queryable, id: number): Promise<void>
 
 export async function listPayments(q: Queryable, associationId: number): Promise<Omit<AssociationPaymentItem, 'dueDate'>[]> {
   const { rows } = await q.query<Row>(
-    `SELECT p.*, w.name AS wallet_name
+    `SELECT p.*, w.name AS wallet_name, COALESCE(e.apply_fee, false) AS apply_fee, COALESCE(e.fee_amount, 0::numeric(14,2)) AS fee_amount
        FROM association_payments p JOIN wallets w ON w.id = p.wallet_id
+       LEFT JOIN expense_transactions e ON e.id = p.expense_transaction_id
       WHERE p.association_id = $1
       ORDER BY p.installment_number, p.id`,
     [associationId],
@@ -170,6 +171,30 @@ export async function latestActiveInstallment(q: Queryable, associationId: numbe
 export async function deletePaymentAndExpense(q: Queryable, payment: AssociationPayment): Promise<void> {
   await q.query('DELETE FROM association_payments WHERE id = $1', [payment.id]);
   if (payment.expenseTransactionId !== null) await q.query('DELETE FROM expense_transactions WHERE id = $1', [payment.expenseTransactionId]);
+}
+
+/** The fee recorded on a payment's expense, and its fee row (an edit keeps it unless the wallet or the choice changes). */
+export async function getPaymentFee(
+  q: Queryable,
+  expenseId: number,
+): Promise<{ applyFee: boolean; feeAmount: string; feeRule: TransferFeeRule | null; feeExpenseId: number | null }> {
+  const { rows } = await q.query<Row>(
+    `SELECT e.apply_fee, e.fee_amount, e.fee_rule, f.id AS fee_expense_id
+       FROM expense_transactions e LEFT JOIN expense_transactions f ON f.fee_for_expense_id = e.id
+      WHERE e.id = $1 FOR UPDATE OF e`,
+    [expenseId],
+  );
+  return rows[0] ? mapRow(rows[0]) : { applyFee: false, feeAmount: '0.00', feeRule: null, feeExpenseId: null };
+}
+
+/** Record the fee worked out for a payment's expense (its fee row is synced by the caller). */
+export async function setPaymentFee(q: Queryable, expenseId: number, fee: { applyFee: boolean; amount: string; rule: TransferFeeRule | null }): Promise<void> {
+  await q.query('UPDATE expense_transactions SET apply_fee = $2, fee_amount = $3, fee_rule = $4 WHERE id = $1', [
+    expenseId,
+    fee.applyFee,
+    fee.amount,
+    fee.rule === null ? null : JSON.stringify(fee.rule),
+  ]);
 }
 
 /** The linked expense as it stands now (checked against the payment before a reversal). */

@@ -381,7 +381,9 @@ export async function buildApp({
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('X-Frame-Options', 'DENY');
     reply.header('Referrer-Policy', 'no-referrer');
-    reply.header('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+    // A stored upload (lib/image-upload.ts uploadHeaders) asks for a sandbox on top; nothing can loosen the policy.
+    const sandboxed = String(reply.getHeader('Content-Security-Policy') ?? '').includes('sandbox');
+    reply.header('Content-Security-Policy', `default-src 'none'; frame-ancestors 'none'${sandboxed ? '; sandbox' : ''}`);
     reply.header('Cache-Control', 'no-store');
     return payload;
   });

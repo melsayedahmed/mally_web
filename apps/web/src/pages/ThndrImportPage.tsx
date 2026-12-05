@@ -1,4 +1,4 @@
-import { type ApiErrorBody, type ThndrBonus, type ThndrImportResult, type ThndrPlan, type ThndrPlanEntry, t, translateText } from '@pfm/shared';
+import { type ApiErrorBody, INVESTMENT_FEE_CATEGORY_LABELS, type ThndrBonus, type ThndrImportResult, type ThndrPlan, type ThndrPlanEntry, t, translateText } from '@pfm/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, FileSpreadsheet, Plus, Trash2, TriangleAlert, Upload } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
@@ -89,7 +89,7 @@ export function ThndrImportPage() {
         </p>
         <h1 className="text-xl font-bold text-slate-900 dark:text-white">{t('استيراد كشف ثاندر')}</h1>
         <p className="mt-1 max-w-3xl text-sm text-slate-500">
-          {t('ارفع ملف الكشف (جدول الأوامر وجدول المعاملات) أو الصق الجدولين. تشوف كل اللي هيتسجل قبل الحفظ، والأرقام بتتطابق مع نقدية ثاندر نفسها. الملف بيتقري على الخادم ومش بيتحفظ ولا بيتبعت لأي جهة.')}
+          {t('ارفع ملف الكشف (جدول الأوامر وجدول المعاملات) أو الصق الجدولين كما تنسخهما من ثاندر مباشرة — بالعربي أو الإنجليزي، بدون أي تعديل. تشوف كل اللي هيتسجل قبل الحفظ، والأرقام بتتطابق مع نقدية ثاندر نفسها. الملف بيتقري على الخادم ومش بيتحفظ ولا بيتبعت لأي جهة.')}
         </p>
       </div>
 
@@ -110,8 +110,8 @@ export function ThndrImportPage() {
             </label>
           ) : (
             <div className="grid gap-3 lg:grid-cols-2">
-              <TextAreaField label={t('جدول الأوامر')} rows={6} dir="ltr" value={paste.orders} onChange={(e) => setPaste((p) => ({ ...p, orders: e.target.value }))} placeholder={t('التاريخ | الوقت | السهم | العملية | الكمية | السعر | القيمة | العمولة | استرداد العمولة | صافي العمولة')} />
-              <TextAreaField label={t('جدول المعاملات')} rows={6} dir="ltr" value={paste.transactions} onChange={(e) => setPaste((p) => ({ ...p, transactions: e.target.value }))} placeholder={t('التاريخ | الوقت | نوع الحركة | السهم | المبلغ')} />
+              <TextAreaField label={t('جدول الأوامر')} rows={6} dir="ltr" value={paste.orders} onChange={(e) => setPaste((p) => ({ ...p, orders: e.target.value }))} placeholder={t('الصق جدول الأوامر من ثاندر كما هو (مع صف العناوين): التاريخ، السهم، العملية، الحالة، الكمية، السعر، القيمة، رسوم التسوية، استرداد العمولة…')} />
+              <TextAreaField label={t('جدول المعاملات')} rows={6} dir="ltr" value={paste.transactions} onChange={(e) => setPaste((p) => ({ ...p, transactions: e.target.value }))} placeholder={t('الصق جدول المعاملات من ثاندر كما هو (مع صف العناوين): التاريخ، نوع الحركة أو الوصف، المبلغ…')} />
             </div>
           )}
           <div className="flex flex-wrap gap-2">
@@ -253,7 +253,13 @@ function Checks({ plan }: { plan: ThndrPlan }) {
   const diff = Number(c.importedCash) - Number(c.statementCash);
   const rows: [string, ReactNode, boolean][] = [
     [t('الأوامر مطابقة لحركات النقدية في الكشف'), c.tradeMismatches.length ? t('{0} مطابقة · {1} مختلفة', [c.tradesMatched, c.tradeMismatches.length]) : t('{0} مطابقة', [c.tradesMatched]), c.tradeMismatches.length === 0],
-    [t('استرداد العمولات (في الأوامر / في الكشف)'), `${formatPrice(c.refundsInOrders)} / ${formatPrice(c.refundsInStatement)}`, c.refundsInOrders === c.refundsInStatement],
+    [
+      c.refundSource === 'statement' ? t('استرداد العمولات (موزّع على الأوامر / في جدول المعاملات)') : t('استرداد العمولات (في الأوامر / في الكشف)'),
+      `${formatPrice(c.refundsInOrders)} / ${formatPrice(c.refundsInStatement)}`,
+      c.refundsInOrders === c.refundsInStatement || (c.refundSource === 'orders' && c.refundsInStatement === '0.00'),
+    ],
+    ...(c.refundsUnallocated && c.refundsUnallocated !== '0.00' ? ([[t('استرداد عمولة بدون أمر (لم يُستورد)'), formatPrice(c.refundsUnallocated), false]] as [string, ReactNode, boolean][]) : []),
+    ...(c.notExecuted ? ([[t('أوامر غير منفذة (ملغاة أو مرفوضة أو مفتوحة) — لم تُستورد'), String(c.notExecuted), true]] as [string, ReactNode, boolean][]) : []),
     [t('النقدية حسب حركات ثاندر'), <MoneyText key="s" value={c.statementCash} />, true],
     [t('النقدية من العمليات المستوردة'), <MoneyText key="i" value={c.importedCash} />, Math.abs(diff) < 1],
     [t('في محفظة التوفير (خارج حساب الأسهم)'), <MoneyText key="v" value={c.savingsBalance} />, true],
@@ -292,10 +298,10 @@ function Entries({ entries }: { entries: ThndrPlanEntry[] }) {
     <Card>
       <CardHeader title={t('العمليات ({0})', [entries.length])} />
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[42rem] text-sm">
+        <table className="w-full min-w-[50rem] text-sm">
           <thead className="bg-slate-50 text-xs text-slate-500 dark:bg-slate-900/60">
             <tr>
-              {[t('التاريخ'), t('النوع'), t('السهم'), t('الكمية × السعر'), t('المبلغ'), t('العمولة'), t('الحالة')].map((h) => (
+              {[t('التاريخ'), t('النوع'), t('السهم'), t('الكمية × السعر'), t('المبلغ'), t('العمولة'), t('مرتبط بـ'), t('الحالة')].map((h) => (
                 <th key={h} scope="col" className="px-3 py-2 text-start font-semibold">
                   {h}
                 </th>
@@ -306,7 +312,10 @@ function Entries({ entries }: { entries: ThndrPlanEntry[] }) {
             {shown.map((e, i) => (
               <tr key={i} className={e.status !== 'new' ? 'text-slate-400' : undefined}>
                 <td className="px-3 py-1.5 whitespace-nowrap">{formatShortDate(e.date)}</td>
-                <td className="px-3 py-1.5">{TYPE_LABEL[e.type]}</td>
+                <td className="px-3 py-1.5">
+                  {TYPE_LABEL[e.type]}
+                  {e.feeCategory && <span className="block text-[11px] text-slate-500">{INVESTMENT_FEE_CATEGORY_LABELS[e.feeCategory]}</span>}
+                </td>
                 <td className="px-3 py-1.5" dir="ltr">
                   {e.symbol ?? (e.type === 'dividend' ? t('غير محددة') : '—')}
                 </td>
@@ -314,7 +323,18 @@ function Entries({ entries }: { entries: ThndrPlanEntry[] }) {
                   {e.quantity ? `${e.quantity} × ${e.unitPrice}` : '—'}
                 </td>
                 <td className="num px-3 py-1.5">{formatPrice(e.amount)}</td>
-                <td className="num px-3 py-1.5">{e.quantity ? formatPrice(e.fees) : '—'}</td>
+                <td className="num px-3 py-1.5" title={e.refund && e.refund !== '0.00' ? t('رسوم التسوية {0} − استرداد {1}', [e.commission ?? '', e.refund]) : undefined}>
+                  {e.quantity ? formatPrice(e.fees) : '—'}
+                  {e.refund && e.refund !== '0.00' && <span className="block text-[11px] text-slate-500">{t('{0} − {1}', [formatPrice(e.commission ?? '0'), formatPrice(e.refund)])}</span>}
+                </td>
+                <td className="px-3 py-1.5 text-[11px] text-slate-500">
+                  {e.links && (e.links.cash.length > 0 || e.links.refunds.length > 0)
+                    ? [e.links.cash.length ? t('معاملات: صف {0}', [e.links.cash.join('، ')]) : null, e.links.refunds.length ? t('استرداد: صف {0}', [e.links.refunds.join('، ')]) : null].filter(Boolean).join(' · ')
+                    : e.sheet === 'transactions'
+                      ? t('معاملات: صف {0}', [e.row])
+                      : '—'}
+                  {e.orderId && <span className="block" dir="ltr">#{e.orderId}</span>}
+                </td>
                 <td className="px-3 py-1.5">
                   <Badge tone={STATUS[e.status].tone}>{STATUS[e.status].label}</Badge>
                 </td>

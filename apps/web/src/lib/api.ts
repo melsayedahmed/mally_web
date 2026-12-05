@@ -51,9 +51,10 @@ const CATALOG_PATHS = ['/gamification', '/investments/rewards', '/zakat'];
  * translated, so it stays as written — and is saved back unchanged. Support
  * tools and assets (a user's records as they are): the page translates its
  * fixed labels. Strategy Lab: names of your sources, stocks, files and
- * strategies stay as written; the page builds every label from codes.
+ * strategies stay as written; the page builds every label from codes. Tasks: their titles and descriptions
+ * are the user's own words (categories, priorities and states are translated by the page).
  */
-const CONTENT_PATHS = ['/strategy-lab', '/updates', '/admin/updates', '/billing', '/admin/billing', '/referrals', '/admin/referrals', '/admin/support', '/assets'];
+const CONTENT_PATHS = ['/strategy-lab', '/updates', '/admin/updates', '/billing', '/admin/billing', '/referrals', '/admin/referrals', '/admin/support', '/assets', '/tasks'];
 
 /**
  * Records the system keeps under a fixed name (looked up by that name, never

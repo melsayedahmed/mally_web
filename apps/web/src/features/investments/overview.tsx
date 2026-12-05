@@ -22,7 +22,7 @@ import { Skeleton } from '../../components/ui/States';
 import { cn } from '../../lib/cn';
 import { useClouds, useInvestmentDashboard } from './hooks';
 import { ChangeText, PercentPill } from './ui';
-import { t } from '@pfm/shared';
+import { formatPercent, t } from '@pfm/shared';
 
 const panel = 'rounded-2xl bg-white shadow-xs ring-1 ring-slate-200/80 dark:bg-slate-900 dark:ring-slate-800';
 
@@ -113,7 +113,7 @@ export function PerformanceStrip() {
           {t('الأداء عبر الوقت')}
         </h2>
         <p className="text-[11px] text-slate-500">
-          {t('عائد مرجّح زمنياً لكل المحافظ النشطة — لا يتأثر بتوقيت الإيداع والسحب')}
+          {t('العائد على رأس المال المستثمر لكل المحافظ النشطة (الربح ÷ أقصى مبلغ كان فيها)، وتحته العائد المرجّح زمنياً')}
           {d.performanceExcluded > 0 ? t(' · {0} محفظة بتقييم يدوي غير محسوبة', [d.performanceExcluded]) : ''}
         </p>
       </div>
@@ -121,7 +121,13 @@ export function PerformanceStrip() {
         {d.performance.map((p) => (
           <div key={p.period} className="rounded-xl bg-slate-50 px-2.5 py-2 text-center dark:bg-slate-800/50">
             <dt className="truncate text-[11px] text-slate-500">{RETURN_PERIOD_LABELS[p.period]}</dt>
-            <dd className="mt-0.5 text-sm font-bold">{p.available ? <PercentPill percent={p.twr} /> : <span className="text-xs font-medium text-slate-400">{t('غير متاح')}</span>}</dd>
+            <dd className="mt-0.5 text-sm font-bold">{p.available ? <PercentPill percent={p.capitalReturn ?? p.twr} /> : <span className="text-xs font-medium text-slate-400">{t('غير متاح')}</span>}</dd>
+            {p.available && p.capitalReturn && (
+              <dd className="mt-0.5 text-[10px] text-slate-500" title={p.smallStart ? t('البداية كانت صغيرة: العائد المرجّح زمنياً لا يعبّر عن فلوسك') : undefined}>
+                {t('زمني {0}', [formatPercent(p.twr ?? '0')])}
+                {p.smallStart ? ' ⚠' : ''}
+              </dd>
+            )}
           </div>
         ))}
       </dl>

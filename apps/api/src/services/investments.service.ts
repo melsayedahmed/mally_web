@@ -82,6 +82,10 @@ import {
   toPercentString,
   tradeGross,
   transactionNet,
+  MARKET_CLOSE_TIME,
+  priceInstant,
+  type InvestmentFeeCategory,
+  pendingOrderNear,
 } from '@pfm/shared';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Database, Queryable } from '../db/client';
@@ -94,6 +98,7 @@ import * as cloudsRepo from '../repositories/investment-clouds.repo';
 import * as insightsRepo from '../repositories/investment-insights.repo';
 import * as subsRepo from '../repositories/investment-subscriptions.repo';
 import * as repo from '../repositories/investments.repo';
+import * as ordersRepo from '../repositories/pending-orders.repo';
 import { requireWallet } from './guards';
 import { assertWalletCovers } from './wallet.service';
 import { requestDisplay } from '../lib/display';
@@ -515,7 +520,7 @@ export const detailPrices = (p: InvestmentPortfolio, today: IsoDate): PriceHisto
 function latestOfEach(manual: readonly InvestmentPriceRecord[]): InvestmentPriceRecord[] {
   const last = new Map<number, InvestmentPriceRecord>();
   for (const p of manual) last.set(p.assetId, p); // loaded in chronological order: the last one wins
-  return [...last.values()].sort((a, b) => b.priceDate.localeCompare(a.priceDate) || (b.priceTime ?? '').localeCompare(a.priceTime ?? '') || b.id - a.id);
+  return [...last.values()].sort((a, b) => priceInstant(b).localeCompare(priceInstant(a)) || b.id - a.id);
 }
 
 /** `priceHistory` 'all': the same detail from the whole price history (the equivalence tests compare the two). */
@@ -657,6 +662,14 @@ export async function setSettlementDays(db: Database, id: number, days: number):
   });
 }
 
+/** The performance reports' minimum starting value (only how returns are presented changes; nothing recorded does). */
+export async function setPerformanceMinStart(db: Database, id: number, minStart: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    await requirePortfolio(tx, id, true);
+    await repo.updatePortfolio(tx, id, { performance_min_start: minStart });
+  });
+}
+
 export async function setStatus(db: Database, id: number, status: 'active' | 'archived'): Promise<void> {
   await db.transaction(async (tx) => {
     await requirePortfolio(tx, id, true);
@@ -780,12 +793,13 @@ async function insertChecked(tx: Queryable, portfolio: InvestmentPortfolio, inpu
     walletId,
     requestId: input.requestId ?? null,
     correctsId,
+    feeCategory: input.type === 'fee' ? (input.feeCategory ?? null) : null,
   };
 
   // A purchase funded with new capital: the deposit is recorded first, on the same date (stand-alone, visible in the history).
   const funding =
     input.type === 'buy' && input.fundFromNewCapital
-      ? { ...values, type: 'deposit' as const, assetId: null, quantity: null, unitPrice: null, grossAmount: values.netAmount, fees: '0.00', taxes: '0.00', walletId: null, requestId: null, correctsId: null, notes: `تمويل شراء ${assetNames.get(assetId!)}` }
+      ? { ...values, type: 'deposit' as const, assetId: null, quantity: null, unitPrice: null, grossAmount: values.netAmount, fees: '0.00', taxes: '0.00', walletId: null, requestId: null, correctsId: null, feeCategory: null, notes: `تمويل شراء ${assetNames.get(assetId!)}` }
       : null;
 
   const history = await repo.listTransactions(tx, portfolio.id);
@@ -956,6 +970,16 @@ export async function updateTransactionNotes(db: Database, id: number, notes: st
   });
 }
 
+/** Classify a stand-alone fee (e.g. as the broker's subscription): only its category changes; the old one stays in the audit history. */
+export async function updateFeeCategory(db: Database, id: number, category: InvestmentFeeCategory | null): Promise<number> {
+  return db.transaction(async (tx) => {
+    const t = await requireTransaction(tx, id);
+    await requirePortfolio(tx, t.portfolioId, true);
+    if (!(await repo.updateFeeCategory(tx, id, category))) throw new FinancialRuleError('INVALID_STATE', 'نوع الرسوم يُحدَّد لعملية رسوم قائمة فقط (غير معكوسة)');
+    return t.portfolioId;
+  });
+}
+
 /**
  * Link an unassigned dividend to the stock it came from (once). The amount, date and cash stay as recorded; the
  * dividend moves into that stock's dividends and income. The previous row is kept in the audit log.
@@ -976,9 +1000,10 @@ export async function assignDividendStock(db: Database, id: number, assetId: num
 
 /**
  * A price's date and time: not in the future, and no clash with the stock's other prices that day.
- * A day has either one untimed price (the day's price, replaced when saved again) or readings at
- * different times; an exact duplicate time is refused, and the two kinds are never mixed on one day,
- * so the latest price of a day is never ambiguous.
+ * A day has at most one untimed price — its official close (14:30 Cairo), replaced when saved again —
+ * and any number of intraday readings at different times before it. An exact duplicate time is refused,
+ * and so is a reading at or after 14:30 on a day with a close (or a close beside one), so the close is
+ * always the day's last price and the latest price of a day is never ambiguous.
  */
 async function checkPriceSlot(tx: Queryable, assetId: number, input: InvestmentPriceInput, today: IsoDate, now: Date, exceptId: number, replaceUntimed: boolean) {
   notFuture(input.priceDate, today, 'priceDate');
@@ -987,14 +1012,15 @@ async function checkPriceSlot(tx: Queryable, assetId: number, input: InvestmentP
   }
   const others = await repo.pricesOnDate(tx, assetId, input.priceDate, exceptId);
   if (input.priceTime === null) {
-    if (others.some((o) => o.time !== null)) {
-      throw new FinancialRuleError('DUPLICATE', 'لهذا السهم قراءات بأوقات في هذا التاريخ؛ أدخل وقت القراءة', { field: 'priceTime' });
+    const late = others.filter((o) => o.time !== null && o.time >= MARKET_CLOSE_TIME).map((o) => o.time);
+    if (late.length) {
+      throw new FinancialRuleError('DUPLICATE', `لهذا السهم قراءة مسجلة الساعة ${late.sort().at(-1)} (عند الإغلاق الرسمي 14:30 أو بعده) في هذا التاريخ؛ عدّل وقتها أو احذفها قبل إضافة سعر الإغلاق`, { field: 'priceTime' });
     }
-    if (!replaceUntimed && others.length) throw new FinancialRuleError('DUPLICATE', 'يوجد سعر آخر لهذا السهم في نفس التاريخ؛ عدّله هو أو احذفه أولاً', { field: 'priceDate' });
+    if (!replaceUntimed && others.some((o) => o.time === null)) throw new FinancialRuleError('DUPLICATE', 'يوجد سعر إغلاق آخر لهذا السهم في نفس التاريخ؛ عدّله هو أو احذفه أولاً', { field: 'priceDate' });
     return;
   }
-  if (others.some((o) => o.time === null)) {
-    throw new FinancialRuleError('DUPLICATE', 'لهذا السهم سعر بدون وقت في هذا التاريخ؛ أضف له وقتًا أو احذفه أولاً', { field: 'priceTime' });
+  if (input.priceTime >= MARKET_CLOSE_TIME && others.some((o) => o.time === null)) {
+    throw new FinancialRuleError('DUPLICATE', 'لهذا السهم سعر إغلاق في هذا التاريخ (14:30)؛ القراءات بوقت تكون قبل الإغلاق — أو عدّل سعر الإغلاق نفسه', { field: 'priceTime' });
   }
   if (others.some((o) => o.time === input.priceTime)) {
     throw new FinancialRuleError('DUPLICATE', 'توجد قراءة لهذا السهم في نفس التاريخ والوقت؛ عدّلها هي أو اختر وقتًا آخر', { field: 'priceTime' });
@@ -1138,10 +1164,10 @@ export async function searchSecurities(q: Queryable, market: MarketData, text: s
 // ---------------------------------------------------------------- price alerts
 
 /** previousClose: the stock's last recorded close on an earlier day than the current price (for daily-move alerts). */
-type CurrentPrice = { point: PricePoint; observedAt: string; stale: boolean; previousClose: string | null };
+export type CurrentPrice = { point: PricePoint; observedAt: string; stale: boolean; previousClose: string | null };
 
 /** The price that values each stock now (same precedence as the figures), with when it was recorded. */
-async function currentPrices(q: Queryable, market: MarketData, assets: readonly Omit<InvestmentAsset, 'security'>[], today: IsoDate): Promise<Map<number, CurrentPrice | null>> {
+export async function currentPrices(q: Queryable, market: MarketData, assets: readonly Omit<InvestmentAsset, 'security'>[], today: IsoDate): Promise<Map<number, CurrentPrice | null>> {
   const manual = await repo.listPrices(
     q,
     assets.map((a) => a.id),
@@ -1261,8 +1287,11 @@ const sourceText = (p: PricePoint) => (p.source === 'manual' ? 'سعر يدوي 
  */
 export async function evaluateAlerts(q: Queryable, market: MarketData, today: IsoDate, assetIds?: readonly number[]): Promise<{ checked: number; triggered: number }> {
   const pending = await repo.listAlerts(q, { pendingOnly: true, ...(assetIds ? { assetIds } : {}) });
-  if (!pending.length) return { checked: 0, triggered: 0 };
-  const ids = new Set(pending.map((r) => r.assetId));
+  // Pending orders past their expiry are expired first: an expired order never alerts.
+  await ordersRepo.expireDue(q, today);
+  const orders = await ordersRepo.listArmed(q, assetIds);
+  if (!pending.length && !orders.length) return { checked: 0, triggered: 0 };
+  const ids = new Set([...pending.map((r) => r.assetId), ...orders.map((o) => o.assetId)]);
   const current = await currentPrices(
     q,
     market,
@@ -1294,7 +1323,23 @@ export async function evaluateAlerts(q: Queryable, market: MarketData, today: Is
     );
   }
   await repo.touchAlertsChecked(q, quiet);
-  return { checked: pending.length, triggered };
+
+  // Pending orders: "the price is near your target", once per arming, only on a price recorded after it was armed.
+  for (const o of orders) {
+    const c = current.get(o.assetId);
+    if (!c || c.stale || Date.parse(c.observedAt) <= Date.parse(o.alertArmedAt)) continue;
+    if (!pendingOrderNear(o.side, o.targetPrice, c.point.price, o.alertPercent)) continue;
+    if (!(await ordersRepo.markAlerted(q, o.id, o.alertArmedAt, c.point.price, c.point.date))) continue;
+    triggered++;
+    const sideText = o.side === 'buy' ? 'شراء' : 'بيع';
+    await ordersRepo.notify(
+      q,
+      o.id,
+      `أمر ${sideText} معلق: ${o.assetName}${o.symbol ? ` (${o.symbol})` : ''} قريب من سعرك`,
+      `سعر «${o.assetName}» ${priceText(c.point.price)} بتاريخ ${c.point.date} (${sourceText(c.point)}) — في حدود ${o.alertPercent}% من سعر أمر ${sideText} ${priceText(o.targetPrice)} (${o.quantity} سهم). التطبيق لا ينفذ الأوامر ولا يتصل بالوسيط؛ نفّذ أو عدّل من تطبيق الوسيط ثم حدّث حالة الأمر هنا.`,
+    );
+  }
+  return { checked: pending.length + orders.length, triggered };
 }
 
 /**
@@ -1307,7 +1352,8 @@ export async function evaluateAllAlerts(db: Database, market: MarketData, today:
   const out = { users: 0, checked: 0, triggered: 0 };
   if (market.state !== 'active') return out;
   const { rows } = await db.query<{ user_id: number }>('SELECT DISTINCT user_id FROM investment_alerts WHERE enabled AND triggered_at IS NULL ORDER BY user_id');
-  for (const { user_id } of rows) {
+  const users = [...new Set([...rows.map((r) => r.user_id), ...(await ordersRepo.usersWithArmedOrders(db))])].sort((a, b) => a - b);
+  for (const user_id of users) {
     try {
       const r = await runAsTenant(db, user_id, (t) => evaluateAlerts(t, market, today));
       out.users++;

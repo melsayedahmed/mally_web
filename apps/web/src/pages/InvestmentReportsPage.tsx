@@ -74,7 +74,8 @@ function AnnualBody({ r }: { r: AnnualInvestmentReport }) {
     [t('التوزيعات (صافي)'), r.dividends.net, t('إجمالي {0} · رسوم {1} · ضرائب محجوزة {2}', [formatPrice(r.dividends.gross), formatPrice(r.dividends.fees), formatPrice(r.dividends.taxes)])],
     [t('عمولات ورسوم التداول'), r.costs.tradeFees, t('داخل نتائج البيع وتكلفة الأسهم')],
     [t('ضرائب التداول'), r.costs.tradeTaxes, t('داخل نتائج البيع وتكلفة الأسهم')],
-    [t('رسوم مستقلة'), r.costs.otherFees, t('رسوم بنكية وحفظ واكتتاب مسجلة وحدها')],
+    [t('اشتراك منصة التداول'), r.costs.platformSubscriptions, t('اشتراك ثاندر وغيرها — منفصل عن العمولات')],
+    [t('رسوم مستقلة'), r.costs.otherFees, t('رسوم بنكية وحفظ وتسوية مسجلة وحدها')],
     [t('ضرائب مستقلة'), r.costs.otherTaxes],
   ];
   return (
@@ -295,6 +296,7 @@ function MonthlyBody({ r }: { r: Extract<MonthlyReportResponse, { locked: false 
             {[
               [t('عمولات التداول'), r.fees.tradeFees],
               [t('ضرائب التداول'), r.fees.tradeTaxes],
+              [t('اشتراك منصة التداول'), r.fees.platformSubscriptions],
               [t('رسوم أخرى'), r.fees.otherFees],
               [t('ضرائب التوزيعات'), r.fees.dividendTaxes],
               [t('الإجمالي'), r.fees.total],

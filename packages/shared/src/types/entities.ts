@@ -510,6 +510,9 @@ export interface AssociationListItem extends Association {
 
 export interface AssociationPaymentItem extends AssociationPayment {
   walletName: string;
+  /** Whether the paying wallet's fee was applied, and the fee charged on top of `amount` (a separate «رسوم التحويل» expense; 0 when none or reversed). */
+  applyFee: boolean;
+  feeAmount: MoneyString;
   dueDate: IsoDate;
   /** Whole installment in one payment, or part of it. */
   kind: 'full' | 'partial';

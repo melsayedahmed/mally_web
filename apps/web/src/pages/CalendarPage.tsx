@@ -3,7 +3,9 @@
  * transactions, salary, loan installments, card payments, associations,
  * certificate returns, debts, loans, freelance payments and life events — in a month,
  * week or agenda view. Each event opens its own record; totals are per
- * currency (never converted). Read only: the events come from each feature.
+ * currency (never converted). The money events come from each feature; the
+ * account's tasks (calls, meetings, follow-ups…) are added, edited and closed
+ * here (features/tasks): a task's event opens it (?task=<id>).
  */
 import {
   CALENDAR_SOURCE_LABELS,
@@ -12,6 +14,7 @@ import {
   CALENDAR_TYPE_LABELS,
   type CalendarEvent,
   type CalendarResponse,
+  type CalendarTask,
   type CalendarStatus,
   type CalendarStatusFilter,
   type CalendarType,
@@ -33,6 +36,7 @@ import {
   FlaskConical,
   HandCoins,
   Landmark,
+  ListChecks,
   type LucideIcon,
   Repeat,
   ScrollText,
@@ -40,13 +44,16 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { Button, buttonClass } from '../components/ui/Button';
 import { Badge, type BadgeTone, Card, MoneyText } from '../components/ui/Card';
 import { filterControl, segment, segmented } from '../components/ui/Filters';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
 import { useLifeEventsAccess } from '../features/life-events/hooks';
 import { useMasterList } from '../features/settings/hooks';
+import { TaskFormModal } from '../features/tasks/TaskFormModal';
+import { TasksPanel } from '../features/tasks/TasksPanel';
+import { useTask } from '../features/tasks/hooks';
 import { optionLabel } from '../features/settings/options';
 import { api } from '../lib/api';
 import { cn } from '../lib/cn';
@@ -85,6 +92,7 @@ const TYPE_ICONS: Record<CalendarType, LucideIcon> = {
   loans: HandCoins,
   freelance: Briefcase,
   life_events: FlaskConical,
+  tasks: ListChecks,
 };
 
 const STATUS_TONE: Record<CalendarStatus, BadgeTone> = { done: 'success', skipped: 'neutral', overdue: 'danger', today: 'warning', soon: 'brand', scheduled: 'neutral' };
@@ -247,6 +255,21 @@ export function CalendarPage() {
   const wallets = useMasterList('wallets');
   const { from, to } = rangeOf(view, anchor);
   const filtered = types.length > 0 || walletId !== '' || status !== 'all';
+  // Tasks: a new one (on the selected day), or the one named in the address (?task=<id>, from an event or a notification).
+  const [params, setParams] = useSearchParams();
+  const taskParam = Number(params.get('task'));
+  const linkedTask = useTask(Number.isInteger(taskParam) && taskParam > 0 ? taskParam : null);
+  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<CalendarTask | null>(null);
+  const closeTask = () => {
+    setAdding(false);
+    setEditing(null);
+    if (params.has('task')) {
+      params.delete('task');
+      setParams(params, { replace: true });
+    }
+  };
+  const shownTask = editing ?? (linkedTask.data && (linkedTask.data.status === 'not_started' || linkedTask.data.status === 'in_progress') ? linkedTask.data : null);
 
   const q = useQuery({
     queryKey: ['calendar', from, to, types.join(','), walletId, status],
@@ -289,7 +312,8 @@ export function CalendarPage() {
   return (
     <div className="flex flex-col gap-5">
       <p className="max-w-3xl text-sm leading-6 text-slate-500">
-        {t('كل مواعيدك المالية في مكان واحد: الأقساط، الجمعيات، عوائد الشهادات، المعاملات المتكررة، المرتب، الديون والسلف، ومدفوعات المناسبات الكبرى المخططة. اضغط أي موعد لتفتح سجله.')}
+        {t('كل مواعيدك المالية في مكان واحد: الأقساط، الجمعيات، عوائد الشهادات، المعاملات المتكررة، المرتب، الديون والسلف، ومدفوعات المناسبات الكبرى المخططة. اضغط أي موعد لتفتح سجله.')}{' '}
+        {t('وأضف مهامك أيضاً: مكالمات واجتماعات ومتابعات ومهام شخصية، بتذكيرات.')}
       </p>
 
       {/* Totals per currency for the range shown. */}
@@ -481,6 +505,9 @@ export function CalendarPage() {
           </div>
         )}
       </Card>
+
+      <TasksPanel onAdd={() => setAdding(true)} onEdit={setEditing} />
+      {(adding || shownTask) && <TaskFormModal key={shownTask?.id ?? 'new'} task={shownTask ?? undefined} defaultDate={selected >= today() ? selected : today()} onClose={closeTask} />}
     </div>
   );
 }

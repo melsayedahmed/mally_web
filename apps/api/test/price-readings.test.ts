@@ -71,21 +71,24 @@ describe('several readings on one day', () => {
     expect((await holding(p, a)).marketValue).toBe('8100.00');
   });
 
-  it('refuses an exact duplicate time, mixing untimed and timed on one day, a future time and a malformed time; nothing is written', async () => {
+  it('refuses an exact duplicate time, a reading at or after the close beside a close (and a close beside one), a future time and a malformed time; nothing is written', async () => {
     const p = await setup();
     const a = await asset(p, 'TSTD');
     await ok(reading(a, '10', d(1), '10:00'));
+    await ok(reading(a, '11', d(1), '15:00'));
     await ok(reading(a, '11', d(2)));
     const before = await stored();
 
     const dup = await reading(a, '10.5', d(1), '10:00');
     expect(dup.status).toBe(409);
     expect(dup.body.error.fields.priceTime).toBeTruthy();
-    const untimedOnTimedDay = await reading(a, '10', d(1), null);
-    expect(untimedOnTimedDay.status).toBe(409);
-    expect(untimedOnTimedDay.body.error.fields.priceTime).toBeTruthy();
-    const timedOnUntimedDay = await reading(a, '11', d(2), '09:30');
-    expect(timedOnUntimedDay.status).toBe(409);
+    // d(1) has a reading at 15:00, after the official close: a close (14:30) beside it would not be the day's last price.
+    const closeBesideLate = await reading(a, '10', d(1), null);
+    expect(closeBesideLate.status).toBe(409);
+    expect(closeBesideLate.body.error.fields.priceTime).toBeTruthy();
+    // d(2) has a close: readings at or after 14:30 are refused (the close's own timestamp, or later).
+    expect((await reading(a, '11', d(2), '14:30')).status).toBe(409);
+    expect((await reading(a, '11', d(2), '14:45')).status).toBe(409);
     expect((await reading(a, '10', d(1), '25:00')).status).toBe(400);
     expect((await reading(a, '10', d(1), '10:00:30')).status).toBe(400);
     if (currentTime() < '23:59') expect((await reading(a, '10', today(), '23:59')).status).toBe(422);

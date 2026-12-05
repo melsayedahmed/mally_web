@@ -24,7 +24,7 @@
 import { type NewsIntegrity, integrityVerdict, matchCompanies, parseFeedDate, wallTimeToUtc } from '@pfm/shared';
 import type { Database } from '../db/client';
 import { canonicalUrl } from './news';
-import { type NewsSource, type ParsedItem, parseAlmalList, parseAlmalSitemap, parseHead, parseRss } from './news-sources';
+import { type NewsSource, type ParsedItem, parseAlmalList, parseAlmalSitemap, parseHead, parseNewsSitemap, parseRss } from './news-sources';
 import { type PoliteHttp, safeSourceUrl } from './polite-http';
 import { logRun } from './refresh';
 
@@ -87,19 +87,20 @@ export async function refreshSourceNews(db: Database, sources: readonly NewsSour
 
 async function refreshOne(db: Database, s: NewsSource, http: PoliteHttp, maxChecks: number, now: () => Date, sitemapMinAgeMs: number): Promise<SourceRunOutcome> {
   const started = now();
-  const c: Record<string, number> = { feeds: s.feeds.length, feedsOk: 0, feedsFailed: 0, retries: 0, items: 0, unique: 0, offsite: 0, noTime: 0, old: 0, new: 0, checked: 0, deferred: 0, verified_match: 0, likely_match: 0, mismatch: 0, unverifiable: 0, sitemapFetched: 0, sitemapNotModified: 0 };
+  const c: Record<string, number> = { feeds: s.feeds.length, feedsOk: 0, feedsFailed: 0, retries: 0, items: 0, unique: 0, offsite: 0, noTime: 0, old: 0, duplicates: 0, new: 0, checked: 0, deferred: 0, verified_match: 0, likely_match: 0, mismatch: 0, unverifiable: 0, sitemapFetched: 0, sitemapNotModified: 0 };
   const failedFeeds: string[] = [];
   const byUrl = new Map<string, Candidate>();
   const guids = new Set<string>();
   try {
     // 1–2. Feeds → unique candidates.
     for (const f of s.feeds) {
-      const r = await http.get(f.url, { hosts: s.hosts, accept: f.kind === 'rss' ? 'application/rss+xml, application/xml, text/xml' : 'text/html', maxBytes: 3_000_000 });
+      const accept = f.kind === 'rss' ? 'application/rss+xml, application/xml, text/xml' : f.kind === 'news_sitemap' ? 'application/xml, text/xml' : 'text/html';
+      const r = await http.get(f.url, { hosts: s.hosts, accept, maxBytes: 3_000_000 });
       c.retries! += r.attempts - 1;
       let parsed: ParsedItem[] = [];
       if (r.ok && r.body !== null) {
         try {
-          parsed = f.kind === 'rss' ? parseRss(r.body) : parseAlmalList(r.body, new URL(r.finalUrl).origin);
+          parsed = f.kind === 'rss' ? parseRss(r.body) : f.kind === 'news_sitemap' ? parseNewsSitemap(r.body, s.language) : parseAlmalList(r.body, new URL(r.finalUrl).origin);
         } catch (err) {
           failedFeeds.push(`${f.label}: ${(err as Error).message.slice(0, 60)}`);
           c.feedsFailed!++;
@@ -132,11 +133,24 @@ async function refreshOne(db: Database, s: NewsSource, http: PoliteHttp, maxChec
       ? await db.query<{ url: string; integrity: NewsIntegrity | null; checked_at: Date | null; published_at: Date }>('SELECT url, integrity, checked_at, published_at FROM market_news WHERE provider = $1 AND url = ANY($2::text[])', [s.id, urls])
       : { rows: [] };
     const known = new Map(existing.map((e) => [e.url, e]));
+    // The same story listed again under another link (a site redesign, a re-slugged article): the same headline from
+    // this source within a day of a stored one is not stored twice.
+    const unknown = [...byUrl.values()].filter((x) => !known.has(x.url) && x.publishedAt);
+    const { rows: relisted } = unknown.length
+      ? await db.query<{ i: number }>(
+          `SELECT c.i FROM unnest($2::text[], $3::timestamptz[]) WITH ORDINALITY AS c(headline, at, i)
+            WHERE EXISTS (SELECT 1 FROM market_news n WHERE n.provider = $1 AND n.headline = c.headline AND abs(extract(epoch FROM n.published_at - c.at)) < 86400)`,
+          [s.id, unknown.map((x) => x.headline), unknown.map((x) => x.publishedAt)],
+        )
+      : { rows: [] };
+    const duplicates = new Set(relisted.map((r) => unknown[Number(r.i) - 1]!.url));
+    c.duplicates = duplicates.size;
     const cutoff = started.getTime() - SOURCE_NEWS_KEEP_DAYS * 86_400_000;
     const fresh: Candidate[] = [];
     const recheck: Candidate[] = [];
     for (const cand of byUrl.values()) {
       const k = known.get(cand.url);
+      if (duplicates.has(cand.url)) continue;
       if (!k) {
         if (cand.publishedAt && Date.parse(cand.publishedAt) < cutoff) {
           c.old!++;
@@ -165,7 +179,16 @@ async function refreshOne(db: Database, s: NewsSource, http: PoliteHttp, maxChec
         c.checked!++;
         checkedAt = now();
         const head = r.ok && r.body ? parseHead(r.body) : { ogTitle: null, title: null, publishedTime: null };
-        const idOf = (u: string) => (s.articleId ? (u.match(s.articleId)?.[1] ?? null) : null);
+        // Slugs may come percent-encoded (the sitemap) or not (a redirect): compared decoded.
+        const idOf = (u: string) => {
+          const id = s.articleId ? (u.match(s.articleId)?.[1] ?? null) : null;
+          if (id === null) return null;
+          try {
+            return decodeURIComponent(id);
+          } catch {
+            return id;
+          }
+        };
         const a = idOf(cand.url);
         const b = r.ok ? idOf(r.finalUrl) : null;
         const verdict = integrityVerdict(cand.headline, { reached: r.ok && r.status === 200, onSourceSite: r.error !== 'offsite_redirect' && r.error !== 'bad_url', idChanged: !!a && !!b && a !== b, ogTitle: head.ogTitle, title: head.title }, s.publisherWords);

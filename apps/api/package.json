@@ -26,6 +26,7 @@
     "nodemailer": "^10.0.15",
     "pdfkit": "^0.20.2",
     "pg": "^8.23.1",
+    "sharp": "0.35.6",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "zod": "^4.6.5"
   },

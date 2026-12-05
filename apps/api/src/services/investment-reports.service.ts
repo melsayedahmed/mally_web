@@ -40,7 +40,8 @@ export async function annualReport(q: Queryable, market: MarketData, year: numbe
   const costs = {
     tradeFees: sum(trade.map((t) => t.fees)),
     tradeTaxes: sum(trade.map((t) => t.taxes)),
-    otherFees: sum(tx.filter((t) => t.type === 'fee').map((t) => t.netAmount)),
+    otherFees: sum(tx.filter((t) => t.type === 'fee' && t.feeCategory !== 'platform_subscription').map((t) => t.netAmount)),
+    platformSubscriptions: sum(tx.filter((t) => t.type === 'fee' && t.feeCategory === 'platform_subscription').map((t) => t.netAmount)),
     otherTaxes: sum(tx.filter((t) => t.type === 'tax').map((t) => t.netAmount)),
   };
   const realizedNet = sum(sales.map((s) => s.realized));
@@ -107,11 +108,12 @@ export async function annualReport(q: Queryable, market: MarketData, year: numbe
       tradeTaxes: money(costs.tradeTaxes),
       otherFees: money(costs.otherFees),
       otherTaxes: money(costs.otherTaxes),
-      total: money(costs.tradeFees.plus(costs.tradeTaxes).plus(costs.otherFees).plus(costs.otherTaxes)),
+      platformSubscriptions: money(costs.platformSubscriptions),
+      total: money(costs.tradeFees.plus(costs.tradeTaxes).plus(costs.otherFees).plus(costs.otherTaxes).plus(costs.platformSubscriptions)),
     },
     capital: { deposits: money(deposits), withdrawals: money(withdrawals), net: money(deposits.minus(withdrawals)) },
     // Trade fees are already inside the realized results and the cost of shares; only stand-alone costs come off here.
-    netResult: money(realizedNet.plus(dividendsNet).minus(costs.otherFees).minus(costs.otherTaxes)),
+    netResult: money(realizedNet.plus(dividendsNet).minus(costs.otherFees).minus(costs.otherTaxes).minus(costs.platformSubscriptions)),
     stocks: [...lines.values()].sort((a, b) => Money.of(b.realized).plus(b.dividendsNet).compare(Money.of(a.realized).plus(a.dividendsNet)) || a.name.localeCompare(b.name, 'ar')),
     byMonth: [...months]
       .map(([k, v]) => ({ month: k, realized: money(v.realized), dividends: money(v.dividends), costs: money(v.costs) }))

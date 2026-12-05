@@ -25,8 +25,9 @@ async function ok<T = any>(p: Promise<{ status: number; body: any }>, status = 2
   return res.body?.data as T;
 }
 
-/** A PNG by its content (signature + a few bytes). */
-const png = (size = 64) => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(size)]).toString('base64');
+/** A real 1×1 PNG (proofs are decoded and re-encoded); with a size: the PNG signature padded to it (refused by size first). */
+const REAL_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADUlEQVQImWNgYGBgAAAABQABh6FO1AAAAABJRU5ErkJggg==';
+const png = (size?: number) => (size === undefined ? REAL_PNG : Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(size)]).toString('base64'));
 const proof = { type: 'image/png', data: png() };
 
 const LIMITS = { wallets: 3, transactionsPerMonth: 100, activeBudgets: 3, associations: 2, creditCards: 1, metalRecords: 5, aiPerDay: 5, exportsPerMonth: 3 };

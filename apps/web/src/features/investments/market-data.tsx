@@ -56,7 +56,29 @@ function Summary({ result }: { result: BulkPricesResult }) {
     <p className="flex items-center gap-1.5 text-sm text-emerald-700 dark:text-emerald-400">
       <CheckCircle2 className="size-4 shrink-0" aria-hidden />
       {t('{0} سعر: {1} جديد، {2} معدّل، {3} بدون تغيير', [formatCount(result.records), formatCount(result.created), formatCount(result.updated), formatCount(result.unchanged)])}
+      {result.readings ? ` · ${t('{0} قراءة بالساعة و{1} سعر إغلاق', [formatCount(result.readings), formatCount(result.closes ?? 0)])}` : ''}
     </p>
+  );
+}
+
+/** Saved, but worth a second look (a move beyond the daily limit, a reading outside the day's range). */
+function Warnings({ warnings, label }: { warnings: { index: number; message: string }[] | undefined; label: (index: number) => string }) {
+  if (!warnings?.length) return null;
+  return (
+    <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200 dark:bg-amber-950/40 dark:text-amber-200 dark:ring-amber-900">
+      <p className="mb-1 flex items-center gap-1.5 font-semibold">
+        <AlertTriangle className="size-4 shrink-0" aria-hidden />
+        {t('تنبيهات للمراجعة (لا تمنع الحفظ)')}
+      </p>
+      <ul className="list-inside list-disc space-y-0.5">
+        {warnings.slice(0, 30).map((i) => (
+          <li key={`${i.index}-${i.message}`}>
+            <span className="font-medium">{label(i.index)}</span>: {i.message}
+          </li>
+        ))}
+      </ul>
+      {warnings.length > 30 && <p className="mt-1">{t('و{0} تنبيه آخر', [formatCount(warnings.length - 30)])}</p>}
+    </div>
   );
 }
 
@@ -302,8 +324,10 @@ function PasteModal({
   const [outcome, setOutcome] = useState<{ used: number; unmatched: string[]; errors: PriceTableRow[] } | null>(null);
   const apply = () => {
     const table = readPriceTable(text, { defaultDate, kind });
+    // This screen is one day's closes: an intraday reading belongs in the history import (never dropped silently).
+    for (const r of table.rows) if (r.time !== null) r.errors.push(t('سعر بوقت ({0}): الأسعار بالساعة تُستورد من «استيراد سجل الأسعار»', [r.time]));
     const errors = table.rows.filter((r) => r.errors.length);
-    const res = onRows(table.rows);
+    const res = onRows(table.rows.filter((r) => !r.errors.length));
     setOutcome({ ...res, errors });
     if (!errors.length && !res.unmatched.length) onClose();
   };
@@ -355,7 +379,7 @@ export function PriceHistoryPanel() {
       bulk.mutateAsync({
         method,
         dryRun,
-        rows: valid.map((r) => ({ ...target(r.matched!), date: r.date!, price: r.close!, open: r.open, high: r.high, low: r.low, volume: r.volume })),
+        rows: valid.map((r) => ({ ...target(r.matched!), date: r.date!, time: r.time, price: r.close!, open: r.open, high: r.high, low: r.low, volume: r.volume })),
       }),
     () => (setText(''), setRead(null)),
   );
@@ -381,7 +405,10 @@ export function PriceHistoryPanel() {
         <p className="text-xs text-slate-500">
           {t('الأعمدة: الرمز (أو الاسم)، التاريخ، الإغلاق، ثم اختيارياً الفتح والأعلى والأقل والحجم. التاريخ بصيغة 2026-11-20 أو 20/11/2026. الأسعار كما تداولت فعلاً (غير معدّلة): المنح والتجزئة تُسجَّل كإجراء مؤسسي والنظام يعدّل السلسلة بنفسه.')}
         </p>
-        <TextAreaField label={t('البيانات')} rows={7} value={text} onChange={(e) => (setMethod('paste'), setText(e.target.value), setRead(null))} dir="ltr" placeholder={'symbol,date,close,open,high,low,volume\nCOMI,2026-11-19,85.2,84,86,83.5,1250000'} />
+        <p className="text-xs text-slate-500">
+          {t('أسعار بالساعة: أضف عمود «الوقت» (11:00 أو 2:30 PM بتوقيت القاهرة) أو اكتب الوقت مع التاريخ (2026-11-20 11:00). السعر بدون وقت هو سعر الإغلاق الرسمي (14:30)، والقراءة الساعة 14:30 تُحفظ كسعر الإغلاق. الفتح والأعلى والأقل والحجم لسعر الإغلاق فقط.')}
+        </p>
+        <TextAreaField label={t('البيانات')} rows={7} value={text} onChange={(e) => (setMethod('paste'), setText(e.target.value), setRead(null))} dir="ltr" placeholder={'symbol,date,time,close,open,high,low,volume\nCOMI,2026-11-19,11:00,84.6\nCOMI,2026-11-19,,85.2,84,86,83.5,1250000'} />
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="secondary" disabled={!text.trim() || sheet.isPending} onClick={() => parse(text)}>
             {t('قراءة')}
@@ -409,6 +436,7 @@ export function PriceHistoryPanel() {
         )}
         {save.result && !save.result.dryRun && <Summary result={save.result} />}
         {save.result && <Issues issues={save.result.issues} label={(i) => (valid[i] ? t('السطر {0}', [String(valid[i]!.line)]) : t('صف {0}', [String(i + 1)]))} />}
+        {save.result && <Warnings warnings={save.result.warnings} label={(i) => (valid[i] ? t('السطر {0}', [String(valid[i]!.line)]) : t('صف {0}', [String(i + 1)]))} />}
         <div className="flex justify-end">
           <Button icon={<Save className="size-4" />} loading={save.busy} disabled={!valid.length || bad.length > 0} onClick={() => void save.run()}>
             {t('حفظ {0} سعر', [formatCount(valid.length)])}
