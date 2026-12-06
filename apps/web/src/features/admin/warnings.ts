@@ -14,6 +14,7 @@ export const JOB_STEPS: Record<string, string> = {
   concentration: t('تنبيهات التركّز'),
   recurring: t('المعاملات المتكررة'),
   push: t('إشعارات الأجهزة'),
+  appPush: t('إشعارات تطبيق الموبايل'),
   email: t('رسائل البريد'),
 };
 

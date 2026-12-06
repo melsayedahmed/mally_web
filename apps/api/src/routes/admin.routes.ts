@@ -21,12 +21,15 @@ import { monitoringHistory } from '../services/monitoring-history.service';
 import type { RequestMetrics } from '../lib/request-metrics';
 import * as notifications from '../services/notifications.service';
 import { pushNewNotifications } from '../services/push.service';
+import { wakeAllDevices } from '../services/mobile-push.service';
+import type { FcmConfig } from '../lib/fcm';
 import { deliverEmails } from '../services/email-delivery.service';
 import type { Mailer } from '../lib/mailer';
 import { processAllDue } from '../services/recurring.service';
 import type { VapidConfig } from '../lib/web-push';
 import { creditCardReminders } from '../services/credit-card.service';
 import { generateReminders } from '../services/reminders.service';
+import { dailyInsightsForAll } from '../services/insights.service';
 import { finalizeLeagues, gamificationStats } from '../gamification/platform';
 import { type MarketData, NO_MARKET_DATA } from '../market-data/provider';
 import { refreshSourceNews } from '../market-data/news-refresh';
@@ -47,6 +50,7 @@ export interface AdminRouteDeps {
   mailDailyLimit?: number;
   aiConfigured?: boolean;
   vapid?: VapidConfig | null;
+  fcm?: FcmConfig | null;
   production: boolean;
   /** Bearer secret Vercel Cron sends to the daily snapshot endpoint (CRON_SECRET). */
   cronSecret?: string;
@@ -110,6 +114,7 @@ export function adminRoutes(
     mailDailyLimit,
     aiConfigured = false,
     vapid = null,
+    fcm = null,
     production,
     cronSecret,
     monitorDir,
@@ -272,9 +277,18 @@ export function adminRoutes(
         return null;
       });
       const recurringRun = await processAllDue(db, today(), (userId, err) => req.log.error({ err, userId }, 'Recurring transactions failed for an account'));
+      // Each account's net-worth snapshot and smart alerts (after the recurring transactions above, before the push below).
+      const insightsRun = await dailyInsightsForAll(db, marketData, today(), (userId, err) => req.log.error({ err, userId }, 'Insights failed for an account')).catch((err: unknown) => {
+        req.log.error({ err }, 'Insights failed');
+        return null;
+      });
       // Last: wake devices of accounts with new unread notifications (reminders and schedules above included).
       const push = await pushNewNotifications(db, vapid).catch((err: unknown) => {
         req.log.error({ err }, 'Push delivery failed');
+        return null;
+      });
+      const appPush = await wakeAllDevices(db, fcm).catch((err: unknown) => {
+        req.log.error({ err }, 'App notification delivery failed');
         return null;
       });
       const email = await sendEmails(req, 1_000);
@@ -285,11 +299,13 @@ export function adminRoutes(
       step('alerts', alerts);
       step('concentration', concentration);
       step('decisions', decisions);
+      step('insights', insightsRun);
       steps.recurring = 'ok';
       step('push', push, vapid === null);
+      step('appPush', appPush, fcm === null);
       step('email', email, !mailer);
       await finishJobRun(db, run, steps);
-      return { data: { snapshot: true, reminders, cardReminders, leagues, market, alerts, concentration, recurring: recurringRun, push, email } };
+      return { data: { snapshot: true, reminders, cardReminders, leagues, market, alerts, concentration, recurring: recurringRun, insights: insightsRun, push, appPush, email } };
     } catch (err) {
       await finishJobRun(db, run, steps, true);
       throw err;

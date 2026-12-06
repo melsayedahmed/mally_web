@@ -5,6 +5,7 @@ import { type MarketDataConfig, marketDataConfigFrom } from './market-data/provi
 import { type SmtpConfig, smtpConfigFrom } from './lib/mailer';
 import { type RateLimits, rateLimitsFrom } from './lib/rate-limit';
 import { type VapidConfig, vapidConfigFrom } from './lib/web-push';
+import { type FcmConfig, fcmConfigFrom } from './lib/fcm';
 import { LEGACY_SECURITY_LOG_KEY } from './lib/security-log';
 
 export interface MailConfig {
@@ -54,6 +55,8 @@ export interface AppConfig {
   ai: AiConfig | null;
   /** Web push keys; null = device notifications off. */
   vapid: VapidConfig | null;
+  /** Firebase service account (FCM_SERVICE_ACCOUNT_FILE / _BASE64); null = Android app notifications off. */
+  fcm: FcmConfig | null;
   /** EGX market-data provider (MARKET_DATA_*); null = manual prices only. */
   marketData: MarketDataConfig | null;
   /**
@@ -141,6 +144,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const marketData = marketDataConfigFrom(env, problems);
   // Device notifications (web push): off unless VAPID keys are set.
   const vapid = vapidConfigFrom(env, problems);
+  // Android app notifications (Firebase Cloud Messaging): off unless a service account is set.
+  const fcm = fcmConfigFrom(env, problems);
 
   // The security log's pseudonym key (never printed): production refuses a missing, short or publicly known key.
   const securityLogSecret = env.SECURITY_LOG_SECRET?.trim() || undefined;
@@ -184,6 +189,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     mail: { smtp, resendApiKey, from, dailyLimit: mailDailyLimit, warning: mailWarning },
     ai,
     vapid,
+    fcm,
     marketData,
     securityLogSecret,
     securityLogSecretPrevious,

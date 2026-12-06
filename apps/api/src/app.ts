@@ -14,6 +14,7 @@ import { authRoutes } from './routes/auth.routes';
 import { deviceRoutes } from './routes/devices.routes';
 import { bearerToken, resolveDevice } from './services/devices.service';
 import { workspaceRoutes } from './routes/workspace.routes';
+import { insightsRoutes } from './routes/insights.routes';
 import { notificationRoutes } from './routes/notifications.routes';
 import { onboardingRoutes } from './routes/onboarding.routes';
 import { certificateRoutes } from './routes/certificates.routes';
@@ -30,6 +31,7 @@ import { freelanceRoutes } from './routes/freelance.routes';
 import { aiRoutes } from './routes/ai.routes';
 import { pushRoutes } from './routes/push.routes';
 import type { VapidConfig } from './lib/web-push';
+import type { FcmConfig } from './lib/fcm';
 import { DEFAULT_AI_LIMITS } from './services/ai.service';
 import type { AiProvider } from './ai/provider';
 import { goldRoutes } from './routes/gold.routes';
@@ -64,6 +66,7 @@ import { withDisplay } from './lib/display';
 import { type PrivacyFacts, today } from '@pfm/shared';
 import { checkBudgetThresholds } from './services/budget-alerts.service';
 import { pushToUser } from './services/push.service';
+import { wakeUserDevices } from './services/mobile-push.service';
 import { MFA_STEP_UP_SECONDS, isEnabled as isMfaEnabled } from './services/mfa.service';
 
 declare module 'fastify' {
@@ -160,6 +163,8 @@ export interface BuildAppOptions {
   aiLimits?: { dailyTokens: number; maxOutputTokens: number };
   /** Web push keys (null: device notifications off). */
   vapid?: VapidConfig | null;
+  /** Firebase service account for the Android app's notifications (null: off). */
+  fcm?: FcmConfig | null;
   /** EGX market data (default: none — manual prices only). */
   marketData?: MarketData;
   /** What the privacy policy states about this deployment (provider names, contact address); see lib/privacy-facts.ts. */
@@ -207,6 +212,7 @@ export async function buildApp({
   aiProvider = null,
   aiLimits = DEFAULT_AI_LIMITS,
   vapid = null,
+  fcm = null,
   marketData = NO_MARKET_DATA,
   privacyFacts = NO_PRIVACY_FACTS,
   clientDates = !production,
@@ -404,6 +410,10 @@ export async function buildApp({
     if (req.budgetNoticed && req.auth && reply.statusCode < 400 && vapid) {
       await pushToUser(db, vapid, req.auth.userId).catch((err: unknown) => req.log.warn({ err }, 'Budget notice not pushed'));
     }
+    // Any successful change may have left a new notification: wake the account's phones now (only if something new is unread).
+    if (fcm && req.auth && req.method !== 'GET' && req.method !== 'HEAD' && reply.statusCode < 400) {
+      await wakeUserDevices(db, fcm, req.auth.userId).catch((err: unknown) => req.log.warn({ err }, 'App notification not sent'));
+    }
   });
   app.addHook('onRequestAbort', async (req) => {
     try {
@@ -443,6 +453,7 @@ export async function buildApp({
     mailDailyLimit,
     aiConfigured: aiProvider !== null,
     vapid,
+    fcm,
     production,
     cronSecret,
     monitorDir,
@@ -490,8 +501,9 @@ export async function buildApp({
   investmentSubscriptionRoutes(app, tenantDb);
   investmentCloudRoutes(app, tenantDb);
   investmentRewardsRoutes(app, tenantDb, marketData);
+  insightsRoutes(app, tenantDb, marketData);
   aiRoutes(app, { db, provider: aiProvider, limits: aiLimits, rateLimits, marketData }, tenantDb);
-  pushRoutes(app, tenantDb, db, vapid);
+  pushRoutes(app, tenantDb, db, vapid, fcm);
   // Remote MCP server (Pro) and its OAuth authorization server: AI clients connected to the user's own account.
   mcpRoutes(app, { db, appUrl, rateLimits, marketData });
   return app;

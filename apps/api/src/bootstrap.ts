@@ -71,6 +71,7 @@ export async function createApplication(config: AppConfig, { trustProxy = false,
       aiProvider: config.ai ? createAiProvider(config.ai) : null,
       aiLimits: config.ai ?? undefined,
       vapid: config.vapid,
+      fcm: config.fcm,
       privacyFacts: privacyFactsFrom(config, { vercel: process.env.VERCEL === '1' }),
       marketData: {
         ...marketDataFrom(

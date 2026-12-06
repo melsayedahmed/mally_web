@@ -60,6 +60,9 @@ const OUTSIDE_TENANT_SCOPE = [
   "account POST /api/oauth/authorize",
   "account POST /api/onboarding/complete",
   "account POST /api/onboarding/initial-position",
+  // The phone's FCM token moves between accounts (one token, one account) and the test send reads only the caller's phones: server rights, the session's own user id.
+  "account POST /api/push/mobile",
+  "account POST /api/push/mobile/test",
   "account POST /api/push/test",
   "account PUT /api/account/avatar",
   "account PUT /api/ai/settings",
