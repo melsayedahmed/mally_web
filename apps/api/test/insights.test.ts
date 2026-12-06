@@ -211,7 +211,7 @@ describe('alert settings, the alerts list and the daily job', () => {
     const { rows } = await ctx.rawDb.query<{ n: number }>('SELECT count(*)::int AS n FROM net_worth_snapshots WHERE user_id = $1 AND day = $2', [ctx.user.id, T]);
     expect(rows[0]!.n).toBe(1);
     // The same account with the app on a phone.
-    await ctx.rawDb.query(`INSERT INTO mobile_push_devices (user_id, token, platform) VALUES ($1, $2, 'android')`, [ctx.user.id, 'test-phone-token:0123456789abcdef']);
+    await ctx.rawDb.query(`INSERT INTO mobile_push_devices (user_id, token, platform) VALUES ($1, $2, 'android')`, [ctx.user.id, `fcm-token-insights:${'A'.repeat(40)}`]);
     const run2 = await job();
     expect(run2.statusCode, run2.body).toBe(200);
     const after = await notices();

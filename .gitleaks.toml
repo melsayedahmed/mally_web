@@ -10,3 +10,8 @@ paths = [
   '''apps/api/test/ai-gemini\.test\.ts''',
   '''apps/api/test/ai\.test\.ts''',
 ]
+# af18910 (2026-12-07): its only finding is a fake phone token in apps/api/test/insights.test.ts
+# ('test-phone-token:0123…', now 'A' * 40 like the other push tests); the commit holds no real secret.
+commits = [
+  'af189105194d10c353d8c5ed034722488d329335',
+]
