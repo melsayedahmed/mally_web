@@ -98,7 +98,9 @@ describe('master data validation', () => {
   it('only lets credit cards start below zero', () => {
     const base = { name: 'w', openingDate: '2026-01-01' };
     expect(walletCreateSchema.safeParse({ ...base, type: 'cash', openingBalance: '-0.01' }).success).toBe(false);
-    expect(walletCreateSchema.safeParse({ ...base, type: 'card', openingBalance: '-500' }).success).toBe(true);
+    // A new wallet never starts below zero, whatever its type: a credit card's ledger is made from the cards page (P1·S3).
+    expect(walletCreateSchema.safeParse({ ...base, type: 'card', openingBalance: '-500' }).success).toBe(false);
+    expect(walletCreateSchema.safeParse({ ...base, type: 'card', openingBalance: '500' }).success).toBe(true);
     expect(walletCreateSchema.safeParse({ ...base, type: 'cash', openingBalance: '-0' }).success).toBe(true);
     expect(walletUpdateSchema.safeParse({ type: 'e_wallet', openingBalance: '-1' }).success).toBe(false);
     // Without the type the service checks against the stored wallet.

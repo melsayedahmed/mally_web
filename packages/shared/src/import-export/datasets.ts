@@ -416,7 +416,7 @@ export const DATASETS: Record<ImportDatasetKey, ImportDataset> = {
         kind: 'signedMoney',
         required: false,
         synonyms: ['opening balance', 'starting balance', 'initial balance', 'balance', 'الرصيد الافتتاحي', 'الرصيد'],
-        hint: 'الرصيد في تاريخ البداية (سالب للبطاقات فقط). الافتراضي 0',
+        hint: 'الرصيد في تاريخ البداية (صفر أو أكثر؛ بطاقة الائتمان تُضاف من صفحة البطاقات). الافتراضي 0',
         examples: ['15000', '0'],
       },
       date('تاريخ الرصيد الافتتاحي', 'التاريخ الذي يبدأ منه تتبع المحفظة؛ لا تُسجل عمليات قبله'),

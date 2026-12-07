@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { type TestContext, balanceOf, count, createTestContext, createWallet, idOf } from './helpers';
+import { type TestContext, balanceOf, count, createTestContext, createWallet, idOf, insertLegacyCardWallet } from './helpers';
 
 let ctx: TestContext;
 beforeEach(async () => {
@@ -180,10 +180,14 @@ describe('wallets', () => {
     const negativeCash = await ctx.post('/api/wallets', { name: 'جديدة', type: 'cash', openingBalance: '-10', openingDate: '2026-01-01' });
     expect(negativeCash.status).toBe(400);
     expect(negativeCash.body.error.fields.openingBalance).toContain('سالباً');
+    // Since P1·S3 a wallet of type «بطاقة» can't start below zero either: only a credit card's own ledger does
+    // (made from the cards page). A wallet kept from before the rule keeps its value; changing its type while
+    // negative is rejected by the service (see opening-balance-rules.test.ts).
     const card = await ctx.post('/api/wallets', { name: 'فيزا', type: 'card', openingBalance: '-10', openingDate: '2026-01-01' });
-    expect(card.status).toBe(201);
-    // Changing the card to cash while negative is rejected by the service.
-    expect((await ctx.patch(`/api/wallets/${card.body.data.id}`, { type: 'cash' })).status).toBe(422);
+    expect(card.status).toBe(400);
+    expect(card.body.error.fields.openingBalance).toContain('سالباً');
+    const legacy = await insertLegacyCardWallet(ctx, 'فيزا قديمة', '-10');
+    expect((await ctx.patch(`/api/wallets/${legacy}`, { type: 'cash' })).status).toBe(422);
   });
 
   it('inactive wallets keep their balance but accept no new transactions', async () => {

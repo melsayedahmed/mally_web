@@ -13,7 +13,7 @@ import { type MonthlyReport, Money, today as todayDate } from '@pfm/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { query } from '../src/ai/actions';
 import { loadDirectory } from '../src/ai/resolve';
-import { type TestContext, balanceOf, createTestContext, createWallet } from './helpers';
+import { type TestContext, balanceOf, createTestContext, createWallet, insertLegacyCardWallet } from './helpers';
 
 let ctx: TestContext;
 let bank: number;
@@ -139,12 +139,12 @@ describe('wallets are assets, credit cards are liabilities', () => {
 describe('regression: a wallet of type «بطاقة» without a linked credit card is an ordinary wallet', () => {
   // The Fawry case: kept as type "card" only for its negative opening balance (−14); salary is received in it.
   // Only a linked credit card record makes a wallet a credit card — never the type.
+  // Since P1·S3 the API creates no such wallet (a negative opening balance is a credit card's only): it is kept as it was.
   const fawry = async () => {
-    const res = await ctx.post('/api/wallets', { name: 'Fawry', type: 'card', openingBalance: '-14', openingDate: '2025-01-01' });
-    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    const id = await insertLegacyCardWallet(ctx, 'Fawry', '-14', '2025-01-01');
     const source = (await ok<{ id: number }[]>(ctx.get('/api/income-sources')))[0]!.id;
-    await ok(ctx.post('/api/income', { date: '2026-10-01', amount: '165', walletId: res.body.data.id, incomeSourceId: source, description: 'مرتب' }), 201);
-    return res.body.data.id as number;
+    await ok(ctx.post('/api/income', { date: '2026-10-01', amount: '165', walletId: id, incomeSourceId: source, description: 'مرتب' }), 201);
+    return id;
   };
 
   it('counted in the wallets everywhere, never as card debt — beside a real credit card', async () => {
@@ -184,8 +184,7 @@ describe('regression: a wallet of type «بطاقة» without a linked credit ca
   });
 
   it('negative, it stays the wallet’s own (an overdraft), not a card debt', async () => {
-    const res = await ctx.post('/api/wallets', { name: 'Fawry', type: 'card', openingBalance: '-14', openingDate: '2025-01-01' });
-    expect(res.status).toBe(201);
+    await insertLegacyCardWallet(ctx, 'Fawry', '-14', '2025-01-01');
     const o = await overview();
     expect(o.kpis).toMatchObject({ totalWalletBalance: '104986.00', creditCardDebt: '0.00', creditCardCredit: '0.00' });
     expect((await monthly()).money).toMatchObject({ totalLiabilities: '0.00', netFinancialPosition: '104986.00' });

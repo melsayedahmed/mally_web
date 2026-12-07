@@ -55,8 +55,11 @@ describe('validation schemas', () => {
     expect(issuesToFieldErrors(r.error!.issues).toWalletId).toBe('لا يمكن التحويل إلى نفس المحفظة');
   });
 
-  it('allows negative opening balance for wallets (e.g. credit card)', () => {
-    expect(walletCreateSchema.parse({ name: 'بطاقة', type: 'card', openingBalance: '-500', openingDate: '2026-01-01' }).openingBalance).toBe('-500.00');
+  it('never creates a wallet below zero, a «بطاقة» one included (a credit card is added from the cards page)', () => {
+    const r = walletCreateSchema.safeParse({ name: 'بطاقة', type: 'card', openingBalance: '-500', openingDate: '2026-01-01' });
+    expect(r.success).toBe(false);
+    expect(issuesToFieldErrors(r.error!.issues).openingBalance).toBe('الرصيد الافتتاحي لا يمكن أن يكون سالباً إلا لبطاقات الائتمان');
+    expect(walletCreateSchema.parse({ name: 'بطاقة', type: 'card', openingBalance: '500', openingDate: '2026-01-01' }).openingBalance).toBe('500.00');
   });
 
   it('validates association turn and current installment within the installments', () => {

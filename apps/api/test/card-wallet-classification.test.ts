@@ -8,7 +8,7 @@
  */
 import { today } from '@pfm/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { type TestContext, balanceOf, createTestContext, createWallet, idOf } from './helpers';
+import { type TestContext, balanceOf, createTestContext, createWallet, idOf, insertLegacyCardWallet } from './helpers';
 
 let ctx: TestContext;
 let bank: number;
@@ -30,8 +30,8 @@ async function refused(p: Promise<{ status: number; body: any }>, message: RegEx
 beforeEach(async () => {
   ctx = await createTestContext();
   bank = await createWallet(ctx, 'البنك', '50000.00', '2026-01-01');
-  // The legacy shape: type "card", no credit card, a negative opening balance (allowed for the type until S3).
-  legacy = (await ok<{ id: number }>(ctx.post('/api/wallets', { name: 'بطاقة قديمة', type: 'card', openingBalance: '-20.00', openingDate: '2026-01-01' }))).id;
+  // The legacy shape: type "card", no credit card, a negative opening balance (kept from before S3's rule).
+  legacy = await insertLegacyCardWallet(ctx, 'بطاقة قديمة', '-20.00');
   const salary = await idOf(ctx, 'income_sources', 'مرتب');
   await ok(ctx.post('/api/income', { date: '2026-01-02', amount: '200.00', walletId: legacy, incomeSourceId: salary }));
   card = await ok(ctx.post('/api/credit-cards', { name: 'فيزا', creditLimit: '10000', repaymentMode: 'purchase_days', repaymentDays: 55, openingDate: '2026-01-01' }));

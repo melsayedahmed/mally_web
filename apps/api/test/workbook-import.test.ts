@@ -39,6 +39,14 @@ const sum = (xs: { amount: string }[]) => xs.reduce((s, x) => s.plus(x.amount), 
 
 beforeAll(async () => {
   ctx = await createTestContext();
+  // The workbook's «Fawry» is a wallet of type «بطاقة» with a negative opening balance (−14), kept from before the
+  // opening-balance rule (P1·S3): the API no longer creates one, so the account's own seeded «فوري» is put in that
+  // state first, as it was when the workbook was imported. The importer then renames it and changes nothing else.
+  const { rows } = await ctx.rawDb.query(
+    `UPDATE wallets SET type = 'card', opening_balance = -14, opening_date = '2026-09-01' WHERE user_id = $1 AND name = 'فوري' RETURNING id`,
+    [ctx.user.id],
+  );
+  expect(rows).toHaveLength(1);
   firstRun = await importWorkbook(call);
 }, 120_000);
 

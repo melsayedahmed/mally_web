@@ -212,6 +212,19 @@ export async function createWallet(
   return res.body.data.id as number;
 }
 
+/**
+ * A wallet as it could exist from before the opening-balance rule (P1·S3): type "card", no credit card, a negative
+ * opening balance. The API no longer creates one, so it is inserted directly — the database still allows a negative
+ * opening balance for that type, exactly as such wallets were kept.
+ */
+export async function insertLegacyCardWallet(ctx: TestContext, name: string, openingBalance: string, openingDate = '2026-01-01'): Promise<number> {
+  const { rows } = await ctx.rawDb.query<{ id: number }>(
+    `INSERT INTO wallets (user_id, name, type, opening_balance, opening_date) VALUES ($1, $2, 'card', $3, $4) RETURNING id`,
+    [ctx.user.id, name, openingBalance, openingDate],
+  );
+  return rows[0]!.id;
+}
+
 export async function balanceOf(ctx: TestContext, walletId: number, asOf?: string): Promise<string> {
   const res = await ctx.get(`/api/wallets/${walletId}${asOf ? `?asOf=${asOf}` : ''}`);
   return res.body.data.balance.balance as string;

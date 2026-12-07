@@ -178,7 +178,8 @@ describe('Excel import', () => {
     const cases: [string, string[]][] = [
       ['gold', ['تاريخ الشراء,العيار,الوزن بالجرام,سعر الشراء,سعر الجرام وقت الشراء', '2026-08-01,21,5,24500,4700', '2026-08-02,عيار 24,2.5,11000,']],
       ['certificates', ['رقم الشهادة,البنك,قيمة الشهادة,العائد السنوي %,تاريخ الاستحقاق,المدة بالسنوات', 'C-100,البنك الأهلي,100000,27,2029-03-15,3']],
-      ['accounts', ['الاسم,النوع,الرصيد الافتتاحي,تاريخ الرصيد الافتتاحي', 'بنك مصر,حساب بنكي,15000,2026-01-01', 'بطاقة الائتمان,بطاقة,-2000,2026-01-01']],
+      // An account of type «بطاقة» imports with zero or more (P1·S3: only a credit card's own ledger starts below zero).
+      ['accounts', ['الاسم,النوع,الرصيد الافتتاحي,تاريخ الرصيد الافتتاحي', 'بنك مصر,حساب بنكي,15000,2026-01-01', 'بطاقة مسبقة الدفع,بطاقة,500,2026-01-01']],
       ['categories', ['الاسم,النوع,الميزانية الشهرية', 'مواصلات,أساسي,1500', 'ترفيه,نمط حياة,']],
       ['income_sources', ['الاسم,النوع,الدخل الشهري المتوقع', 'إيجار الشقة,إيجار,4000']],
     ];
@@ -191,7 +192,16 @@ describe('Excel import', () => {
     expect(gold.map((g: { karat: number; weightGrams: string }) => [g.karat, g.weightGrams]).sort()).toEqual([[21, '5.000'], [24, '2.500']]);
     const cert = (await ctx.get('/api/certificates')).body.data.certificates[0];
     expect(cert).toMatchObject({ certificateNumber: 'C-100', issueDate: '2026-03-15', returnsCount: 12 });
-    expect((await ctx.get('/api/wallets')).body.data.map((w: { name: string }) => w.name)).toEqual(expect.arrayContaining(['بنك مصر', 'بطاقة الائتمان']));
+    expect((await ctx.get('/api/wallets')).body.data.map((w: { name: string }) => w.name)).toEqual(expect.arrayContaining(['بنك مصر', 'بطاقة مسبقة الدفع']));
+  });
+
+  it('an account can’t start below zero, a «بطاقة» one included: a credit card is added from the cards page (P1·S3)', async () => {
+    const p = await prepare(csv(['الاسم,النوع,الرصيد الافتتاحي,تاريخ الرصيد الافتتاحي', 'بطاقة الائتمان,بطاقة,-2000,2026-01-01', 'كاش البيت,نقدي,300,2026-01-01']), 'accounts.csv', 'accounts');
+    const preview = (await ctx.post('/api/imports/preview', p.body)).body.data;
+    expect(preview).toMatchObject({ total: 2, errors: 1, toImport: 1 });
+    const row = preview.rows.find((r: { row: number }) => r.row === 2);
+    expect(row.status).toBe('error');
+    expect(row.messages.map((m: { text: string }) => m.text).join(' | ')).toMatch(/لا يمكن أن يكون سالباً إلا لبطاقات الائتمان/);
   });
 });
 

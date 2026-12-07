@@ -249,12 +249,33 @@ export const categoryUpdateSchema = z.object({
 export type CategoryUpdateInput = z.input<typeof categoryUpdateSchema>;
 export type CategoryUpdate = z.infer<typeof categoryUpdateSchema>;
 
-const OPENING_BALANCE_MSG = tl('الرصيد الافتتاحي لا يمكن أن يكون سالباً إلا لبطاقات الائتمان');
+export const OPENING_BALANCE_MSG = tl('الرصيد الافتتاحي لا يمكن أن يكون سالباً إلا لبطاقات الائتمان');
+export const OPENING_BALANCE_TYPE_MSG = tl('لا يمكن تغيير نوع محفظة رصيدها الافتتاحي سالب — اجعل الرصيد الافتتاحي صفراً أو أكثر أولاً');
 
-/** Opening balance may only be negative for credit cards. */
-export function isValidOpeningBalance(openingBalance: string, type: string): boolean {
-  return type === 'card' || !Money.isValid(openingBalance) || !Money.of(openingBalance).isNegative();
+/** Why an opening balance is refused: below zero on a wallet that may not be, or a type change that would leave it so. */
+export type OpeningBalanceProblem = 'negative' | 'type_change';
+
+/**
+ * The opening-balance rule. Only a credit card's ledger — a wallet linked to a credit card record (`isCreditCard`),
+ * never decided by its type — may start below zero: what is owed on the card. A wallet kept from before this rule
+ * with a negative opening balance (type "card" without a credit card) keeps it exactly as it is: its other fields
+ * may change, its opening balance may become zero or more but never another negative value, and while it stays
+ * negative its type stays "card" (the database allows a negative opening balance only for that type).
+ * `previous`: the stored wallet when editing (absent when creating).
+ */
+export function openingBalanceProblem(i: {
+  openingBalance: string;
+  type: string;
+  isCreditCard: boolean;
+  previous?: { openingBalance: string } | null;
+}): OpeningBalanceProblem | null {
+  if (i.isCreditCard || !Money.isValid(i.openingBalance) || !Money.of(i.openingBalance).isNegative()) return null;
+  const unchanged = i.previous !== null && i.previous !== undefined && Money.isValid(i.previous.openingBalance) && Money.of(i.previous.openingBalance).eq(i.openingBalance);
+  if (unchanged) return i.type === 'card' ? null : 'type_change';
+  return 'negative';
 }
+
+export const openingBalanceMessage = (problem: OpeningBalanceProblem): string => (problem === 'type_change' ? OPENING_BALANCE_TYPE_MSG : OPENING_BALANCE_MSG);
 
 /**
  * A wallet's transfer-fee settings ("رسوم التحويل"). Disabled, the wallet's
@@ -308,7 +329,8 @@ export const walletCreateSchema = z
     transferFeeUnitRounding: transferFeeFields.transferFeeUnitRounding.default('proportional'),
     transferFeePayer: transferFeeFields.transferFeePayer.default('source'),
   })
-  .refine((w) => isValidOpeningBalance(w.openingBalance, w.type), { error: OPENING_BALANCE_MSG, path: ['openingBalance'] })
+  // A new wallet never starts below zero: a credit card is added from the cards page (its own ledger is made there).
+  .refine((w) => openingBalanceProblem({ openingBalance: w.openingBalance, type: w.type, isCreditCard: false }) === null, { error: OPENING_BALANCE_MSG, path: ['openingBalance'] })
   .superRefine(refineTransferFee);
 export type WalletCreateInput = z.input<typeof walletCreateSchema>;
 export type WalletCreate = z.infer<typeof walletCreateSchema>;
@@ -336,8 +358,9 @@ export const walletUpdateSchema = z
     transferFeeMax: patchable(nonNegativeMoney),
     transferFeePayer: transferFeeFields.transferFeePayer.optional(),
   })
-  // When both are sent the rule is checked here; otherwise the service checks it against the stored wallet.
-  .refine((w) => !w.openingBalance || !w.type || isValidOpeningBalance(w.openingBalance, w.type), {
+  // What is known from the patch alone (only type "card" may hold a negative opening balance); the service checks the
+  // full rule (openingBalanceProblem) against the stored wallet and its credit card link.
+  .refine((w) => !w.openingBalance || !w.type || w.type === 'card' || !Money.isValid(w.openingBalance) || !Money.of(w.openingBalance).isNegative(), {
     error: OPENING_BALANCE_MSG,
     path: ['openingBalance'],
   });

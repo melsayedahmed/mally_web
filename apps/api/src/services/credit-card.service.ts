@@ -839,20 +839,20 @@ function lookOf(input: CreditCardUpdate, card?: CardRow) {
 export function createCard(db: Database, input: CreditCardCreate, today: IsoDate): Promise<CreditCardDetail> {
   return db.transaction(async (tx) => {
     await assertNameAvailable(tx, 'wallets', input.name, { effectiveStatus: 'active' });
-    // The card's own ledger: a wallet of type "card" (owing = negative balance), in the card's currency.
-    const wallet = await ref.insertWallet(
-      tx,
-      walletCreateSchema.parse({
-        name: input.name,
-        type: 'card',
-        openingBalance: Money.of(input.initialBalance).negated().toString(),
-        openingDate: input.openingDate,
-        // Wherever the card's wallet shows, it wears the card's colour.
-        color: cardLook(lookOf(input).color).base,
-        notes: 'محفظة البطاقة الائتمانية — تُدار من صفحة البطاقات',
-        currency: await newWalletCurrency(tx, input.currency),
-      }),
-    );
+    // The card's own ledger: a wallet of type "card" (owing = negative balance), in the card's currency. It is the one
+    // wallet that starts below zero (what is already owed): the wallet checks run on it at zero — they refuse a
+    // negative start for every other wallet — and the amount owed is set here, where the card itself is made.
+    const ledger = walletCreateSchema.parse({
+      name: input.name,
+      type: 'card',
+      openingBalance: '0.00',
+      openingDate: input.openingDate,
+      // Wherever the card's wallet shows, it wears the card's colour.
+      color: cardLook(lookOf(input).color).base,
+      notes: 'محفظة البطاقة الائتمانية — تُدار من صفحة البطاقات',
+      currency: await newWalletCurrency(tx, input.currency),
+    });
+    const wallet = await ref.insertWallet(tx, { ...ledger, openingBalance: Money.of(input.initialBalance).negated().toString() });
     const { rows } = await tx.query<{ id: number }>(
       `INSERT INTO credit_cards (wallet_id, name, issuer, last_four, credit_limit, repayment_mode, repayment_days, purchase_day_counts,
                                  statement_closing_day, due_rule, payment_due_days, payment_due_day, min_payment_type, min_payment_value,

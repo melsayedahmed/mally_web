@@ -2,7 +2,10 @@ import {
   WALLET_TYPES,
   WALLET_TYPE_LABELS,
   type WalletListItem,
+  Money,
   type WalletType,
+  openingBalanceMessage,
+  openingBalanceProblem,
   today,
   walletCreateSchema,
   walletUpdateSchema,
@@ -44,9 +47,21 @@ export function WalletFormModal({ wallet, cardName, onClose }: { wallet?: Wallet
   const conversion = useConversionSettingsDraft(wallet?.id, form.currency);
   const busy = create.isPending || update.isPending || conversion.busy;
 
+  // The opening-balance rule the server applies, checked here first: below zero only for a credit card's ledger
+  // (its card link); a wallet kept from before the rule keeps its own negative value, unchanged and of type «بطاقة».
+  const isCreditCard = Boolean(cardName) || wallet?.isCreditCard === true;
+  const legacyNegative = Boolean(wallet) && !isCreditCard && Money.isValid(wallet!.openingBalance) && Money.of(wallet!.openingBalance).isNegative();
+  const updateSchema = walletUpdateSchema.superRefine((d, ctx) => {
+    if (!wallet) return;
+    const problem = openingBalanceProblem({ openingBalance: d.openingBalance ?? wallet.openingBalance, type: d.type ?? wallet.type, isCreditCard, previous: wallet });
+    if (problem) ctx.addIssue({ code: 'custom', message: openingBalanceMessage(problem), path: [problem === 'type_change' ? 'type' : 'openingBalance'] });
+  });
+  // «بطاقة» is not offered for a new wallet (a credit card is added from the cards page); a wallet that already has it keeps it.
+  const types = WALLET_TYPES.filter((t) => t !== 'card' || wallet?.type === 'card');
+
   const prepare = (f: typeof form) => ({ ...f, ...transferFeePayload(f) });
   const submitWallet = wallet
-    ? submit(walletUpdateSchema, async (data) => conversion.save((await update.mutateAsync({ id: wallet.id, patch: data })).id), tl('تم حفظ المحفظة'), onClose, prepare)
+    ? submit(updateSchema, async (data) => conversion.save((await update.mutateAsync({ id: wallet.id, patch: data })).id), tl('تم حفظ المحفظة'), onClose, prepare)
     : submit(walletCreateSchema, async (data) => conversion.save((await create.mutateAsync(data)).id), tl('تمت إضافة محفظة "{0}"', [form.name.trim()]), onClose, prepare);
   const onSubmit = (e: FormEvent) => {
     if (!conversion.check()) {
@@ -88,7 +103,7 @@ export function WalletFormModal({ wallet, cardName, onClose }: { wallet?: Wallet
           hint={cardName ? tl('محفظة البطاقة «{0}» — يُغيَّر الاسم من صفحة البطاقة', [cardName]) : undefined}
         />
         <SelectField label={tl('النوع')} required value={form.type} onChange={(e) => set('type', e.target.value as WalletType)} error={errors.type} disabled={Boolean(cardName)}>
-          {WALLET_TYPES.map((t) => (
+          {types.map((t) => (
             <option key={t} value={t}>
               {WALLET_TYPE_LABELS[t]}
             </option>
@@ -116,7 +131,13 @@ export function WalletFormModal({ wallet, cardName, onClose }: { wallet?: Wallet
             value={form.openingBalance}
             onChange={(e) => set('openingBalance', e.target.value)}
             error={errors.openingBalance}
-            hint={form.type === 'card' ? tl('يمكن أن يكون سالباً للبطاقات الائتمانية') : tl('المبلغ المتاح في بداية فترة المتابعة')}
+            hint={
+              isCreditCard
+                ? tl('يمكن أن يكون سالباً للبطاقات الائتمانية')
+                : legacyNegative
+                  ? tl('الرصيد الافتتاحي السالب الحالي يبقى كما هو، ويمكن تغييره إلى صفر أو أكثر فقط')
+                  : tl('المبلغ المتاح في بداية فترة المتابعة')
+            }
           />
           <TextField
             label={tl('تاريخ بداية المتابعة')}

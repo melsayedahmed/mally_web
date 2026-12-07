@@ -22,10 +22,11 @@ import {
   type WalletWithBalance,
   computeWalletBalance,
   formatMoney,
-  isValidOpeningBalance,
   Money,
   type MoneyInput,
   type Wallet,
+  openingBalanceMessage,
+  openingBalanceProblem,
   transferFeeRuleProblem,
   walletTransferFeeRule,
 } from '@pfm/shared';
@@ -181,6 +182,9 @@ export async function newWalletCurrency(q: Queryable, currency: string | undefin
 export function createWallet(db: Database, input: WalletCreate): Promise<WalletWithBalance> {
   return db.transaction(async (tx) => {
     await assertNameAvailable(tx, 'wallets', input.name, { effectiveStatus: input.status });
+    // A new wallet never starts below zero (a credit card's ledger is made by the card itself, never here).
+    const problem = openingBalanceProblem({ openingBalance: input.openingBalance, type: input.type, isCreditCard: false });
+    if (problem) throw new FinancialRuleError('INVALID_INPUT', openingBalanceMessage(problem), { field: 'openingBalance' });
     if (input.status === 'archived') assertWalletArchivable(input.openingBalance);
     const wallet = await ref.insertWallet(tx, { ...input, currency: await newWalletCurrency(tx, input.currency) });
     return getWalletWithBalance(tx, wallet.id);
@@ -224,10 +228,11 @@ export function updateWallet(db: Database, id: number, patch: WalletUpdate): Pro
 
     const openingBalance = patch.openingBalance ?? existing.openingBalance;
     const type = patch.type ?? existing.type;
-    if (!isValidOpeningBalance(openingBalance, type)) {
-      throw new FinancialRuleError('INVALID_INPUT', 'الرصيد الافتتاحي لا يمكن أن يكون سالباً إلا لبطاقات الائتمان', {
-        field: 'openingBalance',
-      });
+    // Below zero only for a credit card's ledger (its card link, never the type); a wallet kept from before the rule
+    // keeps its own negative opening balance unchanged — never another negative value, never another type.
+    const problem = openingBalanceProblem({ openingBalance, type, isCreditCard: card !== null, previous: existing });
+    if (problem) {
+      throw new FinancialRuleError('INVALID_INPUT', openingBalanceMessage(problem), { field: problem === 'type_change' ? 'type' : 'openingBalance' });
     }
 
     if (patch.openingDate && patch.openingDate !== existing.openingDate) {
