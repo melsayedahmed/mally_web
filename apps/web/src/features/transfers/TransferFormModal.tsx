@@ -23,6 +23,9 @@ import { useTransferMutations } from './hooks';
 import { transferSavedMessage } from '../transactions/messages';
 import { newRequestId } from '../../lib/request-id';
 import { t } from '@pfm/shared';
+import { useInstruments } from '../instruments/hooks';
+import { instrumentAfterWalletChange } from '../instruments/logic';
+import { InstrumentSelect } from '../instruments/ui';
 import { type ConversionValue, ConversionFields, ConversionReview, conversionOf, conversionPayload, emptyConversion, useConversion } from '../currency/ConversionFields';
 
 export function TransferFormModal({
@@ -44,7 +47,17 @@ export function TransferFormModal({
     notes: transfer?.notes ?? '',
     // "تطبيق رسوم التحويل": on for every new transfer; an edit starts from what the transfer recorded.
     applyFee: transfer?.applyFee ?? true,
+    // Each side's payment instrument (optional), each of its own wallet; neither moves any money.
+    fromInstrumentId: transfer?.fromInstrumentId ? String(transfer.fromInstrumentId) : '',
+    toInstrumentId: transfer?.toInstrumentId ? String(transfer.toInstrumentId) : '',
   });
+  const instruments = useInstruments();
+  /** Another wallet on a side: that side keeps its instrument only if it is one of the new wallet's. */
+  const chooseSide = (side: 'from' | 'to', id: string) => {
+    set(side === 'from' ? 'fromWalletId' : 'toWalletId', id);
+    const key = side === 'from' ? 'fromInstrumentId' : 'toInstrumentId';
+    set(key, instrumentAfterWalletChange(instruments.data, form[key], id));
+  };
   const busy = create.isPending || update.isPending;
   // One key per transfer being entered: a retried or double-sent request returns the same transfer and fee.
   const [requestId] = useState(() => newRequestId());
@@ -66,6 +79,9 @@ export function TransferFormModal({
       fromWalletId: f.fromWalletId ? Number(f.fromWalletId) : undefined,
       toWalletId: f.toWalletId ? Number(f.toWalletId) : undefined,
       notes: f.notes,
+      // None on a new transfer is left out; on an edit, none removes the one it had.
+      fromInstrumentId: f.fromInstrumentId ? Number(f.fromInstrumentId) : transfer ? null : undefined,
+      toInstrumentId: f.toInstrumentId ? Number(f.toInstrumentId) : transfer ? null : undefined,
       ...(transfer ? {} : { requestId }),
     };
     if (!isConversion) return { ...base, applyFee: f.applyFee };
@@ -153,7 +169,7 @@ export function TransferFormModal({
       <form id="transfer-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         {reviewing && from && to && <ConversionReview state={converting} from={from} to={to} balances={conversionBalances} />}
         <div hidden={reviewing} className="flex flex-col gap-4">
-        <SelectField label={t('من محفظة')} required value={form.fromWalletId} onChange={(e) => set('fromWalletId', e.target.value)} error={errors.fromWalletId}>
+        <SelectField label={t('من محفظة')} required value={form.fromWalletId} onChange={(e) => chooseSide('from', e.target.value)} error={errors.fromWalletId}>
           <option value="">{t('اختر المحفظة المحوَّل منها…')}</option>
           {options.map((o) => (
             <option key={o.id} value={o.id}>
@@ -161,7 +177,16 @@ export function TransferFormModal({
             </option>
           ))}
         </SelectField>
-        <SelectField label={t('إلى محفظة')} required value={form.toWalletId} onChange={(e) => set('toWalletId', e.target.value)} error={errors.toWalletId}>
+        <InstrumentSelect
+          label={t('وسيلة الدفع من «{0}»', [from?.name ?? ''])}
+          instruments={instruments.data}
+          wallet={from}
+          value={form.fromInstrumentId}
+          keepId={transfer && form.fromWalletId === String(transfer.fromWalletId) ? transfer.fromInstrumentId : null}
+          onChange={(id) => set('fromInstrumentId', id)}
+          error={errors.fromInstrumentId}
+        />
+        <SelectField label={t('إلى محفظة')} required value={form.toWalletId} onChange={(e) => chooseSide('to', e.target.value)} error={errors.toWalletId}>
           <option value="">{t('اختر المحفظة المحوَّل إليها…')}</option>
           {options
             .filter((o) => String(o.id) !== form.fromWalletId)
@@ -171,6 +196,15 @@ export function TransferFormModal({
               </option>
             ))}
         </SelectField>
+        <InstrumentSelect
+          label={t('وسيلة الاستلام في «{0}»', [to?.name ?? ''])}
+          instruments={instruments.data}
+          wallet={to}
+          value={form.toInstrumentId}
+          keepId={transfer && form.toWalletId === String(transfer.toWalletId) ? transfer.toInstrumentId : null}
+          onChange={(id) => set('toInstrumentId', id)}
+          error={errors.toInstrumentId}
+        />
 
         <div className="grid gap-4 sm:grid-cols-2">
           <MoneyField label={t('المبلغ')} required currency={from?.currency} value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} hint={isConversion ? t('بعملة «{0}» ({1})', [from.name, from.currency]) : undefined} />

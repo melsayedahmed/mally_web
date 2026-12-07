@@ -35,6 +35,12 @@ import { RecordTagsDialog } from '../tags/RecordTagsDialog';
 import { txDeletedMessage } from './messages';
 import { t } from '@pfm/shared';
 import { FirstUseHint } from '../hints/FirstUseHint';
+import { useInstruments } from '../instruments/hooks';
+import { instrumentFilterOptions } from '../instruments/logic';
+import { InstrumentFilter, InstrumentName } from '../instruments/ui';
+
+/** The filter row's columns: search, reference, wallet, tags, then currency and instrument when offered (literal classes for Tailwind). */
+const FILTER_GRID = ['sm:grid-cols-[1fr_auto_auto_auto_auto]', 'sm:grid-cols-[1fr_auto_auto_auto_auto_auto]', 'sm:grid-cols-[1fr_auto_auto_auto_auto_auto_auto]'] as const;
 
 const control = filterControl;
 
@@ -118,6 +124,13 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
     if (c && walletId && wallets.data?.find((w) => String(w.id) === walletId)?.currency !== c) setWalletId('');
   };
   const [refId, setRefId] = useState('');
+  // Payment instrument (either kind's own): its choices follow the chosen wallet.
+  const instruments = useInstruments();
+  const [instrumentId, setInstrumentId] = useState('');
+  const chooseWallet = (id: string) => {
+    setWalletId(id);
+    if (instrumentId && !instrumentFilterOptions(instruments.data, id).some((i) => String(i.id) === instrumentId)) setInstrumentId('');
+  };
   const [tagIds, setTagIds] = useState<number[]>([]);
   const [searchInput, setSearchInput] = useState('');
   const search = useDebounced(searchInput.trim());
@@ -131,6 +144,7 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
       walletId: walletId || undefined,
       currency: currency || undefined,
       [cfg.refField]: refId || undefined,
+      instrumentId: instrumentId || undefined,
       search: search || undefined,
       tagIds: tagIds.length ? tagIds.join(',') : undefined,
       sortBy: sort.key,
@@ -138,21 +152,22 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
       page,
       pageSize,
     }),
-    [dates, period, walletId, currency, refId, tagIds, search, sort, page, pageSize, cfg.refField],
+    [dates, period, walletId, currency, refId, instrumentId, tagIds, search, sort, page, pageSize, cfg.refField],
   );
 
   // Any filter change goes back to page 1.
-  useEffect(() => setPage(1), [dates, period, walletId, currency, refId, tagIds, search, pageSize]);
+  useEffect(() => setPage(1), [dates, period, walletId, currency, refId, instrumentId, tagIds, search, pageSize]);
 
   const list = useTxList(kind, query);
   const mode = dates.mode;
-  const filtersActive = !!(walletId || currency || refId || tagIds.length || searchInput || mode !== 'month');
+  const filtersActive = !!(walletId || currency || refId || instrumentId || tagIds.length || searchInput || mode !== 'month');
 
   const clearFilters = () => {
     setDates(initialDateFilter);
     setWalletId('');
     setCurrency('');
     setRefId('');
+    setInstrumentId('');
     setTagIds([]);
     setSearchInput('');
   };
@@ -237,6 +252,7 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
           {r.walletName}
           <CurrencyTag currency={r.currency} />
         </span>
+        <InstrumentName name={r.instrumentName} />
       </span>
     ),
     value: (r) => <AmountCell row={r} />,
@@ -290,9 +306,12 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
       sortValue: (r) => r.walletName,
       hideOnMobile: true,
       render: (r) => (
-        <span className="inline-flex items-center gap-1.5">
-          {r.walletName}
-          <CurrencyTag currency={r.currency} />
+        <span className="flex flex-col items-start gap-0.5">
+          <span className="inline-flex items-center gap-1.5">
+            {r.walletName}
+            <CurrencyTag currency={r.currency} />
+          </span>
+          <InstrumentName name={r.instrumentName} />
         </span>
       ),
     },
@@ -338,7 +357,7 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
         {/* Filters — one row above the table */}
         <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
           {!lockPeriod && <DateModeFilter value={dates} onChange={setDates} period={period} idPrefix={kind} />}
-          <div className={cn('grid gap-2', currencies.length > 1 ? 'sm:grid-cols-[1fr_auto_auto_auto_auto_auto]' : 'sm:grid-cols-[1fr_auto_auto_auto_auto]')}>
+          <div className={cn('grid gap-2', FILTER_GRID[(currencies.length > 1 ? 1 : 0) + (instruments.data?.length ? 1 : 0)])}>
             <SearchBox value={searchInput} onChange={setSearchInput} placeholder={t('بحث في الملاحظات أو الأسماء أو المبلغ…')} />
             <select aria-label={cfg.refLabel} value={refId} onChange={(e) => setRefId(e.target.value)} className={control}>
               <option value="">{cfg.refPlaceholder}</option>
@@ -348,7 +367,7 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
                 </option>
               ))}
             </select>
-            <select aria-label={t('المحفظة')} value={walletId} onChange={(e) => setWalletId(e.target.value)} className={control}>
+            <select aria-label={t('المحفظة')} value={walletId} onChange={(e) => chooseWallet(e.target.value)} className={control}>
               <option value="">{t('كل المحافظ')}</option>
               {walletOptions.map((w) => (
                 <option key={w.id} value={w.id}>
@@ -357,6 +376,7 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
               ))}
             </select>
             <TagFilter value={tagIds} onChange={setTagIds} />
+            <InstrumentFilter instruments={instruments.data} walletId={walletId} value={instrumentId} onChange={setInstrumentId} />
             <CurrencyFilter currencies={currencies} value={currency} onChange={chooseCurrency} />
             {filtersActive && (
               <Button variant="ghost" size="sm" className="h-9" icon={<X className="size-4" />} onClick={clearFilters}>

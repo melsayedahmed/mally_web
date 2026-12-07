@@ -20,6 +20,9 @@ import { useToast } from '../../components/ui/Toast';
 import { ApiError } from '../../lib/api';
 import { newRequestId } from '../../lib/request-id';
 import { t } from '@pfm/shared';
+import { useInstruments } from '../instruments/hooks';
+import { instrumentAfterWalletChange } from '../instruments/logic';
+import { InstrumentSelect } from '../instruments/ui';
 
 /** Default date: today when it falls in the selected month, otherwise that month's first day. */
 function defaultDate(period: Period): string {
@@ -71,7 +74,17 @@ export function TransactionFormModal({
     notes: row?.notes ?? initial?.notes ?? '',
     // "تطبيق رسوم العملية": on for a new expense from a wallet with fees; an edit starts from what it recorded.
     applyFee: row && 'applyFee' in row ? row.applyFee : true,
+    // The payment instrument it was made with (optional; never part of any figure).
+    instrumentId: row?.instrumentId ? String(row.instrumentId) : '',
   });
+  const instruments = useInstruments();
+  /** Another wallet: its instrument is kept only if it is one of the new wallet's active instruments. */
+  const chooseWallet = (id: string) => {
+    set('walletId', id);
+    set('instrumentId', instrumentAfterWalletChange(instruments.data, form.instrumentId, id));
+    // A new expense starts every wallet's fee checked.
+    if (!row) set('applyFee', true);
+  };
   // Tags (organising only): saved after the record, as the record's own small change; never part of the record itself.
   const allTags = useTransactionTags();
   const setTags = useSetTransactionTags(kind);
@@ -127,6 +140,8 @@ export function TransactionFormModal({
     walletId: f.walletId ? Number(f.walletId) : undefined,
     [cfg.refField]: f.refId ? Number(f.refId) : undefined,
     notes: f.notes,
+    // None on a new record is left out; on an edit, none removes the one it had.
+    instrumentId: f.instrumentId ? Number(f.instrumentId) : row ? null : undefined,
     // Only the choice is sent — never a fee figure. Without a fee on the wallet, no fee is asked for.
     ...(kind === 'expense' ? { applyFee: showFee ? f.applyFee : false } : {}),
     ...(row ? {} : { requestId }),
@@ -139,6 +154,17 @@ export function TransactionFormModal({
   // A record stays in its currency: an edit can move it only to another wallet of that currency.
   const walletOptions = selectableOptions(row ? inCurrency(wallets.data, row.currency) : wallets.data, row?.walletId);
   const selected = wallets.data?.find((w) => String(w.id) === form.walletId);
+  const instrumentField = (
+    <InstrumentSelect
+      instruments={instruments.data}
+      wallet={selected}
+      value={form.instrumentId}
+      // The record's own instrument stays offered on its own wallet, even if archived or moved since.
+      keepId={row && form.walletId === String(row.walletId) ? row.instrumentId : null}
+      onChange={(id) => set('instrumentId', id)}
+      error={errors.instrumentId}
+    />
+  );
   const refOptions = selectableOptions(refs.data as PickerOption[] | undefined, ref?.id);
 
   const feeBlock = (
@@ -284,11 +310,7 @@ export function TransactionFormModal({
               label={t('المحفظة')}
               required
               value={form.walletId}
-              onChange={(e) => {
-                set('walletId', e.target.value);
-                // A new expense starts every wallet's fee checked.
-                if (!row) set('applyFee', true);
-              }}
+              onChange={(e) => chooseWallet(e.target.value)}
               error={errors.walletId}
               disabled={wallets.isPending}
             >
@@ -299,6 +321,7 @@ export function TransactionFormModal({
                 </option>
               ))}
             </SelectField>
+            {instrumentField}
             {feeBlock}
             {notesField}
             {tagsBlock}
@@ -341,11 +364,7 @@ export function TransactionFormModal({
                 <Choice
                   key={o.id}
                   on={form.walletId === String(o.id)}
-                  onPick={() => {
-                    set('walletId', String(o.id));
-                    // A new expense starts every wallet's fee checked.
-                    if (!row) set('applyFee', true);
-                  }}
+                  onPick={() => chooseWallet(String(o.id))}
                   card
                 >
                   <span className="flex items-center gap-1.5 font-bold">
@@ -357,6 +376,7 @@ export function TransactionFormModal({
                 </Choice>
               ))}
             </ChoiceChips>
+            {instrumentField}
             {feeBlock}
             <DateChoice value={form.date} onChange={(d) => set('date', d)} error={errors.date} />
             {notesField}

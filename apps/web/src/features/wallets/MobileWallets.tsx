@@ -27,6 +27,7 @@ import { ReorderGrid, SORT_LABELS, TYPE_ICON, WALLET_SORT_MODES } from './order'
 import { CardDebtLine, CardOwed, splitCards } from './cards';
 import { WalletBreakdown } from './WalletBreakdown';
 import { WalletSettingsCard } from './WalletSettingsCard';
+import { WalletInstruments } from '../instruments/WalletInstruments';
 import { WalletStatement } from './WalletStatement';
 
 /** The list: total per currency, sort / reorder, wallets grouped by currency, archived toggle, actions. */
@@ -297,6 +298,7 @@ export function MobileWalletDetail({
         <WalletStatement walletId={wallet.id} period={period} />
         <WalletBreakdown wallet={wallet} />
         <WalletSettingsCard key={wallet.id} wallet={wallet} />
+        <WalletInstruments key={`instruments-${wallet.id}`} wallet={wallet} />
       </div>
       {adding && (
         <TransactionFormModal

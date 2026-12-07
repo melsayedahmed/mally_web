@@ -26,6 +26,7 @@ import {
   t,
   today,
 } from '@pfm/shared';
+import type { PaymentInstrument } from '@pfm/shared';
 import { ArrowLeftRight, Info, Lock, Plus, Search, SlidersHorizontal, X } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
@@ -54,6 +55,9 @@ import { type TxQuery, useTxInfiniteList, useTxMutations } from './hooks';
 import { txDeletedMessage } from './messages';
 import { TransactionDetailsModal } from './TransactionDetailsModal';
 import { type TxCarry, TransactionFormModal } from './TransactionFormModal';
+import { useInstruments } from '../instruments/hooks';
+import { instrumentFilterOptions, instrumentLabel } from '../instruments/logic';
+import { InstrumentName } from '../instruments/ui';
 
 type Chip = 'all' | 'expense' | 'income' | 'transfer' | 'settle';
 const CHIPS: { id: Chip; label: () => string }[] = [
@@ -126,12 +130,22 @@ export function MobileTransactions() {
   const [walletId, setWalletId] = useState('');
   const [currency, setCurrency] = useState('');
   const [refId, setRefId] = useState('');
+  // Payment instrument (income and expenses): its choices follow the chosen wallet.
+  const instruments = useInstruments();
+  const [instrumentId, setInstrumentId] = useState('');
+  const chooseWallet = (id: string) => {
+    setWalletId(id);
+    if (instrumentId && !instrumentFilterOptions(instruments.data, id).some((i) => String(i.id) === instrumentId)) setInstrumentId('');
+  };
   const [tagIds, setTagIds] = useState<number[]>([]);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const pickChip = (c: Chip) => {
     // A source belongs to income and a category to expenses; tags only to both.
     if (c !== chip) setRefId('');
-    if (!isTxChip(c)) setTagIds([]);
+    if (!isTxChip(c)) {
+      setTagIds([]);
+      setInstrumentId('');
+    }
     const next = new URLSearchParams(params);
     if (c === 'all') next.delete('type');
     else next.set('type', c);
@@ -141,12 +155,13 @@ export function MobileTransactions() {
     setCurrency(c);
     if (c && walletId && wallets.data?.find((w) => String(w.id) === walletId)?.currency !== c) setWalletId('');
   };
-  const filterCount = (walletId ? 1 : 0) + (currency ? 1 : 0) + (refId ? 1 : 0) + (tagIds.length ? 1 : 0);
+  const filterCount = (walletId ? 1 : 0) + (currency ? 1 : 0) + (refId ? 1 : 0) + (instrumentId ? 1 : 0) + (tagIds.length ? 1 : 0);
   const anyFilter = filterCount > 0 || !!searchInput;
   const clearFilters = () => {
     setWalletId('');
     setCurrency('');
     setRefId('');
+    setInstrumentId('');
     setTagIds([]);
     setSearchInput('');
   };
@@ -160,13 +175,14 @@ export function MobileTransactions() {
       walletId: walletId || undefined,
       currency: currency || undefined,
       [TX_CONFIG[txKind].refField]: refId || undefined,
+      instrumentId: instrumentId || undefined,
       search: search || undefined,
       tagIds: tagIds.length ? tagIds.join(',') : undefined,
       sortBy: 'date',
       sortDir: 'desc',
       pageSize: PAGE_SIZE,
     }),
-    [period, walletId, currency, refId, search, tagIds, txKind],
+    [period, walletId, currency, refId, instrumentId, search, tagIds, txKind],
   );
   const list = useTxInfiniteList(txKind, query, isTxChip(chip));
   const ledger = useLedger(period);
@@ -403,7 +419,10 @@ export function MobileTransactions() {
         chip={chip}
         wallets={(wallets.data ?? []).filter((w) => !currency || w.currency === currency)}
         walletId={walletId}
-        onWallet={setWalletId}
+        onWallet={chooseWallet}
+        instruments={instrumentFilterOptions(instruments.data, walletId)}
+        instrumentId={instrumentId}
+        onInstrument={setInstrumentId}
         currencies={currencies}
         currency={currency}
         onCurrency={chooseCurrency}
@@ -415,6 +434,7 @@ export function MobileTransactions() {
           setWalletId('');
           setCurrency('');
           setRefId('');
+          setInstrumentId('');
           setTagIds([]);
         }}
         resultLabel={loading ? t('عرض النتائج') : t('عرض {0} نتيجة', [formatCount(total)])}
@@ -591,6 +611,7 @@ function txItem(kind: TxKind, r: TxRow, onOpen: () => void): Item {
       <>
         <span className="shrink-0">{r.walletName}</span>
         <CurrencyTag currency={r.currency} />
+        <InstrumentName name={r.instrumentName} className="shrink-0" />
         {note && <span className="truncate">· {note}</span>}
       </>
     ),
@@ -681,6 +702,9 @@ function FilterSheet({
   wallets,
   walletId,
   onWallet,
+  instruments,
+  instrumentId,
+  onInstrument,
   currencies,
   currency,
   onCurrency,
@@ -698,6 +722,9 @@ function FilterSheet({
   wallets: { id: number; name: string; currency: string }[];
   walletId: string;
   onWallet: (id: string) => void;
+  instruments: PaymentInstrument[];
+  instrumentId: string;
+  onInstrument: (id: string) => void;
   currencies: string[];
   currency: string;
   onCurrency: (c: string) => void;
@@ -764,6 +791,18 @@ function FilterSheet({
                 </FilterChip>
               ))}
             </ChipGroup>
+            {instruments.length > 0 && (
+              <ChipGroup label={t('وسيلة الدفع')}>
+                <FilterChip on={!instrumentId} onClick={() => onInstrument('')}>
+                  {t('كل وسائل الدفع')}
+                </FilterChip>
+                {instruments.map((i) => (
+                  <FilterChip key={i.id} on={instrumentId === String(i.id)} onClick={() => onInstrument(String(i.id))}>
+                    {instrumentLabel(i)}
+                  </FilterChip>
+                ))}
+              </ChipGroup>
+            )}
             {(tags.data?.length ?? 0) > 0 && (
               <ChipGroup label={t('الوسوم')}>
                 {tags.data!.map((tag) => {

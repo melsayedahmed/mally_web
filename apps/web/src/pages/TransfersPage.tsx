@@ -28,6 +28,12 @@ import { cn } from '../lib/cn';
 import { formatDate, formatShortDate } from '../lib/format';
 import { usePeriod } from '../state/period';
 import { t as tl } from '@pfm/shared';
+import { useInstruments } from '../features/instruments/hooks';
+import { instrumentFilterOptions } from '../features/instruments/logic';
+import { InstrumentFilter, InstrumentName } from '../features/instruments/ui';
+
+/** The filter row's columns: search, wallet, then currency and instrument when offered (literal classes for Tailwind). */
+const FILTER_GRID = ['sm:grid-cols-[1fr_auto_auto]', 'sm:grid-cols-[1fr_auto_auto_auto]', 'sm:grid-cols-[1fr_auto_auto_auto_auto]'] as const;
 
 
 export function TransfersPage() {
@@ -46,19 +52,36 @@ export function TransfersPage() {
     setCurrency(c);
     if (c && walletId && wallets.data?.find((w) => String(w.id) === walletId)?.currency !== c) setWalletId('');
   };
+  // Payment instrument on either side: its choices follow the chosen wallet.
+  const instruments = useInstruments();
+  const [instrumentId, setInstrumentId] = useState('');
+  const chooseWallet = (id: string) => {
+    setWalletId(id);
+    if (instrumentId && !instrumentFilterOptions(instruments.data, id).some((i) => String(i.id) === instrumentId)) setInstrumentId('');
+  };
   const [searchInput, setSearchInput] = useState('');
   const search = useDebounced(searchInput.trim());
   const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' }>({ key: 'date', dir: 'desc' });
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
-  useEffect(() => setPage(1), [dates, period, walletId, currency, search, pageSize]);
+  useEffect(() => setPage(1), [dates, period, walletId, currency, instrumentId, search, pageSize]);
 
   const query = useMemo(
-    () => ({ ...dateFilterQuery(dates, period), walletId: walletId || undefined, currency: currency || undefined, search: search || undefined, sortBy: sort.key, sortDir: sort.dir, page, pageSize }),
-    [dates, period, walletId, currency, search, sort, page, pageSize],
+    () => ({
+      ...dateFilterQuery(dates, period),
+      walletId: walletId || undefined,
+      instrumentId: instrumentId || undefined,
+      currency: currency || undefined,
+      search: search || undefined,
+      sortBy: sort.key,
+      sortDir: sort.dir,
+      page,
+      pageSize,
+    }),
+    [dates, period, walletId, instrumentId, currency, search, sort, page, pageSize],
   );
   const list = useTransfers(query);
-  const filtersActive = !!(walletId || currency || searchInput || dates.mode !== 'month');
+  const filtersActive = !!(walletId || instrumentId || currency || searchInput || dates.mode !== 'month');
 
   const [form, setForm] = useState<{ transfer?: TransferListItem } | null>(null);
   const [toDelete, setToDelete] = useState<TransferListItem | null>(null);
@@ -89,10 +112,13 @@ export function TransfersPage() {
       key: 'route',
       header: tl('من ← إلى'),
       render: (t) => (
-        <span className="inline-flex flex-wrap items-center gap-1.5 font-medium text-slate-800 dark:text-slate-100">
-          {t.fromWalletName}
-          <ArrowLeft className="size-3.5 text-slate-400" aria-label={tl('إلى')} />
-          {t.toWalletName}
+        <span className="flex flex-col items-start gap-0.5">
+          <span className="inline-flex flex-wrap items-center gap-1.5 font-medium text-slate-800 dark:text-slate-100">
+            {t.fromWalletName}
+            <ArrowLeft className="size-3.5 text-slate-400" aria-label={tl('إلى')} />
+            {t.toWalletName}
+          </span>
+          <TransferInstruments t={t} />
         </span>
       ),
     },
@@ -138,9 +164,9 @@ export function TransfersPage() {
       <Card>
         <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
           <DateModeFilter value={dates} onChange={setDates} period={period} idPrefix="transfers" />
-          <div className={cn('grid gap-2', currencies.length > 1 ? 'sm:grid-cols-[1fr_auto_auto_auto]' : 'sm:grid-cols-[1fr_auto_auto]')}>
+          <div className={cn('grid gap-2', FILTER_GRID[(currencies.length > 1 ? 1 : 0) + (instruments.data?.length ? 1 : 0)])}>
             <SearchBox value={searchInput} onChange={setSearchInput} placeholder={tl('بحث في الملاحظات أو أسماء المحافظ أو المبلغ…')} />
-            <select aria-label={tl('المحفظة')} value={walletId} onChange={(e) => setWalletId(e.target.value)} className={filterControl}>
+            <select aria-label={tl('المحفظة')} value={walletId} onChange={(e) => chooseWallet(e.target.value)} className={filterControl}>
               <option value="">{tl('كل المحافظ')}</option>
               {walletOptions.map((w) => (
                 <option key={w.id} value={w.id}>
@@ -148,6 +174,7 @@ export function TransfersPage() {
                 </option>
               ))}
             </select>
+            <InstrumentFilter instruments={instruments.data} walletId={walletId} value={instrumentId} onChange={setInstrumentId} />
             <CurrencyFilter currencies={currencies} value={currency} onChange={chooseCurrency} />
             {filtersActive && (
               <Button
@@ -158,6 +185,7 @@ export function TransfersPage() {
                 onClick={() => {
                   setDates(initialDateFilter);
                   setWalletId('');
+                  setInstrumentId('');
                   setCurrency('');
                   setSearchInput('');
                 }}
@@ -208,6 +236,7 @@ export function TransfersPage() {
                 value: (t) => <MoneyText value={t.amount} currency={t.fromCurrency} />,
                 extra: (t) => (
                   <span className="mt-0.5 flex flex-col">
+                    <TransferInstruments t={t} />
                     <TransferLines t={t} />
                   </span>
                 ),
@@ -259,6 +288,17 @@ export function TransfersPage() {
         onCancel={() => setToDelete(null)}
       />
     </div>
+  );
+}
+
+/** Each side's payment instrument, under the route ("from: via InstaPay · to: via the wallet app"); nothing without one. */
+function TransferInstruments({ t }: { t: TransferListItem }) {
+  if (!t.fromInstrumentName && !t.toInstrumentName) return null;
+  return (
+    <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+      {t.fromInstrumentName && <InstrumentName name={`${t.fromWalletName}: ${t.fromInstrumentName}`} />}
+      {t.toInstrumentName && <InstrumentName name={`${t.toWalletName}: ${t.toInstrumentName}`} />}
+    </span>
   );
 }
 

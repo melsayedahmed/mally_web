@@ -1,4 +1,4 @@
-import { Money } from '@pfm/shared';
+import { INSTRUMENT_KIND_LABELS, Money } from '@pfm/shared';
 import { Lock, Pencil, Tag as TagIcon, Trash2 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import type { TagRef } from '@pfm/shared';
@@ -151,6 +151,17 @@ export function TransactionDetailsModal({
             </span>
           </Row>
           <Row label={t('المحفظة')}>{row.walletName}</Row>
+          {/* How it was paid or received: a record made without one (every older record) says so. */}
+          <Row label={t('وسيلة الدفع')}>
+            {row.instrumentName ? (
+              <span>
+                {row.instrumentName}
+                {row.instrumentKind && <span className="font-normal text-slate-500"> · {INSTRUMENT_KIND_LABELS[row.instrumentKind]}</span>}
+              </span>
+            ) : (
+              <span className="font-normal text-slate-400">{t('بدون وسيلة دفع')}</span>
+            )}
+          </Row>
           <Row label={t('الوسوم')}>
             <span className="flex flex-wrap items-center justify-end gap-1.5">
               {tags.length ? <TagList tags={tags} max={10} className="justify-end" /> : <span className="text-slate-400">{t('بدون وسوم')}</span>}

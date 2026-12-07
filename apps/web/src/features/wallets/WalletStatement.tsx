@@ -9,6 +9,7 @@ import { cn } from '../../lib/cn';
 import { formatShortDate, formatWeekday } from '../../lib/format';
 import { DESKTOP_QUERY, useMediaQuery } from '../../lib/media';
 import { t } from '@pfm/shared';
+import { InstrumentName } from '../instruments/ui';
 
 export function useWalletStatement(walletId: number, period: Period) {
   return useQuery({
@@ -72,7 +73,7 @@ export function WalletStatement({ walletId, period }: { walletId: number; period
   const rows = s.entries.filter((e) => {
     if (direction === 'in' && Money.of(e.signedAmount).isNegative()) return false;
     if (direction === 'out' && !Money.of(e.signedAmount).isNegative()) return false;
-    return !term || normalize(`${WALLET_MOVEMENT_LABELS[e.kind]} ${e.counterpart ?? ''} ${e.notes ?? ''} ${e.amount}`).includes(term);
+    return !term || normalize(`${WALLET_MOVEMENT_LABELS[e.kind]} ${e.counterpart ?? ''} ${e.notes ?? ''} ${e.instrumentName ?? ''} ${e.amount}`).includes(term);
   });
   const filtered = term !== '' || direction !== 'all';
   const visible = visibleTotals(rows);
@@ -168,10 +169,11 @@ export function WalletStatement({ walletId, period }: { walletId: number; period
 
 type Entry = WalletStatementResponse['statement']['entries'][number];
 
-/** Notes, a conversion's other side and fees under a movement (table and phone cards alike). */
-function EntryLines({ e }: { e: Entry }) {
+/** The payment instrument of this wallet's side, notes, a conversion's other side and fees under a movement (table and phone cards alike). */
+export function EntryLines({ e }: { e: Pick<Entry, 'kind' | 'amount' | 'notes' | 'conversion' | 'transferFee' | 'transferFeePayer' | 'expenseFee' | 'instrumentName'> }) {
   return (
     <>
+          {e.instrumentName && <InstrumentName name={e.instrumentName} className="flex text-xs" />}
           {e.notes && <p className="line-clamp-1 text-xs text-slate-400">{e.notes}</p>}
           {e.conversion && (
             <p className="text-xs text-sky-700 dark:text-sky-300">

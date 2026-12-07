@@ -22,6 +22,7 @@ import { ApiError } from '../lib/api';
 import { usePeriod } from '../state/period';
 import { t } from '@pfm/shared';
 import { FirstUseHint } from '../features/hints/FirstUseHint';
+import { WalletInstruments } from '../features/instruments/WalletInstruments';
 
 export function WalletsPage() {
   const { period } = usePeriod();
@@ -251,6 +252,7 @@ export function WalletsPage() {
             <div className="flex flex-col gap-3">
               <WalletBreakdown wallet={selected} />
               <WalletSettingsCard key={selected.id} wallet={selected} />
+              <WalletInstruments key={`instruments-${selected.id}`} wallet={selected} />
               {selected.status === 'active' && (
                 <Button variant="secondary" icon={<ArrowLeftRight className="size-4" />} onClick={() => setTransferFrom(selected.id)}>
                   {t('تحويل من {0}', [selected.name])}
