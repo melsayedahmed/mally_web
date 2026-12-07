@@ -21,7 +21,9 @@ import {
 const pair = { base: 'USD', quote: 'EGP' };
 const bank = { id: 1, name: 'البنك', currency: 'EGP', type: 'bank' };
 const dollars = { id: 2, name: 'دولار', currency: 'USD', type: 'bank' };
-const card = { id: 3, name: 'بطاقة', currency: 'USD', type: 'card' };
+const card = { id: 3, name: 'بطاقة', currency: 'USD', type: 'card', isCreditCard: true };
+// A wallet of type "card" with no credit card (an ordinary wallet kept as "card"): never treated as a card.
+const plainCard = { id: 4, name: 'بطاقة قديمة', currency: 'USD', type: 'card' };
 const setting = (walletId: number, s: Partial<ConversionSetting> = {}): ConversionSetting => ({
   walletId,
   baseCurrency: 'USD',
@@ -53,6 +55,14 @@ describe('whose settings a conversion uses', () => {
     expect(conversionSettingsOf(bank, dollars, pair, all.slice(1))?.walletId).toBe(2);
     expect(conversionSettingsOf(bank, card, pair, all.slice(0, 1))?.walletId).toBe(1);
     expect(conversionSettingsOf(bank, dollars, pair, [setting(1, { baseCurrency: 'EUR' })])).toBeNull();
+  });
+
+  it('a wallet of type "card" without a credit card is an ordinary wallet: the source’s settings still come first', () => {
+    const all = [setting(1, { feePercent: '1' }), setting(4, { feePercent: '4' })];
+    expect(conversionSettingsOf(bank, plainCard, pair, all)?.walletId).toBe(1);
+    expect(conversionSettingsOf(plainCard, bank, pair, all)?.walletId).toBe(4);
+    // A real credit card still comes first, whichever side it is on.
+    expect(conversionSettingsOf(plainCard, card, pair, [setting(4), setting(3)])?.walletId).toBe(3);
   });
 });
 

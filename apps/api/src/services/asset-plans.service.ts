@@ -406,7 +406,7 @@ async function recordPayment(q: Queryable, a: AssetHead, input: AssetPaymentData
   let costExpenseId: number | null = null;
   if (input.method === 'wallet') {
     const wallet = await requireWallet(q, input.walletId!, input.date);
-    if (wallet.type === 'card') throw new FinancialRuleError('INVALID_INPUT', 'اختر محفظة نقدية أو بنكية — بطاقة الائتمان لا تُستخدم لسداد أقساط الأصول هنا', { field: 'walletId' });
+    if (wallet.isCreditCard) throw new FinancialRuleError('INVALID_INPUT', 'اختر محفظة نقدية أو بنكية — بطاقة الائتمان لا تُستخدم لسداد أقساط الأصول هنا', { field: 'walletId' });
     if (cost.isPositive()) {
       const { id } = await tx.insertExpenseOnce(q, {
         date: input.date,

@@ -765,7 +765,7 @@ async function insertChecked(tx: Queryable, portfolio: InvestmentPortfolio, inpu
   const walletId = 'walletId' in input ? input.walletId : null;
   if (walletId) {
     const wallet = await requireWallet(tx, walletId, input.tradeDate);
-    if (wallet.type === 'card') throw new FinancialRuleError('INVALID_INPUT', 'لا يمكن تمويل الاستثمار من بطاقة ائتمان', { field: 'walletId' });
+    if (wallet.isCreditCard) throw new FinancialRuleError('INVALID_INPUT', 'لا يمكن تمويل الاستثمار من بطاقة ائتمان', { field: 'walletId' });
     if (input.type === 'deposit') await assertWalletCovers(tx, wallet, Money.of(input.amount).toString(), 'إضافة رأس مال للمحفظة الاستثمارية');
   }
 
@@ -822,7 +822,7 @@ export async function insertEntries(tx: Queryable, portfolio: InvestmentPortfoli
   for (const e of entries) {
     if (!e.walletId) continue;
     const wallet = await requireWallet(tx, e.walletId, e.tradeDate);
-    if (wallet.type === 'card') throw new FinancialRuleError('INVALID_INPUT', 'لا يمكن تمويل الاستثمار من بطاقة ائتمان', { field: 'walletId' });
+    if (wallet.isCreditCard) throw new FinancialRuleError('INVALID_INPUT', 'لا يمكن تمويل الاستثمار من بطاقة ائتمان', { field: 'walletId' });
     if (e.type === 'deposit') await assertWalletCovers(tx, wallet, e.netAmount, 'تمويل من المحفظة');
   }
   const names = new Map((await repo.listAssets(tx, portfolio.id)).map((a) => [a.id, a.name]));

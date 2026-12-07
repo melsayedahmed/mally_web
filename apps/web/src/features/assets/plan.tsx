@@ -29,6 +29,7 @@ import {
   t,
   today,
 } from '@pfm/shared';
+import { isCardWallet } from '@pfm/shared';
 import { AlertTriangle, CalendarClock, CalendarPlus, FileText, Image as ImageIcon, Pencil, Plus, Repeat, Trash2, Undo2, Upload, Wallet } from 'lucide-react';
 import { type ReactNode, useMemo, useRef, useState } from 'react';
 import { Button } from '../../components/ui/Button';
@@ -545,8 +546,8 @@ function RescheduleModal({ assetId, line, onClose }: { assetId: number; line: As
 
 function WalletChoice({ value, onChange, error }: { value: string; onChange: (v: string) => void; error?: string }) {
   const wallets = useMasterList('wallets');
-  // Cash and bank wallets only: a credit card isn't used to pay an asset here.
-  const options = selectableOptions((inCurrency(wallets.data) ?? []).filter((w) => (w as { type?: string }).type !== 'card'));
+  // Every wallet but a credit card's ledger (its card link, never the wallet type): a credit card isn't used to pay an asset here.
+  const options = selectableOptions((inCurrency(wallets.data) ?? []).filter((w) => !isCardWallet(w)));
   return (
     <SelectField label={t('المحفظة')} value={value} onChange={(e) => onChange(e.target.value)} error={error} required>
       <option value="">{t('اختر المحفظة…')}</option>

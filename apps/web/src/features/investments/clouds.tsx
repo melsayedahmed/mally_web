@@ -71,6 +71,7 @@ import { useCloud, useClouds, useInvestmentMutations, useInvestments } from './h
 import { Kpi, PerformanceChart } from './ui';
 import { newRequestId } from '../../lib/request-id';
 import { t as tl } from '@pfm/shared';
+import { isCardWallet } from '@pfm/shared';
 
 export const CLOUD_ICON: Readonly<Record<CloudIcon, LucideIcon>> = {
   cloud: Cloud,
@@ -569,7 +570,7 @@ function CloudSourceField({
           {deposit ? tl('من') : tl('إلى')}{' '}{tl('نقدية المحفظة الاستثمارية')}{cash !== null ? tl(' — {0} متاحة', [formatMoney(cash)]) : ''}
         </option>
         {selectableOptions(inCurrency(wallets.data))
-            .filter((w) => w.type !== 'card')
+            .filter((w) => !isCardWallet(w))
             .map((o) => (
               <option key={o.id} value={o.id}>
                 {deposit ? tl('من') : tl('إلى')}{' '}{tl('محفظة شخصية: {0} — {1}', [optionLabel(o), formatMoney(o.balance.balance)])}

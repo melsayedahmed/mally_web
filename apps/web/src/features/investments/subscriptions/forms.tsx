@@ -61,6 +61,7 @@ import { optionLabel, selectableOptions, inCurrency } from '../../settings/optio
 import { useInvestments, useOfferings, useRightsPositions, useSubscriptionMutations } from '../hooks';
 import { dateText, q4 } from './ui';
 import { t as tl } from '@pfm/shared';
+import { isCardWallet } from '@pfm/shared';
 
 // ---------------------------------------------------------------- plumbing
 
@@ -189,7 +190,7 @@ function WalletSelect({ value, onChange, error }: { value: string; onChange: (v:
     <SelectField label={tl('المحفظة')} required value={value} onChange={(e) => onChange(e.target.value)} error={error}>
       <option value="">{tl('اختر المحفظة…')}</option>
       {selectableOptions(inCurrency(wallets.data))
-        .filter((w) => w.type !== 'card')
+        .filter((w) => !isCardWallet(w))
         .map((o) => (
           <option key={o.id} value={o.id}>
             {optionLabel(o)} — {formatMoney(o.balance.balance)}

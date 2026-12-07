@@ -66,7 +66,7 @@ export async function requireWallet(
   if (!wallet) throw new FinancialRuleError('INVALID_REFERENCE', `${label} المحددة غير موجودة`, { walletId });
   assertWalletUsable(wallet, operationDate);
   await assertWalletCurrency(q, wallet, currency);
-  if (wallet.type === 'card' && !incoming) await assertCardWalletOpen(q, walletId);
+  if (wallet.isCreditCard && !incoming) await assertCardWalletOpen(q, walletId);
   return wallet;
 }
 

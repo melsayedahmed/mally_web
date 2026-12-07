@@ -27,6 +27,7 @@
  */
 import { FinancialRuleError } from '../errors';
 import { quoteTransferFee, type TransferFeeRule } from '../engine/transfer-fee';
+import { isCardWallet } from '../engine/wallet-position';
 import { t } from '../i18n';
 import { FinanceDecimal, Money, type MoneyString, formatMoney } from '../money';
 import {
@@ -66,6 +67,8 @@ export interface ConversionParty {
   name: string;
   currency: string;
   type: string;
+  /** A credit card's ledger (its card link, from the API): the only wallet treated as a card here. */
+  isCreditCard?: boolean | null;
 }
 
 export const settingFor = (settings: readonly ConversionSetting[], walletId: number, pair: CurrencyPair) =>
@@ -75,12 +78,13 @@ export const settingFor = (settings: readonly ConversionSetting[], walletId: num
 export const hasConversionFee = (s: Pick<ConversionSetting, 'feePercent' | 'feeFixed'>) => new FinanceDecimal(s.feePercent).gt(0) || Money.of(s.feeFixed).isPositive();
 
 /**
- * Whose settings a conversion uses: the card's (when one side is a card),
- * else the source's, else the destination's — the first with settings for
- * the pair; null when neither has any.
+ * Whose settings a conversion uses: the credit card's (when one side is a
+ * credit card — by its card link, never the wallet type), else the source's,
+ * else the destination's — the first with settings for the pair; null when
+ * neither has any.
  */
 export function conversionSettingsOf(from: ConversionParty, to: ConversionParty, pair: CurrencyPair, settings: readonly ConversionSetting[]): ConversionSetting | null {
-  const order = to.type === 'card' && from.type !== 'card' ? [to, from] : [from, to];
+  const order = isCardWallet(to) && !isCardWallet(from) ? [to, from] : [from, to];
   for (const w of order) {
     const s = settingFor(settings, w.id, pair);
     if (s) return s;

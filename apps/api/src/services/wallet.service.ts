@@ -77,12 +77,14 @@ export async function getWalletWithBalance(q: Queryable, id: number, asOf?: IsoD
  * the wallet: its current balance (every movement recorded), plus `released`
  * (what the record being edited already took out). The wallet row is locked
  * for the rest of the database transaction, so two submissions at the same
- * time can't both spend the same money. A card's ledger spends its credit line
- * and is not checked here.
+ * time can't both spend the same money. A credit card's ledger spends its
+ * credit line and is not checked here: it is recognised by its card link, read
+ * from the database (never the wallet type), so a "card" wallet without a
+ * credit card is checked like any other wallet.
  */
-export async function assertWalletCovers(q: Queryable, wallet: Pick<Wallet, 'id' | 'name' | 'type' | 'openingBalance' | 'currency'>, debit: MoneyInput, what: string, released: MoneyInput = '0'): Promise<void> {
-  // A card spends its credit line: its own pause and limit rules apply instead of a balance.
-  if (wallet.type === 'card') return assertCardAcceptsSpending(q, wallet.id, Money.of(debit).toString(), Money.of(released).toString());
+export async function assertWalletCovers(q: Queryable, wallet: Pick<Wallet, 'id' | 'name' | 'openingBalance' | 'currency'>, debit: MoneyInput, what: string, released: MoneyInput = '0'): Promise<void> {
+  // A credit card spends its credit line: its own pause and limit rules apply instead of a balance.
+  if (await cardOfWallet(q, wallet.id)) return assertCardAcceptsSpending(q, wallet.id, Money.of(debit).toString(), Money.of(released).toString());
   await q.query('SELECT id FROM wallets WHERE id = $1 FOR UPDATE', [wallet.id]);
   const totals: WalletMovementTotals = {};
   for (const t of await movementTotals(q, { walletId: wallet.id })) totals[t.kind] = t.total;

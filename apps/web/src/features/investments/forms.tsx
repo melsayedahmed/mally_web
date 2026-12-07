@@ -50,6 +50,7 @@ import { useInvestmentMutations, useSecuritySearch } from './hooks';
 import { PriceSource, PriceText, formatQty } from './ui';
 import { newRequestId } from '../../lib/request-id';
 import { t as tl } from '@pfm/shared';
+import { isCardWallet } from '@pfm/shared';
 
 /**
  * How one deposit / withdrawal is funded — asked on every transaction, never
@@ -109,7 +110,7 @@ export function FundingMethodField({
         <SelectField label={deposit ? tl('المحفظة التي يُخصم منها') : tl('المحفظة التي يُضاف إليها')} required value={walletId} onChange={(e) => onWallet(e.target.value)} error={error}>
           <option value="">{tl('اختر المحفظة…')}</option>
           {selectableOptions(inCurrency(wallets.data), keepWalletId)
-            .filter((w) => w.type !== 'card')
+            .filter((w) => !isCardWallet(w))
             .map((o) => (
               <option key={o.id} value={o.id}>
                 {optionLabel(o)} — {formatMoney(o.balance.balance)}

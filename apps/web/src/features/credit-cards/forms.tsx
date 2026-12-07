@@ -450,7 +450,7 @@ export function RepaymentModal({ card, onClose }: { card: CreditCardSummary; onC
   const suggested = dueNow.isPositive() ? dueNow.toString() : (card.figures.nextDue?.amount ?? card.figures.outstanding);
   const { form, set, errors, submit } = useEntityForm({ fromWalletId: '', date: today(), amount: suggested === '0.00' ? '' : suggested, notes: '' });
   const from = wallets.data?.find((w) => String(w.id) === form.fromWalletId);
-  const cardWallet = { id: card.walletId, name: card.name, currency: card.currency, type: 'card' };
+  const cardWallet = { id: card.walletId, name: card.name, currency: card.currency, type: 'card', isCreditCard: true };
   const isConversion = !!from && from.currency !== card.currency;
   const converting = useConversion({ from, to: cardWallet, date: form.date, amount: form.amount, amountIn: 'destination', value: conversion });
   const q = converting.quote;

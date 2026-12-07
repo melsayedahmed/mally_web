@@ -136,7 +136,7 @@ export function createExpense(db: Database, input: ExpenseCreate, { cardRulesChe
     const category = await requireCategory(tx, input.categoryId);
     const applyFee = input.applyFee ?? false;
     const fee = expenseFeeFor(wallet, input.amount, applyFee);
-    if (wallet.type === 'card' && !cardRulesChecked) await assertCardAcceptsSpending(tx, wallet.id, Money.of(input.amount).plus(fee.amount).toString());
+    if (wallet.isCreditCard && !cardRulesChecked) await assertCardAcceptsSpending(tx, wallet.id, Money.of(input.amount).plus(fee.amount).toString());
     const { id, created } = await repo.insertExpenseOnce(tx, {
       date: input.date,
       amount: input.amount,
@@ -180,7 +180,7 @@ export function updateExpense(db: Database, id: number, patch: ExpenseUpdate): P
     const refigure = walletId !== existing.walletId || !Money.of(amount).eq(existing.amount) || applyFee !== existing.applyFee;
     const fee: ExpenseFee = refigure ? expenseFeeFor(wallet, amount, applyFee) : { amount: existing.feeAmount, rule: existing.feeRule };
     // More money out of a card (a larger amount, or moved onto a card): the card's pause and limit rules.
-    if (refigure && wallet.type === 'card') {
+    if (refigure && wallet.isCreditCard) {
       const released = walletId === existing.walletId ? Money.of(existing.amount).plus(existing.feeAmount ?? '0').toString() : '0';
       await assertCardAcceptsSpending(tx, wallet.id, Money.of(amount).plus(fee.amount).toString(), released);
     }

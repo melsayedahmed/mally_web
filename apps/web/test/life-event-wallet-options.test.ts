@@ -14,8 +14,8 @@ const wallets: WalletLike[] = [
   { id: 4, name: 'فودافون كاش', type: 'e_wallet', currency: 'EGP', status: 'active' },
   { id: 5, name: 'حساب الدولار', type: 'bank', currency: 'USD', status: 'active' },
   { id: 6, name: 'باي بال', type: 'e_wallet', currency: 'USD', status: 'active' },
-  { id: 7, name: 'فيزا الأهلي', type: 'card', currency: 'EGP', status: 'active' },
-  { id: 8, name: 'ماستركارد دولار', type: 'card', currency: 'USD', status: 'active' },
+  { id: 7, name: 'فيزا الأهلي', type: 'card', currency: 'EGP', status: 'active', isCreditCard: true },
+  { id: 8, name: 'ماستركارد دولار', type: 'card', currency: 'USD', status: 'active', isCreditCard: true },
   { id: 9, name: 'محفظة قديمة', type: 'cash', currency: 'EGP', status: 'archived' },
 ];
 
@@ -45,6 +45,13 @@ describe('life event wallet picker', () => {
     expect(enabled(transfer)).toEqual([1, 2, 4, 7]);
     expect(enabled(entryWalletChoices(wallets, { currency: 'EGP', eventWalletId: 3, includeEventWallet: true }))).toEqual([1, 2, 3, 4, 7]);
     expect(transfer.find((c) => c.id === 5)!.reason).toMatch(/بعملة أخرى/);
+  });
+
+  it('a wallet of type "card" without a credit card holds money like any other wallet (never shown as a credit card)', () => {
+    const legacyCard: WalletLike = { id: 10, name: 'بطاقة قديمة', type: 'card', currency: 'EGP', status: 'active' };
+    const choices = eventWalletChoices([...wallets, legacyCard], { currency: 'EGP', currencyLocked: false, keepId: null });
+    expect(choices.find((c) => c.id === 10)).toMatchObject({ disabled: false, reason: null });
+    expect(enabled(choices)).toEqual([1, 2, 3, 4, 5, 6, 10]);
   });
 
   it('searches by name, type or currency, keeping the chosen wallet', () => {

@@ -537,10 +537,16 @@ async function checkFields(q: Queryable, input: LifeEventCreate | LifeEventUpdat
   if (input.walletId === null) return;
   const wallet =
     input.walletId === keepWalletId
-      ? (await q.query<{ name: string; currency: string; type: string }>('SELECT name, currency, type FROM wallets WHERE id = $1', [input.walletId])).rows[0]
+      ? (
+          await q.query<{ name: string; currency: string; isCreditCard: boolean }>(
+            'SELECT name, currency, EXISTS (SELECT 1 FROM credit_cards cc WHERE cc.wallet_id = w.id) AS "isCreditCard" FROM wallets w WHERE w.id = $1',
+            [input.walletId],
+          )
+        ).rows[0]
       : await requireWallet(q, input.walletId, undefined, 'المحفظة', { currency: 'any' });
   if (!wallet) throw new FinancialRuleError('INVALID_REFERENCE', 'المحفظة المحددة غير موجودة', { field: 'walletId' });
-  if (wallet.type === 'card') throw new FinancialRuleError('INVALID_INPUT', `«${wallet.name}» بطاقة ائتمان — لا تُحفظ مدخرات المناسبة في بطاقة؛ اختر محفظة أو حساباً`, { field: 'walletId' });
+  // A credit card's ledger (by its card link, never the wallet type) holds no savings.
+  if (wallet.isCreditCard) throw new FinancialRuleError('INVALID_INPUT', `«${wallet.name}» بطاقة ائتمان — لا تُحفظ مدخرات المناسبة في بطاقة؛ اختر محفظة أو حساباً`, { field: 'walletId' });
   if (wallet.currency.trim() !== input.currency) {
     throw new FinancialRuleError('CURRENCY_MISMATCH', `«${wallet.name}» بعملة ${wallet.currency.trim()} والمناسبة بعملة ${input.currency} — اختر محفظة بعملة المناسبة`, { field: 'walletId' });
   }

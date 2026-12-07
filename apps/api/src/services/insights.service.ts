@@ -49,6 +49,7 @@ import {
   forecastCashFlow,
   formatMoney,
   healthScore,
+  isCardWallet,
   netWorthChanges,
   periodOf,
   periodSummary,
@@ -306,8 +307,10 @@ export async function forecast(q: Queryable, today: IsoDate): Promise<CashFlowFo
   return forecastCashFlow({
     today,
     currency: account,
+    // Money owned: every wallet but a credit card's ledger, decided by the card link as in the net position
+    // (never by the wallet type — a "card" wallet without a credit card holds money like any other).
     wallets: wallets
-      .filter((w) => w.type !== 'card' && w.currency === account)
+      .filter((w) => !isCardWallet(w) && w.currency === account)
       .map((w) => ({ walletId: w.id, name: w.name, balance: w.balance.balance })),
     items,
     variable: txs.filter((t) => t.kind === 'expense' && !t.scheduled).map((t) => ({ date: t.date, amount: t.amount, walletId: t.walletId })),
@@ -514,7 +517,8 @@ export async function smartAlerts(q: Queryable, today: IsoDate): Promise<SmartAl
   ]);
   const alerts: SmartAlert[] = [];
   if (settings.lowBalanceEnabled) {
-    for (const w of wallets.filter((x) => x.type !== 'card' && x.currency === account)) {
+    // A credit card's ledger is never "running low" (it owes, see the card alerts); any other wallet can be.
+    for (const w of wallets.filter((x) => !isCardWallet(x) && x.currency === account)) {
       const balance = Money.of(w.balance.balance);
       if (balance.gte(settings.lowBalanceThreshold)) continue;
       // A wallet never used (no opening balance, nothing in or out) is not "running low".

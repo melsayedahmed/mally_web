@@ -263,7 +263,7 @@ export interface Conversion {
   fee: ConversionFee | null;
 }
 
-type Party = Pick<Wallet, 'id' | 'name' | 'currency' | 'type'>;
+type Party = Pick<Wallet, 'id' | 'name' | 'currency' | 'type' | 'isCreditCard'>;
 
 const hasConversionFields = (r: Partial<ConversionRequest>) =>
   r.exchangeRate !== undefined ||

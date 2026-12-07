@@ -127,7 +127,7 @@ async function checkHistory(q: Queryable, cloud: CloudRecord, txs: readonly (Clo
 async function checkWallet(q: Queryable, cloud: CloudRecord, walletId: number | null, date: IsoDate, deposit: string | null = null) {
   if (!walletId) return;
   const wallet = await requireWallet(q, walletId, date);
-  if (wallet.type === 'card') throw new FinancialRuleError('INVALID_INPUT', 'لا يمكن تمويل السحابة من بطاقة ائتمان', { field: 'walletId' });
+  if (wallet.isCreditCard) throw new FinancialRuleError('INVALID_INPUT', 'لا يمكن تمويل السحابة من بطاقة ائتمان', { field: 'walletId' });
   // The money moves out of the wallet into the cloud: it must be there (never counted twice, never spent twice).
   if (deposit) await assertWalletCovers(q, wallet, deposit, 'إيداع في سحابة الادخار');
 }

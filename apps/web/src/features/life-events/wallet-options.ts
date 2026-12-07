@@ -15,7 +15,7 @@
  * event's own wallet on both ends; a payment may be paid from it (or a card).
  * The server checks the same rules.
  */
-import { MASTER_STATUS_LABELS, type MasterStatus, WALLET_TYPE_LABELS, type WalletType, foldSearchText, t } from '@pfm/shared';
+import { MASTER_STATUS_LABELS, type MasterStatus, WALLET_TYPE_LABELS, type WalletType, foldSearchText, isCardWallet, t } from '@pfm/shared';
 
 export interface WalletLike {
   id: number;
@@ -23,6 +23,8 @@ export interface WalletLike {
   type: WalletType;
   currency: string;
   status: MasterStatus;
+  /** A credit card's ledger (its card link, from /api/wallets) — never decided by the wallet type. */
+  isCreditCard?: boolean;
 }
 
 export interface WalletChoice {
@@ -44,7 +46,7 @@ export function eventWalletChoices(wallets: readonly WalletLike[] | undefined, o
   return (wallets ?? []).map((w) =>
     choice(
       w,
-      w.type === 'card'
+      isCardWallet(w)
         ? t('بطاقة ائتمان — لا تُحفظ فيها المدخرات')
         : w.status !== 'active' && w.id !== o.keepId
           ? MASTER_STATUS_LABELS[w.status]

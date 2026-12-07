@@ -172,8 +172,8 @@ export function createTransfer(db: Database, input: TransferCreate, { history = 
     // A conversion doesn't apply the wallet's transfer-fee rule (it is for transfers in the wallet's currency): its fee is the conversion's.
     const fee = conversion ? conversionFee(conversion) : feeFor(from, input.amount, input.applyFee ?? true);
     const applyFee = conversion ? feeApplied(fee) : (input.applyFee ?? true);
-    // A card source always follows its pause and limit rules (SEC-11), with or without a fee.
-    if (!history && (fee.payer === 'source' || from.type === 'card')) await assertCovers(tx, from, sourceDebit(input.amount, fee));
+    // A credit card source (its card link, never the wallet type) always follows its pause and limit rules (SEC-11), with or without a fee.
+    if (!history && (fee.payer === 'source' || from.isCreditCard)) await assertCovers(tx, from, sourceDebit(input.amount, fee));
     const { id, created } = await repo.insertTransferOnce(tx, {
       date: input.date,
       amount: input.amount,
@@ -272,7 +272,7 @@ export function updateTransfer(db: Database, id: number, patch: TransferUpdate):
     // Only a larger take from the source needs the money: correcting an old transfer never does.
     const before = existing.fromWalletId === fromId ? sourceDebit(existing.amount, recorded) : Money.zero();
     const debit = sourceDebit(amount, fee);
-    if ((fee.payer === 'source' || from.type === 'card') && debit.compare(before) > 0) {
+    if ((fee.payer === 'source' || from.isCreditCard) && debit.compare(before) > 0) {
       // The old transfer comes off first: it gave back its take (same source) or its credit (old destination).
       const received = Money.of(existing.toAmount ?? existing.amount).minus(existing.feePayer === 'destination' ? existing.feeAmount : '0');
       const released = existing.fromWalletId === fromId ? before : existing.toWalletId === fromId ? received.negated() : Money.zero();
