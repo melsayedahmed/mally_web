@@ -29,9 +29,10 @@ describe('migration 0131_payment_instruments', () => {
       const user = (await db.query<{ id: number }>(`SELECT id FROM users WHERE email = 'm131@example.com'`)).rows[0]!.id;
       const food = (await db.query<{ id: number }>(`SELECT id FROM expense_categories WHERE user_id = $1 AND name = 'أكل'`, [user])).rows[0]!.id;
       const salary = (await db.query<{ id: number }>(`SELECT id FROM income_sources WHERE user_id = $1 AND name = 'مرتب'`, [user])).rows[0]!.id;
-      await call('POST', '/api/income', { date: '2026-02-01', amount: '7000', walletId: bank, incomeSourceId: salary });
-      await call('POST', '/api/expenses', { date: '2026-02-03', amount: '350.25', walletId: bank, categoryId: food });
-      await call('POST', '/api/transfers', { date: '2026-02-04', amount: '1000', fromWalletId: bank, toWalletId: cash });
+      // Records as the app wrote them before 0131 (today's code writes the instrument columns, so they are written here).
+      await db.query(`INSERT INTO income_transactions (user_id, date, amount, wallet_id, income_source_id) VALUES ($1, '2026-02-01', 7000, $2, $3)`, [user, bank, salary]);
+      await db.query(`INSERT INTO expense_transactions (user_id, date, amount, wallet_id, category_id) VALUES ($1, '2026-02-03', 350.25, $2, $3)`, [user, bank, food]);
+      await db.query(`INSERT INTO wallet_transfers (user_id, date, amount, from_wallet_id, to_wallet_id) VALUES ($1, '2026-02-04', 1000, $2, $3)`, [user, bank, cash]);
 
       const rows = async () => ({
         income: (await db.query('SELECT id, user_id, date::text, amount::text, wallet_id, income_source_id, description FROM income_transactions ORDER BY id')).rows,

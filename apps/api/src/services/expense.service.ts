@@ -41,6 +41,7 @@ import * as repo from '../repositories/transactions.repo';
 import { assertCardAcceptsSpending, assertNotOnClosedStatement } from './credit-card-guards';
 import { requireCategory, requireWallet, requireWalletForEdit } from './guards';
 import { type ReportView, currencyOnly, isAccountView } from './currency.service';
+import { checkEditedInstrument, requireInstrumentFor } from './instruments.service';
 import { assertNotLifeEventMoney } from './life-event-links';
 import { transferFeesCategory } from './transfer.service';
 
@@ -104,6 +105,7 @@ export function listExpenses(q: Queryable, query: ExpenseListQuery) {
     walletId: query.walletId,
     currency: query.currency,
     refId: query.categoryId,
+    instrumentId: query.instrumentId,
     search: query.search,
     tagIds: query.tagIds,
     sortBy: query.sortBy,
@@ -134,6 +136,8 @@ export function createExpense(db: Database, input: ExpenseCreate, { cardRulesChe
     // Any wallet: the expense is in the wallet's currency (a card's purchase in the card's).
     const wallet = await requireWallet(tx, input.walletId, input.date, undefined, { currency: 'any' });
     const category = await requireCategory(tx, input.categoryId);
+    // The instrument says how it was paid; the wallet loses the same amount with or without it.
+    if (input.instrumentId) await requireInstrumentFor(tx, input.instrumentId, wallet);
     const applyFee = input.applyFee ?? false;
     const fee = expenseFeeFor(wallet, input.amount, applyFee);
     if (wallet.isCreditCard && !cardRulesChecked) await assertCardAcceptsSpending(tx, wallet.id, Money.of(input.amount).plus(fee.amount).toString());
@@ -148,6 +152,7 @@ export function createExpense(db: Database, input: ExpenseCreate, { cardRulesChe
       feeAmount: fee.amount,
       feeRule: fee.rule,
       requestId: input.requestId ?? null,
+      instrumentId: input.instrumentId ?? null,
     });
     if (created) await syncFee(tx, id, { walletId: input.walletId, date: input.date, label: input.description || category.name }, fee);
     return getExpense(tx, id);
@@ -175,6 +180,7 @@ export function updateExpense(db: Database, id: number, patch: ExpenseUpdate): P
     if (patch.categoryId !== undefined && patch.categoryId !== existing.categoryId) {
       await requireCategory(tx, patch.categoryId);
     }
+    await checkEditedInstrument(tx, { patch: patch.instrumentId, existing: existing.instrumentId, wallet, walletChanged: walletId !== existing.walletId });
 
     const applyFee = patch.applyFee ?? existing.applyFee;
     const refigure = walletId !== existing.walletId || !Money.of(amount).eq(existing.amount) || applyFee !== existing.applyFee;

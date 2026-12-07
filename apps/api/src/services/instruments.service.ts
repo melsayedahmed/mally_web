@@ -104,3 +104,53 @@ export async function assertWalletDeletableWithInstruments(q: Queryable, wallet:
     );
   }
 }
+
+// ---------------------------------------------------------------- records made with an instrument (P1·S5)
+
+/**
+ * The instrument a record is made with: the account's own (row-level security), active, and of the record's own
+ * wallet, which is neither a credit card (a liability of its own) nor archived. It only says how the money was
+ * reached: the record's amount moves its wallet exactly as without it.
+ */
+export async function requireInstrumentFor(
+  q: Queryable,
+  instrumentId: number,
+  wallet: Pick<Wallet, 'id' | 'name' | 'status' | 'isCreditCard'>,
+  field = 'instrumentId',
+): Promise<PaymentInstrument> {
+  const instrument = await repo.getInstrument(q, instrumentId);
+  if (!instrument) throw new FinancialRuleError('INVALID_REFERENCE', 'وسيلة الدفع المحددة غير موجودة', { field });
+  if (wallet.isCreditCard) {
+    throw new FinancialRuleError('INVALID_INPUT', `«${wallet.name}» بطاقة ائتمان — حسابها التزام قائم بذاته ولا تُستخدم معه وسائل دفع`, { field });
+  }
+  if (wallet.status === 'archived') {
+    throw new FinancialRuleError('INVALID_STATE', `المحفظة «${wallet.name}» مؤرشفة — لا تُربط عملياتها بوسيلة دفع`, { field });
+  }
+  if (instrument.walletId !== wallet.id) {
+    throw new FinancialRuleError(
+      'INVALID_INPUT',
+      `وسيلة الدفع «${instrument.name}» مربوطة بـ«${instrument.walletName}» وليست بـ«${wallet.name}» — اختر وسيلة من نفس المحفظة أو أزلها`,
+      { field, instrumentWalletId: instrument.walletId },
+    );
+  }
+  if (instrument.status !== 'active') {
+    const state = instrument.status === 'archived' ? 'مؤرشفة' : 'غير نشطة';
+    throw new FinancialRuleError('INVALID_STATE', `وسيلة الدفع «${instrument.name}» ${state} — فعّلها أو اختر وسيلة أخرى`, { field });
+  }
+  return instrument;
+}
+
+/**
+ * On an edit: the instrument the record ends with is checked only when it changes or its wallet does. A record
+ * saved again as it is keeps its instrument even if that one was archived or relinked since (its history stays).
+ * Returns the instrument id the record ends with (null = none).
+ */
+export async function checkEditedInstrument(
+  q: Queryable,
+  edited: { patch: number | null | undefined; existing: number | null; wallet: Pick<Wallet, 'id' | 'name' | 'status' | 'isCreditCard'>; walletChanged: boolean },
+  field = 'instrumentId',
+): Promise<number | null> {
+  const next = edited.patch === undefined ? edited.existing : edited.patch;
+  if (next !== null && (next !== edited.existing || edited.walletChanged)) await requireInstrumentFor(q, next, edited.wallet, field);
+  return next;
+}

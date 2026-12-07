@@ -24,6 +24,7 @@ import * as repo from '../repositories/transactions.repo';
 import { requireIncomeSource, requireWallet, requireWalletForEdit } from './guards';
 import { type ReportView, currencyOnly, isAccountView } from './currency.service';
 import { planForMonth } from './income-plan.service';
+import { checkEditedInstrument, requireInstrumentFor } from './instruments.service';
 
 function assertEditable(row: IncomeListItem): void {
   if (row.linkedTo === 'certificate') {
@@ -43,6 +44,7 @@ export function listIncome(q: Queryable, query: IncomeListQuery) {
     walletId: query.walletId,
     currency: query.currency,
     refId: query.incomeSourceId,
+    instrumentId: query.instrumentId,
     search: query.search,
     tagIds: query.tagIds,
     sortBy: query.sortBy,
@@ -66,8 +68,10 @@ export function createIncome(db: Database, input: IncomeCreate): Promise<IncomeL
       if (existing) return getIncome(tx, existing);
     }
     // Any wallet: the income is in the wallet's currency.
-    await requireWallet(tx, input.walletId, input.date, undefined, { currency: 'any' });
+    const wallet = await requireWallet(tx, input.walletId, input.date, undefined, { currency: 'any' });
     await requireIncomeSource(tx, input.incomeSourceId);
+    // The instrument says how the money came in; the wallet's balance is the same with or without it.
+    if (input.instrumentId) await requireInstrumentFor(tx, input.instrumentId, wallet);
     const { id } = await insertIncomeOnce(tx, input);
     return getIncome(tx, id);
   });
@@ -82,7 +86,8 @@ export function updateIncome(db: Database, id: number, patch: IncomeUpdate): Pro
     const walletId = patch.walletId ?? existing.walletId;
     const date = patch.date ?? existing.date;
     // Another wallet must be in the income's currency: its amount never changes currency.
-    await requireWalletForEdit(tx, walletId, date, walletId !== existing.walletId, existing.currency);
+    const wallet = await requireWalletForEdit(tx, walletId, date, walletId !== existing.walletId, existing.currency);
+    await checkEditedInstrument(tx, { patch: patch.instrumentId, existing: existing.instrumentId, wallet, walletChanged: walletId !== existing.walletId });
     if (patch.incomeSourceId !== undefined && patch.incomeSourceId !== existing.incomeSourceId) {
       await requireIncomeSource(tx, patch.incomeSourceId);
     }

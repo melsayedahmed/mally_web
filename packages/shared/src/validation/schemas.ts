@@ -389,6 +389,14 @@ export type IncomeSourceUpdate = z.infer<typeof incomeSourceUpdateSchema>;
 
 // ---------------------------------------------------------------- transactions
 
+/**
+ * The payment instrument a record was made with (P1·S5): a debit card, InstaPay, a banking app… of the record's own
+ * wallet. It only says how the money was reached: the wallet's balance and every figure are the same with or without
+ * it. null (or omitted on create) = none; on an edit, omitted keeps it and null removes it.
+ */
+const instrumentRef = entityId.nullable().optional();
+
+
 export const incomeCreateSchema = z.object({
   date: isoDate,
   amount: positiveMoney,
@@ -396,6 +404,7 @@ export const incomeCreateSchema = z.object({
   incomeSourceId: entityId,
   description: optionalText(200),
   notes: optionalText(),
+  instrumentId: instrumentRef,
   /** One per income the user confirms: a retried request returns the same income. */
   requestId: z.uuid({ error: MSG.invalid }).optional(),
 });
@@ -408,6 +417,7 @@ export const expenseCreateSchema = z.object({
   categoryId: entityId,
   description: optionalText(200),
   notes: optionalText(),
+  instrumentId: instrumentRef,
   /**
    * Apply the wallet's fee to this expense ("تطبيق رسوم العملية"). Only when
    * asked for (omitted = no fee: imports, recurring, cards… are unchanged).
@@ -450,6 +460,7 @@ export const incomeUpdateSchema = z.object({
   incomeSourceId: entityId.optional(),
   description: optionalText(200).optional(),
   notes: optionalText().optional(),
+  instrumentId: instrumentRef,
 });
 export type IncomeUpdate = z.infer<typeof incomeUpdateSchema>;
 
@@ -460,6 +471,7 @@ export const expenseUpdateSchema = z.object({
   categoryId: entityId.optional(),
   description: optionalText(200).optional(),
   notes: optionalText().optional(),
+  instrumentId: instrumentRef,
   /** Turn the wallet's fee on or off for this expense (on works it out with the wallet's current rule). */
   applyFee: z.boolean({ error: MSG.invalid }).optional(),
 });
@@ -507,6 +519,8 @@ export const incomeListQuerySchema = z
     /** Only records of wallets in this currency. */
     currency: currencyCode.optional(),
     incomeSourceId: optionalId,
+    /** Only records made with this payment instrument. */
+    instrumentId: optionalId,
     /** Only records carrying any of these tags ("3,7"). */
     tagIds: tagIdsQuery,
     sortBy: z.enum(INCOME_SORT_FIELDS).default('date'),
@@ -522,6 +536,8 @@ export const expenseListQuerySchema = z
     /** Only records of wallets in this currency. */
     currency: currencyCode.optional(),
     categoryId: optionalId,
+    /** Only records made with this payment instrument. */
+    instrumentId: optionalId,
     /** Only records carrying any of these tags ("3,7"). */
     tagIds: tagIdsQuery,
     sortBy: z.enum(EXPENSE_SORT_FIELDS).default('date'),
@@ -565,6 +581,9 @@ export const transferCreateSchema = z
     fromWalletId: entityId,
     toWalletId: entityId,
     notes: optionalText(),
+    /** The source's instrument (of the source wallet) and the destination's (of the destination wallet), each checked on its own. */
+    fromInstrumentId: instrumentRef,
+    toInstrumentId: instrumentRef,
     /** One per transfer the user confirms: a retried request returns the same transfer (and charges no second fee). */
     requestId: z.uuid({ error: MSG.invalid }).optional(),
     /**
@@ -588,6 +607,8 @@ export const transferUpdateSchema = z
     fromWalletId: entityId.optional(),
     toWalletId: entityId.optional(),
     notes: optionalText().optional(),
+    fromInstrumentId: instrumentRef,
+    toInstrumentId: instrumentRef,
     /** Turn the fee on or off for this transfer (on works it out with the source wallet's current rule). */
     applyFee: z.boolean({ error: MSG.invalid }).optional(),
     ...conversionFields,
@@ -616,6 +637,8 @@ export const transferListQuerySchema = z
     sortDir: z.enum(['asc', 'desc']).default('desc'),
     /** Either side of the transfer. */
     walletId: z.coerce.number().int().positive({ error: MSG.id }).optional(),
+    /** Either side made with this payment instrument. */
+    instrumentId: z.coerce.number().int().positive({ error: MSG.id }).optional(),
     /** Either side in this currency (a conversion appears under both of its currencies). */
     currency: currencyCode.optional(),
     sortBy: z.enum(TRANSFER_SORT_FIELDS).default('date'),

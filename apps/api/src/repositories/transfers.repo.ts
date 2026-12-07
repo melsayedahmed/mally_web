@@ -25,7 +25,28 @@ function toItem(row: Row): TransferListItem {
     rateSide: t.rateSide ?? null,
     exchangeRateId: t.exchangeRateId ?? null,
     rateWalletId: t.rateWalletId ?? null,
+    // A database before migration 0131 has no instrument columns (the API tests build such databases).
+    fromInstrumentId: t.fromInstrumentId ?? null,
+    toInstrumentId: t.toInstrumentId ?? null,
+    fromInstrumentName: null,
+    toInstrumentName: null,
   };
+}
+
+/**
+ * Each side's instrument name (P1·S5), read only when a transfer has one: a transfer without instruments (every one
+ * made before them) reads exactly as before.
+ */
+async function withInstrumentNames(q: Queryable, items: TransferListItem[]): Promise<TransferListItem[]> {
+  const ids = [...new Set(items.flatMap((t) => [t.fromInstrumentId, t.toInstrumentId]).filter((id): id is number => id !== null))];
+  if (ids.length === 0) return items;
+  const { rows } = await q.query<{ id: number; name: string }>('SELECT id, name FROM payment_instruments WHERE id = ANY($1::int[])', [ids]);
+  const names = new Map(rows.map((r) => [r.id, r.name]));
+  return items.map((t) => ({
+    ...t,
+    fromInstrumentName: t.fromInstrumentId === null ? null : (names.get(t.fromInstrumentId) ?? null),
+    toInstrumentName: t.toInstrumentId === null ? null : (names.get(t.toInstrumentId) ?? null),
+  }));
 }
 const FROM = `wallet_transfers t
   JOIN wallets fw ON fw.id = t.from_wallet_id
@@ -35,6 +56,8 @@ const SORT: Record<string, string> = { date: 't.date', amount: 't.amount', creat
 export interface TransferFilter {
   bounds: DateBounds;
   walletId?: number;
+  /** Either side made with this payment instrument. */
+  instrumentId?: number;
   currency?: string;
   search?: string;
   sortBy: string;
@@ -53,6 +76,7 @@ export async function listTransfers(q: Queryable, f: TransferFilter) {
   if (f.bounds.start) add((p) => `t.date >= ${p}`, f.bounds.start);
   if (f.bounds.endExclusive) add((p) => `t.date < ${p}`, f.bounds.endExclusive);
   if (f.walletId) add((p) => `(t.from_wallet_id = ${p} OR t.to_wallet_id = ${p})`, f.walletId);
+  if (f.instrumentId) add((p) => `(t.from_instrument_id = ${p} OR t.to_instrument_id = ${p})`, f.instrumentId);
   if (f.currency) add((p) => `(fw.currency = ${p} OR tw.currency = ${p})`, f.currency);
   if (f.search) add((p) => `(t.notes ILIKE ${p} OR fw.name ILIKE ${p} OR tw.name ILIKE ${p} OR t.amount::text ILIKE ${p})`, likePattern(f.search));
   const where = conds.length ? conds.join(' AND ') : 'TRUE';
@@ -74,7 +98,7 @@ export async function listTransfers(q: Queryable, f: TransferFilter) {
   ]);
   const totals = agg.rows.map((r) => ({ currency: r.currency.trim(), amount: r.amount, count: r.n }));
   return {
-    items: rows.map(toItem),
+    items: await withInstrumentNames(q, rows.map(toItem)),
     total: totals.reduce((n, r) => n + r.count, 0),
     totalAmount: agg.rows.find((r) => r.account)?.amount ?? '0.00',
     totals,
@@ -85,7 +109,7 @@ export async function listTransfers(q: Queryable, f: TransferFilter) {
 
 export async function getTransfer(q: Queryable, id: number, forUpdate = false): Promise<TransferListItem | null> {
   const { rows } = await q.query<Row>(`SELECT ${SELECT} FROM ${FROM} WHERE t.id = $1 ${forUpdate ? 'FOR UPDATE OF t' : ''}`, [id]);
-  return rows[0] ? toItem(rows[0]) : null;
+  return rows[0] ? (await withInstrumentNames(q, [toItem(rows[0])]))[0]! : null;
 }
 
 /** The columns a transfer's conversion is recorded in (all null for a transfer within one currency). */
@@ -119,6 +143,9 @@ export interface TransferValues extends ConversionColumns {
   feeRule: unknown;
   applyFee: boolean;
   requestId: string | null;
+  /** Each side's payment instrument (the transfers screen only; every other caller records none). */
+  fromInstrumentId?: number | null;
+  toInstrumentId?: number | null;
 }
 
 /**
@@ -127,18 +154,22 @@ export interface TransferValues extends ConversionColumns {
  * this call created it.
  */
 export async function insertTransferOnce(q: Queryable, v: TransferValues): Promise<{ id: number; created: boolean }> {
-  // The conversion columns only for a conversion (a transfer within one currency is written exactly as before).
-  const conversion = v.toAmount !== null;
+  // The conversion columns only for a conversion, the instrument columns only with an instrument (a transfer
+  // without them is written exactly as before).
+  const optional: [string, unknown][] = [];
+  if (v.toAmount !== null) {
+    optional.push(['to_amount', v.toAmount], ['exchange_rate', v.exchangeRate], ['rate_base', v.rateBase], ['rate_quote', v.rateQuote]);
+    optional.push(['rate_side', v.rateSide], ['exchange_rate_id', v.exchangeRateId], ['rate_wallet_id', v.rateWalletId]);
+  }
+  if (v.fromInstrumentId || v.toInstrumentId) optional.push(['from_instrument_id', v.fromInstrumentId ?? null], ['to_instrument_id', v.toInstrumentId ?? null]);
+  const columns = optional.map(([column]) => `, ${column}`).join('');
+  const values = optional.map((_, i) => `, $${11 + i}`).join('');
   const { rows } = await q.query<{ id: number }>(
-    `INSERT INTO wallet_transfers (date, amount, from_wallet_id, to_wallet_id, notes, fee_amount, fee_payer, fee_rule, apply_fee, request_id
-                                   ${conversion ? ', to_amount, exchange_rate, rate_base, rate_quote, rate_side, exchange_rate_id, rate_wallet_id' : ''})
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10 ${conversion ? ', $11, $12, $13, $14, $15, $16, $17' : ''})
+    `INSERT INTO wallet_transfers (date, amount, from_wallet_id, to_wallet_id, notes, fee_amount, fee_payer, fee_rule, apply_fee, request_id${columns})
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10${values})
      ON CONFLICT (user_id, request_id) WHERE request_id IS NOT NULL DO NOTHING
      RETURNING id`,
-    [
-      v.date, v.amount, v.fromWalletId, v.toWalletId, v.notes, v.feeAmount, v.feePayer, v.feeRule === null ? null : JSON.stringify(v.feeRule), v.applyFee, v.requestId,
-      ...(conversion ? [v.toAmount, v.exchangeRate, v.rateBase, v.rateQuote, v.rateSide, v.exchangeRateId, v.rateWalletId] : []),
-    ],
+    [v.date, v.amount, v.fromWalletId, v.toWalletId, v.notes, v.feeAmount, v.feePayer, v.feeRule === null ? null : JSON.stringify(v.feeRule), v.applyFee, v.requestId, ...optional.map(([, value]) => value)],
   );
   if (rows[0]) return { id: rows[0].id, created: true };
   const existing = await findByRequestId(q, v.requestId!);

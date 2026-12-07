@@ -167,9 +167,10 @@ interface RangeParams {
 const inRange = (d: IsoDate, r: RangeParams) => (!r.from || d >= r.from) && (!r.to || d <= r.to);
 
 async function incomeRows(q: Queryable, r: RangeParams) {
-  const { rows } = await q.query<{ date: string; amount: string; source: string; wallet: string; currency: string; description: string | null; notes: string | null }>(
-    `SELECT i.date, i.amount, s.name AS source, w.name AS wallet, btrim(w.currency) AS currency, i.description, i.notes
+  const { rows } = await q.query<{ date: string; amount: string; source: string; wallet: string; currency: string; description: string | null; notes: string | null; instrument: string | null }>(
+    `SELECT i.date, i.amount, s.name AS source, w.name AS wallet, btrim(w.currency) AS currency, i.description, i.notes, pi.name AS instrument
        FROM income_transactions i JOIN income_sources s ON s.id = i.income_source_id JOIN wallets w ON w.id = i.wallet_id
+       LEFT JOIN payment_instruments pi ON pi.id = i.instrument_id
       WHERE ($1::date IS NULL OR i.date >= $1) AND ($2::date IS NULL OR i.date <= $2)
       ORDER BY i.date, i.id`,
     [r.from, r.to],
@@ -178,14 +179,21 @@ async function incomeRows(q: Queryable, r: RangeParams) {
 }
 
 async function expenseRows(q: Queryable, r: RangeParams) {
-  const { rows } = await q.query<{ date: string; amount: string; category: string; wallet: string; currency: string; description: string | null; notes: string | null }>(
-    `SELECT e.date, e.amount, c.name AS category, w.name AS wallet, btrim(w.currency) AS currency, e.description, e.notes
+  const { rows } = await q.query<{ date: string; amount: string; category: string; wallet: string; currency: string; description: string | null; notes: string | null; instrument: string | null }>(
+    `SELECT e.date, e.amount, c.name AS category, w.name AS wallet, btrim(w.currency) AS currency, e.description, e.notes, pi.name AS instrument
        FROM expense_transactions e JOIN expense_categories c ON c.id = e.category_id JOIN wallets w ON w.id = e.wallet_id
+       LEFT JOIN payment_instruments pi ON pi.id = e.instrument_id
       WHERE ($1::date IS NULL OR e.date >= $1) AND ($2::date IS NULL OR e.date <= $2)
       ORDER BY e.date, e.id`,
     [r.from, r.to],
   );
   return rows;
+}
+
+/** Whether the account has any payment instrument (archived ones included): its exports name them then. */
+async function hasInstruments(q: Queryable): Promise<boolean> {
+  const { rows } = await q.query<{ any: boolean }>('SELECT EXISTS (SELECT 1 FROM payment_instruments) AS any');
+  return rows[0]!.any;
 }
 
 async function settlementRows(q: Queryable, kind: 'loan' | 'debt', r: RangeParams) {
@@ -218,24 +226,33 @@ export async function buildExport(q: Queryable, o: BuildOptions): Promise<Export
   const needIncome = want.has('income') || want.has('transactions') || o.summary;
   const needExpenses = want.has('expenses') || want.has('transactions') || o.summary;
 
-  const [inc, exp, inUse] = await Promise.all([needIncome ? incomeRows(q, r) : [], needExpenses ? expenseRows(q, r) : [], currenciesInUse(q)]);
+  const [inc, exp, inUse, withInstruments] = await Promise.all([
+    needIncome ? incomeRows(q, r) : [],
+    needExpenses ? expenseRows(q, r) : [],
+    currenciesInUse(q),
+    hasInstruments(q),
+  ]);
   // An account in one currency gets the files exactly as before; with several, every amount carries its currency.
   const account = inUse[0]!;
   const multi = inUse.length > 1;
   const currencyOf = multi ? (currency: string) => ({ currency }) : () => ({});
   const perCurrency = multi ? { currencyColumn: 'currency' } : {};
+  // The payment instrument each record was made with (P1·S5): only for an account that has instruments (every other
+  // account's files are exactly as before). Informational: an import reads the wallet column, never this one.
+  const instrumentOf = withInstruments ? (instrument: string | null) => ({ instrument }) : () => ({});
+  const instrumentColumns = withInstruments ? [col('instrument', 'وسيلة الدفع', 'text', 1, 18)] : [];
   const tables: ExportTable[] = [];
 
   if (want.has('transactions')) {
     const merged = [
-      ...inc.map((x) => ({ date: x.date, description: x.description, amount: x.amount, type: 'دخل', category: x.source, wallet: x.wallet, ...currencyOf(x.currency), notes: x.notes })),
-      ...exp.map((x) => ({ date: x.date, description: x.description, amount: x.amount, type: 'مصروف', category: x.category, wallet: x.wallet, ...currencyOf(x.currency), notes: x.notes })),
+      ...inc.map((x) => ({ date: x.date, description: x.description, amount: x.amount, type: 'دخل', category: x.source, wallet: x.wallet, ...currencyOf(x.currency), notes: x.notes, ...instrumentOf(x.instrument) })),
+      ...exp.map((x) => ({ date: x.date, description: x.description, amount: x.amount, type: 'مصروف', category: x.category, wallet: x.wallet, ...currencyOf(x.currency), notes: x.notes, ...instrumentOf(x.instrument) })),
     ].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
     tables.push({
       key: 'transactions',
       title: 'المعاملات',
       file: 'transactions',
-      columns: importColumns('transactions', { date: 1, description: 2.2, amount: 1.2, type: 0.8, category: 1.2, wallet: 1.1, currency: 0.6 }, multi),
+      columns: [...importColumns('transactions', { date: 1, description: 2.2, amount: 1.2, type: 0.8, category: 1.2, wallet: 1.1, currency: 0.6 }, multi), ...instrumentColumns],
       rows: merged,
     });
   }
@@ -244,8 +261,8 @@ export async function buildExport(q: Queryable, o: BuildOptions): Promise<Export
       key: 'income',
       title: 'الدخل',
       file: 'income',
-      columns: importColumns('income', { date: 1, amount: 1.2, source: 1.3, wallet: 1.1, currency: 0.6, description: 2.2 }, multi),
-      rows: inc.map((x) => ({ date: x.date, amount: x.amount, source: x.source, wallet: x.wallet, ...currencyOf(x.currency), description: x.description, notes: x.notes })),
+      columns: [...importColumns('income', { date: 1, amount: 1.2, source: 1.3, wallet: 1.1, currency: 0.6, description: 2.2 }, multi), ...instrumentColumns],
+      rows: inc.map((x) => ({ date: x.date, amount: x.amount, source: x.source, wallet: x.wallet, ...currencyOf(x.currency), description: x.description, notes: x.notes, ...instrumentOf(x.instrument) })),
       sumColumn: 'amount',
       ...perCurrency,
     });
@@ -255,18 +272,34 @@ export async function buildExport(q: Queryable, o: BuildOptions): Promise<Export
       key: 'expenses',
       title: 'المصروفات',
       file: 'expenses',
-      columns: importColumns('expenses', { date: 1, amount: 1.2, category: 1.3, wallet: 1.1, currency: 0.6, description: 2.2 }, multi),
-      rows: exp.map((x) => ({ date: x.date, amount: x.amount, category: x.category, wallet: x.wallet, ...currencyOf(x.currency), description: x.description, notes: x.notes })),
+      columns: [...importColumns('expenses', { date: 1, amount: 1.2, category: 1.3, wallet: 1.1, currency: 0.6, description: 2.2 }, multi), ...instrumentColumns],
+      rows: exp.map((x) => ({ date: x.date, amount: x.amount, category: x.category, wallet: x.wallet, ...currencyOf(x.currency), description: x.description, notes: x.notes, ...instrumentOf(x.instrument) })),
       sumColumn: 'amount',
       ...perCurrency,
     });
   }
   if (want.has('transfers')) {
-    const { rows } = await q.query<{ date: string; amount: string; from: string; to: string; currency: string; exchangeRate: string | null; toAmount: string | null; notes: string | null; feeAmount: string; feePayer: string | null }>(
+    const { rows } = await q.query<{
+      date: string;
+      amount: string;
+      from: string;
+      to: string;
+      currency: string;
+      exchangeRate: string | null;
+      toAmount: string | null;
+      notes: string | null;
+      feeAmount: string;
+      feePayer: string | null;
+      fromInstrument: string | null;
+      toInstrument: string | null;
+    }>(
       `SELECT t.date, t.amount, f.name AS "from", d.name AS "to", btrim(f.currency) AS currency,
               t.exchange_rate::text AS "exchangeRate", t.to_amount AS "toAmount", t.notes, t.fee_amount AS "feeAmount",
-              CASE t.fee_payer WHEN 'source' THEN f.name WHEN 'destination' THEN d.name END AS "feePayer"
+              CASE t.fee_payer WHEN 'source' THEN f.name WHEN 'destination' THEN d.name END AS "feePayer",
+              fpi.name AS "fromInstrument", tpi.name AS "toInstrument"
          FROM wallet_transfers t JOIN wallets f ON f.id = t.from_wallet_id JOIN wallets d ON d.id = t.to_wallet_id
+         LEFT JOIN payment_instruments fpi ON fpi.id = t.from_instrument_id
+         LEFT JOIN payment_instruments tpi ON tpi.id = t.to_instrument_id
         WHERE ($1::date IS NULL OR t.date >= $1) AND ($2::date IS NULL OR t.date <= $2) ORDER BY t.date, t.id`,
       [r.from, r.to],
     );
@@ -281,10 +314,12 @@ export async function buildExport(q: Queryable, o: BuildOptions): Promise<Export
         ...(multi ? [col('currency', 'عملة المبلغ', 'text', 0.6, 10)] : []),
         col('feeAmount', 'رسوم التحويل', 'money', 0.9),
         col('feePayer', 'دفعت الرسوم', 'text', 1.2, 16),
+        ...(withInstruments ? [col('fromInstrument', 'وسيلة الدفع (من)', 'text', 1, 18), col('toInstrument', 'وسيلة الدفع (إلى)', 'text', 1, 18)] : []),
       ],
-      rows: rows.map(({ currency, exchangeRate, toAmount, ...t }) => ({
+      rows: rows.map(({ currency, exchangeRate, toAmount, fromInstrument, toInstrument, ...t }) => ({
         ...t,
         ...(multi ? { currency, exchangeRate: exchangeRate === null ? null : normalizeRate(exchangeRate), toAmount } : {}),
+        ...(withInstruments ? { fromInstrument, toInstrument } : {}),
       })),
       sumColumn: 'amount',
       ...perCurrency,

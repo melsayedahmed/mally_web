@@ -1,5 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { INSTRUMENT_KINDS, INSTRUMENT_KIND_LABELS, instrumentCreateSchema, instrumentListQuerySchema, instrumentUpdateSchema } from '../src';
+import {
+  INSTRUMENT_KINDS,
+  INSTRUMENT_KIND_LABELS,
+  expenseCreateSchema,
+  expenseListQuerySchema,
+  expenseUpdateSchema,
+  incomeCreateSchema,
+  incomeListQuerySchema,
+  incomeUpdateSchema,
+  instrumentCreateSchema,
+  instrumentListQuerySchema,
+  instrumentUpdateSchema,
+  transferCreateSchema,
+  transferListQuerySchema,
+  transferUpdateSchema,
+} from '../src';
 
 describe('payment instrument validation (P1·S4)', () => {
   it('every kind has a label; InstaPay, cards and apps are instruments (a standalone e-wallet is a wallet)', () => {
@@ -31,5 +46,42 @@ describe('payment instrument validation (P1·S4)', () => {
   it('lists all by default, or one wallet and status', () => {
     expect(instrumentListQuerySchema.parse({})).toEqual({ status: 'all' });
     expect(instrumentListQuerySchema.parse({ walletId: '4', status: 'active' })).toEqual({ walletId: 4, status: 'active' });
+  });
+});
+
+describe('records made with an instrument (P1·S5)', () => {
+  const expense = { date: '2026-12-01', amount: '100', walletId: 1, categoryId: 2 };
+  const income = { date: '2026-12-01', amount: '100', walletId: 1, incomeSourceId: 2 };
+  const transfer = { date: '2026-12-01', amount: '100', fromWalletId: 1, toWalletId: 2 };
+
+  it('is optional: a record without one parses exactly as before', () => {
+    expect(expenseCreateSchema.parse(expense)).not.toHaveProperty('instrumentId');
+    expect(incomeCreateSchema.parse(income)).not.toHaveProperty('instrumentId');
+    const t = transferCreateSchema.parse(transfer);
+    expect(t).not.toHaveProperty('fromInstrumentId');
+    expect(t).not.toHaveProperty('toInstrumentId');
+  });
+
+  it('takes an id, or null for none; each side of a transfer on its own', () => {
+    expect(expenseCreateSchema.parse({ ...expense, instrumentId: 7 }).instrumentId).toBe(7);
+    expect(incomeCreateSchema.parse({ ...income, instrumentId: null }).instrumentId).toBeNull();
+    expect(transferCreateSchema.parse({ ...transfer, fromInstrumentId: 3, toInstrumentId: null })).toMatchObject({ fromInstrumentId: 3, toInstrumentId: null });
+    for (const bad of [0, -1, 'x', 1.5]) {
+      expect(expenseCreateSchema.safeParse({ ...expense, instrumentId: bad }).success, String(bad)).toBe(false);
+      expect(transferCreateSchema.safeParse({ ...transfer, toInstrumentId: bad }).success, String(bad)).toBe(false);
+    }
+  });
+
+  it('an edit keeps it when omitted and removes it with null', () => {
+    expect(expenseUpdateSchema.parse({ notes: 'x' })).not.toHaveProperty('instrumentId');
+    expect(incomeUpdateSchema.parse({ instrumentId: null })).toEqual({ instrumentId: null });
+    expect(transferUpdateSchema.parse({ toInstrumentId: 4 })).toEqual({ toInstrumentId: 4 });
+  });
+
+  it('lists filter by it (a transfer by either side)', () => {
+    expect(expenseListQuerySchema.parse({ instrumentId: '5' }).instrumentId).toBe(5);
+    expect(incomeListQuerySchema.parse({ instrumentId: '5' }).instrumentId).toBe(5);
+    expect(transferListQuerySchema.parse({ instrumentId: '5' }).instrumentId).toBe(5);
+    expect(expenseListQuerySchema.parse({})).not.toHaveProperty('instrumentId');
   });
 });

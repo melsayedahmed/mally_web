@@ -59,6 +59,7 @@ import { findNameConflict, getSystemCategory } from '../repositories/reference.r
 import * as repo from '../repositories/transfers.repo';
 import { type Conversion, conversionAt, feeChoiceOf, listConversionSettings, recordedFee, resolveConversion } from './currency.service';
 import { requireWallet, requireWalletForEdit } from './guards';
+import { checkEditedInstrument, requireInstrumentFor } from './instruments.service';
 import { assertNotLifeEventMoney } from './life-event-links';
 import { assertWalletCovers } from './wallet.service';
 
@@ -69,6 +70,7 @@ export function listTransfers(q: Queryable, query: TransferListQuery) {
   return repo.listTransfers(q, {
     bounds: resolveDateFilter(query),
     walletId: query.walletId,
+    instrumentId: query.instrumentId,
     currency: query.currency,
     search: query.search,
     sortBy: query.sortBy,
@@ -168,6 +170,9 @@ export function createTransfer(db: Database, input: TransferCreate, { history = 
     // Any two wallets: within one currency as always, or a conversion with its rate.
     const from = await requireWallet(tx, input.fromWalletId, input.date, 'المحفظة المحوَّل منها', { currency: 'any' });
     const to = await requireWallet(tx, input.toWalletId, input.date, 'المحفظة المحوَّل إليها', { incoming: true, currency: 'any' });
+    // Each side's instrument is of that side's own wallet, checked on its own; neither moves any money.
+    if (input.fromInstrumentId) await requireInstrumentFor(tx, input.fromInstrumentId, from, 'fromInstrumentId');
+    if (input.toInstrumentId) await requireInstrumentFor(tx, input.toInstrumentId, to, 'toInstrumentId');
     const conversion = await resolveConversion(tx, from, to, input, input.date, { history });
     // A conversion doesn't apply the wallet's transfer-fee rule (it is for transfers in the wallet's currency): its fee is the conversion's.
     const fee = conversion ? conversionFee(conversion) : feeFor(from, input.amount, input.applyFee ?? true);
@@ -185,6 +190,8 @@ export function createTransfer(db: Database, input: TransferCreate, { history = 
       feeRule: fee.rule,
       applyFee,
       requestId: input.requestId ?? null,
+      fromInstrumentId: input.fromInstrumentId ?? null,
+      toInstrumentId: input.toInstrumentId ?? null,
       ...conversionColumns(conversion),
     });
     if (created) await syncFee(tx, id, { ...input, fromName: from.name, toName: to.name }, fee);
@@ -249,6 +256,8 @@ export function updateTransfer(db: Database, id: number, patch: TransferUpdate):
     );
     const from = await requireWalletForEdit(tx, fromId, date, fromId !== existing.fromWalletId, 'any');
     const to = await requireWalletForEdit(tx, toId, date, toId !== existing.toWalletId, 'any');
+    await checkEditedInstrument(tx, { patch: patch.fromInstrumentId, existing: existing.fromInstrumentId, wallet: from, walletChanged: fromId !== existing.fromWalletId }, 'fromInstrumentId');
+    await checkEditedInstrument(tx, { patch: patch.toInstrumentId, existing: existing.toInstrumentId, wallet: to, walletChanged: toId !== existing.toWalletId }, 'toInstrumentId');
     const conversion = await conversionAfterEdit(tx, existing, from, to, amount, date, patch);
     const wasConversion = existing.toAmount !== null;
 

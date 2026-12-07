@@ -37,9 +37,13 @@ const tagsOf = (tagTable: TxSpec['tagTable']) =>
   `coalesce((SELECT json_agg(json_build_object('id', g.id, 'name', g.name, 'color', g.color) ORDER BY normalize_name(g.name), g.id)
               FROM ${tagTable} tl JOIN transaction_tags g ON g.id = tl.tag_id WHERE tl.transaction_id = t.id), '[]'::json) AS tags`;
 
+/** The record's payment instrument (P1·S5): read here for display and filtering, never summed. */
+const INSTRUMENT_SELECT = 'pi.name AS instrument_name, pi.kind AS instrument_kind';
+const INSTRUMENT_JOIN = 'LEFT JOIN payment_instruments pi ON pi.id = t.instrument_id';
+
 const INCOME: TxSpec = {
   table: 'income_transactions',
-  select: `t.*, w.name AS wallet_name, w.color AS wallet_color, w.currency AS currency, s.name AS income_source_name,
+  select: `t.*, w.name AS wallet_name, w.color AS wallet_color, w.currency AS currency, s.name AS income_source_name, ${INSTRUMENT_SELECT},
     CASE WHEN EXISTS (SELECT 1 FROM certificate_returns cr WHERE cr.income_transaction_id = t.id)
            OR EXISTS (SELECT 1 FROM bank_certificates bc WHERE bc.maturity_income_transaction_id = t.id)
          THEN 'certificate'
@@ -48,16 +52,17 @@ const INCOME: TxSpec = {
     ${tagsOf('income_transaction_tags')}`,
   from: `income_transactions t
     JOIN wallets w ON w.id = t.wallet_id
-    JOIN income_sources s ON s.id = t.income_source_id`,
+    JOIN income_sources s ON s.id = t.income_source_id
+    ${INSTRUMENT_JOIN}`,
   refColumn: 't.income_source_id',
   sortColumns: { date: 't.date', amount: 't.amount', wallet: 'w.name', source: 's.name', createdAt: 't.created_at' },
-  searchColumns: ['t.notes', 't.description', 'w.name', 's.name', 't.amount::text'],
+  searchColumns: ['t.notes', 't.description', 'w.name', 's.name', 't.amount::text', 'pi.name'],
   tagTable: 'income_transaction_tags',
 };
 
 const EXPENSE: TxSpec = {
   table: 'expense_transactions',
-  select: `t.*, w.name AS wallet_name, w.color AS wallet_color, w.currency AS currency, c.name AS category_name, c.color AS category_color,
+  select: `t.*, w.name AS wallet_name, w.color AS wallet_color, w.currency AS currency, c.name AS category_name, c.color AS category_color, ${INSTRUMENT_SELECT},
     CASE WHEN EXISTS (SELECT 1 FROM association_payments ap WHERE ap.expense_transaction_id = t.id) THEN 'association'
          WHEN t.transfer_id IS NOT NULL THEN 'transfer'
          WHEN t.fee_for_expense_id IS NOT NULL THEN 'expense_fee'
@@ -74,10 +79,11 @@ const EXPENSE: TxSpec = {
     JOIN expense_categories c ON c.id = t.category_id
     LEFT JOIN wallet_transfers tr ON tr.id = t.transfer_id
     LEFT JOIN expense_transactions fe ON fe.fee_for_expense_id = t.id
-    LEFT JOIN expense_transactions pe ON pe.id = t.fee_for_expense_id`,
+    LEFT JOIN expense_transactions pe ON pe.id = t.fee_for_expense_id
+    ${INSTRUMENT_JOIN}`,
   refColumn: 't.category_id',
   sortColumns: { date: 't.date', amount: 't.amount', wallet: 'w.name', category: 'c.name', createdAt: 't.created_at' },
-  searchColumns: ['t.notes', 't.description', 'w.name', 'c.name', 't.amount::text'],
+  searchColumns: ['t.notes', 't.description', 'w.name', 'c.name', 't.amount::text', 'pi.name'],
   tagTable: 'expense_transaction_tags',
 };
 
@@ -86,6 +92,8 @@ export interface TxFilter {
   walletId?: number;
   currency?: string;
   refId?: number;
+  /** Only records made with this payment instrument. */
+  instrumentId?: number;
   search?: string;
   /** Only records carrying any of these tags. */
   tagIds?: readonly number[];
@@ -107,6 +115,7 @@ function whereClause(spec: TxSpec, f: Omit<TxFilter, 'sortBy' | 'sortDir' | 'pag
   if (f.walletId) add((p) => `t.wallet_id = ${p}`, f.walletId);
   if (f.currency) add((p) => `w.currency = ${p}`, f.currency);
   if (f.refId) add((p) => `${spec.refColumn} = ${p}`, f.refId);
+  if (f.instrumentId) add((p) => `t.instrument_id = ${p}`, f.instrumentId);
   if (f.search) add((p) => `(${spec.searchColumns.map((c) => `${c} ILIKE ${p}`).join(' OR ')})`, likePattern(f.search));
   if (f.tagIds?.length) add((p) => `EXISTS (SELECT 1 FROM ${spec.tagTable} tl WHERE tl.transaction_id = t.id AND tl.tag_id = ANY(${p}::int[]))`, f.tagIds);
   return { where: conds.length ? conds.join(' AND ') : 'TRUE', params };
@@ -179,6 +188,8 @@ export interface ExpenseValues {
   feeAmount: string;
   feeRule: unknown;
   requestId: string | null;
+  /** The payment instrument (expenses screen only; every other caller records none). */
+  instrumentId?: number | null;
 }
 
 /**
@@ -188,11 +199,11 @@ export interface ExpenseValues {
  */
 export async function insertExpenseOnce(q: Queryable, v: ExpenseValues): Promise<{ id: number; created: boolean }> {
   const { rows } = await q.query<{ id: number }>(
-    `INSERT INTO expense_transactions (date, amount, wallet_id, category_id, description, notes, apply_fee, fee_amount, fee_rule, request_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+    `INSERT INTO expense_transactions (date, amount, wallet_id, category_id, description, notes, apply_fee, fee_amount, fee_rule, request_id, instrument_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
      ON CONFLICT (user_id, request_id) WHERE request_id IS NOT NULL DO NOTHING
      RETURNING id`,
-    [v.date, v.amount, v.walletId, v.categoryId, v.description, v.notes, v.applyFee, v.feeAmount, v.feeRule === null ? null : JSON.stringify(v.feeRule), v.requestId],
+    [v.date, v.amount, v.walletId, v.categoryId, v.description, v.notes, v.applyFee, v.feeAmount, v.feeRule === null ? null : JSON.stringify(v.feeRule), v.requestId, v.instrumentId ?? null],
   );
   if (rows[0]) return { id: rows[0].id, created: true };
   return { id: (await findExpenseByRequestId(q, v.requestId!))!, created: false };

@@ -29,11 +29,11 @@ export async function insertIncome(q: Queryable, input: IncomeCreate): Promise<I
  */
 export async function insertIncomeOnce(q: Queryable, input: IncomeCreate): Promise<{ id: number; created: boolean }> {
   const { rows } = await q.query<{ id: number }>(
-    `INSERT INTO income_transactions (date, amount, wallet_id, income_source_id, description, notes, request_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)
+    `INSERT INTO income_transactions (date, amount, wallet_id, income_source_id, description, notes, request_id, instrument_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
      ON CONFLICT (user_id, request_id) WHERE request_id IS NOT NULL DO NOTHING
      RETURNING id`,
-    [input.date, input.amount, input.walletId, input.incomeSourceId, input.description ?? null, input.notes ?? null, input.requestId ?? null],
+    [input.date, input.amount, input.walletId, input.incomeSourceId, input.description ?? null, input.notes ?? null, input.requestId ?? null, input.instrumentId ?? null],
   );
   if (rows[0]) return { id: rows[0].id, created: true };
   return { id: (await findIncomeByRequestId(q, input.requestId!))!, created: false };
@@ -189,7 +189,14 @@ export interface WalletStatementRow {
   expenseFee: string | null;
   /** A conversion: the other wallet's side and the rate applied. */
   conversion: ConversionSide | null;
+  /** The payment instrument of this wallet's side (P1·S5): read for display only, never part of any figure. */
+  instrumentId: number | null;
+  instrumentName: string | null;
 }
+
+/** The instrument of a movement's own side: the record's, or a transfer's source side (out) or destination side (in). */
+const MOVEMENT_INSTRUMENT = `CASE m.kind WHEN 'income' THEN i.instrument_id WHEN 'expense' THEN e.instrument_id
+              WHEN 'transfer_out' THEN t.from_instrument_id WHEN 'transfer_in' THEN t.to_instrument_id END`;
 
 /** Every movement of one wallet in chronological (then recording) order, with display context. */
 export async function walletMovementsDetailed(q: Queryable, walletId: number): Promise<WalletStatementRow[]> {
@@ -207,6 +214,7 @@ export async function walletMovementsDetailed(q: Queryable, walletId: number): P
             COALESCE(i.notes, e.notes, e.description, t.notes, l.notes, lr.notes, d.notes, dr.notes, ap.notes) AS notes,
             CASE WHEN t.fee_amount > 0 THEN t.fee_amount END AS transfer_fee, t.fee_payer AS transfer_fee_payer,
             CASE WHEN e.fee_amount > 0 THEN e.fee_amount END AS expense_fee,
+            ${MOVEMENT_INSTRUMENT} AS instrument_id, pi.name AS instrument_name,
             ${CONVERSION_COLUMNS}
        FROM wallet_movements m
        LEFT JOIN income_transactions i ON m.kind = 'income' AND i.id = m.source_id
@@ -223,6 +231,7 @@ export async function walletMovementsDetailed(q: Queryable, walletId: number): P
        LEFT JOIN debt_repayments dr ON m.kind = 'debt_repayment' AND dr.id = m.source_id
        LEFT JOIN debts d2 ON d2.id = dr.debt_id
        LEFT JOIN association_payouts ap ON m.kind = 'association_payout' AND ap.id = m.source_id
+       LEFT JOIN payment_instruments pi ON pi.id = ${MOVEMENT_INSTRUMENT}
       WHERE m.wallet_id = $1
       ORDER BY m.date, m.created_at, m.source_id`,
     [walletId],
