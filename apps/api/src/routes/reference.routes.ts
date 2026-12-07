@@ -14,6 +14,9 @@ import {
   walletCreateSchema,
   walletOrderSchema,
   walletUpdateSchema,
+  instrumentCreateSchema,
+  instrumentListQuerySchema,
+  instrumentUpdateSchema,
 } from '@pfm/shared';
 import type { FastifyInstance } from 'fastify';
 import type { Database } from '../db/client';
@@ -21,6 +24,7 @@ import { validate } from '../lib/validate';
 import * as ref from '../repositories/reference.repo';
 import * as masterData from '../services/master-data.service';
 import * as walletService from '../services/wallet.service';
+import * as instruments from '../services/instruments.service';
 import * as accountSettings from '../services/account-settings.service';
 import { enforceLimit } from '../services/billing.service';
 
@@ -96,6 +100,27 @@ export function referenceRoutes(app: FastifyInstance, db: Database, features: { 
     const { id } = validate(idParamSchema, req.params);
     await walletService.deleteWallet(db, id);
     return reply.status(204).send();
+  });
+
+  // ---------------------------------------------------------- payment instruments (no balance of their own: P1·S4)
+  app.get('/api/instruments', async (req) => ({ data: await instruments.listInstruments(db, validate(instrumentListQuerySchema, req.query)) }));
+  app.get('/api/instruments/:id', async (req) => {
+    const { id } = validate(idParamSchema, req.params);
+    return { data: await instruments.getInstrument(db, id) };
+  });
+  app.post('/api/instruments', async (req, reply) => {
+    const instrument = await instruments.createInstrument(db, validate(instrumentCreateSchema, req.body));
+    return reply.status(201).send({ data: instrument });
+  });
+  /** Edit, change status or relink to another wallet (records already made keep their own wallet). */
+  app.patch('/api/instruments/:id', async (req) => {
+    const { id } = validate(idParamSchema, req.params);
+    return { data: await instruments.updateInstrument(db, id, validate(instrumentUpdateSchema, req.body)) };
+  });
+  /** Deletes an unused instrument; one records were made with is archived instead (its history stays). */
+  app.delete('/api/instruments/:id', async (req) => {
+    const { id } = validate(idParamSchema, req.params);
+    return { data: await instruments.removeInstrument(db, id) };
   });
 
   // ---------------------------------------------------------- income sources

@@ -3,7 +3,7 @@
  * from them, so a change can be shown to move no money it should not (P1: taken before and after each
  * step, then compared).
  *
- *   npx tsx apps/api/src/db/ledger-snapshot-cli.ts snapshot --source <PGlite folder> --out <file.json> [--today YYYY-MM-DD]
+ *   npx tsx apps/api/src/db/ledger-snapshot-cli.ts snapshot --source <PGlite folder> --out <file.json> [--today YYYY-MM-DD] [--ignore-columns table.column,…]
  *   npx tsx apps/api/src/db/ledger-snapshot-cli.ts compare <before.json> <after.json>
  *
  * Safety:
@@ -43,7 +43,7 @@ const ROLLBACK = Symbol('rollback');
 type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
 
 interface Snapshot {
-  meta: { createdAt: string; source: string; today: IsoDate; lastMigration: string | null; migrations: number };
+  meta: { createdAt: string; source: string; today: IsoDate; lastMigration: string | null; migrations: number; ignoreColumns?: string[] };
   tables: Record<string, { rows: number; hash: string }>;
   users: Record<string, Record<string, Json>>;
 }
@@ -71,15 +71,23 @@ async function section(fn: () => Promise<unknown>): Promise<Json> {
   }
 }
 
-async function tableFingerprints(db: Queryable): Promise<Snapshot['tables']> {
+/**
+ * `ignoreColumns`: "table.column" entries left out of that table's row hash (the columns a migration adds), so the
+ * same data hashes the same before and after it. A table with none hashes each row as a whole; a table with some, as
+ * JSON without those keys — take both snapshots of a comparison with the same list.
+ */
+async function tableFingerprints(db: Queryable, ignoreColumns: string[]): Promise<Snapshot['tables']> {
   const { rows } = await db.query<{ name: string }>(
     `SELECT table_name AS name FROM information_schema.tables
       WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name`,
   );
   const out: Snapshot['tables'] = {};
   for (const { name } of rows) {
+    const ignored = ignoreColumns.filter((c) => c.startsWith(`${name}.`)).map((c) => c.slice(name.length + 1));
+    const row = ignored.length ? `(to_jsonb(t) - $1::text[])::text` : 't::text';
     const { rows: r } = await db.query<{ n: number; h: string | null }>(
-      `SELECT count(*)::int AS n, md5(string_agg(t::text, '|' ORDER BY t::text)) AS h FROM ${quote(name)} t`,
+      `SELECT count(*)::int AS n, md5(string_agg(${row}, '|' ORDER BY ${row})) AS h FROM ${quote(name)} t`,
+      ignored.length ? [ignored] : [],
     );
     out[name] = { rows: r[0]!.n, hash: r[0]!.h ?? 'empty' };
   }
@@ -109,7 +117,7 @@ async function userFigures(tenant: Database, today: IsoDate): Promise<Record<str
   };
 }
 
-async function snapshot(source: string, out: string, today: IsoDate): Promise<void> {
+async function snapshot(source: string, out: string, today: IsoDate, ignoreColumns: string[] = []): Promise<void> {
   const resolved = path.resolve(source);
   const target = path.resolve(out);
   if (!insideData(target)) throw new Error(`Refused: a snapshot holds real figures and is written only inside ${DATA_DIR} (git-ignored), not ${target}.`);
@@ -126,8 +134,8 @@ async function snapshot(source: string, out: string, today: IsoDate): Promise<vo
       `SELECT max(id) AS id, count(*)::int AS n FROM schema_migrations`,
     );
     const result: Snapshot = {
-      meta: { createdAt: new Date().toISOString(), source: resolved, today, lastMigration: mig[0]?.id ?? null, migrations: mig[0]?.n ?? 0 },
-      tables: await tableFingerprints(db),
+      meta: { createdAt: new Date().toISOString(), source: resolved, today, lastMigration: mig[0]?.id ?? null, migrations: mig[0]?.n ?? 0, ...(ignoreColumns.length ? { ignoreColumns } : {}) },
+      tables: await tableFingerprints(db, ignoreColumns),
       users: {},
     };
     const { rows: users } = await db.query<{ id: number }>('SELECT id FROM users ORDER BY id');
@@ -195,7 +203,9 @@ async function main(): Promise<number> {
     if (!source || !out) throw new Error('Usage: snapshot --source <PGlite folder> --out <file.json> [--today YYYY-MM-DD]');
     const today = (option(args, '--today') ?? todayOf()) as IsoDate;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) throw new Error(`Invalid --today: ${today}`);
-    await snapshot(source, out, today);
+    const ignore = (option(args, '--ignore-columns') ?? '').split(',').map((c) => c.trim()).filter(Boolean);
+    if (ignore.some((c) => !/^[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*$/.test(c))) throw new Error(`Invalid --ignore-columns (table.column,…): ${ignore.join(',')}`);
+    await snapshot(source, out, today, ignore);
     return 0;
   }
   if (command === 'compare' && args.length === 2) return compare(args[0]!, args[1]!);

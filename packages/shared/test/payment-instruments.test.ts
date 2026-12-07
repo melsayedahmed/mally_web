@@ -1,0 +1,35 @@
+import { describe, expect, it } from 'vitest';
+import { INSTRUMENT_KINDS, INSTRUMENT_KIND_LABELS, instrumentCreateSchema, instrumentListQuerySchema, instrumentUpdateSchema } from '../src';
+
+describe('payment instrument validation (P1·S4)', () => {
+  it('every kind has a label; InstaPay, cards and apps are instruments (a standalone e-wallet is a wallet)', () => {
+    expect(INSTRUMENT_KINDS).toEqual(['debit_card', 'prepaid_card', 'instapay', 'banking_app', 'wallet_app', 'other']);
+    for (const k of INSTRUMENT_KINDS) expect(INSTRUMENT_KIND_LABELS[k]).toBeTruthy();
+  });
+
+  it('creates with a wallet, a kind and a name; no balance field exists at all', () => {
+    const parsed = instrumentCreateSchema.parse({ walletId: 3, kind: 'instapay', name: '  إنستاباي  الأهلي ' });
+    expect(parsed).toEqual({ walletId: 3, kind: 'instapay', name: 'إنستاباي الأهلي', provider: null, lastFour: null, status: 'active', notes: null });
+    expect(instrumentCreateSchema.safeParse({ walletId: 3, kind: 'instapay', name: 'x', openingBalance: '100' }).success).toBe(false);
+    expect(instrumentCreateSchema.safeParse({ walletId: 3, kind: 'credit_card', name: 'x' }).success).toBe(false);
+  });
+
+  it('keeps only four digits: never a full number, CVV or PIN', () => {
+    expect(instrumentCreateSchema.parse({ walletId: 1, kind: 'debit_card', name: 'x', lastFour: ' 1234 ' }).lastFour).toBe('1234');
+    for (const lastFour of ['123', '12345', '4111111111111111', '12a4']) {
+      expect(instrumentCreateSchema.safeParse({ walletId: 1, kind: 'debit_card', name: 'x', lastFour }).success, lastFour).toBe(false);
+    }
+    expect(instrumentCreateSchema.safeParse({ walletId: 1, kind: 'debit_card', name: 'x', cvv: '123' }).success).toBe(false);
+  });
+
+  it('a patch keeps what it omits and clears what it empties', () => {
+    expect(instrumentUpdateSchema.parse({ name: 'جديد' })).toEqual({ name: 'جديد' });
+    expect(instrumentUpdateSchema.parse({ lastFour: '' })).toEqual({ lastFour: null });
+    expect(instrumentUpdateSchema.parse({ walletId: 9 })).toEqual({ walletId: 9 });
+  });
+
+  it('lists all by default, or one wallet and status', () => {
+    expect(instrumentListQuerySchema.parse({})).toEqual({ status: 'all' });
+    expect(instrumentListQuerySchema.parse({ walletId: '4', status: 'active' })).toEqual({ walletId: 4, status: 'active' });
+  });
+});

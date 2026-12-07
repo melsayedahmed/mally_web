@@ -35,6 +35,7 @@ import { NotFoundError } from '../lib/errors';
 import { dailyMovementTotals, movementTotals, walletMovementsDetailed } from '../repositories/ledger.repo';
 import * as ref from '../repositories/reference.repo';
 import { assertCardAcceptsSpending, cardOfWallet } from './credit-card-guards';
+import { assertWalletArchivableWithInstruments, assertWalletDeletableWithInstruments } from './instruments.service';
 import { assertWalletCurrency } from './currency.service';
 import { assertDeletable, assertNameAvailable } from './master-data.service';
 
@@ -252,7 +253,11 @@ export function updateWallet(db: Database, id: number, patch: WalletUpdate): Pro
     await ref.updateWallet(tx, id, patch);
     const updated = await getWalletWithBalance(tx, id);
     // Checked on the resulting balance (after any opening-balance change); a refusal rolls back the patch.
-    if (patch.status === 'archived' && existing.status !== 'archived') assertWalletArchivable(updated.balance.balance);
+    if (patch.status === 'archived' && existing.status !== 'archived') {
+      assertWalletArchivable(updated.balance.balance);
+      // Its active payment instruments are moved or archived first, never silently with it.
+      await assertWalletArchivableWithInstruments(tx, existing);
+    }
     return updated;
   });
 }
@@ -262,6 +267,7 @@ export function deleteWallet(db: Database, id: number): Promise<void> {
     const existing = await ref.getWallet(tx, id);
     if (!existing) throw new NotFoundError('المحفظة غير موجودة');
     assertDeletable(existing, await ref.getWalletUsage(tx, id), 'wallets');
+    await assertWalletDeletableWithInstruments(tx, existing);
     await ref.deleteWallet(tx, id);
   });
 }
