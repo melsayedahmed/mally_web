@@ -30,8 +30,12 @@ function useTheme(): [Theme, () => void] {
   return [theme, () => setTheme((v) => (v === 'dark' ? 'light' : 'dark'))];
 }
 
+/** The Android app section (its own copy, not in the shared translation table). */
+const appLabel = () => (pageLanguage() === 'en' ? 'App' : 'التطبيق');
+
 const NAV = [
   { href: '/#features', label: () => t('المزايا') },
+  { href: '/#app', label: appLabel },
   { href: '/#how-it-works', label: () => t('كيف يعمل') },
   { href: '/#plans', label: () => t('الخطط') },
   { href: '/guide', label: () => t('دليل الاستخدام') },
@@ -56,9 +60,9 @@ export function PublicHeader() {
             <Brand />
           </span>
         </Link>
-        <nav aria-label={t('الموقع')} className="hidden items-center gap-1 lg:flex">
+        <nav aria-label={t('الموقع')} className="hidden items-center gap-1 xl:flex">
           {NAV.map((n) => (
-            <a key={n.href} href={n.href} className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white">
+            <a key={n.href} href={n.href} className="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white">
               {n.label()}
             </a>
           ))}
@@ -87,13 +91,13 @@ export function PublicHeader() {
               </Link>
             </>
           )}
-          <button type="button" className={cn(iconButton, 'lg:hidden')} aria-expanded={open} aria-controls="public-menu" aria-label={open ? t('إغلاق القائمة') : t('القائمة')} onClick={() => setOpen((v) => !v)}>
+          <button type="button" className={cn(iconButton, 'xl:hidden')} aria-expanded={open} aria-controls="public-menu" aria-label={open ? t('إغلاق القائمة') : t('القائمة')} onClick={() => setOpen((v) => !v)}>
             {open ? <X className="size-5" aria-hidden /> : <Menu className="size-5" aria-hidden />}
           </button>
         </div>
       </div>
       {open && (
-        <nav id="public-menu" aria-label={t('الموقع')} className="border-t border-slate-200/70 px-4 py-3 lg:hidden dark:border-slate-800/70">
+        <nav id="public-menu" aria-label={t('الموقع')} className="border-t border-slate-200/70 px-4 py-3 xl:hidden dark:border-slate-800/70">
           <ul className="flex flex-col gap-1">
             {NAV.map((n) => (
               <li key={n.href}>
@@ -144,6 +148,7 @@ export function PublicFooter() {
           <h2 className="mb-3 text-sm font-bold text-slate-900 dark:text-white">{t('المنتج')}</h2>
           <ul className="flex flex-col gap-2 text-sm">
             <li><a href="/#features" className={FOOTER_LINK}>{t('المزايا')}</a></li>
+            <li><a href="/#app" className={FOOTER_LINK}>{appLabel()}</a></li>
             <li><a href="/#how-it-works" className={FOOTER_LINK}>{t('كيف يعمل')}</a></li>
             <li><a href="/#plans" className={FOOTER_LINK}>{t('الخطط')}</a></li>
             <li><Link to="/guide" className={FOOTER_LINK}>{t('دليل الاستخدام')}</Link></li>

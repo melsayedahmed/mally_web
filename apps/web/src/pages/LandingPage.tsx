@@ -31,6 +31,12 @@ import {
   Crown,
   ArrowLeftRight,
   Bot,
+  BellRing,
+  ChartCandlestick,
+  ChartNoAxesCombined,
+  Radar,
+  Smartphone,
+  Zap,
 } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
@@ -39,7 +45,7 @@ import { buttonClass } from '../components/ui/Button';
 import { GUIDE_CATEGORIES, GUIDE_TOPICS, categoryById, topicById, topicsIn } from '../features/guide/registry';
 import { DeviceShot, DeviceToggle, useDevice } from '../features/guide/shots';
 import { L, loc } from '../features/guide/types';
-import { BENEFITS, FAQ_GROUPS, FEATURE_CATALOG, HERO, MODULES, PLANS, STEPS, TOUR_TOPICS, TRUST, USE_CASES } from '../features/landing/content';
+import { BENEFITS, FAQ_GROUPS, FEATURE_CATALOG, HERO, MOBILE_APP, MODULES, PLANS, STEPS, TOUR_TOPICS, TRUST, USE_CASES } from '../features/landing/content';
 import { PublicFooter, PublicHeader, usePageMeta } from '../features/landing/chrome';
 import { cn } from '../lib/cn';
 import { pageLanguage } from '../lib/locale';
@@ -61,6 +67,10 @@ const ICON_FALLBACK: Record<string, LucideIcon> = {
   'import-export': FileSpreadsheet,
   'exchange-rates': ArrowLeftRight,
   'ai-clients': Bot,
+  'investment-intelligence': Radar,
+  'intelligence-performance': ChartNoAxesCombined,
+  'thndr-import': FileSpreadsheet,
+  'market-data': ChartCandlestick,
 };
 function topicIcon(id: string): LucideIcon {
   const route = topicById(id)?.routes[0];
@@ -168,7 +178,15 @@ function Hero({ signedIn }: { signedIn: boolean }) {
           <div className="absolute -inset-4 rounded-[2rem] bg-gradient-to-br from-brand-500/20 via-transparent to-sky-500/10 blur-2xl" aria-hidden />
           <DeviceShot topicId="dashboard" device="desktop" alt={t('لوحة تحكم مالي على الكمبيوتر')} priority className="relative" />
           <div className="absolute -bottom-8 end-2 hidden w-[26%] max-w-[160px] animate-float sm:block lg:-bottom-12 lg:-end-4">
-            <DeviceShot topicId="dashboard" device="mobile" alt={t('لوحة تحكم مالي على الموبايل')} priority phoneSize="w-full" />
+            {/* The Android app's home screen on its demo data (rendered by the app repo's store/tool/store_art_test.dart). */}
+            <DeviceShot
+              topicId="dashboard"
+              device="mobile"
+              alt={loc(L('الصفحة الرئيسية في تطبيق مالي للموبايل', 'The home screen of the Mali mobile app'))}
+              image={{ src: `/landing/app/${pageLanguage() === 'en' ? 'en' : 'ar'}-phone.webp`, width: 780, height: 1688 }}
+              priority
+              phoneSize="w-full"
+            />
           </div>
         </div>
       </div>
@@ -211,6 +229,73 @@ function Benefits() {
             </article>
           );
         })}
+      </Reveal>
+    </section>
+  );
+}
+
+const APP_POINT_ICONS = [Smartphone, BellRing, ChartNoAxesCombined, Zap];
+
+/** The Android app: coming soon on Google Play, so no download button yet. */
+function MobileApp() {
+  const lang = pageLanguage() === 'en' ? 'en' : 'ar';
+  return (
+    <section id="app" aria-labelledby="app-title" className="mx-auto max-w-6xl scroll-mt-20 px-4 pb-20 sm:px-6 lg:pb-24">
+      <Reveal className="relative overflow-hidden rounded-3xl border border-brand-200/70 bg-gradient-to-br from-brand-50 via-white to-emerald-50/60 p-6 sm:p-10 dark:border-brand-500/20 dark:from-brand-500/10 dark:via-slate-900 dark:to-slate-950">
+        <div className="pointer-events-none absolute -end-32 -top-32 size-96 rounded-full bg-brand-500/15 blur-3xl" aria-hidden />
+        <div className="relative grid items-center gap-10 lg:grid-cols-[1fr_1.05fr]">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-sm font-bold text-brand-700 dark:text-brand-300">{loc(MOBILE_APP.eyebrow)}</p>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-3 py-1 text-xs font-bold text-white dark:bg-white dark:text-slate-900">
+                <svg viewBox="0 0 24 24" className="size-3.5" aria-hidden>
+                  <path fill="currentColor" d="M3.6 2.3 13.4 12l-9.8 9.7a1.6 1.6 0 0 1-.6-1.3V3.6c0-.5.2-1 .6-1.3Zm11 8.5 2.7-2.7 3.4 2c.9.5.9 1.8 0 2.3l-3.4 2-2.7-2.7Zm-1.2-1.2L5 1.4l10.6 6.1-2.2 2.1Zm0 2.8 2.2 2.1L5 20.6l8.4-8.2Z" />
+                </svg>
+                {loc(MOBILE_APP.badge)}
+              </span>
+            </div>
+            <h2 id="app-title" className="mt-4 text-2xl font-extrabold leading-tight tracking-tight text-slate-900 sm:text-[2rem] dark:text-white">
+              {loc(MOBILE_APP.title)}
+            </h2>
+            <p className="mt-4 text-[15px] leading-7 text-slate-600 sm:text-base sm:leading-8 dark:text-slate-300">{loc(MOBILE_APP.body)}</p>
+            <ul className="mt-7 grid gap-4 sm:grid-cols-2">
+              {MOBILE_APP.points.map((p, i) => {
+                const Icon = APP_POINT_ICONS[i] ?? Check;
+                return (
+                  <li key={p.title.en} className="flex gap-3">
+                    <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white text-brand-700 shadow-xs ring-1 ring-inset ring-brand-200/70 dark:bg-brand-500/10 dark:text-brand-300 dark:ring-brand-500/20">
+                      <Icon className="size-5" aria-hidden />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-[15px] font-bold text-slate-900 dark:text-white">{loc(p.title)}</span>
+                      <span className="mt-1 block text-sm leading-6 text-slate-600 dark:text-slate-400">{loc(p.body)}</span>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+          <figure>
+            <div className="flex items-end justify-center gap-3 sm:gap-4">
+              {MOBILE_APP.shots.map((shot, i) => (
+                <img
+                  key={shot.file}
+                  src={`/landing/app/${lang}-${shot.file}.webp`}
+                  alt={loc(shot.alt)}
+                  width={540}
+                  height={960}
+                  loading="lazy"
+                  decoding="async"
+                  className={cn(
+                    'w-[31%] max-w-[210px] rounded-2xl shadow-xl shadow-brand-900/15 ring-1 ring-slate-900/5 dark:ring-white/10',
+                    i === 1 ? 'mb-6 sm:mb-10' : '',
+                  )}
+                />
+              ))}
+            </div>
+            <figcaption className="mt-4 text-center text-xs text-slate-500 dark:text-slate-400">{loc(MOBILE_APP.note)}</figcaption>
+          </figure>
+        </div>
       </Reveal>
     </section>
   );
@@ -709,6 +794,7 @@ export function LandingPage() {
         <Hero signedIn={signedIn} />
         <Modules />
         <Benefits />
+        <MobileApp />
         <Features />
         <UseCases />
         <Tour />

@@ -3,8 +3,10 @@
  * and points at the guide topic that documents it (checked by
  * `npm run docs:check`); nothing here promises a price, a certification or a
  * feature the public service doesn't run. Features that depend on the
- * operator's setup (the AI assistant, live market data, push notifications)
- * are not advertised — the FAQ says plainly how they stand. Prices and the
+ * operator's setup (the AI assistant, live market data) are not advertised —
+ * the FAQ says plainly how they stand. The Android app is described as
+ * "coming soon on Google Play" until its store listing is live: no download
+ * link (its releases live in a private repository). Prices and the
  * Free plan's limits are set by the operator, so they are never quoted here.
  */
 import type { GuideCategoryId, Localized } from '../guide/types';
@@ -26,7 +28,47 @@ export const HERO = {
     L('بدون ربط حساباتك البنكية', 'No bank connection needed'),
     L('عربي وإنجليزي', 'Arabic and English'),
     L('على الكمبيوتر والموبايل', 'On desktop and mobile'),
+    L('تطبيق أندرويد قريباً', 'Android app coming soon'),
   ],
+};
+
+/**
+ * The Android app: the same account and server as the website (sign in with
+ * the same email and every figure is the same), not yet on Google Play.
+ * Pictures: the app's Play Store screenshots of its demo data (labelled so).
+ */
+export const MOBILE_APP = {
+  eyebrow: L('تطبيق مالي للموبايل', 'The Mali mobile app'),
+  badge: L('قريباً على Google Play', 'Coming soon on Google Play'),
+  title: L('مالي في جيبك، بنفس حسابك ونفس أرقامك', 'Mali in your pocket — same account, same numbers'),
+  body: L(
+    'تطبيق أندرويد كامل مبني للموبايل، متصل بنفس الخادم: ادخل ببريدك وكلمة مرورك، وكل ما تسجله من التطبيق يظهر على الموقع فوراً والعكس — لا مزامنة ولا نسخة ثانية من بياناتك.',
+    'A full Android app built for the phone, connected to the same server: sign in with your email and password, and everything you record in the app shows on the website at once, and the other way round — no syncing and no second copy of your data.',
+  ),
+  points: [
+    {
+      title: L('حساب واحد على الموقع والتطبيق', 'One account on the website and the app'),
+      body: L('نفس المحافظ والعمليات والتقارير والخطة (مجانية أو Pro) أينما دخلت.', 'The same wallets, entries, reports and plan (Free or Pro) wherever you sign in.'),
+    },
+    {
+      title: L('إشعارات على موبايلك', 'Notifications on your phone'),
+      body: L('مواعيد السداد وعوائد الشهادات وتنبيهات الميزانية تصلك كإشعار حتى والتطبيق مغلق، ويمكنك إيقافها من الإعدادات.', 'Due dates, certificate returns and budget alerts arrive as notifications even when the app is closed, and you can turn them off in settings.'),
+    },
+    {
+      title: L('تحليلات ذكية لأموالك', 'Smart insights into your money'),
+      body: L('صافي ثروتك عبر الوقت، ودرجة صحتك المالية، وتوقع آخر الشهر، والمصروفات غير المعتادة — محسوبة من عملياتك أنت.', 'Your net worth over time, a financial health score, a month-end forecast and unusual expenses — calculated from your own entries.'),
+    },
+    {
+      title: L('سريع وآمن', 'Fast and secure'),
+      body: L('عربي وإنجليزي، فاتح وداكن، وآخر ما فتحته يبقى مقروءاً بدون إنترنت في نسخة مشفّرة على جهازك تُمسح عند الخروج.', 'Arabic and English, light and dark, and what you last opened stays readable offline in an encrypted copy on your phone, wiped when you sign out.'),
+    },
+  ],
+  shots: [
+    { file: 'home', alt: L('الصفحة الرئيسية في تطبيق مالي', 'The home screen of the Mali app') },
+    { file: 'cards', alt: L('بطاقات الائتمان في تطبيق مالي', 'Credit cards in the Mali app') },
+    { file: 'dark', alt: L('تطبيق مالي في الوضع الداكن', 'The Mali app in dark mode') },
+  ],
+  note: L('الصور من حساب تجريبي ببيانات توضيحية.', 'Pictures from a demo account with sample data.'),
 };
 
 export const MODULES: Localized[] = [
@@ -42,10 +84,13 @@ export const MODULES: Localized[] = [
   L('الشهادات البنكية', 'Bank certificates'),
   L('الأصول والممتلكات', 'Assets & property'),
   L('البورصة المصرية', 'EGX stocks'),
+  L('ذكاء الاستثمار', 'Investment intelligence'),
   L('سحابات الادخار', 'Savings clouds'),
   L('العمل الحر', 'Freelance'),
   L('الزكاة', 'Zakat'),
   L('التقارير', 'Reports'),
+  L('التقويم والمهام', 'Calendar & tasks'),
+  L('تطبيق أندرويد', 'Android app'),
 ];
 
 export const BENEFITS: { title: Localized; body: Localized; topic: string }[] = [
@@ -100,7 +145,7 @@ export const FEATURE_CATALOG: { category: GuideCategoryId; label?: Localized; fe
   },
   {
     category: 'planning',
-    features: [{ topic: 'budget' }, { topic: 'income-planning' }, { topic: 'payday' }],
+    features: [{ topic: 'budget' }, { topic: 'income-planning' }, { topic: 'payday' }, { topic: 'calendar' }, { topic: 'life-events' }],
   },
   {
     category: 'obligations',
@@ -120,6 +165,10 @@ export const FEATURE_CATALOG: { category: GuideCategoryId; label?: Localized; fe
       { topic: 'assets' },
       { topic: 'zakat' },
       { topic: 'investments' },
+      { topic: 'investment-intelligence' },
+      { topic: 'intelligence-performance' },
+      { topic: 'thndr-import' },
+      { topic: 'market-data' },
       { topic: 'corporate-actions' },
       { topic: 'subscriptions' },
       { topic: 'clouds' },
@@ -178,7 +227,7 @@ export const USE_CASES: { title: Localized; body: Localized; topic: string; poin
     title: L('استثمار في البورصة المصرية', 'Investing on the Egyptian Exchange'),
     body: L('محافظ أسهم بصفقاتها وتوزيعاتها وإجراءاتها المؤسسية، ومتوسط تكلفة وعائد محسوبان بدقة.', 'Stock portfolios with their trades, dividends and corporate actions, and a precisely calculated average cost and return.'),
     topic: 'investments',
-    points: [L('اكتتابات وحقوق اكتتاب', 'IPOs and subscription rights'), L('أهداف استثمار', 'Investment goals'), L('سحابات ادخار بعائد', 'Savings clouds with a return')],
+    points: [L('استيراد كشف ثاندر', 'Thndr statement import'), L('قياس الأداء مقابل EGX30 والأذون', 'Performance against EGX30 and treasury bills'), L('اكتتابات وحقوق اكتتاب', 'IPOs and subscription rights')],
   },
   {
     title: L('عمل حر وعملاء متعددون', 'Freelance work with several clients'),
@@ -293,8 +342,8 @@ export const FAQ_GROUPS: { id: string; title: Localized; items: FaqItem[] }[] = 
         id: 'mobile',
         q: L('هل يعمل على الموبايل؟', 'Does it work on my phone?'),
         a: L(
-          'نعم، كل الشاشات مصممة للموبايل والكمبيوتر معاً، ويمكنك تثبيته على الشاشة الرئيسية كتطبيق من المتصفح.',
-          'Yes, every screen is designed for both phones and desktops, and you can install it on your home screen as an app from your browser.',
+          'نعم. الموقع مصمم للموبايل والكمبيوتر معاً ويمكنك تثبيته على الشاشة الرئيسية من المتصفح، وتطبيق أندرويد مستقل قادم قريباً على Google Play، بنفس حسابك ونفس أرقامك، مع إشعارات على الموبايل وتحليلات ذكية.',
+          'Yes. The website is designed for both phones and desktops and you can install it on your home screen from your browser, and a separate Android app is coming soon on Google Play — same account, same numbers — with phone notifications and smart insights.',
         ),
       },
       {
@@ -361,8 +410,8 @@ export const FAQ_GROUPS: { id: string; title: Localized; items: FaqItem[] }[] = 
         id: 'alerts',
         q: L('هل يذكّرني بالمواعيد؟', 'Does it remind me of due dates?'),
         a: L(
-          'نعم، داخل التطبيق وبالبريد حسب اختيارك: عوائد الشهادات، ومواعيد سداد البطاقات، وتنبيهات الميزانية عند 25% و50% و75% و100%، وتنبيهات الأمان مثل الدخول من جهاز جديد.',
-          'Yes, in the app and by email as you choose: certificate returns, card due dates, budget alerts at 25%, 50%, 75% and 100%, and security alerts such as a sign-in from a new device.',
+          'نعم، داخل التطبيق وبالبريد حسب اختيارك — وكإشعار على موبايلك في تطبيق أندرويد: عوائد الشهادات، ومواعيد سداد البطاقات، وتنبيهات الميزانية عند 25% و50% و75% و100%، وتنبيهات الأمان مثل الدخول من جهاز جديد.',
+          'Yes, in the app and by email as you choose — and as a notification on your phone in the Android app: certificate returns, card due dates, budget alerts at 25%, 50%, 75% and 100%, and security alerts such as a sign-in from a new device.',
         ),
         topic: 'notification-settings',
       },
@@ -385,8 +434,8 @@ export const FAQ_GROUPS: { id: string; title: Localized; items: FaqItem[] }[] = 
         id: 'investments',
         q: L('كيف تعمل الاستثمارات والسحابات؟', 'How do investments and clouds work?'),
         a: L(
-          'محافظ الأسهم تسجّل فيها رأس المال والصفقات والأسعار والتوزيعات والإجراءات المؤسسية والاكتتابات، فيحسب متوسط التكلفة والأرباح المحققة وغير المحققة. السحابة رصيد باسم داخل إحدى محافظك ينمو بعائد سنوي تحدده أنت، مع تقدير يومي وشهري وسنوي. الأسعار تسجّلها بنفسك؛ الخدمة لا تعرض أسعار البورصة اللحظية حالياً.',
-          'In a stock portfolio you record capital, trades, prices, dividends, corporate actions and IPO subscriptions, and the app calculates the average cost and realised and unrealised gains. A cloud is a named balance inside one of your wallets that grows at an annual return you set, with daily, monthly and yearly estimates. You record prices yourself; the service doesn’t show live exchange prices at present.',
+          'محافظ الأسهم تسجّل فيها رأس المال والصفقات والأسعار والتوزيعات والإجراءات المؤسسية والاكتتابات — أو تستورد كشف ثاندر كاملاً — فيحسب متوسط التكلفة والأرباح المحققة وغير المحققة، وتعرض صفحات ذكاء الاستثمار المخاطر وقياس الأداء مقابل EGX30 وأذون الخزانة وإحصائيات صفقاتك. السحابة رصيد باسم داخل إحدى محافظك ينمو بعائد سنوي تحدده أنت، مع تقدير يومي وشهري وسنوي. الأسعار تسجّلها بنفسك؛ الخدمة لا تعرض أسعار البورصة اللحظية حالياً.',
+          'In a stock portfolio you record capital, trades, prices, dividends, corporate actions and IPO subscriptions — or import a whole Thndr statement — and the app calculates the average cost and realised and unrealised gains, while the Investment Intelligence pages show risk, performance against EGX30 and treasury bills, and your trading statistics. A cloud is a named balance inside one of your wallets that grows at an annual return you set, with daily, monthly and yearly estimates. You record prices yourself; the service doesn’t show live exchange prices at present.',
         ),
         topic: 'clouds',
       },

@@ -79,8 +79,25 @@ export function DeviceToggle({ device, onChange, className }: { device: Device; 
 
 /** A screenshot in a browser frame (desktop) or a phone frame (mobile). */
 /** `phoneSize`: the phone frame's width classes (replaces the default, so they never compete). */
-export function DeviceShot({ topicId, device, alt, priority = false, className, phoneSize = 'mx-auto w-full max-w-[290px]' }: { topicId: string; device: Device; alt: string; priority?: boolean; className?: string; phoneSize?: string }) {
-  const shot = shotFor(topicId, device);
+export function DeviceShot({
+  topicId,
+  device,
+  alt,
+  priority = false,
+  className,
+  phoneSize = 'mx-auto w-full max-w-[290px]',
+  image,
+}: {
+  topicId: string;
+  device: Device;
+  alt: string;
+  priority?: boolean;
+  className?: string;
+  phoneSize?: string;
+  /** A picture other than the topic's guide screenshot (the landing page's app home screen). */
+  image?: { src: string; width: number; height: number };
+}) {
+  const shot = image ?? shotFor(topicId, device);
   const img = shot ? (
     <img
       src={shot.src}
