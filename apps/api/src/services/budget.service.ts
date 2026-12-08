@@ -14,6 +14,7 @@ import { NotFoundError } from '../lib/errors';
 import { type ReportView, currencyOnly } from './currency.service';
 import { getCategory, updateCategory } from '../repositories/reference.repo';
 import { categoryTotalsForPeriod } from '../repositories/transactions.repo';
+import { spendingSource } from '../repositories/spending.repo';
 
 export async function getMonthlyBudget(q: Queryable, period: Period): Promise<MonthlyBudget> {
   const view = await currencyOnly(q);
@@ -31,9 +32,10 @@ export async function getMonthlyBudget(q: Queryable, period: Period): Promise<Mo
 
 /** The month's expenses of wallets in other currencies than the budgets', per currency. */
 async function otherCurrencySpending(q: Queryable, range: ReturnType<typeof periodRange>, view: ReportView) {
+  const spending = await spendingSource(q);
   const { rows } = await q.query<{ currency: string; amount: string; count: number }>(
-    `SELECT btrim(w.currency) AS currency, sum(t.amount)::numeric(20,2)::text AS amount, count(*)::int AS count
-       FROM expense_transactions t JOIN wallets w ON w.id = t.wallet_id
+    `SELECT btrim(w.currency) AS currency, sum(t.amount)::numeric(20,2)::text AS amount, count(*) FILTER (WHERE t.amount > 0)::int AS count
+       FROM ${spending} t JOIN wallets w ON w.id = t.wallet_id
       WHERE t.date >= $1 AND t.date < $2 AND w.currency <> $3
       GROUP BY w.currency ORDER BY w.currency`,
     [range.start, range.endExclusive, view.currency],

@@ -35,6 +35,7 @@ import type { Queryable } from '../db/client';
 import { PAID_INSTALLMENTS_SQL } from '../repositories/associations.repo';
 import { planState } from './billing.service';
 import { type NewNotification, notify } from './notifications.service';
+import { spendingSource } from '../repositories/spending.repo';
 
 const day = (n: number) => (n === 1 ? 'يوم واحد' : n === 2 ? 'يومين' : n <= 10 ? `${n} أيام` : `${n} يوماً`);
 
@@ -306,11 +307,12 @@ export async function generateReminders(q: Queryable, today: IsoDate, userId: nu
     const monthStart = `${today.slice(0, 7)}-01` as IsoDate;
     const prevStart = addMonths(monthStart, -1);
     const label = prevStart.slice(0, 7);
+    const spending = await spendingSource(q);
     const { rows: months } = await q.query<{ user_id: number; income: string; expenses: string }>(
       `SELECT user_id, sum(income)::numeric(20,2) AS income, sum(expenses)::numeric(20,2) AS expenses FROM (
          SELECT user_id, amount AS income, 0::numeric AS expenses FROM income_transactions WHERE date >= $1::date AND date < $2::date
          UNION ALL
-         SELECT user_id, 0, amount FROM expense_transactions WHERE date >= $1::date AND date < $2::date
+         SELECT user_id, 0, amount FROM ${spending} WHERE date >= $1::date AND date < $2::date
        ) x WHERE ($3::int IS NULL OR user_id = $3) GROUP BY user_id`,
       [prevStart, monthStart, userId],
     );

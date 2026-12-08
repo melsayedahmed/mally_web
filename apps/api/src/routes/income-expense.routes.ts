@@ -15,9 +15,11 @@ import {
   transactionTagSchema,
   transactionTagsSetSchema,
   suggestedTagsSchema,
+  refundCreateSchema,
 } from '@pfm/shared';
 import type { FastifyInstance } from 'fastify';
 import type { Database } from '../db/client';
+import * as refunds from '../services/refund.service';
 import { validate } from '../lib/validate';
 import { resolveView } from '../services/currency.service';
 import * as expenses from '../services/expense.service';
@@ -112,6 +114,17 @@ export function incomeExpenseRoutes(app: FastifyInstance, db: Database) {
   app.delete('/api/transaction-tags/:id', async (req) => ({ data: await tags.deleteTag(db, validate(idParamSchema, req.params).id) }));
   app.delete('/api/expenses/:id', async (req, reply) => {
     await expenses.deleteExpense(db, validate(idParamSchema, req.params).id);
+    return reply.status(204).send();
+  });
+
+  // ---------------------------------------------------------- refunds of an expense (P1·S10): spending given back, never income
+  app.get('/api/expenses/:id/refunds', async (req) => ({ data: await refunds.listRefunds(db, validate(idParamSchema, req.params).id) }));
+  app.post('/api/expenses/:id/refunds', async (req, reply) => {
+    const refund = await refunds.createRefund(db, validate(idParamSchema, req.params).id, validate(refundCreateSchema, req.body));
+    return reply.status(201).send({ data: refund });
+  });
+  app.delete('/api/refunds/:id', async (req, reply) => {
+    await refunds.deleteRefund(db, validate(idParamSchema, req.params).id);
     return reply.status(204).send();
   });
 }

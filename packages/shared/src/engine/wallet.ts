@@ -15,6 +15,7 @@
  *           + association payouts (collecting the pot: return of contributions)
  *           − asset payments (the principal paid on an asset bought in installments)
  *           − consolidation adjustments (+ in the reserved opposite case)
+ *           + expense refunds (money given back for an expense)
  *
  * Association installments and received certificate returns reach wallets
  * through their linked expense / income transactions, so they are not
@@ -46,6 +47,7 @@ export const WALLET_MOVEMENT_KINDS = [
   'asset_payment',
   'consolidation_adjustment_out',
   'consolidation_adjustment_in',
+  'expense_refund',
 ] as const;
 export type WalletMovementKind = (typeof WALLET_MOVEMENT_KINDS)[number];
 
@@ -72,6 +74,7 @@ export const WALLET_MOVEMENT_EFFECT: Readonly<Record<WalletMovementKind, 1 | -1>
   asset_payment: -1,
   consolidation_adjustment_out: -1,
   consolidation_adjustment_in: 1,
+  expense_refund: 1,
 };
 
 /**
@@ -112,6 +115,11 @@ export const WALLET_MOVEMENT_CLASS: Readonly<Record<WalletMovementKind, Movement
    */
   consolidation_adjustment_out: 'adjustment',
   consolidation_adjustment_in: 'adjustment',
+  /**
+   * Money given back for an expense (P1·S10): it gives back spending (in its expense's category, in the month the
+   * money came), never income.
+   */
+  expense_refund: 'expense',
 };
 
 export const WALLET_MOVEMENT_LABELS: Readonly<Record<WalletMovementKind, string>> = {
@@ -136,6 +144,7 @@ export const WALLET_MOVEMENT_LABELS: Readonly<Record<WalletMovementKind, string>
   asset_payment: t('قسط أصل'),
   consolidation_adjustment_out: t('تسوية دمج حسابات'),
   consolidation_adjustment_in: t('تسوية دمج حسابات'),
+  expense_refund: t('استرداد مصروف'),
 };
 
 export function isCountedAsIncome(kind: WalletMovementKind): boolean {

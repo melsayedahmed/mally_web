@@ -49,6 +49,7 @@ import { getOverview as settlementOverview } from '../services/settlement.servic
 import { currenciesInUse } from '../services/currency.service';
 import { listWalletsWithBalances } from '../services/wallet.service';
 import * as assetsService from '../services/assets.service';
+import { hasRefunds } from '../repositories/spending.repo';
 
 export type ColumnType = 'text' | 'date' | 'money' | 'grams' | 'percent' | 'int';
 export type CellValue = string | number | null;
@@ -179,8 +180,8 @@ async function incomeRows(q: Queryable, r: RangeParams) {
 }
 
 async function expenseRows(q: Queryable, r: RangeParams) {
-  const { rows } = await q.query<{ date: string; amount: string; category: string; wallet: string; currency: string; description: string | null; notes: string | null; instrument: string | null }>(
-    `SELECT e.date, e.amount, c.name AS category, w.name AS wallet, btrim(w.currency) AS currency, e.description, e.notes, pi.name AS instrument
+  const { rows } = await q.query<{ id: number; date: string; amount: string; category: string; wallet: string; currency: string; description: string | null; notes: string | null; instrument: string | null }>(
+    `SELECT e.id, e.date, e.amount, c.name AS category, w.name AS wallet, btrim(w.currency) AS currency, e.description, e.notes, pi.name AS instrument
        FROM expense_transactions e JOIN expense_categories c ON c.id = e.category_id JOIN wallets w ON w.id = e.wallet_id
        LEFT JOIN payment_instruments pi ON pi.id = e.instrument_id
       WHERE ($1::date IS NULL OR e.date >= $1) AND ($2::date IS NULL OR e.date <= $2)
@@ -188,6 +189,13 @@ async function expenseRows(q: Queryable, r: RangeParams) {
     [r.from, r.to],
   );
   return rows;
+}
+
+/** What was refunded of each expense (P1·S10): only for an account with refunds (none before 0133). */
+async function refundedByExpense(q: Queryable): Promise<Map<number, string> | null> {
+  if (!(await hasRefunds(q))) return null;
+  const { rows } = await q.query<{ id: number; total: string }>('SELECT expense_id AS id, sum(amount)::numeric(20,2)::text AS total FROM expense_refunds GROUP BY expense_id');
+  return rows.length ? new Map(rows.map((r) => [r.id, r.total])) : null;
 }
 
 /** Whether the account has any payment instrument (archived ones included): its exports name them then. */
@@ -226,11 +234,12 @@ export async function buildExport(q: Queryable, o: BuildOptions): Promise<Export
   const needIncome = want.has('income') || want.has('transactions') || o.summary;
   const needExpenses = want.has('expenses') || want.has('transactions') || o.summary;
 
-  const [inc, exp, inUse, withInstruments] = await Promise.all([
+  const [inc, exp, inUse, withInstruments, refunded] = await Promise.all([
     needIncome ? incomeRows(q, r) : [],
     needExpenses ? expenseRows(q, r) : [],
     currenciesInUse(q),
     hasInstruments(q),
+    refundedByExpense(q),
   ]);
   // An account in one currency gets the files exactly as before; with several, every amount carries its currency.
   const account = inUse[0]!;
@@ -272,8 +281,9 @@ export async function buildExport(q: Queryable, o: BuildOptions): Promise<Export
       key: 'expenses',
       title: 'المصروفات',
       file: 'expenses',
-      columns: [...importColumns('expenses', { date: 1, amount: 1.2, category: 1.3, wallet: 1.1, currency: 0.6, description: 2.2 }, multi), ...instrumentColumns],
-      rows: exp.map((x) => ({ date: x.date, amount: x.amount, category: x.category, wallet: x.wallet, ...currencyOf(x.currency), description: x.description, notes: x.notes, ...instrumentOf(x.instrument) })),
+      // What was refunded of each expense: only for an account with refunds (every other account's file is as before).
+      columns: [...importColumns('expenses', { date: 1, amount: 1.2, category: 1.3, wallet: 1.1, currency: 0.6, description: 2.2 }, multi), ...instrumentColumns, ...(refunded ? [col('refunded', 'المسترد', 'money', 1.2, 14)] : [])],
+      rows: exp.map((x) => ({ date: x.date, amount: x.amount, category: x.category, wallet: x.wallet, ...currencyOf(x.currency), description: x.description, notes: x.notes, ...instrumentOf(x.instrument), ...(refunded ? { refunded: refunded.get(x.id) ?? null } : {}) })),
       sumColumn: 'amount',
       ...perCurrency,
     });

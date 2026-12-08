@@ -50,6 +50,7 @@ import {
 import type { Database, Queryable } from '../db/client';
 import type { GamificationEvent } from './actions';
 import { budgetMonth, budgetMonthsRun, featureDays, monthlyTargetFor, percentOf, recordMetrics, savingsMetrics, savingsTargets } from './metrics';
+import { spendingSource } from '../repositories/spending.repo';
 
 // ---------------------------------------------------------------- dates
 
@@ -229,7 +230,7 @@ async function monthTotals(q: Queryable, day: string): Promise<Map<string, { inc
          FROM income_transactions t JOIN wallets w ON w.id = t.wallet_id WHERE t.date >= $1 AND w.currency = account_currency()
        UNION ALL
        SELECT to_char(t.date, 'YYYY-MM'), NULL, t.amount
-         FROM expense_transactions t JOIN wallets w ON w.id = t.wallet_id WHERE t.date >= $1 AND w.currency = account_currency()
+         FROM ${await spendingSource(q)} t JOIN wallets w ON w.id = t.wallet_id WHERE t.date >= $1 AND w.currency = account_currency()
      ) t GROUP BY m`,
     [from],
   );

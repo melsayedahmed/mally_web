@@ -43,6 +43,7 @@ import { requireCategory, requireWallet, requireWalletForEdit } from './guards';
 import { type ReportView, currencyOnly, isAccountView } from './currency.service';
 import { checkEditedInstrument, requireInstrumentFor } from './instruments.service';
 import { assertNotLifeEventMoney } from './life-event-links';
+import { assertExpenseKeepsRefunds } from './refund.service';
 import { transferFeesCategory } from './transfer.service';
 
 function assertEditable(row: ExpenseListItem): void {
@@ -169,6 +170,12 @@ export function updateExpense(db: Database, id: number, patch: ExpenseUpdate): P
     const walletId = patch.walletId ?? existing.walletId;
     const date = patch.date ?? existing.date;
     const amount = patch.amount ?? existing.amount;
+    // Its refunds (P1·S10): never more than the expense, never before it, never onto a credit card.
+    await assertExpenseKeepsRefunds(tx, existing, {
+      amount: patch.amount,
+      date: patch.date,
+      walletId: patch.walletId !== undefined && patch.walletId !== existing.walletId ? patch.walletId : undefined,
+    });
     await assertNotLifeEventMoney(
       tx,
       'expense',
@@ -211,6 +218,8 @@ export function deleteExpense(db: Database, id: number, opts: { closedStatements
     if (!existing) throw new NotFoundError('المصروف غير موجود');
     assertEditable(existing);
     if (!opts.closedStatementsCredited) await assertNotBilled(tx, existing);
+    // Its refunds are removed first (P1·S10), never silently with it.
+    await assertExpenseKeepsRefunds(tx, existing, { delete: true });
     // Its fee row goes with it (fee_for_expense_id cascades).
     await repo.deleteExpense(tx, id);
   });

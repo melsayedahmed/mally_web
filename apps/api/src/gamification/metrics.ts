@@ -23,6 +23,7 @@
 import { Money, type MoneyString, type Period, addMonths } from '@pfm/shared';
 import type { Queryable } from '../db/client';
 import { getMonthlyBudget } from '../services/budget.service';
+import { spendingSource } from '../repositories/spending.repo';
 
 export interface SavingsMetrics {
   wallets: number;
@@ -45,7 +46,7 @@ export async function savingsMetrics(q: Queryable, fromMonth: string, emergencyS
          WHERE to_wallet_id IN (SELECT id FROM sw) AND from_wallet_id NOT IN (SELECT id FROM sw)
        UNION ALL SELECT created_at, date, -amount FROM wallet_transfers
          WHERE from_wallet_id IN (SELECT id FROM sw) AND to_wallet_id NOT IN (SELECT id FROM sw)
-       UNION ALL SELECT created_at, date, -amount FROM expense_transactions WHERE wallet_id IN (SELECT id FROM sw)
+       UNION ALL SELECT created_at, date, -amount FROM ${await spendingSource(q)} WHERE wallet_id IN (SELECT id FROM sw)
      )
      SELECT 'day' AS k, created_at::date::text AS key, sum(amount)::text AS v FROM f GROUP BY 2
      UNION ALL SELECT 'month', to_char(date, 'YYYY-MM'), sum(amount)::text FROM f WHERE date >= $1::date GROUP BY 2

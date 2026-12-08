@@ -36,6 +36,7 @@ import { aiSummary } from '../services/investments.service';
 import { listRecurring } from '../services/recurring.service';
 import { getOverview as getSettlementOverview } from '../services/settlement.service';
 import { listWalletsWithBalances } from '../services/wallet.service';
+import { spendingSource } from '../repositories/spending.repo';
 
 const ym = (p: Period) => `${p.year}-${String(p.month).padStart(2, '0')}`;
 const pct = (part: Money, whole: Money) => toPercentString(part.ratioTo(whole));
@@ -50,9 +51,11 @@ export async function buildSnapshot(q: Queryable, today: IsoDate, market: Market
   const end = periodRange(current).endExclusive;
 
   const monthly = async (table: 'income_transactions' | 'expense_transactions') => {
+    // Spending: expenses less refunds in their month (P1·S10).
+    const from = table === 'expense_transactions' ? await spendingSource(q) : table;
     const { rows } = await q.query<{ m: string; total: string }>(
       `SELECT to_char(t.date, 'YYYY-MM') AS m, sum(t.amount)::text AS total
-         FROM ${table} t JOIN wallets w ON w.id = t.wallet_id
+         FROM ${from} t JOIN wallets w ON w.id = t.wallet_id
         WHERE t.date >= $1 AND t.date < $2 AND w.currency = account_currency() GROUP BY 1`,
       [start, end],
     );
@@ -97,7 +100,7 @@ export async function buildSnapshot(q: Queryable, today: IsoDate, market: Market
   const categories = (
     await byName(
       `SELECT c.name, to_char(e.date, 'YYYY-MM') AS m, sum(e.amount)::text AS total
-         FROM expense_transactions e JOIN expense_categories c ON c.id = e.category_id AND c.user_id = e.user_id
+         FROM ${await spendingSource(q)} e JOIN expense_categories c ON c.id = e.category_id AND c.user_id = e.user_id
          JOIN wallets w ON w.id = e.wallet_id
         WHERE e.date >= $1 AND e.date < $2 AND w.currency = account_currency() GROUP BY 1, 2`,
     )

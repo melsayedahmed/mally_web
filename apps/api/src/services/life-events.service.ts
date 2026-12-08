@@ -74,6 +74,7 @@ import { createExpense, deleteExpense } from './expense.service';
 import { requireCategory, requireWallet } from './guards';
 import { createTransfer, deleteTransfer } from './transfer.service';
 import { assertWalletCovers, listWalletsWithBalances } from './wallet.service';
+import { spendingSource } from '../repositories/spending.repo';
 
 // ---------------------------------------------------------------- rows
 
@@ -363,13 +364,14 @@ async function cashflowOf(q: Queryable, currencies: string[], today: IsoDate): P
   if (!currencies.length) return [];
   const thisMonth = `${today.slice(0, 7)}-01`;
   const from = addMonths(thisMonth, -CASHFLOW_MONTHS);
+  const spending = await spendingSource(q);
   const { rows } = await q.query<{ currency: string; kind: 'income' | 'expense'; month: string; total: string }>(
     `SELECT w.currency::text AS currency, 'income' AS kind, to_char(t.date, 'YYYY-MM') AS month, sum(t.amount)::numeric(20,2)::text AS total
        FROM income_transactions t JOIN wallets w ON w.id = t.wallet_id
       WHERE t.date >= $1 AND t.date < $2 AND w.currency::text = ANY($3::text[]) GROUP BY 1, 3
      UNION ALL
      SELECT w.currency::text, 'expense', to_char(t.date, 'YYYY-MM'), sum(t.amount)::numeric(20,2)::text
-       FROM expense_transactions t JOIN wallets w ON w.id = t.wallet_id
+       FROM ${spending} t JOIN wallets w ON w.id = t.wallet_id
       WHERE t.date >= $1 AND t.date < $2 AND w.currency::text = ANY($3::text[]) GROUP BY 1, 3`,
     [from, thisMonth, currencies],
   );

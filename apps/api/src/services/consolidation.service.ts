@@ -86,6 +86,7 @@ export const WALLET_REFERENCES = {
     'bank_certificates.redemption_wallet_id',
     'debt_repayments.wallet_id',
     'debts.wallet_id',
+    'expense_refunds.wallet_id',
     'expense_transactions.wallet_id',
     'freelance_receipts.wallet_id',
     'gold_transactions.wallet_id',

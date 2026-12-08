@@ -71,6 +71,8 @@ describe('migration 0131_payment_instruments', () => {
         `SELECT conname, confdeltype FROM pg_constraint WHERE contype = 'f' AND confrelid = 'payment_instruments'::regclass ORDER BY conname`,
       )).rows;
       expect(keys.map((k) => k.conname)).toEqual([
+        // A refund's instrument (0133, applied with it here).
+        'fk_expense_refunds_instrument',
         'fk_expense_transactions_instrument',
         'fk_income_transactions_instrument',
         // A merge's instrument (0132, applied with it here).

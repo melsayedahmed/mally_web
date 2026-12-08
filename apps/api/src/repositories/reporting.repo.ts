@@ -7,6 +7,7 @@
 import type { CategoryBudgetSource, DateRange, MasterStatus, Period } from '@pfm/shared';
 import type { Queryable } from '../db/client';
 import { type ReportView, viewJoin } from '../services/currency.service';
+import { spendingSource } from './spending.repo';
 
 export interface NamedTotal {
   id: number;
@@ -27,9 +28,11 @@ export async function incomeBySourceInRange(q: Queryable, range: DateRange, view
 }
 
 export async function expensesByCategoryInRange(q: Queryable, range: DateRange, view: ReportView): Promise<NamedTotal[]> {
+  // Spending: expenses less refunds in the month the money came back (P1·S10).
+  const spending = await spendingSource(q);
   const { rows } = await q.query<NamedTotal>(
     `SELECT c.id, c.name, sum(round(t.amount * fx.factor, 2))::numeric(20,2) AS amount
-       FROM expense_transactions t JOIN expense_categories c ON c.id = t.category_id
+       FROM ${spending} t JOIN expense_categories c ON c.id = t.category_id
        JOIN wallets w ON w.id = t.wallet_id ${viewJoin(view, 'w')}
       WHERE t.date >= $1 AND t.date < $2
       GROUP BY c.id, c.name`,
@@ -64,6 +67,7 @@ export async function monthlyTotalsForYear(
   range: DateRange,
   view: ReportView,
 ): Promise<{ month: number; totalIncome: string; totalExpenses: string }[]> {
+  const spending = await spendingSource(q);
   const { rows } = await q.query<{ month: number; income: string; expenses: string }>(
     `SELECT month, sum(income)::numeric(20,2) AS income, sum(expenses)::numeric(20,2) AS expenses FROM (
        SELECT EXTRACT(MONTH FROM t.date)::int AS month, round(t.amount * fx.factor, 2) AS income, 0::numeric AS expenses
@@ -71,7 +75,7 @@ export async function monthlyTotalsForYear(
         WHERE t.date >= $1 AND t.date < $2
        UNION ALL
        SELECT EXTRACT(MONTH FROM t.date)::int, 0, round(t.amount * fx.factor, 2)
-         FROM expense_transactions t JOIN wallets w ON w.id = t.wallet_id ${viewJoin(view, 'w')}
+         FROM ${spending} t JOIN wallets w ON w.id = t.wallet_id ${viewJoin(view, 'w')}
         WHERE t.date >= $1 AND t.date < $2
      ) t GROUP BY month ORDER BY month`,
     [range.start, range.endExclusive],

@@ -60,6 +60,7 @@ import {
 } from '@pfm/shared';
 import type { Queryable } from '../db/client';
 import { type ClassifiedExpense, classifiedExpenses } from '../repositories/expense-classification.repo';
+import { hasRefunds } from '../repositories/spending.repo';
 import { type ReportView, accountFactor, currencyOnly, viewInfo, viewJoin } from './currency.service';
 
 export type ReportScope = 'month' | 'year';
@@ -174,6 +175,17 @@ export async function getFinancialReports(q: Queryable, range: DateRange, view?:
   ]);
   const names = new Map(categories.rows.map((c) => [c.id, c.name]));
   const byId = new Map(expenses.map((e) => [e.id, e]));
+  // Refunds (P1·S10) give back ordinary spending (consumption) in their expense's category, in their own month.
+  const refunds = (await hasRefunds(q))
+    ? (
+        await q.query<{ category_id: number; amount: string }>(
+          `SELECT e.category_id, round(r.amount * fx.factor, 2)::text AS amount
+             FROM expense_refunds r JOIN expense_transactions e ON e.id = r.expense_id JOIN wallets w ON w.id = r.wallet_id ${viewJoin(v, 'w')}
+            WHERE r.date >= $1 AND r.date < $2`,
+          args,
+        )
+      ).rows
+    : [];
 
   // ---------------------------------------------------------------- accrual and consumption
   const kinds = new Map<FinancialExpenseKind, Acc>(FINANCIAL_EXPENSE_KINDS.map((k) => [k, acc()]));
@@ -187,7 +199,14 @@ export async function getFinancialReports(q: Queryable, range: DateRange, view?:
       cats.set(e.categoryId, c);
     }
   }
-  const totalExpenses = Money.sum(expenses.map((e) => e.amount));
+  for (const r of refunds) {
+    const k = kinds.get('consumption')!;
+    k.amount = k.amount.minus(r.amount);
+    const c = cats.get(r.category_id) ?? { consumption: Money.zero(), installmentPrincipal: Money.zero() };
+    c.consumption = c.consumption.minus(r.amount);
+    cats.set(r.category_id, c);
+  }
+  const totalExpenses = Money.sum(expenses.map((e) => e.amount)).minus(Money.sum(refunds.map((r) => r.amount)));
   const kindRows = FINANCIAL_EXPENSE_KINDS.map((kind) => ({ kind, ...out(kinds.get(kind)!) }));
   const consumption = kinds.get('consumption')!.amount;
   const installmentPrincipal = kinds.get('installment_purchase')!.amount;
@@ -214,6 +233,9 @@ export async function getFinancialReports(q: Queryable, range: DateRange, view?:
         continue;
       }
       line = m.kind === 'transfer_out' ? 'card_repayment' : 'card_cash_advance';
+    } else if (m.kind === 'expense_refund') {
+      // Money given back for a purchase: consumption, coming in.
+      line = 'consumption';
     } else if (m.kind === 'income' && m.association_income) {
       line = CASH_LINE.association_payout;
     } else {

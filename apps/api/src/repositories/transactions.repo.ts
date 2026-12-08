@@ -16,6 +16,7 @@ import type {
 import type { Queryable } from '../db/client';
 import { buildUpdate, likePattern, mapRow, mapRows } from '../lib/rows';
 import { type ReportView, viewJoin } from '../services/currency.service';
+import { spendingSource } from './spending.repo';
 
 type Row = Record<string, unknown>;
 
@@ -249,10 +250,14 @@ export async function deleteExpense(q: Queryable, id: number): Promise<void> {
 // own rows (by default the account's currency), or every currency converted
 // into one: each row converted, `round(t.amount * fx.factor, 2)`, after joining the view on the wallet's currency.
 
+/** Expenses are read as spending: less refunds, in the refund's month (P1·S10). */
+const totalsFrom = async (q: Queryable, table: TxSpec['table']) => (table === 'expense_transactions' ? spendingSource(q) : table);
+
 export async function sumInRange(q: Queryable, table: TxSpec['table'], range: DateRange, view: ReportView): Promise<string> {
+  const from = await totalsFrom(q, table);
   const { rows } = await q.query<{ total: string }>(
     `SELECT coalesce(sum(round(t.amount * fx.factor, 2)), 0)::numeric(20,2) AS total
-       FROM ${table} t JOIN wallets w ON w.id = t.wallet_id ${viewJoin(view, 'w')}
+       FROM ${from} t JOIN wallets w ON w.id = t.wallet_id ${viewJoin(view, 'w')}
       WHERE t.date >= $1 AND t.date < $2`,
     [range.start, range.endExclusive],
   );
@@ -273,9 +278,10 @@ export async function dailyInRange(
   range: DateRange,
   view: ReportView,
 ): Promise<{ date: string; amount: string; count: number }[]> {
+  const from = await totalsFrom(q, table);
   const { rows } = await q.query<{ date: string; amount: string; count: number }>(
-    `SELECT t.date, sum(round(t.amount * fx.factor, 2))::numeric(20,2) AS amount, count(*)::int AS count
-       FROM ${table} t JOIN wallets w ON w.id = t.wallet_id ${viewJoin(view, 'w')}
+    `SELECT t.date, sum(round(t.amount * fx.factor, 2))::numeric(20,2) AS amount, count(*) FILTER (WHERE t.amount > 0)::int AS count
+       FROM ${from} t JOIN wallets w ON w.id = t.wallet_id ${viewJoin(view, 'w')}
       WHERE t.date >= $1 AND t.date < $2 GROUP BY t.date`,
     [range.start, range.endExclusive],
   );
@@ -288,9 +294,10 @@ export async function walletTotalsInRange(
   range: DateRange,
   view: ReportView,
 ): Promise<{ id: number; name: string; amount: string; count: number }[]> {
+  const from = await totalsFrom(q, table);
   const { rows } = await q.query<{ id: number; name: string; amount: string; count: number }>(
-    `SELECT w.id, w.name, sum(round(t.amount * fx.factor, 2))::numeric(20,2) AS amount, count(*)::int AS count
-       FROM ${table} t JOIN wallets w ON w.id = t.wallet_id ${viewJoin(view, 'w')}
+    `SELECT w.id, w.name, sum(round(t.amount * fx.factor, 2))::numeric(20,2) AS amount, count(*) FILTER (WHERE t.amount > 0)::int AS count
+       FROM ${from} t JOIN wallets w ON w.id = t.wallet_id ${viewJoin(view, 'w')}
       WHERE t.date >= $1 AND t.date < $2
       GROUP BY w.id, w.name`,
     [range.start, range.endExclusive],
@@ -324,12 +331,14 @@ export async function sourceTotalsForPeriod(q: Queryable, range: DateRange, peri
 
 /** Every category with its actual spending in the range and its budget for the period. */
 export async function categoryTotalsForPeriod(q: Queryable, range: DateRange, period: Period, view: ReportView) {
+  // Spending: expenses less refunds in this month (P1·S10); `count` is the expense records.
+  const spending = await spendingSource(q);
   const { rows } = await q.query<Row>(
     `SELECT c.id, c.name, c.color, c.status, c.monthly_budget, b.amount AS period_budget,
-            coalesce(sum(t.amount), 0)::numeric(20,2) AS amount, count(t.id)::int AS count
+            coalesce(sum(t.amount), 0)::numeric(20,2) AS amount, count(t.id) FILTER (WHERE t.amount > 0)::int AS count
        FROM expense_categories c
        LEFT JOIN (SELECT t.id, t.category_id, round(t.amount * fx.factor, 2) AS amount
-                    FROM expense_transactions t JOIN wallets w ON w.id = t.wallet_id ${viewJoin(view, 'w')}
+                    FROM ${spending} t JOIN wallets w ON w.id = t.wallet_id ${viewJoin(view, 'w')}
                    WHERE t.date >= $1 AND t.date < $2) t ON t.category_id = c.id
        LEFT JOIN budgets b ON b.category_id = c.id AND b.year = $3 AND b.month = $4
       GROUP BY c.id, b.amount

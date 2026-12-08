@@ -12430,4 +12430,8 @@ export const en: Dictionary = {
   "وسيلة الدفع «{0}»": "Payment method “{0}”",
   "وسيلة دفع جديدة «{0}» ({1}) على «{2}»": "New payment method “{0}” ({1}) on “{2}”",
   "يتعدّل أو يتحذف بالتراجع عن الدمج فقط": "Changed or removed only by undoing the merge",
+  // Expense refunds (P1·S10).
+  "استرداد مصروف": "Expense refund",
+  "تاريخ الاسترداد لا يكون قبل تاريخ المصروف": "A refund can't be dated before its expense",
+  "مجموع الاستردادات لا يتجاوز مبلغ المصروف": "Refunds can't add up to more than the expense",
 };

@@ -61,11 +61,12 @@ describe('expense calculations', () => {
 });
 
 describe('cashflow classification', () => {
-  it('counts only income as income and only expense as expense', () => {
+  it('counts only income as income and only expense (and its refund, which gives it back) as expense', () => {
     const income = WALLET_MOVEMENT_KINDS.filter(isCountedAsIncome);
     const expense = WALLET_MOVEMENT_KINDS.filter(isCountedAsExpense);
     expect(income).toEqual(['income']);
-    expect(expense).toEqual(['expense']);
+    // A refund (P1·S10) is spending given back: it lowers the expense total, never adds to income.
+    expect(expense).toEqual(['expense', 'expense_refund']);
     for (const k of ['transfer_in', 'transfer_out', 'loan_given', 'loan_repayment_received', 'debt_received', 'debt_repayment', 'gold_purchase', 'certificate_purchase'] as const) {
       expect(isCountedAsIncome(k)).toBe(false);
       expect(isCountedAsExpense(k)).toBe(false);
