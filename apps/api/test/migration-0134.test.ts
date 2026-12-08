@@ -1,0 +1,26 @@
+/**
+ * Migration 0134 (bank message templates) on a database that already has records: it only adds one empty platform
+ * table the app role may read and never write. No record, balance or figure changes.
+ */
+import { describe, expect, it } from 'vitest';
+import { runMigrations } from '../src/db/migrate';
+import { openTestDatabase, schemaBefore } from './helpers';
+
+describe('migration 0134_sms_templates', () => {
+  it('adds an empty read-only platform table; nothing else changes', async () => {
+    const db = await openTestDatabase();
+    await runMigrations(db, schemaBefore('0134'));
+    const tables = async () => (await db.query<{ t: string }>(`SELECT tablename AS t FROM pg_tables WHERE schemaname = 'public' ORDER BY 1`)).rows.map((r) => r.t);
+    const before = await tables();
+    expect(before).not.toContain('sms_templates');
+
+    expect((await runMigrations(db)).applied).toEqual(['0134_sms_templates']);
+
+    expect(await tables()).toEqual([...before, 'sms_templates'].sort());
+    expect((await db.query('SELECT count(*)::int AS n FROM sms_templates')).rows[0]).toEqual({ n: 0 });
+    const grants = await db.query<{ p: string }>(`SELECT privilege_type AS p FROM information_schema.role_table_grants WHERE grantee = 'pfm_app' AND table_name = 'sms_templates'`);
+    expect(grants.rows).toEqual([{ p: 'SELECT' }]);
+    // A template must name the amount.
+    await expect(db.query(`INSERT INTO sms_templates (sender, direction, template) VALUES ('NBE', 'debit', 'تم خصم مبلغ جنيه')`)).rejects.toMatchObject({ code: '23514' });
+  });
+});

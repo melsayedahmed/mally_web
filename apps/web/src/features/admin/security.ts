@@ -32,6 +32,7 @@ export const KINDS: Record<string, { label: string; tone: BadgeTone }> = {
   admin_announcement: { label: t('إعلان من الإدارة'), tone: 'brand' },
   admin_update: { label: t('آخر التحديثات'), tone: 'brand' },
   admin_market_change: { label: t('تعديل بيانات البورصة'), tone: 'brand' },
+  admin_sms_template_change: { label: t('تعديل قوالب رسائل البنك'), tone: 'brand' },
   admin_monitoring_change: { label: t('تعديل حدود التنبيه'), tone: 'brand' },
   admin_user_suspended: { label: t('إيقاف حساب'), tone: 'danger' },
   admin_user_reactivated: { label: t('إعادة تفعيل حساب'), tone: 'success' },
@@ -96,6 +97,10 @@ export function adminActionText(e: SecurityEventItem): { text: string; targetUse
       const entity = MARKET_ENTITY[String(d.entity)] ?? t('بيانات البورصة');
       const ref = typeof d.symbol === 'string' ? ` ${d.symbol}` : typeof d.code === 'string' ? ` ${d.code}` : '';
       return { text: `${action} ${entity}${ref}`, targetUserId: null };
+    }
+    case 'admin_sms_template_change': {
+      const action = { create: t('أضاف قالب رسائل'), update: t('عدّل قالب رسائل'), delete: t('حذف قالب رسائل') }[String(d.action)] ?? t('تعديل قوالب رسائل البنك');
+      return { text: typeof d.sender === 'string' ? `${action} ${d.sender}` : action, targetUserId: null };
     }
     default:
       return { text: KINDS[e.kind]?.label ?? e.kind, targetUserId: target };

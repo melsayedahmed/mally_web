@@ -154,7 +154,7 @@ describe('migration 0128_investment_orders_fees_performance', () => {
     const amounts = async () => (await db.query<{ s: string; n: number }>('SELECT sum(net_amount)::text AS s, count(*)::int AS n FROM investment_transactions')).rows[0];
     const before = await amounts();
 
-    expect((await runMigrations(db)).applied).toEqual(['0128_investment_orders_fees_performance', '0129_insights_net_worth_alerts', '0130_mobile_push_devices', '0131_payment_instruments', '0132_wallet_consolidations', '0133_expense_refunds']);
+    expect((await runMigrations(db)).applied).toEqual(['0128_investment_orders_fees_performance', '0129_insights_net_worth_alerts', '0130_mobile_push_devices', '0131_payment_instruments', '0132_wallet_consolidations', '0133_expense_refunds', '0134_sms_templates']);
     expect(await amounts()).toEqual(before);
     const cats = (await db.query<{ notes: string; fee_category: string | null; manual: boolean }>("SELECT notes, fee_category, request_id IS NULL AS manual FROM investment_transactions WHERE type = 'fee' ORDER BY id")).rows;
     expect(cats.map((c) => c.fee_category)).toEqual(['platform_subscription', 'settlement', 'bank', null, null, null]);

@@ -1,4 +1,5 @@
 import {
+  MessageSquareText,
   Activity,
   ArrowLeftRight,
   Bell,
@@ -168,6 +169,7 @@ export const ADMIN_NAVIGATION: NavGroup = {
     { path: '/admin/users', label: t('إدارة المستخدمين والدعم الفني'), icon: UserCog, description: t('حسابات المنصة وحالتها ونشاطها، وأدوات الدعم الفني لبيانات كل مستخدم.'), ready: true },
     { path: '/admin/gamification', label: t('تحليلات التحفيز'), icon: Sparkles, description: t('النقاط والتحديات والإنجازات والدوريات ومؤشرات إساءة الاستخدام.'), ready: true },
     { path: '/admin/market', label: t('البورصة'), icon: CandlestickChart, description: t('البورصات وقائمة الأوراق المالية ومزود الأسعار والمزامنة.'), ready: true },
+    { path: '/admin/sms-templates', label: t('قوالب رسائل البنك'), icon: MessageSquareText, description: t('تعليم التطبيق صيغة رسائل كل بنك عشان يقرأها على الموبايل.'), ready: true },
     { path: '/admin/system', label: t('حالة النظام'), icon: ServerCog, description: t('المهام المجدولة وقوائم البريد والإشعارات والإعدادات وإصدار قاعدة البيانات.'), ready: true },
     { path: '/admin/billing', label: t('الاشتراكات'), icon: Crown, description: t('طلبات الدفع والكوبونات والمشتركون وأسعار الخطط وحدودها.'), ready: true },
     { path: '/admin/updates', label: t('التحديثات'), icon: Rocket, description: t('تُنشر تلقائياً مع كل نشر للتطبيق؛ تعديلها أو إخفاؤها أو كتابة تحديث يدوياً.'), ready: true },

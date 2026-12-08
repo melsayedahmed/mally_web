@@ -36,6 +36,7 @@ import { DEFAULT_AI_LIMITS } from './services/ai.service';
 import type { AiProvider } from './ai/provider';
 import { goldRoutes } from './routes/gold.routes';
 import { updatesRoutes } from './routes/updates.routes';
+import { smsTemplatesRoutes } from './routes/sms-templates.routes';
 import { billingRoutes } from './routes/billing.routes';
 import { referralRoutes } from './routes/referrals.routes';
 import { adminSupportRoutes } from './routes/admin-support.routes';
@@ -469,6 +470,7 @@ export async function buildApp({
   incomeExpenseRoutes(app, tenantDb);
   deviceRoutes(app, db, tenantDb);
   updatesRoutes(app, db, tenantDb);
+  smsTemplatesRoutes(app, db, tenantDb);
   billingRoutes(app, db);
   referralRoutes(app, db, appUrl);
   adminSupportRoutes(app, db);

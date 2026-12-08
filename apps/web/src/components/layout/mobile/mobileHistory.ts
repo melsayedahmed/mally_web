@@ -35,7 +35,7 @@ export const APP_SECTIONS: readonly string[] = [
   '/investments/actions', '/investments/subscriptions', '/investments/clouds', '/reports/monthly', '/reports/annual', '/reports/financial',
   '/wallets', '/transfers', '/recurring-transactions', '/loans', '/debts', '/credit-cards', '/credit-cards/installments', '/freelance',
   '/freelance/clients', '/freelance/projects', '/freelance/payments', '/freelance/tags', '/admin', '/admin/analytics', '/admin/gamification',
-  '/admin/security', '/admin/market', '/admin/system', '/admin/announcements', '/admin/updates', '/admin/billing', '/admin/users',
+  '/admin/security', '/admin/market', '/admin/sms-templates', '/admin/system', '/admin/announcements', '/admin/updates', '/admin/billing', '/admin/users',
 ];
 const SECTIONS = new Set(APP_SECTIONS);
 
