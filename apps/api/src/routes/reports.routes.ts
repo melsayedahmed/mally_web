@@ -4,6 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Database } from '../db/client';
 import { validate } from '../lib/validate';
+import { movementsFor } from '../lib/app-compat';
 import { type MarketData, NO_MARKET_DATA } from '../market-data/provider';
 import { resolveView } from '../services/currency.service';
 import * as dashboard from '../services/dashboard.service';
@@ -72,6 +73,6 @@ export function reportRoutes(app: FastifyInstance, db: Database, market: MarketD
   /** Every wallet movement in the selected month (current-month transactions), each in its wallet's own currency. */
   app.get('/api/ledger', async (req) => {
     const { walletId, ...period } = validate(ledgerQuery, req.query);
-    return { data: await reporting.getPeriodLedger(db, period, walletId) };
+    return { data: movementsFor(req, await reporting.getPeriodLedger(db, period, walletId)) };
   });
 }

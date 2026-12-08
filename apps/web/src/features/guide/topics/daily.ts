@@ -19,6 +19,9 @@ export const DAILY_TOPICS: GuideTopic[] = [
       L('تفصيل الرصيد: الرصيد الافتتاحي + الدخل − المصروفات ± التحويلات ± السلف والديون والذهب والفضة والشهادات وأقساط الأصول.', 'The balance breakdown: opening balance + income − expenses ± transfers ± loans, debts, gold, silver, certificates and asset installments.'),
       L('كشف الحساب الشهري: الرصيد المرحّل، كل حركة برصيدها الجاري، والرصيد الختامي، مع بحث وتصفية (داخل / خارج)، وعند البحث أو التصفية عدد الحركات الظاهرة وإجماليها: الداخل والخارج والصافي (وليس رصيد المحفظة).', 'The monthly statement: the balance carried in, every movement with its running balance, and the closing balance, with search and an in / out filter; while searching or filtering, how many movements are shown and their total: in, out and net (not the wallet balance).'),
       L('لوحة الإعدادات: النوع والعملة وتاريخ الافتتاح وعلامة «محفظة ادخار» وقاعدة رسوم التحويل وإعدادات التحويل بين العملات.', 'The settings panel: type, currency, opening date, the “savings wallet” flag, the transfer-fee rule and the currency conversion settings.'),
+      L('«وسائل الدفع» في كل محفظة: كارت الخصم، أو إنستاباي، أو تطبيق البنك، أو تطبيق المحفظة… طرق تدفع بها من فلوس المحفظة نفسها، وليس لأي منها رصيد خاص. تختار الوسيلة في نموذج الدخل أو المصروف أو التحويل، وتظهر في القوائم والتفاصيل وكشف الحساب.', '“Payment methods” on each wallet: a debit card, InstaPay, the bank’s app, a wallet app… ways of paying with that wallet’s own money; none of them has a balance of its own. You pick one in the income, expense or transfer form, and it shows in the lists, the details and the statement.'),
+      L('«دمج المحافظ»: محفظة سجّلتها وحدها وهي في الحقيقة طريقة للوصول لفلوس حساب آخر (مثل كارت البنك أو إنستاباي) تُدمج في هذا الحساب؛ وعلى الحساب قائمة المحافظ المدموجة فيه مع زر «تراجع».', '“Merging wallets”: a wallet you recorded on its own that is really a way into another account’s money (such as the bank’s card or InstaPay) is merged into that account; the account lists the wallets merged into it, each with an “Undo” button.'),
+      L('في تفصيل الرصيد سطر «استردادات المصروفات» (فلوس رجعت لك من مصروف) وسطر «تسوية دمج حسابات» عند وجودهما.', 'The balance breakdown has an “Expense refunds” line (money given back for an expense) and a merge-adjustment line when there are any.'),
     ],
     workflows: [
       {
@@ -44,6 +47,22 @@ export const DAILY_TOPICS: GuideTopic[] = [
           L('ابحث في الكشف عن أي مبلغ مختلف وصحّح العملية من صفحتها.', 'Search the statement for any amount that differs and correct the entry on its own page.'),
         ],
       },
+      {
+        title: L('إضافة وسيلة دفع', 'Add a payment method'),
+        steps: [
+          L('افتح المحفظة، وفي «وسائل الدفع» اضغط «إضافة وسيلة دفع».', 'Open the wallet and, under “Payment methods”, press “Add payment method”.'),
+          L('اختر النوع واكتب الاسم (وآخر 4 أرقام للكارت إن أردت) واحفظ. الوسيلة لا تغيّر أي رصيد.', 'Choose the kind, write a name (and a card’s last 4 digits if you like) and save. A payment method changes no balance.'),
+        ],
+      },
+      {
+        title: L('دمج محفظة في حساب', 'Merge a wallet into an account'),
+        steps: [
+          L('افتح المحفظة التي تريد دمجها واضغط «دمج في حساب»، ثم اختر الحساب الأساسي بنفس العملة.', 'Open the wallet you want to merge, press “Merge into an account”, then choose the main account in the same currency.'),
+          L('راجع المعاينة: من أين جاء رصيد المحفظة، والإعدادات التي ستنتقل والتي لن تنتقل، والعمليات التي قد تكون مسجلة مرتين. المعاينة لا تغيّر شيئاً.', 'Read the preview: where the wallet’s balance came from, the settings that will move and those that won’t, and entries that may be recorded twice. The preview changes nothing.'),
+          L('اختر ماذا تفعل برصيدها: «تحويل» للحساب إن كانت الفلوس فعلاً فيها، أو «تسوية» إن كانت نفس الفلوس متسجلة مرتين، أو الاثنين معاً بمبلغين.', 'Choose what happens to its balance: a “transfer” to the account if the money really is in it, an “adjustment” if the same money was recorded twice, or both with two amounts.'),
+          L('اكتب اسم وسيلة الدفع الجديدة على الحساب، ثم أكّد الدمج.', 'Name the new payment method on the account, then confirm the merge.'),
+        ],
+      },
     ],
     rules: [
       L('الرصيد لا يُخزَّن أبداً بل يُحسب من الحركات، فيتغيّر فور تعديل أو حذف أي عملية.', 'A balance is never stored; it is calculated from the movements, so it changes as soon as any entry is edited or deleted.'),
@@ -53,10 +72,16 @@ export const DAILY_TOPICS: GuideTopic[] = [
       L('كل مبلغ في المحفظة بعملتها، ولا تُجمع أرصدة عملتين. العملة لا تتغير بعد تسجيل أي عملية على المحفظة.', 'Every amount in a wallet is in its currency, and balances in two currencies are never added. The currency can’t change once an entry is recorded on the wallet.'),
       L('كشف الحساب يعرض التحويل بين عملتين بمبلغ المحفظة الأخرى بعملتها والسعر الذي طُبق.', 'The statement shows a transfer between two currencies with the other wallet’s amount, in its currency, and the rate applied.'),
       L('إعدادات التحويل بين العملات (اختيارية): سعر شراء البنك وبيعه للدولار، ونسبة رسوم ومبلغ ثابت بعملة المحفظة — تُطبق على التحويلات الجديدة فقط.', 'Currency conversion settings (optional): the bank’s buy and sell rates for the dollar, and a fee percentage and fixed amount in the wallet’s currency — they apply to new transfers only.'),
+      L('وسيلة الدفع بلا رصيد: كل عملية بها تُحسب على محفظتها، والوسيلة المؤرشفة تبقى على عملياتها القديمة ولا تُختار لعملية جديدة.', 'A payment method holds no balance: every entry made with it counts on its wallet, and an archived one stays on its past entries but can’t be picked for a new one.'),
+      L('الدمج لا ينقل ولا يغيّر أي عملية قديمة: سجل المحفظة يبقى عليها كما هو، وتصبح المحفظة وسيلة دفع على الحساب، وتنتقل إعداداتها للمستقبل (العمليات المتكررة والأهداف وغيرها) إلى الحساب، ثم تُؤرشف.', 'A merge moves or changes no past entry: the wallet’s history stays on it as it was, the wallet becomes a payment method on the account, its settings for the future (recurring entries, goals and others) move to the account, and it is archived.'),
+      L('«التحويل» لا يغيّر صافي ثروتك؛ «التسوية» تُنقصه بقيمتها لأنها تشيل فلوساً كانت محسوبة مرتين، ولا تُحتسب دخلاً ولا مصروفاً.', 'A “transfer” leaves your net worth unchanged; an “adjustment” lowers it by its amount because it removes money counted twice, and is never income or expense.'),
+      L('لا يُدمج: بطاقة ائتمانية، أو محفظة بعملة مختلفة، أو رصيدها سالب، أو عليها عمليات بعد يوم الدمج. وإن تغيّر أي شيء بعد المعاينة يُطلب منك معاينة جديدة.', 'Not merged: a credit card, a wallet in another currency, one with a negative balance, or one with entries after the merge day. If anything changes after the preview, you are asked for a new one.'),
+      L('الرصيد الافتتاحي السالب للبطاقات الائتمانية فقط؛ والمحفظة القديمة التي رصيدها الافتتاحي سالب تحتفظ به ويمكن تغييره إلى صفر أو أكثر فقط.', 'A negative opening balance is for credit cards only; an older wallet that already has one keeps it and can only change it to zero or more.'),
     ],
     cautions: [
       L('على الخطة المجانية عدد المحافظ النشطة محدود؛ تجد حدودك واستخدامك في «الاشتراك»، ولا يُحذف شيء مما سجّلته عند الوصول للحد.', 'On the Free plan the number of active wallets is limited; your limits and usage are on the Subscription page, and nothing you recorded is deleted when you reach one.'),
       L('محفظة البطاقة الائتمانية تُدار من صفحة البطاقة؛ اسمها ونوعها مقفلان هنا.', 'A credit card’s wallet is managed on the card’s page; its name and type are locked here.'),
+      L('التراجع عن الدمج يرجّع المحفظة كما كانت ويشيل التحويل أو التسوية؛ والإعدادات التي غيّرتها بعد الدمج تبقى كما هي. تحويل الدمج لا يُعدَّل ولا يُحذف إلا بالتراجع.', 'Undoing a merge restores the wallet as it was and removes the transfer or adjustment; settings you changed after the merge stay as they are. A merge’s transfer is changed or removed only by undoing the merge.'),
     ],
     related: ['transfers', 'income', 'expenses', 'master-data', 'exchange-rates', 'subscription'],
     sources: ['apps/web/src/pages/WalletsPage.tsx', 'apps/web/src/features/wallets'],
@@ -81,6 +106,7 @@ export const DAILY_TOPICS: GuideTopic[] = [
       L('فوق الجدول: عدد العمليات المطابقة للبحث والفلاتر، والمعروض منها في الصفحة الحالية عند وجود أكثر من صفحة، و«إجمالي النتائج» لكل الصفحات بكل عملة وحدها.', 'Above the table: how many records match the search and filters, which of them the current page shows when there is more than one page, and the “Filtered total” over all pages, per currency.'),
       L('بعد الحفظ تظهر رسالة بنوع العملية ومبلغها كما حُفظ، مثل «تم تسجيل مصروف 350.00 ج.م»، وبعد الحذف رسالة بالمبلغ المحذوف.', 'After saving, a message names the record and its saved amount, such as “Expense of EGP 350.00 recorded successfully.”, and after deleting, the amount deleted.'),
       L('عند وجود محافظ بعملتين: شريط «عرض الأرقام بـ» لاختيار العملة، أو عرض موحد بعملة واحدة بسعر تختاره بنفسك.', 'With wallets in two currencies: a “Show figures in” bar to pick the currency, or a consolidated view in one currency at a rate you choose yourself.'),
+      L('«وسيلة الدفع» اختيارية في النموذج: من وسائل المحفظة المختارة فقط، وتظهر في القائمة والتفاصيل ويُصفّى بها.', 'The “Payment method” is optional in the form: one of the chosen wallet’s own, shown in the list and details and usable as a filter.'),
     ],
     workflows: [
       {
@@ -126,6 +152,8 @@ export const DAILY_TOPICS: GuideTopic[] = [
       L('فوق الجدول: عدد العمليات المطابقة للبحث والفلاتر، والمعروض منها في الصفحة الحالية عند وجود أكثر من صفحة، و«إجمالي النتائج» لكل الصفحات بكل عملة وحدها.', 'Above the table: how many records match the search and filters, which of them the current page shows when there is more than one page, and the “Filtered total” over all pages, per currency.'),
       L('بعد الحفظ تظهر رسالة بنوع العملية ومبلغها كما حُفظ، مثل «تم تسجيل مصروف 350.00 ج.م»، وبعد الحذف رسالة بالمبلغ المحذوف.', 'After saving, a message names the record and its saved amount, such as “Expense of EGP 350.00 recorded successfully.”, and after deleting, the amount deleted.'),
       L('عند وجود محافظ بعملتين: شريط «عرض الأرقام بـ» لاختيار العملة، أو عرض موحد بعملة واحدة بسعر تختاره بنفسك.', 'With wallets in two currencies: a “Show figures in” bar to pick the currency, or a consolidated view in one currency at a rate you choose yourself.'),
+      L('«وسيلة الدفع» اختيارية في النموذج: من وسائل المحفظة المختارة فقط، وتظهر في القائمة والتفاصيل ويُصفّى بها.', 'The “Payment method” is optional in the form: one of the chosen wallet’s own, shown in the list and details and usable as a filter.'),
+      L('قسم «الاستردادات» في تفاصيل المصروف: ما رجع منه وما تبقى، وزر «تسجيل استرداد»، وحذف الاسترداد.', 'A “Refunds” section in an expense’s details: what came back of it and what is left, the “Record a refund” button, and deleting a refund.'),
     ],
     workflows: [
       {
@@ -137,15 +165,25 @@ export const DAILY_TOPICS: GuideTopic[] = [
           L('احفظ؛ يُخصم المبلغ من المحفظة ويظهر في ميزانية التصنيف.', 'Save; the amount leaves the wallet and appears in the category’s budget.'),
         ],
       },
+      {
+        title: L('تسجيل استرداد', 'Record a refund'),
+        steps: [
+          L('لو رجعت لك فلوس من مصروف (مرتجع أو إلغاء)، افتح تفاصيله واضغط «تسجيل استرداد».', 'If money came back for an expense (a return or a cancellation), open its details and press “Record a refund”.'),
+          L('أدخل المبلغ والتاريخ الذي رجعت فيه الفلوس والمحفظة التي دخلتها، واحفظ.', 'Enter the amount, the day the money came back and the wallet it went into, and save.'),
+        ],
+      },
     ],
     rules: [
       L('رسوم العملية تُسجَّل مصروفاً مستقلاً تحت «رسوم التحويل» ومرتبطاً بالمصروف، فتخسر المحفظة المبلغ + الرسوم.', 'A transaction fee is recorded as its own expense under «رسوم التحويل», linked to the expense, so the wallet loses amount + fee.'),
       L('المصروفات الناتجة عن الجمعيات أو رسوم التحويل أو مشتريات بطاقة على كشف مغلق مقفلة ولا تُعدّل من هنا.', 'Expenses created by associations, transfer fees or card purchases on a closed statement are locked and can’t be changed here.'),
       L('المبلغ بعملة المحفظة التي دفعت منها، والإجماليات لكل عملة وحدها؛ الميزانيات بعملة حسابك فقط.', 'The amount is in the paying wallet’s currency and totals are per currency; budgets are in your account’s currency only.'),
+      L('الاسترداد يقلل مصروف تصنيفه في شهر رجوع الفلوس (الميزانية والتقارير والملخصات)، ويزيد رصيد محفظته وصافي ثروتك، ولا يُحتسب دخلاً أبداً.', 'A refund lowers its category’s spending in the month the money came back (budgets, reports and summaries), adds to its wallet and your net worth, and is never counted as income.'),
+      L('مجموع الاستردادات لا يتجاوز مبلغ المصروف ولا يكون قبل تاريخه، في محفظة نشطة بعملة المصروف وليست بطاقة ائتمانية. مشتريات البطاقة الائتمانية تُصحَّح من صفحة البطاقة، والمصروفات المرتبطة بوحدة أخرى (رسوم تحويل وغيرها) لا تُسترد.', 'All refunds of an expense never exceed it nor come before it, into an active wallet in the expense’s currency that isn’t a credit card. A credit card purchase is corrected from the card’s page, and expenses managed by another module (transfer fees and others) aren’t refunded.'),
     ],
     cautions: [
       L('على الخطة المجانية عدد العمليات التي تسجّلها في الشهر (دخل ومصروفات وتحويلات) محدود؛ تجد حدودك واستخدامك في «الاشتراك»، ولا يُحذف شيء مما سجّلته عند الوصول للحد.', 'On the Free plan the number of entries you record per month (income, expenses and transfers) is limited; your limits and usage are on the Subscription page, and nothing you recorded is deleted when you reach one.'),
       L('الحذف نهائي — إن كان المصروف على بطاقة ائتمان فاحذفه من صفحة البطاقة لتُعالَج كشوفها.', 'Deleting is permanent — if the expense is on a credit card, delete it from the card’s page so its statements are handled.'),
+      L('المصروف الذي عليه استرداد لا يُحذف قبل حذف استرداداته، ولا يقل مبلغه عن المسترد منه، ولا يصبح تاريخه بعد أول استرداد.', 'An expense with refunds isn’t deleted before its refunds are, its amount never goes below what was refunded, and its date never moves after the first refund.'),
     ],
     related: ['budget', 'wallets', 'master-data', 'recurring', 'subscription'],
     sources: ['apps/web/src/pages/ExpensesPage.tsx', 'apps/web/src/features/transactions'],
@@ -166,6 +204,7 @@ export const DAILY_TOPICS: GuideTopic[] = [
       L('جدول تحويلات الشهر: من، إلى، المبلغ بعملة المصدر، الرسوم ومن دفعها — وللتحويل بين عملتين ما وصل بعملة الهدف والسعر.', 'The month’s transfers table: from, to, the amount in the source’s currency, and the fee and who paid it — and for a transfer between two currencies, what arrived in the destination’s currency and the rate.'),
       L('بحث وتصفية حسب المحفظة، وحسب العملة عند وجود محافظ بأكثر من عملة (التحويل بين عملتين يظهر تحت كل منهما).', 'Search and a wallet filter, and a currency filter when your wallets are in more than one currency (a transfer between two currencies appears under both).'),
       L('زر «تحويل جديد» مع معاينة الرسوم قبل الحفظ.', 'The “New transfer” button, with the fee previewed before saving.'),
+      L('لكل جانب من التحويل «وسيلة دفع» اختيارية من وسائل محفظته (مثل إنستاباي من البنك)، تظهر في الجدول والتفاصيل وكشف الحساب.', 'Each side of a transfer can name a “Payment method” of its wallet (such as InstaPay from the bank), shown in the table, the details and the statement.'),
       L('فوق الجدول: عدد التحويلات المطابقة، والمعروض منها في الصفحة الحالية عند وجود أكثر من صفحة، و«إجمالي النتائج» للمبالغ المحوَّلة لكل عملة وحدها.', 'Above the table: how many transfers match, which of them the current page shows when there is more than one page, and the “Filtered total” of the amounts transferred, per currency.'),
       L('بعد التنفيذ رسالة بالمبلغ والمحفظتين، مثل «تم تحويل 1,000.00 ج.م من «البنك» إلى «الكاش»».', 'After a transfer, a message with the amount and both wallets, such as “Transferred EGP 1,000.00 from “Bank” to “Cash”.”'),
     ],
@@ -198,6 +237,7 @@ export const DAILY_TOPICS: GuideTopic[] = [
     cautions: [
       L('على الخطة المجانية عدد العمليات التي تسجّلها في الشهر (دخل ومصروفات وتحويلات) محدود؛ تجد حدودك واستخدامك في «الاشتراك»، ولا يُحذف شيء مما سجّلته عند الوصول للحد.', 'On the Free plan the number of entries you record per month (income, expenses and transfers) is limited; your limits and usage are on the Subscription page, and nothing you recorded is deleted when you reach one.'),
       L('تعديل المبلغ أو المحفظة المصدر يعيد حساب الرسوم بالقاعدة الحالية.', 'Changing the amount or source wallet works the fee out again with the current rule.'),
+      L('تحويل الدمج (عند دمج محفظة في حساب) مقفل: لا يُعدَّل ولا يُحذف إلا بالتراجع عن الدمج من صفحة المحافظ.', 'A merge’s transfer (from merging a wallet into an account) is locked: it is changed or removed only by undoing the merge on the Wallets page.'),
       L('تعديل تحويل بين عملتين يحتفظ بسعره ورسومه المسجلة ما لم تختر غيرها — وتعديل سعر محفوظ أو إعدادات محفظة لاحقاً لا يغيّر أي تحويل.', 'Editing a transfer between two currencies keeps its recorded rate and fee unless you choose others — and later changes to a saved rate or a wallet’s settings change no transfer.'),
     ],
     related: ['wallets', 'exchange-rates', 'expenses', 'recurring', 'subscription'],

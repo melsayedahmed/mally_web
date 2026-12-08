@@ -30,6 +30,7 @@ export const ACCOUNT_TOPICS: GuideTopic[] = [
       L('الحذف النهائي فقط لعنصر لم يُستخدم في أي عملية؛ وإلا يُؤرشف.', 'Permanent deletion is only for an item no entry uses; otherwise it is archived.'),
       L('الأسماء المكررة مرفوضة بعد توحيد الكتابة (الهمزات والتاء المربوطة والتشكيل لا تُميّز).', 'Duplicate names are refused after normalising the spelling (hamza, taa marbuta and diacritics don’t count).'),
       L('عملة المحفظة (الجنيه أو الدولار) تُختار عند إنشائها ولا تتغير بعد تسجيل أي عملية عليها؛ عملة محفظة البطاقة تُختار من صفحة البطاقة.', 'A wallet’s currency (pound or dollar) is chosen when it is created and can’t change once an entry is recorded on it; a card wallet’s currency is chosen on the card’s page.'),
+      L('النوع «بطاقة» لا يُختار لمحفظة جديدة (البطاقة الائتمانية تُضاف من صفحة البطاقات)، والرصيد الافتتاحي السالب للبطاقات الائتمانية فقط.', 'The “card” type isn’t offered for a new wallet (a credit card is added from the Credit cards page), and a negative opening balance is for credit cards only.'),
       L('لكل محفظة إعدادات تحويل بين العملات اختيارية في نموذجها: سعر شراء وبيع خاص ونسبة رسوم ومبلغ ثابت — تُطبق على التحويلات الجديدة فقط.', 'Each wallet has optional currency conversion settings in its form: its own buy and sell rates, a fee percentage and a fixed amount — they apply to new transfers only.'),
     ],
     cautions: [L('تصنيف «جمعيات» ومصدر «عوائد الشهادات» تابعان للنظام ولا يتغير اسمهما.', 'The «جمعيات» category and the «عوائد الشهادات» source belong to the system and keep their names.')],

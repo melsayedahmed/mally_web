@@ -24,6 +24,7 @@ import {
 import type { FastifyInstance } from 'fastify';
 import type { Database } from '../db/client';
 import { validate } from '../lib/validate';
+import { movementsFor } from '../lib/app-compat';
 import * as ref from '../repositories/reference.repo';
 import * as masterData from '../services/master-data.service';
 import * as walletService from '../services/wallet.service';
@@ -97,7 +98,9 @@ export function referenceRoutes(app: FastifyInstance, db: Database, features: { 
   /** Monthly statement: carried-forward balance, movements with running balance, closing balance. */
   app.get('/api/wallets/:id/statement', async (req) => {
     const { id } = validate(idParamSchema, req.params);
-    return { data: await walletService.getWalletStatement(db, id, validate(periodQuerySchema, req.query)) };
+    const data = await walletService.getWalletStatement(db, id, validate(periodQuerySchema, req.query));
+    // An installed app from before P1 is sent only the lines it can read; every balance stays the server's own.
+    return { data: { ...data, statement: { ...data.statement, entries: movementsFor(req, data.statement.entries) } } };
   });
   app.post('/api/wallets', async (req, reply) => {
     await enforceLimit(db, req.auth!.userId, 'wallets');
