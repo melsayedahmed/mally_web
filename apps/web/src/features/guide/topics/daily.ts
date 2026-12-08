@@ -50,7 +50,7 @@ export const DAILY_TOPICS: GuideTopic[] = [
       {
         title: L('إضافة وسيلة دفع', 'Add a payment method'),
         steps: [
-          L('افتح المحفظة، وفي «وسائل الدفع» اضغط «إضافة وسيلة دفع».', 'Open the wallet and, under “Payment methods”, press “Add payment method”.'),
+          L('من صفحة المحافظ اضغط على المحفظة؛ تحت كشف حسابها وإعداداتها قسم «وسائل الدفع» — اضغط «إضافة» فيه.', 'On the Wallets page click the wallet; below its statement and settings is the “Payment methods” section — press “Add” in it.'),
           L('اختر النوع واكتب الاسم (وآخر 4 أرقام للكارت إن أردت) واحفظ. الوسيلة لا تغيّر أي رصيد.', 'Choose the kind, write a name (and a card’s last 4 digits if you like) and save. A payment method changes no balance.'),
         ],
       },
