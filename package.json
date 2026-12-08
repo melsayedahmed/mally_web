@@ -42,5 +42,8 @@
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.71.0",
     "vitest": "^3.2.7"
+  },
+  "overrides": {
+    "unzipper": "^0.12.5"
   }
 }
