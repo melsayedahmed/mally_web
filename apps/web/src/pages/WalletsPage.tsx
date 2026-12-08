@@ -23,6 +23,7 @@ import { usePeriod } from '../state/period';
 import { t } from '@pfm/shared';
 import { FirstUseHint } from '../features/hints/FirstUseHint';
 import { WalletInstruments } from '../features/instruments/WalletInstruments';
+import { WalletConsolidations } from '../features/consolidation/WalletConsolidations';
 
 export function WalletsPage() {
   const { period } = usePeriod();
@@ -253,6 +254,7 @@ export function WalletsPage() {
               <WalletBreakdown wallet={selected} />
               <WalletSettingsCard key={selected.id} wallet={selected} />
               <WalletInstruments key={`instruments-${selected.id}`} wallet={selected} />
+              <WalletConsolidations key={`merges-${selected.id}`} wallet={selected} />
               {selected.status === 'active' && (
                 <Button variant="secondary" icon={<ArrowLeftRight className="size-4" />} onClick={() => setTransferFrom(selected.id)}>
                   {t('تحويل من {0}', [selected.name])}

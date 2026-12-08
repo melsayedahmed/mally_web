@@ -1,6 +1,6 @@
 import { Money, type TransferListItem, periodLabel, formatCount } from '@pfm/shared';
 import { formatMoney } from '../lib/money';
-import { ArrowLeft, ArrowLeftRight, Info, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { ArrowLeft, ArrowLeftRight, GitMerge, Info, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '../components/ui/Button';
 import { Card, MoneyText } from '../components/ui/Card';
@@ -142,8 +142,14 @@ export function TransfersPage() {
       align: 'end',
       render: (t) => (
         <div className="flex justify-end gap-0.5" onClick={(e) => e.stopPropagation()}>
-          <Button size="sm" variant="ghost" aria-label={tl('تعديل')} title={tl('تعديل')} onClick={() => setForm({ transfer: t })} icon={<Pencil className="size-4" />} />
-          <Button size="sm" variant="ghost" aria-label={tl('حذف')} title={tl('حذف')} onClick={() => setToDelete(t)} icon={<Trash2 className="size-4" />} />
+          {t.consolidationId ? (
+            <MergeTransferNote />
+          ) : (
+            <>
+              <Button size="sm" variant="ghost" aria-label={tl('تعديل')} title={tl('تعديل')} onClick={() => setForm({ transfer: t })} icon={<Pencil className="size-4" />} />
+              <Button size="sm" variant="ghost" aria-label={tl('حذف')} title={tl('حذف')} onClick={() => setToDelete(t)} icon={<Trash2 className="size-4" />} />
+            </>
+          )}
         </div>
       ),
     },
@@ -218,7 +224,7 @@ export function TransfersPage() {
               columns={columns}
               rowKey={(t) => t.id}
               loading={list.isPending}
-              onRowClick={(t) => setForm({ transfer: t })}
+              onRowClick={(t) => !t.consolidationId && setForm({ transfer: t })}
               mobile={{
                 title: (t) => (
                   <span className="inline-flex flex-wrap items-center gap-1.5">
@@ -240,7 +246,10 @@ export function TransfersPage() {
                     <TransferLines t={t} />
                   </span>
                 ),
-                actions: (t) => (
+                actions: (t) =>
+                  t.consolidationId ? (
+                    <MergeTransferNote />
+                  ) : (
                   <>
                     <Button size="sm" variant="ghost" icon={<Pencil className="size-4" />} onClick={() => setForm({ transfer: t })}>
                       {tl('تعديل')}
@@ -325,5 +334,15 @@ function TransferLines({ t }: { t: TransferListItem }) {
     )}
     {!t.applyFee && !t.toAmount && <span className="text-[11px] text-slate-400">{tl('بدون رسوم')}</span>}
     </>
+  );
+}
+
+/** A transfer a merge made (P1·S8): changed or removed only by undoing the merge, from the account's screen. */
+export function MergeTransferNote() {
+  return (
+    <span className="inline-flex items-center gap-1 text-xs text-slate-500" title={tl('يتعدّل أو يتحذف بالتراجع عن الدمج فقط')}>
+      <GitMerge className="size-3.5" aria-hidden />
+      {tl('تحويل دمج')}
+    </span>
   );
 }

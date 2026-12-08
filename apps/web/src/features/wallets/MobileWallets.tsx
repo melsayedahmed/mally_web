@@ -28,6 +28,7 @@ import { CardDebtLine, CardOwed, splitCards } from './cards';
 import { WalletBreakdown } from './WalletBreakdown';
 import { WalletSettingsCard } from './WalletSettingsCard';
 import { WalletInstruments } from '../instruments/WalletInstruments';
+import { WalletConsolidations } from '../consolidation/WalletConsolidations';
 import { WalletStatement } from './WalletStatement';
 
 /** The list: total per currency, sort / reorder, wallets grouped by currency, archived toggle, actions. */
@@ -299,6 +300,7 @@ export function MobileWalletDetail({
         <WalletBreakdown wallet={wallet} />
         <WalletSettingsCard key={wallet.id} wallet={wallet} />
         <WalletInstruments key={`instruments-${wallet.id}`} wallet={wallet} />
+        <WalletConsolidations key={`merges-${wallet.id}`} wallet={wallet} />
       </div>
       {adding && (
         <TransactionFormModal
