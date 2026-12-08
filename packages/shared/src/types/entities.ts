@@ -383,6 +383,8 @@ export interface WalletTransfer extends Auditable {
   /** The instruments used on each side (P1·S5): the source's of the source wallet, the destination's of the destination; null = none. */
   fromInstrumentId: number | null;
   toInstrumentId: number | null;
+  /** Made by merging a wallet into an account (P1·S8): changed or removed only by undoing the merge. */
+  consolidationId?: number | null;
   /** The fee actually charged ("0.00" when none), kept as recorded. */
   feeAmount: MoneyString;
   /** Which wallet paid the fee (null when none). */

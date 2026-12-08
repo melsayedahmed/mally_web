@@ -60,6 +60,7 @@ import * as repo from '../repositories/transfers.repo';
 import { type Conversion, conversionAt, feeChoiceOf, listConversionSettings, recordedFee, resolveConversion } from './currency.service';
 import { requireWallet, requireWalletForEdit } from './guards';
 import { checkEditedInstrument, requireInstrumentFor } from './instruments.service';
+import { assertNotMergeTransfer } from './consolidation-guards';
 import { assertNotLifeEventMoney } from './life-event-links';
 import { assertWalletCovers } from './wallet.service';
 
@@ -242,6 +243,7 @@ export function updateTransfer(db: Database, id: number, patch: TransferUpdate):
   return db.transaction(async (tx) => {
     const existing = await repo.getTransfer(tx, id, true);
     if (!existing) throw new NotFoundError('التحويل غير موجود');
+    assertNotMergeTransfer(existing);
     await assertNotBilled(tx, id);
     const fromId = patch.fromWalletId ?? existing.fromWalletId;
     const toId = patch.toWalletId ?? existing.toWalletId;
@@ -302,7 +304,9 @@ export function updateTransfer(db: Database, id: number, patch: TransferUpdate):
 
 export function deleteTransfer(db: Database, id: number): Promise<void> {
   return db.transaction(async (tx) => {
-    if (!(await repo.getTransfer(tx, id, true))) throw new NotFoundError('التحويل غير موجود');
+    const existing = await repo.getTransfer(tx, id, true);
+    if (!existing) throw new NotFoundError('التحويل غير موجود');
+    assertNotMergeTransfer(existing);
     await assertNotBilled(tx, id);
     await repo.deleteTransfer(tx, id);
   });

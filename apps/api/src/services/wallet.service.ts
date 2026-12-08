@@ -37,6 +37,7 @@ import * as ref from '../repositories/reference.repo';
 import { assertCardAcceptsSpending, cardOfWallet } from './credit-card-guards';
 import { assertWalletArchivableWithInstruments, assertWalletDeletableWithInstruments } from './instruments.service';
 import { assertWalletCurrency } from './currency.service';
+import { assertNotMergedWallet, assertWalletNotInMerge } from './consolidation-guards';
 import { assertDeletable, assertNameAvailable } from './master-data.service';
 
 /**
@@ -223,6 +224,8 @@ export function updateWallet(db: Database, id: number, patch: WalletUpdate): Pro
       throw new FinancialRuleError('LINKED_RECORD', `هذه محفظة البطاقة الائتمانية «${card.name}» — عدّل الاسم أو الحالة أو العملة من صفحة البطاقات`);
     }
     if (currencyChanges) await assertCurrencyChangeable(tx, existing, patch.currency!);
+    // A wallet merged into an account (P1·S8) comes back only by undoing the merge.
+    if (existing.status === 'archived' && patch.status !== undefined && patch.status !== 'archived') await assertNotMergedWallet(tx, existing);
 
     const name = patch.name ?? existing.name;
     if (name !== existing.name) await assertNameAvailable(tx, 'wallets', name, { excludeId: id, effectiveStatus: 'active' });
@@ -268,6 +271,7 @@ export function deleteWallet(db: Database, id: number): Promise<void> {
     if (!existing) throw new NotFoundError('المحفظة غير موجودة');
     assertDeletable(existing, await ref.getWalletUsage(tx, id), 'wallets');
     await assertWalletDeletableWithInstruments(tx, existing);
+    await assertWalletNotInMerge(tx, existing);
     await ref.deleteWallet(tx, id);
   });
 }

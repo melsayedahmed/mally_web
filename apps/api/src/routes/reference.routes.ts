@@ -17,6 +17,9 @@ import {
   instrumentCreateSchema,
   instrumentListQuerySchema,
   instrumentUpdateSchema,
+  consolidationConfirmSchema,
+  consolidationListQuerySchema,
+  consolidationPreviewSchema,
 } from '@pfm/shared';
 import type { FastifyInstance } from 'fastify';
 import type { Database } from '../db/client';
@@ -25,6 +28,7 @@ import * as ref from '../repositories/reference.repo';
 import * as masterData from '../services/master-data.service';
 import * as walletService from '../services/wallet.service';
 import * as instruments from '../services/instruments.service';
+import * as consolidations from '../services/consolidation.service';
 import * as accountSettings from '../services/account-settings.service';
 import { enforceLimit } from '../services/billing.service';
 
@@ -72,6 +76,17 @@ export function referenceRoutes(app: FastifyInstance, db: Database, features: { 
   // The account's wallet order (custom order + how the wallets page sorts).
   app.get('/api/wallets/order', async () => ({ data: await walletService.getWalletOrder(db) }));
   app.put('/api/wallets/order', async (req) => ({ data: await walletService.saveWalletOrder(db, validate(walletOrderSchema, req.body)) }));
+  // Merging a wallet into an account (P1·S8): a read-only preview, then the confirmation with the preview's hash; undo.
+  app.get('/api/wallets/consolidations', async (req) => ({ data: await consolidations.listConsolidations(db, validate(consolidationListQuerySchema, req.query).walletId) }));
+  app.post('/api/wallets/consolidations/preview', async (req) => ({ data: await consolidations.previewConsolidation(db, validate(consolidationPreviewSchema, req.body)) }));
+  app.post('/api/wallets/consolidations/confirm', async (req, reply) => {
+    const merged = await consolidations.confirmConsolidation(db, validate(consolidationConfirmSchema, req.body));
+    return reply.status(201).send({ data: merged });
+  });
+  app.post('/api/wallets/consolidations/:id/undo', async (req) => {
+    const { id } = validate(idParamSchema, req.params);
+    return { data: await consolidations.undoConsolidation(db, id) };
+  });
   /** Every wallet's balance over the last 30 days (end of each day, today in the app's timezone), for the wallet cards. */
   app.get('/api/wallets/trends', async () => ({ data: await walletService.getWalletTrends(db, today()) }));
   app.get('/api/wallets/:id', async (req) => {

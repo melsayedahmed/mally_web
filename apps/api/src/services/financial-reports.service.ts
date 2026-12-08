@@ -93,6 +93,9 @@ const CASH_LINE: Readonly<Partial<Record<WalletMovementKind, CashFlowLine>>> = {
   loan_given: 'loan_given',
   loan_repayment_received: 'loan_repayment_received',
   association_payout: 'association_payout',
+  // A merge's correction of money recorded twice (P1·S8): its own line, never income or spending.
+  consolidation_adjustment_out: 'consolidation_adjustment',
+  consolidation_adjustment_in: 'consolidation_adjustment',
 };
 
 const EXPENSE_LINE: Readonly<Record<FinancialExpenseKind, CashFlowLine>> = {

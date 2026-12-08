@@ -51,6 +51,7 @@ export const CASH_FLOW_LINES = [
   'association_payout',
   // unclassified
   'unclassified_expense',
+  'consolidation_adjustment',
 ] as const;
 export type CashFlowLine = (typeof CASH_FLOW_LINES)[number];
 
@@ -77,6 +78,7 @@ export const CASH_FLOW_LINE_SECTION: Readonly<Record<CashFlowLine, CashFlowSecti
   association_contribution: 'financing',
   association_payout: 'financing',
   unclassified_expense: 'unclassified',
+  consolidation_adjustment: 'unclassified',
 };
 
 export const FINANCING_COST_KINDS = ['debt_interest', 'debt_fees', 'installment_interest', 'installment_fees', 'transfer_fees', 'expense_fees', 'gold_sale_fees'] as const;
@@ -202,6 +204,7 @@ export const CASH_FLOW_LINE_LABELS: Readonly<Record<CashFlowLine, string>> = {
   association_contribution: 'أقساط الجمعيات',
   association_payout: 'استلام الجمعيات',
   unclassified_expense: 'مصروفات غير مصنّفة',
+  consolidation_adjustment: 'تسوية دمج حسابات',
 };
 
 export const FINANCING_COST_LABELS: Readonly<Record<FinancingCostKind, string>> = {

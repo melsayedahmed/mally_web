@@ -56,3 +56,4 @@ export * from './calendar';
 export * from './tasks';
 export * from './insights';
 export * from './payment-instruments';
+export * from './wallet-consolidations';

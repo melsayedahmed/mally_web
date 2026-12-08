@@ -16,6 +16,7 @@ import type { Database, Queryable } from '../db/client';
 import { NotFoundError } from '../lib/errors';
 import * as repo from '../repositories/instruments.repo';
 import { getWallet } from '../repositories/reference.repo';
+import { instrumentInMerge } from './consolidation-guards';
 
 export function listInstruments(q: Queryable, query: InstrumentListQuery): Promise<PaymentInstrument[]> {
   return repo.listInstruments(q, query);
@@ -72,7 +73,8 @@ export function updateInstrument(db: Database, id: number, patch: InstrumentUpda
 export function removeInstrument(db: Database, id: number): Promise<{ deleted: boolean; instrument: PaymentInstrument | null }> {
   return db.transaction(async (tx) => {
     const existing = await getInstrument(tx, id);
-    if (existing.usageCount > 0) {
+    // One records were made with, or a merge made (P1·S8), stays as their history.
+    if (existing.usageCount > 0 || (await instrumentInMerge(tx, id))) {
       await repo.updateInstrument(tx, id, { status: 'archived' });
       return { deleted: false, instrument: await getInstrument(tx, id) };
     }

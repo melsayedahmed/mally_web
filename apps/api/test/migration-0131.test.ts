@@ -73,6 +73,8 @@ describe('migration 0131_payment_instruments', () => {
       expect(keys.map((k) => k.conname)).toEqual([
         'fk_expense_transactions_instrument',
         'fk_income_transactions_instrument',
+        // A merge's instrument (0132, applied with it here).
+        'fk_wallet_consolidations_instrument',
         'fk_wallet_transfers_from_instrument',
         'fk_wallet_transfers_to_instrument',
       ]);

@@ -28,6 +28,8 @@ function toItem(row: Row): TransferListItem {
     // A database before migration 0131 has no instrument columns (the API tests build such databases).
     fromInstrumentId: t.fromInstrumentId ?? null,
     toInstrumentId: t.toInstrumentId ?? null,
+    // Before migration 0132 there is no merge (P1·S8).
+    consolidationId: t.consolidationId ?? null,
     fromInstrumentName: null,
     toInstrumentName: null,
   };

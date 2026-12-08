@@ -14,6 +14,7 @@
  *           − investment funding    + investment returns (linked stock portfolios)
  *           + association payouts (collecting the pot: return of contributions)
  *           − asset payments (the principal paid on an asset bought in installments)
+ *           − consolidation adjustments (+ in the reserved opposite case)
  *
  * Association installments and received certificate returns reach wallets
  * through their linked expense / income transactions, so they are not
@@ -43,6 +44,8 @@ export const WALLET_MOVEMENT_KINDS = [
   'cloud_return',
   'card_external_payment',
   'asset_payment',
+  'consolidation_adjustment_out',
+  'consolidation_adjustment_in',
 ] as const;
 export type WalletMovementKind = (typeof WALLET_MOVEMENT_KINDS)[number];
 
@@ -67,6 +70,8 @@ export const WALLET_MOVEMENT_EFFECT: Readonly<Record<WalletMovementKind, 1 | -1>
   cloud_return: 1,
   card_external_payment: 1,
   asset_payment: -1,
+  consolidation_adjustment_out: -1,
+  consolidation_adjustment_in: 1,
 };
 
 /**
@@ -74,7 +79,7 @@ export const WALLET_MOVEMENT_EFFECT: Readonly<Record<WalletMovementKind, 1 | -1>
  * income and only `expense` counts as expense; everything else moves money
  * between wallets, receivables, liabilities or investments.
  */
-export type MovementClass = 'income' | 'expense' | 'transfer' | 'receivable' | 'liability' | 'investment' | 'savings';
+export type MovementClass = 'income' | 'expense' | 'transfer' | 'receivable' | 'liability' | 'investment' | 'savings' | 'adjustment';
 export const WALLET_MOVEMENT_CLASS: Readonly<Record<WalletMovementKind, MovementClass>> = {
   income: 'income',
   expense: 'expense',
@@ -100,6 +105,13 @@ export const WALLET_MOVEMENT_CLASS: Readonly<Record<WalletMovementKind, Movement
   card_external_payment: 'liability',
   /** The price paid on an asset in installments: money becomes the asset (never an expense — its maintenance and fees are expenses of their own). */
   asset_payment: 'investment',
+  /**
+   * Closing a wallet merged into another (P1·S8) when its money was the same money already recorded there: the
+   * duplicate leaves the net worth on the merge day. Never income, expense or savings; undone with the merge.
+   * `_in` is reserved (a wallet below zero can't be merged).
+   */
+  consolidation_adjustment_out: 'adjustment',
+  consolidation_adjustment_in: 'adjustment',
 };
 
 export const WALLET_MOVEMENT_LABELS: Readonly<Record<WalletMovementKind, string>> = {
@@ -122,6 +134,8 @@ export const WALLET_MOVEMENT_LABELS: Readonly<Record<WalletMovementKind, string>
   cloud_return: t('سحب من سحابة ادخار'),
   card_external_payment: t('سداد قسط بدون محفظة'),
   asset_payment: t('قسط أصل'),
+  consolidation_adjustment_out: t('تسوية دمج حسابات'),
+  consolidation_adjustment_in: t('تسوية دمج حسابات'),
 };
 
 export function isCountedAsIncome(kind: WalletMovementKind): boolean {
