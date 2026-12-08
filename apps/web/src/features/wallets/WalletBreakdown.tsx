@@ -31,6 +31,7 @@ const LINES: { kind: WalletMovementKind; label: string; sign: 1 | -1; always: bo
   { kind: 'asset_payment', label: t('أقساط الأصول والعقارات'), sign: -1, always: false },
   { kind: 'consolidation_adjustment_out', label: t('تسوية دمج حسابات'), sign: -1, always: false },
   { kind: 'consolidation_adjustment_in', label: t('تسوية دمج حسابات'), sign: 1, always: false },
+  { kind: 'expense_refund', label: t('استردادات المصروفات'), sign: 1, always: false },
 ];
 
 export function WalletBreakdown({ wallet }: { wallet: WalletListItem }) {

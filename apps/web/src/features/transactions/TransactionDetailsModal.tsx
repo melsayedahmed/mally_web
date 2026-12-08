@@ -14,6 +14,7 @@ import { t } from '@pfm/shared';
 import { orDash } from '../../lib/display';
 import { cn } from '../../lib/cn';
 import { DESKTOP_QUERY, useMediaQuery } from '../../lib/media';
+import { ExpenseRefundsSection } from '../refunds/ExpenseRefunds';
 
 const LINK_TEXT: Record<'association' | 'certificate' | 'freelance' | 'transfer' | 'expense_fee' | 'installment_plan' | 'debt' | 'asset', string> = {
   expense_fee: t('هذه رسوم عملية على مصروف وتُدار مع المصروف الأصلي: تتغير أو تُحذف معه.'),
@@ -180,6 +181,8 @@ export function TransactionDetailsModal({
             </Row>
           )}
         </dl>
+        {/* Refunds of an ordinary expense (P1·S11): what came back, and recording one. */}
+        {kind === 'expense' && !row.linkedTo && <ExpenseRefundsSection expense={{ id: row.id, date: row.date, currency: row.currency, walletId: row.walletId, categoryName: ref.name }} />}
         {row.linkedTo && (
           <p className="mt-3 flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
             <Lock className="mt-0.5 size-3.5 shrink-0" />

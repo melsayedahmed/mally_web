@@ -12434,4 +12434,18 @@ export const en: Dictionary = {
   "استرداد مصروف": "Expense refund",
   "تاريخ الاسترداد لا يكون قبل تاريخ المصروف": "A refund can't be dated before its expense",
   "مجموع الاستردادات لا يتجاوز مبلغ المصروف": "Refunds can't add up to more than the expense",
+  // Expense refunds: screens (P1·S11).
+  "استردادات المصروفات": "Expense refunds",
+  "الاستردادات": "Refunds",
+  "المتبقي من المصروف: {0}": "Left of the expense: {0}",
+  "المسترد:": "Refunded:",
+  "بيقلل مصروف «{0}» في شهر الاسترداد، ومش بيتحسب دخل.": "It lowers “{0}” spending in the month of the refund, and is never counted as income.",
+  "تم حذف الاسترداد": "Refund deleted",
+  "حذف الاسترداد": "Delete the refund",
+  "رجعت في محفظة": "Came back into wallet",
+  "سيُخصم {0} من رصيد «{1}» ويرجع إنفاق الشهر كما كان.": "{0} will be taken off “{1}” and the month's spending goes back to what it was.",
+  "لو رجعت لك فلوس من المصروف ده (مرتجع أو إلغاء)، سجّلها كاسترداد: بتقلل مصروف الشهر اللي رجعت فيه، ومش بتتحسب دخل.": "If money came back from this expense (a return or a cancellation), record it as a refund: it lowers the spending of the month it came back in, and is never counted as income.",
+  "استرداد من «{0}» — المتبقي منه {1}": "Refund of “{0}” — {1} left",
+  "مشتريات البطاقة الائتمانية تُصحَّح من صفحة البطاقة (رصيد دائن على الكشف)، وليس باسترداد": "Credit card purchases are corrected from the card's page (a credit on the statement), not with a refund",
+  "الاسترداد للمصروفات العادية فقط؛ هذا المصروف يُدار من شاشته الأصلية": "Refunds are for ordinary expenses only; this expense is managed from its own screen",
 };
