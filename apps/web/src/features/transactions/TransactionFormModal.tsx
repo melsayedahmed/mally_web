@@ -1,5 +1,6 @@
 import { Money, TAG_COLORS, type Period, type TransferFeeQuote, addDays, isInPeriod, periodRange, quoteTransferFee, today, walletTransferFeeRule } from '@pfm/shared';
 import { type ReactNode, useState } from 'react';
+import { CreditCard } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { MoneyText } from '../../components/ui/Card';
 import { MoneyCurrency } from '../../lib/currency';
@@ -21,8 +22,7 @@ import { ApiError } from '../../lib/api';
 import { newRequestId } from '../../lib/request-id';
 import { t } from '@pfm/shared';
 import { useInstruments } from '../instruments/hooks';
-import { instrumentAfterWalletChange } from '../instruments/logic';
-import { InstrumentSelect } from '../instruments/ui';
+import { instrumentAfterWalletChange, instrumentLabel, parsePayFrom, payFromOptions, payFromValue } from '../instruments/logic';
 
 /** Default date: today when it falls in the selected month, otherwise that month's first day. */
 function defaultDate(period: Period): string {
@@ -84,6 +84,12 @@ export function TransactionFormModal({
     set('instrumentId', instrumentAfterWalletChange(instruments.data, form.instrumentId, id));
     // A new expense starts every wallet's fee checked.
     if (!row) set('applyFee', true);
+  };
+  /** «دفعت من»: a wallet, or one of its cards / apps — choosing the card chooses its wallet with it. */
+  const choosePayFrom = (value: string) => {
+    const { walletId, instrumentId } = parsePayFrom(value);
+    if (walletId !== form.walletId) chooseWallet(walletId);
+    set('instrumentId', instrumentId);
   };
   // Tags (organising only): saved after the record, as the record's own small change; never part of the record itself.
   const allTags = useTransactionTags();
@@ -154,17 +160,20 @@ export function TransactionFormModal({
   // A record stays in its currency: an edit can move it only to another wallet of that currency.
   const walletOptions = selectableOptions(row ? inCurrency(wallets.data, row.currency) : wallets.data, row?.walletId);
   const selected = wallets.data?.find((w) => String(w.id) === form.walletId);
-  const instrumentField = (
-    <InstrumentSelect
-      instruments={instruments.data}
-      wallet={selected}
-      value={form.instrumentId}
-      // The record's own instrument stays offered on its own wallet, even if archived or moved since.
-      keepId={row && form.walletId === String(row.walletId) ? row.instrumentId : null}
-      onChange={(id) => set('instrumentId', id)}
-      error={errors.instrumentId}
-    />
+  // One list: each wallet, then the cards / apps that reach its money (the record's own kept on its own wallet).
+  const payFrom = payFromOptions(
+    walletOptions,
+    instruments.data,
+    row ? { walletId: row.walletId, instrumentId: row.instrumentId ?? null } : null,
   );
+  const hasInstruments = payFrom.some((o) => o.instrument);
+  const payFromLabel = kind === 'expense' ? t('دفعت من') : t('استلمت في');
+  const payFromHint = hasInstruments
+    ? kind === 'expense'
+      ? t('المحفظة، أو الكارت أو التطبيق الذي دفعت به منها — الرصيد يتغير في المحفظة وحدها.')
+      : t('المحفظة، أو الكارت أو التطبيق الذي استلمت عليه — الرصيد يتغير في المحفظة وحدها.')
+    : undefined;
+  const payFromError = errors.walletId ?? errors.instrumentId;
   const refOptions = selectableOptions(refs.data as PickerOption[] | undefined, ref?.id);
 
   const feeBlock = (
@@ -307,21 +316,24 @@ export function TransactionFormModal({
               ))}
             </SelectField>
             <SelectField
-              label={t('المحفظة')}
+              label={hasInstruments ? payFromLabel : t('المحفظة')}
               required
-              value={form.walletId}
-              onChange={(e) => chooseWallet(e.target.value)}
-              error={errors.walletId}
+              value={payFromValue(form.walletId, form.instrumentId)}
+              onChange={(e) => choosePayFrom(e.target.value)}
+              error={payFromError}
+              hint={payFromHint}
               disabled={wallets.isPending}
             >
               <option value="">{t('اختر المحفظة…')}</option>
-              {walletOptions.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {walletOptionLabel(o)}
-                </option>
-              ))}
+              {payFrom.map((p) => {
+                const o = walletOptions.find((w) => w.id === p.walletId)!;
+                return (
+                  <option key={p.value} value={p.value}>
+                    {p.instrument ? `${walletOptionLabel(o)} · ${instrumentLabel(p.instrument)}` : walletOptionLabel(o)}
+                  </option>
+                );
+              })}
             </SelectField>
-            {instrumentField}
             {feeBlock}
             {notesField}
             {tagsBlock}
@@ -359,24 +371,31 @@ export function TransactionFormModal({
                 </Choice>
               ))}
             </ChoiceChips>
-            <ChoiceChips label={t('المحفظة')} required error={errors.walletId} loading={wallets.isPending} scroll>
-              {walletOptions.map((o) => (
-                <Choice
-                  key={o.id}
-                  on={form.walletId === String(o.id)}
-                  onPick={() => chooseWallet(String(o.id))}
-                  card
-                >
-                  <span className="flex items-center gap-1.5 font-bold">
-                    {optionLabel(o)} <CurrencyTag currency={o.currency} />
-                  </span>
-                  <MoneyCurrency currency={o.currency}>
-                    <MoneyText value={o.balance.balance} className="text-xs font-semibold text-slate-500 dark:text-slate-400" />
-                  </MoneyCurrency>
-                </Choice>
-              ))}
+            <ChoiceChips label={hasInstruments ? payFromLabel : t('المحفظة')} required error={payFromError} loading={wallets.isPending} scroll>
+              {payFrom.map((p) => {
+                const o = walletOptions.find((w) => w.id === p.walletId)!;
+                const on = payFromValue(form.walletId, form.instrumentId) === p.value;
+                return p.instrument ? (
+                  // A card / app of the wallet before it: its name, and the wallet whose balance it changes.
+                  <Choice key={p.value} on={on} onPick={() => choosePayFrom(p.value)} card>
+                    <span className="flex items-center gap-1.5 font-bold">
+                      <CreditCard className="size-3.5 shrink-0" aria-hidden /> {instrumentLabel(p.instrument)}
+                    </span>
+                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">{optionLabel(o)}</span>
+                  </Choice>
+                ) : (
+                  <Choice key={p.value} on={on} onPick={() => choosePayFrom(p.value)} card>
+                    <span className="flex items-center gap-1.5 font-bold">
+                      {optionLabel(o)} <CurrencyTag currency={o.currency} />
+                    </span>
+                    <MoneyCurrency currency={o.currency}>
+                      <MoneyText value={o.balance.balance} className="text-xs font-semibold text-slate-500 dark:text-slate-400" />
+                    </MoneyCurrency>
+                  </Choice>
+                );
+              })}
             </ChoiceChips>
-            {instrumentField}
+            {payFromHint && <p className="-mt-2 text-xs leading-5 text-slate-500">{payFromHint}</p>}
             {feeBlock}
             <DateChoice value={form.date} onChange={(d) => set('date', d)} error={errors.date} />
             {notesField}

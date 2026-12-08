@@ -736,16 +736,16 @@
       }
     },
     "expenses": {
-      "sourceHash": "404f4c83f4cf9a6d",
-      "capturedAt": "2026-12-08T09:37:56.182Z",
-      "appVersion": "0.1.0+d063809+changes",
+      "sourceHash": "167a7a09de3e8f58",
+      "capturedAt": "2026-12-08T11:42:01.916Z",
+      "appVersion": "0.1.0+77f5713+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/expenses.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 79779
+            "bytes": 79806
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/expenses.jpg",
@@ -1086,16 +1086,16 @@
       }
     },
     "income": {
-      "sourceHash": "f8b1a07bff505747",
-      "capturedAt": "2026-12-08T09:37:45.854Z",
-      "appVersion": "0.1.0+d063809+changes",
+      "sourceHash": "dd8f2ff9b65a339c",
+      "capturedAt": "2026-12-08T11:41:05.962Z",
+      "appVersion": "0.1.0+77f5713+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/income.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 68576
+            "bytes": 68616
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/income.jpg",
@@ -1109,7 +1109,7 @@
             "src": "/guide/shots/en/desktop/income.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 70578
+            "bytes": 70560
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/income.jpg",
@@ -2451,9 +2451,9 @@
       }
     },
     "transfers": {
-      "sourceHash": "d8c53213b11318a8",
-      "capturedAt": "2026-12-08T09:38:06.248Z",
-      "appVersion": "0.1.0+d063809+changes",
+      "sourceHash": "06a391f37461061e",
+      "capturedAt": "2026-12-08T11:42:51.815Z",
+      "appVersion": "0.1.0+77f5713+changes",
       "files": {
         "ar": {
           "desktop": {
@@ -2480,7 +2480,7 @@
             "src": "/guide/shots/en/mobile/transfers.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 78620
+            "bytes": 78634
           }
         }
       }
@@ -2521,9 +2521,9 @@
       }
     },
     "wallets": {
-      "sourceHash": "c12dd5854128defa",
-      "capturedAt": "2026-12-08T09:37:35.161Z",
-      "appVersion": "0.1.0+d063809+changes",
+      "sourceHash": "7f76205188d3cd64",
+      "capturedAt": "2026-12-08T11:40:21.476Z",
+      "appVersion": "0.1.0+77f5713+changes",
       "files": {
         "ar": {
           "desktop": {
@@ -2536,7 +2536,7 @@
             "src": "/guide/shots/ar/mobile/wallets.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 77571
+            "bytes": 77219
           }
         },
         "en": {
@@ -2544,7 +2544,7 @@
             "src": "/guide/shots/en/desktop/wallets.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 89120
+            "bytes": 89172
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/wallets.jpg",

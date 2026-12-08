@@ -61,3 +61,35 @@ export function removalMessage(i: Pick<PaymentInstrument, 'name' | 'usageCount'>
     ? t('«{0}» مستخدمة في {1} عملية، لذلك ستُؤرشف ولن تُحذف — تبقى ظاهرة في تلك العمليات ولا تُعرض في العمليات الجديدة.', [i.name, i.usageCount])
     : t('ستُحذف «{0}» نهائياً لأنها غير مستخدمة في أي عملية. لا يتغير أي رصيد.', [i.name]);
 }
+
+/**
+ * The «paid from» / «received in» picker: one list where a wallet and each of its instruments are side by side
+ * («InstaPay», then «InstaPay · البنك الأهلي»), so choosing the card chooses its wallet with it. The balance still
+ * changes in the wallet only. A value is `walletId` or `walletId:instrumentId`.
+ */
+export interface PayFromOption {
+  value: string;
+  walletId: number;
+  instrument: PaymentInstrument | null;
+}
+
+export const payFromValue = (walletId: string, instrumentId: string): string => (walletId ? (instrumentId ? `${walletId}:${instrumentId}` : walletId) : '');
+
+export function parsePayFrom(value: string): { walletId: string; instrumentId: string } {
+  const [walletId = '', instrumentId = ''] = value.split(':');
+  return { walletId, instrumentId };
+}
+
+/** Each wallet, then the instruments a record on it can name (its active ones; an edit's own kept on its wallet). */
+export function payFromOptions(
+  wallets: readonly InstrumentWallet[] | undefined,
+  instruments: readonly PaymentInstrument[] | undefined,
+  keep?: { walletId: number; instrumentId: number | null } | null,
+): PayFromOption[] {
+  const out: PayFromOption[] = [];
+  for (const w of wallets ?? []) {
+    out.push({ value: String(w.id), walletId: w.id, instrument: null });
+    for (const i of instrumentChoices(instruments, w, keep?.walletId === w.id ? keep.instrumentId : null)) out.push({ value: `${w.id}:${i.id}`, walletId: w.id, instrument: i });
+  }
+  return out;
+}

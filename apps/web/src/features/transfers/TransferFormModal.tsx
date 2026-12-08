@@ -24,8 +24,8 @@ import { transferSavedMessage } from '../transactions/messages';
 import { newRequestId } from '../../lib/request-id';
 import { t } from '@pfm/shared';
 import { useInstruments } from '../instruments/hooks';
-import { instrumentAfterWalletChange } from '../instruments/logic';
-import { InstrumentSelect } from '../instruments/ui';
+import { instrumentAfterWalletChange, instrumentLabel, parsePayFrom, payFromOptions, payFromValue } from '../instruments/logic';
+
 import { type ConversionValue, ConversionFields, ConversionReview, conversionOf, conversionPayload, emptyConversion, useConversion } from '../currency/ConversionFields';
 
 export function TransferFormModal({
@@ -58,6 +58,12 @@ export function TransferFormModal({
     const key = side === 'from' ? 'fromInstrumentId' : 'toInstrumentId';
     set(key, instrumentAfterWalletChange(instruments.data, form[key], id));
   };
+  /** A side's one list: a wallet, or one of its cards / apps (choosing the card chooses its wallet with it). */
+  const choosePayFrom = (side: 'from' | 'to', value: string) => {
+    const { walletId, instrumentId } = parsePayFrom(value);
+    if (walletId !== form[side === 'from' ? 'fromWalletId' : 'toWalletId']) chooseSide(side, walletId);
+    set(side === 'from' ? 'fromInstrumentId' : 'toInstrumentId', instrumentId);
+  };
   const busy = create.isPending || update.isPending;
   // One key per transfer being entered: a retried or double-sent request returns the same transfer and fee.
   const [requestId] = useState(() => newRequestId());
@@ -69,6 +75,17 @@ export function TransferFormModal({
   const options = selectableOptions(wallets.data, transfer?.fromWalletId, transfer?.toWalletId);
   const from = wallets.data?.find((w) => String(w.id) === form.fromWalletId);
   const to = wallets.data?.find((w) => String(w.id) === form.toWalletId);
+  // Each side: its wallets, then the cards / apps that reach their money (an edit's own kept on its wallet).
+  const fromChoices = payFromOptions(options, instruments.data, transfer ? { walletId: transfer.fromWalletId, instrumentId: transfer.fromInstrumentId ?? null } : null);
+  const toChoices = payFromOptions(
+    options.filter((o) => String(o.id) !== form.fromWalletId),
+    instruments.data,
+    transfer ? { walletId: transfer.toWalletId, instrumentId: transfer.toInstrumentId ?? null } : null,
+  );
+  const sideLabel = (p: (typeof fromChoices)[number]) => {
+    const w = options.find((o) => o.id === p.walletId)!;
+    return p.instrument ? `${walletOptionLabel(w)} · ${instrumentLabel(p.instrument)}` : walletOptionLabel(w);
+  };
   const isConversion = !!from && !!to && from.currency !== to.currency;
   const converting = useConversion({ from, to, date: form.date, amount: form.amount, value: conversion, recorded: transfer?.toAmount ? transfer : undefined });
 
@@ -169,42 +186,36 @@ export function TransferFormModal({
       <form id="transfer-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         {reviewing && from && to && <ConversionReview state={converting} from={from} to={to} balances={conversionBalances} />}
         <div hidden={reviewing} className="flex flex-col gap-4">
-        <SelectField label={t('من محفظة')} required value={form.fromWalletId} onChange={(e) => chooseSide('from', e.target.value)} error={errors.fromWalletId}>
+        <SelectField
+          label={t('من محفظة')}
+          required
+          value={payFromValue(form.fromWalletId, form.fromInstrumentId)}
+          onChange={(e) => choosePayFrom('from', e.target.value)}
+          error={errors.fromWalletId ?? errors.fromInstrumentId}
+          hint={fromChoices.some((p) => p.instrument) ? t('المحفظة، أو الكارت أو التطبيق الذي حوّلت به منها.') : undefined}
+        >
           <option value="">{t('اختر المحفظة المحوَّل منها…')}</option>
-          {options.map((o) => (
-            <option key={o.id} value={o.id}>
-              {walletOptionLabel(o)}
+          {fromChoices.map((p) => (
+            <option key={p.value} value={p.value}>
+              {sideLabel(p)}
             </option>
           ))}
         </SelectField>
-        <InstrumentSelect
-          label={t('وسيلة الدفع من «{0}»', [from?.name ?? ''])}
-          instruments={instruments.data}
-          wallet={from}
-          value={form.fromInstrumentId}
-          keepId={transfer && form.fromWalletId === String(transfer.fromWalletId) ? transfer.fromInstrumentId : null}
-          onChange={(id) => set('fromInstrumentId', id)}
-          error={errors.fromInstrumentId}
-        />
-        <SelectField label={t('إلى محفظة')} required value={form.toWalletId} onChange={(e) => chooseSide('to', e.target.value)} error={errors.toWalletId}>
+        <SelectField
+          label={t('إلى محفظة')}
+          required
+          value={payFromValue(form.toWalletId, form.toInstrumentId)}
+          onChange={(e) => choosePayFrom('to', e.target.value)}
+          error={errors.toWalletId ?? errors.toInstrumentId}
+          hint={toChoices.some((p) => p.instrument) ? t('المحفظة، أو الكارت أو التطبيق الذي استلمت عليه.') : undefined}
+        >
           <option value="">{t('اختر المحفظة المحوَّل إليها…')}</option>
-          {options
-            .filter((o) => String(o.id) !== form.fromWalletId)
-            .map((o) => (
-              <option key={o.id} value={o.id}>
-                {walletOptionLabel(o)}
-              </option>
-            ))}
+          {toChoices.map((p) => (
+            <option key={p.value} value={p.value}>
+              {sideLabel(p)}
+            </option>
+          ))}
         </SelectField>
-        <InstrumentSelect
-          label={t('وسيلة الاستلام في «{0}»', [to?.name ?? ''])}
-          instruments={instruments.data}
-          wallet={to}
-          value={form.toInstrumentId}
-          keepId={transfer && form.toWalletId === String(transfer.toWalletId) ? transfer.toInstrumentId : null}
-          onChange={(id) => set('toInstrumentId', id)}
-          error={errors.toInstrumentId}
-        />
 
         <div className="grid gap-4 sm:grid-cols-2">
           <MoneyField label={t('المبلغ')} required currency={from?.currency} value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} hint={isConversion ? t('بعملة «{0}» ({1})', [from.name, from.currency]) : undefined} />

@@ -28,6 +28,8 @@ import { CardDebtLine, CardOwed, splitCards } from './cards';
 import { WalletBreakdown } from './WalletBreakdown';
 import { WalletSettingsCard } from './WalletSettingsCard';
 import { WalletInstruments } from '../instruments/WalletInstruments';
+import { useInstruments } from '../instruments/hooks';
+import { WalletInstrumentLine } from '../instruments/ui';
 import { WalletConsolidations } from '../consolidation/WalletConsolidations';
 import { WalletStatement } from './WalletStatement';
 
@@ -181,6 +183,8 @@ export function MobileWalletList({
 /** A wallet's card: its colour, name and type, the balance, the opening balance and the 30-day trend (line, change, period). Tapping it opens the wallet. */
 function WalletCard({ w, trend, trendsLoading, onOpen }: { w: WalletListItem; trend: WalletTrend | undefined; trendsLoading: boolean; onOpen: () => void }) {
   const Icon = TYPE_ICON[w.type];
+  // Its payment methods (one shared list, fetched once for the page).
+  const instruments = useInstruments();
   return (
     <MoneyCurrency currency={w.currency}>
       <button
@@ -223,6 +227,7 @@ function WalletCard({ w, trend, trendsLoading, onOpen }: { w: WalletListItem; tr
         <span className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
           {t('افتتاحي')} <MoneyText value={w.openingBalance} />
         </span>
+        <WalletInstrumentLine walletId={w.id} instruments={instruments.data} className="mt-1" />
         <span className="mt-1 border-t border-slate-100 pt-1 dark:border-slate-800">
           <MiniTrend trend={trend} loading={trendsLoading} />
         </span>

@@ -10,6 +10,8 @@
  *   before or after any other card, or move it with the arrow buttons (or
  *   the arrow keys on the handle), then save.
  */
+import { useInstruments } from '../instruments/hooks';
+import { WalletInstrumentLine } from '../instruments/ui';
 import { MoneyText } from '../../components/ui/Card';
 import { MoneyCurrency } from '../../lib/currency';
 import { CurrencyTag } from '../currency/ui';
@@ -116,6 +118,8 @@ const CARD =
 /** A wallet card you can select (shows its details below). */
 /** `trend`: the wallet's mini trend (the wallets page passes it; loading while the trends load). */
 export function WalletCard({ w, active, onSelect, trend }: { w: WalletListItem; active: boolean; onSelect: () => void; trend?: { data: WalletTrend | undefined; loading: boolean } }) {
+  // Its payment methods (one shared list, fetched once for the page).
+  const instruments = useInstruments();
   return (
     <button
       type="button"
@@ -131,6 +135,7 @@ export function WalletCard({ w, active, onSelect, trend }: { w: WalletListItem; 
     >
       <span className="absolute inset-x-0 top-0 h-0.5" style={{ backgroundColor: w.color }} aria-hidden />
       <CardBody w={w} footer={trend && <MiniTrend trend={trend.data} loading={trend.loading} />} />
+      <WalletInstrumentLine walletId={w.id} instruments={instruments.data} className="mt-2" />
     </button>
   );
 }

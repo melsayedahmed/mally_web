@@ -12448,4 +12448,11 @@ export const en: Dictionary = {
   "استرداد من «{0}» — المتبقي منه {1}": "Refund of “{0}” — {1} left",
   "مشتريات البطاقة الائتمانية تُصحَّح من صفحة البطاقة (رصيد دائن على الكشف)، وليس باسترداد": "Credit card purchases are corrected from the card's page (a credit on the statement), not with a refund",
   "الاسترداد للمصروفات العادية فقط؛ هذا المصروف يُدار من شاشته الأصلية": "Refunds are for ordinary expenses only; this expense is managed from its own screen",
+  // One «paid from» list: a wallet and its cards / apps
+  "دفعت من": "Paid from",
+  "استلمت في": "Received in",
+  "المحفظة، أو الكارت أو التطبيق الذي دفعت به منها — الرصيد يتغير في المحفظة وحدها.": "The wallet, or the card or app you paid with from it — only the wallet’s balance changes.",
+  "المحفظة، أو الكارت أو التطبيق الذي استلمت عليه — الرصيد يتغير في المحفظة وحدها.": "The wallet, or the card or app you received it on — only the wallet’s balance changes.",
+  "المحفظة، أو الكارت أو التطبيق الذي حوّلت به منها.": "The wallet, or the card or app you sent it with.",
+  "المحفظة، أو الكارت أو التطبيق الذي استلمت عليه.": "The wallet, or the card or app you received it on.",
 };

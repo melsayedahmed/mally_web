@@ -77,3 +77,19 @@ export function InstrumentName({ name, className }: { name: string | null | unde
     </span>
   );
 }
+
+/**
+ * On a wallet's card: the cards and apps that reach its money («البنك الأهلي · إنستاباي»), so a payment method is seen
+ * where its wallet is. Nothing for a wallet without active ones. The balance on the card is the wallet's alone.
+ */
+export function WalletInstrumentLine({ walletId, instruments, className }: { walletId: number; instruments: readonly PaymentInstrument[] | undefined; className?: string }) {
+  const names = (instruments ?? []).filter((i) => i.walletId === walletId && i.status === 'active').map((i) => instrumentLabel(i));
+  if (names.length === 0) return null;
+  return (
+    <span className={cn('flex min-w-0 items-center gap-1 text-xs text-slate-500 dark:text-slate-400', className)} title={names.join(' · ')}>
+      <CreditCard className="size-3.5 shrink-0" aria-hidden />
+      <span className="sr-only">{t('وسائل الدفع')}: </span>
+      <span className="truncate">{names.join(' · ')}</span>
+    </span>
+  );
+}
