@@ -30,9 +30,10 @@ const common = {
   target: 'node22',
   sourcemap: true,
   legalComments: 'none',
-  // PGlite is the local-development driver (loaded only without DATABASE_URL); pg-native is optional.
+  // PGlite is the local-development driver (loaded only without DATABASE_URL); pg-native is optional; unzipper (under
+  // exceljs) requires @aws-sdk/client-s3 only to read from S3, which the app never does.
   // Native packages (sharp) are shipped beside the bundle instead (copyNativeDeps below).
-  external: ['@electric-sql/pglite', 'pg-native', ...NATIVE_PACKAGES],
+  external: ['@electric-sql/pglite', 'pg-native', '@aws-sdk/client-s3', ...NATIVE_PACKAGES],
   // CommonJS dependencies (fastify, pg) call require() for Node built-ins.
   banner: { js: "import { createRequire as __bannerCreateRequire } from 'node:module'; const require = __bannerCreateRequire(import.meta.url);" },
   logLevel: 'warning',
