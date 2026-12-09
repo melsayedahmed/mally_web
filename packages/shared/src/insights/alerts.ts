@@ -13,8 +13,9 @@ import { type MoneyString } from '../money';
 import { nonNegativeMoney } from '../validation/primitives';
 
 export interface AlertSettings {
+  /** Off until the user turns it on and writes their own limit (no limit fits every account). */
   lowBalanceEnabled: boolean;
-  /** A wallet (not a credit card, account currency) below this is reported. */
+  /** A wallet (not a credit card, account currency) below this is reported; 0 until the user writes one. */
   lowBalanceThreshold: MoneyString;
   spendingChangeEnabled: boolean;
   /** A category's month so far this much above its usual (percent, 10–500). */
@@ -32,8 +33,8 @@ export interface AlertSettings {
 }
 
 export const DEFAULT_ALERT_SETTINGS: AlertSettings = {
-  lowBalanceEnabled: true,
-  lowBalanceThreshold: '1000.00',
+  lowBalanceEnabled: false,
+  lowBalanceThreshold: '0.00',
   spendingChangeEnabled: true,
   spendingChangePercent: 30,
   anomaliesEnabled: true,

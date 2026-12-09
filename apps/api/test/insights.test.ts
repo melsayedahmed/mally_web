@@ -167,12 +167,16 @@ describe('insights on a realistic account', () => {
 describe('alert settings, the alerts list and the daily job', () => {
   it('defaults, validated changes kept, a low balance raised by the account’s own threshold', async () => {
     const d = (await ctx.get('/api/insights/alert-settings')).body.data;
-    expect(d).toMatchObject({ lowBalanceThreshold: '1000.00', spendingChangePercent: 30, dueDays: 3, updatedAt: null });
+    expect(d).toMatchObject({ lowBalanceEnabled: false, lowBalanceThreshold: '0.00', spendingChangePercent: 30, dueDays: 3, updatedAt: null });
+    // Off by default: no low-balance alert until the user writes their own limit.
+    expect(((await ctx.get('/api/insights/alerts')).body.data.alerts as { kind: string }[]).some((a) => a.kind === 'low_balance')).toBe(false);
+    expect((await ctx.put('/api/insights/alert-settings', { lowBalanceEnabled: true })).status).toBe(400);
+    expect((await ctx.put('/api/insights/alert-settings', { lowBalanceEnabled: true, lowBalanceThreshold: '0' })).status).toBe(400);
     expect((await ctx.put('/api/insights/alert-settings', { spendingChangePercent: 5 })).status).toBe(400);
     expect((await ctx.put('/api/insights/alert-settings', { dueDays: 31 })).status).toBe(400);
     expect((await ctx.put('/api/insights/alert-settings', { lowBalanceThreshold: '-1' })).status).toBe(400);
-    const saved = (await ctx.put('/api/insights/alert-settings', { lowBalanceThreshold: '25000.00', dueDays: 7 })).body.data;
-    expect(saved).toMatchObject({ lowBalanceThreshold: '25000.00', dueDays: 7, spendingChangePercent: 30 });
+    const saved = (await ctx.put('/api/insights/alert-settings', { lowBalanceEnabled: true, lowBalanceThreshold: '25000.00', dueDays: 7 })).body.data;
+    expect(saved).toMatchObject({ lowBalanceEnabled: true, lowBalanceThreshold: '25000.00', dueDays: 7, spendingChangePercent: 30 });
     const alerts = (await ctx.get('/api/insights/alerts')).body.data.alerts as { kind: string; params: { walletId: number } }[];
     const low = alerts.filter((a) => a.kind === 'low_balance').map((a) => a.params.walletId);
     expect(low).toContain(cash); // 20,000 < 25,000
@@ -184,7 +188,7 @@ describe('alert settings, the alerts list and the daily job', () => {
 
   it('the daily job saves the snapshot and notifies once (never twice for the same alert)', async () => {
     await scenario();
-    await ctx.put('/api/insights/alert-settings', { lowBalanceThreshold: '25000.00' });
+    await ctx.put('/api/insights/alert-settings', { lowBalanceEnabled: true, lowBalanceThreshold: '25000.00' });
     const job = () => ctx.app.inject({ method: 'GET', url: '/api/internal/daily-jobs', headers: { authorization: `Bearer ${TEST_CRON_SECRET}` } });
     const run1 = await job();
     expect(run1.statusCode, run1.body).toBe(200);
@@ -221,11 +225,11 @@ describe('alert settings, the alerts list and the daily job', () => {
 
   it('another account sees none of it', async () => {
     await scenario();
-    await ctx.put('/api/insights/alert-settings', { lowBalanceThreshold: '25000.00' });
+    await ctx.put('/api/insights/alert-settings', { lowBalanceEnabled: true, lowBalanceThreshold: '25000.00' });
     await ctx.get('/api/insights/net-worth');
     const other = await ctx.registerUser('other-insights@example.com', testPhone());
     const get = async (url: string) => (await ctx.request('GET', url, undefined, other.cookie)).body.data;
-    expect((await get('/api/insights/alert-settings')).lowBalanceThreshold).toBe('1000.00');
+    expect((await get('/api/insights/alert-settings')).lowBalanceThreshold).toBe('0.00');
     expect((await get('/api/insights/anomalies')).anomalies).toEqual([]);
     expect((await get('/api/insights/recurring')).candidates).toEqual([]);
     expect((await get('/api/insights/net-worth')).history).toHaveLength(1); // its own first snapshot only

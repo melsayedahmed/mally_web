@@ -66,7 +66,8 @@ describe('a wallet of type "card" without a credit card is an ordinary wallet', 
     expect(report.money.creditCardDebt).toBe('500.00');
   });
 
-  it('low-balance alert: raised for the legacy "card" wallet (180 < 1,000), never for the credit card', async () => {
+  it('low-balance alert (the user’s limit 1,000): raised for the legacy "card" wallet (180), never for the credit card', async () => {
+    await ok(ctx.put('/api/insights/alert-settings', { lowBalanceEnabled: true, lowBalanceThreshold: '1000.00' }));
     const alerts = (await ok<{ alerts: { kind: string; params: { walletId: number } }[] }>(ctx.get('/api/insights/alerts'))).alerts;
     const low = alerts.filter((a) => a.kind === 'low_balance').map((a) => a.params.walletId);
     expect(low).toContain(legacy);

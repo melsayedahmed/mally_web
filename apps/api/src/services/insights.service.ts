@@ -59,6 +59,7 @@ import {
   thinHistory,
 } from '@pfm/shared';
 import type { Database, Queryable } from '../db/client';
+import { ValidationError } from '../lib/errors';
 import { runAsTenant } from '../db/tenant';
 import type { MarketData } from '../market-data/provider';
 import { plansFor } from './asset-plans.service';
@@ -493,6 +494,8 @@ const COLUMNS: Record<keyof AlertSettingsUpdate, string> = {
 export function saveAlertSettings(db: Database, input: AlertSettingsUpdate): Promise<AlertSettings> {
   return db.transaction(async (tx) => {
     const merged = { ...(await getAlertSettings(tx)), ...input };
+    // The low-balance alert has no limit of ours: turned on, it needs the user's own.
+    if (merged.lowBalanceEnabled && !Money.of(merged.lowBalanceThreshold).isPositive()) throw new ValidationError({ lowBalanceThreshold: 'اكتب الحد اللي تحب يوصلك تنبيه لما الرصيد يقل عنه' });
     const keys = Object.keys(COLUMNS) as (keyof AlertSettingsUpdate)[];
     const { rows } = await tx.query<SettingsRow>(
       `INSERT INTO alert_settings (${keys.map((k) => COLUMNS[k]).join(', ')}) VALUES (${keys.map((_, i) => `$${i + 1}`).join(', ')})
