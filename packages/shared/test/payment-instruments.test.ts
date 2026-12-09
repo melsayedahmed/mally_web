@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   INSTRUMENT_KINDS,
+  cardLastFour,
   INSTRUMENT_KIND_LABELS,
   expenseCreateSchema,
   expenseListQuerySchema,
@@ -83,5 +84,16 @@ describe('records made with an instrument (P1·S5)', () => {
     expect(incomeListQuerySchema.parse({ instrumentId: '5' }).instrumentId).toBe(5);
     expect(transferListQuerySchema.parse({ instrumentId: '5' }).instrumentId).toBe(5);
     expect(expenseListQuerySchema.parse({})).not.toHaveProperty('instrumentId');
+  });
+});
+
+describe('cardLastFour (a new bank account’s card: only the last 4 digits leave the form)', () => {
+  it('reads the last 4 digits, or the whole number with spaces, dashes or Arabic digits', () => {
+    expect(cardLastFour('')).toBe('');
+    expect(cardLastFour('4821')).toBe('4821');
+    expect(cardLastFour('4111 1111 1111 1234')).toBe('1234');
+    expect(cardLastFour('5078-0300-1234-5678')).toBe('5678');
+    expect(cardLastFour('٤٨٢١')).toBe('4821');
+    for (const bad of ['482', '12345', '48a1', '1'.repeat(20)]) expect(cardLastFour(bad), bad).toBeNull();
   });
 });

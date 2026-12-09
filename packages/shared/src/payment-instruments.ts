@@ -45,6 +45,17 @@ const lastFour = z
   .union([z.string().trim().regex(/^\d{4}$/, { error: t('آخر 4 أرقام فقط') }), z.literal(''), z.null()])
   .optional()
   .transform((v) => (v ? v : null));
+/**
+ * A card's last 4 digits from «آخر 4 أرقام» or the whole number as typed (spaces, dashes, Arabic digits): '' when
+ * empty, null when it is neither. Only these 4 digits are ever sent: the whole number stays in the form.
+ */
+export function cardLastFour(raw: string): string | null {
+  const digits = raw.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[\s-]/g, '');
+  if (!digits) return '';
+  if (!/^\d+$/.test(digits) || !(digits.length === 4 || (digits.length >= 12 && digits.length <= 19))) return null;
+  return digits.slice(-4);
+}
+
 const choice = <T extends readonly [string, ...string[]]>(values: T) => z.enum(values, { error: t('قيمة غير صالحة') });
 
 export const instrumentCreateSchema = z

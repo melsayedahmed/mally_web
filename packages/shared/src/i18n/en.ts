@@ -12508,4 +12508,13 @@ export const en: Dictionary = {
   "القالب لازم يكون فيه {amount}": "A template must contain {amount}",
   "القالب ده موجود بالفعل لنفس المرسل": "This template already exists for this sender",
   "القالب غير موجود": "Template not found",
+  "كارت {0}": "{0} card",
+  "كارت الحساب": "Account card",
+  "اسم البنك (اختياري)": "Bank name (optional)",
+  "مثل: البنك الأهلي": "e.g. National Bank of Egypt",
+  "رقم الكارت (اختياري)": "Card number (optional)",
+  "آخر 4 أرقام أو الرقم كله": "Last 4 digits or the whole number",
+  "بنحفظ آخر 4 أرقام بس عشان نعرف الكارت في العمليات ورسائل البنك — رقم الكارت كله مش بيتبعت ولا بيتحفظ.": "Only the last 4 digits are kept, to recognise the card in transactions and bank messages — the full card number is never sent or stored.",
+  "اكتب آخر 4 أرقام من الكارت أو رقمه كله": "Enter the card's last 4 digits or its full number",
+  "تمت إضافة المحفظة، بس الكارت ما اتضافش — ضيفه من صفحة المحفظة ← وسائل الدفع": "The wallet was added, but the card wasn't — add it from the wallet's page → Payment methods",
 };
