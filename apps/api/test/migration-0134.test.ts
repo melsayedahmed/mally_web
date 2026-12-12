@@ -14,7 +14,7 @@ describe('migration 0134_sms_templates', () => {
     const before = await tables();
     expect(before).not.toContain('sms_templates');
 
-    expect((await runMigrations(db)).applied).toEqual(['0134_sms_templates']);
+    expect((await runMigrations(db)).applied).toEqual(['0134_sms_templates', '0135_gold_calculator_karats', '0136_instrument_fees']);
 
     expect(await tables()).toEqual([...before, 'sms_templates'].sort());
     expect((await db.query('SELECT count(*)::int AS n FROM sms_templates')).rows[0]).toEqual({ n: 0 });

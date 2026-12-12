@@ -1,4 +1,4 @@
-import type { GoldCalculatorView, GoldOverview, Metal, MetalPurity, GoldPrice, GoldPriceHistory, GoldReport, GoldSaleItem, GoldTransactionItem, GoldWeightPriceItem } from '@pfm/shared';
+import type { GoldCalculatorView, GoldKarat, GoldOverview, Metal, MetalPurity, GoldPrice, GoldPriceHistory, GoldReport, GoldSaleItem, GoldTransactionItem, GoldWeightPriceItem } from '@pfm/shared';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 
@@ -50,18 +50,18 @@ export function useGoldMutations() {
   };
 }
 
-const CALCULATOR_KEY = ['gold', 'calculator'];
+const calculatorKey = (karat: GoldKarat) => ['gold', 'calculator', karat];
 
-/** The account's gold calculator (حاسبة الذهب): L2 / L3 and its rows with buy and sell prices. */
-export function useGoldCalculator() {
-  return useQuery({ queryKey: CALCULATOR_KEY, queryFn: () => api.get<GoldCalculatorView>('/gold/calculator') });
+/** The account's gold calculator of one karat (حاسبة الذهب, 24 by default): that karat's L2 / L3 and its rows with buy and sell prices. */
+export function useGoldCalculator(karat: GoldKarat = 24) {
+  return useQuery({ queryKey: calculatorKey(karat), queryFn: () => api.get<GoldCalculatorView>(`/gold/calculator?karat=${karat}`) });
 }
 
-/** Rows value the gold (exact-weight 24K purchases), so the gold page, the dashboard and the reports refresh too. */
+/** Rows value the gold (pieces of their karat and exact weight), so the gold page, the dashboard and the reports refresh too. */
 export function useGoldCalculatorMutations() {
   const qc = useQueryClient();
   const refresh = (view: GoldCalculatorView) => {
-    qc.setQueryData(CALCULATOR_KEY, view);
+    qc.setQueryData(calculatorKey(view.karat), view);
     return Promise.all(['gold', 'dashboard', 'reports'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
   };
   return {

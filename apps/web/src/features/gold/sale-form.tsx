@@ -68,7 +68,6 @@ export function GoldSaleModal({
 }) {
   const silver = metal === 'silver';
   const wallets = useMasterList('wallets');
-  const calculator = useGoldCalculator();
   const weightPrices = useWeightPrices();
   const { createSale, updateSale } = useGoldMutations();
   const [requestId] = useState(newRequestId);
@@ -85,6 +84,8 @@ export function GoldSaleModal({
   });
   const busy = createSale.isPending || updateSale.isPending;
   const piece = pieces.find((p) => p.id === Number(form.sourcePurchaseId)) ?? null;
+  // The calculator of the chosen piece's own karat (a 21K piece is valued from 21K rows at the 21K price).
+  const calculator = useGoldCalculator(silver || !piece ? 24 : (piece.karat as GoldKarat));
   // Pieces with gold left (and the sale's own piece when editing).
   const choices = pieces.filter((p) => !new FinanceDecimal(p.remainingGrams).isZero() || p.id === sale?.sourcePurchaseId);
   const records = sales;
@@ -123,7 +124,7 @@ export function GoldSaleModal({
     : silver
       ? silverPieceSaleValue({ karat: weighed.karat, weightGrams: form.weightGrams }, latestPrices).saleValue
       : calculator.data && weightPrices.data
-        ? goldPurchaseSaleValue({ karat: weighed.karat as GoldKarat, weightGrams: form.weightGrams }, { calculator: calculator.data.rows, prices: calculator.data.prices, weightPrices: weightPrices.data }).saleValue
+        ? goldPurchaseSaleValue({ karat: weighed.karat as GoldKarat, weightGrams: form.weightGrams }, { calculator: calculator.data.rows, prices: null, pricesByKarat: { [calculator.data.karat]: calculator.data.prices }, weightPrices: weightPrices.data }).saleValue
         : null;
   const walletName = form.useWallet && form.walletId ? (wallets.data?.find((w) => w.id === Number(form.walletId))?.name ?? null) : null;
 

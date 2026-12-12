@@ -283,7 +283,7 @@ export const openingBalanceMessage = (problem: OpeningBalanceProblem): string =>
  */
 const positiveAmount = z.union([positiveMoney, z.literal(''), z.null()]).optional().transform((v) => (v === '' || v === undefined ? null : v));
 const feePercent = z.union([ratePercent, z.literal(''), z.null()]).optional().transform((v) => (v === '' || v === undefined ? null : v));
-const transferFeeFields = {
+export const transferFeeFields = {
   transferFeeEnabled: z.boolean({ error: MSG.invalid }),
   transferFeeMethod: z.union([choice(TRANSFER_FEE_METHODS), z.literal(''), z.null()]).optional().transform((v) => (v === '' || v === undefined ? null : v)),
   /** The fee itself (fixed), or a base added to a percentage / per-unit fee. */
@@ -301,7 +301,7 @@ const patchable = <T extends z.ZodType>(schema: T) =>
   z.union([schema, z.literal(''), z.null()]).optional().transform((v) => (v === '' ? null : v) as z.output<T> | null | undefined);
 
 /** Same rule the service applies to the stored wallet merged with a patch. */
-function refineTransferFee(w: Partial<Record<keyof typeof transferFeeFields, unknown>>, ctx: z.RefinementCtx) {
+export function refineTransferFee(w: Partial<Record<keyof typeof transferFeeFields, unknown>>, ctx: z.RefinementCtx) {
   if (!w.transferFeeEnabled) return;
   const problem = transferFeeRuleProblem(walletTransferFeeRule(w as unknown as WalletTransferFeeFields));
   if (problem) ctx.addIssue({ code: 'custom', message: problem.message, path: [problem.field] });
@@ -334,6 +334,20 @@ export const walletCreateSchema = z
   .superRefine(refineTransferFee);
 export type WalletCreateInput = z.input<typeof walletCreateSchema>;
 export type WalletCreate = z.infer<typeof walletCreateSchema>;
+
+/** The fee fields of a patch (a wallet's or a payment method's): an omitted field stays as stored; '' or null clears it. */
+export const transferFeePatchFields = {
+  transferFeeEnabled: transferFeeFields.transferFeeEnabled.optional(),
+  transferFeeMethod: patchable(choice(TRANSFER_FEE_METHODS)),
+  transferFeeFixed: patchable(nonNegativeMoney),
+  transferFeePercent: patchable(ratePercent),
+  transferFeePerUnit: patchable(nonNegativeMoney),
+  transferFeeUnitAmount: patchable(positiveMoney),
+  transferFeeUnitRounding: transferFeeFields.transferFeeUnitRounding.optional(),
+  transferFeeMin: patchable(nonNegativeMoney),
+  transferFeeMax: patchable(nonNegativeMoney),
+  transferFeePayer: transferFeeFields.transferFeePayer.optional(),
+};
 
 export const walletUpdateSchema = z
   .object({
@@ -1109,6 +1123,8 @@ export const associationPaymentCreateSchema = z.object({
    * installment — default on. Only the choice is sent: the fee and the total are always worked out by the server.
    */
   applyFee: z.boolean().optional(),
+  /** How it was paid (InstaPay, a card… of the paying wallet): its own fee applies in place of the wallet's when it has one. */
+  instrumentId: instrumentRef,
 });
 export type AssociationPaymentCreate = z.infer<typeof associationPaymentCreateSchema>;
 
@@ -1126,8 +1142,10 @@ export const associationPaymentUpdateSchema = z.object({
   date: isoDate.optional(),
   walletId: entityId.optional(),
   notes: optionalText().optional(),
-  /** Changing it (or the wallet) works the fee out again with the wallet's current rule. */
+  /** Changing it (or the wallet, or the payment method) works the fee out again with the current rule. */
   applyFee: z.boolean().optional(),
+  /** Omitted keeps it, null removes it. */
+  instrumentId: instrumentRef,
 });
 export type AssociationPaymentUpdate = z.infer<typeof associationPaymentUpdateSchema>;
 
@@ -1367,9 +1385,14 @@ export const goldCalculatorRowSchema = z.object({
   weightGrams: calculatorGrams,
   commissionPerGram: calculatorAmount,
   cashbackPerGram: calculatorAmount,
+  /** The karat the row prices (0135): its own commission and cash back on that karat's price. Older clients: 24. */
+  karat: goldKarat.default(24),
 });
 export type GoldCalculatorRowInput = z.infer<typeof goldCalculatorRowSchema>;
-export const goldCalculatorRowUpdateSchema = goldCalculatorRowSchema.partial();
+/** A row keeps its karat (another karat is another row). */
+export const goldCalculatorRowUpdateSchema = goldCalculatorRowSchema.omit({ karat: true }).partial();
+/** Which karat's calculator to read (default 24, as before 0135). */
+export const goldCalculatorQuerySchema = z.object({ karat: z.coerce.number().pipe(goldKarat).default(24) });
 export type GoldCalculatorRowUpdate = z.infer<typeof goldCalculatorRowUpdateSchema>;
 
 const durationYears = z

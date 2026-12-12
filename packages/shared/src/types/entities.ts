@@ -531,6 +531,9 @@ export interface AssociationPaymentItem extends AssociationPayment {
   /** Whether the paying wallet's fee was applied, and the fee charged on top of `amount` (a separate «رسوم التحويل» expense; 0 when none or reversed). */
   applyFee: boolean;
   feeAmount: MoneyString;
+  /** The payment method it was paid with (InstaPay, a card…; on its expense), whose own fee applies when it has one. */
+  instrumentId: number | null;
+  instrumentName: string | null;
   dueDate: IsoDate;
   /** Whole installment in one payment, or part of it. */
   kind: 'full' | 'partial';
@@ -722,10 +725,14 @@ export interface GoldCalculatorRowItem extends GoldCalculatorRow, Auditable {
   sellPrice: string | null;
 }
 
-/** The calculator: L2 / L3 (the latest 24K «سعر الذهب اليوم», null when none is recorded) and its rows. */
+/** The calculator of one karat: L2 / L3 (that karat's latest «سعر الذهب اليوم», null when none is recorded) and its rows. */
 export interface GoldCalculatorView {
+  /** The karat shown (24 unless asked for another, 0135). */
+  karat: GoldKarat;
   prices: { date: IsoDate; buyPricePerGram: MoneyString; sellPricePerGram: MoneyString } | null;
   rows: GoldCalculatorRowItem[];
+  /** How many rows each karat has (to show which karats have a calculator). */
+  rowCounts: Record<GoldKarat, number>;
 }
 
 export interface GoldPrice extends Auditable {

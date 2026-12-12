@@ -73,9 +73,11 @@ import * as repo from '../repositories/associations.repo';
 import { insertExpense, insertIncome } from '../repositories/ledger.repo';
 import { findNameConflict, getSystemCategory } from '../repositories/reference.repo';
 import { assertNotOnClosedStatement } from './credit-card-guards';
+import { readMemo } from '../lib/read-memo';
 import { type ExpenseFee, expenseFeeFor, syncFee } from './expense.service';
 import { requireWallet, requireWalletForEdit } from './guards';
 import { assertWalletCovers } from './wallet.service';
+import { checkEditedInstrument, instrumentOrNull, requireInstrumentFor } from './instruments.service';
 
 const NOT_FOUND = 'الجمعية غير موجودة';
 const PAYMENT_NOT_FOUND = 'الدفعة غير موجودة';
@@ -159,6 +161,10 @@ async function refreshStatus(q: Queryable, id: number): Promise<void> {
 // ---------------------------------------------------------------- read
 
 export async function listAssociations(q: Queryable, status?: AssociationStatus): Promise<AssociationListItem[]> {
+  return readMemo(`associations:${status ?? ''}`, () => readAssociations(q, status));
+}
+
+async function readAssociations(q: Queryable, status?: AssociationStatus): Promise<AssociationListItem[]> {
   const [rows, todayDate] = await Promise.all([repo.listAssociations(q, status), today()]);
   const turns = await repo.listTurns(
     q,
@@ -168,6 +174,10 @@ export async function listAssociations(q: Queryable, status?: AssociationStatus)
 }
 
 export async function getAssociation(q: Queryable, id: number): Promise<AssociationDetail> {
+  return readMemo(`association:${id}`, () => readAssociation(q, id));
+}
+
+async function readAssociation(q: Queryable, id: number): Promise<AssociationDetail> {
   const row = await repo.getAssociation(q, id);
   if (!row) throw new NotFoundError(NOT_FOUND);
   const [payments, payouts, turnRows, todayDate] = await Promise.all([repo.listPayments(q, id), repo.listPayouts(q, id), repo.listTurns(q, [id]), today()]);
@@ -207,7 +217,7 @@ export async function getAssociation(q: Queryable, id: number): Promise<Associat
 
 /** Every installment falling due in the month (several for weekly / biweekly associations) — each one whole, never split. */
 export async function getMonthlyObligations(q: Queryable, period: Period): Promise<MonthlyObligations> {
-  const rows = await repo.listAssociations(q);
+  const rows = await readMemo('associationRows', () => repo.listAssociations(q));
   return monthlyObligations(
     rows.map((r) => ({ id: r.id, name: r.name, ...termsOf(r), currentInstallment: paidOf(r).current, openPaid: r.openInstallmentPaid })),
     period,
@@ -430,9 +440,11 @@ export function payNextInstallment(db: Database, id: number, input: AssociationP
       throw new FinancialRuleError('INVALID_INPUT', 'تاريخ دفع القسط لا يمكن أن يسبق تاريخ بداية الجمعية', { field: 'date' });
     }
     const wallet = await requireWallet(tx, input.walletId, input.date);
-    // The wallet's fee on this payment, from its own rule — the client only says whether to apply it.
+    // How it was paid (InstaPay, a card… of this wallet): its own fee rule applies in place of the wallet's.
+    const instrument = input.instrumentId ? await requireInstrumentFor(tx, input.instrumentId, wallet) : null;
+    // The fee on this payment, from that rule — the client only says whether to apply it.
     const applyFee = input.applyFee ?? true;
-    const fee = expenseFeeFor(wallet, amount, applyFee);
+    const fee = expenseFeeFor(wallet, amount, applyFee, instrument);
     await assertWalletCovers(tx, wallet, Money.of(amount).plus(fee.amount).toString(), `قسط الجمعية «${a.name}»`);
 
     const category = await getSystemCategory(tx, ASSOCIATIONS_CATEGORY_NAME);
@@ -448,6 +460,7 @@ export function payNextInstallment(db: Database, id: number, input: AssociationP
       categoryId: category.id,
       description,
       notes: input.notes,
+      instrumentId: instrument?.id ?? null,
     });
     await recordFee(tx, expense.id, { walletId: input.walletId, date: input.date, label: description }, applyFee, fee);
     await repo.insertPayment(tx, {
@@ -480,20 +493,21 @@ export function updatePayment(db: Database, id: number, paymentId: number, patch
     const recorded = await repo.getPaymentFee(tx, payment.expenseTransactionId);
     const applyFee = patch.applyFee ?? recorded.applyFee;
     const moved = walletId !== payment.walletId;
-    // A new wallet or a new choice works the fee out again with the wallet's current rule; otherwise the recorded fee stays.
-    const refigure = moved || applyFee !== recorded.applyFee;
+    const wallet = await requireWalletForEdit(tx, walletId, date, moved);
+    const instrumentId = await checkEditedInstrument(tx, { patch: patch.instrumentId, existing: recorded.instrumentId, wallet, walletChanged: moved });
+    // A new wallet, payment method or choice works the fee out again with the current rule; otherwise the recorded fee stays.
+    const refigure = moved || applyFee !== recorded.applyFee || instrumentId !== recorded.instrumentId;
     if (date !== payment.date || refigure) {
       await assertNotOnClosedStatement(tx, 'expense', payment.expenseTransactionId);
       if (recorded.feeExpenseId) await assertNotOnClosedStatement(tx, 'expense', recorded.feeExpenseId);
     }
-    const wallet = await requireWalletForEdit(tx, walletId, date, moved);
-    const fee: ExpenseFee = refigure ? expenseFeeFor(wallet, payment.amount, applyFee) : { amount: recorded.feeAmount, rule: recorded.feeRule };
+    const fee: ExpenseFee = refigure ? expenseFeeFor(wallet, payment.amount, applyFee, await instrumentOrNull(tx, instrumentId)) : { amount: recorded.feeAmount, rule: recorded.feeRule };
     // The wallet must hold what it pays now: all of it when it is a new wallet; on the same wallet, what it already paid is released.
     const what = `قسط الجمعية «${a.name}»`;
     const debit = Money.of(payment.amount).plus(fee.amount).toString();
     if (moved) await assertWalletCovers(tx, wallet, debit, what);
     else if (Money.of(fee.amount).gt(recorded.feeAmount)) await assertWalletCovers(tx, wallet, debit, what, Money.of(payment.amount).plus(recorded.feeAmount).toString());
-    await repo.updatePaymentAndExpense(tx, payment, { date: patch.date, walletId: patch.walletId, notes: patch.notes });
+    await repo.updatePaymentAndExpense(tx, payment, { date: patch.date, walletId: patch.walletId, notes: patch.notes, instrumentId: instrumentId !== recorded.instrumentId ? instrumentId : undefined });
     const description = (await tx.query<{ description: string | null }>('SELECT description FROM expense_transactions WHERE id = $1', [payment.expenseTransactionId])).rows[0]?.description;
     await recordFee(tx, payment.expenseTransactionId, { walletId, date, label: description || a.name }, applyFee, fee);
     return getAssociation(tx, id);

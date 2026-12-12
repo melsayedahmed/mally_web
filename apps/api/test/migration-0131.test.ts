@@ -7,12 +7,14 @@
 import { describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app';
 import { runMigrations } from '../src/db/migrate';
+import { migrations } from '../src/db/migrations';
 import { TEST_PASSWORD, openTestDatabase, schemaBefore, testPhone } from './helpers';
 
 describe('migration 0131_payment_instruments', () => {
   it('adds a table and empty columns: no record, balance or report changes', async () => {
     const db = await openTestDatabase();
-    await runMigrations(db, schemaBefore('0131'));
+    // Today's API reads the calculator rows' karat (0135, independent of this migration): applied with the older schema.
+    await runMigrations(db, [...schemaBefore('0131'), ...migrations.filter((m) => m.id === '0135_gold_calculator_karats')]);
     // The free plan's limits are off, as in every API test (createTestContext): this test is about the data only.
     await db.query(`UPDATE billing_settings SET free_limits = (SELECT jsonb_object_agg(key, null) FROM jsonb_each(free_limits))`);
     const app = await buildApp({ db, failureDelayMs: 0, adminCacheMs: 0 });

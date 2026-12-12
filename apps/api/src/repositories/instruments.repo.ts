@@ -37,7 +37,7 @@ export async function insertInstrument(q: Queryable, input: InstrumentCreate): P
   return rows[0]!.id;
 }
 
-export async function updateInstrument(q: Queryable, id: number, patch: InstrumentUpdate): Promise<void> {
+export async function updateInstrument(q: Queryable, id: number, patch: Partial<InstrumentUpdate>): Promise<void> {
   const stmt = buildUpdate('payment_instruments', id, { ...patch });
   if (stmt) await q.query(stmt.sql, stmt.params);
 }

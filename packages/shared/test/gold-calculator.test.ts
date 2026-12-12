@@ -66,7 +66,10 @@ describe('gold calculator (the workbook calculator sheet)', () => {
 
   it('validates a row: positive weight (3 decimals), commission and cash back ≥ 0 with up to 4 decimals', () => {
     const ok = goldCalculatorRowSchema.safeParse({ weightGrams: '116.650', commissionPerGram: 65, cashbackPerGram: '17.00' });
-    expect(ok.success && ok.data).toEqual({ weightGrams: '116.65', commissionPerGram: '65', cashbackPerGram: '17' });
+    // No karat: a 24K row (as before karats, 0135).
+    expect(ok.success && ok.data).toEqual({ weightGrams: '116.65', commissionPerGram: '65', cashbackPerGram: '17', karat: 24 });
+    expect(goldCalculatorRowSchema.safeParse({ weightGrams: '5', commissionPerGram: '300', cashbackPerGram: '0', karat: 21 }).data?.karat).toBe(21);
+    expect(goldCalculatorRowSchema.safeParse({ weightGrams: '5', commissionPerGram: '300', cashbackPerGram: '0', karat: 20 }).success).toBe(false);
     for (const bad of [{ weightGrams: '0' }, { weightGrams: '-2' }, { weightGrams: '1.2345' }, { commissionPerGram: '-1' }, { cashbackPerGram: '1.23456' }, { commissionPerGram: 'NaN' }, { cashbackPerGram: '' }, { commissionPerGram: '1e2' }]) {
       expect(goldCalculatorRowSchema.safeParse({ weightGrams: '1', commissionPerGram: '1', cashbackPerGram: '1', ...bad }).success, JSON.stringify(bad)).toBe(false);
     }
@@ -92,5 +95,28 @@ describe("a purchase's sale value (the workbook's column D)", () => {
   it('without a gold price the calculator values nothing (the weight list still does)', () => {
     expect(goldPurchaseSaleValue({ karat: 24, weightGrams: '1' }, { ...sources, prices: null })).toEqual({ saleValue: null, valueSource: null });
     expect(goldPurchaseSaleValue({ karat: 24, weightGrams: '8' }, { ...sources, prices: null })).toMatchObject({ valueSource: 'weight_list' });
+  });
+});
+
+describe('a calculator per karat (0135)', () => {
+  const rows = [
+    { weightGrams: '5', commissionPerGram: '85', cashbackPerGram: '28.5' },
+    { weightGrams: '5', commissionPerGram: '300', cashbackPerGram: '10', karat: 21 as const },
+  ];
+  const p24 = { buyPricePerGram: '7251.50', sellPricePerGram: '7308.50' };
+  const p21 = { buyPricePerGram: '6345.00', sellPricePerGram: '6395.00' };
+
+  it('a piece is valued from a row of its own karat at its karat’s price; rows without a karat are 24K', () => {
+    const sources = { calculator: rows, prices: null, pricesByKarat: { 24: p24, 21: p21 }, weightPrices: [] };
+    expect(goldPurchaseSaleValue({ karat: 24, weightGrams: '5' }, sources)).toEqual({ saleValue: '36685.00', valueSource: 'calculator' });
+    expect(goldPurchaseSaleValue({ karat: 21, weightGrams: '5' }, sources)).toEqual({ saleValue: '32025.00', valueSource: 'calculator' });
+    expect(goldPurchaseSaleValue({ karat: 18, weightGrams: '5' }, sources)).toEqual({ saleValue: null, valueSource: null });
+    // Without a 21K price: never priced from 24K.
+    expect(goldPurchaseSaleValue({ karat: 21, weightGrams: '5' }, { ...sources, pricesByKarat: { 24: p24 } }).saleValue).toBeNull();
+  });
+
+  it('callers from before karats (one 24K price) value 24K pieces as before', () => {
+    expect(goldPurchaseSaleValue({ karat: 24, weightGrams: '5' }, { calculator: rows, prices: p24, weightPrices: [] }).saleValue).toBe('36685.00');
+    expect(goldPurchaseSaleValue({ karat: 21, weightGrams: '5' }, { calculator: rows, prices: p24, weightPrices: [] }).saleValue).toBeNull();
   });
 });

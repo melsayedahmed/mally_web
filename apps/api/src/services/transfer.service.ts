@@ -50,7 +50,8 @@ import {
   type Wallet,
   quoteTransferFee,
   resolveDateFilter,
-  walletTransferFeeRule,
+  paymentFeeRule,
+  type PaymentInstrument,
 } from '@pfm/shared';
 import type { Database, Queryable } from '../db/client';
 import { assertNotOnClosedStatement } from './credit-card-guards';
@@ -59,7 +60,7 @@ import { findNameConflict, getSystemCategory } from '../repositories/reference.r
 import * as repo from '../repositories/transfers.repo';
 import { type Conversion, conversionAt, feeChoiceOf, listConversionSettings, recordedFee, resolveConversion } from './currency.service';
 import { requireWallet, requireWalletForEdit } from './guards';
-import { checkEditedInstrument, requireInstrumentFor } from './instruments.service';
+import { checkEditedInstrument, instrumentOrNull, requireInstrumentFor } from './instruments.service';
 import { assertNotMergeTransfer } from './consolidation-guards';
 import { assertNotLifeEventMoney } from './life-event-links';
 import { assertWalletCovers } from './wallet.service';
@@ -110,8 +111,9 @@ interface AppliedFee {
   rule: TransferFeeRule | null;
 }
 
-function feeFor(source: Wallet, amount: string, apply: boolean): AppliedFee {
-  const rule = walletTransferFeeRule(source);
+/** The source's fee: its payment method's own rule when that one is turned on (InstaPay), otherwise the wallet's. */
+function feeFor(source: Wallet, amount: string, apply: boolean, instrument?: PaymentInstrument | null): AppliedFee {
+  const rule = paymentFeeRule(source, instrument);
   const quote: TransferFeeQuote = quoteTransferFee(rule, amount, apply);
   return Money.of(quote.fee).isPositive() ? { amount: quote.fee, payer: quote.payer, rule } : { amount: '0.00', payer: null, rule: null };
 }
@@ -172,11 +174,11 @@ export function createTransfer(db: Database, input: TransferCreate, { history = 
     const from = await requireWallet(tx, input.fromWalletId, input.date, 'المحفظة المحوَّل منها', { currency: 'any' });
     const to = await requireWallet(tx, input.toWalletId, input.date, 'المحفظة المحوَّل إليها', { incoming: true, currency: 'any' });
     // Each side's instrument is of that side's own wallet, checked on its own; neither moves any money.
-    if (input.fromInstrumentId) await requireInstrumentFor(tx, input.fromInstrumentId, from, 'fromInstrumentId');
+    const fromInstrument = input.fromInstrumentId ? await requireInstrumentFor(tx, input.fromInstrumentId, from, 'fromInstrumentId') : null;
     if (input.toInstrumentId) await requireInstrumentFor(tx, input.toInstrumentId, to, 'toInstrumentId');
     const conversion = await resolveConversion(tx, from, to, input, input.date, { history });
     // A conversion doesn't apply the wallet's transfer-fee rule (it is for transfers in the wallet's currency): its fee is the conversion's.
-    const fee = conversion ? conversionFee(conversion) : feeFor(from, input.amount, input.applyFee ?? true);
+    const fee = conversion ? conversionFee(conversion) : feeFor(from, input.amount, input.applyFee ?? true, fromInstrument);
     const applyFee = conversion ? feeApplied(fee) : (input.applyFee ?? true);
     // A credit card source (its card link, never the wallet type) always follows its pause and limit rules (SEC-11), with or without a fee.
     if (!history && (fee.payer === 'source' || from.isCreditCard)) await assertCovers(tx, from, sourceDebit(input.amount, fee));
@@ -258,7 +260,7 @@ export function updateTransfer(db: Database, id: number, patch: TransferUpdate):
     );
     const from = await requireWalletForEdit(tx, fromId, date, fromId !== existing.fromWalletId, 'any');
     const to = await requireWalletForEdit(tx, toId, date, toId !== existing.toWalletId, 'any');
-    await checkEditedInstrument(tx, { patch: patch.fromInstrumentId, existing: existing.fromInstrumentId, wallet: from, walletChanged: fromId !== existing.fromWalletId }, 'fromInstrumentId');
+    const fromInstrumentId = await checkEditedInstrument(tx, { patch: patch.fromInstrumentId, existing: existing.fromInstrumentId, wallet: from, walletChanged: fromId !== existing.fromWalletId }, 'fromInstrumentId');
     await checkEditedInstrument(tx, { patch: patch.toInstrumentId, existing: existing.toInstrumentId, wallet: to, walletChanged: toId !== existing.toWalletId }, 'toInstrumentId');
     const conversion = await conversionAfterEdit(tx, existing, from, to, amount, date, patch);
     const wasConversion = existing.toAmount !== null;
@@ -274,8 +276,9 @@ export function updateTransfer(db: Database, id: number, patch: TransferUpdate):
     } else {
       // Back within one currency: the wallet's rule applies again (on, unless this edit turns it off).
       applyFee = patch.applyFee ?? (wasConversion ? true : existing.applyFee);
-      refigure = wasConversion || fromId !== existing.fromWalletId || !Money.of(amount).eq(existing.amount) || applyFee !== existing.applyFee;
-      fee = refigure ? feeFor(from, amount, applyFee) : recorded;
+      // Another payment method on the source may carry its own fee: worked out again with it.
+      refigure = wasConversion || fromId !== existing.fromWalletId || !Money.of(amount).eq(existing.amount) || applyFee !== existing.applyFee || fromInstrumentId !== existing.fromInstrumentId;
+      fee = refigure ? feeFor(from, amount, applyFee, await instrumentOrNull(tx, fromInstrumentId)) : recorded;
       if (fee.payer === 'destination' && Money.of(fee.amount).compare(amount) >= 0) {
         throw new FinancialRuleError('INVALID_INPUT', 'الرسوم المسجلة لا تقل عن مبلغ التحويل', { field: 'amount' });
       }

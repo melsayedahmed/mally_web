@@ -32,6 +32,7 @@ import {
 } from '@pfm/shared';
 import type { Database, Queryable } from '../db/client';
 import { NotFoundError } from '../lib/errors';
+import { readMemo } from '../lib/read-memo';
 import { dailyMovementTotals, movementTotals, walletMovementsDetailed } from '../repositories/ledger.repo';
 import * as ref from '../repositories/reference.repo';
 import { assertCardAcceptsSpending, cardOfWallet } from './credit-card-guards';
@@ -50,6 +51,10 @@ export async function listWalletsWithBalances(
   q: Queryable,
   { asOf, status = 'all' }: { asOf?: IsoDate; status?: MasterListQuery['status'] } = {},
 ): Promise<WalletListItem[]> {
+  return readMemo(`walletsWithBalances:${asOf ?? ''}:${status}`, () => readWalletsWithBalances(q, asOf, status));
+}
+
+async function readWalletsWithBalances(q: Queryable, asOf: IsoDate | undefined, status: MasterListQuery['status']): Promise<WalletListItem[]> {
   const [wallets, totals] = await Promise.all([ref.listWallets(q, status), movementTotals(q, { asOf })]);
   const byWallet = new Map<number, WalletMovementTotals>();
   for (const t of totals) {

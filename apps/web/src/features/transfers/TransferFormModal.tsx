@@ -7,7 +7,7 @@ import {
   today,
   transferCreateSchema,
   transferUpdateSchema,
-  walletTransferFeeRule,
+  paymentFeeRule,
 } from '@pfm/shared';
 import { ArrowLeft } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
@@ -74,6 +74,8 @@ export function TransferFormModal({
 
   const options = selectableOptions(wallets.data, transfer?.fromWalletId, transfer?.toWalletId);
   const from = wallets.data?.find((w) => String(w.id) === form.fromWalletId);
+  // Its payment method's own fee (InstaPay's) replaces the wallet's when it has one.
+  const fromInstrument = form.fromInstrumentId ? instruments.data?.find((i) => String(i.id) === form.fromInstrumentId) : undefined;
   const to = wallets.data?.find((w) => String(w.id) === form.toWalletId);
   // Each side: its wallets, then the cards / apps that reach their money (an edit's own kept on its wallet).
   const fromChoices = payFromOptions(options, instruments.data, transfer ? { walletId: transfer.fromWalletId, instrumentId: transfer.fromInstrumentId ?? null } : null);
@@ -129,13 +131,14 @@ export function TransferFormModal({
     !transfer ||
     String(transfer.fromWalletId) !== form.fromWalletId ||
     form.applyFee !== transfer.applyFee ||
+    form.fromInstrumentId !== (transfer.fromInstrumentId ? String(transfer.fromInstrumentId) : '') ||
     (amountValid && !Money.of(form.amount).eq(transfer.amount));
   let fee: TransferFeeQuote | null = null;
   let feeError: string | null = null;
   if (from && amountValid) {
     try {
       fee = refigured
-        ? quoteTransferFee(walletTransferFeeRule(from), form.amount, form.applyFee)
+        ? quoteTransferFee(paymentFeeRule(from, fromInstrument), form.amount, form.applyFee)
         : { ...quoteTransferFee(null, form.amount), enabled: Money.of(transfer!.feeAmount).isPositive(), fee: transfer!.feeAmount, payer: transfer!.feePayer ?? 'source' };
     } catch (err) {
       feeError = err instanceof Error ? err.message : null;
@@ -144,7 +147,7 @@ export function TransferFormModal({
   const feeCharged = !!fee && Money.of(fee.fee).isPositive();
   const debit = fee && feeCharged && fee.payer === 'source' ? Money.of(form.amount).plus(fee.fee).toString() : form.amount;
   const credit = fee && feeCharged && fee.payer === 'destination' ? Money.of(form.amount).minus(fee.fee).toString() : form.amount;
-  const walletHasFee = !!from?.transferFeeEnabled;
+  const walletHasFee = !!from?.transferFeeEnabled || !!fromInstrument?.transferFeeEnabled;
   // A conversion: both wallets' balances after it, each in its currency (the fee from the wallet that pays it).
   const q = converting.quote;
   const conversionBalances =

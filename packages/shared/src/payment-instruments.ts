@@ -5,11 +5,17 @@
  * money once. A standalone e-wallet (Vodafone Cash) stays a wallet of its own; a credit card stays its own ledger (a
  * liability) and never takes instruments. Relinking an instrument to another wallet changes only where its future
  * records go: records already made keep their own wallet. An instrument in use is archived, never deleted.
+ *
+ * Its own fee («رسوم وسيلة الدفع», 0136): an instrument may carry a fee rule like a wallet's (InstaPay's fee on a bank
+ * account whose other payments cost nothing). Turned on, it is the fee of every expense, transfer and association
+ * installment paid with it, in place of the wallet's (paymentFeeRule); turned off, the wallet's rule applies as before.
  */
 import { z } from 'zod';
 import { MASTER_STATUSES, type MasterStatus } from './enums';
 import { t } from './i18n';
 import { entityId, optionalText, requiredText } from './validation/primitives';
+import { refineTransferFee, transferFeeFields, transferFeePatchFields } from './validation/schemas';
+import type { WalletTransferFeeFields } from './engine/transfer-fee';
 
 export const INSTRUMENT_KINDS = ['debit_card', 'prepaid_card', 'instapay', 'banking_app', 'wallet_app', 'other'] as const;
 export type InstrumentKind = (typeof INSTRUMENT_KINDS)[number];
@@ -22,8 +28,8 @@ export const INSTRUMENT_KIND_LABELS: Record<InstrumentKind, string> = {
   other: t('أخرى'),
 };
 
-/** An instrument as the API returns it: the wallet it draws on, and how many records were made with it. */
-export interface PaymentInstrument {
+/** An instrument as the API returns it: the wallet it draws on, how many records were made with it, and its own fee rule. */
+export interface PaymentInstrument extends WalletTransferFeeFields {
   id: number;
   walletId: number;
   kind: InstrumentKind;
@@ -67,8 +73,13 @@ export const instrumentCreateSchema = z
     lastFour,
     status: choice(MASTER_STATUSES).default('active'),
     notes: optionalText(),
+    ...transferFeeFields,
+    transferFeeEnabled: transferFeeFields.transferFeeEnabled.default(false),
+    transferFeeUnitRounding: transferFeeFields.transferFeeUnitRounding.default('proportional'),
+    transferFeePayer: transferFeeFields.transferFeePayer.default('source'),
   })
-  .strict();
+  .strict()
+  .superRefine(refineTransferFee);
 export type InstrumentCreateInput = z.input<typeof instrumentCreateSchema>;
 export type InstrumentCreate = z.output<typeof instrumentCreateSchema>;
 
@@ -83,6 +94,7 @@ export const instrumentUpdateSchema = z
     lastFour: lastFour.optional(),
     status: choice(MASTER_STATUSES).optional(),
     notes: optionalText().optional(),
+    ...transferFeePatchFields,
   })
   .strict();
 export type InstrumentUpdateInput = z.input<typeof instrumentUpdateSchema>;

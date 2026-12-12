@@ -1,4 +1,4 @@
-import { Money, TAG_COLORS, type Period, type TransferFeeQuote, addDays, isInPeriod, periodRange, quoteTransferFee, today, walletTransferFeeRule } from '@pfm/shared';
+import { Money, TAG_COLORS, type Period, type TransferFeeQuote, addDays, isInPeriod, periodRange, quoteTransferFee, today, paymentFeeRule } from '@pfm/shared';
 import { type ReactNode, useState } from 'react';
 import { CreditCard } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
@@ -117,7 +117,9 @@ export function TransactionFormModal({
   // choice changes. The server recalculates it either way.
   const expenseRow = row && kind === 'expense' && 'feeAmount' in row ? row : null;
   const wallet = kind === 'expense' ? wallets.data?.find((w) => String(w.id) === form.walletId) : undefined;
-  const walletHasFee = !!wallet?.transferFeeEnabled;
+  // The payment method's own fee (InstaPay's) replaces the wallet's when it has one.
+  const instrument = form.instrumentId ? instruments.data?.find((i) => String(i.id) === form.instrumentId) : undefined;
+  const walletHasFee = !!wallet?.transferFeeEnabled || !!instrument?.transferFeeEnabled;
   const recordedFee = !!expenseRow && Money.of(expenseRow.feeAmount).isPositive();
   const showFee = kind === 'expense' && !!wallet && (walletHasFee || recordedFee);
   const amountValid = Money.isValid(form.amount) && Money.of(form.amount).isPositive();
@@ -125,13 +127,14 @@ export function TransactionFormModal({
     !expenseRow ||
     String(expenseRow.walletId) !== form.walletId ||
     form.applyFee !== expenseRow.applyFee ||
+    form.instrumentId !== (expenseRow.instrumentId ? String(expenseRow.instrumentId) : '') ||
     (amountValid && !Money.of(form.amount).eq(expenseRow.amount));
   let fee: TransferFeeQuote | null = null;
   let feeError: string | null = null;
   if (showFee && wallet && amountValid) {
     try {
       fee = refigured
-        ? quoteTransferFee({ ...walletTransferFeeRule(wallet), payer: 'source' }, form.amount, form.applyFee)
+        ? quoteTransferFee({ ...paymentFeeRule(wallet, instrument), payer: 'source' }, form.amount, form.applyFee)
         : { ...quoteTransferFee(null, form.amount), enabled: recordedFee, fee: expenseRow!.feeAmount };
     } catch (err) {
       feeError = err instanceof Error ? err.message : null;

@@ -60,6 +60,7 @@ import {
 } from '@pfm/shared';
 import type { Database, Queryable } from '../db/client';
 import { ValidationError } from '../lib/errors';
+import { readMemo } from '../lib/read-memo';
 import { runAsTenant } from '../db/tenant';
 import type { MarketData } from '../market-data/provider';
 import { plansFor } from './asset-plans.service';
@@ -81,6 +82,10 @@ const HISTORY_DAYS = 185;
 
 /** Expenses and income of a date range in the account's currency, each flagged when a known schedule created it. */
 export async function insightTransactions(q: Queryable, from: IsoDate, to: IsoDate): Promise<InsightTransaction[]> {
+  return readMemo(`insightTransactions:${from}:${to}`, () => readInsightTransactions(q, from, to));
+}
+
+async function readInsightTransactions(q: Queryable, from: IsoDate, to: IsoDate): Promise<InsightTransaction[]> {
   const view = await currencyOnly(q);
   const { rows } = await q.query<{
     kind: 'expense' | 'income';

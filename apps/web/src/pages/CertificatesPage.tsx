@@ -22,7 +22,7 @@ import { Modal } from '../components/ui/Modal';
 import { EmptyState, ErrorState, Skeleton, SkeletonDetails } from '../components/ui/States';
 import { useToast } from '../components/ui/Toast';
 import { CertificateFormModal, RateChangeModal, ReceiveReturnModal, RedeemModal } from '../features/certificates/forms';
-import { CertificateStatusBadge, isUnpaidAfterRedemption, returnsToReceive } from '../features/certificates/display';
+import { CertificateStatusBadge, isReturnDue, isUnpaidAfterRedemption, returnsToReceive } from '../features/certificates/display';
 import { useCertificate, useCertificateMutations, useCertificates } from '../features/certificates/hooks';
 import { UpcomingReturnsList } from '../features/certificates/UpcomingReturns';
 import { StatusBadge } from '../features/settings/components';
@@ -332,7 +332,7 @@ function DetailsModal({ id, onClose, onEdit, onDelete }: { id: number; onClose: 
                         )}
                       </td>
                       <td className="px-3 py-2 text-end">
-                        {isUnpaidAfterRedemption(r, c.redeemedDate) ? (
+                        {r.status === 'expected' && !isReturnDue(r.dueDate) ? null : isUnpaidAfterRedemption(r, c.redeemedDate) ? (
                           <Button size="sm" variant="ghost" title={t('استُرد الأصل قبل موعد هذا العائد، فلا يُتوقع صرفه. سجّله فقط إن دفعه البنك فعلاً.')} onClick={() => setReceiving(r)}>
                             {t('تسجيل استلام استثنائي')}
                           </Button>

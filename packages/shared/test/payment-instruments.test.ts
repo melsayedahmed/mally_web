@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   INSTRUMENT_KINDS,
+  paymentFeeRule,
+  quoteTransferFee,
   cardLastFour,
   INSTRUMENT_KIND_LABELS,
   expenseCreateSchema,
@@ -25,7 +27,8 @@ describe('payment instrument validation (P1·S4)', () => {
 
   it('creates with a wallet, a kind and a name; no balance field exists at all', () => {
     const parsed = instrumentCreateSchema.parse({ walletId: 3, kind: 'instapay', name: '  إنستاباي  الأهلي ' });
-    expect(parsed).toEqual({ walletId: 3, kind: 'instapay', name: 'إنستاباي الأهلي', provider: null, lastFour: null, status: 'active', notes: null });
+    // Its own fee rule starts off (0136): the wallet's rule applies to what is paid with it.
+    expect(parsed).toMatchObject({ walletId: 3, kind: 'instapay', name: 'إنستاباي الأهلي', provider: null, lastFour: null, status: 'active', notes: null, transferFeeEnabled: false });
     expect(instrumentCreateSchema.safeParse({ walletId: 3, kind: 'instapay', name: 'x', openingBalance: '100' }).success).toBe(false);
     expect(instrumentCreateSchema.safeParse({ walletId: 3, kind: 'credit_card', name: 'x' }).success).toBe(false);
   });
@@ -95,5 +98,24 @@ describe('cardLastFour (a new bank account’s card: only the last 4 digits leav
     expect(cardLastFour('5078-0300-1234-5678')).toBe('5678');
     expect(cardLastFour('٤٨٢١')).toBe('4821');
     for (const bad of ['482', '12345', '48a1', '1'.repeat(20)]) expect(cardLastFour(bad), bad).toBeNull();
+  });
+});
+
+describe('a payment method’s own fee (0136)', () => {
+  const off = { transferFeeEnabled: false, transferFeeMethod: null, transferFeeFixed: null, transferFeePercent: null, transferFeePerUnit: null, transferFeeUnitAmount: null, transferFeeUnitRounding: 'proportional', transferFeeMin: null, transferFeeMax: null, transferFeePayer: 'source' } as const;
+  const instapay = { ...off, transferFeeEnabled: true, transferFeeMethod: 'percentage', transferFeePercent: '0.1', transferFeeMin: '0.50', transferFeeMax: '20.00' } as const;
+  const wallet5 = { ...off, transferFeeEnabled: true, transferFeeMethod: 'fixed', transferFeeFixed: '5.00' } as const;
+
+  it('turned on, it replaces the wallet’s rule; off or absent, the wallet’s rule applies', () => {
+    expect(quoteTransferFee(paymentFeeRule(off, instapay), '2000').fee).toBe('2.00');
+    expect(quoteTransferFee(paymentFeeRule(wallet5, instapay), '2000').fee).toBe('2.00');
+    expect(quoteTransferFee(paymentFeeRule(wallet5, off), '2000').fee).toBe('5.00');
+    expect(quoteTransferFee(paymentFeeRule(wallet5, null), '2000').fee).toBe('5.00');
+    expect(quoteTransferFee(paymentFeeRule(off), '2000').fee).toBe('0.00');
+  });
+
+  it('an incomplete rule is refused when turned on', () => {
+    expect(instrumentCreateSchema.safeParse({ walletId: 1, kind: 'instapay', name: 'x', transferFeeEnabled: true, transferFeeMethod: 'percentage' }).success).toBe(false);
+    expect(instrumentCreateSchema.safeParse({ walletId: 1, kind: 'instapay', name: 'x', ...instapay }).success).toBe(true);
   });
 });

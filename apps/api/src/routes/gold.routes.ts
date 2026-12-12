@@ -1,4 +1,5 @@
 import {
+  goldCalculatorQuerySchema,
   goldCalculatorRowSchema,
   goldCalculatorRowUpdateSchema,
   goldOverviewQuerySchema,
@@ -59,7 +60,7 @@ export function goldRoutes(app: FastifyInstance, db: Database) {
   }));
 
   /** The account's gold calculator (حاسبة الذهب): L2 / L3 and each weight's commission, cash back, buy and sell price. */
-  app.get('/api/gold/calculator', async () => ({ data: await gold.getCalculator(db) }));
+  app.get('/api/gold/calculator', async (req) => ({ data: await gold.getCalculator(db, validate(goldCalculatorQuerySchema, req.query).karat) }));
   app.post('/api/gold/calculator', async (req, reply) =>
     reply.status(201).send({ data: await gold.createCalculatorRow(db, validate(goldCalculatorRowSchema, req.body)) }),
   );

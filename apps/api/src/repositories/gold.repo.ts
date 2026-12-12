@@ -3,7 +3,7 @@
  * market prices. Lists and prices are always of one metal; without one, gold
  * (what every caller meant before silver existed: zakat, imports, admin).
  */
-import type { GoldCalculatorRow, Metal, MetalPurity, GoldPrice, GoldPriceUpsert, GoldTransaction, GoldTransactionType, GoldWeightPriceItem, GoldWeightPriceUpsert, IsoDate, GramsString, MoneyString } from '@pfm/shared';
+import type { GoldCalculatorRow, GoldKarat, Metal, MetalPurity, GoldPrice, GoldPriceUpsert, GoldTransaction, GoldTransactionType, GoldWeightPriceItem, GoldWeightPriceUpsert, IsoDate, GramsString, MoneyString } from '@pfm/shared';
 import type { Queryable } from '../db/client';
 import { buildInsert, buildUpdate, mapRow, mapRows } from '../lib/rows';
 
@@ -166,7 +166,7 @@ export async function priceDaysByKarat(q: Queryable, metal: Metal): Promise<{ ka
 // ---------------------------------------------------------------- calculator table (حاسبة الذهب)
 
 /** NUMERIC without a scale: every value comes back exactly as stored. (buy_price / sell_price are unused since 0053.) */
-const CALCULATOR_SELECT = `SELECT id, weight_grams::text AS weight_grams, commission_per_gram::text AS commission_per_gram,
+const CALCULATOR_SELECT = `SELECT id, karat::int AS karat, weight_grams::text AS weight_grams, commission_per_gram::text AS commission_per_gram,
          cashback_per_gram::text AS cashback_per_gram, created_at, updated_at
     FROM gold_calculator_rows`;
 
@@ -177,9 +177,19 @@ export async function seedCalculator(q: Queryable): Promise<void> {
   await q.query('SELECT seed_gold_calculator()');
 }
 
-export async function listCalculatorRows(q: Queryable): Promise<CalculatorRowRecord[]> {
-  const { rows } = await q.query<Row>(`${CALCULATOR_SELECT} ORDER BY gold_calculator_rows.weight_grams, gold_calculator_rows.id`);
+/** Every row (all karats), or one karat's. */
+export async function listCalculatorRows(q: Queryable, karat?: GoldKarat): Promise<CalculatorRowRecord[]> {
+  const { rows } = await q.query<Row>(
+    `${CALCULATOR_SELECT} WHERE ($1::int IS NULL OR karat = $1) ORDER BY gold_calculator_rows.karat DESC, gold_calculator_rows.weight_grams, gold_calculator_rows.id`,
+    [karat ?? null],
+  );
   return mapRows<CalculatorRowRecord>(rows);
+}
+
+/** How many rows each karat has. */
+export async function calculatorRowCounts(q: Queryable): Promise<{ karat: GoldKarat; rows: number }[]> {
+  const { rows } = await q.query<{ karat: GoldKarat; rows: number }>('SELECT karat::int AS karat, count(*)::int AS rows FROM gold_calculator_rows GROUP BY karat');
+  return rows;
 }
 
 export async function getCalculatorRow(q: Queryable, id: number): Promise<CalculatorRowRecord | null> {
@@ -187,16 +197,16 @@ export async function getCalculatorRow(q: Queryable, id: number): Promise<Calcul
   return rows[0] ? mapRow<CalculatorRowRecord>(rows[0]) : null;
 }
 
-/** Another row of the same weight (2.5 = 2.50), if any. */
-export async function calculatorWeightTaken(q: Queryable, weightGrams: string, exceptId: number | null): Promise<boolean> {
-  const { rows } = await q.query('SELECT 1 FROM gold_calculator_rows WHERE weight_grams = $1::numeric AND id <> COALESCE($2::int, 0)', [weightGrams, exceptId]);
+/** Another row of the same karat and weight (2.5 = 2.50), if any. */
+export async function calculatorWeightTaken(q: Queryable, karat: GoldKarat, weightGrams: string, exceptId: number | null): Promise<boolean> {
+  const { rows } = await q.query('SELECT 1 FROM gold_calculator_rows WHERE karat = $1 AND weight_grams = $2::numeric AND id <> COALESCE($3::int, 0)', [karat, weightGrams, exceptId]);
   return rows.length > 0;
 }
 
-export async function insertCalculatorRow(q: Queryable, r: GoldCalculatorRow): Promise<void> {
+export async function insertCalculatorRow(q: Queryable, r: GoldCalculatorRow & { karat: GoldKarat }): Promise<void> {
   await q.query(
-    `INSERT INTO gold_calculator_rows (weight_grams, commission_per_gram, cashback_per_gram) VALUES ($1::numeric, $2::numeric, $3::numeric)`,
-    [r.weightGrams, r.commissionPerGram, r.cashbackPerGram],
+    `INSERT INTO gold_calculator_rows (karat, weight_grams, commission_per_gram, cashback_per_gram) VALUES ($1, $2::numeric, $3::numeric, $4::numeric)`,
+    [r.karat, r.weightGrams, r.commissionPerGram, r.cashbackPerGram],
   );
 }
 

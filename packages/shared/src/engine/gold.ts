@@ -389,14 +389,16 @@ export function exactDecimal(value: string): string {
   return new FinanceDecimal(value).toFixed();
 }
 
-/** One row of the calculator as stored: a weight with its commission and cash back per gram. */
+/** One row of the calculator as stored: a weight of one karat with its commission and cash back per gram. */
 export interface GoldCalculatorRow {
   weightGrams: string;
   commissionPerGram: string;
   cashbackPerGram: string;
+  /** The karat it prices (each karat has its own rows, 0135); missing = 24 (rows read before karats). */
+  karat?: GoldKarat;
 }
 
-/** L2 / L3: the gold price per gram the calculator works from (the latest 24K «سعر الذهب اليوم»). */
+/** L2 / L3: the gold price per gram the calculator works from (the latest «سعر الذهب اليوم» of the row's karat). */
 export interface GoldCalculatorPrices {
   buyPricePerGram: MoneyInput;
   sellPricePerGram: MoneyInput;
@@ -454,20 +456,29 @@ export type GoldValueSource = 'calculator' | 'weight_list' | 'market_price';
 
 /**
  * A purchase's current sale value (the workbook's column D): S of the
- * calculator row with exactly its weight (24K, with today's price), otherwise
- * the weight-price list (karat + exact weight), otherwise none — never an
- * estimate. Weights compare as exact decimals ("5" = "5.000"; 4.999 matches
- * nothing).
+ * calculator row of its karat with exactly its weight (with that karat's
+ * latest price), otherwise the weight-price list (karat + exact weight),
+ * otherwise none — never an estimate. Weights compare as exact decimals
+ * ("5" = "5.000"; 4.999 matches nothing).
+ *
+ * `prices` is the 24K price (the calculator before karats); `pricesByKarat`,
+ * when given, holds each karat's own latest price and is used instead.
  */
 export function goldPurchaseSaleValue(
   purchase: { karat: GoldKarat; weightGrams: GramsString },
-  sources: { calculator: Iterable<GoldCalculatorRow>; prices: GoldCalculatorPrices | null; weightPrices: Iterable<GoldWeightPrice> },
+  sources: {
+    calculator: Iterable<GoldCalculatorRow>;
+    prices: GoldCalculatorPrices | null;
+    pricesByKarat?: Partial<Record<GoldKarat, GoldCalculatorPrices | null>>;
+    weightPrices: Iterable<GoldWeightPrice>;
+  },
 ): { saleValue: MoneyString | null; valueSource: GoldValueSource | null } {
-  if (purchase.karat === 24 && sources.prices) {
+  const prices = sources.pricesByKarat ? (sources.pricesByKarat[purchase.karat] ?? null) : purchase.karat === 24 ? sources.prices : null;
+  if (prices) {
     const w = grams(purchase.weightGrams);
     for (const row of sources.calculator) {
-      if (grams(row.weightGrams).equals(w)) {
-        return { saleValue: Money.fromDecimal(calculatorRowTotals(row, sources.prices).sellPrice!).toString(), valueSource: 'calculator' };
+      if ((row.karat ?? 24) === purchase.karat && grams(row.weightGrams).equals(w)) {
+        return { saleValue: Money.fromDecimal(calculatorRowTotals(row, prices).sellPrice!).toString(), valueSource: 'calculator' };
       }
     }
   }

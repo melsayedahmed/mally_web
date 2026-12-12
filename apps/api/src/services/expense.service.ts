@@ -24,7 +24,8 @@ import {
   type TransferFeeRule,
   type Wallet,
   quoteTransferFee,
-  walletTransferFeeRule,
+  paymentFeeRule,
+  type PaymentInstrument,
   type ExpenseListQuery,
   type ExpenseSummary,
   type ExpenseUpdate,
@@ -37,11 +38,12 @@ import {
 } from '@pfm/shared';
 import type { Database, Queryable } from '../db/client';
 import { NotFoundError } from '../lib/errors';
+import { readMemo } from '../lib/read-memo';
 import * as repo from '../repositories/transactions.repo';
 import { assertCardAcceptsSpending, assertNotOnClosedStatement } from './credit-card-guards';
 import { requireCategory, requireWallet, requireWalletForEdit } from './guards';
 import { type ReportView, currencyOnly, isAccountView } from './currency.service';
-import { checkEditedInstrument, requireInstrumentFor } from './instruments.service';
+import { checkEditedInstrument, instrumentOrNull, requireInstrumentFor } from './instruments.service';
 import { assertNotLifeEventMoney } from './life-event-links';
 import { assertExpenseKeepsRefunds } from './refund.service';
 import { transferFeesCategory } from './transfer.service';
@@ -74,10 +76,13 @@ export interface ExpenseFee {
 
 export const NO_FEE: ExpenseFee = { amount: '0.00', rule: null };
 
-/** The wallet's fee on an expense of `amount` — paid by that wallet itself — or none when skipped or not set. */
-export function expenseFeeFor(wallet: Wallet, amount: string, apply: boolean): ExpenseFee {
+/**
+ * The fee on an expense of `amount` — paid by its wallet itself — or none when skipped or not set: the payment
+ * method's own rule when it has one turned on (InstaPay's fee), otherwise the wallet's (paymentFeeRule).
+ */
+export function expenseFeeFor(wallet: Wallet, amount: string, apply: boolean, instrument?: PaymentInstrument | null): ExpenseFee {
   if (!apply) return NO_FEE;
-  const rule: TransferFeeRule = { ...walletTransferFeeRule(wallet), payer: 'source' };
+  const rule: TransferFeeRule = { ...paymentFeeRule(wallet, instrument), payer: 'source' };
   const quote = quoteTransferFee(rule, amount);
   return Money.of(quote.fee).isPositive() ? { amount: quote.fee, rule } : NO_FEE;
 }
@@ -138,9 +143,9 @@ export function createExpense(db: Database, input: ExpenseCreate, { cardRulesChe
     const wallet = await requireWallet(tx, input.walletId, input.date, undefined, { currency: 'any' });
     const category = await requireCategory(tx, input.categoryId);
     // The instrument says how it was paid; the wallet loses the same amount with or without it.
-    if (input.instrumentId) await requireInstrumentFor(tx, input.instrumentId, wallet);
+    const instrument = input.instrumentId ? await requireInstrumentFor(tx, input.instrumentId, wallet) : null;
     const applyFee = input.applyFee ?? false;
-    const fee = expenseFeeFor(wallet, input.amount, applyFee);
+    const fee = expenseFeeFor(wallet, input.amount, applyFee, instrument);
     if (wallet.isCreditCard && !cardRulesChecked) await assertCardAcceptsSpending(tx, wallet.id, Money.of(input.amount).plus(fee.amount).toString());
     const { id, created } = await repo.insertExpenseOnce(tx, {
       date: input.date,
@@ -187,11 +192,12 @@ export function updateExpense(db: Database, id: number, patch: ExpenseUpdate): P
     if (patch.categoryId !== undefined && patch.categoryId !== existing.categoryId) {
       await requireCategory(tx, patch.categoryId);
     }
-    await checkEditedInstrument(tx, { patch: patch.instrumentId, existing: existing.instrumentId, wallet, walletChanged: walletId !== existing.walletId });
+    const instrumentId = await checkEditedInstrument(tx, { patch: patch.instrumentId, existing: existing.instrumentId, wallet, walletChanged: walletId !== existing.walletId });
 
     const applyFee = patch.applyFee ?? existing.applyFee;
-    const refigure = walletId !== existing.walletId || !Money.of(amount).eq(existing.amount) || applyFee !== existing.applyFee;
-    const fee: ExpenseFee = refigure ? expenseFeeFor(wallet, amount, applyFee) : { amount: existing.feeAmount, rule: existing.feeRule };
+    // Another payment method may carry its own fee: the fee is worked out again with it.
+    const refigure = walletId !== existing.walletId || !Money.of(amount).eq(existing.amount) || applyFee !== existing.applyFee || instrumentId !== existing.instrumentId;
+    const fee: ExpenseFee = refigure ? expenseFeeFor(wallet, amount, applyFee, await instrumentOrNull(tx, instrumentId)) : { amount: existing.feeAmount, rule: existing.feeRule };
     // More money out of a card (a larger amount, or moved onto a card): the card's pause and limit rules.
     if (refigure && wallet.isCreditCard) {
       const released = walletId === existing.walletId ? Money.of(existing.amount).plus(existing.feeAmount ?? '0').toString() : '0';
@@ -231,6 +237,10 @@ export function deleteExpense(db: Database, id: number, opts: { closedStatements
  * evaluated in its own view only.
  */
 export async function getExpenseSummary(q: Queryable, period: Period, view?: ReportView): Promise<ExpenseSummary> {
+  return readMemo(`expenseSummary:${JSON.stringify([period, view ?? null])}`, () => readExpenseSummary(q, period, view));
+}
+
+async function readExpenseSummary(q: Queryable, period: Period, view?: ReportView): Promise<ExpenseSummary> {
   const v = view ?? (await currencyOnly(q));
   const range = periodRange(period);
   const [categories, wallets, daily, annualTotal, expenses] = await Promise.all([

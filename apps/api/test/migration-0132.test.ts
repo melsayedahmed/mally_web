@@ -6,12 +6,14 @@
 import { describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app';
 import { runMigrations } from '../src/db/migrate';
+import { migrations } from '../src/db/migrations';
 import { TEST_PASSWORD, openTestDatabase, schemaBefore, testPhone } from './helpers';
 
 describe('migration 0132_wallet_consolidations', () => {
   it('adds a table, an empty column and a view branch: no record, balance or report changes', async () => {
     const db = await openTestDatabase();
-    await runMigrations(db, schemaBefore('0132'));
+    // Today's API reads the calculator rows' karat (0135, independent of this migration): applied with the older schema.
+    await runMigrations(db, [...schemaBefore('0132'), ...migrations.filter((m) => m.id === '0135_gold_calculator_karats')]);
     await db.query(`UPDATE billing_settings SET free_limits = (SELECT jsonb_object_agg(key, null) FROM jsonb_each(free_limits))`);
     const app = await buildApp({ db, failureDelayMs: 0, adminCacheMs: 0 });
     try {

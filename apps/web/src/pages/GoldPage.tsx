@@ -1,4 +1,4 @@
-import { DEFAULT_PURITY, FinanceDecimal, type GoldSaleItem, type GoldTransactionItem, type GoldWeightPriceItem, METAL_LABELS, METALS, type Metal, Money, purityLabel } from '@pfm/shared';
+import { DEFAULT_PURITY, FinanceDecimal, type GoldKarat, type GoldSaleItem, type GoldTransactionItem, type GoldWeightPriceItem, METAL_LABELS, METALS, type Metal, Money, purityLabel } from '@pfm/shared';
 import { formatMoney } from '../lib/money';
 import { Calculator, ChartColumn, Coins, HandCoins, Info, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
@@ -78,7 +78,9 @@ function MetalPage({ metal }: { metal: Metal }) {
   const q = useGold(metal);
   const weights = useWeightPrices();
   const { remove, removeSale, removeWeightPrice } = useGoldMutations();
-  const calculator = useGoldCalculator();
+  // The calculator's karat (each karat has its own rows and price).
+  const [calcKarat, setCalcKarat] = useState<GoldKarat>(24);
+  const calculator = useGoldCalculator(calcKarat);
   const [purchaseForm, setPurchaseForm] = useState<{ purchase?: GoldTransactionItem; initial?: PurchaseInitial } | null>(null);
   // The calculator row in use (by id: edits to the row apply to the next calculation).
   const [rowId, setRowId] = useState<number | null>(null);
@@ -412,12 +414,19 @@ function MetalPage({ metal }: { metal: Metal }) {
       {!silver && (
         <>
           <GoldCalculatorTable
+            karat={calcKarat}
+            onKaratChange={(k) => {
+              setCalcKarat(k);
+              setRowId(null);
+            }}
             selectedId={activeRow?.id ?? null}
             actions={{ onUse: (r) => setRowId(r.id), onBuy: (initial) => setPurchaseForm({ initial }), onSetPrice: () => setMarketForm(true) }}
           />
 
           <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             <GoldCalculatorPanel
+              key={calcKarat}
+              karat={calcKarat}
               latest={latestPrices}
               prices={calculator.data?.prices ?? null}
               row={activeRow}

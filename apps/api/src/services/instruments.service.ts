@@ -11,7 +11,7 @@
  *   wallet and amounts (they are never touched here).
  * - Removing one that records were made with archives it (its history stays readable); an unused one is deleted.
  */
-import { FinancialRuleError, type InstrumentCreate, type InstrumentListQuery, type InstrumentUpdate, type MasterStatus, type PaymentInstrument, type Wallet } from '@pfm/shared';
+import { FinancialRuleError, transferFeeRuleProblem, walletTransferFeeRule, type InstrumentCreate, type InstrumentListQuery, type InstrumentUpdate, type MasterStatus, type PaymentInstrument, type Wallet } from '@pfm/shared';
 import type { Database, Queryable } from '../db/client';
 import { NotFoundError } from '../lib/errors';
 import * as repo from '../repositories/instruments.repo';
@@ -64,6 +64,10 @@ export function updateInstrument(db: Database, id: number, patch: InstrumentUpda
     const name = patch.name ?? existing.name;
     const wallet = await walletFor(tx, walletId, status);
     if (status !== 'archived') await assertNameFree(tx, walletId, name, id, wallet.name);
+    // Its own fee rule as the patch leaves it must be complete when turned on (it applies to future payments only).
+    const merged = { ...existing, ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) } as PaymentInstrument;
+    const feeProblem = transferFeeRuleProblem(walletTransferFeeRule(merged));
+    if (feeProblem) throw new FinancialRuleError('INVALID_INPUT', feeProblem.message, { field: feeProblem.field });
     await repo.updateInstrument(tx, id, patch);
     return getInstrument(tx, id);
   });
@@ -140,6 +144,11 @@ export async function requireInstrumentFor(
     throw new FinancialRuleError('INVALID_STATE', `وسيلة الدفع «${instrument.name}» ${state} — فعّلها أو اختر وسيلة أخرى`, { field });
   }
   return instrument;
+}
+
+/** The instrument a record ends with, as it is now (its fee rule), or null: none, or one that no longer exists. */
+export async function instrumentOrNull(q: Queryable, id: number | null | undefined): Promise<PaymentInstrument | null> {
+  return id ? repo.getInstrument(q, id) : null;
 }
 
 /**

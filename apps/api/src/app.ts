@@ -20,7 +20,7 @@ import { onboardingRoutes } from './routes/onboarding.routes';
 import { certificateRoutes } from './routes/certificates.routes';
 import { assetRoutes } from './routes/assets.routes';
 import { zakatRoutes } from './routes/zakat.routes';
-import { gamificationEventFor } from './gamification/actions';
+import { type GamificationEvent, gamificationEventFor } from './gamification/actions';
 import { onEvent } from './gamification/engine';
 import { gamificationRoutes } from './routes/gamification.routes';
 import { recurringRoutes } from './routes/recurring.routes';
@@ -63,6 +63,7 @@ import { settlementRoutes } from './routes/settlements.routes';
 import { transactionRoutes } from './routes/transactions.routes';
 import { transferRoutes } from './routes/transfers.routes';
 import { type ResolvedSession, resolveSession } from './services/auth.service';
+import { withReadMemo, withoutReadMemo } from './lib/read-memo';
 import { withDisplay } from './lib/display';
 import { type PrivacyFacts, today } from '@pfm/shared';
 import { checkBudgetThresholds } from './services/budget-alerts.service';
@@ -319,8 +320,10 @@ export async function buildApp({
       const display = req.auth.display;
       const txn = await openRequestTransaction(db, req.auth.userId, async () => {
         await ready;
-        // The account's currency and language for everything the handler formats or says.
-        return withDisplay(display, () => handler.call(this, req, reply));
+        // The account's currency and language for everything the handler formats or says; a GET (which changes no
+        // records it reads) also shares the reads it repeats (lib/read-memo.ts).
+        const run = () => withDisplay(display, () => handler.call(this, req, reply));
+        return req.method === 'GET' ? withReadMemo(run) : run();
       });
       req.tenantTxn = txn;
       req.commitEarly = async () => {
@@ -333,7 +336,7 @@ export async function buildApp({
       const userId = req.auth.userId;
       req.runAfterCommit = <T>(fn: () => Promise<T>) => {
         if (req.tenantTxn) throw new Error('runAfterCommit is for after commitEarly');
-        return runAsTenant(db, userId, () => withDisplay(display, fn));
+        return withoutReadMemo(() => runAsTenant(db, userId, () => withDisplay(display, fn)));
       };
       attached();
       try {
@@ -344,6 +347,27 @@ export async function buildApp({
       }
     };
   });
+
+  /**
+   * Whether a gamification event can change anything. Reading a page that counts as reviewing (debts, recurring
+   * transactions, the payday plan) records that feature's day; once today's is recorded, opening the page again
+   * adds nothing (the streak counted it too), so the challenges aren't evaluated again on every view. Any event that
+   * earns XP, or comes with a change of records, is always handled.
+   */
+  async function isNewActivity(q: Database, method: string, ev: GamificationEvent): Promise<boolean> {
+    const feature = ev.feature;
+    if (method !== 'GET' || ev.action || !feature) return true;
+    // In its own savepoint: a failed check (it never should) leaves the request's transaction usable.
+    return q
+      .transaction(async (tx) => {
+        const { rows } = await tx.query<{ seen: boolean }>(
+          'SELECT EXISTS (SELECT 1 FROM gamification_activity WHERE day = current_date AND feature = $1) AS seen',
+          [feature],
+        );
+        return !rows[0]!.seen;
+      })
+      .catch(() => true);
+  }
 
   /** What is saved with a request's data just before its transaction commits; none of it can fail the request. */
   async function beforeCommit(req: FastifyRequest, statusCode: number, payload: unknown): Promise<void> {
@@ -358,7 +382,7 @@ export async function buildApp({
     }
     // Gamification (streak, XP, challenges, achievements) for meaningful actions.
     const gEvent = gamificationEventFor(req.method, req.routeOptions.url, statusCode, payload);
-    if (gEvent) {
+    if (gEvent && (await isNewActivity(txn.db, req.method, gEvent))) {
       await txn.db.transaction((tx) => onEvent(tx, gEvent)).catch((err: unknown) => req.log.warn({ err }, 'Gamification not updated'));
     }
     // Budget thresholds of the current month, after any change (and when the budget or dashboard is read, which

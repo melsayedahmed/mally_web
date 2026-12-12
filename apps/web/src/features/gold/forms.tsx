@@ -83,8 +83,8 @@ export function GoldPurchaseModal({
   onClose,
 }: {
   purchase?: GoldTransactionItem;
-  /** A new purchase pre-filled from the calculator table (24K). */
-  initial?: { weightGrams: string; purchasePrice: string; goldPricePerGram: string };
+  /** A new purchase pre-filled from the calculator table (of its karat; 24 when not said). */
+  initial?: { weightGrams: string; purchasePrice: string; goldPricePerGram: string; karat?: number };
   /** The latest prices of this metal. */
   latestPrices: GoldPrice[];
   /** The metal of a new purchase (an edited one keeps its own). */
@@ -101,7 +101,7 @@ export function GoldPurchaseModal({
   const { form, set, errors, submit } = useEntityForm({
     useWallet: purchase ? purchase.walletId !== null : true,
     date: purchase?.date ?? today(),
-    karat: String(purchase?.karat ?? purity),
+    karat: String(purchase?.karat ?? initial?.karat ?? purity),
     weightGrams: purchase?.weightGrams ?? initial?.weightGrams ?? '',
     purchasePrice: purchase?.purchasePrice ?? initial?.purchasePrice ?? '',
     // Editing keeps what was recorded (never fills in today's price); a new purchase starts from its karat's latest price.

@@ -94,6 +94,7 @@ import {
 import type { Database, Queryable } from '../db/client';
 import { runAsTenant } from '../db/tenant';
 import { HttpError, NotFoundError } from '../lib/errors';
+import { readMemo } from '../lib/read-memo';
 import * as ref from '../repositories/reference.repo';
 import { accountCurrency, resolveConversion } from './currency.service';
 import { createExpense, deleteExpense } from './expense.service';
@@ -230,12 +231,14 @@ export async function cardRow(q: Queryable, id: number, lock = false): Promise<C
 }
 
 async function movementsOf(q: Queryable, walletId: number): Promise<MovementRow[]> {
-  const { rows } = await q.query<MovementRow>(
-    `SELECT kind, source_id, date::text AS date, amount, description, created_at::date::text AS created_day
-       FROM wallet_movements WHERE wallet_id = $1 ORDER BY date, created_at, source_id`,
-    [walletId],
-  );
-  return rows;
+  return readMemo(`cardMovements:${walletId}`, async () => {
+    const { rows } = await q.query<MovementRow>(
+      `SELECT kind, source_id, date::text AS date, amount, description, created_at::date::text AS created_day
+         FROM wallet_movements WHERE wallet_id = $1 ORDER BY date, created_at, source_id`,
+      [walletId],
+    );
+    return rows;
+  });
 }
 
 // ---------------------------------------------------------------- sync (charges, statements)
@@ -577,6 +580,10 @@ async function listCardRows(q: Queryable): Promise<CardRow[]> {
 }
 
 export async function getOverview(q: Queryable, today: IsoDate): Promise<CreditCardsOverview> {
+  return readMemo(`cardsOverview:${today}`, () => readOverview(q, today));
+}
+
+async function readOverview(q: Queryable, today: IsoDate): Promise<CreditCardsOverview> {
   const computed: Computed[] = [];
   for (const card of await listCardRows(q)) computed.push(await load(q, card, today));
   // Owing: every card not archived — a deleted card that still owes stays disabled, never archived.
@@ -649,6 +656,10 @@ function dues(computed: Computed[]): CreditCardDue[] {
 
 /** Every card's payments (all dates) — for the salary planner. */
 export async function allCardDues(q: Queryable, today: IsoDate): Promise<CreditCardDue[]> {
+  return readMemo(`cardDues:${today}`, () => readAllCardDues(q, today));
+}
+
+async function readAllCardDues(q: Queryable, today: IsoDate): Promise<CreditCardDue[]> {
   const computed: Computed[] = [];
   for (const card of await listCardRows(q)) if (card.status !== 'archived') computed.push(await load(q, card, today));
   return dues(computed);

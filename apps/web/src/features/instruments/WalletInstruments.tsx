@@ -28,6 +28,7 @@ import { ApiError } from '../../lib/api';
 import { StatusBadge } from '../settings/components';
 import { useMasterList } from '../settings/hooks';
 import { useEntityForm } from '../settings/useEntityForm';
+import { TransferFeeSection, transferFeeForm, transferFeePayload, transferFeeSummary } from '../wallets/TransferFeeSection';
 import { useInstrumentMutations, useInstruments } from './hooks';
 import { type InstrumentWallet, instrumentKindLabel, instrumentsOf, removalMessage, takesInstruments } from './logic';
 
@@ -140,6 +141,7 @@ export function WalletInstrumentsCard({
                   <p className="text-xs text-slate-500">
                     {instrumentKindLabel(i)}
                     {i.provider && <span> · {i.provider}</span>}
+                    {i.transferFeeEnabled && <span> · {t('رسوم: {0}', [transferFeeSummary(i) ?? ''])}</span>}
                     <span> · {i.usageCount > 0 ? t('{0} عملية', [formatCount(i.usageCount)]) : t('غير مستخدمة')}</span>
                   </p>
                 </div>
@@ -180,6 +182,8 @@ export function InstrumentFormModal({ instrument, walletId, onClose }: { instrum
     lastFour: instrument?.lastFour ?? '',
     status: instrument?.status ?? 'active',
     notes: instrument?.notes ?? '',
+    // Its own fee (InstaPay's): replaces the wallet's on what is paid with it, when turned on.
+    ...transferFeeForm(instrument),
   });
   const busy = create.isPending || update.isPending;
   // Where it can be (re)linked: the account's wallets that take instruments, and the one it is on now.
@@ -193,6 +197,7 @@ export function InstrumentFormModal({ instrument, walletId, onClose }: { instrum
     lastFour: f.lastFour,
     notes: f.notes,
     status: f.status,
+    ...transferFeePayload(f),
   });
   const onSubmit = instrument
     ? submit(instrumentUpdateSchema, (data) => update.mutateAsync({ id: instrument.id, patch: data }), t('تم حفظ وسيلة الدفع'), onClose, prepare)
@@ -264,6 +269,7 @@ export function InstrumentFormModal({ instrument, walletId, onClose }: { instrum
             ))}
           </SelectField>
         )}
+        <TransferFeeSection forInstrument form={form} set={(k, v) => set(k, v as never)} errors={errors} />
         <TextAreaField label={t('ملاحظات')} value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} />
       </form>
     </Modal>

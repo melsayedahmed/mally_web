@@ -78,6 +78,15 @@ export function walletTransferFeeRule(w: WalletTransferFeeFields): TransferFeeRu
 const isSet = (v: MoneyInput | null | undefined): v is MoneyInput => v !== null && v !== undefined && v !== '';
 
 /**
+ * The fee rule of a payment made from `wallet` with `instrument` (a card, InstaPay, a banking app…): the payment
+ * method's own rule when it has one turned on («رسوم وسيلة الدفع»: InstaPay's fee on a bank account whose other
+ * transfers cost nothing), otherwise the wallet's. Without an instrument: the wallet's, as always.
+ */
+export function paymentFeeRule(wallet: WalletTransferFeeFields, instrument?: WalletTransferFeeFields | null): TransferFeeRule {
+  return instrument?.transferFeeEnabled ? walletTransferFeeRule(instrument) : walletTransferFeeRule(wallet);
+}
+
+/**
  * What is wrong with an enabled rule, with the wallet field to point at; null
  * when the rule can be applied (a disabled rule always can).
  */

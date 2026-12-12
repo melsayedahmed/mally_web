@@ -105,9 +105,11 @@ export async function deleteAssociation(q: Queryable, id: number): Promise<void>
 
 export async function listPayments(q: Queryable, associationId: number): Promise<Omit<AssociationPaymentItem, 'dueDate'>[]> {
   const { rows } = await q.query<Row>(
-    `SELECT p.*, w.name AS wallet_name, COALESCE(e.apply_fee, false) AS apply_fee, COALESCE(e.fee_amount, 0::numeric(14,2)) AS fee_amount
+    `SELECT p.*, w.name AS wallet_name, COALESCE(e.apply_fee, false) AS apply_fee, COALESCE(e.fee_amount, 0::numeric(14,2)) AS fee_amount,
+            e.instrument_id, i.name AS instrument_name
        FROM association_payments p JOIN wallets w ON w.id = p.wallet_id
        LEFT JOIN expense_transactions e ON e.id = p.expense_transaction_id
+       LEFT JOIN payment_instruments i ON i.id = e.instrument_id
       WHERE p.association_id = $1
       ORDER BY p.installment_number, p.id`,
     [associationId],
@@ -137,16 +139,16 @@ export async function insertPayment(
   );
 }
 
-/** Keep a payment and its expense in sync (date / wallet / notes). */
+/** Keep a payment and its expense in sync (date / wallet / notes); the payment method is on the expense only. */
 export async function updatePaymentAndExpense(
   q: Queryable,
   payment: AssociationPayment,
-  patch: { date?: string; walletId?: number; notes?: string | null },
+  patch: { date?: string; walletId?: number; notes?: string | null; instrumentId?: number | null },
 ): Promise<void> {
   const values = { date: patch.date, walletId: patch.walletId, notes: patch.notes };
   const p = buildUpdate('association_payments', payment.id, values);
   if (p) await q.query(p.sql, p.params);
-  const e = payment.expenseTransactionId === null ? null : buildUpdate('expense_transactions', payment.expenseTransactionId, values);
+  const e = payment.expenseTransactionId === null ? null : buildUpdate('expense_transactions', payment.expenseTransactionId, { ...values, instrumentId: patch.instrumentId });
   if (e) await q.query(e.sql, e.params);
 }
 
@@ -177,14 +179,14 @@ export async function deletePaymentAndExpense(q: Queryable, payment: Association
 export async function getPaymentFee(
   q: Queryable,
   expenseId: number,
-): Promise<{ applyFee: boolean; feeAmount: string; feeRule: TransferFeeRule | null; feeExpenseId: number | null }> {
+): Promise<{ applyFee: boolean; feeAmount: string; feeRule: TransferFeeRule | null; feeExpenseId: number | null; instrumentId: number | null }> {
   const { rows } = await q.query<Row>(
-    `SELECT e.apply_fee, e.fee_amount, e.fee_rule, f.id AS fee_expense_id
+    `SELECT e.apply_fee, e.fee_amount, e.fee_rule, f.id AS fee_expense_id, e.instrument_id
        FROM expense_transactions e LEFT JOIN expense_transactions f ON f.fee_for_expense_id = e.id
       WHERE e.id = $1 FOR UPDATE OF e`,
     [expenseId],
   );
-  return rows[0] ? mapRow(rows[0]) : { applyFee: false, feeAmount: '0.00', feeRule: null, feeExpenseId: null };
+  return rows[0] ? mapRow(rows[0]) : { applyFee: false, feeAmount: '0.00', feeRule: null, feeExpenseId: null, instrumentId: null };
 }
 
 /** Record the fee worked out for a payment's expense (its fee row is synced by the caller). */

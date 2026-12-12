@@ -75,3 +75,20 @@ describe('upcoming certificate returns', () => {
     expect((row.match(/shrink-0/g) ?? []).length).toBeGreaterThanOrEqual(2);
   });
 });
+
+describe('«استلام» only once a return is due', () => {
+  it('a return due today or overdue can be received; one not due yet cannot', async () => {
+    const { isReturnDue } = await import('../src/features/certificates/display');
+    expect(isReturnDue('2026-12-12', '2026-12-12')).toBe(true);
+    expect(isReturnDue('2026-11-01', '2026-12-12')).toBe(true);
+    expect(isReturnDue('2026-12-13', '2026-12-12')).toBe(false);
+  });
+
+  it('the list shows the button on due returns only', () => {
+    const tomorrow = new Date(Date.now() + 86_400_000 * 40).toISOString().slice(0, 10);
+    const html = renderToStaticMarkup(createElement(UpcomingReturnsList, { returns: [ret(1, '2026-01-12', true), ret(2, tomorrow, false)], onReceive: () => {} }));
+    const [due, later] = rows(html).map(text);
+    expect(due).toContain('استلام');
+    expect(later).not.toContain('استلام');
+  });
+});

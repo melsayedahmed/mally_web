@@ -29,6 +29,7 @@
 import {
   FinancialRuleError,
   DEFAULT_PURITY,
+  GOLD_KARATS,
   type GoldKarat,
   METAL_PURITIES,
   type Metal,
@@ -80,17 +81,18 @@ import { requestDisplay } from '../lib/display';
 const PURCHASE_NOT_FOUND = 'عملية الذهب غير موجودة';
 const SALE_NOT_FOUND = 'عملية بيع الذهب غير موجودة';
 
-/** L2 / L3: the latest 24K price (the calculator works in 24K). */
-const calculatorPrices = (latest: GoldPrice[]): GoldCalculatorView['prices'] => {
-  const p = latest.find((x) => x.karat === 24);
+/** L2 / L3: a karat's latest price (each karat's rows work from its own; 24 before karats). */
+const calculatorPrices = (latest: GoldPrice[], karat: GoldKarat = 24): GoldCalculatorView['prices'] => {
+  const p = latest.find((x) => x.metal !== 'silver' && x.karat === karat);
   return p ? { date: p.date, buyPricePerGram: p.buyPricePerGram, sellPricePerGram: p.sellPricePerGram } : null;
 };
+const pricesByKarat = (latest: GoldPrice[]) => Object.fromEntries(GOLD_KARATS.map((k) => [k, calculatorPrices(latest, k)])) as Record<GoldKarat, GoldCalculatorView['prices']>;
 
 /** Everything a piece's sale value depends on, read once: gold's calculator and weight list, or only silver's own prices. */
 async function valuationSources(q: Queryable, metal: Metal) {
   if (metal === 'silver') return { calculator: [], weightPrices: [], latestPrices: await repo.latestPrices(q, 'silver'), prices: null };
   const [calculator, weightPrices, latestPrices] = await Promise.all([repo.listCalculatorRows(q), repo.listWeightPrices(q), repo.latestPrices(q, 'gold')]);
-  return { calculator, weightPrices, latestPrices, prices: calculatorPrices(latestPrices) };
+  return { calculator, weightPrices, latestPrices, prices: calculatorPrices(latestPrices), pricesByKarat: pricesByKarat(latestPrices) };
 }
 type Sources = Awaited<ReturnType<typeof valuationSources>>;
 
@@ -489,33 +491,38 @@ export function listWeightPrices(q: Queryable): Promise<GoldWeightPriceItem[]> {
 
 const ROW_NOT_FOUND = 'صف الحاسبة غير موجود';
 
-async function assertWeightFree(q: Queryable, weightGrams: string, exceptId: number | null): Promise<void> {
-  if (await repo.calculatorWeightTaken(q, weightGrams, exceptId)) {
-    throw new FinancialRuleError('INVALID_INPUT', `يوجد صف بوزن ${weightGrams} جرام بالفعل — عدّله بدلاً من إضافة صف جديد`, { field: 'weightGrams' });
+async function assertWeightFree(q: Queryable, karat: GoldKarat, weightGrams: string, exceptId: number | null): Promise<void> {
+  if (await repo.calculatorWeightTaken(q, karat, weightGrams, exceptId)) {
+    throw new FinancialRuleError('INVALID_INPUT', `يوجد صف عيار ${karat} بوزن ${weightGrams} جرام بالفعل — عدّله بدلاً من إضافة صف جديد`, { field: 'weightGrams' });
   }
 }
 
-/** L2 / L3 and every row with R and S calculated from them. */
-async function calculatorView(q: Queryable): Promise<GoldCalculatorView> {
-  const [rows, latest] = await Promise.all([repo.listCalculatorRows(q), repo.latestPrices(q)]);
-  const prices = calculatorPrices(latest);
-  return { prices, rows: rows.map((r) => ({ ...r, ...calculatorRowTotals(r, prices) })) };
+/** One karat's L2 / L3 and its rows with R and S calculated from them, and how many rows each karat has. */
+async function calculatorView(q: Queryable, karat: GoldKarat): Promise<GoldCalculatorView> {
+  const [rows, latest, counts] = await Promise.all([repo.listCalculatorRows(q, karat), repo.latestPrices(q, 'gold'), repo.calculatorRowCounts(q)]);
+  const prices = calculatorPrices(latest, karat);
+  return {
+    karat,
+    prices,
+    rows: rows.map((r) => ({ ...r, ...calculatorRowTotals(r, prices) })),
+    rowCounts: Object.fromEntries(GOLD_KARATS.map((k) => [k, counts.find((c) => c.karat === k)?.rows ?? 0])) as Record<GoldKarat, number>,
+  };
 }
 
-/** The account's calculator (the starting rows are added the first time, once). */
-export function getCalculator(db: Database): Promise<GoldCalculatorView> {
+/** The account's calculator of one karat (24 by default; the starting 24K rows are added the first time, once). */
+export function getCalculator(db: Database, karat: GoldKarat = 24): Promise<GoldCalculatorView> {
   return db.transaction(async (tx) => {
     await repo.seedCalculator(tx);
-    return calculatorView(tx);
+    return calculatorView(tx, karat);
   });
 }
 
 export function createCalculatorRow(db: Database, input: GoldCalculatorRowInput): Promise<GoldCalculatorView> {
   return db.transaction(async (tx) => {
     await repo.seedCalculator(tx);
-    await assertWeightFree(tx, input.weightGrams, null);
+    await assertWeightFree(tx, input.karat, input.weightGrams, null);
     await repo.insertCalculatorRow(tx, input);
-    return calculatorView(tx);
+    return calculatorView(tx, input.karat);
   });
 }
 
@@ -528,15 +535,17 @@ export function updateCalculatorRow(db: Database, id: number, patch: GoldCalcula
       commissionPerGram: patch.commissionPerGram ?? row.commissionPerGram,
       cashbackPerGram: patch.cashbackPerGram ?? row.cashbackPerGram,
     };
-    await assertWeightFree(tx, next.weightGrams, id);
+    const karat = (row.karat ?? 24) as GoldKarat;
+    await assertWeightFree(tx, karat, next.weightGrams, id);
     await repo.updateCalculatorRow(tx, id, next);
-    return calculatorView(tx);
+    return calculatorView(tx, karat);
   });
 }
 
 export function deleteCalculatorRow(db: Database, id: number): Promise<GoldCalculatorView> {
   return db.transaction(async (tx) => {
-    if (!(await repo.deleteCalculatorRow(tx, id))) throw new NotFoundError(ROW_NOT_FOUND);
-    return calculatorView(tx);
+    const row = await repo.getCalculatorRow(tx, id);
+    if (!row || !(await repo.deleteCalculatorRow(tx, id))) throw new NotFoundError(ROW_NOT_FOUND);
+    return calculatorView(tx, (row.karat ?? 24) as GoldKarat);
   });
 }

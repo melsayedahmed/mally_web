@@ -19,6 +19,7 @@ import {
 } from '@pfm/shared';
 import type { Database, Queryable } from '../db/client';
 import { NotFoundError } from '../lib/errors';
+import { readMemo } from '../lib/read-memo';
 import { findIncomeByRequestId, insertIncomeOnce } from '../repositories/ledger.repo';
 import * as repo from '../repositories/transactions.repo';
 import { requireIncomeSource, requireWallet, requireWalletForEdit } from './guards';
@@ -112,6 +113,10 @@ export function deleteIncome(db: Database, id: number): Promise<void> {
  * compared in its own view only.
  */
 export async function getIncomeSummary(q: Queryable, period: Period, view?: ReportView): Promise<IncomeSummary> {
+  return readMemo(`incomeSummary:${JSON.stringify([period, view ?? null])}`, () => readIncomeSummary(q, period, view));
+}
+
+async function readIncomeSummary(q: Queryable, period: Period, view?: ReportView): Promise<IncomeSummary> {
   const v = view ?? (await currencyOnly(q));
   const range = periodRange(period);
   const [sources, wallets, daily, annualTotal, monthPlan] = await Promise.all([

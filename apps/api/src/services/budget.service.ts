@@ -11,12 +11,17 @@
 import { type BudgetSet, FinancialRuleError, type MonthlyBudget, type Period, buildMonthlyBudget, periodRange } from '@pfm/shared';
 import type { Database, Queryable } from '../db/client';
 import { NotFoundError } from '../lib/errors';
+import { readMemo } from '../lib/read-memo';
 import { type ReportView, currencyOnly } from './currency.service';
 import { getCategory, updateCategory } from '../repositories/reference.repo';
 import { categoryTotalsForPeriod } from '../repositories/transactions.repo';
 import { spendingSource } from '../repositories/spending.repo';
 
 export async function getMonthlyBudget(q: Queryable, period: Period): Promise<MonthlyBudget> {
+  return readMemo(`monthlyBudget:${period.year}-${period.month}`, () => readMonthlyBudget(q, period));
+}
+
+async function readMonthlyBudget(q: Queryable, period: Period): Promise<MonthlyBudget> {
   const view = await currencyOnly(q);
   const range = periodRange(period);
   const [rows, others] = await Promise.all([categoryTotalsForPeriod(q, range, period, view), otherCurrencySpending(q, range, view)]);

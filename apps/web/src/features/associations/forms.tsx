@@ -32,7 +32,7 @@ import {
   type TransferFeeQuote,
   quoteTransferFee,
   today,
-  walletTransferFeeRule,
+  paymentFeeRule,
 } from '@pfm/shared';
 import { useState } from 'react';
 import { formatMoney } from '../../lib/money';
@@ -49,6 +49,8 @@ import { useMasterList } from '../settings/hooks';
 import { optionLabel, selectableOptions, inCurrency } from '../settings/options';
 import { useEntityForm } from '../settings/useEntityForm';
 import { useAssociationMutations } from './hooks';
+import { useInstruments } from '../instruments/hooks';
+import { instrumentAfterWalletChange, instrumentLabel } from '../instruments/logic';
 import { t as tl } from '@pfm/shared';
 import { orDash } from '../../lib/display';
 
@@ -513,7 +515,7 @@ export function AssociationFormModal({ association, onClose }: { association?: A
   );
 }
 
-/** Pay the next installment, or edit a recorded one (date / wallet / notes). */
+/** Pay the next installment, or edit a recorded one (date / wallet / payment method / notes). */
 export function PaymentFormModal({
   association,
   payment,
@@ -524,6 +526,7 @@ export function PaymentFormModal({
   onClose: () => void;
 }) {
   const wallets = useMasterList('wallets');
+  const instruments = useInstruments();
   const { pay, updatePayment } = useAssociationMutations();
   const next = association.nextInstallment;
   const todayDate = today();
@@ -532,6 +535,8 @@ export function PaymentFormModal({
   const { form, set, errors, submit } = useEntityForm({
     date: payment?.date ?? (todayDate < association.startDate ? association.startDate : todayDate),
     walletId: String(payment?.walletId ?? association.defaultWalletId ?? ''),
+    // How it was paid (InstaPay, a card… of that wallet): its own fee replaces the wallet's when it has one.
+    instrumentId: payment?.instrumentId ? String(payment.instrumentId) : '',
     amount: payment ? '' : left,
     notes: payment?.notes ?? '',
     // "تطبيق رسوم العملية": on for a new payment from a wallet with fees; an edit starts from what it recorded.
@@ -543,18 +548,23 @@ export function PaymentFormModal({
   // and recalculated whenever the wallet, the amount or the choice changes. An edit keeps the recorded fee unless the
   // wallet or the choice changes. Only the choice is sent — the server always works the fee and the total out itself.
   const wallet = wallets.data?.find((w) => String(w.id) === form.walletId);
-  const walletHasFee = !!wallet?.transferFeeEnabled;
+  const instrument = form.instrumentId ? instruments.data?.find((i) => String(i.id) === form.instrumentId) : undefined;
+  // The payment methods of the chosen wallet (active ones, and the one this payment was made with).
+  const methods = (instruments.data ?? []).filter((i) => String(i.walletId) === form.walletId && (i.status === 'active' || String(i.id) === form.instrumentId));
+  const instrumentFee = !!instrument?.transferFeeEnabled;
+  const walletHasFee = !!wallet?.transferFeeEnabled || instrumentFee;
   const recordedFee = !!payment && Money.of(payment.feeAmount).isPositive();
   const showFee = !!wallet && (walletHasFee || recordedFee);
   const base = payment ? payment.amount : form.amount.trim();
   const amountValid = Money.isValid(base) && Money.of(base).isPositive();
-  const refigured = !payment || String(payment.walletId) !== form.walletId || form.applyFee !== payment.applyFee;
+  const refigured =
+    !payment || String(payment.walletId) !== form.walletId || form.applyFee !== payment.applyFee || form.instrumentId !== (payment.instrumentId ? String(payment.instrumentId) : '');
   let fee: TransferFeeQuote | null = null;
   let feeError: string | null = null;
   if (showFee && wallet && amountValid) {
     try {
       fee = refigured
-        ? quoteTransferFee({ ...walletTransferFeeRule(wallet), payer: 'source' }, base, form.applyFee)
+        ? quoteTransferFee({ ...paymentFeeRule(wallet, instrument), payer: 'source' }, base, form.applyFee)
         : { ...quoteTransferFee(null, base), enabled: recordedFee, fee: payment!.feeAmount };
     } catch (err) {
       feeError = err instanceof Error ? err.message : null;
@@ -563,10 +573,11 @@ export function PaymentFormModal({
   const feeCharged = !!fee && Money.of(fee.fee).isPositive();
   const total = fee && amountValid ? Money.of(base).plus(fee.fee).toString() : null;
 
-  const prepare = ({ amount, applyFee, ...f }: typeof form) => ({
+  const prepare = ({ amount, applyFee, instrumentId, ...f }: typeof form) => ({
     ...f,
     ...(payment ? {} : { amount }),
     walletId: f.walletId ? Number(f.walletId) : undefined,
+    instrumentId: instrumentId ? Number(instrumentId) : payment ? null : undefined,
     ...(showFee ? { applyFee } : payment ? {} : { applyFee: false }),
   });
   // Live: what will be left of the installment after this payment.
@@ -652,7 +663,16 @@ export function PaymentFormModal({
           />
         )}
         <TextField label={tl('تاريخ الدفع')} type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
-        <SelectField label={tl('المحفظة المدفوع منها')} required value={form.walletId} onChange={(e) => set('walletId', e.target.value)} error={errors.walletId}>
+        <SelectField
+          label={tl('المحفظة المدفوع منها')}
+          required
+          value={form.walletId}
+          onChange={(e) => {
+            set('walletId', e.target.value);
+            set('instrumentId', instrumentAfterWalletChange(instruments.data, form.instrumentId, e.target.value));
+          }}
+          error={errors.walletId}
+        >
           <option value="">{tl('اختر المحفظة…')}</option>
           {selectableOptions(inCurrency(wallets.data), payment?.walletId).map((o) => (
             <option key={o.id} value={o.id}>
@@ -660,13 +680,33 @@ export function PaymentFormModal({
             </option>
           ))}
         </SelectField>
+        {methods.length > 0 && (
+          <SelectField
+            label={tl('وسيلة الدفع')}
+            value={form.instrumentId}
+            onChange={(e) => set('instrumentId', e.target.value)}
+            error={errors.instrumentId}
+            hint={instrumentFee ? tl('لهذه الوسيلة رسوم خاصة بها تُحسب بدل رسوم المحفظة.') : tl('اختياري — مثل إنستاباي أو الكارت.')}
+          >
+            <option value="">{tl('بدون — من المحفظة مباشرة')}</option>
+            {methods.map((i) => (
+              <option key={i.id} value={i.id}>
+                {instrumentLabel(i)}
+              </option>
+            ))}
+          </SelectField>
+        )}
         {showFee && wallet && (
           <MoneyCurrency currency={wallet.currency}>
             <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700">
               <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-brand-600" checked={form.applyFee} onChange={(e) => set('applyFee', e.target.checked)} />
               <span className="min-w-0">
                 <span className="block font-semibold text-slate-800 dark:text-slate-100">{tl('تطبيق رسوم العملية')}</span>
-                <span className="block text-xs leading-5 text-slate-500">{tl('سيتم تطبيق الرسوم المحددة لمحفظة «{0}» على هذه الدفعة. يمكنك إلغاء التحديد لتسجيلها بدون رسوم.', [wallet.name])}</span>
+                <span className="block text-xs leading-5 text-slate-500">
+                  {instrumentFee && instrument
+                    ? tl('سيتم تطبيق رسوم «{0}» على هذه الدفعة. يمكنك إلغاء التحديد لتسجيلها بدون رسوم.', [instrument.name])
+                    : tl('سيتم تطبيق الرسوم المحددة لمحفظة «{0}» على هذه الدفعة. يمكنك إلغاء التحديد لتسجيلها بدون رسوم.', [wallet.name])}
+                </span>
                 {walletHasFee && !form.applyFee && <span className="mt-1 block text-xs text-slate-400">{tl('لهذه الدفعة فقط — إعدادات رسوم المحفظة لا تتغير.')}</span>}
               </span>
             </label>

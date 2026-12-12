@@ -52,6 +52,7 @@ import {
   walletCurrencies,
 } from '@pfm/shared';
 import type { Database, Queryable } from '../db/client';
+import { readMemo } from '../lib/read-memo';
 import { NotFoundError } from '../lib/errors';
 import { mapRow } from '../lib/rows';
 
@@ -59,8 +60,7 @@ import { mapRow } from '../lib/rows';
 
 /** The account's main (ledger) currency. */
 export async function accountCurrency(q: Queryable): Promise<string> {
-  const { rows } = await q.query<{ c: string }>('SELECT account_currency() AS c');
-  return rows[0]!.c.trim();
+  return readMemo('accountCurrency', async () => (await q.query<{ c: string }>('SELECT account_currency() AS c')).rows[0]!.c.trim());
 }
 
 /** The currency a new wallet or card may be kept in: the account's own, or a supported one. */
@@ -73,8 +73,10 @@ export async function assertWalletCurrency(q: Queryable, code: string, field = '
 
 /** Every currency the account's wallets and cards are kept in, the account's own first (it always counts). */
 export async function currenciesInUse(q: Queryable): Promise<string[]> {
-  const [account, { rows }] = await Promise.all([accountCurrency(q), q.query<{ c: string }>('SELECT DISTINCT currency AS c FROM wallets ORDER BY 1')]);
-  return [account, ...rows.map((r) => r.c.trim()).filter((c) => c !== account)];
+  return readMemo('currenciesInUse', async () => {
+    const [account, { rows }] = await Promise.all([accountCurrency(q), q.query<{ c: string }>('SELECT DISTINCT currency AS c FROM wallets ORDER BY 1')]);
+    return [account, ...rows.map((r) => r.c.trim()).filter((c) => c !== account)];
+  });
 }
 
 // ---------------------------------------------------------------- exchange rates

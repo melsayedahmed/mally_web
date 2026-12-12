@@ -2,12 +2,13 @@
  * العوائد القادمة: the expected returns not received yet, in the server's
  * order (overdue first, then the nearest). Each shows its full date (day,
  * month and year, in the interface language); an overdue one says so in words
- * and colour.
+ * and colour. «استلام» shows only once a return is due (today or overdue).
  */
 import { type UpcomingCertificateReturn, t } from '@pfm/shared';
 import { Button } from '../../components/ui/Button';
 import { Badge, MoneyText } from '../../components/ui/Card';
 import { formatDate } from '../../lib/format';
+import { isReturnDue } from './display';
 
 export function UpcomingReturnsList({ returns, onReceive }: { returns: readonly UpcomingCertificateReturn[]; onReceive: (r: UpcomingCertificateReturn) => void }) {
   return (
@@ -28,9 +29,11 @@ export function UpcomingReturnsList({ returns, onReceive }: { returns: readonly 
             </span>
           </span>
           <MoneyText value={r.expectedAmount} className="shrink-0 font-semibold" />
-          <Button size="sm" variant="secondary" className="shrink-0" onClick={() => onReceive(r)}>
-            {t('استلام')}
-          </Button>
+          {isReturnDue(r.dueDate) && (
+            <Button size="sm" variant="secondary" className="shrink-0" onClick={() => onReceive(r)}>
+              {t('استلام')}
+            </Button>
+          )}
         </li>
       ))}
     </ul>

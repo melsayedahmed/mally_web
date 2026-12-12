@@ -94,15 +94,20 @@ function quote(f: TransferFeeForm, amount: string): TransferFeeQuote | null {
 
 const SAMPLES = ['100', '1000', '1100', '5000', '30000'];
 
-/** "رسوم التحويل": the wallet's own fee rule for transfers made from it, with a live preview. */
+/**
+ * "رسوم التحويل": the wallet's own fee rule for transfers made from it, with a live preview. A payment method
+ * (InstaPay…) uses the same section for its own rule (`forInstrument`), which replaces the wallet's when on.
+ */
 export function TransferFeeSection({
   form,
   set,
   errors,
+  forInstrument = false,
 }: {
   form: TransferFeeForm;
   set: <K extends keyof TransferFeeForm>(key: K, value: TransferFeeForm[K]) => void;
   errors: Record<string, string | undefined>;
+  forInstrument?: boolean;
 }) {
   const [custom, setCustom] = useState('');
   const m = form.transferFeeMethod;
@@ -110,7 +115,7 @@ export function TransferFeeSection({
 
   return (
     <fieldset className="flex flex-col gap-4 rounded-xl border border-slate-200 p-3 sm:p-4 dark:border-slate-700">
-      <legend className="px-1 text-sm font-semibold text-slate-800 dark:text-slate-100">{t('رسوم التحويل')}</legend>
+      <legend className="px-1 text-sm font-semibold text-slate-800 dark:text-slate-100">{forInstrument ? t('رسوم وسيلة الدفع') : t('رسوم التحويل')}</legend>
       <label className="flex items-start gap-2.5">
         <input
           type="checkbox"
@@ -119,8 +124,12 @@ export function TransferFeeSection({
           onChange={(e) => set('transferFeeEnabled', e.target.checked)}
         />
         <span className="text-[13px] leading-6 text-slate-700 dark:text-slate-300">
-          {t('تُحسب رسوم على التحويلات من هذه المحفظة')}
-          <span className="block text-xs text-slate-500">{t('عند الإيقاف لا تُحسب أي رسوم. التعديل يسري على التحويلات الجديدة فقط ولا يغيّر رسوماً مسجلة.')}</span>
+          {forInstrument ? t('لهذه الوسيلة رسوم خاصة بها (مثل رسوم إنستاباي)') : t('تُحسب رسوم على التحويلات من هذه المحفظة')}
+          <span className="block text-xs text-slate-500">
+            {forInstrument
+              ? t('عند التشغيل تُحسب هذه الرسوم بدل رسوم المحفظة على كل مصروف أو تحويل أو قسط جمعية تدفعه بها. عند الإيقاف تُطبق رسوم المحفظة كالمعتاد. التعديل يسري على العمليات الجديدة فقط.')
+              : t('عند الإيقاف لا تُحسب أي رسوم. التعديل يسري على التحويلات الجديدة فقط ولا يغيّر رسوماً مسجلة.')}
+          </span>
         </span>
       </label>
 
