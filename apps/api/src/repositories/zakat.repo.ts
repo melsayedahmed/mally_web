@@ -1,5 +1,5 @@
 /** Zakat settings, saved calculations (snapshots) and recorded payments; and the gold prices a calculation date may use. */
-import type { GoldKarat, IsoDate, MoneyString, ZakatGoldPriceInput, ZakatResult, ZakatStatus } from '@pfm/shared';
+import type { GoldKarat, IsoDate, MoneyString, ZakatExtraSelection, ZakatGoldPriceInput, ZakatResult, ZakatStatus } from '@pfm/shared';
 import type { Queryable } from '../db/client';
 import { buildInsert, buildUpdate, mapRow, mapRows } from '../lib/rows';
 
@@ -15,6 +15,7 @@ export interface SettingsRow {
   nisabMode: string;
   includeGold: boolean;
   includeCertificates: boolean;
+  extra: Partial<ZakatExtraSelection> | null;
   stalePriceDays: number;
   hawlStartDate: IsoDate | null;
   rulesReviewedAt: string | null;

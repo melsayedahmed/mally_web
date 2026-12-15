@@ -12,6 +12,13 @@
  */
 import {
   DEFAULT_ZAKAT_SETTINGS,
+  NO_ZAKAT_EXTRA,
+  ZAKAT_EXTRA_LABELS,
+  type ZakatOtherItem,
+  type ZakatOthersInput,
+  assetCategoryLabel,
+  buildMonthlyReport,
+  periodOf,
   FinanceDecimal,
   FinancialRuleError,
   type GoldKarat,
@@ -39,6 +46,8 @@ import {
 import type { z } from 'zod';
 import type { Database, Queryable } from '../db/client';
 import { NotFoundError } from '../lib/errors';
+import type { MarketData } from '../market-data/provider';
+import { getDashboardOverview } from './dashboard.service';
 import * as certificates from '../repositories/certificates.repo';
 import * as gold from '../repositories/gold.repo';
 import * as repo from '../repositories/zakat.repo';
@@ -63,6 +72,7 @@ function toSettings(row: repo.SettingsRow | null): ZakatSettings {
     nisabMode: row.nisabMode as ZakatSettings['nisabMode'],
     includeGold: row.includeGold,
     includeCertificates: row.includeCertificates,
+    extra: { ...NO_ZAKAT_EXTRA, ...(row.extra ?? {}) },
     stalePriceDays: row.stalePriceDays,
     hawlStartDate: row.hawlStartDate,
     rulesReviewedAt: row.rulesReviewedAt,
@@ -76,7 +86,11 @@ export async function getSettings(q: Queryable): Promise<ZakatSettings> {
 }
 
 const sameValue = (a: unknown, b: unknown) =>
-  typeof a === 'string' && typeof b === 'string' && /^[\d.]+$/.test(a) && /^[\d.]+$/.test(b) ? new FinanceDecimal(a).equals(b) : a === b;
+  typeof a === 'object' && typeof b === 'object'
+    ? JSON.stringify(a) === JSON.stringify(b)
+    : typeof a === 'string' && typeof b === 'string' && /^[\d.]+$/.test(a) && /^[\d.]+$/.test(b)
+      ? new FinanceDecimal(a).equals(b)
+      : a === b;
 
 /**
  * Save settings. Changing a rule (nisab, rate, scenario, price side, nisab
@@ -106,6 +120,7 @@ export function updateSettings(db: Database, patch: z.infer<typeof zakatSettings
       nisabMode: next.nisabMode,
       includeGold: next.includeGold,
       includeCertificates: next.includeCertificates,
+      extra: JSON.stringify(next.extra),
       stalePriceDays: next.stalePriceDays,
       hawlStartDate: next.hawlStartDate,
       rulesReviewedAt,
@@ -130,8 +145,40 @@ function checkDate(date: IsoDate) {
   if (date < EARLIEST_DATE) throw new FinancialRuleError('INVALID_INPUT', `تاريخ الحساب يجب أن يكون في ${EARLIEST_DATE} أو بعده`, { field: 'date' });
 }
 
+/**
+ * Everything else the account holds and owes, valued today (the same figures as net worth), each marked chosen or
+ * not by the settings. Read-only.
+ */
+async function othersToday(q: Queryable, market: MarketData, settings: ZakatSettings, date: IsoDate): Promise<ZakatOthersInput> {
+  const overview = await getDashboardOverview(q, periodOf(date), date, market);
+  const m = buildMonthlyReport(overview).money;
+  const { parts, excludedWallets, assetCategories } = settings.extra;
+  const has = (p: (typeof parts)[number]) => parts.includes(p);
+  const items: ZakatOtherItem[] = [];
+  const add = (item: Omit<ZakatOtherItem, 'amount'> & { amount: string }) => {
+    const amount = Money.of(item.amount);
+    if (amount.isPositive()) items.push({ ...item, amount: amount.toString() });
+  };
+  for (const w of overview.wallets) {
+    if (w.isCard) continue;
+    add({ key: `wallets:${w.walletId}`, part: 'wallets', label: w.name, amount: w.balance, kind: 'asset', included: has('wallets') && !excludedWallets.includes(w.walletId) });
+  }
+  add({ key: 'stocks', part: 'stocks', label: ZAKAT_EXTRA_LABELS.stocks, amount: m.stocksValue, kind: 'asset', included: has('stocks') });
+  add({ key: 'clouds', part: 'clouds', label: ZAKAT_EXTRA_LABELS.clouds, amount: m.cloudsValue, kind: 'asset', included: has('clouds') });
+  add({ key: 'silver', part: 'silver', label: ZAKAT_EXTRA_LABELS.silver, amount: m.silverValue, kind: 'asset', included: has('silver') });
+  add({ key: 'loans', part: 'loans', label: ZAKAT_EXTRA_LABELS.loans, amount: overview.kpis.outstandingLoans, kind: 'asset', included: has('loans') });
+  add({ key: 'cardCredit', part: 'cardCredit', label: ZAKAT_EXTRA_LABELS.cardCredit, amount: overview.kpis.creditCardCredit, kind: 'asset', included: has('cardCredit') });
+  for (const c of overview.assets.byCategory) {
+    add({ key: `assets:${c.category}`, part: 'assets', label: assetCategoryLabel(c.category), amount: c.attributableValue, kind: 'asset', included: (assetCategories as string[]).includes(c.category) });
+  }
+  add({ key: 'debts', part: 'debts', label: ZAKAT_EXTRA_LABELS.debts, amount: overview.kpis.outstandingDebts, kind: 'deduction', included: has('debts') });
+  add({ key: 'cardDebt', part: 'cardDebt', label: ZAKAT_EXTRA_LABELS.cardDebt, amount: overview.kpis.creditCardDebt, kind: 'deduction', included: has('cardDebt') });
+  add({ key: 'assetInstallments', part: 'assetInstallments', label: ZAKAT_EXTRA_LABELS.assetInstallments, amount: overview.assets.installmentsRemaining ?? '0', kind: 'deduction', included: has('assetInstallments') });
+  return { valuedOn: date, items };
+}
+
 /** Everything the engine needs, read as of `date` (read-only). */
-async function engineInput(q: Queryable, date: IsoDate, req: CalculationRequest): Promise<ZakatInput> {
+async function engineInput(q: Queryable, market: MarketData, date: IsoDate, req: CalculationRequest): Promise<ZakatInput> {
   const [settings, purchases, sales, prices, certs, returns] = await Promise.all([
     getSettings(q),
     // Gold only: silver has its own nisab and is not part of this calculation.
@@ -171,14 +218,16 @@ async function engineInput(q: Queryable, date: IsoDate, req: CalculationRequest)
     confirmations: req.confirmations,
     nisabPrice: req.nisabPrice,
     unallocatedGoldSales: { count: unallocated.length, grams: unallocated.reduce((t, s) => t.plus(s.weightGrams), new FinanceDecimal(0)).toFixed(3) },
+    // Only today's values are known for everything else.
+    others: date === today() ? await othersToday(q, market, settings, date) : null,
   };
 }
 
 /** Compute without saving anything. */
-export async function preview(q: Queryable, req: CalculationRequest): Promise<ZakatResult> {
+export async function preview(q: Queryable, market: MarketData, req: CalculationRequest): Promise<ZakatResult> {
   const date = req.date ?? today();
   checkDate(date);
-  return calculateZakat(await engineInput(q, date, req));
+  return calculateZakat(await engineInput(q, market, date, req));
 }
 
 function toCalculationItem(row: repo.CalculationRow): Omit<ZakatCalculationItem, 'result'> {
@@ -204,9 +253,9 @@ export async function getCalculation(q: Queryable, id: number): Promise<ZakatCal
 }
 
 /** Compute and keep the result as an immutable snapshot. */
-export function saveCalculation(db: Database, req: CalculationRequest & { label: string | null; notes: string | null }): Promise<ZakatCalculationItem> {
+export function saveCalculation(db: Database, market: MarketData, req: CalculationRequest & { label: string | null; notes: string | null }): Promise<ZakatCalculationItem> {
   return db.transaction(async (tx) => {
-    const result = await preview(tx, req);
+    const result = await preview(tx, market, req);
     const id = await repo.insertCalculation(tx, { date: result.date, label: req.label, notes: req.notes, result });
     return getCalculation(tx, id);
   });

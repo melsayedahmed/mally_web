@@ -90,7 +90,7 @@ describe('several readings on one day', () => {
     expect((await reading(a, '11', d(2), '14:30')).status).toBe(409);
     expect((await reading(a, '11', d(2), '14:45')).status).toBe(409);
     expect((await reading(a, '10', d(1), '25:00')).status).toBe(400);
-    expect((await reading(a, '10', d(1), '10:00:30')).status).toBe(400);
+    expect((await reading(a, '10', d(1), '10:00:60')).status).toBe(400);
     if (currentTime() < '23:59') expect((await reading(a, '10', today(), '23:59')).status).toBe(422);
     expect(await stored()).toBe(before);
   });

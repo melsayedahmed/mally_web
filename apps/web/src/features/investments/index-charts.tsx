@@ -39,7 +39,9 @@ import { cn } from '../../lib/cn';
 import { formatDate, formatShortDate, formatTimestamp } from '../../lib/format';
 import { useEntityForm } from '../settings/useEntityForm';
 import { STATE_TEXT } from './analysis';
-import { useIndexCloseMutations, useIndexHistory } from './hooks';
+import { DayReplay } from './day-replay';
+import { type DailyValue, MarketChart } from './market-chart';
+import { useIndexCloseMutations, useIndexHistory, useIndexIntraday } from './hooks';
 import { PriceLineChart, StartsLateNote } from './price-chart';
 import { PercentPill, formatIndexPoints } from './ui';
 import { t } from '@pfm/shared';
@@ -115,9 +117,53 @@ export function MarketIndexCharts() {
   );
 }
 
+/** One index's session readings played back reading by reading (to the second). */
+function IndexDayReplay({ id, name }: { id: MarketBenchmarkId; name: string }) {
+  const q = useIndexIntraday(id);
+  if (q.isPending) return <SkeletonChart variant="line" title={false} card={false} height="h-64" />;
+  if (q.isError) return <ErrorState message={q.error instanceof ApiError ? q.error.message : t('تعذر تحميل قراءات {0}', [name])} onRetry={() => q.refetch()} />;
+  return (
+    <DayReplay
+      sessions={q.data.sessions}
+      openTime={q.data.openTime}
+      closeTime={q.data.closeTime}
+      subject={t('مؤشر {0}', [name])}
+      format={(v) => formatIndexPoints(String(Math.round(v * 100) / 100))}
+      sensitive={false}
+      emptyHint={t('لا توجد قراءات خلال الجلسات لـ {0} في آخر 3 أشهر. الصق قراءات بوقتها (مثل EGX30، 2026-12-14، 11:02:37، 41250.5) من «بيانات السوق ← المؤشرات ← قراءات خلال الجلسة».', [name])}
+    />
+  );
+}
+
+/** An index the way investment apps draw it: its session readings by the minute and its daily closes. */
+function IndexPriceChart({ id, name, daily }: { id: MarketBenchmarkId; name: string; daily: readonly DailyValue[] }) {
+  const q = useIndexIntraday(id);
+  if (q.isPending) return <SkeletonChart variant="line" title={false} card={false} height="h-64" />;
+  if (q.isError) return <ErrorState message={q.error instanceof ApiError ? q.error.message : t('تعذر تحميل قراءات {0}', [name])} onRetry={() => q.refetch()} />;
+  return (
+    <MarketChart
+      sessions={q.data.sessions}
+      daily={daily}
+      openTime={q.data.openTime}
+      closeTime={q.data.closeTime}
+      subject={t('مؤشر {0}', [name])}
+      format={(v) => formatIndexPoints(String(Math.round(v * 100) / 100))}
+      sensitive={false}
+      emptyHint={t('لا توجد قيم لـ {0} بعد. سجّل قيمة من «تسجيل قيمة»، أو الصق قراءات بوقتها من «بيانات السوق ← المؤشرات».', [name])}
+    />
+  );
+}
+
+const INDEX_VIEWS = [
+  { key: 'price', label: t('السعر') },
+  { key: 'replay', label: t('يوم بالثانية') },
+  { key: 'daily', label: t('الإغلاقات') },
+] as const;
+
 function IndexChartCard({ id }: { id: MarketBenchmarkId }) {
   const meta = MARKET_BENCHMARKS.find((b) => b.id === id)!;
   const q = useIndexHistory(id);
+  const [view, setView] = useState<(typeof INDEX_VIEWS)[number]['key']>('price');
   const [picked, setPicked] = useState<IndexRange | null>(null);
   const [editing, setEditing] = useState(false);
   const now = today();
@@ -128,6 +174,7 @@ function IndexChartCard({ id }: { id: MarketBenchmarkId }) {
     () => (source === 'provider' ? indexChartPoints(q.data?.points ?? [], q.data?.status.provider ?? null) : source === 'manual' ? manualIndexPoints(manual) : []),
     [q.data, manual, source],
   );
+  const daily = useMemo(() => series.map((p) => ({ date: p.date, value: Number(p.price) })), [series]);
   const windows = useMemo(() => Object.fromEntries(INDEX_CHART_RANGES.map((r) => [r, priceChartWindow(series, r, now)])) as Record<IndexRange, ReturnType<typeof priceChartWindow>>, [series, now]);
   const range = picked ?? (['3m', '6m', '1y', 'all', '1m', '1w'] as const).find((r) => windows[r].available) ?? '3m';
   const w = windows[range];
@@ -175,7 +222,22 @@ function IndexChartCard({ id }: { id: MarketBenchmarkId }) {
         }
       />
       <section aria-label={t('رسم مؤشر {0}', [meta.name])} className="flex flex-col gap-3 p-4 sm:p-5">
-        {q.isPending ? (
+        <div role="tablist" aria-label={t('فاصل الرسم')} className={cn(segmented, 'self-start')}>
+          {INDEX_VIEWS.map((v) => (
+            <button key={v.key} type="button" role="tab" aria-selected={view === v.key} className={cn(segment(view === v.key), 'px-3 py-1 text-sm')} onClick={() => setView(v.key)}>
+              {v.label}
+            </button>
+          ))}
+        </div>
+        {view === 'replay' ? (
+          <IndexDayReplay id={id} name={meta.name} />
+        ) : view === 'price' ? (
+          q.isPending ? (
+            <SkeletonChart variant="line" title={false} card={false} height="h-64" />
+          ) : (
+            <IndexPriceChart id={id} name={meta.name} daily={daily} />
+          )
+        ) : q.isPending ? (
           <SkeletonChart variant="line" title={false} card={false} height="h-64" />
         ) : q.isError ? (
           <ErrorState message={q.error instanceof ApiError ? q.error.message : t('تعذر تحميل بيانات {0}', [meta.name])} onRetry={() => q.refetch()} />
@@ -239,7 +301,7 @@ function IndexChartCard({ id }: { id: MarketBenchmarkId }) {
           </>
         )}
 
-        {status && source === 'provider' && (
+        {view === 'daily' && status && source === 'provider' && (
           <p className="text-xs leading-5 text-slate-500">
             {t('المصدر {0} —', [status.providerName ?? status.provider])}{' '}{status.dataType === 'real_time' ? t('بيانات لحظية حسب المزود') : t('{0} يومي، ليس لحظياً', [QUOTE_DATA_TYPE_LABELS[status.dataType ?? 'end_of_day']])}{t('. آخر إغلاق {0}', [formatShortDate(series[series.length - 1]!.date)])}
             {status.retrievedAt && t(' · جُلب {0}', [formatTimestamp(status.retrievedAt)])}{t('. أيام التداول فقط؛ العطلات والأيام بلا تداول لا تُملأ بقيم.')}
@@ -247,7 +309,7 @@ function IndexChartCard({ id }: { id: MarketBenchmarkId }) {
             {manual.length > 0 && t(' قيمك اليدوية ({0}) محفوظة ولا تُرسم ما دامت بيانات المزود متاحة.', [manual.length])}
           </p>
         )}
-        {source === 'manual' && (
+        {view === 'daily' && source === 'manual' && (
           <p className="text-xs leading-5 text-slate-500">
             {t('قيم يدوية أدخلتها بنفسك — ليست بيانات سوق آلية ولا لحظية. آخر قيمة {0} · حُفظت {1}. الأيام التي لم تسجل لها قيمة لا تُملأ.', [formatShortDate(series[series.length - 1]!.date), formatTimestamp(manual[manual.length - 1]!.updatedAt)])}
             {w.available && t(' التغير من {0} إلى {1}.', [formatDate(w.baseline.date), formatDate(w.last.date)])}

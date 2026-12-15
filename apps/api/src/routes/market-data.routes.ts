@@ -4,7 +4,9 @@
  *
  *   GET  /api/investments/prices/bulk-sheet          what to price: every symbol / asset of your active portfolios
  *   POST /api/investments/prices/bulk[?dryRun=true]   check (and save) many end-of-day prices; all or nothing
- *   POST /api/investments/benchmarks/closes/bulk[?dryRun=true]   the same for index values
+ *   POST /api/investments/benchmarks/closes/bulk[?dryRun=true]   the same for index values (a row with a time is a reading during that session)
+ *   GET  /api/investments/indices/:id/intraday?days=   an index's readings and day values by session
+ *   DELETE /api/investments/indices/:id/readings/:date   remove an index's readings of one day
  *   GET  /api/investments/assets/:id/adjusted-prices  raw, split-adjusted and total-return series of a stock
  *   GET  /api/investments/portfolios/:id/performance-report?period=|from=&to=   returns, benchmarks, contributions, costs
  *   GET  /api/investments/reference-rates             treasury bills, certificates, inflation, CPI (yours) and USD rates
@@ -14,7 +16,7 @@
 import * as reports from '../services/investment-reports.service';
 import { planState } from '../services/billing.service';
 import { watchlist } from '../services/watchlist.service';
-import { INTRADAY_MAX_DAYS, type MonthlyReportResponse, tradeReviewSchema, addDays, bulkIndexClosesSchema, bulkPricesSchema, calendarEventSchema, fundamentalsSchema, idParamSchema, isoDate, referenceRatesSchema, referenceSeriesIdSchema, today } from '@pfm/shared';
+import { INTRADAY_MAX_DAYS, type MonthlyReportResponse, marketIndexDayParamSchema, marketIndexParamSchema, tradeReviewSchema, addDays, bulkIndexClosesSchema, bulkPricesSchema, calendarEventSchema, fundamentalsSchema, idParamSchema, isoDate, referenceRatesSchema, referenceSeriesIdSchema, today } from '@pfm/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Database } from '../db/client';
@@ -82,6 +84,15 @@ export function marketDataRoutes(app: FastifyInstance, db: Database, market: Mar
   app.get('/api/investments/assets/:id/technical', async (req) => ({ data: await intelligence.technicalChart(db, market, validate(idParamSchema, req.params).id, today()) }));
 
   /** Hourly readings and closes by session, the last ?days= calendar days (default and at most 92, Cairo times). */
+  /** An index's readings during sessions and its day values, by session (the day replay of the index chart). */
+  app.get('/api/investments/indices/:id/intraday', async (req) => ({
+    data: await data.indexIntraday(db, market, validate(marketIndexParamSchema, req.params).id, today(), validate(intradayQuery, req.query).days),
+  }));
+  /** Remove an index's readings of one day; its day value stays. */
+  app.delete('/api/investments/indices/:id/readings/:date', async (req) => {
+    const { id, date } = validate(marketIndexDayParamSchema, req.params);
+    return { data: await data.removeIndexDayReadings(db, id, date) };
+  });
   app.get('/api/investments/assets/:id/intraday', async (req) => ({
     data: await data.assetIntraday(db, validate(idParamSchema, req.params).id, today(), validate(intradayQuery, req.query).days),
   }));

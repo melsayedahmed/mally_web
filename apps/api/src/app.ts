@@ -19,6 +19,7 @@ import { notificationRoutes } from './routes/notifications.routes';
 import { onboardingRoutes } from './routes/onboarding.routes';
 import { certificateRoutes } from './routes/certificates.routes';
 import { assetRoutes } from './routes/assets.routes';
+import { uncleMoneyRoutes } from './routes/uncle-money.routes';
 import { zakatRoutes } from './routes/zakat.routes';
 import { type GamificationEvent, gamificationEventFor } from './gamification/actions';
 import { onEvent } from './gamification/engine';
@@ -501,7 +502,8 @@ export async function buildApp({
   goldRoutes(app, tenantDb);
   certificateRoutes(app, tenantDb);
   assetRoutes(app, tenantDb);
-  zakatRoutes(app, tenantDb);
+  zakatRoutes(app, tenantDb, marketData);
+  uncleMoneyRoutes(app, tenantDb);
   transferRoutes(app, tenantDb);
   exchangeRateRoutes(app, tenantDb);
   settlementRoutes(app, tenantDb);

@@ -39,11 +39,13 @@ describe('reading time', () => {
     expect(currentTime(new Date('2026-11-08T21:59:00Z'))).toBe('23:59');
   });
 
-  it('the price input takes HH:MM, an empty or missing time is the untimed day price, other forms are refused', () => {
+  it('the price input takes HH:MM or HH:MM:SS (zero seconds kept as HH:MM), an empty or missing time is the untimed day price, other forms are refused', () => {
     const base = { price: '82.5', priceDate: '2026-11-08' };
     expect(investmentPriceSchema.parse({ ...base, priceTime: '14:00' }).priceTime).toBe('14:00');
+    expect(investmentPriceSchema.parse({ ...base, priceTime: '11:02:37' }).priceTime).toBe('11:02:37');
+    expect(investmentPriceSchema.parse({ ...base, priceTime: '10:00:00' }).priceTime).toBe('10:00');
     expect(investmentPriceSchema.parse({ ...base, priceTime: '' }).priceTime).toBeNull();
     expect(investmentPriceSchema.parse(base).priceTime).toBeNull();
-    for (const bad of ['24:00', '9:30', '10:00:00', '10.30', 'x']) expect(investmentPriceSchema.safeParse({ ...base, priceTime: bad }).success, bad).toBe(false);
+    for (const bad of ['24:00', '9:30', '10:00:60', '10:00:5', '10.30', 'x']) expect(investmentPriceSchema.safeParse({ ...base, priceTime: bad }).success, bad).toBe(false);
   });
 });

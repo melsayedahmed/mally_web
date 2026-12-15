@@ -6,6 +6,7 @@ import { startNewsSchedule } from './market-data/news-schedule';
 import { RequestMetrics } from './lib/request-metrics';
 import { startMonitoringSampler } from './services/monitoring.service';
 import { startReleaseWatch } from './services/releases.service';
+import { startUncleMoney } from './services/uncle-money.service';
 
 const config = loadConfig();
 // TRUST_PROXY=true only behind a reverse proxy that overwrites X-Forwarded-For (deploy/vps: Caddy),
@@ -39,8 +40,15 @@ const sampler = startMonitoringSampler(db, { requestMetrics, onError: () => app.
 // (the commit messages come from the host's monitoring folder; see services/releases.service.ts). Production only.
 const releases = startReleaseWatch(db, { monitorDir: config.monitorDir, production: config.production, log: (msg) => app.log.info(msg) });
 
+// «عم فلوس»: a comment on each expense a few minutes after it is recorded (accounts that turned it on).
+const uncleMoney = startUncleMoney(
+  { db, fcm: config.fcm, vapid: config.vapid, timezone: config.timezone },
+  { onError: () => app.log.warn('Uncle money comments not sent') },
+);
+
 const shutdown = async () => {
   news.stop();
+  uncleMoney.stop();
   sampler.stop();
   requestMetrics.stop();
   releases.stop();

@@ -194,10 +194,18 @@ export const dividendStockSchema = z.object({ assetId: entityId });
 /** Correct a transaction: reverse it and record the corrected one, atomically. */
 export const investmentCorrectSchema = z.object({ reason: requiredText(300), transaction: investmentTransactionSchema });
 
-/** A reading's time of day, "HH:MM" (24-hour, application timezone); empty = no time (the day's price). */
+/** A reading's time of day: "HH:MM", or "HH:MM:SS" to the second (24-hour, application timezone). */
+export const READING_TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
+/** The one way a reading's time is written: "HH:MM" when its seconds are zero, else "HH:MM:SS" (sorts as text). */
+export const canonicalReadingTime = (time: string): string => (time.length === 8 && time.endsWith(':00') ? time.slice(0, 5) : time);
+/** A reading's time of day (see READING_TIME_PATTERN); empty = no time (the day's price). */
 const readingTime = z.preprocess(
   (v) => (v === '' || v === undefined ? null : v),
-  z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, { error: t('الوقت بصيغة HH:MM') }).nullable(),
+  z
+    .string()
+    .regex(READING_TIME_PATTERN, { error: t('الوقت بصيغة HH:MM أو HH:MM:SS') })
+    .transform(canonicalReadingTime)
+    .nullable(),
 );
 /** An optional price of the day (open / high / low): empty → none. */
 const optionalBarPrice = z.preprocess((v) => (v === '' || v === undefined ? null : v), sharePrice.nullable());
@@ -415,7 +423,7 @@ export interface InvestmentPriceRecord {
   assetId: number;
   price: string;
   priceDate: IsoDate;
-  /** The reading's time of day ("HH:MM", application timezone), or null for a day's price without a time. */
+  /** The reading's time of day ("HH:MM", or "HH:MM:SS" to the second; application timezone), or null for a day's price without a time. */
   priceTime: string | null;
   note: string | null;
   /** The day's open / high / low / volume, when entered (end-of-day prices only). */

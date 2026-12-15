@@ -325,7 +325,10 @@ function PasteModal({
   const apply = () => {
     const table = readPriceTable(text, { defaultDate, kind });
     // This screen is one day's closes: an intraday reading belongs in the history import (never dropped silently).
-    for (const r of table.rows) if (r.time !== null) r.errors.push(t('سعر بوقت ({0}): الأسعار بالساعة تُستورد من «استيراد سجل الأسعار»', [r.time]));
+    for (const r of table.rows) {
+      if (r.time === null) continue;
+      r.errors.push(kind === 'index' ? t('قيمة بوقت ({0}): قراءات المؤشر خلال الجلسة تُلصق في «قراءات المؤشرات خلال الجلسة»', [r.time]) : t('سعر بوقت ({0}): الأسعار بالساعة تُستورد من «استيراد سجل الأسعار»', [r.time]));
+    }
     const errors = table.rows.filter((r) => r.errors.length);
     const res = onRows(table.rows.filter((r) => !r.errors.length));
     setOutcome({ ...res, errors });
@@ -406,9 +409,9 @@ export function PriceHistoryPanel() {
           {t('الأعمدة: الرمز (أو الاسم)، التاريخ، الإغلاق، ثم اختيارياً الفتح والأعلى والأقل والحجم. التاريخ بصيغة 2026-11-20 أو 20/11/2026. الأسعار كما تداولت فعلاً (غير معدّلة): المنح والتجزئة تُسجَّل كإجراء مؤسسي والنظام يعدّل السلسلة بنفسه.')}
         </p>
         <p className="text-xs text-slate-500">
-          {t('أسعار بالساعة: أضف عمود «الوقت» (11:00 أو 2:30 PM بتوقيت القاهرة) أو اكتب الوقت مع التاريخ (2026-11-20 11:00). السعر بدون وقت هو سعر الإغلاق الرسمي (14:30)، والقراءة الساعة 14:30 تُحفظ كسعر الإغلاق. الفتح والأعلى والأقل والحجم لسعر الإغلاق فقط.')}
+          {t('قراءات خلال الجلسة: أضف عمود «الوقت» (11:00، أو بالثانية 11:02:37، أو 2:30 PM بتوقيت القاهرة) أو اكتب الوقت مع التاريخ (2026-11-20 11:02:37). السعر بدون وقت هو سعر الإغلاق الرسمي (14:30)، والقراءة الساعة 14:30 تُحفظ كسعر الإغلاق. الفتح والأعلى والأقل والحجم لسعر الإغلاق فقط. شاهدها في رسم السهم ← «يوم بالثانية».')}
         </p>
-        <TextAreaField label={t('البيانات')} rows={7} value={text} onChange={(e) => (setMethod('paste'), setText(e.target.value), setRead(null))} dir="ltr" placeholder={'symbol,date,time,close,open,high,low,volume\nCOMI,2026-11-19,11:00,84.6\nCOMI,2026-11-19,,85.2,84,86,83.5,1250000'} />
+        <TextAreaField label={t('البيانات')} rows={7} value={text} onChange={(e) => (setMethod('paste'), setText(e.target.value), setRead(null))} dir="ltr" placeholder={'symbol,date,time,close,open,high,low,volume\nCOMI,2026-11-19,11:02:37,84.6\nCOMI,2026-11-19,,85.2,84,86,83.5,1250000'} />
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="secondary" disabled={!text.trim() || sheet.isPending} onClick={() => parse(text)}>
             {t('قراءة')}
@@ -440,6 +443,68 @@ export function PriceHistoryPanel() {
         <div className="flex justify-end">
           <Button icon={<Save className="size-4" />} loading={save.busy} disabled={!valid.length || bad.length > 0} onClick={() => void save.run()}>
             {t('حفظ {0} سعر', [formatCount(valid.length)])}
+          </Button>
+        </div>
+        {bad.length > 0 && <p className="text-end text-xs text-slate-500">{t('صحّح الأسطر التي بها مشكلة أو احذفها أولاً: الحفظ للكل أو لا شيء.')}</p>}
+      </div>
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------- index readings during the session (to the second)
+
+/** Paste an index's readings with their time (to the second); they play back in the index chart's «يوم بالثانية». */
+export function IndexReadingsPanel() {
+  const bulk = useBulkIndexCloses();
+  const [text, setText] = useState('');
+  const [read, setRead] = useState<PriceTableRow[] | null>(null);
+  const known = useMemo(() => new Set<string>(MARKET_BENCHMARKS.map((b) => b.id)), []);
+  const unknown = (r: PriceTableRow) => !r.benchmark || !known.has(r.benchmark);
+  const valid = (read ?? []).filter((r) => !r.errors.length && !unknown(r));
+  const bad = (read ?? []).filter((r) => r.errors.length || unknown(r));
+  const save = useCheckedSave(
+    (dryRun) => bulk.mutateAsync({ dryRun, input: { method: 'paste', rows: valid.map((r) => ({ benchmark: r.benchmark!, date: r.date!, time: r.time, close: r.close! })) } }),
+    () => (setText(''), setRead(null)),
+  );
+  return (
+    <Card>
+      <CardHeader title={t('قراءات المؤشرات خلال الجلسة')} subtitle={t('قيم المؤشر بوقتها، بالثانية لو حابب — تتشغّل في رسم المؤشر ← «يوم بالثانية».')} />
+      <div className="flex flex-col gap-4 p-4 sm:p-5">
+        <p className="text-xs text-slate-500">
+          {t('الأعمدة: المؤشر، التاريخ، الوقت، القيمة (أو صف عناوين بأسماء الأعمدة). الوقت بتوقيت القاهرة: 11:00 أو 11:02:37 أو 2:30 PM، أو مع التاريخ (2026-12-14 11:02:37). الصف بدون وقت أو الساعة 14:30 هو قيمة إغلاق اليوم. القراءة بنفس الوقت تستبدل القديمة.')}
+        </p>
+        <TextAreaField
+          label={t('البيانات')}
+          rows={6}
+          value={text}
+          onChange={(e) => (setText(e.target.value), setRead(null), save.setResult(null))}
+          dir="ltr"
+          placeholder={'benchmark,date,time,close\nEGX30,2026-12-14,10:00:05,41250.5\nEGX30,2026-12-14,10:00:35,41262.1'}
+        />
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="secondary" disabled={!text.trim()} onClick={() => (setRead(readPriceTable(text, { kind: 'index', defaultDate: today() }).rows), save.setResult(null))}>
+            {t('قراءة')}
+          </Button>
+        </div>
+        {read && (
+          <>
+            <p className="text-sm text-slate-700 dark:text-slate-300">{t('{0} سطر صالح، {1} سطر به مشكلة', [formatCount(valid.length), formatCount(bad.length)])}</p>
+            {bad.length > 0 && (
+              <ul className="max-h-48 list-inside list-disc overflow-y-auto rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200 dark:bg-amber-950/40 dark:text-amber-200 dark:ring-amber-900">
+                {bad.slice(0, 50).map((r) => (
+                  <li key={r.line}>
+                    {t('السطر {0}', [String(r.line)])}: {r.errors.length ? r.errors.join(' • ') : t('مؤشر غير معروف: {0}', [r.benchmark ?? ''])}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+        {save.result && !save.result.dryRun && <Summary result={save.result} />}
+        {save.result && <Issues issues={save.result.issues} label={(i) => (valid[i] ? t('السطر {0}', [String(valid[i]!.line)]) : t('صف {0}', [String(i + 1)]))} />}
+        <div className="flex justify-end">
+          <Button icon={<Save className="size-4" />} loading={save.busy} disabled={!valid.length || bad.length > 0} onClick={() => void save.run()}>
+            {t('حفظ {0} قراءة', [formatCount(valid.length)])}
           </Button>
         </div>
         {bad.length > 0 && <p className="text-end text-xs text-slate-500">{t('صحّح الأسطر التي بها مشكلة أو احذفها أولاً: الحفظ للكل أو لا شيء.')}</p>}
@@ -554,7 +619,7 @@ export function IndexValuesPanel() {
   const byId = useMemo(() => new Map((statuses.data ?? []).map((s) => [s.id, s])), [statuses.data]);
   const filled = MARKET_BENCHMARKS.filter((b) => n(values[b.id] ?? ''));
   const save = useCheckedSave(
-    (dryRun) => bulk.mutateAsync({ dryRun, input: { method: 'bulk', rows: filled.map((b) => ({ benchmark: b.id, date, close: values[b.id]!.trim() })) } }),
+    (dryRun) => bulk.mutateAsync({ dryRun, input: { method: 'bulk', rows: filled.map((b) => ({ benchmark: b.id, date, time: null, close: values[b.id]!.trim() })) } }),
     () => setValues({}),
   );
   if (statuses.isPending) return <SkeletonTable rows={6} columns={3} />;

@@ -126,6 +126,7 @@ export function useBulkIndexCloses() {
       if (data.dryRun) return;
       void qc.invalidateQueries({ queryKey: ['market-benchmarks'] });
       void qc.invalidateQueries({ queryKey: ['market-index-history'] });
+      void qc.invalidateQueries({ queryKey: ['market-index-intraday'] });
       void qc.invalidateQueries({ queryKey: [INVESTMENTS_KEY] });
     },
   });

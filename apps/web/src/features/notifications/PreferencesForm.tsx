@@ -23,7 +23,7 @@ export const DEFAULT_PREFS: Prefs = {
   pushEnabled: false,
 };
 
-function Toggle({ checked, onChange, disabled, label }: { checked: boolean; onChange?: (v: boolean) => void; disabled?: boolean; label: string }) {
+export function Toggle({ checked, onChange, disabled, label }: { checked: boolean; onChange?: (v: boolean) => void; disabled?: boolean; label: string }) {
   return (
     <button
       type="button"

@@ -25,10 +25,12 @@ import type { GoldKarat } from '../enums';
 import { type GramsString, pureGoldEquivalent } from '../engine/gold';
 import { FinanceDecimal, Money, type MoneyString } from '../money';
 import {
+  ZAKAT_DEDUCTION_PARTS,
   ZAKAT_SCENARIOS,
   ZAKAT_STATUS_LABELS,
   type ZakatCertificateScenario,
   type ZakatConfirmations,
+  type ZakatExtraPart,
   type ZakatReferenceId,
   type ZakatSettings,
   type ZakatStatus,
@@ -37,7 +39,7 @@ import { addHijriYears, formatHijri } from './hijri';
 import { t as tl } from '../i18n';
 
 /** Bumped when the arithmetic changes, so a saved snapshot says which rules produced it. */
-export const ZAKAT_ENGINE_VERSION = 1;
+export const ZAKAT_ENGINE_VERSION = 2;
 
 // ---------------------------------------------------------------- inputs
 
@@ -79,6 +81,24 @@ export interface ZakatCertificateInput {
   returns: ZakatCertificateReturnInput[];
 }
 
+/** One thing else the account holds (or owes), as valued today, and whether the user chose it. */
+export interface ZakatOtherItem {
+  /** Stable key of the choice: "wallets:12", "stocks", "assets:real_estate"… */
+  key: string;
+  part: ZakatExtraPart;
+  label: string;
+  /** Today's value in the account's currency (positive; a deduction is subtracted). */
+  amount: MoneyString;
+  kind: 'asset' | 'deduction';
+  included: boolean;
+}
+
+/** Everything else, valued on `valuedOn` (today: there is no history of these values). */
+export interface ZakatOthersInput {
+  valuedOn: IsoDate;
+  items: ZakatOtherItem[];
+}
+
 export interface ZakatManualPrice {
   pricePerGram: MoneyString;
   date: IsoDate;
@@ -100,6 +120,8 @@ export interface ZakatInput {
    * may be overstated by up to `grams`. Disclosed, never guessed.
    */
   unallocatedGoldSales?: { count: number; grams: GramsString };
+  /** Everything else the user can choose; null when the date is not today (only today's values are known). */
+  others?: ZakatOthersInput | null;
 }
 
 // ---------------------------------------------------------------- results
@@ -206,6 +228,21 @@ export interface ZakatCertificateFigures extends ZakatPartFigures {
   tenth: ZakatPartFigures | null;
 }
 
+export interface ZakatOthersFigures extends ZakatPartFigures {
+  /** False for another date than today: these values are known for today only, so nothing was counted. */
+  available: boolean;
+  valuedOn: IsoDate | null;
+  items: ZakatOtherItem[];
+  totals: {
+    /** Σ chosen holdings. */
+    assets: MoneyString;
+    /** Σ chosen debts. */
+    deductions: MoneyString;
+    /** Chosen debts above the chosen holdings: not deducted from the gold or the certificates. */
+    undeducted: MoneyString;
+  };
+}
+
 export interface ZakatNisabFigures {
   grams: GramsString;
   karat: GoldKarat;
@@ -232,9 +269,11 @@ export interface ZakatFigures {
   hijriDate: string;
   gold: ZakatGoldFigures;
   certificates: ZakatCertificateFigures;
+  /** Absent in calculations saved before everything else could be chosen (engine version 1). */
+  others?: ZakatOthersFigures;
   nisab: ZakatNisabFigures;
   hawl: ZakatHawlFigures;
-  /** Σ bases compared with the nisab (gold + certificates at the rate). */
+  /** Σ bases compared with the nisab (gold + certificates + everything else chosen, at the rate). */
   combinedBase: MoneyString;
   /** Σ part amounts, whatever the nisab and hawl say (the arithmetic alone). */
   calculatedAmount: MoneyString;
@@ -448,6 +487,19 @@ export function calculateZakatFigures(input: ZakatInput): ZakatFigures {
   }
   if (s.includeCertificates && certLines.some((l) => l.restricted)) warnings.push(tl('بعض الشهادات لم تبلغ تاريخ استحقاقها بعد (قيود السحب المبكر قد تنطبق) — راجع شروطها.'));
 
+  // Everything else chosen (today's values only).
+  const othersIn = input.others ?? null;
+  const items = othersIn?.items ?? [];
+  const chosen = items.filter((i) => i.included);
+  const otherAssets = Money.sum(chosen.filter((i) => i.kind === 'asset').map((i) => i.amount));
+  const otherDeductions = Money.sum(chosen.filter((i) => i.kind === 'deduction').map((i) => i.amount));
+  const othersIncluded = othersIn !== null && chosen.length > 0;
+  const othersBase = othersIncluded && otherAssets.gt(otherDeductions) ? otherAssets.minus(otherDeductions).toString() : '0.00';
+  const undeducted = otherDeductions.gt(otherAssets) ? otherDeductions.minus(otherAssets).toString() : '0.00';
+  const anyChosen = s.extra.parts.length > 0 || s.extra.assetCategories.length > 0;
+  if (othersIn === null && anyChosen) warnings.push(tl('الأموال الأخرى اللي اخترتها (المحافظ، الأسهم…) معروفة بقيمتها النهارده بس، فما اتحسبتش في حساب بتاريخ {0}.', [date]));
+  if (othersIncluded && !Money.of(undeducted).isZero()) warnings.push(tl('الديون المختارة أكبر من الأموال الأخرى المختارة؛ الفرق ({0}) ما اتخصمش من الذهب ولا الشهادات.', [undeducted]));
+
   // Nisab.
   const nisabPrice = input.nisabPrice ? manualPrice(input.nisabPrice, s.nisabKarat, date, s.priceSide, s.stalePriceDays) : goldPriceOn(input.prices, s.nisabKarat, date, s.priceSide, s.stalePriceDays);
   const nisabValue = nisabPrice ? money(d(s.nisabGrams).times(nisabPrice.pricePerGram)) : null;
@@ -462,14 +514,16 @@ export function calculateZakatFigures(input: ZakatInput): ZakatFigures {
   // Nisab and hawl per part.
   const rate = s.ratePercent;
   const tenthScenario = scenario === 'returns_tenth';
-  const combinedBase = sumMoney([goldBase, tenthScenario ? '0.00' : certBase]);
+  const combinedBase = sumMoney([goldBase, tenthScenario ? '0.00' : certBase, othersBase]);
   let goldNisab: ZakatPartFigures['nisab'];
   let certNisab: ZakatPartFigures['nisab'];
+  let othersNisab: ZakatPartFigures['nisab'];
   if (s.nisabMode === 'combined') {
-    goldNisab = certNisab = nisabState(combinedBase, goldIncomplete, nisabValue);
+    goldNisab = certNisab = othersNisab = nisabState(combinedBase, goldIncomplete, nisabValue);
   } else {
     goldNisab = nisabState(goldBase, goldIncomplete, nisabValue);
     certNisab = nisabState(tenthScenario ? '0.00' : certBase, false, nisabValue);
+    othersNisab = nisabState(othersBase, false, nisabValue);
   }
   const goldPart: ZakatPartFigures = {
     included: s.includeGold,
@@ -503,13 +557,30 @@ export function calculateZakatFigures(input: ZakatInput): ZakatFigures {
       }
     : null;
 
-  const parts = [goldPart, certPart, ...(tenth ? [tenth] : [])];
-  if (lines.length === 0 && certLines.length === 0) warnings.push(tl('لا يوجد ذهب ولا شهادات مسجلة في {0}.', [date]));
+  const othersPart: ZakatPartFigures = {
+    included: othersIncluded,
+    base: othersBase,
+    ratePercent: rate,
+    amount: amountAt(othersBase, rate),
+    nisab: othersIncluded ? othersNisab : 'not_applicable',
+    hawl: othersIncluded ? hawl.state : 'not_applicable',
+    due: othersIncluded ? dueOf(othersBase, othersNisab, hawl.state) : 'no',
+  };
+
+  const parts = [goldPart, certPart, othersPart, ...(tenth ? [tenth] : [])];
+  if (lines.length === 0 && certLines.length === 0 && !othersIncluded) warnings.push(tl('لا يوجد ذهب ولا شهادات مسجلة في {0}.', [date]));
   return {
     date,
     hijriDate: formatHijri(date),
     gold: { ...goldPart, lines, totals: goldTotals, unallocatedSales },
     certificates: { ...certPart, scenario, period, lines: certLines, totals: certTotals, tenth },
+    others: {
+      ...othersPart,
+      available: othersIn !== null,
+      valuedOn: othersIn?.valuedOn ?? null,
+      items,
+      totals: { assets: otherAssets.toString(), deductions: otherDeductions.toString(), undeducted },
+    },
     nisab: { grams: d(s.nisabGrams).toFixed(3), karat: s.nisabKarat, price: nisabPrice, value: nisabValue, mode: s.nisabMode },
     hawl,
     combinedBase,
@@ -532,7 +603,7 @@ const confirmation = (key: ZakatConditionKey, label: string, confirmed: boolean,
 /** Conditions under the chosen settings: computed ones (nisab, hawl, prices), the user's confirmations, and the settings review. */
 export function evaluateZakatConditions(f: ZakatFigures, s: ZakatSettings, c: ZakatConfirmations): ZakatCondition[] {
   const conditions: ZakatCondition[] = [];
-  const parts = [f.gold, f.certificates].filter((p) => p.nisab !== 'not_applicable');
+  const parts = [f.gold, f.certificates, ...(f.others ? [f.others] : [])].filter((p) => p.nisab !== 'not_applicable');
   const nisabStates = parts.map((p) => p.nisab);
   const nisabState = nisabStates.length === 0 ? 'not_met' : nisabStates.includes('met') ? 'met' : nisabStates.includes('unknown') ? 'unverified' : 'not_met';
   conditions.push({
@@ -545,7 +616,9 @@ export function evaluateZakatConditions(f: ZakatFigures, s: ZakatSettings, c: Za
         ? tl('قيمة النصاب غير معروفة (لا يوجد سعر لعيار {0}).', [f.nisab.karat])
         : s.nisabMode === 'combined'
           ? tl('الوعاء {0} ج.م مقابل نصاب {1} ج.م ({2} جم عيار {3}).', [f.combinedBase, f.nisab.value, f.nisab.grams, f.nisab.karat])
-          : tl('الذهب {0} ج.م والشهادات {1} ج.م، كلٌّ مقابل نصاب {2} ج.م.', [f.gold.base, f.certificates.base, f.nisab.value]),
+          : f.others?.included
+            ? tl('الذهب {0} ج.م والشهادات {1} ج.م والأموال الأخرى {2} ج.م، كلٌّ مقابل نصاب {3} ج.م.', [f.gold.base, f.certificates.base, f.others.base, f.nisab.value])
+            : tl('الذهب {0} ج.م والشهادات {1} ج.م، كلٌّ مقابل نصاب {2} ج.م.', [f.gold.base, f.certificates.base, f.nisab.value]),
   });
   if (parts.length) {
     conditions.push({
@@ -579,7 +652,15 @@ export function evaluateZakatConditions(f: ZakatFigures, s: ZakatSettings, c: Za
   }
   if (parts.length) {
     conditions.push(confirmation('nisab_maintained', tl('بقاء النصاب طوال الحول'), c.nisabMaintained, tl('البرنامج لا يعيد بدء الحول تلقائياً عند تغير الأرصدة.')));
-    conditions.push(confirmation('debts_and_needs', tl('الخلو من الدين والزيادة عن الحاجات الأصلية'), c.debtsAndNeedsConsidered, tl('الديون والحاجات الأصلية لا تُخصم تلقائياً هنا.')));
+    const deducted = f.others?.items.some((i) => i.included && ZAKAT_DEDUCTION_PARTS.includes(i.part));
+    conditions.push(
+      confirmation(
+        'debts_and_needs',
+        tl('الخلو من الدين والزيادة عن الحاجات الأصلية'),
+        c.debtsAndNeedsConsidered,
+        deducted ? tl('الديون اللي اخترتها اتخصمت من الأموال الأخرى؛ الحاجات الأصلية لا تُخصم تلقائياً.') : tl('الديون والحاجات الأصلية لا تُخصم تلقائياً هنا.'),
+      ),
+    );
   }
   if (s.includeGold && f.gold.lines.length) conditions.push(confirmation('gold_for_saving', tl('الذهب للادخار أو الاستثمار وليس للزينة'), c.goldForSaving, tl('ذهب الزينة له حكم مختلف.')));
   const certInvolved = s.includeCertificates && f.certificates.lines.length > 0;
@@ -599,7 +680,7 @@ export function evaluateZakatConditions(f: ZakatFigures, s: ZakatSettings, c: Za
 
 /** The status, from the arithmetic's due-ness and the conditions — never more certain than they allow. */
 export function classifyZakat(f: ZakatFigures, conditions: readonly ZakatCondition[], illustrative: boolean): { status: ZakatStatus; reason: string } {
-  const parts = [f.gold, f.certificates, ...(f.certificates.tenth ? [f.certificates.tenth] : [])].filter((p) => p.included);
+  const parts = [f.gold, f.certificates, ...(f.others ? [f.others] : []), ...(f.certificates.tenth ? [f.certificates.tenth] : [])].filter((p) => p.included);
   if (parts.every((p) => p.due === 'no')) {
     const why = f.hawl.state === 'not_completed' ? tl('الحول لم يكتمل') : conditions.find((c) => c.key === 'nisab')?.state === 'not_met' ? tl('الوعاء أقل من النصاب') : tl('لا يوجد وعاء محتسب');
     return { status: 'not_due', reason: tl('{0} حسب الإعدادات المختارة.', [why]) };

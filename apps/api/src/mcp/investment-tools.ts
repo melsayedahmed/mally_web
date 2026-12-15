@@ -65,6 +65,8 @@ export const INVESTMENT_PENDING_TOOLS: ReadonlySet<string> = new Set(['investmen
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM (24-hour)');
+/** A price reading's time: to the minute or to the second. */
+const readingTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/, 'Use HH:MM or HH:MM:SS (24-hour)');
 const decimalArg = (what: string) => z.union([z.string().max(40), z.number()]).describe(what);
 const portfolioArg = z.string().max(100).describe('Portfolio — by name, as it appears in the app. Optional when the user has only one.');
 const stockArg = z.string().max(120).describe('Stock — its name or ticker symbol (e.g. "COMI"), as recorded in the portfolio.');
@@ -325,7 +327,7 @@ export function registerInvestmentWriteTools(server: McpServer, ctx: ToolContext
         price: decimalArg('The price per share in EGP.'),
         portfolio: portfolioArg.optional().describe('Only needed when the same stock is in more than one portfolio.'),
         date: date.optional().describe('YYYY-MM-DD; default today.'),
-        time: time.optional().describe('HH:MM for an intraday reading; leave out for the day\'s price.'),
+        time: readingTime.optional().describe('HH:MM or HH:MM:SS for an intraday reading; leave out for the day\'s price.'),
         note: z.string().max(300).optional(),
       },
       annotations: kit.annotations.prepare,

@@ -47,7 +47,7 @@ describe('price form', () => {
     registerTranslations('en', en);
     setMoneyDisplayResolver(() => ({ currency: 'EGP', lang: 'en' }));
     const html = render(createElement(PriceModal, { detail, assetId: 7, onClose: () => undefined }));
-    for (const x of ['Reading time (optional)', 'Cairo time. Record several readings a day', 'You can record several readings a day at different times']) expect(html, x).toContain(x);
+    for (const x of ['Reading time (optional)', 'Cairo time, to the second if you like. Record several readings a day', 'You can record several readings a day at different times']) expect(html, x).toContain(x);
     expect(html).not.toContain('وقت القراءة');
   });
 });

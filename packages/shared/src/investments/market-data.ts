@@ -11,7 +11,7 @@ import { FinanceDecimal } from '../money';
 import { isoDate } from '../validation/primitives';
 import { t } from '../i18n';
 import { type CorporateEvent, PRICE_PATTERN, eventPriceFactor, priceAdjustment } from './engine';
-import { barProblems, indexPoints, optionalVolume, sharePrice } from './schemas';
+import { READING_TIME_PATTERN, barProblems, canonicalReadingTime, indexPoints, optionalVolume, sharePrice } from './schemas';
 
 // ---------------------------------------------------------------- the trading session (Cairo time)
 
@@ -23,7 +23,7 @@ export const MARKET_OPEN_TIME = '10:00';
  * after it (the close is the day's last price).
  */
 export const MARKET_CLOSE_TIME = '14:30';
-/** "YYYY-MM-DD HH:MM" of a price: its time, or the official close for a day's price. Sorts chronologically as text. */
+/** "YYYY-MM-DD HH:MM[:SS]" of a price: its time, or the official close for a day's price. Sorts chronologically as text. */
 export const priceInstant = (p: { priceDate: string; priceTime: string | null }): string => `${p.priceDate} ${p.priceTime ?? MARKET_CLOSE_TIME}`;
 
 // ---------------------------------------------------------------- intraday (hourly) series
@@ -32,7 +32,7 @@ export const priceInstant = (p: { priceDate: string; priceTime: string | null })
 export const INTRADAY_MAX_DAYS = 92;
 
 export interface IntradayReading {
-  /** "HH:MM" Cairo; the official close at MARKET_CLOSE_TIME. */
+  /** "HH:MM", or "HH:MM:SS" to the second, Cairo; the official close at MARKET_CLOSE_TIME. */
   time: string;
   price: string;
   /** The day's recorded close (a price without a time). */
@@ -105,9 +105,9 @@ export type BulkPriceMethod = (typeof BULK_PRICE_METHODS)[number];
 export const BULK_PRICE_MAX_ROWS = 20000;
 
 const optionalBar = z.preprocess((v) => (v === '' || v === undefined ? null : v), sharePrice.nullable()).optional().transform((v) => v ?? null);
-/** "HH:MM" (24-hour, Cairo); empty = the day's close. */
+/** "HH:MM" or "HH:MM:SS" (24-hour, Cairo); empty = the day's close. */
 const optionalTime = z
-  .preprocess((v) => (v === '' || v === undefined ? null : v), z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, { error: t('الوقت بصيغة HH:MM') }).nullable())
+  .preprocess((v) => (v === '' || v === undefined ? null : v), z.string().regex(READING_TIME_PATTERN, { error: t('الوقت بصيغة HH:MM أو HH:MM:SS') }).transform(canonicalReadingTime).nullable())
   .optional()
   .transform((v) => v ?? null);
 
@@ -195,7 +195,7 @@ export interface BulkPriceSheetRow {
 export const bulkIndexClosesSchema = z.object({
   method: z.enum(BULK_PRICE_METHODS).default('bulk'),
   rows: z
-    .array(z.object({ benchmark: z.string().trim().toUpperCase(), date: isoDate, close: indexPoints }))
+    .array(z.object({ benchmark: z.string().trim().toUpperCase(), date: isoDate, time: optionalTime, close: indexPoints }).transform((v) => (v.time === MARKET_CLOSE_TIME ? { ...v, time: null } : v)))
     .min(1, { error: t('لا توجد قيم لحفظها') })
     .max(BULK_PRICE_MAX_ROWS, { error: t('الحد الأقصى {0} صف في المرة', [String(BULK_PRICE_MAX_ROWS)]) }),
 });
@@ -280,22 +280,24 @@ export function readTableDate(raw: string): IsoDate | null {
 
 /**
  * A time of day as written — "11:00", "9:05", "11:00:00", "2:30 PM", "2:30 م" — as 24-hour "HH:MM"; null when it is
- * not one. Seconds are accepted only when they are zero (readings are kept to the minute; nothing is rounded).
+ * not one. Seconds are accepted only when they are zero, unless `seconds`: then "11:02:37" is kept as it is
+ * ("HH:MM:SS"; zero seconds still give "HH:MM"). Nothing is rounded.
  */
-export function readTableTime(raw: string): string | null {
+export function readTableTime(raw: string, opts: { seconds?: boolean } = {}): string | null {
   const s = westernDigits(raw).trim().toLowerCase().replace(/\s+/g, ' ');
   const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.|ص|م)?$/.exec(s);
   if (!m) return null;
   let h = Number(m[1]);
   const min = Number(m[2]);
-  if (m[3] !== undefined && Number(m[3]) !== 0) return null;
+  const sec = m[3] === undefined ? 0 : Number(m[3]);
+  if (sec > 59 || (sec !== 0 && !opts.seconds)) return null;
   const half = m[4] ? (/^(pm|p\.m\.|م)$/.test(m[4]) ? 'pm' : 'am') : null;
   if (half) {
     if (h < 1 || h > 12) return null;
     h = (h % 12) + (half === 'pm' ? 12 : 0);
   }
   if (h > 23 || min > 59) return null;
-  return `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
+  return `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}${sec ? `:${String(sec).padStart(2, '0')}` : ''}`;
 }
 
 /** A date cell that carries its time too ("2026-11-04 11:00", "04/11/2026 2:30 PM", "2026-11-04T11:00"). */
@@ -320,7 +322,7 @@ export interface PriceTableRow {
   name: string | null;
   benchmark: string | null;
   date: IsoDate | null;
-  /** "HH:MM" Cairo when the row is an intraday reading; null for a day's close (no time, or the close time itself). */
+  /** "HH:MM" (or "HH:MM:SS") Cairo when the row is an intraday reading; null for a day's close (no time, or the close time itself). */
   time: string | null;
   close: string | null;
   open: string | null;
@@ -384,12 +386,8 @@ export function readPriceTable(text: string, opts: { defaultDate?: IsoDate | nul
     if (dateRaw && !date) errors.push(t('تاريخ غير صالح: {0}', [dateRaw]));
     if (!date && !dateRaw) errors.push(t('التاريخ مطلوب'));
     const timeRaw = at('time') || both.time || '';
-    let time = timeRaw ? readTableTime(timeRaw) : null;
-    if (timeRaw && time === null) errors.push(t('وقت غير صالح: {0} (الصيغة 11:00 أو 2:30 PM، بالدقيقة)', [timeRaw]));
-    if (opts.kind === 'index' && time !== null) {
-      errors.push(t('قيم المؤشرات يومية فقط (بدون وقت)'));
-      time = null;
-    }
+    let time = timeRaw ? readTableTime(timeRaw, { seconds: true }) : null;
+    if (timeRaw && time === null) errors.push(t('وقت غير صالح: {0} (الصيغة 11:00 أو 11:00:15 أو 2:30 PM)', [timeRaw]));
     // A reading at the official close is the day's close.
     if (time === MARKET_CLOSE_TIME) time = null;
     const close = num('close', t('السعر'));

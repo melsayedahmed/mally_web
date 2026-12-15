@@ -1007,7 +1007,7 @@ export async function assignDividendStock(db: Database, id: number, assetId: num
  */
 async function checkPriceSlot(tx: Queryable, assetId: number, input: InvestmentPriceInput, today: IsoDate, now: Date, exceptId: number, replaceUntimed: boolean) {
   notFuture(input.priceDate, today, 'priceDate');
-  if (input.priceTime !== null && input.priceDate === today && input.priceTime > currentTime(now)) {
+  if (input.priceTime !== null && input.priceDate === today && input.priceTime > currentTime(now, { seconds: true })) {
     throw new FinancialRuleError('INVALID_INPUT', 'الوقت لا يمكن أن يكون في المستقبل', { field: 'priceTime' });
   }
   const others = await repo.pricesOnDate(tx, assetId, input.priceDate, exceptId);

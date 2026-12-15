@@ -23,6 +23,7 @@ import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
 import { useToast } from '../components/ui/Toast';
 import { StatTile } from '../features/transactions/charts';
 import { Check, SaveCalculationModal, ZakatPaymentModal, ZakatSettingsModal } from '../features/zakat/forms';
+import { ZakatChoices } from '../features/zakat/choices';
 import { useZakat, useZakatCalculation, useZakatMutations, useZakatPreview } from '../features/zakat/hooks';
 import { STATUS_TONE, ZakatResultView } from '../features/zakat/ResultView';
 import { ApiError } from '../lib/api';
@@ -101,7 +102,7 @@ export function ZakatPage() {
             </span>
             <div>
               <h1 className="text-lg font-extrabold text-slate-900 dark:text-white">{t('الزكاة')}</h1>
-              <p className="text-sm text-slate-500">{t('تقدير زكاة الذهب الاستثماري والشهادات البنكية من بياناتك المسجلة.')}</p>
+              <p className="text-sm text-slate-500">{t('تقدير الزكاة من بياناتك المسجلة: الذهب والشهادات، وأي حاجة تانية تختارها من فلوسك.')}</p>
             </div>
           </div>
           <Button variant="secondary" icon={<Settings2 className="size-4" />} onClick={() => setModal({ kind: 'settings' })}>
@@ -182,6 +183,8 @@ export function ZakatPage() {
           </div>
         </div>
       </Card>
+
+      <ZakatChoices settings={s} result={preview.data} />
 
       {preview.isError ? (
         <Card>

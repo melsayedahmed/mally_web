@@ -214,7 +214,9 @@ export async function linkedWallets(q: Queryable, portfolioId?: number): Promise
 
 // ---------------------------------------------------------------- manual prices and valuations
 
-const PRICE = "id, asset_id, price, price_date, to_char(price_time, 'HH24:MI') AS price_time, note, open, high, low, volume, entry_method, created_at, updated_at";
+/** A reading's time as text: "HH:MM", or "HH:MM:SS" when its seconds are not zero (canonicalReadingTime). */
+export const timeText = (col: string) => `CASE WHEN extract(second FROM ${col}) = 0 THEN to_char(${col}, 'HH24:MI') ELSE to_char(${col}, 'HH24:MI:SS') END`;
+const PRICE = `id, asset_id, price, price_date, ${timeText('price_time')} AS price_time, note, open, high, low, volume, entry_method, created_at, updated_at`;
 /**
  * Chronological: by day, then time — a day's untimed price is its official close and sorts at 14:30 Cairo
  * (MARKET_CLOSE_TIME; no reading of a day with a close is at or after it) — then entry order. Days that hold only one
@@ -222,7 +224,7 @@ const PRICE = "id, asset_id, price, price_date, to_char(price_time, 'HH24:MI') A
  */
 const CLOSE_TIME_SQL = "'14:30'::time";
 const PRICE_ORDER = `price_date, coalesce(price_time, ${CLOSE_TIME_SQL}), id`;
-/** PRICE_ORDER over a UNION of PRICE rows (there price_time is its "HH:MM" text, which sorts the same way). */
+/** PRICE_ORDER over a UNION of PRICE rows (there price_time is its "HH:MM[:SS]" text, which sorts the same way). */
 const UNION_PRICE_ORDER = "asset_id, price_date, coalesce(price_time, '14:30'), id";
 /** PRICE_ORDER reversed: the latest price first. */
 const PRICE_ORDER_DESC = `price_date DESC, coalesce(price_time, ${CLOSE_TIME_SQL}) DESC, id DESC`;
@@ -426,10 +428,10 @@ export async function updatePrice(q: Queryable, id: number, v: PriceValues): Pro
   return after.rows[0]?.changed === true;
 }
 
-/** The other prices of a stock on a date: their times ("HH:MM", or null for an untimed price). */
+/** The other prices of a stock on a date: their times ("HH:MM[:SS]", or null for an untimed price). */
 export async function pricesOnDate(q: Queryable, assetId: number, date: string, exceptId: number): Promise<{ id: number; time: string | null }[]> {
   const { rows } = await q.query<{ id: number; time: string | null }>(
-    "SELECT id, to_char(price_time, 'HH24:MI') AS time FROM investment_prices WHERE asset_id = $1 AND price_date = $2 AND id <> $3",
+    `SELECT id, ${timeText('price_time')} AS time FROM investment_prices WHERE asset_id = $1 AND price_date = $2 AND id <> $3`,
     [assetId, date, exceptId],
   );
   return rows;
@@ -438,7 +440,7 @@ export async function pricesOnDate(q: Queryable, assetId: number, date: string, 
 export interface StoredPricePoint {
   assetId: number;
   date: string;
-  /** "HH:MM", or null for the day's close. */
+  /** "HH:MM[:SS]", or null for the day's close. */
   time: string | null;
   price: string;
   high: string | null;
@@ -449,7 +451,7 @@ export interface StoredPricePoint {
 export async function pricesBetween(q: Queryable, assetIds: readonly number[], from: string, to: string): Promise<StoredPricePoint[]> {
   if (!assetIds.length) return [];
   const { rows } = await q.query<{ asset_id: number; price_date: string; time: string | null; price: string; high: string | null; low: string | null }>(
-    `SELECT asset_id, price_date, to_char(price_time, 'HH24:MI') AS time, price::text, high::text, low::text
+    `SELECT asset_id, price_date, ${timeText('price_time')} AS time, price::text, high::text, low::text
        FROM investment_prices WHERE asset_id = ANY($1::int[]) AND price_date BETWEEN $2 AND $3
       ORDER BY asset_id, ${PRICE_ORDER}`,
     [assetIds, from, to],

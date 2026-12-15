@@ -2,7 +2,7 @@ import { t } from '@pfm/shared';
 import { CalendarDays, History, Landmark, LineChart } from 'lucide-react';
 import { useSearchParams } from 'react-router';
 import { segment, segmented } from '../components/ui/Filters';
-import { DailyPricesPanel, IndexValuesPanel, PriceHistoryPanel, ReferenceRatesPanel } from '../features/investments/market-data';
+import { DailyPricesPanel, IndexReadingsPanel, IndexValuesPanel, PriceHistoryPanel, ReferenceRatesPanel } from '../features/investments/market-data';
 import { InvestmentSectionNav } from '../features/investments/section-nav';
 import { cn } from '../lib/cn';
 
@@ -46,6 +46,7 @@ export function MarketDataPage() {
       {tab === 'daily' && <DailyPricesPanel />}
       {tab === 'history' && <PriceHistoryPanel />}
       {tab === 'indices' && <IndexValuesPanel />}
+      {tab === 'indices' && <IndexReadingsPanel />}
       {tab === 'benchmarks' && <ReferenceRatesPanel />}
     </div>
   );

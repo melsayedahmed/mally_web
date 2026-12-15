@@ -7,6 +7,7 @@ import { useToast } from '../../components/ui/Toast';
 import { useNotificationPreferences, useSaveNotificationPreferences } from '../notifications/hooks';
 import { DEFAULT_PREFS, type Prefs, PreferencesForm } from '../notifications/PreferencesForm';
 import { DeviceCard } from './DeviceCard';
+import { UncleMoneyCard } from './UncleMoneyCard';
 import { t } from '@pfm/shared';
 
 /** Settings → الإشعارات. */
@@ -51,6 +52,7 @@ export function NotificationsSection() {
           )}
         </div>
       </Card>
+      <UncleMoneyCard />
       <DeviceCard />
     </div>
   );

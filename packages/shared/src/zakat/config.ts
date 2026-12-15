@@ -11,6 +11,7 @@
  */
 import { z } from 'zod';
 import type { IsoDate } from '../dates';
+import { ASSET_CATEGORY_KEYS, type AssetCategory } from '../assets';
 import { GOLD_KARATS, type GoldKarat } from '../enums';
 import type { GramsString } from '../engine/gold';
 import { grams, isoDate, optionalEntityId, optionalIsoDate, optionalText, positiveMoney, ratePercent } from '../validation/primitives';
@@ -194,6 +195,37 @@ export const ZAKAT_REFERENCES: readonly ZakatReference[] = [
   },
 ];
 
+// ---------------------------------------------------------------- everything else in the account
+
+/**
+ * What else the account holds that can be chosen into the calculation (as valued today, the same figures as net
+ * worth), and the debts that can be chosen to be deducted. Nothing is chosen until the user ticks it.
+ */
+export const ZAKAT_EXTRA_PARTS = ['wallets', 'stocks', 'clouds', 'silver', 'loans', 'cardCredit', 'debts', 'cardDebt', 'assetInstallments'] as const;
+export type ZakatExtraPart = (typeof ZAKAT_EXTRA_PARTS)[number] | 'assets';
+export const ZAKAT_DEDUCTION_PARTS: readonly ZakatExtraPart[] = ['debts', 'cardDebt', 'assetInstallments'];
+export const ZAKAT_EXTRA_LABELS: Record<ZakatExtraPart, string> = {
+  wallets: t('الكاش والحسابات والمحافظ'),
+  stocks: t('الأسهم والصناديق'),
+  clouds: t('السحابات'),
+  silver: t('الفضة'),
+  loans: t('فلوس ليك عند الناس'),
+  cardCredit: t('رصيد زائد في الكروت'),
+  assets: t('الأصول والممتلكات'),
+  debts: t('ديون عليك'),
+  cardDebt: t('المستحق على الكروت'),
+  assetInstallments: t('أقساط الأصول المتبقية'),
+};
+
+export interface ZakatExtraSelection {
+  /** Parts chosen (wallets: every wallet except excludedWallets). */
+  parts: (typeof ZAKAT_EXTRA_PARTS)[number][];
+  excludedWallets: number[];
+  /** Asset categories chosen (assets kept for trade or investment; what you use is usually not zakatable). */
+  assetCategories: AssetCategory[];
+}
+export const NO_ZAKAT_EXTRA: ZakatExtraSelection = { parts: [], excludedWallets: [], assetCategories: [] };
+
 // ---------------------------------------------------------------- settings
 
 export interface ZakatSettings {
@@ -209,6 +241,8 @@ export interface ZakatSettings {
   nisabMode: ZakatNisabMode;
   includeGold: boolean;
   includeCertificates: boolean;
+  /** Everything else chosen into the calculation, and the debts chosen to be deducted. */
+  extra: ZakatExtraSelection;
   /** A gold price older than this many days before the calculation date is stale. */
   stalePriceDays: number;
   /** Start of the current zakat year (الحول), as the user sets it; null = unknown. */
@@ -230,6 +264,7 @@ export const DEFAULT_ZAKAT_SETTINGS: ZakatSettings = {
   nisabMode: 'combined',
   includeGold: true,
   includeCertificates: true,
+  extra: NO_ZAKAT_EXTRA,
   stalePriceDays: 7,
   hawlStartDate: null,
   rulesReviewedAt: null,
@@ -238,7 +273,7 @@ export const DEFAULT_ZAKAT_SETTINGS: ZakatSettings = {
 };
 
 /** Settings fields whose change makes an earlier review no longer apply. */
-export const ZAKAT_RULE_FIELDS = ['nisabGrams', 'nisabKarat', 'ratePercent', 'returnsTenthRatePercent', 'certificateScenario', 'priceSide', 'nisabMode', 'includeGold', 'includeCertificates'] as const;
+export const ZAKAT_RULE_FIELDS = ['nisabGrams', 'nisabKarat', 'ratePercent', 'returnsTenthRatePercent', 'certificateScenario', 'priceSide', 'nisabMode', 'includeGold', 'includeCertificates', 'extra'] as const;
 
 /** What the user confirms for one calculation (conditions the records cannot show). */
 export interface ZakatConfirmations {
@@ -277,6 +312,11 @@ export const zakatSettingsUpdateSchema = z
     nisabMode: z.enum(ZAKAT_NISAB_MODES, { error: t('طريقة النصاب غير معروفة') }),
     includeGold: z.boolean(),
     includeCertificates: z.boolean(),
+    extra: z.object({
+      parts: z.array(z.enum(ZAKAT_EXTRA_PARTS)).max(ZAKAT_EXTRA_PARTS.length).transform((v) => [...new Set(v)]),
+      excludedWallets: z.array(z.number().int().positive()).max(1000).transform((v) => [...new Set(v)].sort((a, b) => a - b)),
+      assetCategories: z.array(z.enum(ASSET_CATEGORY_KEYS)).max(ASSET_CATEGORY_KEYS.length).transform((v) => [...new Set(v)]),
+    }),
     stalePriceDays: z.coerce.number().int({ error: t('عدد أيام صحيح') }).min(0, { error: t('من 0 إلى 365 يوماً') }).max(365, { error: t('من 0 إلى 365 يوماً') }),
     hawlStartDate: optionalIsoDate,
     /** true: the user confirms reviewing the settings now; false: withdraws it. */

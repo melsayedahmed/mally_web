@@ -45,6 +45,7 @@ import type {
   SubscriptionsOverview,
   MarketBenchmarkId,
   MarketIndexHistory,
+  IntradaySession,
   MarketIndexManualCloseInput,
   InvestmentPriceRecord,
   Paged,
@@ -81,10 +82,28 @@ export const useAlerts = (portfolioId?: number) =>
 export const useIndexHistory = (id: MarketBenchmarkId) =>
   useQuery({ queryKey: ['market-index-history', id], queryFn: () => api.get<MarketIndexHistory>(`/investments/indices/${id}/history`), staleTime: 5 * 60_000 });
 
+/** An index's readings during the sessions of the last three months and its day values, by session (the day replay). */
+export interface IndexIntraday {
+  benchmark: MarketBenchmarkId;
+  from: string;
+  to: string;
+  timezone: 'Africa/Cairo';
+  openTime: string;
+  closeTime: string;
+  sessions: IntradaySession[];
+  intradayDays: number;
+  closeOnlyDays: number;
+}
+export const useIndexIntraday = (id: MarketBenchmarkId) =>
+  useQuery({ queryKey: ['market-index-intraday', id], queryFn: () => api.get<IndexIntraday>(`/investments/indices/${id}/intraday`), staleTime: 60_000 });
+
 /** Enter, correct or remove your own value of an index for a day; the chart updates from the response. */
 export function useIndexCloseMutations(id: MarketBenchmarkId) {
   const qc = useQueryClient();
-  const onSuccess = (data: MarketIndexHistory) => qc.setQueryData(['market-index-history', id], data);
+  const onSuccess = (data: MarketIndexHistory) => {
+    qc.setQueryData(['market-index-history', id], data);
+    void qc.invalidateQueries({ queryKey: ['market-index-intraday', id] });
+  };
   return {
     setClose: useMutation({ mutationFn: (input: MarketIndexManualCloseInput) => api.put<MarketIndexHistory>(`/investments/indices/${id}/closes`, input), onSuccess }),
     removeClose: useMutation({ mutationFn: (date: string) => api.delete<MarketIndexHistory>(`/investments/indices/${id}/closes/${date}`), onSuccess }),

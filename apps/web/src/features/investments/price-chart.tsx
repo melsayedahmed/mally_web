@@ -3,8 +3,8 @@
  * (manual entries or a licensed provider's closes), on a time-proportional
  * axis (RTL: newest on the left), with the user's average cost as a dashed
  * reference line and their recorded trades as markers. Nothing is drawn
- * between recorded prices beyond a straight line, nothing is invented, and
- * the one-day range stays unavailable without intraday data.
+ * between recorded prices beyond a straight line, nothing is invented. «يوم»
+ * draws every price recorded on the day you pick at its own time.
  */
 import { PRICE_CHART_RANGES, PRICE_CHART_RANGE_LABELS, type PriceChartPoint, type PriceChartRange, QUOTE_DATA_TYPE_LABELS, priceChartWindow, today, windowStartsLate } from '@pfm/shared';
 import { LineChart } from 'lucide-react';
@@ -15,6 +15,7 @@ import { ApiError } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { formatDate, formatMonthYear, formatShortDate } from '../../lib/format';
 import { usePriceHistory } from './hooks';
+import { StockDayChart } from './intraday-chart';
 import { PrivacyBlur } from '../../components/ui/PrivateChart';
 import { usePrivacy } from '../../lib/privacy';
 import { PercentPill, formatIndexPoints, formatPrice, formatQty, niceTicks, useWidth } from './ui';
@@ -55,8 +56,6 @@ export function PriceChartPanel({ assetId }: { assetId: number }) {
               type="button"
               role="radio"
               aria-checked={range === r}
-              disabled={r === '1d'}
-              title={r === '1d' ? tl('يتطلب أسعاراً لحظية من مزود مرخص — الأسعار المسجلة يومية') : undefined}
               onClick={() => setPicked(r)}
               className={cn(segment(range === r), 'whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-40')}
             >
@@ -74,7 +73,9 @@ export function PriceChartPanel({ assetId }: { assetId: number }) {
         )}
       </div>
 
-      {h.points.length === 0 ? (
+      {range === '1d' ? (
+        <StockDayChart assetId={assetId} />
+      ) : h.points.length === 0 ? (
         <EmptyState compact icon={<LineChart />} title={tl('لا توجد أسعار مسجلة لهذا السهم')} description={tl('سجّل سعر السهم من «تحديث السعر» في تاريخين مختلفين على الأقل ليظهر الرسم. لا يعرض التطبيق أسعاراً تاريخية لم تُسجَّل.')} />
       ) : !w.available ? (
         <EmptyState

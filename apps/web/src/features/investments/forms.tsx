@@ -803,6 +803,7 @@ export function PriceModal({ detail, assetId, record, onClose }: { detail: Inves
         <TextField
           label={tl('وقت القراءة (اختياري)')}
           type="time"
+          step={1}
           dir="ltr"
           value={form.priceTime}
           onChange={(e) => {
@@ -810,7 +811,7 @@ export function PriceModal({ detail, assetId, record, onClose }: { detail: Inves
             set('priceTime', e.target.value);
           }}
           error={errors.priceTime}
-          hint={tl('بتوقيت القاهرة. سجّل أكثر من قراءة في اليوم بأوقات مختلفة؛ اتركه فارغًا لسعر اليوم بدون وقت.')}
+          hint={tl('بتوقيت القاهرة، بالثانية لو حابب. سجّل أكثر من قراءة في اليوم بأوقات مختلفة؛ اتركه فارغًا لسعر اليوم بدون وقت.')}
         />
         {!fund && !form.priceTime && (
           <div className="flex flex-col gap-3">

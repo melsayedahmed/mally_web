@@ -76,7 +76,7 @@ export function ZakatResultView({ result: r, saved = false }: { result: ZakatRes
         <StatTile label={t('الناتج الحسابي (الوعاء × النسبة)')} hint={t('بغض النظر عن النصاب والحول')}>
           <MoneyText value={r.calculatedAmount} />
         </StatTile>
-        <StatTile label={t('الوعاء المقارن بالنصاب')} hint={s.nisabMode === 'combined' ? t('الذهب + الشهادات معاً') : t('كل نوع منفرداً')}>
+        <StatTile label={t('الوعاء المقارن بالنصاب')} hint={s.nisabMode === 'combined' ? (r.others?.included ? t('الذهب + الشهادات + الأموال المختارة معاً') : t('الذهب + الشهادات معاً')) : t('كل نوع منفرداً')}>
           <MoneyText value={r.combinedBase} />
         </StatTile>
         <StatTile
@@ -380,6 +380,26 @@ export function ZakatResultView({ result: r, saved = false }: { result: ZakatRes
         </ul>
       </Card>
 
+      {r.others?.included && (
+        <Card>
+          <CardHeader title={t('الأموال الأخرى المختارة')} subtitle={t('{0} · بقيمتها في {1}', [DUE[r.others.due], formatShortDate(r.others.valuedOn!)])} />
+          <ul className="divide-y divide-slate-100 px-5 text-sm dark:divide-slate-800">
+            {r.others.items
+              .filter((i) => i.included)
+              .map((i) => (
+                <li key={i.key} className="flex items-center justify-between gap-3 py-2">
+                  <span>{i.kind === 'deduction' ? t('− {0} (دين يتخصم)', [i.label]) : i.label}</span>
+                  <MoneyText value={i.amount} />
+                </li>
+              ))}
+            <li className="flex items-center justify-between gap-3 py-2 font-bold">
+              <span>{t('الوعاء')}</span>
+              <MoneyText value={r.others.base} />
+            </li>
+          </ul>
+        </Card>
+      )}
+
       <Card className="p-4 sm:p-5">
         <h3 className="mb-2 text-sm font-bold text-slate-800 dark:text-slate-100">{t('طريقة الحساب')}</h3>
         <dl className="grid gap-x-6 gap-y-1.5 text-xs leading-5 text-slate-600 sm:grid-cols-[auto_1fr] dark:text-slate-300">
@@ -399,6 +419,14 @@ export function ZakatResultView({ result: r, saved = false }: { result: ZakatRes
               </>
             )}
           </dd>
+          {r.others?.included && (
+            <>
+              <dt className="font-semibold">{t('الأموال الأخرى')}</dt>
+              <dd>
+                <MoneyText value={r.others.totals.assets} /> − <MoneyText value={r.others.totals.deductions} /> = <MoneyText value={r.others.base} /> × {formatDecimal(r.others.ratePercent)}% = <MoneyText value={r.others.amount} /> ({DUE[r.others.due]})
+              </dd>
+            </>
+          )}
           <dt className="font-semibold">{t('النصاب')}</dt>
           <dd>
             {t('{0} جم × سعر جرام عيار {1}', [formatDecimal(r.nisab.grams), r.nisab.karat])}{' '}{r.nisab.price ? t('({0} ج.م، {1}، {2})', [formatPrice(r.nisab.price.pricePerGram), r.nisab.price.source, formatShortDate(r.nisab.price.date)]) : t('(غير متاح)')}

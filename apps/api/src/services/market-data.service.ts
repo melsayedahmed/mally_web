@@ -24,6 +24,7 @@ import {
   INTRADAY_MAX_DAYS,
   type IntradaySession,
   MARKET_CLOSE_TIME,
+  MARKET_OPEN_TIME,
   addDays,
   intradaySessions,
   type SuspectedAction,
@@ -38,6 +39,7 @@ import { awardWithSave } from '../gamification/engine';
 import type { MarketData } from '../market-data/provider';
 import * as insightsRepo from '../repositories/investment-insights.repo';
 import * as repo from '../repositories/investments.repo';
+import { NotFoundError } from '../lib/errors';
 import { evaluateAlerts, eventsOf, loadComputed, overviewWith, requireAsset, requirePortfolio } from './investments.service';
 
 // ---------------------------------------------------------------- the sheet
@@ -88,8 +90,9 @@ interface Target {
   portfolioId: number;
 }
 
-/** "HH:MM" now in Cairo (the app's timezone). */
-const cairoTime = (now: Date) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now);
+/** "HH:MM:SS" now in Cairo (the app's timezone); compares as text with "HH:MM" and "HH:MM:SS" times. */
+const cairoTime = (now: Date) =>
+  new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(now);
 /** Calendar days between two ISO dates. */
 const dayGap = (a: string, b: string) => (Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000;
 
@@ -284,24 +287,79 @@ export async function bulkSetPrices(
 
 const KNOWN_INDEX = new Set<string>(MARKET_BENCHMARKS.map((b) => b.id));
 
-/** Save index values (all or nothing); each change is recorded in the index's update history, as one at a time. */
-export async function bulkSetIndexCloses(db: Database, input: BulkIndexClosesInput, today: IsoDate, dryRun: boolean): Promise<BulkPricesResult> {
+/**
+ * Save index values (all or nothing). A row without a time (or at the 14:30 close) is the day's value, each change
+ * recorded in the index's update history as one at a time; a row with a time ("HH:MM" or "HH:MM:SS", Cairo) is a
+ * reading during that session. Refused: an unknown index, a future day or time, the same index and time twice, and a
+ * reading after the close.
+ */
+export async function bulkSetIndexCloses(db: Database, input: BulkIndexClosesInput, today: IsoDate, dryRun: boolean, now: Date = new Date()): Promise<BulkPricesResult> {
   const issues: BulkRowIssue[] = [];
   const seen = new Map<string, number>();
+  const nowTime = cairoTime(now);
   input.rows.forEach((r, index) => {
     if (!KNOWN_INDEX.has(r.benchmark)) issues.push({ index, message: t('مؤشر غير معروف: {0}', [r.benchmark]) });
     else if (r.date > today) issues.push({ index, message: t('التاريخ لا يمكن أن يكون في المستقبل') });
-    const k = `${r.benchmark}|${r.date}`;
-    if (seen.has(k)) issues.push({ index, message: t('المؤشر نفسه في نفس اليوم مكرر (الصف {0})', [String(seen.get(k)! + 1)]) });
+    else if (r.time !== null && r.date === today && r.time > nowTime) issues.push({ index, message: t('الوقت لا يمكن أن يكون في المستقبل') });
+    else if (r.time !== null && r.time > MARKET_CLOSE_TIME) issues.push({ index, message: t('قراءات المؤشر خلال الجلسة فقط (حتى {0})', [MARKET_CLOSE_TIME]) });
+    const k = `${r.benchmark}|${r.date}|${r.time ?? ''}`;
+    if (seen.has(k)) issues.push({ index, message: t(r.time === null ? 'المؤشر نفسه في نفس اليوم مكرر (الصف {0})' : 'المؤشر نفسه في نفس اليوم والوقت مكرر (الصف {0})', [String(seen.get(k)! + 1)]) });
     else seen.set(k, index);
   });
   const result: BulkPricesResult = { dryRun: true, rows: input.rows.length, records: input.rows.length, created: 0, updated: 0, unchanged: 0, issues, portfolioIds: [] };
   if (issues.length || dryRun) return result;
   return db.transaction(async (tx) => {
     let changed = 0;
-    for (const r of input.rows) if (await insightsRepo.setManualIndexClose(tx, r.benchmark, r.date, r.close)) changed++;
+    for (const r of input.rows) if (r.time === null && (await insightsRepo.setManualIndexClose(tx, r.benchmark, r.date, r.close))) changed++;
+    const readings = input.rows.filter((r) => r.time !== null).map((r) => ({ benchmark: r.benchmark, date: r.date, time: r.time!, value: r.close }));
+    changed += await insightsRepo.upsertIndexReadings(tx, readings, input.method);
     return { ...result, dryRun: false, updated: changed, unchanged: input.rows.length - changed };
   });
+}
+
+/** One index's readings and day values over the last `days` calendar days (at most three months), by session. */
+export interface IndexIntraday {
+  benchmark: string;
+  from: IsoDate;
+  to: IsoDate;
+  timezone: 'Africa/Cairo';
+  openTime: string;
+  closeTime: string;
+  sessions: IntradaySession[];
+  intradayDays: number;
+  closeOnlyDays: number;
+}
+
+export async function indexIntraday(q: Queryable, market: MarketData, benchmark: string, today: IsoDate, days: number): Promise<IndexIntraday> {
+  const span = Math.max(1, Math.min(INTRADAY_MAX_DAYS, Math.floor(days)));
+  const from = addDays(today, -(span - 1));
+  // A day's value: yours when entered, otherwise the provider's stored close (when a provider is on).
+  const closes = new Map<IsoDate, string>();
+  if (market.providerId) for (const o of await insightsRepo.indexObservations(q, benchmark, market.providerId)) if (o.date >= from && o.date <= today) closes.set(o.date, o.close);
+  for (const m of await insightsRepo.manualIndexPoints(q, benchmark, from)) if (m.date <= today) closes.set(m.date, m.close);
+  const readings = await insightsRepo.indexReadingsBetween(q, benchmark, from, today);
+  const sessions = intradaySessions([
+    ...[...closes].map(([date, price]) => ({ date, time: null, price })),
+    ...readings.map((r) => ({ date: r.date, time: r.time, price: r.value })),
+  ]);
+  return {
+    benchmark,
+    from,
+    to: today,
+    timezone: 'Africa/Cairo',
+    openTime: MARKET_OPEN_TIME,
+    closeTime: MARKET_CLOSE_TIME,
+    sessions,
+    intradayDays: sessions.filter((s) => !s.closeOnly).length,
+    closeOnlyDays: sessions.filter((s) => s.closeOnly).length,
+  };
+}
+
+/** Remove an index's readings of one day (its day value stays). */
+export async function removeIndexDayReadings(db: Database, benchmark: string, date: IsoDate): Promise<{ removed: number }> {
+  const removed = await db.transaction((tx) => insightsRepo.removeIndexReadings(tx, benchmark, date));
+  if (!removed) throw new NotFoundError(t('لا توجد قراءات لهذا المؤشر في هذا اليوم'));
+  return { removed };
 }
 
 // ---------------------------------------------------------------- intraday (hourly) chart

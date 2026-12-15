@@ -59,3 +59,4 @@ export * from './payment-instruments';
 export * from './wallet-consolidations';
 export * from './expense-refunds';
 export * from './sms-templates';
+export * from './uncle-money';

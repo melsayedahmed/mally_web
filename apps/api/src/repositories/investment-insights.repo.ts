@@ -380,6 +380,46 @@ export async function setManualIndexClose(q: Queryable, benchmark: string, date:
   return true;
 }
 
+/** "HH:MM", or "HH:MM:SS" when the seconds are not zero (the form readings are sent in). */
+const readingTimeText = "CASE WHEN extract(second FROM reading_time) = 0 THEN to_char(reading_time, 'HH24:MI') ELSE to_char(reading_time, 'HH24:MI:SS') END";
+
+/**
+ * Save your readings of indices during sessions (one statement): a new time is added, a reading at a time already
+ * recorded that day replaced when its value differs (the old value stays in audit_log). Returns how many changed.
+ */
+export async function upsertIndexReadings(
+  q: Queryable,
+  rows: readonly { benchmark: string; date: IsoDate; time: string; value: string }[],
+  method: 'bulk' | 'paste' | 'csv',
+): Promise<number> {
+  if (!rows.length) return 0;
+  const { rows: out } = await q.query(
+    `INSERT INTO market_index_readings AS r (benchmark, market_date, reading_time, value, entry_method)
+       SELECT b, d, tm, v, $5 FROM unnest($1::text[], $2::date[], $3::time[], $4::numeric[]) AS x(b, d, tm, v)
+     ON CONFLICT (user_id, benchmark, market_date, reading_time) DO UPDATE SET value = EXCLUDED.value, entry_method = EXCLUDED.entry_method
+       WHERE r.value <> EXCLUDED.value
+     RETURNING r.id`,
+    [rows.map((r) => r.benchmark), rows.map((r) => r.date), rows.map((r) => r.time), rows.map((r) => r.value), method],
+  );
+  return out.length;
+}
+
+/** Your readings of an index from `from` to `to`, in time order. */
+export async function indexReadingsBetween(q: Queryable, benchmark: string, from: IsoDate, to: IsoDate): Promise<{ date: IsoDate; time: string; value: string }[]> {
+  const { rows } = await q.query<{ date: IsoDate; time: string; value: string }>(
+    `SELECT market_date AS date, ${readingTimeText} AS time, value::text AS value FROM market_index_readings
+      WHERE benchmark = $1 AND market_date BETWEEN $2 AND $3 ORDER BY market_date, reading_time`,
+    [benchmark, from, to],
+  );
+  return rows;
+}
+
+/** Remove every reading of an index on a day (its day value stays); how many were removed. */
+export async function removeIndexReadings(q: Queryable, benchmark: string, date: IsoDate): Promise<number> {
+  const { rows } = await q.query(`DELETE FROM market_index_readings WHERE benchmark = $1 AND market_date = $2 RETURNING id`, [benchmark, date]);
+  return rows.length;
+}
+
 /** Remove a day's value; false when there was none (the removal is recorded otherwise). */
 export async function removeManualIndexClose(q: Queryable, benchmark: string, date: IsoDate): Promise<boolean> {
   const { rows } = await q.query(`DELETE FROM market_index_manual_closes WHERE benchmark = $1 AND market_date = $2 RETURNING id`, [benchmark, date]);
