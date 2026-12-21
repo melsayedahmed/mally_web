@@ -39,6 +39,7 @@ import {
 import type { Database, Queryable } from '../db/client';
 import { NotFoundError } from '../lib/errors';
 import { readMemo } from '../lib/read-memo';
+import { getSubcategory, hasSubcategories } from '../repositories/reference.repo';
 import * as repo from '../repositories/transactions.repo';
 import { assertCardAcceptsSpending, assertNotOnClosedStatement } from './credit-card-guards';
 import { requireCategory, requireWallet, requireWalletForEdit } from './guards';
@@ -111,6 +112,7 @@ export function listExpenses(q: Queryable, query: ExpenseListQuery) {
     walletId: query.walletId,
     currency: query.currency,
     refId: query.categoryId,
+    subcategoryId: query.subcategoryId,
     instrumentId: query.instrumentId,
     search: query.search,
     tagIds: query.tagIds,
@@ -142,6 +144,7 @@ export function createExpense(db: Database, input: ExpenseCreate, { cardRulesChe
     // Any wallet: the expense is in the wallet's currency (a card's purchase in the card's).
     const wallet = await requireWallet(tx, input.walletId, input.date, undefined, { currency: 'any' });
     const category = await requireCategory(tx, input.categoryId);
+    const subcategoryId = await checkSubcategory(tx, input.subcategoryId ?? null, input.categoryId);
     // The instrument says how it was paid; the wallet loses the same amount with or without it.
     const instrument = input.instrumentId ? await requireInstrumentFor(tx, input.instrumentId, wallet) : null;
     const applyFee = input.applyFee ?? false;
@@ -152,6 +155,7 @@ export function createExpense(db: Database, input: ExpenseCreate, { cardRulesChe
       amount: input.amount,
       walletId: input.walletId,
       categoryId: input.categoryId,
+      subcategoryId,
       description: input.description ?? null,
       notes: input.notes ?? null,
       applyFee,
@@ -163,6 +167,15 @@ export function createExpense(db: Database, input: ExpenseCreate, { cardRulesChe
     if (created) await syncFee(tx, id, { walletId: input.walletId, date: input.date, label: input.description || category.name }, fee);
     return getExpense(tx, id);
   });
+}
+
+/** A subcategory must be one of the expense's category (null: the category alone). */
+async function checkSubcategory(q: Queryable, subcategoryId: number | null, categoryId: number): Promise<number | null> {
+  if (subcategoryId === null) return null;
+  const sub = await getSubcategory(q, subcategoryId);
+  if (!sub) throw new FinancialRuleError('INVALID_REFERENCE', 'التصنيف الفرعي غير موجود', { field: 'subcategoryId' });
+  if (sub.categoryId !== categoryId) throw new FinancialRuleError('INVALID_REFERENCE', 'التصنيف الفرعي ليس من هذا التصنيف', { field: 'subcategoryId' });
+  return sub.id;
 }
 
 export function updateExpense(db: Database, id: number, patch: ExpenseUpdate): Promise<ExpenseListItem> {
@@ -189,9 +202,11 @@ export function updateExpense(db: Database, id: number, patch: ExpenseUpdate): P
     );
     // Another wallet must be in the expense's currency: its amount never changes currency.
     const wallet = await requireWalletForEdit(tx, walletId, date, walletId !== existing.walletId, existing.currency);
-    if (patch.categoryId !== undefined && patch.categoryId !== existing.categoryId) {
-      await requireCategory(tx, patch.categoryId);
-    }
+    const categoryChanged = patch.categoryId !== undefined && patch.categoryId !== existing.categoryId;
+    if (categoryChanged) await requireCategory(tx, patch.categoryId!);
+    // A new category drops the old subcategory unless one of the new category is given.
+    const subcategoryId =
+      patch.subcategoryId !== undefined ? await checkSubcategory(tx, patch.subcategoryId, patch.categoryId ?? existing.categoryId) : categoryChanged && (await hasSubcategories(tx)) ? null : undefined;
     const instrumentId = await checkEditedInstrument(tx, { patch: patch.instrumentId, existing: existing.instrumentId, wallet, walletChanged: walletId !== existing.walletId });
 
     const applyFee = patch.applyFee ?? existing.applyFee;
@@ -205,6 +220,7 @@ export function updateExpense(db: Database, id: number, patch: ExpenseUpdate): P
     }
     await repo.updateExpense(tx, id, {
       ...patch,
+      subcategoryId,
       applyFee,
       ...(refigure ? { feeAmount: fee.amount, feeRule: fee.rule === null ? null : JSON.stringify(fee.rule) } : {}),
     });
@@ -243,13 +259,15 @@ export async function getExpenseSummary(q: Queryable, period: Period, view?: Rep
 async function readExpenseSummary(q: Queryable, period: Period, view?: ReportView): Promise<ExpenseSummary> {
   const v = view ?? (await currencyOnly(q));
   const range = periodRange(period);
-  const [categories, wallets, daily, annualTotal, expenses] = await Promise.all([
+  const [cats, subs, wallets, daily, annualTotal, expenses] = await Promise.all([
     repo.categoryTotalsForPeriod(q, range, period, v),
+    repo.subcategoryTotalsForPeriod(q, range, v),
     repo.walletTotalsInRange(q, 'expense_transactions', range, v),
     repo.dailyInRange(q, 'expense_transactions', range, v),
     repo.sumInRange(q, 'expense_transactions', yearRange(period.year), v),
     repo.expensesForRanking(q, range, v),
   ]);
+  const categories = cats.map((c) => ({ ...c, subcategories: subs.filter((x) => x.categoryId === c.id).map((x) => ({ id: x.id, name: x.name, amount: x.amount, count: x.count })) }));
   const budgeted = isAccountView(v) ? categories : categories.map((c) => ({ ...c, monthlyBudget: null, periodBudget: null }));
   return buildExpenseSummary({ period, categories: budgeted, wallets, daily, annualTotal, expenses });
 }

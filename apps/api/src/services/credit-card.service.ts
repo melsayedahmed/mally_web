@@ -1355,6 +1355,33 @@ export async function cardNotifications(q: Queryable, today: IsoDate): Promise<N
         dedupeKey: `installment-paid:${r.line_id}`,
       });
     }
+    // An installment's own turn: on its due day, once, while not fully paid.
+    const dueToday = [...c.lineStates].filter(([, l]) => l.dueDate === today && Money.of(l.remaining).isPositive());
+    if (dueToday.length) {
+      const { rows: turns } = await q.query<{ line_id: number; plan_id: number; description: string; number: number; kind: string; count: number }>(
+        `SELECT l.id AS line_id, l.plan_id, p.description, l.number, l.kind, p.installment_count AS count
+           FROM credit_card_installments l
+           JOIN credit_card_installment_plans p ON p.id = l.plan_id AND p.user_id = l.user_id
+          WHERE l.id = ANY($1::int[]) AND l.status = 'scheduled' AND p.status = 'active'
+          ORDER BY l.plan_id, l.number`,
+        [dueToday.map(([id]) => id)],
+      );
+      for (const r of turns) {
+        const line = c.lineStates.get(r.line_id)!;
+        const which = r.kind === 'down_payment' ? 'الدفعة المقدمة' : r.kind === 'settlement' ? 'السداد المبكر' : `القسط ${r.number} من ${r.count}`;
+        const money = (v: string) => formatMoney(v, { currency: card.currency });
+        const owed = Money.of(line.paid).isPositive() ? `المتبقي ${money(line.remaining)} من ${money(Money.of(line.paid).plus(line.remaining).toString())}` : money(line.remaining);
+        out.push({
+          category: 'financial',
+          type: 'credit_card_installment_due',
+          title: `${which} مستحق اليوم — ${r.description}`,
+          message: `${which} لخطة «${r.description}» على بطاقة ${card.name} مستحق اليوم: ${owed}.`,
+          actionUrl: `/credit-cards/installments/${r.plan_id}`,
+          metadata: { cardId: card.id, planId: r.plan_id, lineId: r.line_id, dueDate: line.dueDate },
+          dedupeKey: `installment-due:${r.line_id}:${line.dueDate}`,
+        });
+      }
+    }
     const reached = c.summary.utilizationAlert;
     if (reached !== null && !card.deleted_at) {
       out.push({

@@ -167,7 +167,9 @@ async function monthSpending(q: Queryable, period: Period): Promise<MonthSpendin
     period,
     total: s.total,
     count: s.count,
-    categories: s.byCategory.filter((c) => c.count > 0 || !Money.of(c.amount).isZero()).map((c) => ({ id: c.id, name: c.name, color: c.color, amount: c.amount, count: c.count })),
+    categories: s.byCategory
+      .filter((c) => c.count > 0 || !Money.of(c.amount).isZero())
+      .map((c) => ({ id: c.id, name: c.name, color: c.color, amount: c.amount, count: c.count, subcategories: c.subcategories ?? [] })),
     daily: s.daily,
   };
 }

@@ -10,6 +10,8 @@ import {
   masterListQuerySchema,
   periodQuerySchema,
   settingsUpdateSchema,
+  subcategoryCreateSchema,
+  subcategoryUpdateSchema,
   today,
   walletCreateSchema,
   walletOrderSchema,
@@ -67,6 +69,20 @@ export function referenceRoutes(app: FastifyInstance, db: Database, features: { 
     const { id } = validate(idParamSchema, req.params);
     await masterData.deleteCategory(db, id);
     return reply.status(204).send();
+  });
+
+  // Subcategories: each answer is the category with all its subcategories.
+  app.post('/api/categories/:id/subcategories', async (req, reply) => {
+    const { id } = validate(idParamSchema, req.params);
+    return reply.status(201).send({ data: await masterData.createSubcategory(db, id, validate(subcategoryCreateSchema, req.body)) });
+  });
+  app.patch('/api/subcategories/:id', async (req) => {
+    const { id } = validate(idParamSchema, req.params);
+    return { data: await masterData.updateSubcategory(db, id, validate(subcategoryUpdateSchema, req.body)) };
+  });
+  app.delete('/api/subcategories/:id', async (req) => {
+    const { id } = validate(idParamSchema, req.params);
+    return { data: await masterData.deleteSubcategory(db, id) };
   });
 
   // ---------------------------------------------------------- wallets (balances are always derived)

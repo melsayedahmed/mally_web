@@ -10,7 +10,7 @@ import { SelectField, TextField } from '../components/ui/Field';
 import { Pager, usePaged } from '../components/ui/Pager';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
 import { type InstallmentFilters, useCreditCards, useInstallmentPlans } from '../features/credit-cards/hooks';
-import { CardPurchaseDialog, LINE_STATUS, PLAN_STATUS, PlanProgress, lineTitle } from '../features/credit-cards/installments';
+import { CardPurchaseDialog, PLAN_STATUS, PlanProgress, lineStatus, lineTitle } from '../features/credit-cards/installments';
 import { CardsSectionNav } from '../features/credit-cards/ui';
 import { ApiError } from '../lib/api';
 import { cn } from '../lib/cn';
@@ -97,7 +97,7 @@ function DueList({ items, empty }: { items: InstallmentDue[]; empty: string }) {
                 {lineTitle(d, d.count)} · {d.cardName} · <span className="num">{formatShortDate(d.dueDate)}</span>
               </span>
             </span>
-            <Badge tone={LINE_STATUS[d.status].tone}>{LINE_STATUS[d.status].label}</Badge>
+            <Badge tone={lineStatus(d).tone}>{lineStatus(d).label}</Badge>
             <MoneyText value={d.remaining} currency={d.currency} className="font-bold" />
           </Link>
         </li>

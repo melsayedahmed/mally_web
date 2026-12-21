@@ -216,6 +216,23 @@ export interface BudgetCategoryInput {
   /** SUM(expenses of the category in the period). */
   actual: MoneyInput;
   count: number;
+  /** Its subcategories with their own budgets and spending (part of the category's, never added again). */
+  subcategories?: BudgetSubcategoryInput[];
+}
+
+export interface BudgetSubcategoryInput {
+  id: number;
+  name: string;
+  monthlyBudget: MoneyInput | null;
+  actual: MoneyInput;
+  count: number;
+}
+
+/** A subcategory inside a category's budget line: its own budget (if any) against its spending. */
+export interface MonthlySubBudgetLine extends BudgetEvaluation {
+  subcategoryId: number;
+  name: string;
+  count: number;
 }
 
 export interface MonthlyBudgetLine extends BudgetEvaluation {
@@ -227,6 +244,8 @@ export interface MonthlyBudgetLine extends BudgetEvaluation {
   budgetSource: BudgetSource | null;
   defaultBudget: MoneyString | null;
   count: number;
+  /** Subcategories with a budget or spending this month (absent from older responses). */
+  subcategories?: MonthlySubBudgetLine[];
 }
 
 export interface MonthlyBudget {
@@ -268,6 +287,9 @@ export function buildMonthlyBudget(period: Period, categories: Iterable<BudgetCa
       defaultBudget: c.monthlyBudget === null ? null : Money.of(c.monthlyBudget).toString(),
       count: c.count,
       ...evaluateBudget(resolved ? resolved.amount : null, c.actual),
+      subcategories: (c.subcategories ?? [])
+        .filter((s) => s.monthlyBudget !== null || !Money.of(s.actual).isZero() || s.count > 0)
+        .map((s) => ({ subcategoryId: s.id, name: s.name, count: s.count, ...evaluateBudget(s.monthlyBudget === null ? null : Money.of(s.monthlyBudget), s.actual) })),
     });
   }
   return { period, label: periodLabel(period), lines, totals: budgetTotals(lines) };

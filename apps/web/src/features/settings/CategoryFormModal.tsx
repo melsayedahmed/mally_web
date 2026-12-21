@@ -10,6 +10,7 @@ import { Button } from '../../components/ui/Button';
 import { MoneyField, SelectField, TextField } from '../../components/ui/Field';
 import { Modal } from '../../components/ui/Modal';
 import { ColorPicker } from './ColorPicker';
+import { Subcategories } from './Subcategories';
 import { useMasterMutations } from './hooks';
 import { useEntityForm } from './useEntityForm';
 import { t } from '@pfm/shared';
@@ -74,6 +75,13 @@ export function CategoryFormModal({ category, onClose }: { category?: ExpenseCat
         </SelectField>
         <ColorPicker value={form.color} onChange={(c) => set('color', c)} />
       </form>
+      <div className="mt-5 border-t border-slate-100 pt-4 dark:border-slate-800">
+        {category ? (
+          <Subcategories categoryId={category.id} color={form.color} />
+        ) : (
+          <p className="text-xs leading-5 text-slate-500">{t('بعد إضافة التصنيف تقدر تضيف له تصنيفات فرعية من «تعديل».')}</p>
+        )}
+      </div>
     </Modal>
   );
 }

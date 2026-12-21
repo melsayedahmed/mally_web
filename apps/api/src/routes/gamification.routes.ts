@@ -7,7 +7,7 @@
  * savings targets and completing a monthly review — none of which grants
  * anything by itself: challenges judge them against the user's records.
  */
-import { gamificationSettingsSchema, leaderboardQuerySchema, monthlyReviewSchema, savingsGoalsSchema, xpHistoryQuerySchema } from '@pfm/shared';
+import { gamificationSettingsSchema, leaderboardQuerySchema, monthlyReviewSchema, savingsGoalsSchema, streakQuerySchema, xpHistoryQuerySchema } from '@pfm/shared';
 import type { FastifyInstance } from 'fastify';
 import type { Database } from '../db/client';
 import * as engine from '../gamification/engine';
@@ -16,6 +16,9 @@ import { validate } from '../lib/validate';
 export function gamificationRoutes(app: FastifyInstance, db: Database) {
   /** Level, streak, league, challenges, achievements, recent XP (also evaluates time-based progress). */
   app.get('/api/gamification', async () => ({ data: await engine.summary(db) }));
+
+  /** «السلسلة»: the streak, its goals and the active days of a month (read-only). */
+  app.get('/api/gamification/streak', async (req) => ({ data: await engine.streakDetail(db, validate(streakQuerySchema, req.query)) }));
 
   app.get('/api/gamification/xp', async (req) => ({ data: await engine.xpHistory(db, validate(xpHistoryQuerySchema, req.query)) }));
 

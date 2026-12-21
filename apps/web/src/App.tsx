@@ -101,8 +101,10 @@ import { AdminSystemPage } from './pages/admin/AdminSystemPage';
 import { AdminAnnouncementsPage } from './pages/admin/AdminAnnouncementsPage';
 import { AdminUpdatesPage } from './pages/admin/AdminUpdatesPage';
 import { AdminSmsTemplatesPage } from './pages/admin/AdminSmsTemplatesPage';
+import { AdminAppBannersPage } from './pages/admin/AdminAppBannersPage';
 import { AdminBillingPage } from './pages/admin/AdminBillingPage';
 import { ProgressPage } from './pages/ProgressPage';
+import { StreakPage } from './pages/StreakPage';
 import { AiAssistantPage } from './pages/AiAssistantPage';
 import { AdminOverviewPage } from './pages/admin/AdminOverviewPage';
 import { AdminUserDetailPage } from './pages/admin/AdminUserDetailPage';
@@ -202,6 +204,7 @@ export function App() {
                 <Route path="referrals" element={<ReferralsPage />} />
                 <Route path="import-export" element={<ImportExportPage />} />
                 <Route path="progress" element={<ProgressPage />} />
+                <Route path="progress/streak" element={<StreakPage />} />
                 <Route path="ai-assistant" element={<AiAssistantPage />} />
                 <Route path="associations" element={<AssociationsPage />} />
                 <Route path="budget" element={<BudgetPage />} />
@@ -274,6 +277,7 @@ export function App() {
                   <Route path="announcements" element={<AdminAnnouncementsPage />} />
                   <Route path="updates" element={<AdminUpdatesPage />} />
                   <Route path="sms-templates" element={<AdminSmsTemplatesPage />} />
+                  <Route path="app-banners" element={<AdminAppBannersPage />} />
                   <Route path="billing" element={<AdminBillingPage />} />
                   <Route path="users" element={<AdminUsersPage />} />
                   <Route path="users/:id" element={<AdminUserDetailPage />} />

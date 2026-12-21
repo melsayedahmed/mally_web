@@ -251,7 +251,14 @@ export async function getDashboardOverview(q: Queryable, period: Period, todayDa
     daily: expenses.daily,
     expensesByCategory: expenses.byCategory
       .filter((c) => c.amount !== '0.00') // only categories with spending this month
-      .map((c) => ({ id: c.id, name: c.name, color: c.color, amount: c.amount, sharePercent: c.sharePercent })),
+      .map((c) => ({
+        id: c.id,
+        name: c.name,
+        color: c.color,
+        amount: c.amount,
+        sharePercent: c.sharePercent,
+        subcategories: (c.subcategories ?? []).map((x) => ({ id: x.id, name: x.name, amount: x.amount, sharePercent: x.sharePercent })),
+      })),
     budgetLines: budget?.lines ?? [],
     budgetTotals: budget?.totals ?? budgetTotals([]),
     averageDailySpending: expenses.dailyAverage,

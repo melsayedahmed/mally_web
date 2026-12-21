@@ -138,12 +138,14 @@ describe('waking', () => {
     expect(sends).toHaveLength(0);
     await ctx.rawDb.query(`INSERT INTO notifications (user_id, category, type, title, message) VALUES ($1, 'financial', 'test_notice', 'عنوان', 'رسالة')`, [ctx.user.id]);
     await ctx.post('/api/push/mobile', { token: TOKEN('a') });
-    expect(sends).toHaveLength(1);
+    // The wake runs after the response is sent (onResponse): wait for it.
+    await vi.waitFor(() => expect(sends).toHaveLength(1));
     // Turned off for the account: no wake.
     await ctx.rawDb.query('UPDATE notification_preferences SET push_enabled = false WHERE user_id = $1', [ctx.user.id]);
     await ctx.rawDb.query(`INSERT INTO notifications (user_id, category, type, title, message) VALUES ($1, 'financial', 'test_notice', 'ثاني', 'رسالة')`, [ctx.user.id]);
     // (Any write; registering again would turn the switch back on.)
     await ctx.inject({ method: 'DELETE', url: '/api/push/mobile', payload: { token: TOKEN('other') } });
+    await new Promise((resolve) => setTimeout(resolve, 500)); // time for a wake that must not come
     expect(sends).toHaveLength(1);
   });
 

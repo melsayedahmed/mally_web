@@ -14,7 +14,7 @@ import { NotFoundError } from '../lib/errors';
 import { readMemo } from '../lib/read-memo';
 import { type ReportView, currencyOnly } from './currency.service';
 import { getCategory, updateCategory } from '../repositories/reference.repo';
-import { categoryTotalsForPeriod } from '../repositories/transactions.repo';
+import { categoryTotalsForPeriod, subcategoryTotalsForPeriod } from '../repositories/transactions.repo';
 import { spendingSource } from '../repositories/spending.repo';
 
 export async function getMonthlyBudget(q: Queryable, period: Period): Promise<MonthlyBudget> {
@@ -24,11 +24,15 @@ export async function getMonthlyBudget(q: Queryable, period: Period): Promise<Mo
 async function readMonthlyBudget(q: Queryable, period: Period): Promise<MonthlyBudget> {
   const view = await currencyOnly(q);
   const range = periodRange(period);
-  const [rows, others] = await Promise.all([categoryTotalsForPeriod(q, range, period, view), otherCurrencySpending(q, range, view)]);
+  const [rows, subs, others] = await Promise.all([categoryTotalsForPeriod(q, range, period, view), subcategoryTotalsForPeriod(q, range, view), otherCurrencySpending(q, range, view)]);
   return {
     ...buildMonthlyBudget(
       period,
-      rows.map((r) => ({ ...r, actual: r.amount })),
+      rows.map((r) => ({
+        ...r,
+        actual: r.amount,
+        subcategories: subs.filter((s) => s.categoryId === r.id).map((s) => ({ id: s.id, name: s.name, monthlyBudget: s.monthlyBudget, actual: s.amount, count: s.count })),
+      })),
     ),
     currency: view.currency,
     otherCurrencies: others,

@@ -12,6 +12,7 @@
  * purchases, certificates by issue date, loans/debts by date). Accounts,
  * categories and the financial position are current (as of today).
  */
+import { hasSubcategories } from '../repositories/reference.repo';
 import { type MarketData, NO_MARKET_DATA } from '../market-data/provider';
 import { stockInvestments } from '../services/dashboard.service';
 import {
@@ -180,9 +181,11 @@ async function incomeRows(q: Queryable, r: RangeParams) {
 }
 
 async function expenseRows(q: Queryable, r: RangeParams) {
-  const { rows } = await q.query<{ id: number; date: string; amount: string; category: string; wallet: string; currency: string; description: string | null; notes: string | null; instrument: string | null }>(
-    `SELECT e.id, e.date, e.amount, c.name AS category, w.name AS wallet, btrim(w.currency) AS currency, e.description, e.notes, pi.name AS instrument
+  const sub = await hasSubcategories(q);
+  const { rows } = await q.query<{ id: number; date: string; amount: string; category: string; subcategory: string | null; wallet: string; currency: string; description: string | null; notes: string | null; instrument: string | null }>(
+    `SELECT e.id, e.date, e.amount, c.name AS category, ${sub ? 'sc.name' : 'NULL::text'} AS subcategory, w.name AS wallet, btrim(w.currency) AS currency, e.description, e.notes, pi.name AS instrument
        FROM expense_transactions e JOIN expense_categories c ON c.id = e.category_id JOIN wallets w ON w.id = e.wallet_id
+       ${sub ? 'LEFT JOIN expense_subcategories sc ON sc.id = e.subcategory_id' : ''}
        LEFT JOIN payment_instruments pi ON pi.id = e.instrument_id
       WHERE ($1::date IS NULL OR e.date >= $1) AND ($2::date IS NULL OR e.date <= $2)
       ORDER BY e.date, e.id`,
@@ -282,8 +285,14 @@ export async function buildExport(q: Queryable, o: BuildOptions): Promise<Export
       title: 'المصروفات',
       file: 'expenses',
       // What was refunded of each expense: only for an account with refunds (every other account's file is as before).
-      columns: [...importColumns('expenses', { date: 1, amount: 1.2, category: 1.3, wallet: 1.1, currency: 0.6, description: 2.2 }, multi), ...instrumentColumns, ...(refunded ? [col('refunded', 'المسترد', 'money', 1.2, 14)] : [])],
-      rows: exp.map((x) => ({ date: x.date, amount: x.amount, category: x.category, wallet: x.wallet, ...currencyOf(x.currency), description: x.description, notes: x.notes, ...instrumentOf(x.instrument), ...(refunded ? { refunded: refunded.get(x.id) ?? null } : {}) })),
+      // The subcategory: only for an account that used one (every other account's file is as before).
+      columns: [
+        ...importColumns('expenses', { date: 1, amount: 1.2, category: 1.3, wallet: 1.1, currency: 0.6, description: 2.2 }, multi),
+        ...(exp.some((x) => x.subcategory) ? [col('subcategory', 'التصنيف الفرعي', 'text', 1.1, 16)] : []),
+        ...instrumentColumns,
+        ...(refunded ? [col('refunded', 'المسترد', 'money', 1.2, 14)] : []),
+      ],
+      rows: exp.map((x) => ({ date: x.date, amount: x.amount, category: x.category, subcategory: x.subcategory, wallet: x.wallet, ...currencyOf(x.currency), description: x.description, notes: x.notes, ...instrumentOf(x.instrument), ...(refunded ? { refunded: refunded.get(x.id) ?? null } : {}) })),
       sumColumn: 'amount',
       ...perCurrency,
     });

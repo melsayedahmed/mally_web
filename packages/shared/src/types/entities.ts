@@ -118,7 +118,22 @@ export interface IncomeSource extends Auditable {
   notes: string | null;
 }
 
-export type ExpenseCategoryListItem = ExpenseCategory & UsageInfo;
+/** A subcategory of an expense category (optional level: an expense may stay in the category alone). */
+export interface ExpenseSubcategory {
+  id: number;
+  categoryId: number;
+  name: string;
+  /** Its own monthly budget (within the category's); null = none. */
+  monthlyBudget: MoneyString | null;
+  sortOrder: number;
+  /** Expenses recorded in it. */
+  usageCount: number;
+}
+
+export type ExpenseCategoryListItem = ExpenseCategory & UsageInfo & {
+  /** Its subcategories, in order (empty when none; absent from older responses). */
+  subcategories?: ExpenseSubcategory[];
+};
 export type WalletListItem = WalletWithBalance & UsageInfo;
 export type IncomeSourceListItem = IncomeSource & UsageInfo;
 
@@ -163,6 +178,8 @@ export interface ExpenseListItem extends ExpenseTransaction {
   currency: string;
   categoryName: string;
   categoryColor: string;
+  /** The subcategory's name (null without one). */
+  subcategoryName: string | null;
   /** The instrument's name and kind (null without one). */
   instrumentName: string | null;
   instrumentKind: InstrumentKind | null;
@@ -357,6 +374,8 @@ export interface ExpenseTransaction extends Auditable {
   amount: MoneyString;
   walletId: number;
   categoryId: number;
+  /** Its subcategory (of categoryId), or null: the expense is in the category alone. */
+  subcategoryId: number | null;
   description: string | null;
   notes: string | null;
   /** Whether the wallet's fee was applied to this expense ("تطبيق رسوم العملية"). */

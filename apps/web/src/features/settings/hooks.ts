@@ -73,6 +73,30 @@ export function useMasterMutations<R extends MasterResource>(resource: R) {
   };
 }
 
+/**
+ * A category's subcategories (each answer is the category with all of them). Budgets, the expense lists and the
+ * reports show them, so those are refreshed too.
+ */
+export function useSubcategoryMutations() {
+  const qc = useQueryClient();
+  const invalidate = () =>
+    Promise.all(['categories', 'dashboard', 'budgets', 'expenses', 'budget'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+  return {
+    create: useMutation({
+      mutationFn: ({ categoryId, input }: { categoryId: number; input: unknown }) => api.post<ExpenseCategoryListItem>(`/categories/${categoryId}/subcategories`, input),
+      onSuccess: invalidate,
+    }),
+    update: useMutation({
+      mutationFn: ({ id, patch }: { id: number; patch: unknown }) => api.patch<ExpenseCategoryListItem>(`/subcategories/${id}`, patch),
+      onSuccess: invalidate,
+    }),
+    remove: useMutation({
+      mutationFn: (id: number) => api.delete<ExpenseCategoryListItem>(`/subcategories/${id}`),
+      onSuccess: invalidate,
+    }),
+  };
+}
+
 export interface StatusOverview {
   catalog: typeof STATUS_CATALOG;
   counts: StatusCount[];

@@ -153,6 +153,8 @@ export function xpActionLabel(action: string): string {
 
 /** Streak milestones (days → xp_rules action). */
 export const STREAK_MILESTONES = [7, 14, 30, 60, 100] as const;
+/** The goals the streak page shows: a first small one (3 days, no points), then the milestones that award points. */
+export const STREAK_GOALS = [3, ...STREAK_MILESTONES] as const;
 
 // ---------------------------------------------------------------- achievements
 

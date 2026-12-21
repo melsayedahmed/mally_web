@@ -34,7 +34,10 @@ import {
   Money,
   type SavingsGoalsInput,
   type SavingsGoalsState,
+  STREAK_GOALS,
   STREAK_MILESTONES,
+  type StreakDetail,
+  type StreakQuery,
   type XpCategory,
   type XpEntry,
   type XpHistoryQuery,
@@ -775,6 +778,41 @@ export async function leaderboard(q: Queryable, scope: 'all' | 'league', period:
     me: entries.find((e) => e.isMe) ?? null,
     members: rows[0]?.members ?? 0,
     visibility: prof.leaderboard_visibility,
+  };
+}
+
+/**
+ * «السلسلة»: the streak as the summary counts it, its goals (with the points each milestone awards), and the
+ * days of one month you were active (gamification_activity: one row per day and feature, never pruned).
+ * Read-only: nothing here awards or records anything.
+ */
+export async function streakDetail(q: Queryable, f: StreakQuery, day: string = today()): Promise<StreakDetail> {
+  const month = f.month ?? monthOf(day);
+  const start = `${month}-01`;
+  const [prof, rules, days, totals] = await Promise.all([
+    profile(q),
+    xpRules(q),
+    q.query<{ day: string }>(
+      "SELECT DISTINCT to_char(day, 'YYYY-MM-DD') AS day FROM gamification_activity WHERE day >= $1::date AND day < ($1::date + interval '1 month') ORDER BY 1",
+      [start],
+    ),
+    q.query<{ n: number; first: string | null }>("SELECT count(DISTINCT day)::int AS n, to_char(min(day), 'YYYY-MM-DD') AS first FROM gamification_activity"),
+  ]);
+  const activeToday = prof.streak_last_day === day;
+  const alive = prof.streak_last_day !== null && (activeToday || prof.streak_last_day === plusDays(day, -1));
+  const current = alive ? prof.streak_current : 0;
+  return {
+    current,
+    best: prof.streak_best,
+    activeToday,
+    lastDay: prof.streak_last_day,
+    nextMilestone: STREAK_MILESTONES.find((m) => m > current) ?? null,
+    startedOn: alive ? prof.streak_started : null,
+    goals: STREAK_GOALS.map((d) => ({ days: d, reached: current >= d, xp: rules.get(`streak_${d}`)?.xp ?? null })),
+    month,
+    activeDays: days.rows.map((r) => r.day),
+    totalActiveDays: totals.rows[0]?.n ?? 0,
+    firstActiveDay: totals.rows[0]?.first ?? null,
   };
 }
 

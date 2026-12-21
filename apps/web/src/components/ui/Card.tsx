@@ -62,7 +62,7 @@ export function SectionTitle({ title, subtitle, actions }: { title: string; subt
   );
 }
 
-export type BadgeTone = 'neutral' | 'success' | 'warning' | 'danger' | 'info' | 'brand';
+export type BadgeTone = 'neutral' | 'success' | 'warning' | 'danger' | 'info' | 'brand' | 'yellow' | 'orange';
 const badgeTones: Record<BadgeTone, { box: string; dot: string }> = {
   neutral: { box: 'bg-slate-100 text-slate-600 ring-slate-200/70 dark:bg-slate-800/70 dark:text-slate-300 dark:ring-slate-700/60', dot: 'bg-slate-400' },
   success: { box: 'bg-emerald-50 text-emerald-700 ring-emerald-200/70 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/20', dot: 'bg-emerald-500' },
@@ -70,6 +70,8 @@ const badgeTones: Record<BadgeTone, { box: string; dot: string }> = {
   danger: { box: 'bg-rose-50 text-rose-700 ring-rose-200/70 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-500/20', dot: 'bg-rose-500' },
   info: { box: 'bg-sky-50 text-sky-700 ring-sky-200/70 dark:bg-sky-500/10 dark:text-sky-300 dark:ring-sky-500/20', dot: 'bg-sky-500' },
   brand: { box: 'bg-brand-50 text-brand-700 ring-brand-200/70 dark:bg-brand-500/10 dark:text-brand-300 dark:ring-brand-500/20', dot: 'bg-brand-500' },
+  yellow: { box: 'bg-yellow-50 text-yellow-800 ring-yellow-300/70 dark:bg-yellow-400/10 dark:text-yellow-300 dark:ring-yellow-400/25', dot: 'bg-yellow-400' },
+  orange: { box: 'bg-orange-50 text-orange-700 ring-orange-200/70 dark:bg-orange-500/15 dark:text-orange-300 dark:ring-orange-500/30', dot: 'bg-orange-500' },
 };
 
 /**

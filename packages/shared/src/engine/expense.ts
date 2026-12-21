@@ -5,7 +5,7 @@
  */
 import type { IsoDate } from '../dates';
 import type { MasterStatus } from '../enums';
-import { Money, type MoneyInput, type MoneyString } from '../money';
+import { Money, type MoneyInput, type MoneyString, toPercentString } from '../money';
 import { type Period, periodLabel, periodRange } from '../period';
 import { type CountedAmountInput, type CountedBreakdownLine, breakdownLines, sumAmounts, sumBy } from './aggregate';
 import {
@@ -68,6 +68,8 @@ export interface ExpenseCategoryTotalsInput extends CountedAmountInput {
   monthlyBudget: MoneyInput | null;
   /** Explicit budget for this YEAR/MONTH (null = none). */
   periodBudget: MoneyInput | null;
+  /** Its subcategories' totals (part of the category's amount). */
+  subcategories?: CountedAmountInput[];
 }
 
 export interface ExpenseCategoryLine extends CountedBreakdownLine {
@@ -75,6 +77,11 @@ export interface ExpenseCategoryLine extends CountedBreakdownLine {
   status: MasterStatus;
   /** Budget usage for the category; null when it has no budget this month. */
   budget: BudgetEvaluation | null;
+  /**
+   * The category's spending by subcategory (share of the category), largest first; what is left of the category's
+   * amount is «بدون تصنيف فرعي». Empty when none was used (absent from older responses).
+   */
+  subcategories?: CountedBreakdownLine[];
 }
 
 export interface TopExpenseInput extends RankableExpense {
@@ -120,6 +127,9 @@ export interface ExpenseSummary {
   budget: BudgetTotals | null;
 }
 
+/** «x» as a percent of the category's amount, as the other shares are written (null when the category has none). */
+const shareOf = (part: MoneyInput, whole: MoneyInput) => toPercentString(Money.of(part).ratioTo(Money.of(whole)));
+
 export function buildExpenseSummary(input: ExpenseSummaryInput): ExpenseSummary {
   const range = periodRange(input.period);
   const total = Money.sum(input.categories.map((c) => c.amount));
@@ -149,6 +159,7 @@ export function buildExpenseSummary(input: ExpenseSummaryInput): ExpenseSummary 
       color: c.color,
       status: c.status,
       budget: b === null ? null : evaluateBudget(b, c.amount),
+      subcategories: breakdownLines(c.subcategories ?? []).map((x) => ({ id: x.id, name: x.name, amount: x.amount, count: x.count, sharePercent: shareOf(x.amount, c.amount) })),
     };
   });
 

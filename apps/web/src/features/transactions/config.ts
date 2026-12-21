@@ -70,8 +70,9 @@ export const TX_CONFIG: Record<TxKind, TxConfig> = {
 };
 
 /** Reference (source / category) of a row, whatever its kind. */
-export function refOf(row: TxRow): { id: number; name: string; color: string | null } {
+export function refOf(row: TxRow): { id: number; name: string; label: string; color: string | null } {
+  // An expense shows its subcategory after the category: «أكل · غدا».
   return 'categoryId' in row
-    ? { id: row.categoryId, name: row.categoryName, color: row.categoryColor }
-    : { id: row.incomeSourceId, name: row.incomeSourceName, color: null };
+    ? { id: row.categoryId, name: row.categoryName, label: row.subcategoryName ? `${row.categoryName} · ${row.subcategoryName}` : row.categoryName, color: row.categoryColor }
+    : { id: row.incomeSourceId, name: row.incomeSourceName, label: row.incomeSourceName, color: null };
 }

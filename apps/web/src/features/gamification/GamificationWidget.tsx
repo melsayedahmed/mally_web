@@ -28,7 +28,9 @@ export function GamificationWidget() {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:flex-col sm:items-start">
-          <StreakPill days={streak.current} active={streak.activeToday} />
+          <Link to="/progress/streak" className="rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-500" aria-label={t('السلسلة')}>
+            <StreakPill days={streak.current} active={streak.activeToday} />
+          </Link>
           <span className="flex items-center gap-1.5">
             <LeagueBadge league={league.league} label={league.label} />
             {league.rank !== null && <span className="text-xs font-bold tabular-nums text-slate-600 dark:text-slate-300">#{league.rank}</span>}

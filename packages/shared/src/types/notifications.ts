@@ -10,7 +10,7 @@ export const REMINDER_FEATURES = ['installments', 'cards', 'budgets', 'certifica
 export type ReminderFeature = (typeof REMINDER_FEATURES)[number];
 
 export const REMINDER_FEATURE_TYPES: Record<ReminderFeature, readonly string[]> = {
-  installments: ['debt_installment_due', 'debt_installment_overdue', 'credit_card_installment_paid'],
+  installments: ['debt_installment_due', 'debt_installment_overdue', 'credit_card_installment_due', 'credit_card_installment_paid'],
   cards: ['credit_card_due', 'credit_card_overdue', 'credit_card_utilization'],
   budgets: ['budget_threshold'],
   certificates: ['certificate_maturity', 'certificate_matured', 'return_due', 'return_overdue'],

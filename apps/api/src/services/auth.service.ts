@@ -102,8 +102,9 @@ async function logEvent(q: Queryable, userId: number, kind: ActivityKind) {
  * system records (is_system, looked up by their Arabic name) keep it.
  */
 async function nameStarterData(q: Queryable, language: AppLanguage) {
-  for (const table of ['wallets', 'expense_categories', 'income_sources']) {
-    const system = table === 'wallets' ? '' : ' AND NOT is_system';
+  const { rows: subs } = await q.query<{ ok: boolean }>(`SELECT to_regclass('expense_subcategories') IS NOT NULL AS ok`);
+  for (const table of ['wallets', 'expense_categories', 'income_sources', ...(subs[0]?.ok ? ['expense_subcategories'] : [])]) {
+    const system = table === 'wallets' || table === 'expense_subcategories' ? '' : ' AND NOT is_system';
     const { rows } = await q.query<{ id: number; name: string }>(`SELECT id, name FROM ${table} WHERE true${system}`);
     for (const row of rows) {
       const name = tIn(language, row.name);
@@ -335,6 +336,10 @@ export async function register(
       await tx.query(`SELECT set_config('app.user_id', $1, true)`, [String(user.id)]);
       await tx.exec(`SET LOCAL ROLE ${TENANT_ROLE}`);
       await tx.query('SELECT seed_workspace()');
+      // The suggested subcategories of the starter categories (migration 0140; a test database built at an older
+      // schema has no such function).
+      const { rows: subs } = await tx.query<{ ok: boolean }>(`SELECT to_regprocedure('seed_default_subcategories()') IS NOT NULL AS ok`);
+      if (subs[0]?.ok) await tx.query('SELECT seed_default_subcategories()');
       // The language chosen on the sign-up screen (Arabic otherwise).
       const language = input.language ?? 'ar';
       if (language !== 'ar') {

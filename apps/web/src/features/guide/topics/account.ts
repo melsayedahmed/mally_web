@@ -14,6 +14,7 @@ export const ACCOUNT_TOPICS: GuideTopic[] = [
     elements: [
       L('تبويب لكل قائمة، مع تصفية حسب الحالة وإضافة وتعديل.', 'A tab per list, with a status filter, add and edit.'),
       L('الميزانية الافتراضية الشهرية لكل تصنيف.', 'Each category’s default monthly budget.'),
+      L('«التصنيفات الفرعية» داخل تعديل التصنيف (مثل أكل ← غدا): اختيارية، لكل واحد ميزانية شهرية اختيارية، وحذفه يُبقي مصروفاته في التصنيف.', '“Subcategories” inside a category’s edit form (e.g. Food → Lunch): optional, each with an optional monthly budget; deleting one keeps its expenses in the category.'),
       L('عملة كل محفظة بجانبها، وإجمالي الأرصدة لكل عملة.', 'Each wallet’s currency beside it, and the balances’ total per currency.'),
       L('«الحالات المالية»: أسماء حالات السلف والديون والجمعيات.', '“Financial statuses”: the status names of loans, debts and associations.'),
     ],

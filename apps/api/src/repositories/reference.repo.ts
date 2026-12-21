@@ -4,6 +4,7 @@ import type {
   CategoryUpdate,
   ExpenseCategory,
   ExpenseCategoryListItem,
+  ExpenseSubcategory,
   IncomeSource,
   IncomeSourceCreate,
   IncomeSourceListItem,
@@ -13,12 +14,15 @@ import type {
   Settings,
   SettingsUpdateInput,
   StatusCount,
+  SubcategoryCreate,
+  SubcategoryUpdate,
   Wallet,
   WalletCreate,
   WalletUpdate,
 } from '@pfm/shared';
 import { appTimeZone } from '@pfm/shared';
 import type { Queryable } from '../db/client';
+import { readMemo } from '../lib/read-memo';
 import { buildInsert, buildUpdate, mapRow, mapRows } from '../lib/rows';
 
 type Row = Record<string, unknown>;
@@ -92,14 +96,78 @@ export async function listCategories(
       WHERE ${statusWhere(status, 'c.')}
       ORDER BY c.status = 'archived', c.sort_order, c.id`,
   );
-  return mapRows<ExpenseCategoryListItem>(rows);
+  return withSubcategories(q, mapRows<ExpenseCategoryListItem>(rows));
+}
+
+// ---------------------------------------------------------------- subcategories (migration 0140)
+
+/** Whether subcategories exist (migration 0140 applied; API tests build older databases). */
+export async function hasSubcategories(q: Queryable): Promise<boolean> {
+  const { rows } = await readMemo('hasSubcategories', () => q.query<{ ok: boolean }>(`SELECT to_regclass('expense_subcategories') IS NOT NULL AS ok`));
+  return rows[0]!.ok;
+}
+
+const SUBCATEGORY_SELECT = `s.id, s.category_id, s.name, s.monthly_budget, s.sort_order,
+  (SELECT count(*) FROM expense_transactions e WHERE e.subcategory_id = s.id)::int AS usage_count`;
+
+export async function listSubcategories(q: Queryable, categoryIds?: readonly number[]): Promise<ExpenseSubcategory[]> {
+  if (!(await hasSubcategories(q))) return [];
+  const { rows } = await q.query<Row>(
+    `SELECT ${SUBCATEGORY_SELECT} FROM expense_subcategories s
+      ${categoryIds ? 'WHERE s.category_id = ANY($1::int[])' : ''}
+      ORDER BY s.category_id, s.sort_order, normalize_name(s.name), s.id`,
+    categoryIds ? [categoryIds] : [],
+  );
+  return mapRows<ExpenseSubcategory>(rows);
+}
+
+/** Each category with its subcategories, in order. */
+async function withSubcategories(q: Queryable, categories: ExpenseCategoryListItem[]): Promise<ExpenseCategoryListItem[]> {
+  if (!categories.length) return categories;
+  const subs = await listSubcategories(q, categories.length === 1 ? [categories[0]!.id] : undefined);
+  const byCategory = new Map<number, ExpenseSubcategory[]>();
+  for (const s of subs) byCategory.set(s.categoryId, [...(byCategory.get(s.categoryId) ?? []), s]);
+  return categories.map((c) => ({ ...c, subcategories: byCategory.get(c.id) ?? [] }));
+}
+
+export const getSubcategory = (q: Queryable, id: number) =>
+  one<ExpenseSubcategory>(q, `SELECT ${SUBCATEGORY_SELECT} FROM expense_subcategories s WHERE s.id = $1`, [id]);
+
+/** Another subcategory of the category with the same name (normalized), if any. */
+export const findSubcategoryNameConflict = (q: Queryable, categoryId: number, name: string, excludeId?: number) =>
+  one<{ id: number; name: string }>(
+    q,
+    'SELECT id, name FROM expense_subcategories WHERE category_id = $1 AND normalize_name(name) = normalize_name($2) AND id <> coalesce($3, 0)',
+    [categoryId, name, excludeId ?? null],
+  );
+
+export async function insertSubcategory(q: Queryable, categoryId: number, input: SubcategoryCreate): Promise<number> {
+  const { rows } = await q.query<{ id: number }>(
+    `INSERT INTO expense_subcategories (category_id, name, monthly_budget, sort_order)
+     VALUES ($1, $2, $3, coalesce($4, (SELECT coalesce(max(sort_order), 0) + 10 FROM expense_subcategories WHERE category_id = $1)))
+     RETURNING id`,
+    [categoryId, input.name, input.monthlyBudget ?? null, input.sortOrder ?? null],
+  );
+  return rows[0]!.id;
+}
+
+export async function updateSubcategory(q: Queryable, id: number, patch: SubcategoryUpdate): Promise<void> {
+  const stmt = buildUpdate('expense_subcategories', id, { ...patch });
+  if (stmt) await q.query(stmt.sql, stmt.params);
+}
+
+/** Its expenses stay in the category (the key clears subcategory_id only). */
+export async function deleteSubcategory(q: Queryable, id: number): Promise<void> {
+  await q.query('DELETE FROM expense_subcategories WHERE id = $1', [id]);
 }
 
 export const getCategory = (q: Queryable, id: number) =>
   one<ExpenseCategory>(q, 'SELECT * FROM expense_categories WHERE id = $1', [id]);
 
-export const getCategoryWithUsage = (q: Queryable, id: number) =>
-  one<ExpenseCategoryListItem>(q, `SELECT c.*, ${CATEGORY_USAGE} AS usage_count FROM expense_categories c WHERE c.id = $1`, [id]);
+export async function getCategoryWithUsage(q: Queryable, id: number): Promise<ExpenseCategoryListItem | null> {
+  const c = await one<ExpenseCategoryListItem>(q, `SELECT c.*, ${CATEGORY_USAGE} AS usage_count FROM expense_categories c WHERE c.id = $1`, [id]);
+  return c ? (await withSubcategories(q, [c]))[0]! : null;
+}
 
 export const getSystemCategory = (q: Queryable, name: string) =>
   one<ExpenseCategory>(q, 'SELECT * FROM expense_categories WHERE is_system AND name = $1', [name]);

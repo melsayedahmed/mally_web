@@ -72,7 +72,7 @@ export const INSIGHT_TOPICS: GuideTopic[] = [
   {
     id: 'progress',
     category: 'insights',
-    routes: ['/progress'],
+    routes: ['/progress', '/progress/streak'],
     title: L('رحلتي المالية', 'My financial journey'),
     summary: L('المستوى والنقاط والتحديات والإنجازات والدوري الشهري — مكافأة للعادات لا للمبالغ.', 'Level, points, challenges, achievements and the monthly league — rewarding habits, never amounts.'),
     purpose: L(
@@ -83,6 +83,7 @@ export const INSIGHT_TOPICS: GuideTopic[] = [
       L('المستوى ونقاط الخبرة وسلسلة الأيام المتتالية، والمرحلة التالية من مراحل النقاط ومكافأتها.', 'Your level, XP and day streak, and the next XP milestone with its bonus.'),
       L('مركز التحديات (يومية، أسبوعية، شهرية، طويلة المدى) والإنجازات.', 'The challenges centre (daily, weekly, monthly, long-term) and achievements.'),
       L('لوحة الدوري الشهري: الترتيب بالاسم والصورة الشخصية والنقاط والدوري فقط.', 'The monthly league table: rank by name, profile photo, XP and league only.'),
+      L('صفحة «السلسلة» (من شارة السلسلة): أيامك المتتالية، وأهداف 3 و7 و14 و30 و60 و100 يوماً ونقاط كل هدف، وأطول سلسلة، وتقويم بالأيام اللي سجّلت فيها، ومشاركة السلسلة.', 'The «Streak» page (from the streak badge): your days in a row, the 3, 7, 14, 30, 60 and 100-day goals with each goal’s points, your longest streak, a calendar of the days you recorded something, and sharing the streak.'),
     ],
     workflows: [],
     rules: [

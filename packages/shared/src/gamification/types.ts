@@ -30,6 +30,20 @@ export interface StreakInfo {
   nextMilestone: number | null;
 }
 
+/** «السلسلة» page: the streak, its goals, and the active days of one month (GET /api/gamification/streak). */
+export interface StreakDetail extends StreakInfo {
+  /** The day the current run started (null when there is none). */
+  startedOn: string | null;
+  /** The goals on the way, in days: reached once the current run gets there; xp = the points the server awards (null: no points). */
+  goals: { days: number; reached: boolean; xp: number | null }[];
+  /** The month shown (YYYY-MM) and the days of it you were active. */
+  month: string;
+  activeDays: string[];
+  /** Every active day so far, and the first one (the calendar goes back no further). */
+  totalActiveDays: number;
+  firstActiveDay: string | null;
+}
+
 export interface LeagueInfo {
   league: League;
   label: string;
@@ -212,6 +226,10 @@ export const xpHistoryQuerySchema = z
   })
   .refine((v) => !v.from || !v.to || v.from <= v.to, { error: t('تاريخ البداية يجب أن يسبق تاريخ النهاية'), path: ['to'] });
 export type XpHistoryQuery = z.infer<typeof xpHistoryQuerySchema>;
+
+/** The month whose active days the streak page shows (this month by default). */
+export const streakQuerySchema = z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, { error: t('الشهر غير صالح') }).optional() }).strict();
+export type StreakQuery = z.infer<typeof streakQuerySchema>;
 
 export const leaderboardQuerySchema = z.object({
   scope: z.enum(['all', 'league']).default('league'),

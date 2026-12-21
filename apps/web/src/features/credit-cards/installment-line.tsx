@@ -25,7 +25,7 @@ import { Segmented } from '../payday/forms';
 import { optionLabel, selectableOptions, inCurrency } from '../settings/options';
 import { useEntityForm } from '../settings/useEntityForm';
 import { useInstallmentMutations } from './hooks';
-import { LINE_STATUS, lineTitle } from './installments';
+import { lineStatus, lineTitle } from './installments';
 import { t } from '@pfm/shared';
 
 /** Installments are paid from a wallet in the card's currency (`currency`). */
@@ -147,7 +147,7 @@ export function InstallmentLineModal({ plan, lineId, walletIdOfCard, onClose }: 
   // Number
   const [number, setNumber] = useState(String(line.number));
 
-  const st = LINE_STATUS[line.status];
+  const st = lineStatus(line);
   return (
     <MoneyCurrency currency={plan.currency}>
       <Modal open onClose={onClose} busy={busy} variant="drawer" title={`${lineTitle(line, plan.count)} — ${plan.description}`} description={t('كل تغيير هنا يمر بمدفوعات البطاقة نفسها: لا يُكرر سداداً ولا يغيّر الرصيد إلا مرة واحدة.')}>

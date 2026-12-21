@@ -280,7 +280,15 @@ export interface DashboardOverviewInput {
   activeAssociationsRemaining: MoneyInput[];
   topExpenses: TopExpense[];
   daily: DailyTotal[];
-  expensesByCategory: { id: number; name: string; color: string; amount: MoneyString; sharePercent: string | null }[];
+  expensesByCategory: {
+    id: number;
+    name: string;
+    color: string;
+    amount: MoneyString;
+    sharePercent: string | null;
+    /** The category's spending by subcategory (share of the category); absent from older responses. */
+    subcategories?: { id: number; name: string; amount: MoneyString; sharePercent: string | null }[];
+  }[];
   budgetLines: MonthlyBudgetLine[];
   budgetTotals: BudgetTotals;
   /** Monthly expenses ÷ days in the month (from the expense summary). */

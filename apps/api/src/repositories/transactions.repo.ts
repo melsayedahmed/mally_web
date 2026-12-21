@@ -3,6 +3,7 @@
  * joined at read time, single-row access, edits, deletes and the exact
  * NUMERIC aggregates behind the monthly summaries.
  */
+import { hasSubcategories } from './reference.repo';
 import type {
   DateBounds,
   DateRange,
@@ -61,9 +62,10 @@ const INCOME: TxSpec = {
   tagTable: 'income_transaction_tags',
 };
 
-const EXPENSE: TxSpec = {
+/** The expense list, with its subcategory's name once migration 0140 is applied (API tests build older databases). */
+const expenseSpec = (sub: boolean): TxSpec => ({
   table: 'expense_transactions',
-  select: `t.*, w.name AS wallet_name, w.color AS wallet_color, w.currency AS currency, c.name AS category_name, c.color AS category_color, ${INSTRUMENT_SELECT},
+  select: `t.*, w.name AS wallet_name, w.color AS wallet_color, w.currency AS currency, c.name AS category_name, c.color AS category_color, ${sub ? 'sc.name' : 'NULL::text'} AS subcategory_name, ${INSTRUMENT_SELECT},
     CASE WHEN EXISTS (SELECT 1 FROM association_payments ap WHERE ap.expense_transaction_id = t.id) THEN 'association'
          WHEN t.transfer_id IS NOT NULL THEN 'transfer'
          WHEN t.fee_for_expense_id IS NOT NULL THEN 'expense_fee'
@@ -78,21 +80,26 @@ const EXPENSE: TxSpec = {
   from: `expense_transactions t
     JOIN wallets w ON w.id = t.wallet_id
     JOIN expense_categories c ON c.id = t.category_id
+    ${sub ? 'LEFT JOIN expense_subcategories sc ON sc.id = t.subcategory_id' : ''}
     LEFT JOIN wallet_transfers tr ON tr.id = t.transfer_id
     LEFT JOIN expense_transactions fe ON fe.fee_for_expense_id = t.id
     LEFT JOIN expense_transactions pe ON pe.id = t.fee_for_expense_id
     ${INSTRUMENT_JOIN}`,
   refColumn: 't.category_id',
   sortColumns: { date: 't.date', amount: 't.amount', wallet: 'w.name', category: 'c.name', createdAt: 't.created_at' },
-  searchColumns: ['t.notes', 't.description', 'w.name', 'c.name', 't.amount::text', 'pi.name'],
+  searchColumns: ['t.notes', 't.description', 'w.name', 'c.name', 't.amount::text', 'pi.name', ...(sub ? ['sc.name'] : [])],
   tagTable: 'expense_transaction_tags',
-};
+});
+const EXPENSE_SPECS = { with: expenseSpec(true), without: expenseSpec(false) };
+const expenseSpecFor = async (q: Queryable) => ((await hasSubcategories(q)) ? EXPENSE_SPECS.with : EXPENSE_SPECS.without);
 
 export interface TxFilter {
   bounds: DateBounds;
   walletId?: number;
   currency?: string;
   refId?: number;
+  /** Expenses: only this subcategory. */
+  subcategoryId?: number;
   /** Only records made with this payment instrument. */
   instrumentId?: number;
   search?: string;
@@ -116,6 +123,7 @@ function whereClause(spec: TxSpec, f: Omit<TxFilter, 'sortBy' | 'sortDir' | 'pag
   if (f.walletId) add((p) => `t.wallet_id = ${p}`, f.walletId);
   if (f.currency) add((p) => `w.currency = ${p}`, f.currency);
   if (f.refId) add((p) => `${spec.refColumn} = ${p}`, f.refId);
+  if (f.subcategoryId) add((p) => `t.subcategory_id = ${p}`, f.subcategoryId);
   if (f.instrumentId) add((p) => `t.instrument_id = ${p}`, f.instrumentId);
   if (f.search) add((p) => `(${spec.searchColumns.map((c) => `${c} ILIKE ${p}`).join(' OR ')})`, likePattern(f.search));
   if (f.tagIds?.length) add((p) => `EXISTS (SELECT 1 FROM ${spec.tagTable} tl WHERE tl.transaction_id = t.id AND tl.tag_id = ANY(${p}::int[]))`, f.tagIds);
@@ -160,9 +168,9 @@ async function getTx<T>(q: Queryable, spec: TxSpec, id: number, forUpdate = fals
 }
 
 export const listIncome = (q: Queryable, f: TxFilter) => listTx<IncomeListItem>(q, INCOME, f);
-export const listExpenses = (q: Queryable, f: TxFilter) => listTx<ExpenseListItem>(q, EXPENSE, f);
+export const listExpenses = async (q: Queryable, f: TxFilter) => listTx<ExpenseListItem>(q, await expenseSpecFor(q), f);
 export const getIncome = (q: Queryable, id: number, forUpdate = false) => getTx<IncomeListItem>(q, INCOME, id, forUpdate);
-export const getExpense = (q: Queryable, id: number, forUpdate = false) => getTx<ExpenseListItem>(q, EXPENSE, id, forUpdate);
+export const getExpense = async (q: Queryable, id: number, forUpdate = false) => getTx<ExpenseListItem>(q, await expenseSpecFor(q), id, forUpdate);
 
 export async function updateIncome(q: Queryable, id: number, patch: IncomeUpdate): Promise<void> {
   const stmt = buildUpdate('income_transactions', id, { ...patch });
@@ -183,6 +191,8 @@ export interface ExpenseValues {
   amount: string;
   walletId: number;
   categoryId: number;
+  /** Its subcategory (of categoryId); null/omitted: the category alone. */
+  subcategoryId?: number | null;
   description: string | null;
   notes: string | null;
   applyFee: boolean;
@@ -200,11 +210,14 @@ export interface ExpenseValues {
  */
 export async function insertExpenseOnce(q: Queryable, v: ExpenseValues): Promise<{ id: number; created: boolean }> {
   const { rows } = await q.query<{ id: number }>(
-    `INSERT INTO expense_transactions (date, amount, wallet_id, category_id, description, notes, apply_fee, fee_amount, fee_rule, request_id, instrument_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+    `INSERT INTO expense_transactions (date, amount, wallet_id, category_id, description, notes, apply_fee, fee_amount, fee_rule, request_id, instrument_id${v.subcategoryId ? ', subcategory_id' : ''})
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11${v.subcategoryId ? ', $12' : ''})
      ON CONFLICT (user_id, request_id) WHERE request_id IS NOT NULL DO NOTHING
      RETURNING id`,
-    [v.date, v.amount, v.walletId, v.categoryId, v.description, v.notes, v.applyFee, v.feeAmount, v.feeRule === null ? null : JSON.stringify(v.feeRule), v.requestId, v.instrumentId ?? null],
+    [
+      v.date, v.amount, v.walletId, v.categoryId, v.description, v.notes, v.applyFee, v.feeAmount, v.feeRule === null ? null : JSON.stringify(v.feeRule), v.requestId, v.instrumentId ?? null,
+      ...(v.subcategoryId ? [v.subcategoryId] : []),
+    ],
   );
   if (rows[0]) return { id: rows[0].id, created: true };
   return { id: (await findExpenseByRequestId(q, v.requestId!))!, created: false };
@@ -355,6 +368,27 @@ export async function categoryTotalsForPeriod(q: Queryable, range: DateRange, pe
     amount: string;
     count: number;
   }>(rows);
+}
+
+/**
+ * Each subcategory's spending in the period (expenses less refunds, in the view's currency) and its own budget:
+ * part of its category's, never added again. Empty before migration 0140.
+ */
+export async function subcategoryTotalsForPeriod(q: Queryable, range: DateRange, view: ReportView) {
+  if (!(await hasSubcategories(q))) return [];
+  const spending = await spendingSource(q);
+  const { rows } = await q.query<Row>(
+    `SELECT s.id, s.category_id, s.name, s.monthly_budget,
+            coalesce(sum(t.amount), 0)::numeric(20,2) AS amount, count(t.id) FILTER (WHERE t.amount > 0)::int AS count
+       FROM expense_subcategories s
+       LEFT JOIN (SELECT t.id, t.subcategory_id, round(t.amount * fx.factor, 2) AS amount
+                    FROM ${spending} t JOIN wallets w ON w.id = t.wallet_id ${viewJoin(view, 'w')}
+                   WHERE t.date >= $1 AND t.date < $2 AND t.subcategory_id IS NOT NULL) t ON t.subcategory_id = s.id
+      GROUP BY s.id
+      ORDER BY s.category_id, s.sort_order, s.id`,
+    [range.start, range.endExclusive],
+  );
+  return mapRows<{ id: number; categoryId: number; name: string; monthlyBudget: string | null; amount: string; count: number }>(rows);
 }
 
 /**

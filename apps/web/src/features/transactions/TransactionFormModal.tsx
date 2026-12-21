@@ -71,6 +71,8 @@ export function TransactionFormModal({
     amount: row?.amount ?? initial?.amount ?? '',
     walletId: row ? String(row.walletId) : initial?.walletId ? initial.walletId : defaultWalletId ? String(defaultWalletId) : '',
     refId: ref ? String(ref.id) : '',
+    // Expenses: an optional subcategory of the category.
+    subcategoryId: row && 'subcategoryId' in row && row.subcategoryId ? String(row.subcategoryId) : '',
     notes: row?.notes ?? initial?.notes ?? '',
     // "تطبيق رسوم العملية": on for a new expense from a wallet with fees; an edit starts from what it recorded.
     applyFee: row && 'applyFee' in row ? row.applyFee : true,
@@ -148,6 +150,8 @@ export function TransactionFormModal({
     amount: f.amount,
     walletId: f.walletId ? Number(f.walletId) : undefined,
     [cfg.refField]: f.refId ? Number(f.refId) : undefined,
+    // None on a new expense is left out; on an edit, none takes it off.
+    ...(kind === 'expense' ? { subcategoryId: f.subcategoryId ? Number(f.subcategoryId) : row ? null : undefined } : {}),
     notes: f.notes,
     // None on a new record is left out; on an edit, none removes the one it had.
     instrumentId: f.instrumentId ? Number(f.instrumentId) : row ? null : undefined,
@@ -178,6 +182,14 @@ export function TransactionFormModal({
     : undefined;
   const payFromError = errors.walletId ?? errors.instrumentId;
   const refOptions = selectableOptions(refs.data as PickerOption[] | undefined, ref?.id);
+  /** Another category: its subcategory (if any) goes with the old one. */
+  const chooseRef = (id: string) => {
+    if (id !== form.refId) set('subcategoryId', '');
+    set('refId', id);
+  };
+  const subOptions =
+    kind === 'expense' ? ((refs.data as { id: number; subcategories?: { id: number; name: string }[] }[] | undefined)?.find((c) => String(c.id) === form.refId)?.subcategories ?? []) : [];
+  const subLabel = t('التصنيف الفرعي (اختياري)');
 
   const feeBlock = (
     <>
@@ -307,7 +319,7 @@ export function TransactionFormModal({
               label={cfg.refLabel}
               required
               value={form.refId}
-              onChange={(e) => set('refId', e.target.value)}
+              onChange={(e) => chooseRef(e.target.value)}
               error={errors[cfg.refField]}
               disabled={refs.isPending}
             >
@@ -318,6 +330,16 @@ export function TransactionFormModal({
                 </option>
               ))}
             </SelectField>
+            {subOptions.length > 0 && (
+              <SelectField label={subLabel} value={form.subcategoryId} onChange={(e) => set('subcategoryId', e.target.value)} error={errors.subcategoryId}>
+                <option value="">{t('بدون — التصنيف الرئيسي فقط')}</option>
+                {subOptions.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.name}
+                  </option>
+                ))}
+              </SelectField>
+            )}
             <SelectField
               label={hasInstruments ? payFromLabel : t('المحفظة')}
               required
@@ -368,12 +390,24 @@ export function TransactionFormModal({
             <MoneyField hero label={t('المبلغ')} required currency={selected?.currency ?? row?.currency} value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} />
             <ChoiceChips label={cfg.refLabel} required error={errors[cfg.refField]} loading={refs.isPending}>
               {refOptions.map((o) => (
-                <Choice key={o.id} on={form.refId === String(o.id)} onPick={() => set('refId', String(o.id))}>
+                <Choice key={o.id} on={form.refId === String(o.id)} onPick={() => chooseRef(String(o.id))}>
                   {'color' in o && typeof o.color === 'string' && <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: o.color }} aria-hidden />}
                   {optionLabel(o)}
                 </Choice>
               ))}
             </ChoiceChips>
+            {subOptions.length > 0 && (
+              <ChoiceChips label={subLabel} error={errors.subcategoryId} scroll>
+                <Choice on={form.subcategoryId === ''} onPick={() => set('subcategoryId', '')}>
+                  {t('بدون')}
+                </Choice>
+                {subOptions.map((o) => (
+                  <Choice key={o.id} on={form.subcategoryId === String(o.id)} onPick={() => set('subcategoryId', String(o.id))}>
+                    {o.name}
+                  </Choice>
+                ))}
+              </ChoiceChips>
+            )}
             <ChoiceChips label={hasInstruments ? payFromLabel : t('المحفظة')} required error={payFromError} loading={wallets.isPending} scroll>
               {payFrom.map((p) => {
                 const o = walletOptions.find((w) => w.id === p.walletId)!;

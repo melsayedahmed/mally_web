@@ -20,7 +20,7 @@ export interface MonthSpending {
   period: Period;
   total: MoneyString;
   count: number;
-  categories: { id: number; name: string; color: string; amount: MoneyString; count: number }[];
+  categories: { id: number; name: string; color: string; amount: MoneyString; count: number; subcategories?: { id: number; name: string; amount: MoneyString; sharePercent: string | null }[] }[];
   daily: DailyTotal[];
 }
 
@@ -50,6 +50,8 @@ export interface CategorySpending {
   trendPerMonth: MoneyString | null;
   /** Why it moved against the month before: more / fewer transactions, or larger / smaller ones (each part in money). */
   drivers: { countEffect: MoneyString; sizeEffect: MoneyString } | null;
+  /** This month's spending by subcategory (share of the category); absent from older responses. */
+  subcategories?: { id: number; name: string; amount: MoneyString; sharePercent: string | null }[];
 }
 
 export interface SpendingAnalysis {
@@ -159,6 +161,7 @@ export function analyzeSpending(months: readonly MonthSpending[], today: IsoDate
       trend: direction(per, avg),
       trendPerMonth: per === null ? null : money(per),
       drivers,
+      subcategories: current.categories.find((c) => c.id === id)?.subcategories ?? [],
     });
   }
   categories.sort((a, b) => dec(b.current).comparedTo(dec(a.current)) || a.id - b.id);

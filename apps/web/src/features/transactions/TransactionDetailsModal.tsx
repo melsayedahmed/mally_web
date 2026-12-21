@@ -95,7 +95,7 @@ export function TransactionDetailsModal({
               </span>
               <p className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
                 {ref.color && <span className="size-2.5 rounded-full" style={{ backgroundColor: ref.color }} aria-hidden />}
-                {ref.name}
+                {ref.label}
               </p>
             </div>
           )}
@@ -148,7 +148,7 @@ export function TransactionDetailsModal({
           <Row label={cfg.refLabel}>
             <span className="inline-flex items-center gap-2">
               {ref.color && <span className="size-2.5 rounded-full" style={{ backgroundColor: ref.color }} aria-hidden />}
-              {ref.name}
+              {ref.label}
             </span>
           </Row>
           <Row label={t('المحفظة')}>{row.walletName}</Row>

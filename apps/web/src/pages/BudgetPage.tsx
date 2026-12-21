@@ -62,10 +62,31 @@ export function BudgetPage() {
       header: t('التصنيف'),
       sortValue: (l) => l.name,
       render: (l) => (
-        <span className="flex items-center gap-2 font-medium text-slate-800 dark:text-slate-100">
-          <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: l.color }} aria-hidden />
-          {l.name}
-          {l.categoryStatus !== 'active' && <StatusBadge domain="master" value={l.categoryStatus} />}
+        <span className="flex flex-col gap-1">
+          <span className="flex items-center gap-2 font-medium text-slate-800 dark:text-slate-100">
+            <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: l.color }} aria-hidden />
+            {l.name}
+            {l.categoryStatus !== 'active' && <StatusBadge domain="master" value={l.categoryStatus} />}
+          </span>
+          {/* Its subcategories with spending or their own budget: part of the category's figures, never added again. */}
+          {(l.subcategories ?? []).length > 0 && (
+            <span className="flex flex-col gap-0.5 ps-4" data-subcategories>
+              {l.subcategories!.map((s) => (
+                <span key={s.subcategoryId} className="flex flex-wrap items-center gap-x-1.5 text-xs text-slate-500">
+                  <span className="font-semibold text-slate-600 dark:text-slate-300">{s.name}</span>
+                  <MoneyText value={s.actual} />
+                  {s.budget !== null && (
+                    <>
+                      <span aria-hidden>/</span>
+                      <MoneyText value={s.budget} />
+                      {s.status === 'over_budget' && <span className="font-semibold text-rose-600">{t('تجاوز')}</span>}
+                      {s.status === 'near_limit' && <span className="font-semibold text-amber-600">{t('قريب من الحد')}</span>}
+                    </>
+                  )}
+                </span>
+              ))}
+            </span>
+          )}
         </span>
       ),
     },
@@ -210,7 +231,8 @@ export function BudgetPage() {
       </Card>
 
       <p className="text-xs leading-5 text-slate-400">
-        {t('الاستخدام = الفعلي ÷ الميزانية. من 80% حتى 100% «قريب من الحد»، وأكثر من 100% «تجاوز الميزانية». عند ميزانية = صفر لا تُحسب نسبة الاستخدام.')}
+        {t('الاستخدام = الفعلي ÷ الميزانية. من 80% حتى 100% «قريب من الحد»، وأكثر من 100% «تجاوز الميزانية». عند ميزانية = صفر لا تُحسب نسبة الاستخدام.')}{' '}
+        {t('ميزانية التصنيف الفرعي تتحط من «تعديل التصنيف» في الإعدادات، وهي جزء من ميزانية التصنيف ولا تُضاف للإجماليات.')}
       </p>
 
       {editing && <BudgetFormModal key={editing.categoryId} line={editing} period={period} onClose={() => setEditing(null)} />}

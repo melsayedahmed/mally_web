@@ -28,14 +28,14 @@ import { APP_HOME } from '../navigation';
 /** The app's own pages (the signed-in routes of App.tsx without an id); test/mobile-history.test.ts keeps the two in step. */
 export const APP_SECTIONS: readonly string[] = [
   '/app', '/current-month', '/income', '/expenses', '/settings', '/help', '/notifications', '/activity', '/updates', '/subscription',
-  '/referrals', '/import-export', '/progress', '/ai-assistant', '/associations', '/budget', '/income-planning', '/payday', '/calendar',
+  '/referrals', '/import-export', '/progress', '/progress/streak', '/ai-assistant', '/associations', '/budget', '/income-planning', '/payday', '/calendar',
   '/life-events', '/goals', '/gold', '/gold/report', '/certificates', '/assets', '/zakat', '/investments', '/investments/goals', '/investments/prices', '/investments/watchlist', '/investments/reports', '/investments/calendar',
   '/investments/intelligence', '/investments/intelligence/settings', '/investments/intelligence/scanner', '/investments/intelligence/risk', '/investments/intelligence/performance', '/investments/intelligence/trading',
   '/investments/intelligence/strategy-lab', '/investments/intelligence/news', '/investments/rewards', '/investments/realized',
   '/investments/actions', '/investments/subscriptions', '/investments/clouds', '/reports/monthly', '/reports/annual', '/reports/financial',
   '/wallets', '/transfers', '/recurring-transactions', '/loans', '/debts', '/credit-cards', '/credit-cards/installments', '/freelance',
   '/freelance/clients', '/freelance/projects', '/freelance/payments', '/freelance/tags', '/admin', '/admin/analytics', '/admin/gamification',
-  '/admin/security', '/admin/market', '/admin/sms-templates', '/admin/system', '/admin/announcements', '/admin/updates', '/admin/billing', '/admin/users',
+  '/admin/security', '/admin/market', '/admin/sms-templates', '/admin/app-banners', '/admin/system', '/admin/announcements', '/admin/updates', '/admin/billing', '/admin/users',
 ];
 const SECTIONS = new Set(APP_SECTIONS);
 

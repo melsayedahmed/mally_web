@@ -21,6 +21,8 @@ import {
   type IncomeSourceListItem,
   type IncomeSourceUpdate,
   type MasterStatus,
+  type SubcategoryCreate,
+  type SubcategoryUpdate,
 } from '@pfm/shared';
 import type { Database, Queryable } from '../db/client';
 import { NotFoundError } from '../lib/errors';
@@ -111,6 +113,46 @@ export function deleteCategory(db: Database, id: number): Promise<void> {
     if (!existing) throw new NotFoundError('التصنيف غير موجود');
     assertDeletable(existing, existing.usageCount, 'expense_categories');
     await ref.deleteCategory(tx, id);
+  });
+}
+
+// ---------------------------------------------------------------- subcategories
+
+/** Another subcategory of the same category already has this name. */
+async function assertSubcategoryNameFree(q: Queryable, categoryId: number, name: string, excludeId?: number): Promise<void> {
+  const conflict = await ref.findSubcategoryNameConflict(q, categoryId, name, excludeId);
+  if (conflict) throw new FinancialRuleError('DUPLICATE', `يوجد تصنيف فرعي آخر بنفس الاسم: "${conflict.name}"`, { field: 'name', conflictId: conflict.id });
+}
+
+/** «تصنيف فرعي جديد»: under one of the account's categories (also a default one); returns the category with its subcategories. */
+export function createSubcategory(db: Database, categoryId: number, input: SubcategoryCreate): Promise<ExpenseCategoryListItem> {
+  return db.transaction(async (tx) => {
+    const category = await ref.getCategory(tx, categoryId);
+    if (!category) throw new NotFoundError('التصنيف غير موجود');
+    if (category.status === 'archived') throw new FinancialRuleError('ARCHIVED_REFERENCE', `التصنيف "${category.name}" مؤرشف`);
+    await assertSubcategoryNameFree(tx, categoryId, input.name);
+    await ref.insertSubcategory(tx, categoryId, input);
+    return (await ref.getCategoryWithUsage(tx, categoryId))!;
+  });
+}
+
+export function updateSubcategory(db: Database, id: number, patch: SubcategoryUpdate): Promise<ExpenseCategoryListItem> {
+  return db.transaction(async (tx) => {
+    const existing = await ref.getSubcategory(tx, id);
+    if (!existing) throw new NotFoundError('التصنيف الفرعي غير موجود');
+    if (patch.name !== undefined) await assertSubcategoryNameFree(tx, existing.categoryId, patch.name, id);
+    await ref.updateSubcategory(tx, id, patch);
+    return (await ref.getCategoryWithUsage(tx, existing.categoryId))!;
+  });
+}
+
+/** Deleting a subcategory keeps its expenses in the category. */
+export function deleteSubcategory(db: Database, id: number): Promise<ExpenseCategoryListItem> {
+  return db.transaction(async (tx) => {
+    const existing = await ref.getSubcategory(tx, id);
+    if (!existing) throw new NotFoundError('التصنيف الفرعي غير موجود');
+    await ref.deleteSubcategory(tx, id);
+    return (await ref.getCategoryWithUsage(tx, existing.categoryId))!;
   });
 }
 

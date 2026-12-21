@@ -5,7 +5,7 @@
  * statement billing, rescheduling and early settlement without rewriting
  * history, cancellation, notices and isolation between accounts.
  */
-import type { InstallmentLine } from '@pfm/shared';
+import { type InstallmentLine, addDays } from '@pfm/shared';
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cardNotifications, creditCardReminders } from '../src/services/credit-card.service';
@@ -307,6 +307,14 @@ describe('overview and notices', () => {
     // Due reminders mention the installments they include.
     const due = (await cardNotifications(ctx.db, '2026-11-01')).find((n) => n.type === 'credit_card_due' || n.type === 'credit_card_overdue');
     expect(due?.message ?? '').toContain('أقساط');
+    // An installment's turn: on its due day, while unpaid — never for one already paid, never the day before.
+    expect((await cardNotifications(ctx.db, '2026-10-30')).filter((n) => n.type === 'credit_card_installment_due' && n.actionUrl === `/credit-cards/installments/${p1.id}`)).toEqual([]);
+    const second = live(await plan(p1.id))[1]!;
+    const onDay = (d: string) => cardNotifications(ctx.db, d).then((ns) => ns.filter((n) => n.type === 'credit_card_installment_due' && n.actionUrl === `/credit-cards/installments/${p1.id}`));
+    expect(await onDay(addDays(second.dueDate, -1))).toEqual([]);
+    const turn = await onDay(second.dueDate);
+    expect(turn.map((n) => [n.title, n.dedupeKey])).toEqual([['القسط 2 من 3 مستحق اليوم — ثلاجة', `installment-due:${second.id}:${second.dueDate}`]]);
+    expect(turn[0]!.message).toContain('2,000.00');
   });
 });
 

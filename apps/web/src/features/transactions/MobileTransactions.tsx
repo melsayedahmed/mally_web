@@ -129,7 +129,13 @@ export function MobileTransactions() {
   const search = useDebounced(searchInput.trim());
   const [walletId, setWalletId] = useState('');
   const [currency, setCurrency] = useState('');
-  const [refId, setRefId] = useState('');
+  const [refId, setRefIdState] = useState('');
+  // Expenses: a subcategory of the chosen category (another category lets it go).
+  const [subId, setSubId] = useState('');
+  const setRefId = (id: string) => {
+    setRefIdState(id);
+    setSubId('');
+  };
   // Payment instrument (income and expenses): its choices follow the chosen wallet.
   const instruments = useInstruments();
   const [instrumentId, setInstrumentId] = useState('');
@@ -175,6 +181,7 @@ export function MobileTransactions() {
       walletId: walletId || undefined,
       currency: currency || undefined,
       [TX_CONFIG[txKind].refField]: refId || undefined,
+      ...(txKind === 'expense' && subId ? { subcategoryId: subId } : {}),
       instrumentId: instrumentId || undefined,
       search: search || undefined,
       tagIds: tagIds.length ? tagIds.join(',') : undefined,
@@ -182,7 +189,7 @@ export function MobileTransactions() {
       sortDir: 'desc',
       pageSize: PAGE_SIZE,
     }),
-    [period, walletId, currency, refId, instrumentId, search, tagIds, txKind],
+    [period, walletId, currency, refId, subId, instrumentId, search, tagIds, txKind],
   );
   const list = useTxInfiniteList(txKind, query, isTxChip(chip));
   const ledger = useLedger(period);
@@ -428,6 +435,8 @@ export function MobileTransactions() {
         onCurrency={chooseCurrency}
         refId={refId}
         onRef={setRefId}
+        subId={subId}
+        onSub={setSubId}
         tagIds={tagIds}
         onTags={setTagIds}
         onClear={() => {
@@ -604,7 +613,7 @@ function txItem(kind: TxKind, r: TxRow, onOpen: () => void): Item {
     title: (
       <span className="inline-flex min-w-0 items-center gap-1.5">
         {ref.color && <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: ref.color }} aria-hidden />}
-        <span className="truncate">{ref.name}</span>
+        <span className="truncate">{ref.label}</span>
       </span>
     ),
     meta: (
@@ -710,6 +719,8 @@ function FilterSheet({
   onCurrency,
   refId,
   onRef,
+  subId,
+  onSub,
   tagIds,
   onTags,
   onClear,
@@ -730,6 +741,8 @@ function FilterSheet({
   onCurrency: (c: string) => void;
   refId: string;
   onRef: (id: string) => void;
+  subId: string;
+  onSub: (id: string) => void;
   tagIds: number[];
   onTags: (ids: number[]) => void;
   onClear: () => void;
@@ -791,6 +804,21 @@ function FilterSheet({
                 </FilterChip>
               ))}
             </ChipGroup>
+            {(() => {
+              const subs = kind === 'expense' ? ((refs.data as { id: number; subcategories?: { id: number; name: string }[] }[] | undefined)?.find((c) => String(c.id) === refId)?.subcategories ?? []) : [];
+              return subs.length > 0 ? (
+                <ChipGroup label={t('التصنيف الفرعي')}>
+                  <FilterChip on={!subId} onClick={() => onSub('')}>
+                    {t('كل التصنيفات الفرعية')}
+                  </FilterChip>
+                  {subs.map((o) => (
+                    <FilterChip key={o.id} on={subId === String(o.id)} onClick={() => onSub(String(o.id))}>
+                      {o.name}
+                    </FilterChip>
+                  ))}
+                </ChipGroup>
+              ) : null;
+            })()}
             {instruments.length > 0 && (
               <ChipGroup label={t('وسيلة الدفع')}>
                 <FilterChip on={!instrumentId} onClick={() => onInstrument('')}>

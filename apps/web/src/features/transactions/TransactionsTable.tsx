@@ -123,7 +123,14 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
     setCurrency(c);
     if (c && walletId && wallets.data?.find((w) => String(w.id) === walletId)?.currency !== c) setWalletId('');
   };
-  const [refId, setRefId] = useState('');
+  const [refId, setRefIdState] = useState('');
+  // Expenses: a subcategory of the chosen category (another category lets it go).
+  const [subId, setSubId] = useState('');
+  const setRefId = (id: string) => {
+    setRefIdState(id);
+    setSubId('');
+  };
+  const subOptions = kind === 'expense' ? ((refs.data as { id: number; subcategories?: { id: number; name: string }[] }[] | undefined)?.find((c) => String(c.id) === refId)?.subcategories ?? []) : [];
   // Payment instrument (either kind's own): its choices follow the chosen wallet.
   const instruments = useInstruments();
   const [instrumentId, setInstrumentId] = useState('');
@@ -144,6 +151,7 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
       walletId: walletId || undefined,
       currency: currency || undefined,
       [cfg.refField]: refId || undefined,
+      ...(subId ? { subcategoryId: subId } : {}),
       instrumentId: instrumentId || undefined,
       search: search || undefined,
       tagIds: tagIds.length ? tagIds.join(',') : undefined,
@@ -152,11 +160,11 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
       page,
       pageSize,
     }),
-    [dates, period, walletId, currency, refId, instrumentId, tagIds, search, sort, page, pageSize, cfg.refField],
+    [dates, period, walletId, currency, refId, subId, instrumentId, tagIds, search, sort, page, pageSize, cfg.refField],
   );
 
   // Any filter change goes back to page 1.
-  useEffect(() => setPage(1), [dates, period, walletId, currency, refId, instrumentId, tagIds, search, pageSize]);
+  useEffect(() => setPage(1), [dates, period, walletId, currency, refId, subId, instrumentId, tagIds, search, pageSize]);
 
   const list = useTxList(kind, query);
   const mode = dates.mode;
@@ -239,7 +247,7 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
       return (
         <span className="inline-flex min-w-0 items-center gap-2">
           {ref.color && <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: ref.color }} aria-hidden />}
-          <span className="min-w-0 truncate">{ref.name}</span>
+          <span className="min-w-0 truncate">{ref.label}</span>
           {r.linkedTo && <Lock className="size-3.5 shrink-0 text-slate-400" aria-label={t('مرتبط بوحدة أخرى')} />}
         </span>
       );
@@ -291,7 +299,7 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
           <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="inline-flex items-center gap-2 font-medium text-slate-800 dark:text-slate-100">
               {ref.color && <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: ref.color }} aria-hidden />}
-              {ref.name}
+              {ref.label}
               {r.linkedTo && <Lock className="size-3.5 text-slate-400" aria-label={t('مرتبط بوحدة أخرى')} />}
             </span>
             {/* A few tags beside the name, then "+N". */}
@@ -367,6 +375,16 @@ export function TransactionsTable({ kind, lockPeriod = false }: { kind: TxKind; 
                 </option>
               ))}
             </select>
+            {subOptions.length > 0 && (
+              <select aria-label={t('التصنيف الفرعي')} value={subId} onChange={(e) => setSubId(e.target.value)} className={control}>
+                <option value="">{t('كل التصنيفات الفرعية')}</option>
+                {subOptions.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.name}
+                  </option>
+                ))}
+              </select>
+            )}
             <select aria-label={t('المحفظة')} value={walletId} onChange={(e) => chooseWallet(e.target.value)} className={control}>
               <option value="">{t('كل المحافظ')}</option>
               {walletOptions.map((w) => (

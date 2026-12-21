@@ -126,6 +126,10 @@ const OUTSIDE_TENANT_SCOPE = [
   "admin POST /api/admin/support/users/:id/preview",
   "admin POST /api/admin/updates",
   // Bank message templates: a platform table (no user rows); every change is in the security log.
+  "admin GET /api/admin/app-banners",
+  "admin POST /api/admin/app-banners",
+  "admin PATCH /api/admin/app-banners/:id",
+  "admin DELETE /api/admin/app-banners/:id",
   "admin GET /api/admin/sms-templates",
   "admin POST /api/admin/sms-templates",
   "admin POST /api/admin/sms-templates/preview",

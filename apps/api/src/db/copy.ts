@@ -68,7 +68,8 @@ async function rowCounts(db: Queryable, tables: string[]): Promise<Map<string, n
 
 /** Order-independent fingerprint of a table's full content. */
 async function contentHash(db: Queryable, table: string): Promise<string> {
-  const { rows } = await db.query<{ h: string | null }>(`SELECT md5(string_agg(t::text, '|' ORDER BY t::text)) AS h FROM ${q(table)} t`);
+  // Byte order (COLLATE "C"): the two sides may sort text differently (PGlite in C, a server in en_US, where "_" is ignored).
+  const { rows } = await db.query<{ h: string | null }>(`SELECT md5(string_agg(t::text, '|' ORDER BY t::text COLLATE "C")) AS h FROM ${q(table)} t`);
   return rows[0]!.h ?? 'empty';
 }
 

@@ -11,7 +11,7 @@ import { type RepaymentToReverse, ReverseRepaymentModal } from '../features/cred
 import { useCreditCard, useInstallmentPlan } from '../features/credit-cards/hooks';
 import { DeletePurchaseModal, UndoDownPaymentModal } from '../features/credit-cards/delete-purchase';
 import { InstallmentLineModal } from '../features/credit-cards/installment-line';
-import { CancelPlanModal, EditPlanModal, LINE_STATUS, PLAN_STATUS, PayInstallmentsModal, PlanProgress, RescheduleModal, SettleModal, lineTitle } from '../features/credit-cards/installments';
+import { CancelPlanModal, EditPlanModal, PLAN_STATUS, PayInstallmentsModal, PlanProgress, RescheduleModal, SettleModal, lineStatus, lineTitle } from '../features/credit-cards/installments';
 import { CardsSectionNav } from '../features/credit-cards/ui';
 import { ApiError } from '../lib/api';
 import { cn } from '../lib/cn';
@@ -208,7 +208,7 @@ function Body({ p }: { p: InstallmentPlanDetail }) {
                     {lineTitle(l, p.count)}
                     {l.statementId !== null && <Lock className="ms-1 inline size-3.5 text-slate-400" aria-label={t('ضمن كشف مغلق')} />}
                   </span>
-                  <Badge tone={LINE_STATUS[l.status].tone}>{l.superseded ? t('مستبدل') : LINE_STATUS[l.status].label}</Badge>
+                  <Badge tone={lineStatus(l).tone}>{l.superseded ? t('مستبدل') : lineStatus(l).label}</Badge>
                 </div>
                 <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
                   <span>
@@ -263,7 +263,7 @@ function Body({ p }: { p: InstallmentPlanDetail }) {
                     <td className="num whitespace-nowrap px-3 py-2 text-end font-semibold">{formatMoney(l.amount)}</td>
                     <td className="num whitespace-nowrap px-3 py-2 text-end">{l.superseded ? '—' : formatMoney(l.remaining)}</td>
                     <td className="px-3 py-2">
-                      <Badge tone={LINE_STATUS[l.status].tone}>{l.superseded ? t('مستبدل') : LINE_STATUS[l.status].label}</Badge>
+                      <Badge tone={lineStatus(l).tone}>{l.superseded ? t('مستبدل') : lineStatus(l).label}</Badge>
                     </td>
                     <td className="px-2 py-2">
                       {p.status !== 'cancelled' && !l.superseded && (

@@ -249,6 +249,21 @@ export const categoryUpdateSchema = z.object({
 export type CategoryUpdateInput = z.input<typeof categoryUpdateSchema>;
 export type CategoryUpdate = z.infer<typeof categoryUpdateSchema>;
 
+/** A subcategory of an expense category: its name and an optional monthly budget of its own. */
+export const subcategoryCreateSchema = z.object({
+  name: requiredText(60),
+  monthlyBudget: optionalAmount,
+  sortOrder: z.number().int().min(0).optional(),
+});
+export type SubcategoryCreate = z.infer<typeof subcategoryCreateSchema>;
+
+export const subcategoryUpdateSchema = z.object({
+  name: requiredText(60).optional(),
+  monthlyBudget: z.union([nonNegativeMoney, z.literal('').transform(() => null), z.null()]).optional(),
+  sortOrder: z.number().int().min(0).optional(),
+});
+export type SubcategoryUpdate = z.infer<typeof subcategoryUpdateSchema>;
+
 export const OPENING_BALANCE_MSG = tl('الرصيد الافتتاحي لا يمكن أن يكون سالباً إلا لبطاقات الائتمان');
 export const OPENING_BALANCE_TYPE_MSG = tl('لا يمكن تغيير نوع محفظة رصيدها الافتتاحي سالب — اجعل الرصيد الافتتاحي صفراً أو أكثر أولاً');
 
@@ -429,6 +444,8 @@ export const expenseCreateSchema = z.object({
   amount: positiveMoney,
   walletId: entityId,
   categoryId: entityId,
+  /** A subcategory of categoryId (optional; omitted or null: the category alone). */
+  subcategoryId: entityId.nullable().optional(),
   description: optionalText(200),
   notes: optionalText(),
   instrumentId: instrumentRef,
@@ -483,6 +500,8 @@ export const expenseUpdateSchema = z.object({
   amount: positiveMoney.optional(),
   walletId: entityId.optional(),
   categoryId: entityId.optional(),
+  /** A subcategory of the (new) category, or null to leave it in the category alone. Omitted: kept, unless the category changes. */
+  subcategoryId: entityId.nullable().optional(),
   description: optionalText(200).optional(),
   notes: optionalText().optional(),
   instrumentId: instrumentRef,
@@ -550,6 +569,8 @@ export const expenseListQuerySchema = z
     /** Only records of wallets in this currency. */
     currency: currencyCode.optional(),
     categoryId: optionalId,
+    /** Only records of this subcategory. */
+    subcategoryId: optionalId,
     /** Only records made with this payment instrument. */
     instrumentId: optionalId,
     /** Only records carrying any of these tags ("3,7"). */

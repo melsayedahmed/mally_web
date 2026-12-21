@@ -1,4 +1,4 @@
-import { type ExpenseSummary, type IncomeSummary } from '@pfm/shared';
+import { type ExpenseSummary, type IncomeSummary, Money } from '@pfm/shared';
 import type { ReactNode } from 'react';
 import { Card, CardHeader, MoneyText } from '../../components/ui/Card';
 import { MoneyCurrency } from '../../lib/currency';
@@ -215,15 +215,18 @@ export function ExpenseSummaryPanel() {
                   items={s.byCategory}
                   barClass="bg-chart-expense"
                   empty={tl('لا توجد مصروفات أو ميزانيات لهذا الشهر')}
-                  extra={(line) =>
-                    line.budget ? (
-                      <p className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px] text-slate-500">
-                        <BudgetStatusBadge status={line.budget.status} />
-                        {tl('الميزانية')}{' '}<MoneyText value={line.budget.budget ?? '0'} />{' '}{tl('· الاستخدام{0}', [' '])}
-                        <span className="num">{line.budget.usagePercent ?? '—'}%</span>{' '}{tl('· المتبقي')}{' '}<MoneyText value={line.budget.remaining ?? '0'} colored />
-                      </p>
-                    ) : null
-                  }
+                  extra={(line) => (
+                    <>
+                      {line.budget ? (
+                        <p className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px] text-slate-500">
+                          <BudgetStatusBadge status={line.budget.status} />
+                          {tl('الميزانية')}{' '}<MoneyText value={line.budget.budget ?? '0'} />{' '}{tl('· الاستخدام{0}', [' '])}
+                          <span className="num">{line.budget.usagePercent ?? '—'}%</span>{' '}{tl('· المتبقي')}{' '}<MoneyText value={line.budget.remaining ?? '0'} colored />
+                        </p>
+                      ) : null}
+                      <SubcategorySplit line={line} />
+                    </>
+                  )}
                 />
               </Card>
               <Card>
@@ -235,5 +238,29 @@ export function ExpenseSummaryPanel() {
         );
       }}
     </PanelShell>
+  );
+}
+
+/** A category's spending by subcategory (share of the category), and what is left without one. */
+function SubcategorySplit({ line }: { line: { amount: string; subcategories?: { id: number; name: string; amount: string; sharePercent: string | null }[] } }) {
+  const subs = line.subcategories ?? [];
+  if (!subs.length) return null;
+  const rest = Money.of(line.amount).minus(Money.sum(subs.map((x) => x.amount)));
+  return (
+    <ul className="mt-1.5 flex flex-col gap-0.5 ps-3 text-[11.5px] text-slate-500" data-subcategories>
+      {subs.map((x) => (
+        <li key={x.id} className="flex items-center gap-1.5">
+          <span className="font-semibold text-slate-600 dark:text-slate-300">{x.name}</span>
+          <MoneyText value={x.amount} />
+          {x.sharePercent !== null && <span className="num">({x.sharePercent}%)</span>}
+        </li>
+      ))}
+      {rest.isPositive() && (
+        <li className="flex items-center gap-1.5">
+          <span>{tl('بدون تصنيف فرعي')}</span>
+          <MoneyText value={rest.toString()} />
+        </li>
+      )}
+    </ul>
   );
 }

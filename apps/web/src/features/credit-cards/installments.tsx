@@ -61,12 +61,18 @@ const errorText = (e: unknown) => (e instanceof ApiError ? e.message : t('تعذ
 
 export const LINE_STATUS: Record<InstallmentStatus, { label: string; tone: BadgeTone }> = {
   upcoming: { label: INSTALLMENT_STATUS_LABELS.upcoming, tone: 'neutral' },
-  due: { label: INSTALLMENT_STATUS_LABELS.due, tone: 'brand' },
+  due: { label: INSTALLMENT_STATUS_LABELS.due, tone: 'yellow' },
   partial: { label: INSTALLMENT_STATUS_LABELS.partial, tone: 'warning' },
   paid: { label: INSTALLMENT_STATUS_LABELS.paid, tone: 'success' },
   overdue: { label: INSTALLMENT_STATUS_LABELS.overdue, tone: 'danger' },
   cancelled: { label: INSTALLMENT_STATUS_LABELS.cancelled, tone: 'neutral' },
 };
+
+/** A line's badge: «مستحق» is yellow; on its own due day (its turn, the day its reminder comes) «مستحق اليوم» in orange. */
+export function lineStatus(line: { status: InstallmentStatus; dueDate: string }, on: string = today()): { label: string; tone: BadgeTone } {
+  if (line.status === 'due' && line.dueDate === on) return { label: t('مستحق اليوم'), tone: 'orange' };
+  return LINE_STATUS[line.status];
+}
 
 export const PLAN_STATUS: Record<InstallmentPlanSummary['status'], { label: string; tone: BadgeTone }> = {
   active: { label: INSTALLMENT_PLAN_STATUS_LABELS.active, tone: 'brand' },
@@ -552,7 +558,7 @@ export function PayInstallmentsModal({ plan, walletIdOfCard, preselected, onClos
                   </span>
                   <span className="inline-flex shrink-0 items-center gap-2">
                     <span className="hidden sm:inline">
-                      <BadgeInline status={l.status} />
+                      <BadgeInline status={l.status} dueDate={l.dueDate} />
                     </span>
                     <MoneyText value={l.remaining} className="font-semibold" />
                   </span>
@@ -582,8 +588,8 @@ export function PayInstallmentsModal({ plan, walletIdOfCard, preselected, onClos
   );
 }
 
-function BadgeInline({ status }: { status: InstallmentStatus }) {
-  const s = LINE_STATUS[status];
+function BadgeInline({ status, dueDate }: { status: InstallmentStatus; dueDate: string }) {
+  const s = lineStatus({ status, dueDate });
   const tones: Record<BadgeTone, string> = {
     neutral: 'text-slate-500',
     success: 'text-emerald-600 dark:text-emerald-400',
@@ -591,6 +597,8 @@ function BadgeInline({ status }: { status: InstallmentStatus }) {
     danger: 'text-rose-600 dark:text-rose-400',
     info: 'text-sky-600 dark:text-sky-400',
     brand: 'text-brand-600 dark:text-brand-300',
+    yellow: 'text-yellow-600 dark:text-yellow-300',
+    orange: 'text-orange-600 dark:text-orange-400',
   };
   return <span className={cn('text-xs font-semibold', tones[s.tone])}>{s.label}</span>;
 }

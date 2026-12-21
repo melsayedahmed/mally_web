@@ -326,7 +326,7 @@ describe('security and separation from money', () => {
 describe('configuration', () => {
   it('every task, challenge and achievement has exactly one points rule, and the rules table is read-only for the app', async () => {
     // The points are configured with every other reward, in xp_rules (stock_<id>).
-    const { rows } = await ctx.rawDb.query<{ rule: string }>(`SELECT substring(action FROM 7) AS rule FROM xp_rules WHERE action LIKE 'stock\\_%' ORDER BY 1`);
+    const { rows } = await ctx.rawDb.query<{ rule: string }>(`SELECT substring(action FROM 7) AS rule FROM xp_rules WHERE action LIKE 'stock\\_%' ORDER BY substring(action FROM 7) COLLATE "C"`);
     expect(rows.map((r) => r.rule)).toEqual([...STOCK_REWARD_IDS].sort());
     const grants = await ctx.rawDb.query<{ t: string; p: string }>(
       `SELECT table_name AS t, privilege_type AS p FROM information_schema.role_table_grants WHERE grantee = 'pfm_app' AND table_name IN ('stock_point_rules', 'stock_rewards_settings', 'stock_points_ledger', 'stock_interactions', 'stock_points_awards', 'xp_rules', 'xp_transactions') ORDER BY 1, 2`,

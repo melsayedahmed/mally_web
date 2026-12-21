@@ -1,6 +1,7 @@
 import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { today } from '@pfm/shared';
 import * as XLSX from 'xlsx';
 import { DEFAULT_RATE_LIMITS } from '../src/lib/rate-limit';
 import { type TestContext, type TestContextOptions, type TestUser, createTestContext, createWallet, testPhone } from './helpers';
@@ -896,14 +897,18 @@ describe('undo never rewrites a closed card statement', () => {
 
     // Billed: a back-dated purchase posts on the day it is recorded, so the next closing (the 20th) bills it.
     const billed = await importOne('2026-09-05', 'billed');
-    const closedOn = (await ctx.get(`/api/credit-cards/${card.id}?date=2027-01-05`)).body.data;
+    // Five days after the first closing after today (the real day it is recorded), whatever today is.
+    const now = new Date(`${today()}T00:00:00Z`);
+    const closing = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + (now.getUTCDate() >= 20 ? 1 : 0), 20));
+    const asOf = new Date(closing.getTime() + 5 * 86_400_000).toISOString().slice(0, 10);
+    const closedOn = (await ctx.get(`/api/credit-cards/${card.id}?date=${asOf}`)).body.data;
     expect(closedOn.statements).toHaveLength(1);
     expect(closedOn.statements[0]).toMatchObject({ balance: '700.00', charges: 1 });
 
     const undo = await ctx.post(`/api/imports/${billed}/undo`, {});
     expect(undo.status).toBe(409);
     expect(undo.body.error.message).toContain('كشف');
-    const after = (await ctx.get(`/api/credit-cards/${card.id}?date=2027-01-05`)).body.data;
+    const after = (await ctx.get(`/api/credit-cards/${card.id}?date=${asOf}`)).body.data;
     expect(after.statements).toEqual(closedOn.statements);
     expect(after.figures.outstanding).toBe('700.00');
     expect((await ctx.get('/api/expenses?from=2026-09-01&to=2026-09-30')).body.data.total).toBe(1);
