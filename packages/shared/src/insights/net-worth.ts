@@ -12,7 +12,8 @@
  * Liquidity (wallets + card credit − card debt − debts) is shown apart from
  * the assets: an asset is not cash.
  */
-import { type IsoDate, addDays } from '../dates';
+import type { CalendarEvent } from '../calendar';
+import { type IsoDate, addDays, daysInMonth, formatIsoDate, parseIsoDate } from '../dates';
 import { type MoneyString } from '../money';
 import { ZERO, changePercent, dec, money } from './stats';
 
@@ -83,15 +84,55 @@ export function liquidityExtraValue(b: NetWorthBreakdown, extra: LiquidityExtra)
 
 /**
  * «صافي السيولة»: the money in the wallets after everything owed now — every credit-card installment left (billed or
- * not) and the debts — plus whatever the user ticks:
- *   wallets + card credit − (card debt + debts) [+ loans + gold + silver + stocks + certificates + clouds + (assets − their installments left)]
- * With nothing ticked it is the view's own `liquidity`; with everything, its `netWorth` (the same parts, so the pages
- * never disagree).
+ * not) and the debts — plus whatever the user ticks, and the money still coming in the period (`expected`, the ticked
+ * expectedIncome):
+ *   wallets + card credit − (card debt + debts) [+ loans + gold + silver + stocks + certificates + clouds + (assets − their installments left)] [+ expected]
+ * With nothing ticked and nothing expected it is the view's own `liquidity`; with every extra and nothing expected, its
+ * `netWorth` (the same parts, so the pages never disagree).
  */
-export function liquidityOf(b: NetWorthBreakdown, extras: Iterable<LiquidityExtra>): MoneyString {
-  let result = dec(b.wallets).plus(b.cardCredit).minus(b.cardDebt).minus(b.debts);
+export function liquidityOf(b: NetWorthBreakdown, extras: Iterable<LiquidityExtra>, expected: MoneyString = '0.00'): MoneyString {
+  let result = dec(b.wallets).plus(b.cardCredit).minus(b.cardDebt).minus(b.debts).plus(expected);
   for (const extra of new Set(extras)) result = result.plus(liquidityExtraValue(b, extra));
   return money(result);
+}
+
+/** «صافي السيولة»'s period, in months (the toggle at its top): this month, two months or three. */
+export const LIQUIDITY_PERIODS = [1, 2, 3] as const;
+export type LiquidityPeriod = (typeof LIQUIDITY_PERIODS)[number];
+
+/** The period's days: from the 1st of `today`'s month to the last day of its last month (1: this month's last day). */
+export function liquidityPeriodRange(today: IsoDate, months: LiquidityPeriod): { from: IsoDate; to: IsoDate } {
+  const { year, month } = parseIsoDate(today);
+  const last = month - 1 + months - 1;
+  const y = year + (last - (last % 12)) / 12;
+  const m = (last % 12) + 1;
+  return { from: formatIsoDate({ year, month, day: 1 }), to: formatIsoDate({ year: y, month: m, day: daysInMonth(y, m) }) };
+}
+
+/** The calendar's events that bring money in, still expected: not recorded (done) or skipped, with an amount. */
+const stillExpected = (e: CalendarEvent, range: { from: IsoDate; to: IsoDate }) =>
+  e.flow === 'income' && e.status !== 'done' && e.status !== 'skipped' && e.amount !== null && dec(e.amount).gt(0) && e.date >= range.from && e.date <= range.to;
+
+/**
+ * The money «صافي السيولة» counts as coming in the period, which the wallets don't hold yet: the calendar's income
+ * events dated in it (the salary on payday, recurring income, an association's collection, certificate returns,
+ * freelance payments) not recorded or skipped yet — a late one too — in `currency` (the account's, as every figure of
+ * the page). Oldest first. Each has its own box; the total of the ticked ones is liquidityOf's `expected`.
+ */
+export function expectedIncome(events: readonly CalendarEvent[], range: { from: IsoDate; to: IsoDate }, currency: string): CalendarEvent[] {
+  return events
+    .filter((e) => stillExpected(e, range) && e.currency === currency)
+    .sort((a, b) => (a.date !== b.date ? (a.date < b.date ? -1 : 1) : a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+}
+
+/** How many still-expected income events of the period are in another currency (not counted: the page is in one). */
+export function expectedIncomeElsewhere(events: readonly CalendarEvent[], range: { from: IsoDate; to: IsoDate }, currency: string): number {
+  return events.filter((e) => stillExpected(e, range) && e.currency !== currency).length;
+}
+
+/** The total of the expected income events, without the ones the user unticked (`skipped`: their keys). */
+export function expectedIncomeTotal(events: readonly CalendarEvent[], skipped: ReadonlySet<string>): MoneyString {
+  return money(events.reduce((s, e) => (skipped.has(e.key) ? s : s.plus(e.amount ?? 0)), ZERO));
 }
 
 /** The parts must add up: Σ asset parts = total assets, Σ liability parts = total liabilities. */

@@ -1786,22 +1786,22 @@
       }
     },
     "liquidity": {
-      "sourceHash": "40917a5470a8f7ee",
-      "capturedAt": "2026-12-23T15:16:31.237Z",
-      "appVersion": "0.1.0+633dcb7+changes",
+      "sourceHash": "7451a99914e3fad7",
+      "capturedAt": "2026-12-23T18:55:47.858Z",
+      "appVersion": "0.1.0+3aff37a+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/liquidity.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 63368
+            "bytes": 66781
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/liquidity.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 76155
+            "bytes": 78108
           }
         },
         "en": {
@@ -1809,13 +1809,13 @@
             "src": "/guide/shots/en/desktop/liquidity.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 65698
+            "bytes": 70011
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/liquidity.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 80955
+            "bytes": 80637
           }
         }
       }

@@ -1,4 +1,4 @@
-import type { AnnualReport, FinancialReports, MonthlyReport, NetWorthView, Period } from '@pfm/shared';
+import type { AnnualReport, CalendarResponse, FinancialReports, IsoDate, MonthlyReport, NetWorthView, Period } from '@pfm/shared';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 
@@ -15,6 +15,11 @@ export interface ReportViewParams {
 /** Today's net worth and its parts (the app's «صافي الثروة»; «صافي السيولة» works from its parts). */
 export function useNetWorth() {
   return useQuery({ queryKey: ['insights', 'net-worth'], queryFn: () => api.get<NetWorthView>('/insights/net-worth'), staleTime: 0 });
+}
+
+/** The financial calendar's events from `from` to `to` (every kind, every status): «صافي السيولة» reads the money still coming. */
+export function useCalendarRange(from: IsoDate, to: IsoDate) {
+  return useQuery({ queryKey: ['calendar', 'range', from, to], queryFn: () => api.get<CalendarResponse>(`/calendar?${new URLSearchParams({ from, to })}`), staleTime: 0 });
 }
 
 /** Monthly report — built on the server from the dashboard overview (same engine). */
