@@ -1,4 +1,4 @@
-import type { AnnualReport, FinancialReports, MonthlyReport, Period } from '@pfm/shared';
+import type { AnnualReport, FinancialReports, MonthlyReport, NetWorthView, Period } from '@pfm/shared';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 
@@ -10,6 +10,11 @@ import { api } from '../../lib/api';
 export interface ReportViewParams {
   currency?: string;
   rates?: string;
+}
+
+/** Today's net worth and its parts (the app's «صافي الثروة»; «صافي السيولة» works from its parts). */
+export function useNetWorth() {
+  return useQuery({ queryKey: ['insights', 'net-worth'], queryFn: () => api.get<NetWorthView>('/insights/net-worth'), staleTime: 0 });
 }
 
 /** Monthly report — built on the server from the dashboard overview (same engine). */

@@ -24,6 +24,7 @@ import { Modal } from '../../components/ui/Modal';
 import { EmptyState, ErrorState, SkeletonCards } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
 import { type SecurityFilters, useMarketExchanges, useMarketMutations, useMarketOfferings, useMarketOverview, useMarketRuns, useMarketSecurities } from '../../features/admin/market';
+import { PriceSourcesAlert, PriceSourcesTab } from '../../features/admin/price-sources';
 import { OfferingFormModal, OfferingPhaseModal } from '../../features/investments/subscriptions/forms';
 import { OfferingStateBadge, OfferingTypeBadge, dateText } from '../../features/investments/subscriptions/ui';
 import { AdminStat, count } from '../../features/admin/ui';
@@ -35,6 +36,7 @@ import { t as tl } from '@pfm/shared';
 
 const TABS = [
   { key: 'overview', label: tl('نظرة عامة') },
+  { key: 'sources', label: tl('مصادر الأسعار') },
   { key: 'exchanges', label: tl('البورصات') },
   { key: 'securities', label: tl('الأوراق المالية') },
   { key: 'offerings', label: tl('الطروحات والاكتتابات') },
@@ -74,6 +76,7 @@ export function AdminMarketPage() {
       </div>
       <div role="tabpanel" aria-label={TABS.find((t) => t.key === tab)!.label}>
         {tab === 'overview' && <OverviewTab onOpen={setTab} />}
+        {tab === 'sources' && <PriceSourcesTab />}
         {tab === 'exchanges' && <ExchangesTab />}
         {tab === 'securities' && <SecuritiesTab />}
         {tab === 'offerings' && <OfferingsTab />}
@@ -144,6 +147,7 @@ function OverviewTab({ onOpen }: { onOpen: (t: Tab) => void }) {
   const o = q.data;
   return (
     <div className="flex flex-col gap-4">
+      <PriceSourcesAlert onOpen={() => onOpen('sources')} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <AdminStat label={tl('البورصات')} icon={Landmark} hint={tl('{0} نشطة', [count(o.exchanges.active)])}>
           {count(o.exchanges.total)}

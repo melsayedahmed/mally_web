@@ -20,13 +20,19 @@ export function walletAmountFor(amount: string, currency: string, walletCurrency
   return v.isPositive() ? v.toString() : '';
 }
 
-/** The latest saved rate for the pair on or before `date`, on the side a purchase takes (buying the other currency). */
+/**
+ * The saved rate for the pair in effect on `date` (the latest on or before it), on the side a purchase takes (buying
+ * the other currency). A purchase dated before the pair's oldest rate — the automatic rates start on the day they
+ * were first fetched, so a purchase from before then has none — takes the oldest one after it, the closest there is,
+ * rather than an empty field (the user confirms or changes it before saving).
+ */
 export function savedRateFor(rates: ExchangeRateEntry[] | undefined, currency: string, walletCurrency: string, date: string): string {
   if (!rates || currency === walletCurrency) return '';
   const pair = ratePair(currency, walletCurrency);
-  const entry = rates
-    .filter((r) => r.baseCurrency === pair.base && r.quoteCurrency === pair.quote && r.effectiveDate <= date)
-    .sort((a, b) => (a.effectiveDate < b.effectiveDate ? 1 : -1))[0];
+  const forPair = rates.filter((r) => r.baseCurrency === pair.base && r.quoteCurrency === pair.quote);
+  const entry =
+    forPair.filter((r) => r.effectiveDate <= date).sort((a, b) => (a.effectiveDate < b.effectiveDate ? 1 : -1))[0] ??
+    forPair.filter((r) => r.effectiveDate > date).sort((a, b) => (a.effectiveDate < b.effectiveDate ? -1 : 1))[0];
   return entry ? (rateOf(entry, defaultRateSide(walletCurrency, currency, pair)) ?? '') : '';
 }
 

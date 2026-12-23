@@ -18,6 +18,7 @@
  */
 import { type Metal, METAL_PURITIES, today } from '@pfm/shared';
 import type { Queryable } from '../db/client';
+import { recordAttempts } from './source-attempts';
 
 /** Per purity: [one price, the other] as the page lists them (which is buy and which is sell is decided by size). */
 export type RawPrices = Map<number, [number, number]>;
@@ -199,10 +200,10 @@ export function readWorld(body: unknown): Omit<WorldPrices, 'source'> | null {
 
 // ---------------------------------------------------------------- the job
 
-type TextFetcher = (url: string) => Promise<string>;
+export type TextFetcher = (url: string) => Promise<string>;
 
 /** A page or feed as text, or a thrown error (timeout 20 s, one plain user agent, no cookies). */
-const fetchText: TextFetcher = async (url) => {
+export const fetchText: TextFetcher = async (url) => {
   const res = await fetch(url, {
     headers: { accept: 'text/html,application/json;q=0.9,*/*;q=0.8', 'accept-language': 'ar,en;q=0.8', 'user-agent': 'MallyFinance/1.0 (metal prices; +https://mally-finance.com)' },
     signal: AbortSignal.timeout(20_000),
@@ -239,7 +240,7 @@ async function lastLocal(q: Queryable, metal: Metal): Promise<Map<number, { buy:
 }
 
 /** The last pure buy price kept for a metal (local or not), for the check when there is no world price. */
-async function lastPure(q: Queryable, metal: Metal): Promise<number | null> {
+export async function lastPure(q: Queryable, metal: Metal): Promise<number | null> {
   const { rows: found } = await q.query<{ buy: string }>(`SELECT buy_per_gram::text AS buy FROM metal_prices WHERE metal = $1 AND purity = $2 ORDER BY fetched_at DESC, id DESC LIMIT 1`, [metal, PURE[metal]]);
   return found[0] ? Number(found[0].buy) : null;
 }
@@ -290,6 +291,7 @@ export async function refreshMetalPrices(
       worldTried.push({ source: s.name, error: errorText(err) });
     }
   }
+  await recordAttempts(q, 'world', worldTried);
 
   const metals: MetalRefresh[] = [];
   for (const metal of ['gold', 'silver'] as const) {
@@ -333,6 +335,7 @@ export async function refreshMetalPrices(
         ],
       );
     }
+    await recordAttempts(q, metal, tried);
     metals.push({ metal, source: chosen?.source ?? null, local: chosen?.local ?? false, quotes: chosen?.quotes ?? null, tried });
   }
   return { date, world: { source: world?.source ?? null, tried: worldTried }, metals };

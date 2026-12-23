@@ -14,12 +14,15 @@ import {
   marketSettingsSchema,
   marketStatusChangeSchema,
   offeringPhaseSchema,
+  t,
 } from '@pfm/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Database } from '../db/client';
+import { HttpError } from '../lib/errors';
 import { logSecurityEvent } from '../lib/security-log';
 import { validate } from '../lib/validate';
+import { checkAllSources, priceSourcesOverview } from '../market-data/price-sources';
 import { type MarketData, NO_MARKET_DATA } from '../market-data/provider';
 import * as market from '../services/admin-market.service';
 
@@ -45,6 +48,20 @@ export function adminMarketRoutes(app: FastifyInstance, { db, marketData = NO_MA
     const data = await market.sync(db, marketData);
     await audit(req, { entity: 'sync', action: 'run', provider: marketData.providerId });
     return { data };
+  });
+
+  // The automatic price sources (0147): each source's last attempt, and a check that tries them all now.
+  let checking = false;
+  app.get('/api/admin/market/price-sources', ADMIN, async () => ({ data: await priceSourcesOverview(db) }));
+  app.post('/api/admin/market/price-sources/check', ADMIN, async () => {
+    if (checking) throw new HttpError(409, 'CONFLICT', t('فيه تجربة للمصادر شغالة دلوقتي. استنى لما تخلص.'));
+    checking = true;
+    try {
+      await checkAllSources(db);
+    } finally {
+      checking = false;
+    }
+    return { data: await priceSourcesOverview(db) };
   });
 
   app.get('/api/admin/market/exchanges', ADMIN, async () => ({ data: await market.listExchanges(db) }));

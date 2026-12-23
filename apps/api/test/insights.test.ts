@@ -5,7 +5,7 @@
  * (dashboard, monthly report, expenses), that each scheduled payment is counted once, that dismissing works, that
  * the alert settings are validated and kept, that the daily job notifies once, and that nothing crosses accounts.
  */
-import { addDays, addMonths, checkBreakdown, periodOf, today } from '@pfm/shared';
+import { LIQUIDITY_EXTRAS, Money, addDays, addMonths, checkBreakdown, liquidityOf, periodOf, today } from '@pfm/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as recurring from '../src/services/recurring.service';
 import { TEST_CRON_SECRET, type TestContext, balanceOf, createTestContext, createWallet, idOf, testPhone } from './helpers';
@@ -118,6 +118,11 @@ describe('insights on a realistic account', () => {
     expect(nw.totalAssets).toBe(report.money.totalAssets);
     expect(nw.liquidity).toBe(report.money.availableLiquidity);
     expect(checkBreakdown(nw.breakdown, nw.totalAssets, nw.totalLiabilities)).toBe(true);
+    // «صافي السيولة» (web and app) works from these parts: nothing ticked is this liquidity, everything the net worth.
+    expect(liquidityOf(nw.breakdown, [])).toBe(nw.liquidity);
+    expect(liquidityOf(nw.breakdown, LIQUIDITY_EXTRAS)).toBe(nw.netWorth);
+    // The apartment adds its value net of its unpaid price.
+    expect(liquidityOf(nw.breakdown, ['assets'])).toBe(Money.of(nw.liquidity).plus('1000000').minus('30000').toString());
     // The apartment counts at its value, its unpaid price as a liability — once each.
     expect(nw.breakdown.assets).toBe('1000000.00');
     expect(nw.breakdown.assetInstallments).toBe('30000.00');

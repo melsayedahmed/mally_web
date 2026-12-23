@@ -32,7 +32,7 @@ export const APP_SECTIONS: readonly string[] = [
   '/life-events', '/goals', '/gold', '/gold/report', '/certificates', '/assets', '/zakat', '/investments', '/investments/goals', '/investments/market', '/investments/prices', '/investments/watchlist', '/investments/reports', '/investments/calendar',
   '/investments/intelligence', '/investments/intelligence/settings', '/investments/intelligence/scanner', '/investments/intelligence/risk', '/investments/intelligence/performance', '/investments/intelligence/trading',
   '/investments/intelligence/strategy-lab', '/investments/intelligence/news', '/investments/rewards', '/investments/realized',
-  '/investments/actions', '/investments/subscriptions', '/investments/clouds', '/reports/monthly', '/reports/annual', '/reports/financial',
+  '/investments/actions', '/investments/subscriptions', '/investments/clouds', '/reports/monthly', '/reports/annual', '/reports/financial', '/reports/liquidity',
   '/wallets', '/transfers', '/recurring-transactions', '/loans', '/debts', '/credit-cards', '/credit-cards/installments', '/freelance',
   '/freelance/clients', '/freelance/projects', '/freelance/payments', '/freelance/tags', '/admin', '/admin/analytics', '/admin/gamification',
   '/admin/security', '/admin/market', '/admin/sms-templates', '/admin/app-banners', '/admin/system', '/admin/announcements', '/admin/updates', '/admin/billing', '/admin/users',

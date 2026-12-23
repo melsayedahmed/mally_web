@@ -55,6 +55,7 @@ const OAuthAuthorizePage = lazy(() => import('./pages/OAuthAuthorizePage').then(
 const IncomePage = lazy(() => import('./pages/IncomePage').then((m) => ({ default: m.IncomePage })));
 const IncomePlanningPage = lazy(() => import('./pages/IncomePlanningPage').then((m) => ({ default: m.IncomePlanningPage })));
 const MonthlyReportPage = lazy(() => import('./pages/MonthlyReportPage').then((m) => ({ default: m.MonthlyReportPage })));
+const LiquidityPage = lazy(() => import('./pages/LiquidityPage').then((m) => ({ default: m.LiquidityPage })));
 const CreditCardDetailPage = lazy(() => import('./pages/CreditCardDetailPage').then((m) => ({ default: m.CreditCardDetailPage })));
 const FreelanceClientDetailPage = lazy(() => import('./pages/freelance/FreelanceClientsPage').then((m) => ({ default: m.FreelanceClientDetailPage })));
 const FreelanceClientsPage = lazy(() => import('./pages/freelance/FreelanceClientsPage').then((m) => ({ default: m.FreelanceClientsPage })));
@@ -261,6 +262,7 @@ export function App() {
                   <Route path="reports/monthly" element={<MonthlyReportPage />} />
                   <Route path="reports/annual" element={<AnnualReportPage />} />
                   <Route path="reports/financial" element={<FinancialReportPage />} />
+                  <Route path="reports/liquidity" element={<LiquidityPage />} />
                   <Route path="wallets" element={<WalletsPage />} />
                   <Route path="transfers" element={<TransfersPage />} />
                   <Route path="recurring-transactions" element={<RecurringTransactionsPage />} />

@@ -1,4 +1,5 @@
 import {
+  Calculator,
   MessageSquareText,
   TicketPercent,
   Activity,
@@ -140,6 +141,7 @@ export const NAVIGATION: NavGroup[] = [
       { path: '/reports/monthly', label: t('التقرير الشهري'), icon: ChartColumn, description: t('تقرير تفصيلي للشهر المحدد.'), usesPeriod: true, ready: true },
       { path: '/reports/annual', label: t('التقرير السنوي'), icon: ChartLine, description: t('الدخل والمصروفات لكل شهر خلال السنة.'), usesPeriod: true, periodMode: 'year', ready: true },
       { path: '/reports/financial', label: t('التقارير المالية الدقيقة'), icon: Scale, description: t('الاستهلاك الفعلي والتدفق النقدي الحقيقي ونسبة الادخار المصححة وتكلفة التمويل.'), usesPeriod: true, ready: true },
+      { path: '/reports/liquidity', label: t('صافي السيولة'), icon: Calculator, description: t('المحافظ − (الكريدت + الديون)، والسلف لو عايز تزودها.'), ready: true },
     ],
   },
 ];

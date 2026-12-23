@@ -194,7 +194,7 @@ describe('the database itself enforces isolation (defense in depth)', () => {
 
   it('the application role cannot read accounts, sessions or reset tokens', async () => {
     const dbA = databaseForUser(ctx.rawDb, a.id);
-    for (const table of ['users', 'sessions', 'device_tokens', 'password_resets', 'login_attempts', 'subscriptions', 'activity_events', 'platform_wealth_snapshots', 'announcements', 'league_periods', 'email_verifications', 'security_events', 'job_runs', 'mcp_clients', 'mcp_connections', 'mcp_auth_codes']) {
+    for (const table of ['users', 'sessions', 'device_tokens', 'password_resets', 'login_attempts', 'subscriptions', 'activity_events', 'platform_wealth_snapshots', 'announcements', 'league_periods', 'email_verifications', 'security_events', 'job_runs', 'price_source_checks', 'mcp_clients', 'mcp_connections', 'mcp_auth_codes']) {
       await expect(dbA.query(`SELECT * FROM ${table}`), table).rejects.toMatchObject({ code: '42501' });
     }
   });
@@ -224,7 +224,7 @@ describe('the database itself enforces isolation (defense in depth)', () => {
     // the bank message templates (how each bank writes its messages, read by every phone) and the app banners
     // (the administrator's home banner, read by every phone) and the automatic exchange rates (0143, fetched by the job).
     const marketTables = ['market_exchanges', 'market_securities', 'market_quotes', 'market_data_runs', 'market_settings', 'market_benchmark_closes', 'market_news', 'market_offerings', 'sms_templates', 'app_banners', 'fx_rates', 'metal_prices', 'stock_quotes'];
-    const authTables = ['users', 'sessions', 'login_known_devices', 'user_mfa', 'user_mfa_recovery_codes', 'mfa_challenges', 'device_tokens', 'password_resets', 'login_attempts', 'schema_migrations', 'platform_wealth_snapshots', 'announcements', 'league_periods', 'xp_rules', 'xp_milestones', 'email_verifications', 'security_events', 'job_runs', 'stock_point_rules', 'stock_rewards_settings', 'app_updates', 'app_releases', 'billing_settings', 'coupons', 'referrals', 'admin_actions', 'mcp_clients', 'mcp_connections', 'mcp_auth_codes', 'audit_log_anchors', 'monitoring_settings', 'monitoring_samples', ...marketTables];
+    const authTables = ['users', 'sessions', 'login_known_devices', 'user_mfa', 'user_mfa_recovery_codes', 'mfa_challenges', 'device_tokens', 'password_resets', 'login_attempts', 'schema_migrations', 'platform_wealth_snapshots', 'announcements', 'league_periods', 'xp_rules', 'xp_milestones', 'email_verifications', 'security_events', 'job_runs', 'stock_point_rules', 'stock_rewards_settings', 'app_updates', 'app_releases', 'billing_settings', 'coupons', 'referrals', 'admin_actions', 'mcp_clients', 'mcp_connections', 'mcp_auth_codes', 'audit_log_anchors', 'monitoring_settings', 'monitoring_samples', 'price_source_checks', ...marketTables];
     // …and the app role can only read them.
     const grants = await ctx.rawDb.query<{ t: string; p: string }>(
       `SELECT table_name AS t, privilege_type AS p FROM information_schema.role_table_grants WHERE grantee = 'pfm_app' AND table_name = ANY ($1) ORDER BY 1, 2`,

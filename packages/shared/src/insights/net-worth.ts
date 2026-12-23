@@ -72,6 +72,28 @@ export interface NetWorthView {
   changes: NetWorthChange[];
 }
 
+/** What «صافي السيولة» can add on request, in the order the page lists them. */
+export const LIQUIDITY_EXTRAS = ['loans', 'gold', 'silver', 'stocks', 'certificates', 'clouds', 'assets'] as const;
+export type LiquidityExtra = (typeof LIQUIDITY_EXTRAS)[number];
+
+/** What one extra adds: its value — the assets net of what is still owed on their price (never one without the other). */
+export function liquidityExtraValue(b: NetWorthBreakdown, extra: LiquidityExtra): MoneyString {
+  return extra === 'assets' ? money(dec(b.assets).minus(b.assetInstallments)) : b[extra];
+}
+
+/**
+ * «صافي السيولة»: the money in the wallets after everything owed now — every credit-card installment left (billed or
+ * not) and the debts — plus whatever the user ticks:
+ *   wallets + card credit − (card debt + debts) [+ loans + gold + silver + stocks + certificates + clouds + (assets − their installments left)]
+ * With nothing ticked it is the view's own `liquidity`; with everything, its `netWorth` (the same parts, so the pages
+ * never disagree).
+ */
+export function liquidityOf(b: NetWorthBreakdown, extras: Iterable<LiquidityExtra>): MoneyString {
+  let result = dec(b.wallets).plus(b.cardCredit).minus(b.cardDebt).minus(b.debts);
+  for (const extra of new Set(extras)) result = result.plus(liquidityExtraValue(b, extra));
+  return money(result);
+}
+
 /** The parts must add up: Σ asset parts = total assets, Σ liability parts = total liabilities. */
 export function checkBreakdown(b: NetWorthBreakdown, totalAssets: MoneyString, totalLiabilities: MoneyString): boolean {
   const a = NET_WORTH_ASSET_KEYS.reduce((s, k) => s.plus(b[k]), ZERO);

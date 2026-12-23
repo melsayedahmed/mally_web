@@ -17,6 +17,7 @@
  */
 import { type IsoDate, MARKET_CLOSE_TIME, MARKET_OPEN_TIME, addDays, currentTime, isValidIsoDate, today } from '@pfm/shared';
 import type { Queryable } from '../db/client';
+import { recordAttempts } from './source-attempts';
 
 /** The figures of one stock or index for a trading day, as read. */
 export interface StockBar {
@@ -36,6 +37,8 @@ export interface StockAnswer {
   indices: Map<string, StockBar>;
   /** The listed stocks themselves (a source that lists the whole market): name and classification, by ticker. */
   listing?: Map<string, Listing>;
+  /** Why the indices (a request of their own) couldn't be read, when they couldn't. */
+  indicesError?: string | null;
 }
 
 /** A listed stock as the source names and classifies it (English; the Arabic name is read separately). */
@@ -203,19 +206,26 @@ export function readStockAnalysis(body: string): StockBar | null {
   return null;
 }
 
-const SCANNER_URL = 'https://scanner.tradingview.com/egypt/scan';
+export const SCANNER_URL = 'https://scanner.tradingview.com/egypt/scan';
+/** The scanner's Arabic names of every listed stock (a request of its own). */
+export const ARABIC_NAMES_BODY = JSON.stringify({ columns: ['name', 'description'], range: [0, 1000], options: { lang: 'ar' } });
+export const stockAnalysisQuoteUrl = (symbol: string) => `https://stockanalysis.com/quote/egx/${encodeURIComponent(symbol)}/__data.json`;
+export const stockAnalysisHistoryUrl = (symbol: string) => `https://stockanalysis.com/quote/egx/${encodeURIComponent(symbol)}/history/__data.json`;
 
-const tradingView: StockSource = {
+export const tradingViewSource: StockSource = {
   name: 'TradingView',
   async read(fetcher) {
     const body = await fetcher(SCANNER_URL, { body: JSON.stringify({ columns: TV_COLUMNS, range: [0, 1000], sort: { sortBy: 'name', sortOrder: 'asc' } }) });
     const stocks = readScanner(body, 'stock');
     if (stocks.size < MIN_LISTED) throw new Error(`only ${stocks.size} stocks listed`);
     // The indices are a second request: without them the stocks still count.
+    let indicesError: string | null = null;
     const indices = await fetcher(SCANNER_URL, { body: JSON.stringify({ symbols: { tickers: Object.keys(TRADINGVIEW_INDICES).map((t) => `EGX:${t}`) }, columns: TV_COLUMNS }) })
       .then((body) => readScanner(body, 'index'))
-      .catch(() => new Map<string, StockBar>());
-    return { stocks, indices, listing: readListing(body) };
+      .catch((err: unknown) => ((indicesError = errorText(err)), new Map<string, StockBar>()));
+    const wanted = Object.keys(TRADINGVIEW_INDICES).length;
+    if (!indicesError && indices.size < wanted) indicesError = `only ${indices.size} of ${wanted} indices`;
+    return { stocks, indices, listing: readListing(body), indicesError };
   },
 };
 
@@ -231,7 +241,7 @@ export function stockAnalysisSource(pauseMs = PAGE_PAUSE_MS): StockSource {
       for (const [i, symbol] of held.slice(0, MAX_PAGES).entries()) {
         if (i > 0 && pauseMs) await pause(pauseMs);
         try {
-          const b = readStockAnalysis(await fetcher(`https://stockanalysis.com/quote/egx/${encodeURIComponent(symbol)}/__data.json`));
+          const b = readStockAnalysis(await fetcher(stockAnalysisQuoteUrl(symbol)));
           if (b) stocks.set(symbol, b);
         } catch {
           failures++;
@@ -243,7 +253,7 @@ export function stockAnalysisSource(pauseMs = PAGE_PAUSE_MS): StockSource {
   };
 }
 
-export const STOCK_SOURCES: readonly StockSource[] = [tradingView, stockAnalysisSource()];
+export const STOCK_SOURCES: readonly StockSource[] = [tradingViewSource, stockAnalysisSource()];
 
 // ---------------------------------------------------------------- what a fetch keeps
 
@@ -273,7 +283,7 @@ export async function heldSymbols(q: Queryable): Promise<string[]> {
 }
 
 /** A page or feed as text (POST when a body is given), or a thrown error (timeout 20 s, one plain user agent, no cookies). */
-const fetchText: Fetcher = async (url, init) => {
+export const fetchText: Fetcher = async (url, init) => {
   const res = await fetch(url, {
     method: init?.body ? 'POST' : 'GET',
     body: init?.body,
@@ -335,6 +345,10 @@ export async function refreshStockPrices(q: Queryable, opts: { fetcher?: Fetcher
       tried.push({ source: s.name, error: errorText(err) });
     }
   }
+  await recordAttempts(q, 'stocks', tried);
+  // The indices come only with TradingView: its own answer for them, or why TradingView failed.
+  const tv = tried.find((t) => t.source === tradingViewSource.name);
+  if (tv) await recordAttempts(q, 'indices', [{ source: tv.source, error: tv.error ?? (source === tv.source ? (answer?.indicesError ?? null) : 'no prices') }]);
   const result: StockRefreshResult = { date: day, time, source, tried, read: { stocks: answer?.stocks.size ?? 0, indices: answer?.indices.size ?? 0 }, kept: { readings: 0, closes: 0 } };
   if (!answer || !source) return result;
 
@@ -399,9 +413,11 @@ export async function refreshStockList(q: Queryable, listing: Map<string, Listin
   );
   if (last[0]?.fresh) return null;
   // The Arabic names are a request of their own: without them the English ones still count.
-  const arabic = await fetcher(SCANNER_URL, { body: JSON.stringify({ columns: ['name', 'description'], range: [0, 1000], options: { lang: 'ar' } }) })
+  let arabicError: string | null = null;
+  const arabic = await fetcher(SCANNER_URL, { body: ARABIC_NAMES_BODY })
     .then(readArabicNames)
-    .catch(() => new Map<string, string>());
+    .catch((err: unknown) => ((arabicError = errorText(err)), new Map<string, string>()));
+  await recordAttempts(q, 'stock_names', [{ source: tradingViewSource.name, error: arabicError ?? (arabic.size ? null : 'no Arabic names') }]);
   const symbols = [...listing.keys()];
   const { rows: before } = await q.query<{ n: number }>(`SELECT count(*)::int AS n FROM market_securities WHERE exchange = 'EGX' AND symbol = ANY($1::text[])`, [symbols]);
   await q.query(
@@ -457,17 +473,19 @@ export async function backfillStockHistory(q: Queryable, opts: { fetcher?: Fetch
     [STOCK_LIST_PROVIDER, opts.limit ?? HISTORY_PER_FETCH],
   );
   const out: HistoryResult = { stocks: 0, days: 0, failed: 0, remaining: 0 };
+  let lastError: string | null = null;
   for (const [i, r] of rows.entries()) {
     if (Date.now() > until) break;
     if (i > 0 && (opts.pauseMs ?? PAGE_PAUSE_MS)) await pause(opts.pauseMs ?? PAGE_PAUSE_MS);
     let bars: StockBar[];
     try {
-      bars = readStockAnalysisHistory(await fetcher(`https://stockanalysis.com/quote/egx/${encodeURIComponent(r.symbol)}/history/__data.json`));
+      bars = readStockAnalysisHistory(await fetcher(stockAnalysisHistoryUrl(r.symbol)));
     } catch (err) {
       // Not listed there: nothing to add, never asked again. Down or changed: asked again next time.
       if (errorText(err) === 'HTTP 404') bars = [];
       else {
         out.failed++;
+        lastError = errorText(err);
         continue;
       }
     }
@@ -487,5 +505,7 @@ export async function backfillStockHistory(q: Queryable, opts: { fetcher?: Fetch
   }
   const { rows: left } = await q.query<{ n: number }>(`SELECT count(*)::int AS n FROM market_securities WHERE provider = $1 AND active AND history_loaded_at IS NULL`, [STOCK_LIST_PROVIDER]);
   out.remaining = left[0]!.n;
+  // The source works when some page was read; it failed when every page asked failed.
+  if (out.stocks || out.failed) await recordAttempts(q, 'stock_history', [{ source: 'StockAnalysis', error: out.stocks ? null : lastError }]);
   return out;
 }

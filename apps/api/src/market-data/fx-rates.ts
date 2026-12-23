@@ -17,6 +17,7 @@
  */
 import { SUPPORTED_CURRENCIES, today } from '@pfm/shared';
 import type { Queryable } from '../db/client';
+import { recordAttempts } from './source-attempts';
 
 /** Units of each currency for 1 USD. */
 export type PerUsd = Record<string, string>;
@@ -80,17 +81,17 @@ export interface FxFetchResult {
   tried: { source: string; error: string | null }[];
 }
 
-type Fetcher = (url: string) => Promise<unknown>;
+export type JsonFetcher = (url: string) => Promise<unknown>;
 
 /** A JSON body, or a thrown error (timeout 15 s, one plain user agent, no cookies). */
-const fetchJson: Fetcher = async (url) => {
+export const fetchJson: JsonFetcher = async (url) => {
   const res = await fetch(url, { headers: { accept: 'application/json', 'user-agent': 'MallyFinance/1.0 (exchange rates; +https://mally-finance.com)' }, signal: AbortSignal.timeout(15_000) });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
 };
 
 /** The last rate kept for each currency (what a new answer is compared with). */
-async function lastRates(q: Queryable): Promise<PerUsd> {
+export async function lastRates(q: Queryable): Promise<PerUsd> {
   const { rows } = await q.query<{ currency: string; per_usd: string }>(
     `SELECT DISTINCT ON (currency) btrim(currency) AS currency, per_usd::text AS per_usd FROM fx_rates ORDER BY currency, rate_date DESC`,
   );
@@ -98,7 +99,7 @@ async function lastRates(q: Queryable): Promise<PerUsd> {
 }
 
 /** Ask the sources in order and keep the first good answer as today's rates (Cairo's day). */
-export async function refreshFxRates(q: Queryable, opts: { fetcher?: Fetcher; sources?: readonly FxSource[]; date?: string } = {}): Promise<FxFetchResult> {
+export async function refreshFxRates(q: Queryable, opts: { fetcher?: JsonFetcher; sources?: readonly FxSource[]; date?: string } = {}): Promise<FxFetchResult> {
   const fetcher = opts.fetcher ?? fetchJson;
   const date = opts.date ?? today();
   const last = await lastRates(q);
@@ -132,7 +133,9 @@ export async function refreshFxRates(q: Queryable, opts: { fetcher?: Fetcher; so
        ON CONFLICT (currency, rate_date) DO UPDATE SET per_usd = EXCLUDED.per_usd, source = EXCLUDED.source, fetched_at = EXCLUDED.fetched_at`,
       [codes, date, source.name, codes.map((c) => read.rates[c]!)],
     );
+    await recordAttempts(q, 'fx', tried);
     return { date, source: source.name, rates: read.rates, tried };
   }
+  await recordAttempts(q, 'fx', tried);
   return { date, source: null, rates: null, tried };
 }

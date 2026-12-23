@@ -1,4 +1,4 @@
-import type { AdminCatalogOffering, AdminMarketOverview, AdminMarketSecurityPage, MarketExchange, MarketRun, MarketSettings } from '@pfm/shared';
+import type { AdminCatalogOffering, AdminMarketOverview, AdminMarketSecurityPage, MarketExchange, MarketRun, MarketSettings, PriceSourcesOverview } from '@pfm/shared';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 
@@ -20,6 +20,17 @@ export const useMarketExchanges = () => useQuery({ queryKey: [...KEY, 'exchanges
 /** The official offering calendar (IPOs, offerings, rights issues) with follower counts. */
 export const useMarketOfferings = () => useQuery({ queryKey: [...KEY, 'offerings'], queryFn: () => api.get<AdminCatalogOffering[]>('/admin/market/offerings') });
 export const useMarketRuns = () => useQuery({ queryKey: [...KEY, 'runs'], queryFn: () => api.get<MarketRun[]>('/admin/market/runs', { limit: 30 }) });
+/** The automatic price sources: each one's last attempt (refreshed every minute while the page is open). */
+export const usePriceSources = () =>
+  useQuery({ queryKey: [...KEY, 'price-sources'], queryFn: () => api.get<PriceSourcesOverview>('/admin/market/price-sources'), refetchInterval: 60_000 });
+/** Try every price source now (backups included); the answer is the page's new state. */
+export function useCheckPriceSources() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post<PriceSourcesOverview>('/admin/market/price-sources/check', {}),
+    onSuccess: (data) => qc.setQueryData([...KEY, 'price-sources'], data),
+  });
+}
 export const useMarketSecurities = (f: SecurityFilters, pageSize = 25) =>
   useQuery({
     queryKey: [...KEY, 'securities', f, pageSize],
