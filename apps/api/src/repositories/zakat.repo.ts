@@ -2,6 +2,7 @@
 import type { GoldKarat, IsoDate, MoneyString, ZakatExtraSelection, ZakatGoldPriceInput, ZakatResult, ZakatStatus } from '@pfm/shared';
 import type { Queryable } from '../db/client';
 import { buildInsert, buildUpdate, mapRow, mapRows } from '../lib/rows';
+import { syncAutoPrices } from './gold.repo';
 
 type Row = Record<string, unknown>;
 
@@ -43,6 +44,7 @@ export async function updateSettings(q: Queryable, values: Record<string, unknow
 
 /** The latest recorded gold price of each karat on or before `date` (never a later one; never a silver price). */
 export async function pricesOnOrBefore(q: Queryable, date: IsoDate): Promise<ZakatGoldPriceInput[]> {
+  await syncAutoPrices(q);
   const { rows } = await q.query<Row>(
     `SELECT DISTINCT ON (karat) date, karat, buy_price_per_gram, sell_price_per_gram
        FROM gold_pricing WHERE metal = 'gold' AND date <= $1 ORDER BY karat, date DESC`,

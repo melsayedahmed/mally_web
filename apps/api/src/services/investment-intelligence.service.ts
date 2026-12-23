@@ -178,7 +178,7 @@ async function alertCounts(q: Queryable, portfolioId?: number): Promise<Map<numb
 }
 
 export async function commandCenter(q: Queryable, market: MarketData, today: IsoDate, now: Date = new Date()): Promise<CommandCenter> {
-  const [{ overview, items }, goldOverview, silverOverview, alerts] = await Promise.all([overviewWith(q, market, today), gold.getOverview(q, 'gold'), gold.getOverview(q, 'silver'), alertCounts(q)]);
+  const [{ overview, items }, goldOverview, silverOverview, alerts] = await Promise.all([overviewWith(q, market, today, 'latest'), gold.getOverview(q, 'gold'), gold.getOverview(q, 'silver'), alertCounts(q)]);
   const metal = (s: typeof goldOverview.summary) => ({ grams: s.totalGrams, invested: s.totalInvested, value: s.estimatedCurrentValue });
   return {
     // The stock page's own totals, never recalculated here.
@@ -212,7 +212,7 @@ export async function commandCenter(q: Queryable, market: MarketData, today: Iso
 
 export async function portfolioIntelligence(q: Queryable, market: MarketData, id: number, today: IsoDate, now: Date = new Date()): Promise<PortfolioIntelligence> {
   const portfolio = await requirePortfolio(q, id);
-  const { l, c } = await loadComputed(q, market, portfolio, today);
+  const { l, c } = await loadComputed(q, market, portfolio, today, 'latest');
   const holdings = holdingsOf(l, c, today, now);
   const [alerts, status, clouds, { report: risk, perf }] = await Promise.all([alertCounts(q, id), marketStatus(q, market), cloudParts(q, today, id), riskWithPerformance(q, market, id, today, now)]);
   return {
@@ -803,7 +803,7 @@ export async function marketIntelDetail(q: Queryable, market: MarketData, key: s
   const exposure: IntelExposure[] = [];
   for (const portfolioId of [...new Set(item.stocks.filter((s) => s.held).map((s) => s.portfolioId))]) {
     const portfolio = await requirePortfolio(q, portfolioId);
-    const { l, c } = await loadComputed(q, market, portfolio, today);
+    const { l, c } = await loadComputed(q, market, portfolio, today, 'latest');
     for (const h of holdingsOf(l, c, today, now)) {
       if (!item.stocks.some((s) => s.assetId === h.assetId)) continue;
       exposure.push({ assetId: h.assetId, name: h.name, symbol: h.symbol, portfolioId, portfolioName: portfolio.name, quantity: h.quantity, marketValue: h.marketValue, priced: h.priced, weight: h.weight });
@@ -825,7 +825,7 @@ export async function proposal(q: Queryable, market: MarketData, portfolioId: nu
     const asset = await requireAsset(q, input.assetId);
     if (asset.portfolioId !== portfolioId) throw new NotFoundError('السهم غير موجود');
   }
-  const { c } = await loadComputed(q, market, portfolio, today);
+  const { c } = await loadComputed(q, market, portfolio, today, 'latest');
   const holdings: (ConcentrationHolding & { quantity: string })[] = c.holdings
     .filter((h) => h.open)
     .map((h) => ({

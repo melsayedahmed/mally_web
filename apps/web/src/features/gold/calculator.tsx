@@ -122,8 +122,6 @@ export interface CalculatorActions {
   onUse: (row: GoldCalculatorRowItem) => void;
   /** Start a purchase from a row. */
   onBuy: (initial: PurchaseInitial) => void;
-  /** Record today's gold price (L2 / L3). */
-  onSetPrice: () => void;
 }
 
 /** The calculator table of one karat (its tabs switch karat): a table on wider screens, one card per row on phones. */
@@ -212,11 +210,8 @@ export function GoldCalculatorTable({
             <span className="text-xs text-slate-400">{t('عيار {0} · سعر {1}', [karat, formatShortDate(prices.date)])}</span>
           </>
         ) : (
-          <span className="text-amber-700 dark:text-amber-300">{t('لا يوجد سعر ذهب مسجل لعيار {0} — سجّل سعر اليوم ليُحسب سعرا الشراء والبيع.', [karat])}</span>
+          <span className="text-amber-700 dark:text-amber-300">{t('لسه مفيش سعر تلقائي لعيار {0} — هيظهر بعد أول تحديث، وبعدها يتحسب سعرا الشراء والبيع.', [karat])}</span>
         )}
-        <Button size="sm" variant="ghost" className="ms-auto" onClick={actions.onSetPrice}>
-          {prices ? t('تحديث سعر اليوم') : t('تسجيل سعر اليوم')}
-        </Button>
       </div>
       {q.isPending ? (
         <div className="p-5">

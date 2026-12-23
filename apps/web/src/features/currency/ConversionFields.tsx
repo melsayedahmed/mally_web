@@ -43,7 +43,6 @@ import {
   t,
 } from '@pfm/shared';
 import { ArrowLeft, ArrowLeftRight, Info, ShieldCheck } from 'lucide-react';
-import { Link } from 'react-router';
 import { MoneyText } from '../../components/ui/Card';
 import { MoneyField, SelectField, TextField } from '../../components/ui/Field';
 import { cn } from '../../lib/cn';
@@ -418,11 +417,7 @@ export function ConversionFields({
         <p role="note" className="flex items-start gap-2 rounded-lg bg-amber-50 p-2.5 text-xs leading-5 text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
           <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
           <span>
-            {t('لا يوجد سعر محفوظ لـ {0}. أدخل سعر هذه العملية، أو أضف السعر من', [pairLabel(pair)])}{' '}
-            <Link to="/settings/preferences#exchange-rates" className="font-semibold underline">
-              {t('أسعار الصرف')}
-            </Link>
-            .
+            {t('لسه مفيش سعر تلقائي لـ {0} — اكتب سعر العملية دي.', [pairLabel(pair)])}
           </span>
         </p>
       )}

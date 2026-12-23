@@ -25,6 +25,8 @@ import { validate } from '../lib/validate';
 import { checkAndDetail } from '../services/price-write-followup.service';
 import type { MarketData } from '../market-data/provider';
 import * as data from '../services/market-data.service';
+import { autoIndices } from '../repositories/stock-auto-prices.repo';
+import { marketToday } from '../services/market-today.service';
 import * as perf from '../services/performance-report.service';
 import * as intelligence from '../services/investment-intelligence.service';
 import * as fundamentals from '../services/fundamentals.service';
@@ -85,6 +87,10 @@ export function marketDataRoutes(app: FastifyInstance, db: Database, market: Mar
 
   /** Hourly readings and closes by session, the last ?days= calendar days (default and at most 92, Cairo times). */
   /** An index's readings during sessions and its day values, by session (the day replay of the index chart). */
+  /** Every listed stock and the automatic indices: the latest price, the close before it and the change (the market page). */
+  app.get('/api/investments/market-today', async () => ({ data: await marketToday(db) }));
+  /** The indices whose values arrive automatically now: their values are shown, not typed (from `since` on). */
+  app.get('/api/investments/indices/auto', async () => ({ data: [...(await autoIndices(db))].map(([id, info]) => ({ id, ...info })) }));
   app.get('/api/investments/indices/:id/intraday', async (req) => ({
     data: await data.indexIntraday(db, market, validate(marketIndexParamSchema, req.params).id, today(), validate(intradayQuery, req.query).days),
   }));

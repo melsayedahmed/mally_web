@@ -32,6 +32,7 @@ import {
   today,
   tradeGross,
   transactionNet,
+  industryLabel,
 } from '@pfm/shared';
 import { formatMoney } from '../../lib/money';
 import { AlertTriangle, Search } from 'lucide-react';
@@ -300,7 +301,7 @@ export function AssetFormModal({ detail, asset, onClose, onAdded }: { detail: In
       <form id="asset-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         {catalogue ? (
           <div className="flex flex-col gap-2">
-            <TextField label={active ? tl('ابحث في قائمة الرموز الموثقة (EGX)') : tl('ابحث في قائمة الرموز المعتمدة من الإدارة')} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tl('الرمز أو اسم الشركة')} />
+            <TextField label={tl('ابحث في قائمة أسهم البورصة المصرية (EGX)')} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tl('الرمز أو اسم الشركة')} />
             {search.isFetching && <p className="text-xs text-slate-500">{tl('جارٍ البحث…')}</p>}
             {search.data && debounced && (
               <ul className="max-h-48 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700" role="listbox" aria-label={tl('نتائج البحث')}>
@@ -315,10 +316,15 @@ export function AssetFormModal({ detail, asset, onClose, onAdded }: { detail: In
                         set('securityId', String(s.id));
                         set('name', s.nameAr ?? s.nameEn ?? s.symbol);
                         set('symbol', s.symbol);
+                        // Your own classification, suggested from the list's industry when you have none yet.
+                        if (!form.sector.trim() && s.industry) set('sector', industryLabel(s.industry) ?? '');
                       }}
                       className={cn('flex w-full items-center justify-between gap-2 px-3 py-2 text-start text-sm hover:bg-slate-50 dark:hover:bg-slate-800', form.securityId === String(s.id) && 'bg-brand-50 dark:bg-brand-500/10')}
                     >
-                      <span className="min-w-0 truncate">{s.nameAr ?? s.nameEn}</span>
+                      <span className="min-w-0 truncate">
+                        {s.nameAr ?? s.nameEn}
+                        {s.industry && <span className="ms-1.5 text-xs text-slate-500">· {industryLabel(s.industry)}</span>}
+                      </span>
                       <span className="num font-bold" dir="ltr">
                         {s.symbol}
                       </span>
@@ -714,7 +720,7 @@ export function FeeCategoryModal({ tx, onClose }: { tx: InvestmentTransaction; o
 export function PriceModal({ detail, assetId, record, onClose }: { detail: InvestmentPortfolioDetail; assetId?: number; /** Edit this recorded price (its stock stays). */ record?: InvestmentPriceRecord; onClose: () => void }) {
   const { setPrice, updatePrice } = useInvestmentMutations();
   const { form, set, errors, submit } = useEntityForm({
-    assetId: record ? String(record.assetId) : assetId ? String(assetId) : String(detail.holdings.find((h) => h.open)?.asset.id ?? ''),
+    assetId: record ? String(record.assetId) : assetId ? String(assetId) : String(detail.holdings.find((h) => h.open && !h.asset.autoPrices)?.asset.id ?? detail.assets.find((a) => !a.autoPrices)?.id ?? ''),
     price: record ? record.price.replace(/\.?0+$/, '') : '',
     priceDate: record?.priceDate ?? today(),
     // A new reading today gets the current time (several readings a day are kept apart by their time); empty = the day's price.
@@ -762,7 +768,8 @@ export function PriceModal({ detail, assetId, record, onClose }: { detail: Inves
     >
       <form id="price-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         <SelectField label={tl('السهم')} required disabled={Boolean(record)} value={form.assetId} onChange={(e) => set('assetId', e.target.value)}>
-          {detail.assets.map((a) => (
+          {/* A listed stock's price arrives automatically: only the others are typed (an edited record keeps its stock). */}
+          {detail.assets.filter((a) => record || !a.autoPrices || String(a.id) === form.assetId).map((a) => (
             <option key={a.id} value={a.id}>
               {a.name}
               {a.symbol ? ` (${a.symbol})` : ''}

@@ -71,7 +71,7 @@ function StockPriceChart({ assetId }: { assetId: number }) {
   const d = q.data!;
   return (
     <Card>
-      <CardHeader title={d.symbol ?? d.name} subtitle={t('من الأسعار اللي سجلتها، بتوقيت القاهرة. «يوم»: كل سعر في وقته. اسحب على الرسم لتشوف السعر في أي لحظة.')} />
+      <CardHeader title={d.symbol ?? d.name} subtitle={t('من الأسعار المسجلة (التلقائية كل 15 دقيقة أثناء الجلسة واللي كتبتها)، بتوقيت القاهرة. «يوم»: كل سعر في وقته. اسحب على الرسم لتشوف السعر في أي لحظة.')} />
       <div className="p-4 sm:p-5">
         <MarketChart
           sessions={d.sessions}
@@ -81,7 +81,7 @@ function StockPriceChart({ assetId }: { assetId: number }) {
           subject={t('سعر {0}', [d.symbol ?? d.name])}
           format={fmt}
           sensitive={hidden}
-          emptyHint={t('لا توجد أسعار مسجلة لهذا السهم بعد. سجّل سعرًا من «تحديث السعر يدويًا» أو استورد سجل الأسعار من «بيانات السوق».')}
+          emptyHint={t('لا توجد أسعار مسجلة لهذا السهم بعد. أسعار الأسهم المقيدة بتيجي تلقائياً أثناء الجلسة؛ لغيرها سجّل سعرًا من «تحديث السعر يدويًا» أو استورد سجل الأسعار من «بيانات السوق».')}
         />
       </div>
     </Card>
@@ -97,7 +97,7 @@ function StockDayReplay({ assetId }: { assetId: number }) {
   const d = q.data;
   return (
     <Card>
-      <CardHeader title={t('يوم بالثانية')} subtitle={t('اختر يومًا وشغّله: السعر في كل لحظة من القراءات اللي سجلتها، بتوقيت القاهرة.')} />
+      <CardHeader title={t('يوم بالثانية')} subtitle={t('اختر يومًا وشغّله: السعر في كل لحظة من القراءات المسجلة (التلقائية كل 15 دقيقة واللي كتبتها)، بتوقيت القاهرة.')} />
       <div className="p-4 sm:p-5">
         <DayReplay
           sessions={d.sessions}
@@ -106,7 +106,7 @@ function StockDayReplay({ assetId }: { assetId: number }) {
           subject={t('سعر {0}', [d.symbol ?? d.name])}
           format={fmt}
           sensitive={hidden}
-          emptyHint={t('لا توجد قراءات خلال الجلسات لهذا السهم في آخر 3 أشهر. استورد أسعارًا بعمود «الوقت» (مثل 11:02:37) من «بيانات السوق ← استيراد سجل الأسعار»، أو سجّل سعرًا بوقته.')}
+          emptyHint={t('لا توجد قراءات خلال الجلسات لهذا السهم في آخر 3 أشهر. أسعار الأسهم المقيدة بتتسجل تلقائياً كل 15 دقيقة أثناء الجلسة؛ لغيرها استورد أسعارًا بعمود «الوقت» (مثل 11:02:37) من «بيانات السوق ← استيراد سجل الأسعار»، أو سجّل سعرًا بوقته.')}
         />
       </div>
     </Card>
@@ -131,7 +131,7 @@ export function StockDayChart({ assetId }: { assetId: number }) {
       subject={t('سعر {0}', [d.symbol ?? d.name])}
       format={fmt}
       sensitive={hidden}
-      emptyHint={t('لا توجد أسعار مسجلة لهذا السهم في آخر 3 أشهر. سجّل سعرًا بوقته من «تحديث السعر يدويًا».')}
+      emptyHint={t('لا توجد أسعار مسجلة لهذا السهم في آخر 3 أشهر. أسعار الأسهم المقيدة بتيجي تلقائياً أثناء الجلسة؛ لغيرها سجّل سعرًا بوقته من «تحديث السعر يدويًا».')}
     />
   );
 }

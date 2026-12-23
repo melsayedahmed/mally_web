@@ -71,6 +71,8 @@ import { NotFoundError } from '../lib/errors';
 import { type MarketData, NO_NEWS } from '../market-data/provider';
 import * as repo from '../repositories/investment-insights.repo';
 import * as invRepo from '../repositories/investments.repo';
+import { autoIndices } from '../repositories/stock-auto-prices.repo';
+import { assertTypedIndexValue } from './auto-price-guards';
 import {
   type PriceHistory, type Computed, type Loaded, eventsOf, insertDividendTransaction, loadComputed, overviewWith, requireAsset, requirePortfolio, reverseChecked } from './investments.service';
 
@@ -517,7 +519,7 @@ export async function getRebalance(q: Queryable, market: MarketData, portfolioId
   const portfolio = await requirePortfolio(q, portfolioId);
   const row = await repo.getPlan(q, portfolioId);
   if (!row) return { portfolioId, plan: null, result: null };
-  const { l, c } = await loadComputed(q, market, portfolio, today);
+  const { l, c } = await loadComputed(q, market, portfolio, today, 'latest');
   const ids = new Set(l.assets.map((a) => a.id));
   // A stock removed since is dropped from the saved targets.
   const plan: RebalancePlan & { updatedAt: string } = { ...row, targets: row.targets.filter((t) => ids.has(t.assetId)) };
@@ -624,6 +626,7 @@ export async function indexHistory(q: Queryable, market: MarketData, id: MarketB
 export async function setManualIndexClose(db: Database, market: MarketData, id: MarketBenchmarkId, input: MarketIndexManualCloseInput, today: IsoDate): Promise<MarketIndexHistory> {
   notFuture(input.date, today, 'date');
   return db.transaction(async (tx) => {
+    assertTypedIndexValue((await autoIndices(tx)).get(id), input.date);
     await repo.setManualIndexClose(tx, id, input.date, input.close);
     return indexHistory(tx, market, id);
   });
@@ -632,6 +635,7 @@ export async function setManualIndexClose(db: Database, market: MarketData, id: 
 /** Remove your value of an index for a day; the removal is recorded. */
 export async function removeManualIndexClose(db: Database, market: MarketData, id: MarketBenchmarkId, date: IsoDate): Promise<MarketIndexHistory> {
   return db.transaction(async (tx) => {
+    assertTypedIndexValue((await autoIndices(tx)).get(id), date);
     if (!(await repo.removeManualIndexClose(tx, id, date))) throw new NotFoundError('لا توجد قيمة مسجلة لهذا اليوم');
     return indexHistory(tx, market, id);
   });

@@ -38,6 +38,8 @@ import { pageCurrency } from '../../lib/locale';
 import { type ConversionValue, ConversionFields, ConversionReview, conversionPayload, emptyConversion, useConversion } from '../currency/ConversionFields';
 import { ConversionSettingsFields, useConversionSettingsDraft } from '../currency/ConversionSettingsFields';
 import { CurrencySelect } from '../currency/CurrencySelect';
+import { useCurrencies, useExchangeRates } from '../currency/hooks';
+import { ForeignPaymentFields, savedRateFor, useForeignConfirm, walletAmountFor } from '../transactions/ForeignPayment';
 import { type AppearanceValues, CardAppearanceFields, appearanceOf, firstUnusedColor } from './appearance';
 import { useCardMutations, useCreditCards } from './hooks';
 import { newRequestId } from '../../lib/request-id';
@@ -358,15 +360,51 @@ export function PurchaseModal({
     categoryId: '',
     description: '',
     notes: '',
+    // «الشراء كان بعملة تانية» (0142): the amount field then holds what was paid, in foreignCurrency.
+    foreignOn: false,
+    foreignCurrency: '',
+    foreignRate: '',
   });
   const card = cards.find((c) => String(c.id) === form.cardId);
+  const cardCurrency = card?.currency ?? '';
+  const foreignOn = form.foreignOn && !!cardCurrency && !!form.foreignCurrency && form.foreignCurrency !== cardCurrency;
+  const cardAmount = foreignOn ? walletAmountFor(form.amount, form.foreignCurrency, cardCurrency, form.foreignRate) : form.amount;
+  const currencies = useCurrencies();
+  const rates = useExchangeRates();
+  const choices = [...new Set([...(currencies.data?.inUse ?? []), ...(currencies.data?.available ?? [])])];
+  const toggleForeign = (on: boolean) => {
+    set('foreignOn', on);
+    if (!on || !cardCurrency) return;
+    const code = form.foreignCurrency && form.foreignCurrency !== cardCurrency ? form.foreignCurrency : (choices.find((c) => c !== cardCurrency) ?? '');
+    set('foreignCurrency', code);
+    if (!form.foreignRate) set('foreignRate', savedRateFor(rates.data, code, cardCurrency, form.date));
+  };
   const onSubmit = submit(
     creditCardPurchaseSchema,
     (data) => purchase.mutateAsync({ id: Number(form.cardId), body: data }),
     t('تم تسجيل المشتريات على البطاقة'),
     onClose,
-    (f) => ({ date: f.date, amount: f.amount, categoryId: f.categoryId ? Number(f.categoryId) : undefined, description: f.description, notes: f.notes, requestId }),
+    (f) => ({
+      date: f.date,
+      // Another currency: the card's amount (the server works it out again from what was paid and the rate).
+      amount: foreignOn ? cardAmount || f.amount : f.amount,
+      ...(foreignOn ? { foreign: { amount: f.amount, currency: f.foreignCurrency, rate: f.foreignRate } } : {}),
+      categoryId: f.categoryId ? Number(f.categoryId) : undefined,
+      description: f.description,
+      notes: f.notes,
+      requestId,
+    }),
   );
+  const confirmRate = useForeignConfirm({
+    active: foreignOn,
+    amount: form.amount,
+    currency: form.foreignCurrency,
+    rate: form.foreignRate,
+    walletCurrency: cardCurrency,
+    walletName: card?.name ?? '',
+    walletAmount: cardAmount,
+    onRate: (v) => set('foreignRate', v),
+  });
   const due =
     card && isValidIsoDate(form.date)
       ? card.repaymentMode === 'purchase_days' && card.repaymentDays
@@ -393,7 +431,7 @@ export function PurchaseModal({
         </>
       }
     >
-      <form id="card-purchase-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
+      <form id="card-purchase-form" noValidate onSubmit={confirmRate.guard(onSubmit)} className="flex flex-col gap-4">
         {onInstallments && (
           <Segmented
             label={t('طريقة الدفع')}
@@ -413,9 +451,27 @@ export function PurchaseModal({
           ))}
         </SelectField>
         <div className="grid gap-4 sm:grid-cols-2">
-          <MoneyField label={t('المبلغ')} required currency={card?.currency} value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} hint={card && card.currency !== pageCurrency() ? t('بعملة البطاقة ({0})', [card.currency]) : undefined} />
+          <MoneyField label={t('المبلغ')} required currency={foreignOn ? form.foreignCurrency : card?.currency} value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} hint={card && !foreignOn && card.currency !== pageCurrency() ? t('بعملة البطاقة ({0})', [card.currency]) : undefined} />
           <TextField label={t('تاريخ الشراء')} type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
         </div>
+        {card && (
+          <ForeignPaymentFields
+            on={form.foreignOn}
+            onToggle={toggleForeign}
+            currency={form.foreignCurrency}
+            onCurrency={(code) => {
+              set('foreignCurrency', code);
+              set('foreignRate', savedRateFor(rates.data, code, cardCurrency, form.date));
+            }}
+            rate={form.foreignRate}
+            onRate={(v) => set('foreignRate', v)}
+            walletCurrency={cardCurrency}
+            walletName={card.name}
+            currencies={choices}
+            walletAmount={cardAmount}
+            errors={errors}
+          />
+        )}
         <SelectField label={t('التصنيف')} required value={form.categoryId} onChange={(e) => set('categoryId', e.target.value)} error={errors.categoryId}>
           <option value="">{t('اختر التصنيف…')}</option>
           {selectableOptions(categories.data).map((o) => (
@@ -427,6 +483,7 @@ export function PurchaseModal({
         <TextField label={t('الوصف')} maxLength={200} value={form.description} onChange={(e) => set('description', e.target.value)} error={errors.description} />
         {due && <p className="rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">{t('موعد سداد هذا الشراء: {0}', [formatDate(due)])}</p>}
       </form>
+      {confirmRate.dialog}
     </Modal>
   );
 }

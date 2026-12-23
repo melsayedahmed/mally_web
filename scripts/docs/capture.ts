@@ -25,6 +25,7 @@ import type { Browser, BrowserContext, Page } from 'playwright-core';
 import { GUIDE_TOPICS } from '../../apps/web/src/features/guide/registry';
 import type { GuideTopic } from '../../apps/web/src/features/guide/types';
 import { LANGS, type Lang, MANIFEST_PATH, type Manifest, ROOT, SHOTS_DIR, VIEWPORTS, type ViewportName, loadManifest, shotPath, shotSrc, sourceHash } from './lib';
+import { seedDemoMarket } from './demo-market';
 import { type DemoIds, seedDemo } from './seed';
 import { type Stack, launchBrowser, startStack } from './stack';
 
@@ -112,7 +113,8 @@ const appVersion = (() => {
 
 try {
   console.log(`Capturing ${targets.length} topic(s): ${targets.map((t) => t.id).join(', ')}`);
-  stack = await startStack({ apiPort: API_PORT, webPort: WEB_PORT, dataDir: arg('--data-dir'), label: 'capture' });
+  // The demo market (invented prices) goes in before the API starts: «السوق اليوم» and the automatic prices have something to show.
+  stack = await startStack({ apiPort: API_PORT, webPort: WEB_PORT, dataDir: arg('--data-dir'), label: 'capture', prepare: seedDemoMarket });
   browser = await launchBrowser(arg('--chrome'));
 
   // Demo accounts, one per language, same records.

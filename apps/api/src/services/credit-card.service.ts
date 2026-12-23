@@ -97,7 +97,7 @@ import { HttpError, NotFoundError } from '../lib/errors';
 import { readMemo } from '../lib/read-memo';
 import * as ref from '../repositories/reference.repo';
 import { accountCurrency, resolveConversion } from './currency.service';
-import { createExpense, deleteExpense } from './expense.service';
+import { createExpense, deleteExpense, foreignPayment } from './expense.service';
 import { requireCategory } from './guards';
 import { assertNameAvailable } from './master-data.service';
 import { type NewNotification, notify } from './notifications.service';
@@ -1054,13 +1054,19 @@ export function addPurchase(db: Database, id: number, input: CreditCardPurchase,
     }
     if (card.status !== 'active') throw new FinancialRuleError('INVALID_STATE', card.status === 'archived' ? 'البطاقة مؤرشفة' : 'البطاقة موقوفة مؤقتاً — لا يمكن تسجيل مشتريات عليها');
     await requireCategory(tx, input.categoryId);
+    // Paid in another currency (0142): the card is charged its conversion — the limit is checked with that.
+    const amount = input.foreign ? foreignPayment(card.currency, input.foreign).amount : input.amount;
     const { summary } = await load(tx, card, today);
-    const after = Money.of(summary.figures.limitUsed).plus(input.amount);
+    const after = Money.of(summary.figures.limitUsed).plus(amount);
     const overLimit = after.gt(card.credit_limit);
     if (overLimit && card.over_limit_policy === 'block') {
       throw new FinancialRuleError('INVALID_INPUT', `المبلغ يتجاوز الحد المتاح على البطاقة (المتاح ${formatMoney(summary.figures.available, { currency: card.currency })})`, { field: 'amount' });
     }
-    const expense = await createExpense(db, { date: input.date, amount: input.amount, walletId: card.wallet_id, categoryId: input.categoryId, description: input.description, notes: input.notes }, { cardRulesChecked: true });
+    const expense = await createExpense(
+      db,
+      { date: input.date, amount, walletId: card.wallet_id, categoryId: input.categoryId, description: input.description, notes: input.notes, foreign: input.foreign ?? null },
+      { cardRulesChecked: true },
+    );
     await syncCard(tx, card, today);
     if (input.requestId) {
       await tx.query("UPDATE credit_card_charges SET request_id = $3 WHERE card_id = $1 AND movement_kind = 'expense' AND source_id = $2", [id, expense.id, input.requestId]);

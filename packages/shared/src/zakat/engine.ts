@@ -503,7 +503,7 @@ export function calculateZakatFigures(input: ZakatInput): ZakatFigures {
   // Nisab.
   const nisabPrice = input.nisabPrice ? manualPrice(input.nisabPrice, s.nisabKarat, date, s.priceSide, s.stalePriceDays) : goldPriceOn(input.prices, s.nisabKarat, date, s.priceSide, s.stalePriceDays);
   const nisabValue = nisabPrice ? money(d(s.nisabGrams).times(nisabPrice.pricePerGram)) : null;
-  if (!nisabPrice) warnings.push(tl('لا يوجد سعر لعيار {0} (ولا لعيار 24) في {1} أو قبله لتقدير قيمة النصاب — أدخل سعراً للحساب أو سجّل سعر الذهب.', [s.nisabKarat, date]));
+  if (!nisabPrice) warnings.push(tl('لا يوجد سعر لعيار {0} (ولا لعيار 24) في {1} أو قبله لتقدير قيمة النصاب — أدخل سعراً للحساب.', [s.nisabKarat, date]));
   else if (nisabPrice.stale) warnings.push(tl('سعر النصاب بتاريخ {0} أقدم من {1} أيام من تاريخ الحساب.', [nisabPrice.date, s.stalePriceDays]));
 
   // Hawl.

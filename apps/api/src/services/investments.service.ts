@@ -99,6 +99,7 @@ import * as insightsRepo from '../repositories/investment-insights.repo';
 import * as subsRepo from '../repositories/investment-subscriptions.repo';
 import * as repo from '../repositories/investments.repo';
 import * as ordersRepo from '../repositories/pending-orders.repo';
+import { assertNotAutomatic, assertTypedStockPrice } from './auto-price-guards';
 import { requireWallet } from './guards';
 import { assertWalletCovers } from './wallet.service';
 import { requestDisplay } from '../lib/display';
@@ -263,7 +264,14 @@ const NO_PRICES: readonly InvestmentPriceRecord[] = Object.freeze([]);
 /** One stock's loaded prices, in loaded order: exactly `l.manual.filter((p) => p.assetId === assetId)`, without scanning every price. */
 export const pricesOf = (l: Loaded, assetId: number): readonly InvestmentPriceRecord[] => manualByAsset(l).get(assetId) ?? NO_PRICES;
 
-const manualPoint = (p: InvestmentPriceRecord): PricePoint => ({ price: p.price, date: p.priceDate, source: 'manual', dataType: 'manual', provider: null, retrievedAt: null, time: p.priceTime });
+/**
+ * A recorded price as a price point. An automatic one (0145) is the source's figure: shown and aged like a provider's
+ * (a reading during the session is delayed, a close is the day's close), from the service that read it.
+ */
+const manualPoint = (p: InvestmentPriceRecord): PricePoint =>
+  p.entryMethod === 'auto'
+    ? { price: p.price, date: p.priceDate, source: 'provider', dataType: p.priceTime ? 'delayed' : 'end_of_day', provider: p.autoSource ?? null, retrievedAt: p.updatedAt, time: p.priceTime }
+    : { price: p.price, date: p.priceDate, source: 'manual', dataType: 'manual', provider: null, retrievedAt: null, time: p.priceTime };
 const quotePoint = (q: MarketQuote): PricePoint => ({ price: q.price, date: q.marketDate, source: 'provider', dataType: q.dataType, provider: q.provider, retrievedAt: q.retrievedAt });
 
 /**
@@ -1031,6 +1039,8 @@ export async function setPrice(db: Database, market: MarketData, assetId: number
   return db.transaction(async (tx) => {
     const a = await requireAsset(tx, assetId);
     await requirePortfolio(tx, a.portfolioId, true);
+    // A listed stock priced automatically takes no typed price from its first automatic day on.
+    assertTypedStockPrice(a.autoPrices, input.priceDate);
     // The same save sent again (its answer was lost): the price is already saved — nothing is written or
     // awarded again. Under the portfolio's lock, so two copies of one request never both write.
     if (input.requestId) {
@@ -1056,6 +1066,8 @@ export async function updatePrice(db: Database, market: MarketData, priceId: num
     if (!p) throw new NotFoundError('السعر غير موجود');
     const a = await requireAsset(tx, p.assetId);
     await requirePortfolio(tx, a.portfolioId, true);
+    assertNotAutomatic(p.entryMethod);
+    assertTypedStockPrice(a.autoPrices, input.priceDate);
     await checkPriceSlot(tx, p.assetId, input, today, now, priceId, false);
     // Price records only: transactions, quantities, cost basis and wallets are untouched.
     if (await repo.updatePrice(tx, priceId, input)) await awardWithSave(tx, 'daily_stock_prices');
@@ -1070,6 +1082,7 @@ export async function deletePrice(db: Database, priceId: number): Promise<number
     if (!p) throw new NotFoundError('السعر غير موجود');
     const a = await requireAsset(tx, p.assetId);
     await requirePortfolio(tx, a.portfolioId, true);
+    assertNotAutomatic(p.entryMethod);
     await repo.deletePrice(tx, priceId);
     return a.portfolioId;
   });

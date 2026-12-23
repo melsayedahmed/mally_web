@@ -354,6 +354,9 @@ export interface MarketSecurity {
   isin: string | null;
   currency: string;
   provider: string;
+  /** The source's classification (English; shown translated): e.g. Finance / Regional Banks. */
+  sector?: string | null;
+  industry?: string | null;
   verifiedAt: string;
 }
 
@@ -382,7 +385,18 @@ export interface InvestmentAsset {
   /** Stock, fund (priced at its NAV per unit), ETF or other. */
   assetType: InvestmentAssetType;
   security: MarketSecurity | null;
+  /** Its prices arrive automatically (a listed stock the price sources read): typing them is not needed. */
+  autoPrices?: AutoPriceInfo | null;
   createdAt: string;
+}
+
+/** A stock or index whose prices arrive automatically: who reads them, from which day, and the last time one arrived. */
+export interface AutoPriceInfo {
+  source: string;
+  /** The first day with an automatic price; prices from this day on are not typed. */
+  since: IsoDate;
+  /** When the last price arrived. */
+  lastAt: string;
 }
 
 export interface InvestmentTransaction {
@@ -431,13 +445,15 @@ export interface InvestmentPriceRecord {
   high: string | null;
   low: string | null;
   volume: string | null;
-  /** How it was entered: one at a time, the bulk screen, pasted from Excel, or a CSV file. */
+  /** How it was entered: one at a time, the bulk screen, pasted from Excel, a CSV file, or automatically ('auto'). */
   entryMethod: PriceEntryMethod;
+  /** An automatic price: the service it came from. */
+  autoSource?: string | null;
   createdAt: string;
   updatedAt: string;
 }
 
-export const PRICE_ENTRY_METHODS = ['single', 'bulk', 'paste', 'csv'] as const;
+export const PRICE_ENTRY_METHODS = ['single', 'bulk', 'paste', 'csv', 'auto'] as const;
 export type PriceEntryMethod = (typeof PRICE_ENTRY_METHODS)[number];
 
 export interface InvestmentValuation {

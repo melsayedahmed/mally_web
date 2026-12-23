@@ -22,12 +22,19 @@ import { ApiError } from '../../lib/api';
 import { newRequestId } from '../../lib/request-id';
 import { t } from '@pfm/shared';
 import { useInstruments } from '../instruments/hooks';
+import { useCurrencies, useExchangeRates } from '../currency/hooks';
+import { ForeignPaymentFields, savedRateFor, useForeignConfirm, walletAmountFor } from './ForeignPayment';
 import { instrumentAfterWalletChange, instrumentLabel, parsePayFrom, payFromOptions, payFromValue } from '../instruments/logic';
 
 /** Default date: today when it falls in the selected month, otherwise that month's first day. */
 function defaultDate(period: Period): string {
   const todayDate = today();
   return isInPeriod(todayDate, period) ? todayDate : periodRange(period).start;
+}
+
+/** An expense paid in another currency (0142), or null. */
+function foreignOf(row: TxRow | undefined) {
+  return row && 'originalAmount' in row && row.originalAmount ? row : null;
 }
 
 /** What a new record keeps when its type is switched (expense ⇄ income) on the phone form. */
@@ -68,7 +75,8 @@ export function TransactionFormModal({
 
   const { form, set, errors, submit } = useEntityForm({
     date: row?.date ?? initial?.date ?? defaultDate(period),
-    amount: row?.amount ?? initial?.amount ?? '',
+    // An edit of a purchase in another currency starts from what was paid (not the wallet's amount).
+    amount: foreignOf(row)?.originalAmount ?? row?.amount ?? initial?.amount ?? '',
     walletId: row ? String(row.walletId) : initial?.walletId ? initial.walletId : defaultWalletId ? String(defaultWalletId) : '',
     refId: ref ? String(ref.id) : '',
     // Expenses: an optional subcategory of the category.
@@ -78,7 +86,12 @@ export function TransactionFormModal({
     applyFee: row && 'applyFee' in row ? row.applyFee : true,
     // The payment instrument it was made with (optional; never part of any figure).
     instrumentId: row?.instrumentId ? String(row.instrumentId) : '',
+    // «الشراء كان بعملة تانية» (expenses): the amount field then holds what was paid, in foreignCurrency.
+    foreignOn: !!foreignOf(row),
+    foreignCurrency: foreignOf(row)?.originalCurrency ?? '',
+    foreignRate: foreignOf(row)?.originalRate ?? '',
   });
+
   const instruments = useInstruments();
   /** Another wallet: its instrument is kept only if it is one of the new wallet's active instruments. */
   const chooseWallet = (id: string) => {
@@ -119,35 +132,58 @@ export function TransactionFormModal({
   // choice changes. The server recalculates it either way.
   const expenseRow = row && kind === 'expense' && 'feeAmount' in row ? row : null;
   const wallet = kind === 'expense' ? wallets.data?.find((w) => String(w.id) === form.walletId) : undefined;
+  // Another currency: what the wallet loses is the conversion of what was paid; every figure below uses it.
+  const walletCurrency = wallets.data?.find((w) => String(w.id) === form.walletId)?.currency ?? row?.currency ?? '';
+  const foreignOn = kind === 'expense' && form.foreignOn && !!walletCurrency && !!form.foreignCurrency && form.foreignCurrency !== walletCurrency;
+  const walletAmount = foreignOn ? walletAmountFor(form.amount, form.foreignCurrency, walletCurrency, form.foreignRate) : form.amount;
+  const currencies = useCurrencies();
+  const rates = useExchangeRates();
+  const choices = [...new Set([...(currencies.data?.inUse ?? []), ...(currencies.data?.available ?? [])])];
+  /** Another currency on: its currency (one in use first) and the latest saved rate for the pair. */
+  const toggleForeign = (on: boolean) => {
+    set('foreignOn', on);
+    if (!on) return;
+    const code = form.foreignCurrency && form.foreignCurrency !== walletCurrency ? form.foreignCurrency : (choices.find((c) => c !== walletCurrency) ?? '');
+    set('foreignCurrency', code);
+    if (!form.foreignRate) set('foreignRate', savedRateFor(rates.data, code, walletCurrency, form.date));
+  };
+  const chooseForeignCurrency = (code: string) => {
+    set('foreignCurrency', code);
+    set('foreignRate', savedRateFor(rates.data, code, walletCurrency, form.date));
+  };
   // The payment method's own fee (InstaPay's) replaces the wallet's when it has one.
   const instrument = form.instrumentId ? instruments.data?.find((i) => String(i.id) === form.instrumentId) : undefined;
   const walletHasFee = !!wallet?.transferFeeEnabled || !!instrument?.transferFeeEnabled;
   const recordedFee = !!expenseRow && Money.of(expenseRow.feeAmount).isPositive();
   const showFee = kind === 'expense' && !!wallet && (walletHasFee || recordedFee);
-  const amountValid = Money.isValid(form.amount) && Money.of(form.amount).isPositive();
+  const amountValid = Money.isValid(walletAmount) && Money.of(walletAmount).isPositive();
   const refigured =
     !expenseRow ||
     String(expenseRow.walletId) !== form.walletId ||
     form.applyFee !== expenseRow.applyFee ||
     form.instrumentId !== (expenseRow.instrumentId ? String(expenseRow.instrumentId) : '') ||
-    (amountValid && !Money.of(form.amount).eq(expenseRow.amount));
+    (amountValid && !Money.of(walletAmount).eq(expenseRow.amount));
   let fee: TransferFeeQuote | null = null;
   let feeError: string | null = null;
   if (showFee && wallet && amountValid) {
     try {
       fee = refigured
-        ? quoteTransferFee({ ...paymentFeeRule(wallet, instrument), payer: 'source' }, form.amount, form.applyFee)
-        : { ...quoteTransferFee(null, form.amount), enabled: recordedFee, fee: expenseRow!.feeAmount };
+        ? quoteTransferFee({ ...paymentFeeRule(wallet, instrument), payer: 'source' }, walletAmount, form.applyFee)
+        : { ...quoteTransferFee(null, walletAmount), enabled: recordedFee, fee: expenseRow!.feeAmount };
     } catch (err) {
       feeError = err instanceof Error ? err.message : null;
     }
   }
   const feeCharged = !!fee && Money.of(fee.fee).isPositive();
-  const total = fee ? Money.of(form.amount).plus(fee.fee).toString() : form.amount;
+  const total = fee ? Money.of(walletAmount).plus(fee.fee).toString() : walletAmount;
 
   const prepare = (f: typeof form) => ({
     date: f.date,
-    amount: f.amount,
+    // Another currency: the wallet's amount (the server works it out again from what was paid and the rate).
+    amount: foreignOn ? walletAmount || f.amount : f.amount,
+    ...(kind === 'expense'
+      ? { foreign: foreignOn ? { amount: f.amount, currency: f.foreignCurrency, rate: f.foreignRate } : foreignOf(row) ? null : undefined }
+      : {}),
     walletId: f.walletId ? Number(f.walletId) : undefined,
     [cfg.refField]: f.refId ? Number(f.refId) : undefined,
     // None on a new expense is left out; on an edit, none takes it off.
@@ -160,6 +196,16 @@ export function TransactionFormModal({
     ...(row ? {} : { requestId }),
   });
 
+  const confirmRate = useForeignConfirm({
+    active: foreignOn,
+    amount: form.amount,
+    currency: form.foreignCurrency,
+    rate: form.foreignRate,
+    walletCurrency,
+    walletName: wallets.data?.find((w) => String(w.id) === form.walletId)?.name ?? '',
+    walletAmount,
+    onRate: (v) => set('foreignRate', v),
+  });
   const onSubmit = row
     ? submit(cfg.updateSchema, async (data) => withTags(await update.mutateAsync({ id: row.id, patch: data })), (saved) => txSavedMessage(kind, 'updated', saved as TxRow), onClose, prepare)
     : submit(cfg.createSchema, async (data) => withTags(await create.mutateAsync(data)), (saved) => txSavedMessage(kind, 'created', saved as TxRow), onClose, prepare);
@@ -191,8 +237,26 @@ export function TransactionFormModal({
     kind === 'expense' ? ((refs.data as { id: number; subcategories?: { id: number; name: string }[] }[] | undefined)?.find((c) => String(c.id) === form.refId)?.subcategories ?? []) : [];
   const subLabel = t('التصنيف الفرعي (اختياري)');
 
+  const foreignBlock =
+    kind === 'expense' && walletCurrency ? (
+      <ForeignPaymentFields
+        on={form.foreignOn}
+        onToggle={toggleForeign}
+        currency={form.foreignCurrency}
+        onCurrency={chooseForeignCurrency}
+        rate={form.foreignRate}
+        onRate={(v) => set('foreignRate', v)}
+        walletCurrency={walletCurrency}
+        walletName={selected?.name ?? ''}
+        currencies={choices}
+        walletAmount={walletAmount}
+        errors={errors}
+      />
+    ) : null;
+
   const feeBlock = (
     <>
+      {foreignBlock}
       {showFee && (
         <MoneyCurrency currency={wallet?.currency}>
           <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700">
@@ -222,7 +286,7 @@ export function TransactionFormModal({
               <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 text-[13px]">
                 <dt className="text-slate-600 dark:text-slate-400">{t('مبلغ المصروف')}</dt>
                 <dd className="text-end">
-                  <MoneyText value={form.amount} />
+                  <MoneyText value={walletAmount} />
                 </dd>
                 <dt className="text-slate-600 dark:text-slate-400">{t('رسوم العملية')}</dt>
                 <dd className="text-end">{form.applyFee ? t('مطبقة') : t('غير مطبقة')}</dd>
@@ -286,6 +350,7 @@ export function TransactionFormModal({
   );
 
   return (
+    <>
     <Modal
       open
       onClose={onClose}
@@ -308,11 +373,11 @@ export function TransactionFormModal({
         </>
       }
     >
-      <form id="tx-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
+      <form id="tx-form" noValidate onSubmit={confirmRate.guard(onSubmit)} className="flex flex-col gap-4">
         {desktop ? (
           <>
             <div className="grid gap-4 sm:grid-cols-2">
-              <MoneyField label={t('المبلغ')} required currency={selected?.currency ?? row?.currency} value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} />
+              <MoneyField label={t('المبلغ')} required currency={foreignOn ? form.foreignCurrency : (selected?.currency ?? row?.currency)} value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} />
               <TextField label={t('التاريخ')} type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
             </div>
             <SelectField
@@ -387,7 +452,7 @@ export function TransactionFormModal({
                 ))}
               </div>
             )}
-            <MoneyField hero label={t('المبلغ')} required currency={selected?.currency ?? row?.currency} value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} />
+            <MoneyField hero label={t('المبلغ')} required currency={foreignOn ? form.foreignCurrency : (selected?.currency ?? row?.currency)} value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} />
             <ChoiceChips label={cfg.refLabel} required error={errors[cfg.refField]} loading={refs.isPending}>
               {refOptions.map((o) => (
                 <Choice key={o.id} on={form.refId === String(o.id)} onPick={() => chooseRef(String(o.id))}>
@@ -441,6 +506,8 @@ export function TransactionFormModal({
         )}
       </form>
     </Modal>
+    {confirmRate.dialog}
+    </>
   );
 }
 

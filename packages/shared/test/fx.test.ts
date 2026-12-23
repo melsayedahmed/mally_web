@@ -30,11 +30,12 @@ import {
 
 describe('the currencies a wallet or card can use', () => {
   it('the account’s own first, then the supported ones', () => {
-    expect(walletCurrencies('EGP')).toEqual(['EGP', 'USD']);
-    expect(walletCurrencies('USD')).toEqual(['USD', 'EGP']);
-    expect(walletCurrencies('SAR')).toEqual(['SAR', 'EGP', 'USD']);
+    expect(walletCurrencies('EGP')).toEqual(['EGP', 'USD', 'EUR', 'GBP', 'SAR', 'AED', 'QAR']);
+    expect(walletCurrencies('USD')).toEqual(['USD', 'EGP', 'EUR', 'GBP', 'SAR', 'AED', 'QAR']);
+    expect(walletCurrencies('KWD')).toEqual(['KWD', 'EGP', 'USD', 'EUR', 'GBP', 'SAR', 'AED', 'QAR']);
     expect(isWalletCurrency('USD', 'EGP')).toBe(true);
-    expect(isWalletCurrency('EUR', 'EGP')).toBe(false);
+    expect(isWalletCurrency('EUR', 'EGP')).toBe(true);
+    expect(isWalletCurrency('JPY', 'EGP')).toBe(false);
     expect(isWalletCurrency('SAR', 'SAR')).toBe(true);
   });
 });

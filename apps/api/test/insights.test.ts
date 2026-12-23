@@ -204,23 +204,23 @@ describe('alert settings, the alerts list and the daily job', () => {
     expect(rows[0]!.n).toBe(1);
   });
 
-  it('a website-only account gets its snapshot but no smart-alert notifications; a registered phone turns them on', async () => {
+  it('a website-only account gets its snapshot and its smart-alert notifications too; the financial setting turns them off', async () => {
     await scenario();
     const job = () => ctx.app.inject({ method: 'GET', url: '/api/internal/daily-jobs', headers: { authorization: `Bearer ${TEST_CRON_SECRET}` } });
     const notices = async () => (await ctx.rawDb.query<{ type: string }>(`SELECT type FROM notifications WHERE user_id = $1 AND category = 'financial' AND dedupe_key LIKE 'insight:%' ORDER BY id`, [ctx.user.id])).rows.map((r) => r.type);
+    // No phone, no alert settings: the website alone.
     const run1 = await job();
     expect(run1.statusCode, run1.body).toBe(200);
-    expect(JSON.parse(run1.body).data.insights, run1.body).toMatchObject({ users: 1, notified: 0 });
-    expect(await notices()).toEqual([]);
-    const { rows } = await ctx.rawDb.query<{ n: number }>('SELECT count(*)::int AS n FROM net_worth_snapshots WHERE user_id = $1 AND day = $2', [ctx.user.id, T]);
-    expect(rows[0]!.n).toBe(1);
-    // The same account with the app on a phone.
-    await ctx.rawDb.query(`INSERT INTO mobile_push_devices (user_id, token, platform) VALUES ($1, $2, 'android')`, [ctx.user.id, `fcm-token-insights:${'A'.repeat(40)}`]);
-    const run2 = await job();
-    expect(run2.statusCode, run2.body).toBe(200);
     const after = await notices();
     expect(after).toContain('unusual_expense');
     expect(after).toContain('possible_duplicate');
+    const { rows } = await ctx.rawDb.query<{ n: number }>('SELECT count(*)::int AS n FROM net_worth_snapshots WHERE user_id = $1 AND day = $2', [ctx.user.id, T]);
+    expect(rows[0]!.n).toBe(1);
+    // Financial notifications switched off: the same alerts are not sent again.
+    await ctx.rawDb.query(`DELETE FROM notifications WHERE user_id = $1 AND dedupe_key LIKE 'insight:%'`, [ctx.user.id]);
+    await ctx.rawDb.query(`INSERT INTO notification_preferences (user_id, in_app_financial) VALUES ($1, false) ON CONFLICT (user_id) DO UPDATE SET in_app_financial = false`, [ctx.user.id]);
+    expect((await job()).statusCode).toBe(200);
+    expect(await notices()).toEqual([]);
   });
 
   it('another account sees none of it', async () => {

@@ -108,7 +108,8 @@ function rowActions(r: Row, act: (a: HoldingAction) => void, active: boolean): M
     { key: 'details', label: tl('التفاصيل والسجل'), icon: <Eye />, onSelect: () => act({ type: 'details', assetId: id }) },
     { key: 'buy', label: tl('شراء'), icon: <ShoppingCart />, onSelect: () => act({ type: 'buy', assetId: id }), disabled: !active },
     { key: 'sell', label: tl('بيع'), icon: <TrendingDown />, onSelect: () => act({ type: 'sell', assetId: id }), disabled: !active || r.status !== 'open' },
-    { key: 'price', label: tl('تحديث السعر'), icon: <Tag />, onSelect: () => act({ type: 'price', assetId: id }), disabled: !active },
+    // A listed stock's price arrives automatically: nothing to type.
+    ...(r.h.asset.autoPrices ? [] : [{ key: 'price', label: tl('تحديث السعر'), icon: <Tag />, onSelect: () => act({ type: 'price', assetId: id }), disabled: !active }]),
     { key: 'dividend', label: tl('تسجيل توزيعات'), icon: <Coins />, onSelect: () => act({ type: 'dividend', assetId: id }), disabled: !active },
     { key: 'alert', label: tl('تنبيه سعر'), icon: <BellPlus />, onSelect: () => act({ type: 'alert', assetId: id }), disabled: !active },
     { key: 'edit', label: tl('تعديل بيانات السهم'), icon: <Pencil />, onSelect: () => act({ type: 'edit', assetId: id }), disabled: !active },
@@ -580,6 +581,7 @@ export function HoldingDetails({ detail, assetId, onAction, onClose }: { detail:
         <div className="flex flex-col gap-1.5">
           <p className="text-xs font-semibold text-slate-500">{tl('مصدر السعر')}</p>
           <PriceSource price={h.price} />
+          {h.asset.autoPrices && <p className="text-xs text-slate-500">{tl('سعر السهم ده بيتحدث تلقائياً كل 15 دقيقة أثناء الجلسة، وسعر الإغلاق بعدها — مش محتاج تكتبه.')}</p>}
         </div>
         {active && (
           <div className="flex flex-wrap gap-2">
@@ -589,9 +591,11 @@ export function HoldingDetails({ detail, assetId, onAction, onClose }: { detail:
             <Button size="sm" variant="secondary" disabled={r.status !== 'open'} onClick={() => go({ type: 'sell', assetId })}>
               {tl('بيع')}
             </Button>
-            <Button size="sm" variant="secondary" icon={<Tag className="size-4" />} onClick={() => go({ type: 'price', assetId })}>
-              {tl('تحديث السعر')}
-            </Button>
+            {!h.asset.autoPrices && (
+              <Button size="sm" variant="secondary" icon={<Tag className="size-4" />} onClick={() => go({ type: 'price', assetId })}>
+                {tl('تحديث السعر')}
+              </Button>
+            )}
             <Button size="sm" variant="ghost" icon={<Coins className="size-4" />} onClick={() => go({ type: 'dividend', assetId })}>
               {tl('توزيعات')}
             </Button>
@@ -615,6 +619,7 @@ export function HoldingDetails({ detail, assetId, onAction, onClose }: { detail:
               <li key={p.id} className="flex items-center justify-between gap-3 py-2">
                 <span className="text-slate-500">
                   {priceStamp(p)}
+                  {p.entryMethod === 'auto' ? ` · ${tl('تلقائي من {0}', [p.autoSource ?? '—'])}` : ''}
                   {p.note ? ` · ${p.note}` : ''}
                 </span>
                 <PriceText value={p.price} className="font-semibold" />

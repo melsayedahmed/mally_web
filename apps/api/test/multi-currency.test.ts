@@ -62,12 +62,12 @@ const rateEntry = (extra: Record<string, unknown> = {}) =>
 
 describe('wallets keep their own currency', () => {
   it('a wallet is in the account’s currency unless another supported one is chosen', async () => {
-    expect((await ctx.get('/api/currencies')).body.data).toEqual({ account: 'EGP', available: ['EGP', 'USD'], inUse: ['EGP', 'USD'] });
+    expect((await ctx.get('/api/currencies')).body.data).toEqual({ account: 'EGP', available: ['EGP', 'USD', 'EUR', 'GBP', 'SAR', 'AED', 'QAR'], inUse: ['EGP', 'USD'] });
     expect((await ctx.get(`/api/wallets/${egp}`)).body.data.currency).toBe('EGP');
     expect((await ctx.get(`/api/wallets/${usd}`)).body.data).toMatchObject({ currency: 'USD', openingBalance: '1000.00' });
     // A code is upper-cased; one the account can't use is refused.
     expect((await ctx.post('/api/wallets', { name: 'دولار 2', type: 'cash', openingBalance: '0', openingDate: '2026-01-01', currency: 'usd' })).body.data.currency).toBe('USD');
-    expect(rule(await ctx.post('/api/wallets', { name: 'يورو', type: 'cash', openingBalance: '0', openingDate: '2026-01-01', currency: 'EUR' }))).toEqual({ status: 422, rule: 'INVALID_INPUT' });
+    expect(rule(await ctx.post('/api/wallets', { name: 'ين', type: 'cash', openingBalance: '0', openingDate: '2026-01-01', currency: 'JPY' }))).toEqual({ status: 422, rule: 'INVALID_INPUT' });
     expect((await ctx.post('/api/wallets', { name: 'خطأ', type: 'cash', openingBalance: '0', openingDate: '2026-01-01', currency: 'US' })).status).toBe(400);
   });
 
@@ -251,7 +251,7 @@ describe('exchange rates: the user’s own, kept as a history', () => {
     expect(rule(await ctx.post('/api/exchange-rates', { baseCurrency: 'EGP', quoteCurrency: 'USD', effectiveDate: '2026-09-01', buyRate: '0.02', sellRate: '0.021' }))).toEqual({ status: 422, rule: 'INVALID_INPUT' });
     expect((await ctx.post('/api/exchange-rates', { baseCurrency: 'USD', quoteCurrency: 'EGP', effectiveDate: '2026-09-01', buyRate: '49', sellRate: '48' })).status).toBe(400);
     expect((await ctx.post('/api/exchange-rates', { baseCurrency: 'USD', quoteCurrency: 'USD', effectiveDate: '2026-09-01', buyRate: '1', sellRate: '1' })).status).toBe(400);
-    expect(rule(await ctx.post('/api/exchange-rates', { baseCurrency: 'EUR', quoteCurrency: 'EGP', effectiveDate: '2026-09-01', buyRate: '52', sellRate: '53' }))).toEqual({ status: 422, rule: 'INVALID_INPUT' });
+    expect(rule(await ctx.post('/api/exchange-rates', { baseCurrency: 'JPY', quoteCurrency: 'EGP', effectiveDate: '2026-09-01', buyRate: '52', sellRate: '53' }))).toEqual({ status: 422, rule: 'INVALID_INPUT' });
     expect((await ctx.post('/api/exchange-rates', { baseCurrency: 'USD', quoteCurrency: 'EGP', effectiveDate: '2026-09-01', buyRate: '48.1234567', sellRate: '49' })).status).toBe(400);
   });
 
@@ -464,7 +464,7 @@ describe('reports: each currency on its own; consolidated only at a chosen rate'
     expect(rule(res)).toEqual({ status: 422, rule: 'EXCHANGE_RATE_REQUIRED' });
     expect(res.body.error.message).toContain('USD/EGP');
     expect((await ctx.get(`/api/reports/monthly?${q({ currency: 'EGP', rates: 'USD/EGP:abc' })}`)).status).toBe(400);
-    expect(rule(await ctx.get(`/api/reports/monthly?${q({ currency: 'EUR' })}`))).toEqual({ status: 422, rule: 'INVALID_INPUT' });
+    expect(rule(await ctx.get(`/api/reports/monthly?${q({ currency: 'JPY' })}`))).toEqual({ status: 422, rule: 'INVALID_INPUT' });
   });
 
   it('the dashboard: the view’s figures, and each currency’s own headline, never converted', async () => {
@@ -616,7 +616,7 @@ describe('an account in one currency', () => {
       expect(await balanceOf(solo, a)).toBe('4795.00');
       expect(await balanceOf(solo, b)).toBe('1000.00');
 
-      expect((await solo.get('/api/currencies')).body.data).toEqual({ account: 'EGP', available: ['EGP', 'USD'], inUse: ['EGP'] });
+      expect((await solo.get('/api/currencies')).body.data).toEqual({ account: 'EGP', available: ['EGP', 'USD', 'EUR', 'GBP', 'SAR', 'AED', 'QAR'], inUse: ['EGP'] });
       const r = (await solo.get('/api/reports/monthly?year=2026&month=9')).body.data;
       expect(r.summary).toMatchObject({ totalIncome: '1000.00', totalExpenses: '205.00' });
       expect(r.view).toEqual({ currency: 'EGP', rates: null, currencies: ['EGP'], account: 'EGP' });
@@ -673,7 +673,7 @@ describe('migrations 0090 and 0091 on existing data', () => {
     const before = await snapshot();
 
     // 0091 (each wallet's conversion settings) adds a table and an empty column: nothing existing changes either.
-    expect((await runMigrations(db)).applied).toEqual(['0090_multi_currency', '0091_conversion_settings', '0092_mcp', '0093_association_collection_income', '0094_financial_goals', '0095_life_events', '0096_life_event_entry_edits', '0097_market_news_integrity', '0098_price_history', '0099_strategy_lab', '0100_price_reading_time', '0101_investment_decisions', '0102_transaction_tags', '0104_request_ids_and_definer_search_path', '0105_association_twice_a_month', '0106_monitoring', '0107_market_data', '0108_reference_rates', '0109_fundamentals_calendar', '0110_trade_reviews', '0111_dividends_settlement_alerts', '0112_public_avatars', '0113_salary_postponements', '0114_asset_payment_plans', '0115_timeshare_years', '0116_investment_prices_asset_date', '0117_investment_price_request_ids', '0118_gamification_lock_order', '0119_association_half_turns', '0120_freelance_client_delete', '0121_login_known_devices', '0122_security_log_key', '0123_audit_log_integrity', '0124_runtime_role', '0125_mfa', '0126_security_log_key_default', '0127_calendar_tasks', '0128_investment_orders_fees_performance', '0129_insights_net_worth_alerts', '0130_mobile_push_devices', '0131_payment_instruments', '0132_wallet_consolidations', '0133_expense_refunds', '0134_sms_templates', '0135_gold_calculator_karats', '0136_instrument_fees', '0137_reading_seconds', '0138_zakat_extra', '0139_uncle_money', '0140_expense_subcategories', '0141_app_banners']);
+    expect((await runMigrations(db)).applied).toEqual(['0090_multi_currency', '0091_conversion_settings', '0092_mcp', '0093_association_collection_income', '0094_financial_goals', '0095_life_events', '0096_life_event_entry_edits', '0097_market_news_integrity', '0098_price_history', '0099_strategy_lab', '0100_price_reading_time', '0101_investment_decisions', '0102_transaction_tags', '0104_request_ids_and_definer_search_path', '0105_association_twice_a_month', '0106_monitoring', '0107_market_data', '0108_reference_rates', '0109_fundamentals_calendar', '0110_trade_reviews', '0111_dividends_settlement_alerts', '0112_public_avatars', '0113_salary_postponements', '0114_asset_payment_plans', '0115_timeshare_years', '0116_investment_prices_asset_date', '0117_investment_price_request_ids', '0118_gamification_lock_order', '0119_association_half_turns', '0120_freelance_client_delete', '0121_login_known_devices', '0122_security_log_key', '0123_audit_log_integrity', '0124_runtime_role', '0125_mfa', '0126_security_log_key_default', '0127_calendar_tasks', '0128_investment_orders_fees_performance', '0129_insights_net_worth_alerts', '0130_mobile_push_devices', '0131_payment_instruments', '0132_wallet_consolidations', '0133_expense_refunds', '0134_sms_templates', '0135_gold_calculator_karats', '0136_instrument_fees', '0137_reading_seconds', '0138_zakat_extra', '0139_uncle_money', '0140_expense_subcategories', '0141_app_banners', '0142_expense_foreign_currency', '0143_fx_auto_rates', '0144_metal_auto_prices', '0145_stock_auto_prices', '0146_egx_stock_list']);
     expect(await snapshot()).toEqual(before);
     const currencies = (await db.query<{ user_id: number; currency: string; n: number }>('SELECT user_id, currency, count(*)::int AS n FROM wallets WHERE user_id IN ($1, $2) GROUP BY 1, 2 ORDER BY 1', [a.id, b.id])).rows;
     expect(currencies.map((r) => [r.user_id === a.id ? 'a' : 'b', r.currency])).toEqual([
@@ -685,7 +685,7 @@ describe('migrations 0090 and 0091 on existing data', () => {
     expect((await call(b.cookie, 'GET', `/api/wallets/${bWallet}`)).body.data).toMatchObject({ currency: 'SAR', openingBalance: '700.00' });
     // New wallets default to the account's currency.
     expect((await call(b.cookie, 'POST', '/api/wallets', { name: 'جديدة', type: 'cash', openingBalance: '0', openingDate: '2026-01-01' })).body.data.currency).toBe('SAR');
-    expect((await call(b.cookie, 'GET', '/api/currencies')).body.data).toEqual({ account: 'SAR', available: ['SAR', 'EGP', 'USD'], inUse: ['SAR'] });
+    expect((await call(b.cookie, 'GET', '/api/currencies')).body.data).toEqual({ account: 'SAR', available: ['SAR', 'EGP', 'USD', 'EUR', 'GBP', 'AED', 'QAR'], inUse: ['SAR'] });
     // The reports of an account in one currency are as before.
     const r = (await call(a.cookie, 'GET', '/api/reports/monthly?year=2026&month=9')).body.data;
     expect(r.summary).toMatchObject({ totalIncome: '0.00', totalExpenses: '1250.75' });

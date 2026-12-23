@@ -156,7 +156,8 @@ async function loadEvidence(q: Queryable): Promise<Evidence> {
 
   const simple: [StockRecordEvidence, string][] = [
     ['alert', 'SELECT id, created_at FROM investment_alerts ORDER BY created_at, id'],
-    ['price', 'SELECT id, created_at FROM investment_prices ORDER BY created_at, id'],
+    // Prices you recorded (automatic ones are not an activity of yours).
+    ['price', "SELECT id, created_at FROM investment_prices WHERE entry_method <> 'auto' ORDER BY created_at, id"],
     ['goal', 'SELECT id, created_at FROM investment_goals ORDER BY created_at, id'],
     ['corporate_action', `SELECT id, created_at FROM investment_corporate_actions WHERE status <> 'cancelled' ORDER BY created_at, id`],
     // Subscriptions: the time each step was recorded (the offering's / application's own timestamps).

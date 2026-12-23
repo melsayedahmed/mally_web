@@ -57,7 +57,7 @@ export async function deleteFundamentals(db: Database, id: number): Promise<void
 export async function assetFundamentals(q: Queryable, market: MarketData, assetId: number, today: IsoDate): Promise<FundamentalsView> {
   const asset = await requireAsset(q, assetId);
   const portfolio = await requirePortfolio(q, asset.portfolioId);
-  const { c } = await loadComputed(q, market, portfolio, today);
+  const { c } = await loadComputed(q, market, portfolio, today, 'latest');
   const holding = c.holdings.find((h) => h.asset.id === assetId);
   const price = holding?.price ? { value: holding.price.price, date: holding.price.date } : null;
   const history = asset.symbol ? await listFundamentals(q, asset.symbol) : [];

@@ -10,7 +10,8 @@ import { type Column, DataTable, cardFromColumns } from '../components/ui/DataTa
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
 import { useToast } from '../components/ui/Toast';
 import { GoldCalculatorPanel, GoldCalculatorTable, type PurchaseInitial } from '../features/gold/calculator';
-import { GoldPurchaseModal, MarketPriceModal, WeightPriceModal, priceSourceNote } from '../features/gold/forms';
+import { AutoPricesCard } from '../features/gold/auto-prices';
+import { GoldPurchaseModal, WeightPriceModal, priceSourceNote } from '../features/gold/forms';
 import { GoldPriceHistoryPanel } from '../features/gold/price-history';
 import { useGold, useGoldCalculator, useGoldMutations, useWeightPrices } from '../features/gold/hooks';
 import { GoldSaleModal, pieceLabel } from '../features/gold/sale-form';
@@ -86,7 +87,6 @@ function MetalPage({ metal }: { metal: Metal }) {
   const [rowId, setRowId] = useState<number | null>(null);
   const activeRow = calculator.data?.rows.find((r) => r.id === rowId) ?? null;
   const [weightForm, setWeightForm] = useState<{ initial?: Partial<GoldWeightPriceItem> } | null>(null);
-  const [marketForm, setMarketForm] = useState(false);
   const [toDelete, setToDelete] = useState<GoldTransactionItem | null>(null);
   const [weightToDelete, setWeightToDelete] = useState<GoldWeightPriceItem | null>(null);
   const [saleForm, setSaleForm] = useState<{ sale?: GoldSaleItem; pieceId?: number } | null>(null);
@@ -301,7 +301,7 @@ function MetalPage({ metal }: { metal: Metal }) {
         <p className="flex max-w-3xl items-start gap-2 text-sm leading-6 text-slate-500">
           <Info className="mt-1 size-4 shrink-0 text-brand-600" />
           {silver
-            ? tl('الفضة استثمار وليست مصروفاً استهلاكياً، وتُتابع منفصلة عن الذهب بأسعارها الخاصة. قيمة كل قطعة = وزنها × آخر سعر بيع سجلته لنفس عيارها (999، 925، …)؛ القطعة التي لا يوجد سعر لعيارها تُحسب بسعر شرائها ولا يُخترع لها سعر، ولا تدخل في الربح. لا يُستخدم سعر الذهب للفضة أبداً.')
+            ? tl('الفضة استثمار وليست مصروفاً استهلاكياً، وتُتابع منفصلة عن الذهب بأسعارها الخاصة. قيمة كل قطعة = وزنها × آخر سعر بيع لنفس عيارها (999، 925، …)، والأسعار بتتحدّث تلقائياً؛ القطعة التي لا يوجد سعر لعيارها تُحسب بسعر شرائها ولا يُخترع لها سعر، ولا تدخل في الربح. لا يُستخدم سعر الذهب للفضة أبداً.')
             : tl('الذهب استثمار وليس مصروفاً استهلاكياً. قيمة البيع الحالية لكل قطعة عيار 24 هي سعر البيع في حاسبة الذهب لنفس الوزن تماماً، وإلا من قائمة أسعار الأوزان؛ القطعة التي لا يوجد سعر لوزنها تُحسب بسعر شرائها ولا يُخترع لها سعر، ولا تدخل في الربح. عند البيع من قطعة يُقيَّم المتبقي منها بوزنه المتبقي.')}
         </p>
         <div className="flex flex-wrap gap-2">
@@ -312,9 +312,6 @@ function MetalPage({ metal }: { metal: Metal }) {
             <ChartColumn className="size-4" aria-hidden />
             {tl('تقرير الأرباح')}
           </Link>
-          <Button variant="secondary" onClick={() => setMarketForm(true)}>
-            {silver ? tl('سعر الفضة اليوم') : tl('سعر الذهب اليوم')}
-          </Button>
           <Button variant="secondary" icon={<HandCoins className="size-4" />} disabled={!anyHeld} title={anyHeld ? undefined : tl('لا توجد قطع متاحة للبيع')} onClick={() => setSaleForm({})}>
             {silver ? tl('بيع فضة') : tl('بيع ذهب')}
           </Button>
@@ -359,6 +356,8 @@ function MetalPage({ metal }: { metal: Metal }) {
           <span className="num">{s.transactionCount}</span>
         </StatTile>
       </div>
+
+      <AutoPricesCard metal={metal} latest={latestPrices} />
 
       <GoldPriceHistoryPanel metal={metal} />
 
@@ -420,7 +419,7 @@ function MetalPage({ metal }: { metal: Metal }) {
               setRowId(null);
             }}
             selectedId={activeRow?.id ?? null}
-            actions={{ onUse: (r) => setRowId(r.id), onBuy: (initial) => setPurchaseForm({ initial }), onSetPrice: () => setMarketForm(true) }}
+            actions={{ onUse: (r) => setRowId(r.id), onBuy: (initial) => setPurchaseForm({ initial }) }}
           />
 
           <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -479,7 +478,6 @@ function MetalPage({ metal }: { metal: Metal }) {
         <GoldPurchaseModal key={purchaseForm.purchase?.id ?? 'new'} metal={metal} purchase={purchaseForm.purchase} initial={purchaseForm.initial} latestPrices={latestPrices} onClose={() => setPurchaseForm(null)} />
       )}
       {weightForm && <WeightPriceModal key={weightForm.initial?.id ?? `w-${weightForm.initial?.weightGrams ?? 'new'}`} initial={weightForm.initial} onClose={() => setWeightForm(null)} />}
-      {marketForm && <MarketPriceModal metal={metal} latest={latestPrices} onClose={() => setMarketForm(false)} />}
       {saleForm && <GoldSaleModal key={saleForm.sale?.id ?? `new-${saleForm.pieceId ?? ''}`} sale={saleForm.sale} pieceId={saleForm.pieceId} pieces={transactions} sales={sales} latestPrices={latestPrices} metal={metal} onClose={() => setSaleForm(null)} />}
       <ConfirmDialog
         open={!!saleToDelete}

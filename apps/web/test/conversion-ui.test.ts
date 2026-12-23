@@ -104,7 +104,11 @@ describe('a wallet’s or card’s settings section', () => {
   it('one pair with the other currency; the draft, payload, change and errors', () => {
     const saved = conversionSettingsDraft([setting(1, { buyRate: '48.8', sellRate: '49', feePercent: '1' }), setting(2, { feeFixed: '1.00' })], 1);
     expect(saved).toEqual({ 'USD/EGP': { buyRate: '48.8', sellRate: '49', feePercent: '1', feeFixed: '' } });
-    expect(conversionSettingsPayload(saved, 'EGP')).toEqual([{ baseCurrency: 'USD', quoteCurrency: 'EGP', buyRate: '48.8', sellRate: '49', feePercent: '1', feeFixed: '' }]);
+    // One entry per pair the wallet can convert in (seven currencies: six pairs); the ones left empty are sent empty.
+    const payload = conversionSettingsPayload(saved, 'EGP');
+    expect(payload).toHaveLength(6);
+    expect(payload[0]).toEqual({ baseCurrency: 'USD', quoteCurrency: 'EGP', buyRate: '48.8', sellRate: '49', feePercent: '1', feeFixed: '' });
+    expect(payload.slice(1).every((e) => !e.buyRate && !e.sellRate && !e.feePercent && !e.feeFixed)).toBe(true);
     expect(conversionSettingsChanged(saved, saved, 'EGP')).toBe(false);
     expect(conversionSettingsChanged({ 'USD/EGP': { ...saved['USD/EGP']!, feeFixed: '2' } }, saved, 'EGP')).toBe(true);
     expect(conversionSettingsErrors({ 'settings.0.sellRate': 'x' }, 'EGP')).toEqual({ 'USD/EGP.sellRate': 'x' });

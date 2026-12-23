@@ -105,13 +105,15 @@ export function InvestmentDetailPage() {
   const action = params.get('action');
   const ready = q.data?.portfolio.status === 'active';
   const hasAssets = Boolean(q.data?.assets.length);
+  // Stocks priced by hand (a listed stock's price arrives automatically).
+  const typedAssets = Boolean(q.data?.assets.some((a) => !a.autoPrices));
   useEffect(() => {
     if (!action || !ready) return;
     if (action === 'buy') setDialog(hasAssets ? { type: 'tx', txType: 'buy' } : { type: 'asset' });
     else if (action === 'sell' || action === 'dividend' || action === 'deposit') setDialog({ type: 'tx', txType: action });
-    else if (action === 'price') setDialog(hasAssets ? { type: 'price' } : { type: 'asset' });
+    else if (action === 'price') setDialog(typedAssets ? { type: 'price' } : hasAssets ? null : { type: 'asset' });
     setParams((p) => (p.delete('action'), p), { replace: true });
-  }, [action, ready, hasAssets, setParams]);
+  }, [action, ready, hasAssets, typedAssets, setParams]);
 
   if (q.isPending) return <PageSkeleton />;
   if (q.isError)
@@ -146,7 +148,7 @@ export function InvestmentDetailPage() {
     { key: 'deposit', label: tl('إضافة رأس مال'), icon: <ArrowDownToLine />, onSelect: () => setDialog({ type: 'tx', txType: 'deposit' }) },
     { key: 'withdrawal', label: tl('سحب من المحفظة'), icon: <ArrowUpFromLine />, onSelect: () => setDialog({ type: 'tx', txType: 'withdrawal' }) },
     { key: 'dividend', label: tl('تسجيل توزيعات'), icon: <Coins />, onSelect: () => setDialog({ type: 'tx', txType: 'dividend' }) },
-    { key: 'price', label: tl('تحديث سعر'), icon: <Tag />, onSelect: () => setDialog({ type: 'price' }), disabled: !d.assets.length },
+    { key: 'price', label: tl('تحديث سعر'), icon: <Tag />, onSelect: () => setDialog({ type: 'price' }), disabled: !d.assets.some((a) => !a.autoPrices) },
     ...(byHoldings ? [] : [{ key: 'valuation', label: tl('تسجيل قيمة المحفظة'), icon: <LineChart />, onSelect: () => setDialog({ type: 'valuation' }) }]),
     { key: 'fee', label: tl('رسوم أو ضريبة'), icon: <Receipt />, onSelect: () => setDialog({ type: 'tx', txType: 'fee' }) },
     { key: 'alert', label: tl('تنبيه سعر'), icon: <BellPlus />, onSelect: () => setDialog({ type: 'alert' }), disabled: !d.assets.length },
@@ -340,16 +342,17 @@ export function InvestmentDetailPage() {
                 </div>
               )}
               <div>
-                <h3 className="mb-1 text-sm font-bold text-slate-800 dark:text-slate-100">{tl('الأسعار اليدوية المسجلة')}</h3>
+                <h3 className="mb-1 text-sm font-bold text-slate-800 dark:text-slate-100">{tl('الأسعار المسجلة')}</h3>
                 <RecordedPrices
                   portfolioId={d.portfolio.id}
-                  empty={<EmptyState compact icon={<Tag />} title={tl('لا توجد أسعار يدوية')} />}
+                  empty={<EmptyState compact icon={<Tag />} title={tl('لا توجد أسعار مسجلة')} />}
                   render={(p) => (
                       <li key={p.id} className="flex items-center gap-3 py-2.5 text-sm">
                         <div className="min-w-0 flex-1">
                           <p className="truncate font-semibold">{assetName(p.assetId)}</p>
                           <p className="text-xs text-slate-500">
                             {priceStamp(p)}
+                            {p.entryMethod === 'auto' ? ` · ${tl('تلقائي من {0}', [p.autoSource ?? '—'])}` : ''}
                             {p.note ? ` · ${p.note}` : ''}
                           </p>
                         </div>
@@ -357,12 +360,17 @@ export function InvestmentDetailPage() {
                         <Button size="icon-sm" variant="ghost" aria-label={tl('سجل تعديلات سعر {0} بتاريخ {1}', [assetName(p.assetId), priceStamp(p)])} title={tl('سجل التعديلات')} onClick={() => setDialog({ type: 'history', target: { kind: 'prices', id: p.id, title: tl('سعر {0} · {1}', [assetName(p.assetId), priceStamp(p)]) } })}>
                           <History className="size-4" />
                         </Button>
-                        <Button size="icon-sm" variant="ghost" aria-label={tl('تعديل سعر {0} بتاريخ {1}', [assetName(p.assetId), priceStamp(p)])} title={tl('تعديل')} onClick={() => setDialog({ type: 'price', record: p })}>
-                          <Pencil className="size-4" />
-                        </Button>
-                        <Button size="icon-sm" variant="ghost" aria-label={tl('حذف سعر {0} بتاريخ {1}', [assetName(p.assetId), priceStamp(p)])} title={tl('حذف')} onClick={() => setDialog({ type: 'deletePrice', record: p })}>
-                          <Trash2 className="size-4" />
-                        </Button>
+                        {/* An automatic price stays as it arrived: no edit or removal. */}
+                        {p.entryMethod !== 'auto' && (
+                          <>
+                            <Button size="icon-sm" variant="ghost" aria-label={tl('تعديل سعر {0} بتاريخ {1}', [assetName(p.assetId), priceStamp(p)])} title={tl('تعديل')} onClick={() => setDialog({ type: 'price', record: p })}>
+                              <Pencil className="size-4" />
+                            </Button>
+                            <Button size="icon-sm" variant="ghost" aria-label={tl('حذف سعر {0} بتاريخ {1}', [assetName(p.assetId), priceStamp(p)])} title={tl('حذف')} onClick={() => setDialog({ type: 'deletePrice', record: p })}>
+                              <Trash2 className="size-4" />
+                            </Button>
+                          </>
+                        )}
                       </li>
                   )}
                 />

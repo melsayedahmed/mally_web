@@ -59,7 +59,7 @@ export const START_TOPICS: GuideTopic[] = [
       'It appears once after you create your account, so you start with real figures instead of empty screens. Each step is saved immediately, so if you close the page you continue where you stopped, on any device.',
     ),
     elements: [
-      L('شريط تقدم بالخطوات: الترحيب، الملف الشخصي، ما تتابعه، الأرصدة الأولى، الإشعارات، الانتهاء.', 'A progress bar of the steps: welcome, profile, what you track, starting balances, notifications, done.'),
+      L('شريط تقدم بالخطوات: الترحيب، الملف الشخصي، الأرصدة الأولى، الإشعارات، الانتهاء.', 'A progress bar of the steps: welcome, profile, starting balances, notifications, done.'),
       L('حقول الاسم واسم العرض والدولة.', 'Fields for your name, display name and country.'),
       L('أرصدة اختيارية: النقدي (محفظة «كاش») والبنك والذهب.', 'Optional balances: cash (the «كاش» wallet), bank and gold.'),
     ],

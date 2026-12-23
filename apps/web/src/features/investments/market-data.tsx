@@ -32,7 +32,7 @@ import { useToast } from '../../components/ui/Toast';
 import { ApiError } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { formatDate } from '../../lib/format';
-import { type BulkPriceRowInput, useBenchmarkStatuses, useBulkIndexCloses, useBulkPriceSheet, useBulkPrices, useReferenceRateMutations, useReferenceRates } from './market-data-hooks';
+import { type BulkPriceRowInput, useAutoIndices, useBenchmarkStatuses, useBulkIndexCloses, useBulkPriceSheet, useBulkPrices, useReferenceRateMutations, useReferenceRates } from './market-data-hooks';
 
 const input =
   'w-full min-w-0 rounded-lg border-0 bg-white px-2.5 py-1.5 text-sm tabular-nums text-slate-900 ring-1 ring-inset ring-slate-300 placeholder:text-slate-400 focus:ring-2 focus:ring-inset focus:ring-emerald-600 dark:bg-slate-950 dark:text-white dark:ring-slate-700';
@@ -41,6 +41,8 @@ const errText = (e: unknown) => (e instanceof ApiError ? e.message : t('تعذر
 type Bar = { price: string; open: string; high: string; low: string; volume: string };
 const EMPTY: Bar = { price: '', open: '', high: '', low: '', volume: '' };
 const n = (v: string) => (v.trim() === '' ? null : v.trim());
+/** A listed stock whose prices arrive automatically from this day on: shown, not typed (the server refuses it too). */
+const autoOn = (r: Pick<BulkPriceSheetRow, 'autoPrices'>, date: string) => Boolean(r.autoPrices && date >= r.autoPrices.since);
 
 /** A sheet row's key for a pasted row: its symbol, else its name (normalized), else nothing. */
 function matcher(sheet: readonly BulkPriceSheetRow[]) {
@@ -138,7 +140,8 @@ export function DailyPricesPanel() {
   const [values, setValues] = useState<Record<string, Bar>>({});
   const [pasting, setPasting] = useState(false);
   const rows = useMemo(() => sheet.data ?? [], [sheet.data]);
-  const filled = rows.filter((r) => n(values[r.key]?.price ?? ''));
+  const filled = rows.filter((r) => !autoOn(r, date) && n(values[r.key]?.price ?? ''));
+  const automatic = rows.filter((r) => autoOn(r, date)).length;
   const submitted = useRef<BulkPriceSheetRow[]>([]);
   const save = useCheckedSave(
     (dryRun) => {
@@ -166,6 +169,11 @@ export function DailyPricesPanel() {
     <Card>
       <CardHeader title={t('أسعار يوم واحد')} subtitle={t('سطر لكل سهم: السهم الموجود في أكثر من محفظة يُسعَّر مرة واحدة ويُحفظ في كلها.')} />
       <div className="flex flex-col gap-4 p-4 sm:p-5">
+        {automatic > 0 && (
+          <p className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
+            {t('أسعار الأسهم المقيدة في البورصة بتتسجل تلقائياً كل 15 دقيقة أثناء الجلسة، وسعر الإغلاق بعدها — ومكتوب جنبها «تلقائي». هنا بتكتب بس أسعار الصناديق والأسهم اللي مش بتيجي تلقائياً.')}
+          </p>
+        )}
         <div className="flex flex-wrap items-end gap-3">
           <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
             {t('التاريخ')}
@@ -202,6 +210,7 @@ export function DailyPricesPanel() {
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {rows.map((r) => {
                 const fund = r.assetType === 'fund';
+                const auto = autoOn(r, date);
                 return (
                   <tr key={r.key} className={cn(r.quantity === '0' && 'bg-slate-50/60 dark:bg-slate-900/40')}>
                     <th scope="row" className="px-3 py-2 text-start font-normal">
@@ -222,6 +231,11 @@ export function DailyPricesPanel() {
                         {r.quantity === '0' && (
                           <Badge tone="neutral" dot={false}>
                             {t('مركز مغلق')}
+                          </Badge>
+                        )}
+                        {auto && (
+                          <Badge tone="success" dot={false}>
+                            {t('تلقائي')}
                           </Badge>
                         )}
                       </span>
@@ -246,10 +260,10 @@ export function DailyPricesPanel() {
                           inputMode={f === 'volume' ? 'numeric' : 'decimal'}
                           dir="ltr"
                           aria-label={`${FIELD_LABEL[f]} — ${r.name}`}
-                          placeholder={f === 'price' && fund ? t('NAV') : undefined}
-                          value={values[r.key]?.[f] ?? ''}
+                          placeholder={auto ? t('تلقائي') : f === 'price' && fund ? t('NAV') : undefined}
+                          value={auto ? '' : (values[r.key]?.[f] ?? '')}
                           onChange={set(r.key, f)}
-                          disabled={fund && f !== 'price'}
+                          disabled={auto || (fund && f !== 'price')}
                         />
                       </td>
                     ))}
@@ -289,6 +303,8 @@ export function DailyPricesPanel() {
             const unmatched: string[] = [];
             for (const p of parsed) {
               const r = match(p);
+              // A stock priced automatically that day takes nothing from the paste.
+              if (r && autoOn(r, date)) continue;
               if (!r || p.errors.length || (p.date && p.date !== date)) {
                 if (!r) unmatched.push(p.symbol ?? p.name ?? `#${p.line}`);
                 continue;
@@ -409,6 +425,9 @@ export function PriceHistoryPanel() {
           {t('الأعمدة: الرمز (أو الاسم)، التاريخ، الإغلاق، ثم اختيارياً الفتح والأعلى والأقل والحجم. التاريخ بصيغة 2026-11-20 أو 20/11/2026. الأسعار كما تداولت فعلاً (غير معدّلة): المنح والتجزئة تُسجَّل كإجراء مؤسسي والنظام يعدّل السلسلة بنفسه.')}
         </p>
         <p className="text-xs text-slate-500">
+          {t('الأسهم اللي أسعارها بتتسجل تلقائياً: تقدر تستورد لها الأيام اللي قبل بداية الأسعار التلقائية بس — وبعدها الأسعار بتيجي لوحدها.')}
+        </p>
+        <p className="text-xs text-slate-500">
           {t('قراءات خلال الجلسة: أضف عمود «الوقت» (11:00، أو بالثانية 11:02:37، أو 2:30 PM بتوقيت القاهرة) أو اكتب الوقت مع التاريخ (2026-11-20 11:02:37). السعر بدون وقت هو سعر الإغلاق الرسمي (14:30)، والقراءة الساعة 14:30 تُحفظ كسعر الإغلاق. الفتح والأعلى والأقل والحجم لسعر الإغلاق فقط. شاهدها في رسم السهم ← «يوم بالثانية».')}
         </p>
         <TextAreaField label={t('البيانات')} rows={7} value={text} onChange={(e) => (setMethod('paste'), setText(e.target.value), setRead(null))} dir="ltr" placeholder={'symbol,date,time,close,open,high,low,volume\nCOMI,2026-11-19,11:02:37,84.6\nCOMI,2026-11-19,,85.2,84,86,83.5,1250000'} />
@@ -456,12 +475,16 @@ export function PriceHistoryPanel() {
 /** Paste an index's readings with their time (to the second); they play back in the index chart's «يوم بالثانية». */
 export function IndexReadingsPanel() {
   const bulk = useBulkIndexCloses();
+  const autoIdx = useAutoIndices();
   const [text, setText] = useState('');
   const [read, setRead] = useState<PriceTableRow[] | null>(null);
   const known = useMemo(() => new Set<string>(MARKET_BENCHMARKS.map((b) => b.id)), []);
+  const autoById = useMemo(() => new Map((autoIdx.data ?? []).map((a) => [a.id, a])), [autoIdx.data]);
   const unknown = (r: PriceTableRow) => !r.benchmark || !known.has(r.benchmark);
-  const valid = (read ?? []).filter((r) => !r.errors.length && !unknown(r));
-  const bad = (read ?? []).filter((r) => r.errors.length || unknown(r));
+  // An index whose values arrive automatically that day takes no typed reading.
+  const automatic = (r: PriceTableRow) => Boolean(r.benchmark && r.date && autoOn({ autoPrices: autoById.get(r.benchmark) ?? null }, r.date));
+  const valid = (read ?? []).filter((r) => !r.errors.length && !unknown(r) && !automatic(r));
+  const bad = (read ?? []).filter((r) => r.errors.length || unknown(r) || automatic(r));
   const save = useCheckedSave(
     (dryRun) => bulk.mutateAsync({ dryRun, input: { method: 'paste', rows: valid.map((r) => ({ benchmark: r.benchmark!, date: r.date!, time: r.time, close: r.close! })) } }),
     () => (setText(''), setRead(null)),
@@ -493,7 +516,8 @@ export function IndexReadingsPanel() {
               <ul className="max-h-48 list-inside list-disc overflow-y-auto rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200 dark:bg-amber-950/40 dark:text-amber-200 dark:ring-amber-900">
                 {bad.slice(0, 50).map((r) => (
                   <li key={r.line}>
-                    {t('السطر {0}', [String(r.line)])}: {r.errors.length ? r.errors.join(' • ') : t('مؤشر غير معروف: {0}', [r.benchmark ?? ''])}
+                    {t('السطر {0}', [String(r.line)])}:{' '}
+                    {r.errors.length ? r.errors.join(' • ') : unknown(r) ? t('مؤشر غير معروف: {0}', [r.benchmark ?? '']) : t('قيم {0} بتتسجل تلقائياً — مش محتاج تكتبها', [r.benchmark ?? ''])}
                   </li>
                 ))}
               </ul>
@@ -611,13 +635,16 @@ const GROUPS: { key: MarketBenchmarkGroup; label: string }[] = [
 
 export function IndexValuesPanel() {
   const statuses = useBenchmarkStatuses();
+  const autoIdx = useAutoIndices();
   const bulk = useBulkIndexCloses();
   const [date, setDate] = useState(today());
   const [group, setGroup] = useState<MarketBenchmarkGroup>('main');
   const [values, setValues] = useState<Record<string, string>>({});
   const [pasting, setPasting] = useState(false);
   const byId = useMemo(() => new Map((statuses.data ?? []).map((s) => [s.id, s])), [statuses.data]);
-  const filled = MARKET_BENCHMARKS.filter((b) => n(values[b.id] ?? ''));
+  const autoById = useMemo(() => new Map((autoIdx.data ?? []).map((a) => [a.id, a])), [autoIdx.data]);
+  const isAuto = (id: string) => autoOn({ autoPrices: autoById.get(id) ?? null }, date);
+  const filled = MARKET_BENCHMARKS.filter((b) => !isAuto(b.id) && n(values[b.id] ?? ''));
   const save = useCheckedSave(
     (dryRun) => bulk.mutateAsync({ dryRun, input: { method: 'bulk', rows: filled.map((b) => ({ benchmark: b.id, date, time: null, close: values[b.id]!.trim() })) } }),
     () => setValues({}),
@@ -630,6 +657,11 @@ export function IndexValuesPanel() {
     <Card>
       <CardHeader title={t('قيم المؤشرات')} subtitle={t('قيم الإغلاق بالنقاط كما تنشرها البورصة — تُستخدم في المقارنة بمحافظك. لا يُخترع أي رقم: المؤشر بلا قيم يظهر بلا مقارنة.')} />
       <div className="flex flex-col gap-4 p-4 sm:p-5">
+        {autoById.size > 0 && (
+          <p className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
+            {t('{0} بتتسجل تلقائياً كل 15 دقيقة أثناء الجلسة وقيمة الإغلاق بعدها. باقي المؤشرات بتكتبها بنفسك.', [[...autoById.keys()].join(' · ')])}
+          </p>
+        )}
         <div className="flex flex-wrap items-end gap-3">
           <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
             {t('التاريخ')}
@@ -650,11 +682,17 @@ export function IndexValuesPanel() {
           {list.map((b) => {
             const s = byId.get(b.id);
             const l = last(s);
+            const auto = isAuto(b.id);
             return (
               <li key={b.id} className="grid grid-cols-1 items-center gap-2 px-3 py-2.5 sm:grid-cols-[1fr_auto_10rem]">
                 <div>
-                  <p className="text-sm font-semibold text-slate-900 dark:text-white" dir="ltr">
-                    {b.name}
+                  <p className="flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-white">
+                    <span dir="ltr">{b.name}</span>
+                    {auto && (
+                      <Badge tone="success" dot={false}>
+                        {t('تلقائي')}
+                      </Badge>
+                    )}
                   </p>
                   <p className="text-xs text-slate-500">{t(b.description)}</p>
                 </div>
@@ -675,7 +713,9 @@ export function IndexValuesPanel() {
                   inputMode="decimal"
                   dir="ltr"
                   aria-label={t('قيمة {0}', [b.name])}
-                  value={values[b.id] ?? ''}
+                  placeholder={auto ? t('تلقائي') : undefined}
+                  disabled={auto}
+                  value={auto ? '' : (values[b.id] ?? '')}
                   onChange={(e) => (save.setResult(null), setValues((v) => ({ ...v, [b.id]: e.target.value })))}
                 />
               </li>
@@ -706,7 +746,7 @@ export function IndexValuesPanel() {
                 unmatched.push(r.benchmark ?? `#${r.line}`);
                 continue;
               }
-              if (r.date && r.date !== date) continue;
+              if ((r.date && r.date !== date) || isAuto(r.benchmark)) continue;
               next[r.benchmark] = r.close ?? '';
               used++;
             }

@@ -15,8 +15,10 @@ export const useGamification = (enabled = true) =>
     queryKey: gamificationKeys.summary,
     queryFn: () => api.get<GamificationSummary>('/gamification'),
     enabled,
-    staleTime: 20_000,
-    refetchInterval: 120_000,
+    staleTime: 60_000,
+    // Every saved change refreshes it (App.tsx); the poll only catches what changes without one (a new day's
+    // challenges, another device), and only while the page is visible.
+    refetchInterval: 600_000,
   });
 
 export interface XpFilters {

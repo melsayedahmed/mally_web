@@ -1890,6 +1890,41 @@
         }
       }
     },
+    "market-today": {
+      "sourceHash": "5cb65eac029e6400",
+      "capturedAt": "2026-12-23T08:19:08.981Z",
+      "appVersion": "0.1.0+4939d39+changes",
+      "files": {
+        "ar": {
+          "desktop": {
+            "src": "/guide/shots/ar/desktop/market-today.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 85142
+          },
+          "mobile": {
+            "src": "/guide/shots/ar/mobile/market-today.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 76226
+          }
+        },
+        "en": {
+          "desktop": {
+            "src": "/guide/shots/en/desktop/market-today.jpg",
+            "width": 1440,
+            "height": 900,
+            "bytes": 89079
+          },
+          "mobile": {
+            "src": "/guide/shots/en/mobile/market-today.jpg",
+            "width": 780,
+            "height": 1688,
+            "bytes": 80517
+          }
+        }
+      }
+    },
     "master-data": {
       "sourceHash": "17a748dcf4c6de45",
       "capturedAt": "2026-12-08T09:39:28.479Z",

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { IsoDate } from '../dates';
 import type { MoneyString } from '../money';
 import { CONVERSION_RATE_SIDES, type ConversionSide } from '../currency/fx';
-import { currencyCode, entityId, isoDate, nonNegativeMoney, optionalIsoDate, optionalText, positiveMoney, rateValue, requiredText } from '../validation/primitives';
+import { currencyCode, entityId, foreignPaymentSchema, isoDate, nonNegativeMoney, optionalIsoDate, optionalText, positiveMoney, rateValue, requiredText } from '../validation/primitives';
 import {
   CREDIT_CARD_DUE_RULES,
   CREDIT_CARD_MIN_PAYMENT_TYPES,
@@ -164,6 +164,8 @@ export const creditCardPurchaseSchema = z
     categoryId: entityId,
     description: optionalText(200),
     notes: optionalText(),
+    /** Paid in another currency than the card's (0142): the card is charged its conversion (foreignPaymentSchema). */
+    foreign: foreignPaymentSchema.nullable().optional(),
     /** One per purchase the user confirms: a retried request returns the same purchase. */
     requestId: z.uuid({ error: t('قيمة غير صالحة') }).optional(),
   })

@@ -242,7 +242,12 @@ export function mcpRoutes(app: FastifyInstance, { db, appUrl, rateLimits, market
       market: marketData,
       today: () => today(),
       beforeWrite: () => consume(db, 'mcpWrite', `user:${caller.userId}`, rateLimits.mcpWrite),
-      onWrite: (tool, outcome) => logSecurityEvent(db, { kind: 'mcp_write', userId: caller.userId, client: client(req), detail: { connectionId: caller.connectionId, tool, outcome } }),
+      onWrite: (tool, outcome) => {
+        // The account changed (an AI client's write): its kept answers go (lib/user-cache.ts). This route answers
+        // outside the usual hooks (reply.hijack), so it says so itself, here and once the answer is out.
+        app.userCache?.bump(caller.userId);
+        return logSecurityEvent(db, { kind: 'mcp_write', userId: caller.userId, client: client(req), detail: { connectionId: caller.connectionId, tool, outcome } });
+      },
     });
     // Stateless: a fresh server and transport per request (any serverless instance can answer), plain JSON responses.
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
@@ -252,6 +257,7 @@ export function mcpRoutes(app: FastifyInstance, { db, appUrl, rateLimits, market
     raw.setHeader('Cache-Control', 'no-store');
     raw.setHeader('X-Content-Type-Options', 'nosniff');
     raw.on('close', () => {
+      if (caller.canWrite) app.userCache?.bump(caller.userId);
       void transport.close();
       void server.close();
     });

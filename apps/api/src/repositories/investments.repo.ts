@@ -19,6 +19,7 @@ import type {
 } from '@pfm/shared';
 import type { Queryable } from '../db/client';
 import { likePattern, mapRow, mapRows } from '../lib/rows';
+import { ASSET_AUTO_PRICES_SQL, syncAutoStockPrices } from './stock-auto-prices.repo';
 
 // ---------------------------------------------------------------- portfolios
 
@@ -57,7 +58,8 @@ export async function deletePortfolio(q: Queryable, id: number): Promise<void> {
 
 // ---------------------------------------------------------------- assets
 
-const ASSET = `a.id, a.portfolio_id, a.name, a.symbol, a.security_id, a.price_source, a.sector, a.asset_type, a.created_at`;
+/** An asset, with whether its prices arrive automatically (stock-auto-prices.repo). */
+const ASSET = `a.id, a.portfolio_id, a.name, a.symbol, a.security_id, a.price_source, a.sector, a.asset_type, a.created_at, ${ASSET_AUTO_PRICES_SQL} AS auto_prices`;
 
 export async function listAssets(q: Queryable, portfolioId?: number): Promise<Omit<InvestmentAsset, 'security'>[]> {
   const { rows } = await q.query(`SELECT ${ASSET} FROM investment_assets a ${portfolioId ? 'WHERE a.portfolio_id = $1' : ''} ORDER BY a.name, a.id`, portfolioId ? [portfolioId] : []);
@@ -216,7 +218,7 @@ export async function linkedWallets(q: Queryable, portfolioId?: number): Promise
 
 /** A reading's time as text: "HH:MM", or "HH:MM:SS" when its seconds are not zero (canonicalReadingTime). */
 export const timeText = (col: string) => `CASE WHEN extract(second FROM ${col}) = 0 THEN to_char(${col}, 'HH24:MI') ELSE to_char(${col}, 'HH24:MI:SS') END`;
-const PRICE = `id, asset_id, price, price_date, ${timeText('price_time')} AS price_time, note, open, high, low, volume, entry_method, created_at, updated_at`;
+const PRICE = `id, asset_id, price, price_date, ${timeText('price_time')} AS price_time, note, open, high, low, volume, entry_method, auto_source, created_at, updated_at`;
 /**
  * Chronological: by day, then time — a day's untimed price is its official close and sorts at 14:30 Cairo
  * (MARKET_CLOSE_TIME; no reading of a day with a close is at or after it) — then entry order. Days that hold only one
@@ -230,6 +232,7 @@ const UNION_PRICE_ORDER = "asset_id, price_date, coalesce(price_time, '14:30'), 
 const PRICE_ORDER_DESC = `price_date DESC, coalesce(price_time, ${CLOSE_TIME_SQL}) DESC, id DESC`;
 
 export async function listPrices(q: Queryable, assetIds: readonly number[]): Promise<InvestmentPriceRecord[]> {
+  await syncAutoStockPrices(q);
   if (!assetIds.length) return [];
   const { rows } = await q.query(`SELECT ${PRICE} FROM investment_prices WHERE asset_id = ANY($1::int[]) ORDER BY asset_id, ${PRICE_ORDER}`, [assetIds]);
   return mapRows<InvestmentPriceRecord>(rows);
@@ -241,6 +244,7 @@ export async function listPrices(q: Queryable, assetIds: readonly number[]): Pro
  * which uses nothing but the latest price; anything that needs the history uses `listPrices`.
  */
 export async function latestPrices(q: Queryable, assetIds: readonly number[]): Promise<InvestmentPriceRecord[]> {
+  await syncAutoStockPrices(q);
   if (!assetIds.length) return [];
   const { rows } = await q.query(
     `SELECT p.* FROM unnest($1::int[]) AS a(id)
@@ -258,6 +262,7 @@ export async function latestPrices(q: Queryable, assetIds: readonly number[]): P
 
 /** The days with a recorded price of any of these stocks, on or before `upTo`, newest first (at most `limit`). */
 export async function priceDates(q: Queryable, assetIds: readonly number[], upTo: IsoDate, limit: number): Promise<IsoDate[]> {
+  await syncAutoStockPrices(q);
   if (!assetIds.length) return [];
   const { rows } = await q.query<{ d: string }>(
     'SELECT DISTINCT price_date::text AS d FROM investment_prices WHERE asset_id = ANY($1::int[]) AND price_date <= $2 ORDER BY 1 DESC LIMIT $3',
@@ -272,6 +277,7 @@ export async function priceDates(q: Queryable, assetIds: readonly number[], upTo
  * figure or series from `since` on needs; nothing older.
  */
 export async function pricesSince(q: Queryable, assetIds: readonly number[], since: IsoDate): Promise<InvestmentPriceRecord[]> {
+  await syncAutoStockPrices(q);
   if (!assetIds.length) return [];
   const { rows } = await q.query(
     `SELECT * FROM (
@@ -296,6 +302,7 @@ export async function pricesSince(q: Queryable, assetIds: readonly number[], sin
  * their latest price — see `latestPrices`).
  */
 export async function pricesOfOneStock(q: Queryable, assetIds: readonly number[], assetId: number): Promise<InvestmentPriceRecord[]> {
+  await syncAutoStockPrices(q);
   if (!assetIds.length) return [];
   const { rows } = await q.query(
     `SELECT * FROM (
@@ -323,6 +330,7 @@ export async function priceCount(q: Queryable, portfolioId: number): Promise<num
 
 /** One page of a portfolio's recorded prices (optionally one stock's), newest first — as the detail used to list them. */
 export async function pricePage(q: Queryable, portfolioId: number, assetId: number | null, limit: number, offset: number): Promise<{ items: InvestmentPriceRecord[]; total: number }> {
+  await syncAutoStockPrices(q);
   const where = 'asset_id IN (SELECT id FROM investment_assets WHERE portfolio_id = $1) AND ($2::int IS NULL OR asset_id = $2)';
   const [page, count] = await Promise.all([
     q.query(`SELECT ${PRICE} FROM investment_prices WHERE ${where} ORDER BY ${PRICE_ORDER_DESC} LIMIT $3 OFFSET $4`, [portfolioId, assetId, limit, offset]),
@@ -391,7 +399,7 @@ export async function upsertPrice(q: Queryable, assetId: number, v: PriceValues)
     `INSERT INTO investment_prices (asset_id, price, price_date, note, open, high, low, volume, entry_method, request_id) VALUES ($1, $2, $3, $4, $6, $7, $8, $9, $10, $11)
      ON CONFLICT (asset_id, price_date) WHERE price_time IS NULL DO UPDATE SET price = EXCLUDED.price, note = EXCLUDED.note,
        open = EXCLUDED.open, high = EXCLUDED.high, low = EXCLUDED.low, volume = EXCLUDED.volume, entry_method = EXCLUDED.entry_method,
-       request_id = coalesce(EXCLUDED.request_id, investment_prices.request_id)
+       stock_quote_id = NULL, auto_source = NULL, request_id = coalesce(EXCLUDED.request_id, investment_prices.request_id)
      RETURNING id, $5::numeric IS NULL OR price <> $5::numeric AS changed`,
     [assetId, v.price, v.priceDate, v.note, old?.price ?? null, bar.open, bar.high, bar.low, bar.volume, method, v.requestId ?? null],
   );
@@ -413,7 +421,7 @@ export async function updatePrice(q: Queryable, id: number, v: PriceValues): Pro
   );
   // A reading with a time carries no bar; a day's price keeps its bar unless a new one is given (or it no longer fits).
   const bar = v.priceTime !== null ? { open: null, high: null, low: null, volume: null } : mergedBar(v.price, barOf(v), before.rows[0] ?? null);
-  await q.query('UPDATE investment_prices SET price = $1, price_date = $2, price_time = $3, note = $4, open = $6, high = $7, low = $8, volume = $9 WHERE id = $5', [
+  await q.query("UPDATE investment_prices SET price = $1, price_date = $2, price_time = $3, note = $4, open = $6, high = $7, low = $8, volume = $9, entry_method = CASE WHEN entry_method = 'auto' THEN 'single' ELSE entry_method END, stock_quote_id = NULL, auto_source = NULL WHERE id = $5", [
     v.price,
     v.priceDate,
     v.priceTime,
@@ -449,6 +457,7 @@ export interface StoredPricePoint {
 
 /** Every price (closes and readings) of these assets from `from` to `to`, in chronological order. */
 export async function pricesBetween(q: Queryable, assetIds: readonly number[], from: string, to: string): Promise<StoredPricePoint[]> {
+  await syncAutoStockPrices(q);
   if (!assetIds.length) return [];
   const { rows } = await q.query<{ asset_id: number; price_date: string; time: string | null; price: string; high: string | null; low: string | null }>(
     `SELECT asset_id, price_date, ${timeText('price_time')} AS time, price::text, high::text, low::text
@@ -468,7 +477,8 @@ export async function bulkUpsertReadings(q: Queryable, rows: readonly { assetId:
   const { rows: out } = await q.query<{ id: number }>(
     `INSERT INTO investment_prices AS p (asset_id, price_date, price_time, price, entry_method)
        SELECT a, d, tm, pr, $5 FROM unnest($1::int[], $2::date[], $3::time[], $4::numeric[]) AS x(a, d, tm, pr)
-     ON CONFLICT (asset_id, price_date, price_time) WHERE price_time IS NOT NULL DO UPDATE SET price = EXCLUDED.price, entry_method = EXCLUDED.entry_method
+     ON CONFLICT (asset_id, price_date, price_time) WHERE price_time IS NOT NULL DO UPDATE SET price = EXCLUDED.price, entry_method = EXCLUDED.entry_method,
+       stock_quote_id = NULL, auto_source = NULL
        WHERE p.price <> EXCLUDED.price
      RETURNING p.id`,
     [rows.map((r) => r.assetId), rows.map((r) => r.date), rows.map((r) => r.time), rows.map((r) => r.price), method],
@@ -494,6 +504,8 @@ export async function bulkUpsertPrices(
      ON CONFLICT (asset_id, price_date) WHERE price_time IS NULL DO UPDATE SET
        price = EXCLUDED.price,
        entry_method = EXCLUDED.entry_method,
+       stock_quote_id = NULL,
+       auto_source = NULL,
        open = CASE WHEN num_nonnulls(EXCLUDED.open, EXCLUDED.high, EXCLUDED.low, EXCLUDED.volume) > 0 THEN EXCLUDED.open
                    WHEN (p.high IS NULL OR (p.high >= EXCLUDED.price AND (p.open IS NULL OR p.high >= p.open))) AND (p.low IS NULL OR (p.low <= EXCLUDED.price AND (p.open IS NULL OR p.low <= p.open))) THEN p.open END,
        high = CASE WHEN num_nonnulls(EXCLUDED.open, EXCLUDED.high, EXCLUDED.low, EXCLUDED.volume) > 0 THEN EXCLUDED.high
@@ -559,7 +571,9 @@ export async function auditHistory(q: Queryable, table: 'investment_prices' | 'i
 
 // ---------------------------------------------------------------- market data (read only)
 
-const SECURITY = 'id, exchange, symbol, name_en, name_ar, isin, currency, provider, verified_at';
+const SECURITY = 'id, exchange, symbol, name_en, name_ar, isin, currency, provider, sector, industry, verified_at';
+/** Without a licensed provider: the stocks an admin entered and the automatic list of listed stocks (0146). */
+const OWN_LIST = "AND provider IN ('manual', 'tradingview')";
 
 export async function getSecurity(q: Queryable, id: number): Promise<(MarketSecurity & { active: boolean }) | null> {
   const { rows } = await q.query(`SELECT ${SECURITY}, active FROM market_securities WHERE id = $1`, [id]);
@@ -576,7 +590,7 @@ export async function securitiesByIds(q: Queryable, ids: readonly number[]): Pro
 export async function searchSecurities(q: Queryable, text: string, adminOnly = false, limit = 20): Promise<MarketSecurity[]> {
   const pattern = likePattern(text);
   const { rows } = await q.query(
-    `SELECT ${SECURITY} FROM market_securities WHERE active ${adminOnly ? "AND provider = 'manual'" : ''} AND (symbol ILIKE $1 OR name_en ILIKE $1 OR name_ar ILIKE $1 OR isin ILIKE $1)
+    `SELECT ${SECURITY} FROM market_securities WHERE active ${adminOnly ? OWN_LIST : ''} AND (symbol ILIKE $1 OR name_en ILIKE $1 OR name_ar ILIKE $1 OR isin ILIKE $1)
       ORDER BY (symbol = upper($2)) DESC, symbol LIMIT $3`,
     [pattern, text.trim(), limit],
   );
@@ -584,7 +598,7 @@ export async function searchSecurities(q: Queryable, text: string, adminOnly = f
 }
 
 export async function countSecurities(q: Queryable, adminOnly = false): Promise<number> {
-  const { rows } = await q.query<{ n: number }>(`SELECT count(*)::int AS n FROM market_securities WHERE active ${adminOnly ? "AND provider = 'manual'" : ''}`);
+  const { rows } = await q.query<{ n: number }>(`SELECT count(*)::int AS n FROM market_securities WHERE active ${adminOnly ? OWN_LIST : ''}`);
   return rows[0]!.n;
 }
 

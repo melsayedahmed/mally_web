@@ -1,4 +1,4 @@
-import { BrainCircuit, CalendarClock, Cloud, Eye, FileText, Goal, Layers, Layers3, Receipt, Sparkles, Table2, Ticket } from 'lucide-react';
+import { Activity, BrainCircuit, CalendarClock, Cloud, Eye, FileText, Goal, Layers, Layers3, Receipt, Sparkles, Table2, Ticket } from 'lucide-react';
 import { Link, useLocation } from 'react-router';
 import { segment, segmented } from '../../components/ui/Filters';
 import { cn } from '../../lib/cn';
@@ -6,6 +6,7 @@ import { t } from '@pfm/shared';
 
 const SECTIONS = [
   { to: '/investments', label: t('المحافظ الاستثمارية'), short: t('محافظ الأسهم'), icon: Layers },
+  { to: '/investments/market', label: t('السوق اليوم'), short: t('السوق'), icon: Activity },
   { to: '/investments/intelligence', label: t('ذكاء الاستثمار'), short: t('الذكاء'), icon: BrainCircuit },
   { to: '/investments/prices', label: t('بيانات السوق'), short: t('الأسعار'), icon: Table2 },
   { to: '/investments/watchlist', label: t('قائمة المتابعة'), short: t('المتابعة'), icon: Eye },

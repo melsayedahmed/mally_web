@@ -202,7 +202,8 @@ describe('one place for every route', () => {
   const src = (p: string) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
 
   it('is mounted once beside the routes, and the browser’s own restoration is turned off', () => {
-    expect(src('App.tsx')).toMatch(/<ScrollManager \/>\s*<Routes>/);
+    // Outside the pages' Suspense: a page loading for the first time never unmounts it.
+    expect(src('App.tsx')).toMatch(/<ScrollManager \/>\s*<Suspense fallback=\{<Spinner \/>\}>\s*<Routes>/);
     expect(src('components/layout/ScrollManager.tsx')).toContain("scrollRestoration = 'manual'");
   });
 

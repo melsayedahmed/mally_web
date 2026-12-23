@@ -1,6 +1,6 @@
 /**
- * Gold or silver price history: the prices recorded in «سعر الذهب اليوم» /
- * «سعر الفضة اليوم», one metal and one karat (or fineness) at a time (never mixed), drawn with the stock price chart (PriceLineChart and
+ * Gold or silver price history: the prices in «أسعار الذهب اليوم» /
+ * «أسعار الفضة اليوم» (fetched automatically since 0144; older ones typed by hand), one metal and one karat (or fineness) at a time (never mixed), drawn with the stock price chart (PriceLineChart and
  * its period logic). One point per day — the day's latest price, the one the
  * gold module uses; the day's recorded updates are listed with it. Nothing
  * is drawn between recorded days but a straight line, and nothing is invented.
@@ -26,7 +26,12 @@ const UNIT = t('ج.م/جم');
 
 /** The chart's series: one karat, one side (buy or sell), one point per recorded day. */
 export function goldChartPoints(points: readonly GoldPriceHistoryPoint[], side: Side): PriceChartPoint[] {
-  return points.map((p) => ({ date: p.date, price: side === 'buy' ? p.buyPricePerGram : p.sellPricePerGram, source: 'manual', dataType: 'manual', provider: null }));
+  // An automatic price is drawn as fetched data (its site in the tooltip); a typed one as a manual price.
+  return points.map((p) => ({
+    date: p.date,
+    price: side === 'buy' ? p.buyPricePerGram : p.sellPricePerGram,
+    ...(p.autoSource ? { source: 'provider' as const, dataType: 'delayed' as const, provider: p.autoSource } : { source: 'manual' as const, dataType: 'manual' as const, provider: null }),
+  }));
 }
 
 const signed = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${formatPrice(String(Math.abs(v)))}`;
@@ -68,7 +73,7 @@ export function GoldPriceHistoryPanel({ metal = 'gold' }: { metal?: Metal }) {
     <Card>
       <CardHeader
         title={silver ? t('تاريخ سعر الفضة') : t('تاريخ سعر الذهب')}
-        subtitle={silver ? t('بالجنيه المصري للجرام ({0}) · الأسعار التي سجلتها في «سعر الفضة اليوم» لكل عيار على حدة', [UNIT]) : t('بالجنيه المصري للجرام ({0}) · الأسعار التي سجلتها في «سعر الذهب اليوم» لكل عيار على حدة', [UNIT])}
+        subtitle={t('بالجنيه المصري للجرام ({0}) · الأسعار التلقائية لكل عيار على حدة', [UNIT])}
         icon={<LineChart className="size-4" />}
       />
       <section aria-label={silver ? t('رسم سعر الفضة') : t('رسم سعر الذهب')} className="flex flex-col gap-3 p-4 sm:p-5">
@@ -116,11 +121,7 @@ export function GoldPriceHistoryPanel({ metal = 'gold' }: { metal?: Metal }) {
             compact
             icon={<LineChart />}
             title={t('لا توجد أسعار مسجلة لـ {0}', [label(karat)])}
-            description={
-              silver
-                ? t('سجّل سعر هذا العيار من «سعر الفضة اليوم» في تاريخين مختلفين على الأقل ليظهر الرسم. لا يعرض التطبيق أسعاراً لم تُسجَّل.')
-                : t('سجّل سعر هذا العيار من «سعر الذهب اليوم» في تاريخين مختلفين على الأقل ليظهر الرسم. لا يعرض التطبيق أسعاراً لم تُسجَّل.')
-            }
+            description={t('الرسم بيظهر لما يبقى فيه سعر لهذا العيار في يومين مختلفين على الأقل — الأسعار بتيجي تلقائياً كل 6 ساعات.')}
           />
         ) : !w.available ? (
           <EmptyState
@@ -138,7 +139,7 @@ export function GoldPriceHistoryPanel({ metal = 'gold' }: { metal?: Metal }) {
         )}
 
         <p className="text-xs leading-5 text-slate-500">
-          {t('أسعار يدوية أدخلتها بنفسك — ليست بيانات سوق آلية. نقطة واحدة لكل يوم (آخر سعر حفظته فيه، وهو المستخدم في صفحة الذهب والفضة).')}
+          {t('أسعار بتتجاب تلقائياً كل 6 ساعات (والأقدم منها أسعار كنت كتبتها بإيدك). نقطة واحدة لكل يوم: آخر سعر فيه، وهو المستخدم في صفحة الذهب والفضة.')}
           {w.available && t(' التغير من {0} إلى {1}.', [formatShortDate(w.baseline.date), formatShortDate(w.last.date)])}
         </p>
       </section>

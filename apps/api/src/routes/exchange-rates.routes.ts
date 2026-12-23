@@ -19,7 +19,7 @@ export function exchangeRateRoutes(app: FastifyInstance, db: Database) {
   });
 
   /** Every saved rate, newest effective date first within each pair. */
-  app.get('/api/exchange-rates', async () => ({ data: await currency.listRates(db) }));
+  app.get('/api/exchange-rates', async () => ({ data: await currency.listRates(db, { recentAuto: true }) }));
   app.post('/api/exchange-rates', async (req, reply) => {
     return reply.status(201).send({ data: await currency.createRate(db, validate(exchangeRateCreateSchema, req.body)) });
   });

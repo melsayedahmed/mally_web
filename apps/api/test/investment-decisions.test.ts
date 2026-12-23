@@ -140,6 +140,8 @@ describe('monitoring', () => {
 
   it('several readings earn the daily stock-price XP once, as before: monitoring awards nothing', async () => {
     const { a } = await setup();
+    // The rule is off since 0145 (listed stocks are priced automatically); switched on, it behaves as before.
+    await ctx.rawDb.query(`UPDATE xp_rules SET enabled = true WHERE action = 'daily_stock_prices'`);
     for (const t of ['10:00', '11:00', '12:00']) await price(a, '40', d(1), t);
     // Sixty-three prices saved today, with monitoring after each: the daily stock-price XP once, no other XP.
     const rows = (await ctx.rawDb.query<{ action: string; n: number }>('SELECT action, count(*)::int AS n FROM xp_transactions WHERE user_id = $1 GROUP BY action', [ctx.user.id])).rows;

@@ -27,7 +27,7 @@ import { FinanceDecimal, Money, type MoneyInput, type MoneyString } from '../mon
 import { isLedgerCurrency } from './catalog';
 
 /** The currencies a wallet or card can be kept in, besides the account's own. */
-export const SUPPORTED_CURRENCIES = ['EGP', 'USD'] as const;
+export const SUPPORTED_CURRENCIES = ['EGP', 'USD', 'EUR', 'GBP', 'SAR', 'AED', 'QAR'] as const;
 
 /**
  * The currencies this account's wallets and cards can use: the account's own
@@ -158,6 +158,8 @@ export interface ExchangeRateEntry {
   updatedAt: string;
   /** Transfers that applied this entry (an entry in use stays in the history). */
   usageCount: number;
+  /** Fetched automatically (0143): the market's mid rate from a public rate service, named in `notes`. */
+  auto: boolean;
 }
 
 export function rateOf(entry: Pick<ExchangeRateEntry, 'buyRate' | 'sellRate' | 'midRate'>, side: RateSide): RateString | null {

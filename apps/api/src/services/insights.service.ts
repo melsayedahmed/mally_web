@@ -632,25 +632,17 @@ function notificationUrl(a: SmartAlert): string {
 }
 
 /**
- * Every account with records (the daily job): the net worth snapshot for all of them; smart-alert notifications
- * only for accounts that use the mobile app — a phone registered for notifications, or alert settings saved there.
- * The website has no alert settings yet, so a website-only account gets no new notifications (user's decision,
- * 2026-12-07).
+ * Every account with records (the daily job): the net worth snapshot and the smart-alert notifications, for the
+ * website and the app alike (since 2026-12-22; before, only accounts that used the app got them). An account turns
+ * them off with its "financial" notification setting, or one alert at a time from the app's alert settings.
  */
 export async function dailyInsightsForAll(db: Database, market: MarketData, today: IsoDate, onError?: (userId: number, err: unknown) => void): Promise<{ users: number; notified: number }> {
-  const { rows } = await db.query<{ id: number; alerts: boolean }>(
-    `SELECT u.id,
-            EXISTS (SELECT 1 FROM mobile_push_devices d WHERE d.user_id = u.id) OR EXISTS (SELECT 1 FROM alert_settings s WHERE s.user_id = u.id) AS alerts
-       FROM users u WHERE u.status = 'active' AND EXISTS (SELECT 1 FROM wallets w WHERE w.user_id = u.id) ORDER BY u.id`,
+  const { rows } = await db.query<{ id: number }>(
+    `SELECT u.id FROM users u WHERE u.status = 'active' AND EXISTS (SELECT 1 FROM wallets w WHERE w.user_id = u.id) ORDER BY u.id`,
   );
   const out = { users: 0, notified: 0 };
-  for (const { id, alerts } of rows) {
+  for (const { id } of rows) {
     try {
-      if (!alerts) {
-        await runAsTenant(db, id, (t) => recordNetWorth(t, market, today));
-        out.users++;
-        continue;
-      }
       // Computed in the account's own scope; notifications are written by the system connection (as every reminder is).
       const notices = await runAsTenant(db, id, (t) => dailyInsights(t, market, today));
       out.users++;

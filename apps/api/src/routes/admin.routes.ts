@@ -20,15 +20,20 @@ import { readThresholds, updateThresholds } from '../services/monitoring.service
 import { monitoringHistory } from '../services/monitoring-history.service';
 import type { RequestMetrics } from '../lib/request-metrics';
 import * as notifications from '../services/notifications.service';
-import { pushNewNotifications } from '../services/push.service';
-import { wakeAllDevices } from '../services/mobile-push.service';
+import { pushNewNotifications, pushToUser } from '../services/push.service';
+import { wakeAllDevices, wakeUserDevices } from '../services/mobile-push.service';
 import type { FcmConfig } from '../lib/fcm';
 import { deliverEmails } from '../services/email-delivery.service';
 import type { Mailer } from '../lib/mailer';
 import { processAllDue } from '../services/recurring.service';
 import type { VapidConfig } from '../lib/web-push';
 import { creditCardReminders } from '../services/credit-card.service';
-import { generateReminders } from '../services/reminders.service';
+import { generateReminders, streakReminders } from '../services/reminders.service';
+import { refreshFxRates } from '../market-data/fx-rates';
+import { refreshMetalPrices } from '../market-data/metal-prices';
+import { HISTORY_PER_FETCH, backfillStockHistory, refreshStockPrices } from '../market-data/stock-prices';
+import { syncAllHolders } from '../services/stock-auto-prices.service';
+import { plannedReminders } from '../services/planned-reminders.service';
 import { dailyInsightsForAll } from '../services/insights.service';
 import { finalizeLeagues, gamificationStats } from '../gamification/platform';
 import { type MarketData, NO_MARKET_DATA } from '../market-data/provider';
@@ -282,6 +287,11 @@ export function adminRoutes(
         req.log.error({ err }, 'Insights failed');
         return null;
       });
+      // Reminders that need each account's own figures (asset installments, payday, goals and life events).
+      const planned = await plannedReminders(db, marketData, today(), (userId, err) => req.log.error({ err, userId }, 'Planned reminders failed for an account')).catch((err: unknown) => {
+        req.log.error({ err }, 'Planned reminders failed');
+        return null;
+      });
       // Last: wake devices of accounts with new unread notifications (reminders and schedules above included).
       const push = await pushNewNotifications(db, vapid).catch((err: unknown) => {
         req.log.error({ err }, 'Push delivery failed');
@@ -300,12 +310,111 @@ export function adminRoutes(
       step('concentration', concentration);
       step('decisions', decisions);
       step('insights', insightsRun);
+      step('planned', planned);
       steps.recurring = 'ok';
       step('push', push, vapid === null);
       step('appPush', appPush, fcm === null);
       step('email', email, !mailer);
       await finishJobRun(db, run, steps);
-      return { data: { snapshot: true, reminders, cardReminders, leagues, market, alerts, concentration, recurring: recurringRun, insights: insightsRun, push, appPush, email } };
+      return { data: { snapshot: true, reminders, cardReminders, leagues, market, alerts, concentration, recurring: recurringRun, insights: insightsRun, planned, push, appPush, email } };
+    } catch (err) {
+      await finishJobRun(db, run, steps, true);
+      throw err;
+    }
+  });
+
+  /**
+   * The exchange rates (the VPS scheduler calls it at 9:00 and 21:00 Cairo time, and once when it starts): the
+   * first good answer of the free rate services becomes today's rates (market-data/fx-rates.ts). Idempotent: a
+   * second call the same day replaces that day's rates.
+   */
+  app.get('/api/internal/fx-rates', { config: { public: true } }, async (req, reply) => {
+    if (!cronAuthorized(req.headers.authorization)) return reply.status(404).send(notFound);
+    const run = await startJobRun(db, 'fx_rates');
+    try {
+      const result = await refreshFxRates(db);
+      await finishJobRun(db, run, { fetch: result.source ? 'ok' : 'failed' }, !result.source);
+      if (!result.source) req.log.error({ tried: result.tried }, 'No exchange rate source answered');
+      return { data: result };
+    } catch (err) {
+      await finishJobRun(db, run, { fetch: 'failed' }, true);
+      throw err;
+    }
+  });
+
+  /**
+   * Gold and silver prices (the VPS scheduler calls it every 6 hours, Cairo time, and once when it starts): the first
+   * good answer of the Egyptian gold-price sites becomes this fetch's prices, else the world price moved by the last
+   * local gap (market-data/metal-prices.ts). Each call adds one reading per purity.
+   */
+  app.get('/api/internal/metal-prices', { config: { public: true } }, async (req, reply) => {
+    if (!cronAuthorized(req.headers.authorization)) return reply.status(404).send(notFound);
+    const run = await startJobRun(db, 'metal_prices');
+    try {
+      const result = await refreshMetalPrices(db);
+      const steps: Record<string, JobStepResult> = Object.fromEntries(result.metals.map((m) => [m.metal, m.local ? 'ok' : 'failed']));
+      await finishJobRun(db, run, steps, result.metals.every((m) => !m.source));
+      for (const m of result.metals) if (!m.local) req.log.error({ metal: m.metal, used: m.source, tried: m.tried, world: result.world }, 'No local metal price source answered');
+      return { data: result };
+    } catch (err) {
+      await finishJobRun(db, run, { gold: 'failed', silver: 'failed' }, true);
+      throw err;
+    }
+  });
+
+  /**
+   * EGX prices (the VPS scheduler calls it every 15 minutes during the session, after the close, and once when it
+   * starts): the first source that answers gives the readings of the moment and the closes, and once a day the list of
+   * listed stocks (market-data/stock-prices.ts). Then six months of history for some stocks still without it (all of
+   * them with ?history=all, the scheduler's call at start). Then every account holding a listed stock gets its copy,
+   * its alerts and decisions are checked, and the devices of accounts with a new notice are woken. Idempotent: a
+   * reading or an unchanged close is kept once, and a stock's history is read once.
+   */
+  app.get('/api/internal/stock-prices', { config: { public: true } }, async (req, reply) => {
+    if (!cronAuthorized(req.headers.authorization)) return reply.status(404).send(notFound);
+    const run = await startJobRun(db, 'stock_prices');
+    try {
+      const result = await refreshStockPrices(db);
+      if (!result.source) req.log.error({ tried: result.tried }, 'No stock price source answered');
+      const all = (req.query as { history?: string } | undefined)?.history === 'all';
+      const history = await backfillStockHistory(db, all ? { limit: 1_000, budgetMs: 4 * 60_000 } : { limit: HISTORY_PER_FETCH, budgetMs: 60_000 }).catch((err: unknown) => (req.log.error({ err }, 'Stock price history failed'), null));
+      const holders = await syncAllHolders(db, marketData, today(), (userId, err) => req.log.error({ err, userId }, 'Automatic stock prices failed for an account'));
+      let woken = true;
+      for (const userId of holders.notified) {
+        if (vapid) await pushToUser(db, vapid, userId).catch((err: unknown) => ((woken = false), req.log.error({ err, userId }, 'Push delivery failed')));
+        if (fcm) await wakeUserDevices(db, fcm, userId).catch((err: unknown) => ((woken = false), req.log.error({ err, userId }, 'App notification delivery failed')));
+      }
+      await finishJobRun(db, run, { fetch: result.source ? 'ok' : 'failed', history: history ? 'ok' : 'failed', accounts: holders.failed ? 'failed' : 'ok', push: woken ? 'ok' : 'failed' }, !result.source);
+      return { data: { ...result, history, holders: { accounts: holders.accounts, stocks: holders.stocks, notices: holders.notices, failed: holders.failed } } };
+    } catch (err) {
+      await finishJobRun(db, run, { fetch: 'failed' }, true);
+      throw err;
+    }
+  });
+
+  /**
+   * The evening job (the VPS scheduler calls it in the evening, Cairo time): streaks that end tonight unless something
+   * is recorded today, then the devices of accounts with new notifications are woken. Idempotent (dedupe keys).
+   */
+  app.get('/api/internal/evening-jobs', { config: { public: true } }, async (req, reply) => {
+    if (!cronAuthorized(req.headers.authorization)) return reply.status(404).send(notFound);
+    const run = await startJobRun(db, 'evening');
+    const steps: Record<string, JobStepResult> = {};
+    try {
+      const streaks = await streakReminders(db, today());
+      steps.streaks = 'ok';
+      const push = await pushNewNotifications(db, vapid).catch((err: unknown) => {
+        req.log.error({ err }, 'Push delivery failed');
+        return null;
+      });
+      steps.push = vapid === null ? 'skipped' : push === null ? 'failed' : 'ok';
+      const appPush = await wakeAllDevices(db, fcm).catch((err: unknown) => {
+        req.log.error({ err }, 'App notification delivery failed');
+        return null;
+      });
+      steps.appPush = fcm === null ? 'skipped' : appPush === null ? 'failed' : 'ok';
+      await finishJobRun(db, run, steps);
+      return { data: { streaks, push, appPush } };
     } catch (err) {
       await finishJobRun(db, run, steps, true);
       throw err;

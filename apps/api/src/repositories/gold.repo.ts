@@ -5,6 +5,7 @@
  */
 import type { GoldCalculatorRow, GoldKarat, Metal, MetalPurity, GoldPrice, GoldPriceUpsert, GoldTransaction, GoldTransactionType, GoldWeightPriceItem, GoldWeightPriceUpsert, IsoDate, GramsString, MoneyString } from '@pfm/shared';
 import type { Queryable } from '../db/client';
+import { readMemo } from '../lib/read-memo';
 import { buildInsert, buildUpdate, mapRow, mapRows } from '../lib/rows';
 
 type Row = Record<string, unknown>;
@@ -106,6 +107,37 @@ export async function deleteWeightPrice(q: Queryable, id: number): Promise<boole
 
 // ---------------------------------------------------------------- market prices
 
+/**
+ * Copy the automatic prices fetched since the account last saw them (metal_prices, 0144) into its own prices: each
+ * reading becomes an update in gold_price_updates (once — metal_price_id), and each day's latest reading becomes that
+ * day's price in gold_pricing. Readings older than 400 days are not copied. Once per request; a no-op on a database
+ * older than 0144 or when nothing new was fetched.
+ */
+export async function syncAutoPrices(q: Queryable): Promise<void> {
+  return readMemo('syncAutoMetalPrices', async () => {
+    const { rows: has } = await q.query<{ ok: boolean }>(`SELECT to_regclass('metal_prices') IS NOT NULL AS ok`);
+    if (!has[0]?.ok) return;
+    await q.query(
+      `WITH seen AS (SELECT coalesce(max(metal_price_id), 0) AS id FROM gold_price_updates WHERE metal_price_id IS NOT NULL),
+       fresh AS (SELECT m.* FROM metal_prices m, seen WHERE m.id > seen.id AND m.price_date >= current_date - 400),
+       updates AS (
+         INSERT INTO gold_price_updates (date, karat, buy_price_per_gram, sell_price_per_gram, cashback_per_gram, source, metal, auto_source, metal_price_id, recorded_at)
+         SELECT price_date, purity, buy_per_gram, sell_per_gram, 0, 'auto', metal, source, id, fetched_at FROM fresh
+         ON CONFLICT (user_id, metal_price_id) WHERE metal_price_id IS NOT NULL DO NOTHING
+       )
+       INSERT INTO gold_pricing (date, karat, buy_price_per_gram, sell_price_per_gram, cashback_per_gram, metal, auto_source)
+       SELECT DISTINCT ON (m.metal, m.purity, m.price_date) m.price_date, m.purity, m.buy_per_gram, m.sell_per_gram, 0, m.metal, m.source
+         FROM metal_prices m
+        WHERE (m.metal, m.purity, m.price_date) IN (SELECT metal, purity, price_date FROM fresh)
+        ORDER BY m.metal, m.purity, m.price_date, m.fetched_at DESC, m.id DESC
+       ON CONFLICT (user_id, date, karat) DO UPDATE SET buy_price_per_gram = EXCLUDED.buy_price_per_gram,
+         sell_price_per_gram = EXCLUDED.sell_price_per_gram, cashback_per_gram = EXCLUDED.cashback_per_gram, auto_source = EXCLUDED.auto_source
+       WHERE (gold_pricing.buy_price_per_gram, gold_pricing.sell_price_per_gram, gold_pricing.cashback_per_gram, gold_pricing.auto_source)
+         IS DISTINCT FROM (EXCLUDED.buy_price_per_gram, EXCLUDED.sell_price_per_gram, EXCLUDED.cashback_per_gram, EXCLUDED.auto_source)`,
+    );
+  });
+}
+
 /** Latest recorded price per karat (gold) or fineness (silver). */
 export async function latestPrices(q: Queryable, metal: Metal = 'gold'): Promise<GoldPrice[]> {
   const { rows } = await q.query<Row>('SELECT DISTINCT ON (karat) * FROM gold_pricing WHERE metal = $1 ORDER BY karat DESC, date DESC', [metal]);
@@ -139,19 +171,28 @@ export async function insertPriceUpdate(q: Queryable, input: GoldPriceUpsert): P
 }
 
 /** One karat's daily prices, oldest first. */
-export async function priceDays(q: Queryable, metal: Metal, karat: MetalPurity): Promise<{ date: IsoDate; buyPricePerGram: MoneyString; sellPricePerGram: MoneyString; cashbackPerGram: MoneyString; savedAt: string }[]> {
+export async function priceDays(
+  q: Queryable,
+  metal: Metal,
+  karat: MetalPurity,
+): Promise<{ date: IsoDate; buyPricePerGram: MoneyString; sellPricePerGram: MoneyString; cashbackPerGram: MoneyString; savedAt: string; autoSource: string | null }[]> {
   const { rows } = await q.query<Row>(
-    'SELECT date, buy_price_per_gram, sell_price_per_gram, cashback_per_gram, updated_at AS saved_at FROM gold_pricing WHERE metal = $1 AND karat = $2 ORDER BY date',
+    `SELECT date, buy_price_per_gram, sell_price_per_gram, cashback_per_gram, updated_at AS saved_at, to_jsonb(g) ->> 'auto_source' AS auto_source
+       FROM gold_pricing g WHERE metal = $1 AND karat = $2 ORDER BY date`,
     [metal, karat],
   );
   return mapRows(rows);
 }
 
 /** One karat's recorded updates, by day then in the order they were made. */
-export async function priceUpdates(q: Queryable, metal: Metal, karat: MetalPurity): Promise<{ date: IsoDate; recordedAt: string; buyPricePerGram: MoneyString; sellPricePerGram: MoneyString; cashbackPerGram: MoneyString; source: 'manual' }[]> {
+export async function priceUpdates(
+  q: Queryable,
+  metal: Metal,
+  karat: MetalPurity,
+): Promise<{ date: IsoDate; recordedAt: string; buyPricePerGram: MoneyString; sellPricePerGram: MoneyString; cashbackPerGram: MoneyString; source: 'manual' | 'auto'; autoSource: string | null }[]> {
   const { rows } = await q.query<Row>(
-    `SELECT date, recorded_at, buy_price_per_gram, sell_price_per_gram, cashback_per_gram, source
-       FROM gold_price_updates WHERE metal = $1 AND karat = $2 ORDER BY date, recorded_at, id`,
+    `SELECT date, recorded_at, buy_price_per_gram, sell_price_per_gram, cashback_per_gram, source, to_jsonb(u) ->> 'auto_source' AS auto_source
+       FROM gold_price_updates u WHERE metal = $1 AND karat = $2 ORDER BY date, recorded_at, id`,
     [metal, karat],
   );
   return mapRows(rows);

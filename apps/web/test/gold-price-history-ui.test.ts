@@ -17,6 +17,12 @@ describe('goldChartPoints', () => {
     expect(goldChartPoints([], 'sell')).toEqual([]);
   });
 
+  it('an automatic price is drawn as fetched data with its site; a typed one stays manual', () => {
+    const [auto, typed] = goldChartPoints([{ ...day('2026-12-23', '6440.00', '6382.75'), autoSource: 'isagha.com' }, day('2026-10-17', '6400.00', '6350.50')], 'buy');
+    expect(auto).toMatchObject({ source: 'provider', dataType: 'delayed', provider: 'isagha.com' });
+    expect(typed).toMatchObject({ source: 'manual', dataType: 'manual', provider: null });
+  });
+
   it('feeds the shared period logic: increase on one side, decrease on the other', () => {
     const days = [day('2026-10-01', '6000.00', '6100.00'), day('2026-10-17', '6300.00', '5900.00')];
     expect(priceChartWindow(goldChartPoints(days, 'buy'), 'all', '2026-10-18')).toMatchObject({ available: true, change: '300.0000', changePercent: '5.00' });

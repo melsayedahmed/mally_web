@@ -56,6 +56,15 @@ export const rateValue = z
   .refine((v) => isValidRate(v), { error: t('سعر الصرف يجب أن يكون رقماً أكبر من صفر بحد أقصى 6 منازل عشرية') })
   .transform((v) => normalizeRate(v));
 
+/**
+ * «الشراء كان بعملة تانية»: an expense paid in another currency than its wallet's ($20 on an EGP card). What was
+ * paid, its currency (never the wallet's) and the rate the bank charged it at — 1 BASE = rate QUOTE for the pair
+ * as ratePair() writes it (USD/EGP 54). The expense's `amount`, in the wallet's currency, is worked out from them
+ * by the server (convertAmount: half-up to the piastre), whatever amount was sent with them.
+ */
+export const foreignPaymentSchema = z.object({ amount: positiveMoney, currency: currencyCode, rate: rateValue });
+export type ForeignPayment = z.infer<typeof foreignPaymentSchema>;
+
 export const isoDate = z
   .string({ error: requiredOr(MSG.date) })
   .refine((v) => isValidIsoDate(v), { error: MSG.date });

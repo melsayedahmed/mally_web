@@ -1,5 +1,6 @@
 /** Long-running local server (development, or self-hosting on one machine). Vercel uses src/vercel.ts. */
 import { createApplication } from './bootstrap';
+import { UserCache } from './lib/user-cache';
 import { loadConfig } from './config';
 import { enabledSources } from './market-data/news-sources';
 import { startNewsSchedule } from './market-data/news-schedule';
@@ -14,7 +15,8 @@ const config = loadConfig();
 const trustProxy = ['1', 'true'].includes(process.env.TRUST_PROXY?.trim().toLowerCase() ?? '');
 // The API's own request metrics for the admin status page (in memory; sampled below).
 const requestMetrics = new RequestMetrics();
-const { app, db, migrations } = await createApplication(config, { trustProxy, requestMetrics });
+// One process serves every request here, so it can keep a few expensive answers per account (lib/user-cache.ts).
+const { app, db, migrations } = await createApplication(config, { trustProxy, requestMetrics, userCache: new UserCache() });
 // With them, each window's event-loop delay and (PostgreSQL) the connection pool's busiest moments.
 requestMetrics.measureEventLoop();
 requestMetrics.measurePool(db.poolStats);

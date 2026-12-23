@@ -15,6 +15,7 @@ import type {
   Period,
 } from '@pfm/shared';
 import type { Queryable } from '../db/client';
+import { normalizeRate } from '@pfm/shared';
 import { buildUpdate, likePattern, mapRow, mapRows } from '../lib/rows';
 import { type ReportView, viewJoin } from '../services/currency.service';
 import { spendingSource } from './spending.repo';
@@ -168,9 +169,22 @@ async function getTx<T>(q: Queryable, spec: TxSpec, id: number, forUpdate = fals
 }
 
 export const listIncome = (q: Queryable, f: TxFilter) => listTx<IncomeListItem>(q, INCOME, f);
-export const listExpenses = async (q: Queryable, f: TxFilter) => listTx<ExpenseListItem>(q, await expenseSpecFor(q), f);
+/** A rate as typed ("54", not the column's "54.000000"); a database before 0142 has none (null). */
+const withForeign = (e: ExpenseListItem): ExpenseListItem => ({
+  ...e,
+  originalAmount: e.originalAmount ?? null,
+  originalCurrency: e.originalCurrency ?? null,
+  originalRate: e.originalRate ? normalizeRate(e.originalRate) : null,
+});
+export const listExpenses = async (q: Queryable, f: TxFilter) => {
+  const page = await listTx<ExpenseListItem>(q, await expenseSpecFor(q), f);
+  return { ...page, items: page.items.map(withForeign) };
+};
 export const getIncome = (q: Queryable, id: number, forUpdate = false) => getTx<IncomeListItem>(q, INCOME, id, forUpdate);
-export const getExpense = async (q: Queryable, id: number, forUpdate = false) => getTx<ExpenseListItem>(q, await expenseSpecFor(q), id, forUpdate);
+export const getExpense = async (q: Queryable, id: number, forUpdate = false) => {
+  const row = await getTx<ExpenseListItem>(q, await expenseSpecFor(q), id, forUpdate);
+  return row ? withForeign(row) : row;
+};
 
 export async function updateIncome(q: Queryable, id: number, patch: IncomeUpdate): Promise<void> {
   const stmt = buildUpdate('income_transactions', id, { ...patch });
@@ -180,9 +194,13 @@ export async function updateIncome(q: Queryable, id: number, patch: IncomeUpdate
 export async function updateExpense(
   q: Queryable,
   id: number,
-  patch: ExpenseUpdate & { feeAmount?: string; feeRule?: string | null },
+  patch: Omit<ExpenseUpdate, 'foreign'> & { feeAmount?: string; feeRule?: string | null },
+  /** Paid in another currency (0142): given, its three columns are written (null clears them); omitted, kept. */
+  foreign?: { amount: string; currency: string; rate: string } | null,
 ): Promise<void> {
-  const stmt = buildUpdate('expense_transactions', id, { ...patch });
+  const original =
+    foreign === undefined ? {} : { originalAmount: foreign?.amount ?? null, originalCurrency: foreign?.currency ?? null, originalRate: foreign?.rate ?? null };
+  const stmt = buildUpdate('expense_transactions', id, { ...patch, ...original });
   if (stmt) await q.query(stmt.sql, stmt.params);
 }
 
@@ -201,6 +219,8 @@ export interface ExpenseValues {
   requestId: string | null;
   /** The payment instrument (expenses screen only; every other caller records none). */
   instrumentId?: number | null;
+  /** Paid in another currency (0142; the expenses screen only): what was paid, its currency and the rate. */
+  foreign?: { amount: string; currency: string; rate: string } | null;
 }
 
 /**
@@ -209,14 +229,18 @@ export interface ExpenseValues {
  * this call created it.
  */
 export async function insertExpenseOnce(q: Queryable, v: ExpenseValues): Promise<{ id: number; created: boolean }> {
+  // Optional columns only when used (a database before 0140 / 0142 has none of them).
+  const extra: [string, unknown][] = [];
+  if (v.subcategoryId) extra.push(['subcategory_id', v.subcategoryId]);
+  if (v.foreign) extra.push(['original_amount', v.foreign.amount], ['original_currency', v.foreign.currency], ['original_rate', v.foreign.rate]);
   const { rows } = await q.query<{ id: number }>(
-    `INSERT INTO expense_transactions (date, amount, wallet_id, category_id, description, notes, apply_fee, fee_amount, fee_rule, request_id, instrument_id${v.subcategoryId ? ', subcategory_id' : ''})
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11${v.subcategoryId ? ', $12' : ''})
+    `INSERT INTO expense_transactions (date, amount, wallet_id, category_id, description, notes, apply_fee, fee_amount, fee_rule, request_id, instrument_id${extra.map(([c]) => `, ${c}`).join('')})
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11${extra.map((_, i) => `, $${12 + i}`).join('')})
      ON CONFLICT (user_id, request_id) WHERE request_id IS NOT NULL DO NOTHING
      RETURNING id`,
     [
       v.date, v.amount, v.walletId, v.categoryId, v.description, v.notes, v.applyFee, v.feeAmount, v.feeRule === null ? null : JSON.stringify(v.feeRule), v.requestId, v.instrumentId ?? null,
-      ...(v.subcategoryId ? [v.subcategoryId] : []),
+      ...extra.map(([, value]) => value),
     ],
   );
   if (rows[0]) return { id: rows[0].id, created: true };

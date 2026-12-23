@@ -535,7 +535,8 @@ describe('configuration', () => {
     const enabled = new Set(rows.filter((r) => r.enabled).map((r) => r.action));
     for (const c of CHALLENGES) expect(enabled.has(`challenge_${c.key}`), c.key).toBe(true);
     for (const a of ACHIEVEMENTS) expect(enabled.has(`achievement_${a.key}`), a.key).toBe(true);
-    // Rules for features that don't exist yet stay disabled until they do (goal_crusher is reached through the emergency fund).
-    expect(rows.filter((r) => !r.enabled).map((r) => r.action).sort()).toEqual(['goal_created', 'goal_milestone']);
+    // Rules for features that don't exist yet stay disabled until they do (goal_crusher is reached through the emergency fund),
+    // and the daily XP for typing gold (0144) and stock (0145) prices is off: those prices now arrive automatically.
+    expect(rows.filter((r) => !r.enabled).map((r) => r.action).sort()).toEqual(['daily_gold_prices', 'daily_stock_prices', 'goal_created', 'goal_milestone']);
   });
 });

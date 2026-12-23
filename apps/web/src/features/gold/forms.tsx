@@ -8,13 +8,11 @@ import {
   type GoldTransactionItem,
   type GoldWeightPriceItem,
   analyzeGoldPurchase,
-  goldPriceUpsertSchema,
   goldTransactionCreateSchema,
   goldTransactionUpdateSchema,
   goldWeightPriceUpsertSchema,
   today,
 } from '@pfm/shared';
-import { formatPrice } from '../investments/ui';
 import { Button } from '../../components/ui/Button';
 import { MoneyText } from '../../components/ui/Card';
 import { MoneyField, SelectField, TextAreaField, TextField } from '../../components/ui/Field';
@@ -32,12 +30,6 @@ import { t } from '@pfm/shared';
 /** The latest recorded market price of exactly this karat (never another karat's), or null. */
 export function latestPriceOf(latest: readonly GoldPrice[], karat: number | string): GoldPrice | null {
   return latest.find((p) => p.karat === Number(karat)) ?? null;
-}
-
-/** The price form's fields for a karat: its own latest price, or empty when it has none (nothing is borrowed or derived). */
-export function marketPriceFields(latest: readonly GoldPrice[], karat: number | string) {
-  const p = latestPriceOf(latest, karat);
-  return { buyPricePerGram: p?.buyPricePerGram ?? '', sellPricePerGram: p?.sellPricePerGram ?? '', cashbackPerGram: p?.cashbackPerGram ?? '0.00' };
 }
 
 const footer = (formId: string, busy: boolean, onClose: () => void, label = t('حفظ')) => (
@@ -66,7 +58,8 @@ function KaratSelect({ metal, value, onChange, error }: { metal: Metal; value: s
 
 /** The latest price's source and time: every price here is entered by hand — never a live market feed. */
 export function priceSourceNote(p: GoldPrice | null): string {
-  return p ? t('سعر يدوي · {0} · حُفظ {1}', [formatShortDate(p.date), formatTimestamp(p.updatedAt)]) : t('لم يُسجل سعر بعد — غير متاح');
+  if (!p) return t('لسه ما اتجابتش أسعار الذهب والفضة — هتظهر بعد أول تحديث.');
+  return p.autoSource ? t('تلقائي من {0} · {1}', [p.autoSource, formatTimestamp(p.updatedAt)]) : t('سعر يدوي · {0} · حُفظ {1}', [formatShortDate(p.date), formatTimestamp(p.updatedAt)]);
 }
 
 /** "Yes, a wallet" requires choosing one (the API accepts no wallet as "no wallet"). */
@@ -274,58 +267,3 @@ export function WeightPriceModal({
   );
 }
 
-/**
- * Record today's market price per gram for a gold karat or a silver fineness,
- * by hand. Choosing a karat loads that karat's own latest price (of the same
- * metal — gold and silver prices never mix). Silver has no cash back.
- */
-export function MarketPriceModal({ latest, metal = 'gold', onClose }: { latest: GoldPrice[]; metal?: Metal; onClose: () => void }) {
-  const { setMarketPrice } = useGoldMutations();
-  const silver = metal === 'silver';
-  const purity = DEFAULT_PURITY[metal];
-  const { form, set, errors, submit } = useEntityForm({ date: today(), karat: String(purity), ...marketPriceFields(latest, purity) });
-  const current = latestPriceOf(latest, form.karat);
-  const chooseKarat = (karat: string) => {
-    set('karat', karat);
-    const fields = marketPriceFields(latest, karat);
-    set('buyPricePerGram', fields.buyPricePerGram);
-    set('sellPricePerGram', fields.sellPricePerGram);
-    set('cashbackPerGram', fields.cashbackPerGram);
-  };
-  const onSubmit = submit(goldPriceUpsertSchema, (data) => setMarketPrice.mutateAsync(data), silver ? t('تم حفظ سعر الفضة') : t('تم حفظ سعر الذهب'), onClose, (f) => ({
-    ...f,
-    metal,
-    karat: Number(f.karat),
-    cashbackPerGram: silver ? '0.00' : f.cashbackPerGram,
-  }));
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      busy={setMarketPrice.isPending}
-      size="sm"
-      title={silver ? t('سعر الفضة اليوم') : t('سعر الذهب اليوم')}
-      description={t('سعر تدخله بنفسك (يدوي)، يُحفظ بتاريخه ووقت حفظه. لا يجلب التطبيق أسعار السوق تلقائياً.')}
-      footer={footer('market-price-form', setMarketPrice.isPending, onClose)}
-    >
-      <form id="market-price-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <TextField label={t('التاريخ')} type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} error={errors.date} />
-          <KaratSelect metal={metal} value={form.karat} onChange={chooseKarat} error={errors.karat} />
-        </div>
-        <p className="text-xs leading-5 text-slate-500" role="status">
-          {current
-            ? t('آخر سعر مسجل لـ {0} ({1}، حُفظ {2}): شراء {3} · بيع {4} ج.م للجرام', [purityLabel(metal, Number(form.karat)), formatShortDate(current.date), formatTimestamp(current.updatedAt), formatPrice(current.buyPricePerGram), formatPrice(current.sellPricePerGram)])
-            : t('لا يوجد سعر مسجل لـ {0} بعد — أدخل سعره.', [purityLabel(metal, Number(form.karat))])}
-        </p>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <MoneyField label={t('سعر الشراء للجرام')} required value={form.buyPricePerGram} onChange={(e) => set('buyPricePerGram', e.target.value)} error={errors.buyPricePerGram} />
-          <MoneyField label={t('سعر البيع للجرام')} required value={form.sellPricePerGram} onChange={(e) => set('sellPricePerGram', e.target.value)} error={errors.sellPricePerGram} />
-        </div>
-        {!silver && (
-          <MoneyField label={t('الكاش باك للجرام')} value={form.cashbackPerGram} onChange={(e) => set('cashbackPerGram', e.target.value)} error={errors.cashbackPerGram} hint={t('يُضاف لسعر البيع في الحاسبة')} />
-        )}
-      </form>
-    </Modal>
-  );
-}

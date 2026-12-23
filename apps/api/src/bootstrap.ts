@@ -1,4 +1,5 @@
 import type { RequestMetrics } from './lib/request-metrics';
+import type { UserCache } from './lib/user-cache';
 import { mkdirSync } from 'node:fs';
 import { createAiProvider } from './ai/provider';
 import { configureTimeZone } from '@pfm/shared';
@@ -28,7 +29,10 @@ export function mailerFor(config: AppConfig): Mailer {
 }
 
 /** Open the database, bring its schema up to date and build the HTTP app (shared by every entry point). */
-export async function createApplication(config: AppConfig, { trustProxy = false, requestMetrics }: { trustProxy?: boolean; requestMetrics?: RequestMetrics } = {}): Promise<Application> {
+export async function createApplication(
+  config: AppConfig,
+  { trustProxy = false, requestMetrics, userCache = null }: { trustProxy?: boolean; requestMetrics?: RequestMetrics; userCache?: UserCache | null } = {},
+): Promise<Application> {
   // The one place the application timezone is applied (shared helpers + DB sessions).
   configureTimeZone(config.timezone);
   // The security log's pseudonym key (required in production: config.ts).
@@ -66,6 +70,7 @@ export async function createApplication(config: AppConfig, { trustProxy = false,
       cronSecret: config.cronSecret,
       monitorDir: config.monitorDir,
       requestMetrics,
+      userCache,
       rateLimits: config.rateLimits,
       sessionIdleDays: config.sessionIdleDays,
       aiProvider: config.ai ? createAiProvider(config.ai) : null,

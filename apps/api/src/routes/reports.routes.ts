@@ -1,3 +1,4 @@
+import { cachedRead } from '../lib/cached-read';
 import { requestToday } from '../lib/clock';
 import { currencyViewQuerySchema, isoDate, periodQuerySchema, today, yearQuerySchema } from '@pfm/shared';
 import type { FastifyInstance } from 'fastify';
@@ -26,16 +27,23 @@ const financialQuery = periodView.extend({ scope: z.enum(['month', 'year']).defa
 
 const paydayQuery = z.object({ date: isoDate.optional() });
 
+/**
+ * How long the dashboard, the monthly report and the salary plan are reused while the account changes nothing
+ * (lib/user-cache.ts): any change of its own retires them at once; prices from the market provider show within this.
+ */
+const ANSWER_TTL_MS = 60_000;
+
 export function reportRoutes(app: FastifyInstance, db: Database, market: MarketData = NO_MARKET_DATA) {
   /** The next salary payment and its plan (deductions, obligations, remaining) — the dashboard summary. */
-  app.get('/api/payday', async (req) => ({
-    data: await salary.getPaydaySummary(db, requestToday(req, validate(paydayQuery, req.query).date)),
-  }));
+  app.get('/api/payday', async (req) => {
+    const day = requestToday(req, validate(paydayQuery, req.query).date);
+    return { data: await cachedRead(req, ANSWER_TTL_MS, () => salary.getPaydaySummary(db, day)) };
+  });
 
   /** Full financial dashboard for the selected month/year (KPIs, comparison, calendar, alerts, investments). */
   app.get('/api/dashboard/overview', async (req) => {
     const { currency, rates, ...period } = validate(periodView, req.query);
-    return { data: await dashboard.getDashboardOverview(db, period, today(), market, await resolveView(db, { currency, rates })) };
+    return { data: await cachedRead(req, ANSWER_TTL_MS, async () => dashboard.getDashboardOverview(db, period, today(), market, await resolveView(db, { currency, rates }))) };
   });
 
   /** Monthly summary for the selected month/year (also used by reports). */
@@ -47,7 +55,7 @@ export function reportRoutes(app: FastifyInstance, db: Database, market: MarketD
   /** Monthly financial report — derived from the same overview as the dashboard. */
   app.get('/api/reports/monthly', async (req) => {
     const { currency, rates, ...period } = validate(periodView, req.query);
-    return { data: await report.getMonthlyReport(db, period, market, await resolveView(db, { currency, rates })) };
+    return { data: await cachedRead(req, ANSWER_TTL_MS, async () => report.getMonthlyReport(db, period, market, await resolveView(db, { currency, rates }))) };
   });
   /** CSV export (Excel-compatible, UTF-8 BOM) of the same report. */
   app.get('/api/reports/monthly/export.csv', async (req, reply) => {

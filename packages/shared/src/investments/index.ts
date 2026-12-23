@@ -15,6 +15,7 @@ export * from './news-search';
 export { EGX_REFERENCE } from './egx-companies.data';
 export * from './schemas';
 export * from './market-data';
+export * from './market-today';
 export * from './performance';
 export * from './risk-metrics';
 export * from './technical';

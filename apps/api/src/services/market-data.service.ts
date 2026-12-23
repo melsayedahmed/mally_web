@@ -18,6 +18,7 @@ import {
   DAILY_MOVE_LIMIT_PERCENT,
   type DividendEvent,
   FinanceDecimal,
+  FinancialRuleError,
   type InvestmentAssetType,
   type IsoDate,
   MARKET_BENCHMARKS,
@@ -39,7 +40,9 @@ import { awardWithSave } from '../gamification/engine';
 import type { MarketData } from '../market-data/provider';
 import * as insightsRepo from '../repositories/investment-insights.repo';
 import * as repo from '../repositories/investments.repo';
+import { autoIndices } from '../repositories/stock-auto-prices.repo';
 import { NotFoundError } from '../lib/errors';
+import { autoCovers, autoIndexMessage, autoStockMessage } from './auto-price-guards';
 import { evaluateAlerts, eventsOf, loadComputed, overviewWith, requireAsset, requirePortfolio } from './investments.service';
 
 // ---------------------------------------------------------------- the sheet
@@ -68,6 +71,7 @@ export async function bulkPriceSheet(q: Queryable, market: MarketData, today: Is
         quantity: '0',
         qty: new FinanceDecimal(0),
         last: null,
+        autoPrices: a.autoPrices ?? null,
       };
       row.assetIds.push(a.id);
       if (!row.portfolios.some((p) => p.id === l.portfolio.id)) row.portfolios.push({ id: l.portfolio.id, name: l.portfolio.name });
@@ -127,6 +131,7 @@ export async function bulkSetPrices(
     const bySymbol = new Map<string, Target[]>();
     for (const a of assets) if (a.symbol) bySymbol.set(a.symbol, [...(bySymbol.get(a.symbol) ?? []), { assetId: a.id, portfolioId: a.portfolioId }]);
     const byId = new Map(assets.map((a) => [a.id, { assetId: a.id, portfolioId: a.portfolioId }]));
+    const autoOf = new Map(assets.map((a) => [a.id, a.autoPrices ?? null]));
 
     const writes: { index: number; target: Target; row: BulkPriceRow }[] = [];
     const seen = new Map<string, number>();
@@ -143,6 +148,12 @@ export async function bulkSetPrices(
       const targets = row.assetId ? (byId.has(row.assetId) ? [byId.get(row.assetId)!] : []) : (bySymbol.get(row.symbol!) ?? []);
       if (!targets.length) {
         issues.push({ index, message: row.assetId ? t('السهم غير موجود في محفظة نشطة') : t('لا يوجد سهم بالرمز {0} في محافظك النشطة', [row.symbol!]) });
+        continue;
+      }
+      // A listed stock priced automatically takes no typed price from its first automatic day on.
+      const auto = targets.map((x) => autoOf.get(x.assetId)).find((info) => autoCovers(info, row.date));
+      if (auto) {
+        issues.push({ index, message: autoStockMessage(auto) });
         continue;
       }
       for (const target of targets) {
@@ -297,8 +308,10 @@ export async function bulkSetIndexCloses(db: Database, input: BulkIndexClosesInp
   const issues: BulkRowIssue[] = [];
   const seen = new Map<string, number>();
   const nowTime = cairoTime(now);
+  const auto = await autoIndices(db);
   input.rows.forEach((r, index) => {
     if (!KNOWN_INDEX.has(r.benchmark)) issues.push({ index, message: t('مؤشر غير معروف: {0}', [r.benchmark]) });
+    else if (autoCovers(auto.get(r.benchmark), r.date)) issues.push({ index, message: autoIndexMessage(auto.get(r.benchmark)!) });
     else if (r.date > today) issues.push({ index, message: t('التاريخ لا يمكن أن يكون في المستقبل') });
     else if (r.time !== null && r.date === today && r.time > nowTime) issues.push({ index, message: t('الوقت لا يمكن أن يكون في المستقبل') });
     else if (r.time !== null && r.time > MARKET_CLOSE_TIME) issues.push({ index, message: t('قراءات المؤشر خلال الجلسة فقط (حتى {0})', [MARKET_CLOSE_TIME]) });
@@ -357,6 +370,8 @@ export async function indexIntraday(q: Queryable, market: MarketData, benchmark:
 
 /** Remove an index's readings of one day (its day value stays). */
 export async function removeIndexDayReadings(db: Database, benchmark: string, date: IsoDate): Promise<{ removed: number }> {
+  const auto = (await autoIndices(db)).get(benchmark);
+  if (autoCovers(auto, date)) throw new FinancialRuleError('INVALID_STATE', autoIndexMessage(auto));
   const removed = await db.transaction((tx) => insightsRepo.removeIndexReadings(tx, benchmark, date));
   if (!removed) throw new NotFoundError(t('لا توجد قراءات لهذا المؤشر في هذا اليوم'));
   return { removed };
@@ -425,7 +440,7 @@ export interface AssetAdjustedSeries {
 export async function assetAdjustedSeries(q: Queryable, market: MarketData, assetId: number, today: IsoDate): Promise<AssetAdjustedSeries> {
   const asset = await requireAsset(q, assetId);
   const portfolio = await requirePortfolio(q, asset.portfolioId);
-  const { l, c } = await loadComputed(q, market, portfolio, today);
+  const { l, c } = await loadComputed(q, market, portfolio, today, { stock: assetId });
   const series = (c.series.get(assetId) ?? []).map((p) => ({ date: p.date, price: p.price }));
   const dividends: DividendEvent[] = (await insightsRepo.listDividends(q, portfolio.id))
     .filter((d) => d.assetId === assetId && d.status !== 'cancelled' && d.status !== 'expected')

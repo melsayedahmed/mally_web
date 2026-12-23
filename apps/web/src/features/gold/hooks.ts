@@ -1,4 +1,4 @@
-import type { GoldCalculatorView, GoldKarat, GoldOverview, Metal, MetalPurity, GoldPrice, GoldPriceHistory, GoldReport, GoldSaleItem, GoldTransactionItem, GoldWeightPriceItem } from '@pfm/shared';
+import type { GoldCalculatorView, GoldKarat, GoldOverview, Metal, MetalPurity, GoldPriceHistory, GoldReport, GoldSaleItem, GoldTransactionItem, GoldWeightPriceItem } from '@pfm/shared';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 
@@ -46,7 +46,6 @@ export function useGoldMutations() {
       mutationFn: (id: number) => api.delete(`/gold/weight-prices/${id}`),
       onSuccess: invalidate,
     }),
-    setMarketPrice: useMutation({ mutationFn: (body: unknown) => api.put<GoldPrice[]>('/gold/prices', body), onSuccess: invalidate }),
   };
 }
 

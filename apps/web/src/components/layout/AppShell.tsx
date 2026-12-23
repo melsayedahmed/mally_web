@@ -1,5 +1,6 @@
 import { ChevronLeft, Eye, EyeOff, Moon, Search, Sun } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
+import { Spinner } from '../ui/States';
 import { Outlet, useLocation } from 'react-router';
 import { cn } from '../../lib/cn';
 import { bindPrivacyAccount, setAmountsHidden, usePrivacy } from '../../lib/privacy';
@@ -153,7 +154,10 @@ export function AppShell() {
           className="mx-auto w-full max-w-7xl flex-1 animate-fade-up px-4 pb-[calc(var(--mobile-nav-h)+env(safe-area-inset-bottom)+1.5rem)] pt-3 sm:px-6 sm:pt-4 lg:pb-28 lg:pt-6 print:max-w-none print:animate-none print:p-0"
         >
           <PageErrorBoundary>
-            <Outlet />
+            {/* Pages load on first visit (App.tsx): the shell stays while the page's chunk arrives. */}
+            <Suspense fallback={<Spinner />}>
+              <Outlet />
+            </Suspense>
           </PageErrorBoundary>
           <GamificationListener />
         </main>

@@ -1,5 +1,6 @@
 /** Market data entered in bulk (EGX upgrade, phase 1): the price sheet, bulk saves, index values and adjusted series. */
 import type {
+  AutoPriceInfo,
   BenchmarkStatus,
   BulkIndexClosesInput,
   BulkPriceMethod,
@@ -7,6 +8,7 @@ import type {
   BulkPricesResult,
   CalendarEntry,
   FundamentalsView,
+  MarketToday,
   PerformanceReport,
   ReferenceRatesInput,
   ReferenceSeriesView,
@@ -82,6 +84,12 @@ export const useBulkPriceSheet = () =>
   useQuery({ queryKey: [INVESTMENTS_KEY, 'bulk-sheet'], queryFn: () => api.get<BulkPriceSheetRow[]>('/investments/prices/bulk-sheet') });
 
 /** Every index with its group, kind and your latest entered value. */
+/** The market today: every listed stock and the automatic indices (prices arrive about every 15 minutes in the session). */
+export const useMarketToday = () =>
+  useQuery({ queryKey: [INVESTMENTS_KEY, 'market-today'], queryFn: () => api.get<MarketToday>('/investments/market-today'), refetchInterval: 3 * 60_000, staleTime: 60_000 });
+/** The indices whose values arrive automatically now (shown, not typed, from `since` on). */
+export const useAutoIndices = () =>
+  useQuery({ queryKey: ['market-benchmarks', 'auto'], queryFn: () => api.get<(AutoPriceInfo & { id: string })[]>('/investments/indices/auto'), staleTime: 60_000 });
 export const useBenchmarkStatuses = () => useQuery({ queryKey: ['market-benchmarks'], queryFn: () => api.get<BenchmarkStatus[]>('/investments/benchmarks'), staleTime: 60_000 });
 
 export const useAdjustedPrices = (assetId: number | null) =>

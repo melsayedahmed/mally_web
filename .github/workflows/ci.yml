@@ -149,11 +149,18 @@ jobs:
               "mally-deploy@$VPS_HOST" "deploy $SHA"
           rc=$?
           set -e
+          # 3 and 4 are the server refusing on purpose before changing anything (a migration, or a compose/infra
+          # change, is deployed by hand): the run stays green so a red run always means a real failure, and both the
+          # annotation and the run summary say plainly that this commit is NOT deployed yet.
+          manual() {
+            echo "::warning title=Not deployed — manual deployment needed::$1; nothing was changed on the server"
+            { echo "## ⚠️ Not deployed: manual deployment needed"; echo; echo "$1. Nothing was changed on the server; production still runs the previous release."; } >> "$GITHUB_STEP_SUMMARY"
+          }
           case $rc in
             0) echo "::notice::deployed $SHA" ;;
             1) echo "::error::deployment failed; the previous version was restored and is healthy" ;;
-            3) echo "::error::a database migration needs the owner's approval; nothing was changed" ;;
-            4) echo "::error::this commit needs a manual deployment step; nothing was changed" ;;
+            3) manual "$SHA has a database migration that needs the owner's approval"; exit 0 ;;
+            4) manual "$SHA needs a manual deployment step (compose or infrastructure files)"; exit 0 ;;
             5) echo "::error::the server refused the request; nothing was changed" ;;
             *) echo "::error::deployment failed and needs a person (exit $rc); see /var/log/mally-deploy on the server" ;;
           esac

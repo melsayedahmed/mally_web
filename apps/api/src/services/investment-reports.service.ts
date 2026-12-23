@@ -30,7 +30,7 @@ export async function annualReport(q: Queryable, market: MarketData, year: numbe
   const yearEnd = `${year}-12-31` as IsoDate;
   const to = yearEnd < today ? yearEnd : today;
   const inYear = (d: IsoDate) => d >= from && d <= to;
-  const { items } = await overviewWith(q, market, today);
+  const { items } = await overviewWith(q, market, today, 'latest');
 
   const sales = salesOf(items).filter((s) => inYear(s.date));
   const divs = dividendsOf(items).filter((d) => inYear(d.date));
@@ -130,7 +130,7 @@ export async function monthlyReport(q: Queryable, market: MarketData, portfolioI
   const to = last < today ? last : today;
   const from = addDays(first, -1);
   const perf = await performanceReport(q, market, portfolioId, today, { from, to });
-  const { l, c } = await loadComputed(q, market, portfolio, today);
+  const { l, c } = await loadComputed(q, market, portfolio, today, 'latest');
 
   const moves: MonthlyStockMove[] = perf.contributions
     .filter((x) => !(Money.of(x.startValue).isZero() && Money.of(x.bought).isZero() && Money.of(x.endValue).isZero()))

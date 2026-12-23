@@ -16,6 +16,10 @@
  * again with the wallet's current rule; other edits keep the recorded fee.
  * Association installments use the same rule and fee row (associations.service);
  * other expenses created elsewhere (imports, recurring, cards, salary) never ask for a fee.
+ *
+ * Another currency («الشراء كان بعملة تانية», 0142): an expense paid in another currency than its wallet's ($20
+ * on an EGP card) keeps what was paid, its currency and the bank's rate; its amount — what the wallet loses and
+ * every figure counts — is their conversion into the wallet's currency, worked out here (never a client figure).
  */
 import {
   type ExpenseCreate,
@@ -30,6 +34,8 @@ import {
   type ExpenseSummary,
   type ExpenseUpdate,
   FinancialRuleError,
+  type ForeignPayment,
+  convertAmount,
   type Period,
   buildExpenseSummary,
   periodRange,
@@ -48,6 +54,23 @@ import { checkEditedInstrument, instrumentOrNull, requireInstrumentFor } from '.
 import { assertNotLifeEventMoney } from './life-event-links';
 import { assertExpenseKeepsRefunds } from './refund.service';
 import { transferFeesCategory } from './transfer.service';
+
+interface StoredForeign {
+  amount: string;
+  currency: string;
+  rate: string;
+}
+
+/** A payment in another currency, in the wallet's: what is stored and the expense's amount. */
+export function foreignPayment(walletCurrency: string, f: ForeignPayment): { stored: StoredForeign; amount: string } {
+  const currency = walletCurrency.trim();
+  if (f.currency === currency) {
+    throw new FinancialRuleError('CURRENCY_MISMATCH', 'هذه عملة المحفظة نفسها — اكتب المبلغ مباشرة', { field: 'foreign.currency' });
+  }
+  const amount = convertAmount(f.amount, f.currency, currency, f.rate);
+  if (!amount.isPositive()) throw new FinancialRuleError('INVALID_INPUT', 'المبلغ بعد التحويل أقل من أن يُسجّل', { field: 'foreign.amount' });
+  return { stored: { amount: f.amount, currency: f.currency, rate: f.rate }, amount: amount.toString() };
+}
 
 function assertEditable(row: ExpenseListItem): void {
   if (row.linkedTo === 'association') {
@@ -147,12 +170,15 @@ export function createExpense(db: Database, input: ExpenseCreate, { cardRulesChe
     const subcategoryId = await checkSubcategory(tx, input.subcategoryId ?? null, input.categoryId);
     // The instrument says how it was paid; the wallet loses the same amount with or without it.
     const instrument = input.instrumentId ? await requireInstrumentFor(tx, input.instrumentId, wallet) : null;
+    // Paid in another currency: the amount is its conversion into the wallet's.
+    const foreign = input.foreign ? foreignPayment(wallet.currency, input.foreign) : null;
+    const amount = foreign?.amount ?? input.amount;
     const applyFee = input.applyFee ?? false;
-    const fee = expenseFeeFor(wallet, input.amount, applyFee, instrument);
-    if (wallet.isCreditCard && !cardRulesChecked) await assertCardAcceptsSpending(tx, wallet.id, Money.of(input.amount).plus(fee.amount).toString());
+    const fee = expenseFeeFor(wallet, amount, applyFee, instrument);
+    if (wallet.isCreditCard && !cardRulesChecked) await assertCardAcceptsSpending(tx, wallet.id, Money.of(amount).plus(fee.amount).toString());
     const { id, created } = await repo.insertExpenseOnce(tx, {
       date: input.date,
-      amount: input.amount,
+      amount,
       walletId: input.walletId,
       categoryId: input.categoryId,
       subcategoryId,
@@ -163,6 +189,7 @@ export function createExpense(db: Database, input: ExpenseCreate, { cardRulesChe
       feeRule: fee.rule,
       requestId: input.requestId ?? null,
       instrumentId: input.instrumentId ?? null,
+      foreign: foreign?.stored ?? null,
     });
     if (created) await syncFee(tx, id, { walletId: input.walletId, date: input.date, label: input.description || category.name }, fee);
     return getExpense(tx, id);
@@ -178,12 +205,24 @@ async function checkSubcategory(q: Queryable, subcategoryId: number | null, cate
   return sub.id;
 }
 
-export function updateExpense(db: Database, id: number, patch: ExpenseUpdate): Promise<ExpenseListItem> {
+export function updateExpense(db: Database, id: number, edit: ExpenseUpdate): Promise<ExpenseListItem> {
   return db.transaction(async (tx) => {
     const existing = await repo.getExpense(tx, id, true);
     if (!existing) throw new NotFoundError('المصروف غير موجود');
     assertEditable(existing);
     await assertNotBilled(tx, existing);
+
+    // Another currency: given, the amount is worked out from it (in the expense's currency, which an edit never
+    // changes); null, dropped; omitted, kept — unless a new amount is typed, in the wallet's currency.
+    const { foreign: foreignEdit, ...patch } = edit;
+    let foreign: StoredForeign | null | undefined;
+    if (foreignEdit) {
+      const f = foreignPayment(existing.currency, foreignEdit);
+      foreign = f.stored;
+      patch.amount = f.amount;
+    } else if (existing.originalAmount && (foreignEdit === null || (patch.amount !== undefined && !Money.of(patch.amount).eq(existing.amount)))) {
+      foreign = null;
+    }
 
     const walletId = patch.walletId ?? existing.walletId;
     const date = patch.date ?? existing.date;
@@ -218,12 +257,17 @@ export function updateExpense(db: Database, id: number, patch: ExpenseUpdate): P
       const released = walletId === existing.walletId ? Money.of(existing.amount).plus(existing.feeAmount ?? '0').toString() : '0';
       await assertCardAcceptsSpending(tx, wallet.id, Money.of(amount).plus(fee.amount).toString(), released);
     }
-    await repo.updateExpense(tx, id, {
-      ...patch,
-      subcategoryId,
-      applyFee,
-      ...(refigure ? { feeAmount: fee.amount, feeRule: fee.rule === null ? null : JSON.stringify(fee.rule) } : {}),
-    });
+    await repo.updateExpense(
+      tx,
+      id,
+      {
+        ...patch,
+        subcategoryId,
+        applyFee,
+        ...(refigure ? { feeAmount: fee.amount, feeRule: fee.rule === null ? null : JSON.stringify(fee.rule) } : {}),
+      },
+      foreign,
+    );
     const updated = await getExpense(tx, id);
     await syncFee(tx, id, { walletId, date, label: updated.description || updated.categoryName }, fee);
     return getExpense(tx, id);

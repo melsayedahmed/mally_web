@@ -72,6 +72,7 @@ import { checkBudgetThresholds } from './services/budget-alerts.service';
 import { pushToUser } from './services/push.service';
 import { wakeUserDevices } from './services/mobile-push.service';
 import { MFA_STEP_UP_SECONDS, isEnabled as isMfaEnabled } from './services/mfa.service';
+import type { UserCache } from './lib/user-cache';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -92,6 +93,10 @@ declare module 'fastify' {
     budgetNoticed?: boolean;
     /** The error the error handler answered (a safe code only), for the request metrics. */
     monitoringErrorCode?: string;
+    /** Keeps this request's cached answer (lib/cached-read.ts), run once its transaction has committed. */
+    cacheStore?: () => void;
+    /** A GET whose saved activity changed the account's records (gamification): its cached answers are retired. */
+    changedRecords?: boolean;
   }
   interface FastifyInstance {
     /**
@@ -99,6 +104,8 @@ declare module 'fastify' {
      * pfm_app under row-level security; 'public', 'account', 'device' and 'admin' use the API's own rights.
      */
     routeScopes: { method: string; url: string; scope: 'tenant' | 'public' | 'account' | 'device' | 'admin' }[];
+    /** The per-account answer cache (long-running server only; null: every read is computed). */
+    userCache: UserCache | null;
   }
   interface FastifyContextConfig {
     /** Reachable without signing in. */
@@ -156,6 +163,8 @@ export interface BuildAppOptions {
   requestMetrics?: RequestMetrics;
   /** Admin aggregate cache lifetime (ms); tests set 0. */
   adminCacheMs?: number;
+  /** Per-account cache of a few expensive reads (lib/user-cache.ts): long-running server only, none by default. */
+  userCache?: UserCache | null;
   /** Accounts with financial data needed before platform money totals are shown (default ADMIN_MIN_CONTRIBUTORS). */
   adminMinContributors?: number;
   /** Rate limits (defaults: lib/rate-limit.ts; RATE_LIMITS in production). */
@@ -210,6 +219,7 @@ export async function buildApp({
   monitorDir,
   requestMetrics,
   adminCacheMs,
+  userCache = null,
   adminMinContributors,
   rateLimits = DEFAULT_RATE_LIMITS,
   sessionIdleDays,
@@ -225,6 +235,7 @@ export async function buildApp({
   // Production always uses the server's date (lib/clock.ts).
   app.decorate('clientDates', clientDates);
   app.decorate('routeScopes', [] as FastifyInstance['routeScopes']);
+  app.decorate('userCache', userCache);
   const hosts = new Set(allowedHosts.map((h) => h.toLowerCase()));
 
   // DNS-rebinding protection: a hostile page whose domain resolves to
@@ -371,6 +382,19 @@ export async function buildApp({
       .catch(() => true);
   }
 
+  /**
+   * After a request that may have changed records: the account's cached answers are retired (any write of its own,
+   * or a GET that saved gamification progress), or every account's (the daily jobs and other internal paths, admin
+   * changes — they can touch any account). A plain read retires nothing.
+   */
+  function retireCachedAnswers(req: FastifyRequest): void {
+    if (!userCache) return;
+    const url = req.routeOptions.url ?? '';
+    const write = req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS';
+    if (url.startsWith('/api/internal') || (write && url.startsWith('/api/admin'))) userCache.clear();
+    else if (req.auth && (write || req.changedRecords)) userCache.bump(req.auth.userId);
+  }
+
   /** What is saved with a request's data just before its transaction commits; none of it can fail the request. */
   async function beforeCommit(req: FastifyRequest, statusCode: number, payload: unknown): Promise<void> {
     const txn = req.tenantTxn;
@@ -386,6 +410,7 @@ export async function buildApp({
     const gEvent = gamificationEventFor(req.method, req.routeOptions.url, statusCode, payload);
     if (gEvent && (await isNewActivity(txn.db, req.method, gEvent))) {
       await txn.db.transaction((tx) => onEvent(tx, gEvent)).catch((err: unknown) => req.log.warn({ err }, 'Gamification not updated'));
+      req.changedRecords = true;
     }
     // Budget thresholds of the current month, after any change (and when the budget or dashboard is read, which
     // also catches expenses a scheduled job created); recorded once each.
@@ -404,12 +429,15 @@ export async function buildApp({
       await beforeCommit(req, reply.statusCode, payload);
       try {
         await req.tenantTxn.finish(reply.statusCode < 400);
+        if (reply.statusCode < 400) req.cacheStore?.();
       } catch (err) {
         req.log.error({ err }, 'Commit failed');
         reply.status(500).header('Content-Type', 'application/json; charset=utf-8');
         payload = JSON.stringify({ error: { code: 'INTERNAL_ERROR', message: INTERNAL_ERROR_MESSAGE } });
       }
     }
+    // Committed (or rolled back): the account's cached answers no longer hold after any of its writes.
+    retireCachedAnswers(req);
     // Defensive headers: API responses are data, never pages to frame or cache.
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('X-Frame-Options', 'DENY');
@@ -433,6 +461,8 @@ export async function buildApp({
       }
     }
     await req.tenantTxn?.finish(false).catch(() => undefined);
+    // Again once the response is out: a write's follow-up (lib/early-commit) may have saved more after onSend.
+    retireCachedAnswers(req);
     // A budget notice was saved: wake the account's devices now (if it allows device notifications), not at the daily push.
     if (req.budgetNoticed && req.auth && reply.statusCode < 400 && vapid) {
       await pushToUser(db, vapid, req.auth.userId).catch((err: unknown) => req.log.warn({ err }, 'Budget notice not pushed'));
@@ -449,6 +479,7 @@ export async function buildApp({
       /* metrics are best effort */
     }
     await req.tenantTxn?.finish(false).catch(() => undefined);
+    retireCachedAnswers(req);
   });
 
   app.setErrorHandler(async (error, req, reply) => {

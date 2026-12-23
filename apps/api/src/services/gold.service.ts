@@ -90,6 +90,7 @@ const pricesByKarat = (latest: GoldPrice[]) => Object.fromEntries(GOLD_KARATS.ma
 
 /** Everything a piece's sale value depends on, read once: gold's calculator and weight list, or only silver's own prices. */
 async function valuationSources(q: Queryable, metal: Metal) {
+  await repo.syncAutoPrices(q);
   if (metal === 'silver') return { calculator: [], weightPrices: [], latestPrices: await repo.latestPrices(q, 'silver'), prices: null };
   const [calculator, weightPrices, latestPrices] = await Promise.all([repo.listCalculatorRows(q), repo.listWeightPrices(q), repo.latestPrices(q, 'gold')]);
   return { calculator, weightPrices, latestPrices, prices: calculatorPrices(latestPrices), pricesByKarat: pricesByKarat(latestPrices) };
@@ -470,6 +471,7 @@ export function setMarketPrice(db: Database, input: GoldPriceUpsert) {
 
 /** One karat's (or silver fineness's) recorded prices, oldest first (per gram), each day with the updates recorded for it. */
 export async function getPriceHistory(q: Queryable, metal: Metal, karat: MetalPurity): Promise<GoldPriceHistory> {
+  await repo.syncAutoPrices(q);
   const [days, updates, counts] = await Promise.all([repo.priceDays(q, metal, karat), repo.priceUpdates(q, metal, karat), repo.priceDaysByKarat(q, metal)]);
   const byDay = new Map<string, GoldPriceUpdate[]>();
   for (const { date, ...u } of updates) byDay.set(date, [...(byDay.get(date) ?? []), u]);
@@ -499,6 +501,7 @@ async function assertWeightFree(q: Queryable, karat: GoldKarat, weightGrams: str
 
 /** One karat's L2 / L3 and its rows with R and S calculated from them, and how many rows each karat has. */
 async function calculatorView(q: Queryable, karat: GoldKarat): Promise<GoldCalculatorView> {
+  await repo.syncAutoPrices(q);
   const [rows, latest, counts] = await Promise.all([repo.listCalculatorRows(q, karat), repo.latestPrices(q, 'gold'), repo.calculatorRowCounts(q)]);
   const prices = calculatorPrices(latest, karat);
   return {

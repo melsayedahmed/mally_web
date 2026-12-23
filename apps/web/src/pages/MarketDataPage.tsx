@@ -27,7 +27,7 @@ export function MarketDataPage() {
       <InvestmentSectionNav />
       <div>
         <h1 className="text-xl font-bold text-slate-900 dark:text-white">{t('بيانات السوق')}</h1>
-        <p className="mt-1 text-sm text-slate-500">{t('أدخل أسعار كل أسهمك وصناديقك وقيم المؤشرات مرة واحدة — كتابة أو لصقاً من Excel أو من ملف CSV.')}</p>
+        <p className="mt-1 text-sm text-slate-500">{t('أسعار الأسهم المقيدة في البورصة والمؤشرات الرئيسية بتتسجل تلقائياً كل 15 دقيقة أثناء الجلسة. هنا بتدخل أسعار الصناديق وأي سهم مش بييجي تلقائياً، وسجل الأيام القديمة — كتابة أو لصقاً من Excel أو من ملف CSV.')}</p>
       </div>
       <div role="tablist" aria-label={t('نوع الإدخال')} className={cn(segmented, 'w-max max-w-full overflow-x-auto')}>
         {TABS.map(({ key, label, icon: Icon }) => (

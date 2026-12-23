@@ -147,8 +147,9 @@ describe('daily consumers see one price per day', () => {
 });
 
 describe('XP, sources and isolation', () => {
-  it('several readings earn the daily stock-price XP once, as before', async () => {
+  it('several readings earn the daily stock-price XP once, as before (with the rule switched on: off since 0145)', async () => {
     const p = await setup();
+    await ctx.rawDb.query(`UPDATE xp_rules SET enabled = true WHERE action = 'daily_stock_prices'`);
     const a = await asset(p, 'TSTX');
     for (const t of ['09:00', '10:00', '11:00', '12:00']) await ok(reading(a, '10', d(1), t));
     const rows = (await ctx.rawDb.query<{ xp: number }>("SELECT xp FROM xp_transactions WHERE user_id = $1 AND action = 'daily_stock_prices'", [ctx.user.id])).rows;

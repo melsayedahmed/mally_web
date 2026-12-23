@@ -152,6 +152,17 @@ export function TransactionDetailsModal({
             </span>
           </Row>
           <Row label={t('المحفظة')}>{row.walletName}</Row>
+          {/* Paid in another currency (0142): what was paid and the bank's rate; the amount above is the wallet's. */}
+          {'originalAmount' in row && row.originalAmount && row.originalCurrency && (
+            <Row label={t('المبلغ الأصلي')}>
+              <span dir="ltr" className="inline-flex items-center gap-1">
+                <MoneyCurrency currency={row.originalCurrency}>
+                  <MoneyText value={row.originalAmount} />
+                </MoneyCurrency>
+                <span className="font-normal text-slate-500">× {row.originalRate}</span>
+              </span>
+            </Row>
+          )}
           {/* How it was paid or received: a record made without one (every older record) says so. */}
           <Row label={t('وسيلة الدفع')}>
             {row.instrumentName ? (

@@ -1,15 +1,19 @@
 /** Savings clouds (Row Level Security scope of the signed-in user). */
 import type { CloudCreateInput, CloudRateRecord, CloudRecord, CloudTransaction, CloudTransactionInput, CloudUpdateInput, IsoDate } from '@pfm/shared';
 import type { Queryable } from '../db/client';
+import { readMemo } from '../lib/read-memo';
 import { mapRow, mapRows } from '../lib/rows';
 
 const CLOUD = `c.id, c.portfolio_id, p.name AS portfolio_name, p.status AS portfolio_status, p.funding_mode, c.name, c.description, c.icon, c.display_mode, c.return_mode,
   c.goal_amount, c.monthly_target, c.planned_withdrawal_date, c.start_date, c.status, c.created_at, c.updated_at`;
 const FROM = 'investment_clouds c JOIN investment_portfolios p ON p.id = c.portfolio_id';
 
+/** The savings clouds (read once per GET: the dashboard's stocks summary and its portfolios both list them). */
 export async function listClouds(q: Queryable, portfolioId?: number): Promise<CloudRecord[]> {
-  const { rows } = await q.query(`SELECT ${CLOUD} FROM ${FROM} ${portfolioId ? 'WHERE c.portfolio_id = $1' : ''} ORDER BY c.status, c.created_at, c.id`, portfolioId ? [portfolioId] : []);
-  return mapRows<CloudRecord>(rows);
+  return readMemo(`clouds:${portfolioId ?? ''}`, async () => {
+    const { rows } = await q.query(`SELECT ${CLOUD} FROM ${FROM} ${portfolioId ? 'WHERE c.portfolio_id = $1' : ''} ORDER BY c.status, c.created_at, c.id`, portfolioId ? [portfolioId] : []);
+    return mapRows<CloudRecord>(rows);
+  });
 }
 
 export async function getCloud(q: Queryable, id: number, forUpdate = false): Promise<CloudRecord | null> {

@@ -8,13 +8,16 @@ export const INVEST_TOPICS: GuideTopic[] = [
     title: L('الذهب والفضة', 'Gold & silver'),
     summary: L('مشترياتك ومبيعاتك من الذهب والفضة بوزنها وعيارها، كل معدن على حدة، وقيمتها الحالية وربحها المحقق وغير المحقق.', 'Your gold and silver purchases and sales by weight and purity, each metal on its own, their current value and realised and unrealised profit.'),
     purpose: L(
-      'الذهب أصل وليس مصروفاً. سجّل كل قطعة تشتريها، وحدّث سعر اليوم، فيعرف التطبيق قيمة ما تملكه وربحك منه، ويحسب أرباح كل بيع من تكلفة القطعة نفسها.',
-      'Gold is an asset, not an expense. Record each piece you buy and update today’s price; the app knows what your gold is worth and your profit on it, and works out each sale’s profit from that piece’s own cost.',
+      'الذهب أصل وليس مصروفاً. سجّل كل قطعة تشتريها، وسعر اليوم بيتحدّث لوحده، فيعرف التطبيق قيمة ما تملكه وربحك منه، ويحسب أرباح كل بيع من تكلفة القطعة نفسها.',
+      'Gold is an asset, not an expense. Record each piece you buy — today’s price updates itself — and the app knows what your gold is worth and your profit on it, and works out each sale’s profit from that piece’s own cost.',
     ),
     elements: [
       L('تبويبا «الذهب» و«الفضة»: لكل معدن قطعه ومبيعاته وأسعاره وإجمالياته، ولا يختلطان.', 'The “Gold” and “Silver” tabs: each metal has its own pieces, sales, prices and totals, never mixed.'),
       L('الملخص: إجمالي الوزن والتكلفة ومتوسط سعر الجرام والقيمة الحالية والربح غير المحقق ونسبته.', 'The summary: total weight and cost, average cost per gram, current value, unrealised profit and its percentage.'),
-      L('سعر الذهب اليوم لكل عيار، وسعر الفضة اليوم لكل عيار فضة (شراء وبيع للجرام)، مع تاريخ ووقت حفظه — أسعار يدوية تدخلها بنفسك.', 'Today’s gold price per karat and silver price per fineness (buy and sell per gram), with the date and time it was saved — manual prices you enter yourself.'),
+      L(
+        '«أسعار الذهب اليوم» لكل عيار (18 و21 و22 و24) و«أسعار الفضة اليوم» لكل عيار (999 و925 و900 و800): سعر الشراء والبيع للجرام، ومصدره ووقت آخر تحديث — بتتحدّث تلقائياً كل 6 ساعات، من غير إدخال يدوي.',
+        '“Today’s gold prices” per karat (18, 21, 22 and 24) and “Today’s silver prices” per fineness (999, 925, 900 and 800): the buy and sell price per gram, where it came from and when it was last updated — updated automatically every 6 hours, nothing to type.',
+      ),
       L('حاسبة الذهب (للذهب فقط): لكل وزن مصنعية واسترداد للجرام، فيُحسب سعر الشراء والبيع تلقائياً.', 'The gold calculator (gold only): per weight, a commission and cash-back per gram, so buy and sell prices are calculated automatically.'),
       L('جدول القطع: التاريخ والوزن والعيار والتكلفة وسعر الجرام والمصنعية والقيمة والربح.', 'The pieces table: date, weight, karat, cost, price per gram, commission, value and profit.'),
     ],
@@ -39,7 +42,7 @@ export const INVEST_TOPICS: GuideTopic[] = [
         steps: [
           L('افتح تبويب «الفضة».', 'Open the “Silver” tab.'),
           L('سجّل الشراء بعيار الفضة (999 أو 925 أو 900 أو 800) والوزن والتكلفة، كما في الذهب.', 'Record the purchase with its silver fineness (999, 925, 900 or 800), weight and cost, as with gold.'),
-          L('من «سعر الفضة اليوم» أدخل سعر الجرام لكل عيار تملكه؛ تُقيَّم كل قطعة بوزنها × آخر سعر بيع لعيارها.', 'In “Today’s silver price”, enter the price per gram for each fineness you hold; each piece is valued at its weight × the latest sell price for its fineness.'),
+          L('أسعار الفضة اليوم بتظهر لوحدها لكل عيار؛ تُقيَّم كل قطعة بوزنها × آخر سعر بيع لعيارها.', 'Today’s silver prices appear on their own for each fineness; each piece is valued at its weight × the latest sell price for its fineness.'),
         ],
       },
     ],
@@ -47,7 +50,15 @@ export const INVEST_TOPICS: GuideTopic[] = [
       L('سعر الجرام = التكلفة ÷ الوزن، والمصنعية = (سعر الجرام − سعر السوق) × الوزن.', 'Price per gram = cost ÷ weight; commission = (price per gram − market price) × weight.'),
       L('القيمة الحالية = قيمة القطع المسعّرة + تكلفة القطع التي ليس لها سعر (لا تُحسب أبداً صفراً).', 'Current value = the value of priced pieces + the cost of pieces with no price (never counted as zero).'),
       L('لا يُباع أكثر مما تبقى من القطعة، ولا قبل تاريخ شرائها، ولا بعيار آخر.', 'You can’t sell more than is left of a piece, before its purchase date, or in another karat.'),
-      L('أسعار الفضة منفصلة عن الذهب: لا يُستخدم سعر الذهب أو حاسبته للفضة، ولا يُشتق سعر عيار فضة من عيار آخر. القطعة بلا سعر لعيارها تُحسب بسعر شرائها.', 'Silver prices are separate from gold: gold’s price and calculator are never used for silver, and one fineness’s price is never derived from another. A piece without a price for its fineness counts at its purchase price.'),
+      L('أسعار الفضة منفصلة عن الذهب: لا يُستخدم سعر الذهب أو حاسبته للفضة. القطعة بلا سعر لعيارها تُحسب بسعر شرائها.', 'Silver prices are separate from gold: gold’s price and calculator are never used for silver. A piece without a price for its fineness counts at its purchase price.'),
+      L(
+        'الأسعار بتيجي كل 6 ساعات (3 و9 الصبح و3 و9 بالليل بتوقيت القاهرة) من مواقع أسعار الذهب في مصر بالترتيب: isagha.com ثم edahabapp.com ثم goldbullioneg.com ثم gold-price-today.com، وللفضة isagha.com ثم eg-silverprice.today. لو موقع وقع بياخد اللي بعده.',
+        'Prices arrive every 6 hours (3 and 9 in the morning and 3 and 9 in the evening, Cairo time) from Egyptian gold-price sites in order: isagha.com, then edahabapp.com, goldbullioneg.com and gold-price-today.com; for silver isagha.com, then eg-silverprice.today. When one is down the next one is used.',
+      ),
+      L(
+        'كل سعر بيتقارن بالسعر العالمي: الرقم البعيد عنه جداً (صفحة قديمة أو بايظة) بيترفض. ولو كل المواقع وقعت بيُستخدم السعر العالمي بفرق السوق المصري في آخر قراءة. العيار اللي الموقع ما بينشروش (زي عيار 22) بيتحسب من عيار 24 بنسبة العيار.',
+        'Every price is checked against the world price: one far from it (a stale or broken page) is refused. When every site is down, the world price is used with the Egyptian market’s gap from the last reading. A purity a site doesn’t list (such as 22K) is worked out from 24K by its share of gold.',
+      ),
       L('لوحة التحكم والتقرير الشهري يعرضان الذهب والفضة كلاً بقيمته، ومجموعهما مرة واحدة.', 'The dashboard and the monthly report show gold and silver each at its own value, and their total once.'),
       L('تُختار هنا محافظ عملة حسابك فقط — المبالغ بهذه العملة ولا تُحوَّل.', 'Only wallets in your account’s currency can be chosen here — the amounts are in that currency and are never converted.'),
     ],
@@ -277,7 +288,10 @@ export const INVEST_TOPICS: GuideTopic[] = [
         steps: [
           L('أنشئ محفظة باسم ورأس مال أولي وتاريخه.', 'Create a portfolio with a name, an initial capital and its date.'),
           L('أضف السهم ثم سجّل الشراء: الكمية والسعر والرسوم والضرائب.', 'Add the stock, then record the buy: quantity, price, fees and taxes.'),
-          L('سجّل سعر السهم من وقت لآخر لتُحدَّث القيمة والأرباح غير المحققة. يمكنك تسجيل أكثر من قراءة في نفس اليوم بأوقات مختلفة (بتوقيت القاهرة)، ويُقيَّم السهم بأحدثها.', 'Record the stock’s price from time to time to update the value and unrealised gains. You can record several readings on the same day at different times (Cairo time); the stock is valued at the latest.'),
+          L(
+            'سعر السهم المقيد في البورصة بيتسجل لوحده كل 15 دقيقة أثناء الجلسة (الأحد للخميس) وسعر الإغلاق بعدها، فالقيمة والأرباح غير المحققة بتتحدث من غير ما تكتب حاجة. الصناديق وأي سهم مش بييجي سعره تلقائياً بتسجل سعرها بنفسك، وممكن أكتر من قراءة في نفس اليوم بأوقات مختلفة (بتوقيت القاهرة)، ويُقيَّم بأحدثها.',
+            'A listed stock’s price is recorded by itself every 15 minutes during the session (Sunday to Thursday) and its close afterwards, so the value and unrealised gains update without typing anything. Funds and any stock whose price doesn’t arrive automatically are priced by you, with several readings a day at different times if you like (Cairo time); the latest one values it.',
+          ),
         ],
       },
     ],
@@ -288,7 +302,10 @@ export const INVEST_TOPICS: GuideTopic[] = [
       L('تُختار هنا محافظ عملة حسابك فقط — المبالغ بهذه العملة ولا تُحوَّل.', 'Only wallets in your account’s currency can be chosen here — the amounts are in that currency and are never converted.'),
     ],
     cautions: [
-      L('الأسعار تُدخَل يدوياً في هذه الخدمة؛ السعر الأقدم من 30 يوماً يُعلَّم «قديماً».', 'Prices are entered by hand on this service; a price older than 30 days is flagged as stale.'),
+      L(
+        'الأسعار التلقائية من صفحات أسعار عامة (TradingView، وstockanalysis.com لو الأولى ما ردتش) ومتأخرة حوالي 15 دقيقة عن السوق — مش للتداول اللحظي. السعر التلقائي الأقدم من 4 أيام يتعلَّم «قديماً»، والسعر اللي كتبته الأقدم من 30 يوماً كذلك.',
+        'Automatic prices come from public price pages (TradingView, and stockanalysis.com when the first doesn’t answer) and run about 15 minutes behind the market — not for live trading. An automatic price older than 4 days is flagged as stale, and so is a typed price older than 30 days.',
+      ),
       L('الصفقات لا تُعدَّل ولا تُحذف — تُعكس أو تُصحَّح مع حفظ الأصل والسبب.', 'Trades are never edited or deleted — they are reversed or corrected, keeping the original and the reason.'),
     ],
     related: ['portfolio', 'investment-intelligence', 'clouds', 'investment-goals', 'realized'],
@@ -311,7 +328,7 @@ export const INVEST_TOPICS: GuideTopic[] = [
       L('التوزيع والتركّز مع تنبيه عند تجاوز الحدود (25% / 40% للسهم افتراضياً).', 'Allocation and concentration, with a warning above the thresholds (25% / 40% per stock by default).'),
       L('الأداء الموزون زمنياً لعدة فترات، والتذبذب وأقصى تراجع عند توفر بيانات كافية.', 'Time-weighted performance over several periods, and volatility and maximum drawdown when there is enough data.'),
       L('تسوية النقدية: «متاح الآن» و«تحت التسوية» لحصيلة البيع اللي لسه ما اتسوتش، مع اختيار T+0 إلى T+3 للمحفظة (T+2 افتراضياً).', 'Cash settlement: “Available now” and “Settling” for sale proceeds not yet settled, with T+0 to T+3 chosen for the portfolio (T+2 by default).'),
-      L('تبويب «الأسعار»: كل الأسعار المسجلة، الأحدث أولاً، صفحة بصفحة؛ وفي لوحة السهم أسعاره هو.', 'The “Prices” tab: every recorded price, newest first, page by page; a stock’s panel lists its own.'),
+      L('تبويب «الأسعار»: كل الأسعار المسجلة، الأحدث أولاً، صفحة بصفحة؛ وفي لوحة السهم أسعاره هو. السعر التلقائي مكتوب جنبه مصدره، وما بيتعدلش وما بيتمسحش.', 'The “Prices” tab: every recorded price, newest first, page by page; a stock’s panel lists its own. An automatic price shows its source and is never edited or removed.'),
       L('«المزيد» فيه «استيراد كشف ثاندر»، والتوزيعة النقدية تتسجل من غير سهم وتتربط بسهمها بعدين من تبويب التوزيعات.', '“More” has “Import a Thndr statement”, and a cash dividend can be recorded without its stock and linked to it later from the dividends tab.'),
     ],
     workflows: [
@@ -327,8 +344,16 @@ export const INVEST_TOPICS: GuideTopic[] = [
       L('الأداء الموزون زمنياً يستبعد أثر الإيداع والسحب، فلا يُحتسب ضخ رأس المال عائداً.', 'Time-weighted performance removes deposits and withdrawals, so new capital isn’t counted as return.'),
       L('«ماذا لو؟» وإعادة التوازن تقديرات فقط — لا تُنفَّذ أي صفقة.', '“What if?” and rebalancing are estimates only — no trade is executed.'),
       L(
-        'الأسعار اليدوية: لكل يوم إما سعر واحد بدون وقت أو قراءات بأوقات مختلفة، ولا تتكرر قراءة بنفس التاريخ والوقت. القيمة الحالية والتنبيهات تستخدم أحدث قراءة، أما الرسم البياني والمؤشرات اليومية (RSI وMACD والمتوسطات) والتغير اليومي فتستخدم سعرًا واحدًا لكل يوم هو آخر قراءة فيه. كل القراءات تبقى في «الأسعار اليدوية المسجلة» بترتيبها الزمني.',
-        'Manual prices: each day has either one price without a time or readings at different times, and no two readings share the same date and time. The current value and alerts use the latest reading; the chart, daily indicators (RSI, MACD, averages) and the day’s change use one price per day, its last reading. Every reading stays in “Recorded manual prices” in time order.',
+        'الأسعار: لكل يوم سعر إغلاق واحد بدون وقت وقراءات بأوقات مختلفة قبله، ولا تتكرر قراءة بنفس التاريخ والوقت. القيمة الحالية والتنبيهات تستخدم أحدث قراءة، أما الرسم البياني والمؤشرات اليومية (RSI وMACD والمتوسطات) والتغير اليومي فتستخدم سعرًا واحدًا لكل يوم هو آخر قراءة فيه. كل القراءات تبقى في «الأسعار المسجلة» بترتيبها الزمني.',
+        'Prices: each day has one close without a time and readings at different times before it, and no two readings share the same date and time. The current value and alerts use the latest reading; the chart, daily indicators (RSI, MACD, averages) and the day’s change use one price per day, its last reading. Every reading stays in “Recorded prices” in time order.',
+      ),
+      L(
+        'من أول يوم وصل فيه سعر تلقائي لسهم مقيد، أسعاره من اليوم ده وبعده ما بتتكتبش (لا سعر واحد ولا من «بيانات السوق»)؛ الأيام اللي قبله تقدر تستوردها. ولو الأسعار التلقائية لسهم وقفت أسبوع، الإدخال بإيدك بيرجع له لوحده. نفس الكلام لمؤشرات EGX30 وEGX70 وEGX100 وEGX30 Capped.',
+        'From the first day a listed stock gets an automatic price, its prices from that day on are not typed (neither one at a time nor from “Market data”); earlier days can still be imported. If a stock’s automatic prices stop for a week, typing comes back by itself. The same goes for the EGX30, EGX70, EGX100 and EGX30 Capped indices.',
+      ),
+      L(
+        'بعد كل تحديث تلقائي بتتفحص تنبيهات الأسعار والأهداف ووقف الخسارة على السعر الجديد، فالإشعار بيوصلك أثناء الجلسة.',
+        'After every automatic update the price alerts, targets and stops are checked against the new price, so the notice reaches you during the session.',
       ),
       L('الإيداع في المحفظة الاستثمارية والسحب منها من محافظ عملة حسابك فقط.', 'Deposits to and withdrawals from the portfolio use wallets in your account’s currency only.'),
     ],
@@ -706,15 +731,15 @@ export const INVEST_TOPICS: GuideTopic[] = [
     routes: ['/investments/prices'],
     title: L('بيانات السوق: إدخال الأسعار والمؤشرات', 'Market data: entering prices and indices'),
     summary: L(
-      'شاشة واحدة لأسعار كل أسهمك وصناديقك في يوم، واستيراد سجل أسعار لأيام كثيرة، وقيم المؤشرات — كتابة أو لصقاً من Excel أو من ملف CSV.',
-      'One screen for all your stocks’ and funds’ prices on a day, a price-history import for many days, and index values — typed, pasted from Excel or from a CSV file.',
+      'أسعار الأسهم المقيدة والمؤشرات الرئيسية بتيجي تلقائياً؛ هنا أسعار الصناديق وأي سهم مش بييجي سعره تلقائياً، واستيراد سجل أسعار لأيام كثيرة، وباقي المؤشرات — كتابة أو لصقاً من Excel أو من ملف CSV.',
+      'Listed stocks’ prices and the main indices arrive automatically; here go the prices of funds and of any stock whose price doesn’t, a price-history import for many days, and the other indices — typed, pasted from Excel or from a CSV file.',
     ),
     purpose: L(
-      'بدل تحديث كل سهم من صفحته: تُدخل أسعار اليوم كلها مرة واحدة، وتستورد تاريخ الأسعار الذي تحتاجه المؤشرات الفنية، وتسجّل قيم EGX30 بالعائد الكلي وEGX100 والشريعة والقطاعات للمقارنة.',
-      'Instead of updating each stock from its page: enter all of today’s prices at once, import the price history the technical indicators need, and record EGX30 total return, EGX100, Shariah and sector index values for comparisons.',
+      'الأسهم المقيدة في البورصة سعرها بيتسجل لوحده كل 15 دقيقة أثناء الجلسة وسعر الإغلاق بعدها، وكذلك EGX30 وEGX70 وEGX100 وEGX30 Capped. الشاشة دي لباقي الأسعار: الصناديق مرة واحدة في اليوم، وتاريخ الأسعار القديم اللي تحتاجه المؤشرات الفنية، وقيم EGX30 بالعائد الكلي والشريعة والقطاعات للمقارنة.',
+      'Listed stocks’ prices are recorded by themselves every 15 minutes during the session and their close afterwards, and so are EGX30, EGX70, EGX100 and EGX30 Capped. This screen is for the rest: funds once a day, the older price history the technical indicators need, and the EGX30 total return, Shariah and sector index values for comparisons.',
     ),
     elements: [
-      L('«أسعار يوم»: سطر لكل سهم (السهم الموجود في أكثر من محفظة سطر واحد)، بآخر سعر مسجل وخانة الإغلاق، واختيارياً الفتح والأعلى والأقل والحجم.', '“A day’s prices”: one line per stock (a stock in several portfolios is one line), with its last recorded price and a close field, optionally open, high, low and volume.'),
+      L('«أسعار يوم»: سطر لكل سهم (السهم الموجود في أكثر من محفظة سطر واحد)، بآخر سعر مسجل وخانة الإغلاق، واختيارياً الفتح والأعلى والأقل والحجم. السهم اللي سعره بييجي تلقائياً مكتوب جنبه «تلقائي» وخاناته مقفولة.', '“A day’s prices”: one line per stock (a stock in several portfolios is one line), with its last recorded price and a close field, optionally open, high, low and volume. A stock whose price arrives automatically is marked “Automatic” and its fields are locked.'),
       L('«سجل تاريخي»: لصق أو ملف CSV بأعمدة الرمز والتاريخ والإغلاق، يُقرأ ويُعرض كل سطر ومشكلته قبل الحفظ.', '“History”: paste or a CSV file with symbol, date and close columns, read and shown line by line with any problem before saving.'),
       L('«المؤشرات»: المؤشرات الرئيسية والشريعة والقطاعات بآخر قيمة لكل منها وخانة لقيمة اليوم.', '“Indices”: the main, Shariah and sector indices with each one’s latest value and a field for the day.'),
       L('«الأذون والتضخم»: عائد أذون الخزانة والشهادات وسعر إيداع البنك المركزي ومعدل التضخم والرقم القياسي للأسعار، لمقارنات قياس الأداء.', '“Bills and inflation”: treasury-bill and certificate yields, the CBE deposit rate, the inflation rate and the CPI, for the performance comparisons.'),
@@ -738,7 +763,8 @@ export const INVEST_TOPICS: GuideTopic[] = [
     ],
     cautions: [
       L('الأسعار فقط: لا تتغير أي عملية أو كمية أو تكلفة أو رصيد محفظة.', 'Prices only: no transaction, quantity, cost or wallet balance changes.'),
-      L('لا يُخترع أي سعر أو قيمة مؤشر: ما لم تُدخله يبقى فارغاً.', 'No price or index value is invented: what you don’t enter stays empty.'),
+      L('لا يُخترع أي سعر أو قيمة مؤشر: السعر التلقائي هو اللي نشرته صفحة الأسعار، وما لم يصل أو تُدخله يبقى فارغاً.', 'No price or index value is invented: an automatic price is the one the price page published, and what neither arrives nor is entered stays empty.'),
+      L('الأسعار التلقائية متأخرة حوالي 15 دقيقة عن السوق، وأيام التداول من الأحد للخميس.', 'Automatic prices run about 15 minutes behind the market; trading days are Sunday to Thursday.'),
     ],
     related: ['investments', 'portfolio', 'corporate-actions', 'intelligence-stock'],
     sources: ['apps/web/src/pages/MarketDataPage.tsx', 'apps/web/src/features/investments/market-data.tsx', 'packages/shared/src/investments/market-data.ts', 'apps/api/src/services/market-data.service.ts'],
@@ -843,6 +869,42 @@ export const INVEST_TOPICS: GuideTopic[] = [
     related: ['investments', 'portfolio'],
     sources: ['apps/web/src/pages/InvestmentGoalsPage.tsx'],
     shot: { path: '/investments/goals' },
+  },
+  {
+    id: 'market-today',
+    category: 'invest',
+    routes: ['/investments/market'],
+    title: L('السوق اليوم', 'The market today'),
+    summary: L('كل أسهم البورصة المصرية: كان بكام، بقى بكام، وطلع أو نزل كام في المية — والمؤشرات الرئيسية.', 'Every EGX stock: what it was, what it is now and how much it rose or fell — and the main indices.'),
+    purpose: L(
+      'تشوف السوق كله في جدول واحد من غير ما تسجل حاجة: الأسعار بتتجاب تلقائياً كل 15 دقيقة أثناء الجلسة وبعد الإغلاق، ومعاها اسم كل سهم وقطاعه وصناعته.',
+      'See the whole market in one table without recording anything: prices arrive automatically every 15 minutes during the session and after the close, with each stock’s name, sector and industry.',
+    ),
+    elements: [
+      L('المؤشرات: EGX30 وEGX70 وEGX100 وEGX30 Capped بقيمتها ونسبة تغيرها.', 'The indices: EGX30, EGX70, EGX100 and EGX30 Capped with their value and change.'),
+      L('جدول الأسهم: الاسم والرمز، القطاع والصناعة، «كان» (إغلاق الجلسة اللي قبلها)، «بقى» (آخر سعر)، التغير ونسبته، الحجم، ووقت آخر سعر.', 'The stocks table: name and symbol, sector and industry, “was” (the previous session’s close), “now” (the latest price), the change and its percent, volume, and the time of the latest price.'),
+      L('بحث بالاسم أو الرمز، وفلتر بالقطاع، و«طالعة / نازلة / ثابتة / في محافظي»، وترتيب بالضغط على عنوان العمود.', 'Search by name or symbol, a sector filter, “up / down / unchanged / in my portfolios”, and sorting by clicking a column header.'),
+      L('المصدر ووقت آخر تحديث مكتوبين فوق الجدول.', 'The source and the time of the last update are written above the table.'),
+    ],
+    workflows: [
+      {
+        title: L('أكتر الأسهم طلوعاً النهارده', 'Today’s biggest gainers'),
+        steps: [L('اختار «طالعة».', 'Choose “up”.'), L('اضغط على عنوان «النسبة» لحد ما الترتيب يبقى من الأكبر للأصغر.', 'Click the “percent” header until the order runs from largest to smallest.')],
+      },
+    ],
+    rules: [
+      L('قايمة الأسهم بتتحدث لوحدها مرة في اليوم: السهم الجديد في البورصة بيتضاف، واللي اتشطب بيتعلّم غير نشط ويفضل سجله.', 'The list of stocks updates itself once a day: a new listing is added, and a delisted one is marked inactive and keeps its history.'),
+      L('«كان» هو آخر إغلاق قبل يوم السعر الحالي؛ السهم اللي ما اتداولش النهارده بيظهر بآخر إغلاق ليه وتاريخه.', '“Was” is the last close before the current price’s day; a stock that hasn’t traded today shows its last close and its date.'),
+      L('سجل آخر 6 شهور لكل سهم بيتجاب مرة واحدة من stockanalysis.com، وبيتضاف لسهم في محفظتك بس لو ملهوش أسعار مسجلة منك.', 'Each stock’s last six months are read once from stockanalysis.com, and added to a stock in your portfolio only if it has no prices you recorded.'),
+    ],
+    cautions: [
+      L('الأسعار متأخرة حوالي 15 دقيقة عن السوق وللمتابعة بس — مش للتداول اللحظي.', 'Prices run about 15 minutes behind the market and are for following only — not live trading.'),
+      L('الأسماء والقطاعات من المصدر؛ السهم اللي ملهوش اسم عربي عند المصدر بيظهر بالإنجليزي، والإدارة تقدر تصحح الاسم.', 'Names and sectors come from the source; a stock without an Arabic name there shows in English, and the admin can correct the name.'),
+    ],
+    related: ['market-data', 'watchlist', 'investments'],
+    sources: ['apps/web/src/pages/MarketTodayPage.tsx', 'apps/api/src/services/market-today.service.ts', 'apps/api/src/market-data/stock-prices.ts', 'packages/shared/src/investments/market-today.ts'],
+    shot: { path: '/investments/market' },
+    keywords: L('السوق اليوم أسهم البورصة كلها طالعة نازلة نسبة التغير قطاع', 'market today all stocks gainers losers change percent sector'),
   },
   {
     id: 'watchlist',

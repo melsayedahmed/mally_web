@@ -68,7 +68,7 @@ export const PRICE_FRESHNESS_LABELS: Readonly<Record<PriceFreshness, string>> = 
   stale: tl('قديم'),
 };
 export const PRICE_CONFIDENCE_LABELS: Readonly<Record<PriceConfidence, string>> = {
-  licensed_provider: tl('مزود مرخص'),
+  licensed_provider: tl('مصدر أسعار تلقائي'),
   user_entered: tl('أدخلته بنفسك'),
   low: tl('ثقة منخفضة'),
 };

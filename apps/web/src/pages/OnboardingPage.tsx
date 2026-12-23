@@ -3,7 +3,7 @@
  * wizard resumes where the user left off after a refresh, sign-out or on
  * another device. Completing it is recorded server-side.
  */
-import { type OnboardingState, type TrackingOption, initialPositionSchema, issuesToFieldErrors, onboardingProgressSchema } from '@pfm/shared';
+import { type OnboardingState, initialPositionSchema, issuesToFieldErrors, onboardingProgressSchema } from '@pfm/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, BellRing, Check, Coins, Landmark, LogOut, PartyPopper, ScrollText, Sparkles, TrendingUp, UserRound, Users, Wallet } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
@@ -22,7 +22,14 @@ import { cn } from '../lib/cn';
 import { FullPageSpinner, useAuth } from '../state/auth';
 import { t as tl } from '@pfm/shared';
 
-const STEPS = [tl('مرحباً'), tl('بياناتك'), tl('ما تتابعه'), tl('أرصدتك الحالية'), tl('الإشعارات'), tl('جاهز')];
+const STEPS = [tl('مرحباً'), tl('بياناتك'), tl('أرصدتك الحالية'), tl('الإشعارات'), tl('جاهز')];
+
+/**
+ * The server keeps its step numbers 1–6 (older app versions still send them);
+ * its step 3, «ما تتابعه», was removed on 2026-12-23 because nothing used the
+ * choice. A user saved at step 3 resumes at 4, and steps after it show one lower.
+ */
+const shownStep = (step: number) => (step >= 3 ? step - 1 : step);
 
 const COUNTRIES: [string, string][] = [
   ['EG', tl('مصر')],
@@ -37,14 +44,6 @@ const COUNTRIES: [string, string][] = [
   ['GB', tl('المملكة المتحدة')],
 ];
 
-const TRACKING: { key: TrackingOption; label: string; hint: string; icon: typeof Wallet; emoji: string }[] = [
-  { key: 'cash', label: tl('النقدية'), hint: tl('الكاش والمحافظ'), icon: Wallet, emoji: '💰' },
-  { key: 'income_expenses', label: tl('الدخل والمصروفات'), hint: tl('المرتب والمصاريف اليومية'), icon: TrendingUp, emoji: '💳' },
-  { key: 'gold', label: tl('الذهب'), hint: tl('المشتريات وقيمتها الحالية'), icon: Coins, emoji: '🟡' },
-  { key: 'certificates', label: tl('الشهادات البنكية'), hint: tl('العوائد ومواعيد الاستحقاق'), icon: ScrollText, emoji: '🏦' },
-  { key: 'investments', label: tl('الاستثمارات'), hint: tl('الذهب والشهادات معاً'), icon: Landmark, emoji: '📈' },
-  { key: 'associations', label: tl('الجمعيات'), hint: tl('الأقساط ودورك في القبض'), icon: Users, emoji: '🤝' },
-];
 
 const STATE_KEY = ['onboarding'] as const;
 
@@ -53,14 +52,14 @@ function Progress({ step }: { step: number }) {
     <div>
       <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
         <span>
-          {tl('الخطوة {0} من {1}', [step, STEPS.length])}
+          {tl('الخطوة {0} من {1}', [shownStep(step), STEPS.length])}
         </span>
-        <span className="text-slate-700 dark:text-slate-300">{STEPS[step - 1]}</span>
+        <span className="text-slate-700 dark:text-slate-300">{STEPS[shownStep(step) - 1]}</span>
       </div>
       <ol className="mt-2 flex gap-1.5" aria-label={tl('مراحل الإعداد')}>
         {STEPS.map((label, i) => (
-          <li key={label} className="flex-1" aria-current={i + 1 === step ? 'step' : undefined}>
-            <span className={cn('block h-1.5 rounded-full transition-colors', i + 1 <= step ? 'bg-brand-500' : 'bg-slate-200 dark:bg-slate-800')} />
+          <li key={label} className="flex-1" aria-current={i + 1 === shownStep(step) ? 'step' : undefined}>
+            <span className={cn('block h-1.5 rounded-full transition-colors', i + 1 <= shownStep(step) ? 'bg-brand-500' : 'bg-slate-200 dark:bg-slate-800')} />
             <span className="sr-only">{label}</span>
           </li>
         ))}
@@ -108,7 +107,6 @@ export function OnboardingPage() {
   const [error, setError] = useState<string | null>(null);
 
   const [profile, setProfile] = useState({ fullName: '', displayName: '', country: 'EG' });
-  const [tracking, setTracking] = useState<TrackingOption[]>([]);
   const [position, setPosition] = useState({ cash: '', bank: '', goldGrams: '', goldValue: '' });
   const [positionErrors, setPositionErrors] = useState<Record<string, string>>({});
   const [prefs, setPrefs] = useState<Prefs>(DEFAULT_PREFS);
@@ -117,7 +115,6 @@ export function OnboardingPage() {
   useEffect(() => {
     if (!q.data) return;
     setProfile({ fullName: q.data.profile.fullName ?? '', displayName: q.data.profile.displayName ?? '', country: q.data.profile.country });
-    setTracking(q.data.tracking);
   }, [q.data]);
   useEffect(() => {
     if (prefsQuery.data) {
@@ -153,7 +150,7 @@ export function OnboardingPage() {
   if (q.isError) return <ErrorState message={tl('تعذر تحميل الإعداد')} onRetry={() => q.refetch()} />;
 
   const state = q.data;
-  const step = state.step;
+  const step = state.step === 3 ? 4 : state.step;
   const go = (next: number, extra: Record<string, unknown> = {}) => {
     const body = { step: next, ...extra };
     const parsed = onboardingProgressSchema.safeParse(body);
@@ -250,56 +247,16 @@ export function OnboardingPage() {
                   <TextField label={tl('العملة')} value={tl('جنيه مصري (EGP)')} disabled hint={tl('الحسابات حالياً بالجنيه المصري؛ عملات أخرى لاحقاً.')} />
                 </div>
                 <Footer onBack={() => go(1)}>
-                  <Button variant="secondary" disabled={busy} onClick={() => go(3)}>
+                  <Button variant="secondary" disabled={busy} onClick={() => go(4)}>
                     {tl('تخطي')}
                   </Button>
-                  <Button className="h-11 px-6" loading={busy} onClick={() => go(3, { profile })}>
+                  <Button className="h-11 px-6" loading={busy} onClick={() => go(4, { profile })}>
                     {tl('متابعة')}
                   </Button>
                 </Footer>
               </>
             )}
 
-            {step === 3 && (
-              <>
-                <StepHeader icon={Sparkles} title={tl('ماذا تريد أن تتابع؟')} subtitle={tl('اختر كل ما يناسبك — لن نطلب منك إدخال أي مبالغ الآن.')} />
-                <div className="grid gap-2.5 sm:grid-cols-2">
-                  {TRACKING.map((t) => {
-                    const on = tracking.includes(t.key);
-                    return (
-                      <button
-                        key={t.key}
-                        type="button"
-                        aria-pressed={on}
-                        onClick={() => setTracking(on ? tracking.filter((x) => x !== t.key) : [...tracking, t.key])}
-                        className={cn(
-                          'flex items-center gap-3 rounded-xl border p-3.5 text-start transition-colors',
-                          on
-                            ? 'border-brand-500 bg-brand-50/70 ring-2 ring-brand-500/20 dark:bg-brand-500/10'
-                            : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700/80 dark:hover:bg-slate-800/40',
-                        )}
-                      >
-                        <span className="text-2xl" aria-hidden>
-                          {t.emoji}
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-sm font-bold text-slate-900 dark:text-white">{t.label}</span>
-                          <span className="block text-xs text-slate-500">{t.hint}</span>
-                        </span>
-                        <span className={cn('grid size-5 shrink-0 place-items-center rounded-md border', on ? 'border-brand-500 bg-brand-500 text-white' : 'border-slate-300 dark:border-slate-600')}>
-                          {on && <Check className="size-3.5" aria-hidden />}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-                <Footer onBack={() => go(2)}>
-                  <Button className="h-11 px-6" loading={busy} onClick={() => go(4, { tracking })}>
-                    {tl('متابعة')}
-                  </Button>
-                </Footer>
-              </>
-            )}
 
             {step === 4 && (
               <>
@@ -332,7 +289,7 @@ export function OnboardingPage() {
                     </p>
                   </div>
                 )}
-                <Footer onBack={() => go(3)}>
+                <Footer onBack={() => go(2)}>
                   {!state.initialPositionSaved && (
                     <Button variant="secondary" disabled={busy} onClick={() => go(5, { initialPositionSkipped: true })}>
                       {tl('تخطي الآن')}
@@ -381,12 +338,6 @@ export function OnboardingPage() {
                   <p className="mt-2 text-sm text-slate-500">{state.profile.displayName ? tl('يا {0}، ', [state.profile.displayName]) : ''}{tl('هذا ما أعددناه لك:')}</p>
                 </div>
                 <ul className="mt-6 flex flex-col gap-2 text-sm">
-                  <li className="flex items-center gap-2 rounded-xl bg-slate-50 px-4 py-3 dark:bg-slate-800/50">
-                    <Check className="size-4 text-brand-600" aria-hidden />
-                    {state.tracking.length
-                      ? tl('تتابع: {0}', [state.tracking.map((k) => TRACKING.find((t) => t.key === k)?.label).join(tl('، '))])
-                      : tl('لم تحدد ما تتابعه — كل الميزات متاحة لك')}
-                  </li>
                   <li className="flex items-center gap-2 rounded-xl bg-slate-50 px-4 py-3 dark:bg-slate-800/50">
                     <Check className="size-4 text-brand-600" aria-hidden />
                     {state.initialPositionSaved ? tl('تم حفظ أرصدتك الافتتاحية') : tl('الأرصدة الافتتاحية: ستضيفها لاحقاً')}

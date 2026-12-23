@@ -19,6 +19,7 @@ import type {
   QuoteDataType,
 } from '@pfm/shared';
 import type { Queryable } from '../db/client';
+import { syncAutoIndexValues } from './stock-auto-prices.repo';
 import { mapRow, mapRows } from '../lib/rows';
 
 // ---------------------------------------------------------------- dividends
@@ -336,6 +337,7 @@ export async function indexObservations(q: Queryable, benchmark: string, provide
 /** Your entered values of an index, oldest first, each with its recorded changes. */
 /** Your latest entered value of every index (one row per index). */
 export async function latestManualIndexCloses(q: Queryable): Promise<Map<string, { date: IsoDate; close: string }>> {
+  await syncAutoIndexValues(q);
   const { rows } = await q.query<{ benchmark: string; date: IsoDate; close: string }>(
     `SELECT DISTINCT ON (benchmark) benchmark, market_date AS date, close FROM market_index_manual_closes ORDER BY benchmark, market_date DESC`,
   );
@@ -344,6 +346,7 @@ export async function latestManualIndexCloses(q: Queryable): Promise<Map<string,
 
 /** Your entered values of an index since a date, oldest first. */
 export async function manualIndexPoints(q: Queryable, benchmark: string, since: IsoDate): Promise<{ date: IsoDate; close: string }[]> {
+  await syncAutoIndexValues(q);
   const { rows } = await q.query<{ date: IsoDate; close: string }>(
     `SELECT market_date AS date, close FROM market_index_manual_closes WHERE benchmark = $1 AND market_date >= $2 ORDER BY market_date`,
     [benchmark, since],
@@ -352,6 +355,7 @@ export async function manualIndexPoints(q: Queryable, benchmark: string, since: 
 }
 
 export async function manualIndexCloses(q: Queryable, benchmark: string): Promise<MarketIndexManualClose[]> {
+  await syncAutoIndexValues(q);
   const days = await q.query(`SELECT market_date AS date, close, updated_at FROM market_index_manual_closes WHERE benchmark = $1 ORDER BY market_date`, [benchmark]);
   const updates = await q.query(
     `SELECT market_date AS date, recorded_at, action, close FROM market_index_manual_updates WHERE benchmark = $1 ORDER BY market_date, recorded_at, id`,
@@ -370,7 +374,7 @@ export async function manualIndexCloses(q: Queryable, benchmark: string): Promis
 export async function setManualIndexClose(q: Queryable, benchmark: string, date: IsoDate, close: string): Promise<boolean> {
   const { rows } = await q.query(
     `INSERT INTO market_index_manual_closes (benchmark, market_date, close) VALUES ($1, $2, $3)
-     ON CONFLICT (user_id, benchmark, market_date) DO UPDATE SET close = EXCLUDED.close
+     ON CONFLICT (user_id, benchmark, market_date) DO UPDATE SET close = EXCLUDED.close, stock_quote_id = NULL, auto_source = NULL
        WHERE market_index_manual_closes.close IS DISTINCT FROM EXCLUDED.close
      RETURNING id`,
     [benchmark, date, close],
@@ -396,7 +400,7 @@ export async function upsertIndexReadings(
   const { rows: out } = await q.query(
     `INSERT INTO market_index_readings AS r (benchmark, market_date, reading_time, value, entry_method)
        SELECT b, d, tm, v, $5 FROM unnest($1::text[], $2::date[], $3::time[], $4::numeric[]) AS x(b, d, tm, v)
-     ON CONFLICT (user_id, benchmark, market_date, reading_time) DO UPDATE SET value = EXCLUDED.value, entry_method = EXCLUDED.entry_method
+     ON CONFLICT (user_id, benchmark, market_date, reading_time) DO UPDATE SET value = EXCLUDED.value, entry_method = EXCLUDED.entry_method, stock_quote_id = NULL
        WHERE r.value <> EXCLUDED.value
      RETURNING r.id`,
     [rows.map((r) => r.benchmark), rows.map((r) => r.date), rows.map((r) => r.time), rows.map((r) => r.value), method],
@@ -406,6 +410,7 @@ export async function upsertIndexReadings(
 
 /** Your readings of an index from `from` to `to`, in time order. */
 export async function indexReadingsBetween(q: Queryable, benchmark: string, from: IsoDate, to: IsoDate): Promise<{ date: IsoDate; time: string; value: string }[]> {
+  await syncAutoIndexValues(q);
   const { rows } = await q.query<{ date: IsoDate; time: string; value: string }>(
     `SELECT market_date AS date, ${readingTimeText} AS time, value::text AS value FROM market_index_readings
       WHERE benchmark = $1 AND market_date BETWEEN $2 AND $3 ORDER BY market_date, reading_time`,

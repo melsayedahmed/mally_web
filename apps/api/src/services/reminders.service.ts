@@ -17,6 +17,12 @@
  *   collection turns — each turn (one per share) not yet collected, when its period starts within the lead time
  * Installment loans (lead: weekly 1 day, biweekly 2, others 3):
  *   each installment not fully paid — due within the lead time (or today), and once if it passed unpaid (1–7 days ago)
+ * Money owed (an open loan you gave, a simple debt you owe; principal − repayments): within 3 days of its due date
+ *   (or on it), and once when it passed unsettled (1–7 days ago)
+ * Freelance payments you expect (a project's obligations, minus receipts): within 3 days, today, and once when late
+ * Recurring expenses (subscriptions…): 1–3 days before the next date, once per date
+ * Zakat: the hawl completes (the same Hijri day each year after its start): a week before, and on the day
+ * Streaks (the evening job, streakReminders): a streak of 3+ days that ends tonight
  * Financial:
  *   expense reminder — an active user (expense in the last 30 days) hasn't
  *   recorded one for 3+ days; once per gap
@@ -30,7 +36,7 @@
  *   when its deadline (else its date) passed without it being completed (1–7 days ago)
  * Late runs never back-fill old events (bounded windows above).
  */
-import { type AssociationFrequency, type IsoDate, type PayoutFrequency, Money, certificateReturnLabel, addDays, addMonths, associationPeriodName, associationShareName, daysBetween, formatMoney, periodStartDate } from '@pfm/shared';
+import { type AssociationFrequency, type IsoDate, type PayoutFrequency, Money, addDays, addHijriYears, addMonths, associationPeriodName, associationShareName, certificateReturnLabel, daysBetween, formatHijri, formatMoney, periodStartDate } from '@pfm/shared';
 import type { Queryable } from '../db/client';
 import { PAID_INSTALLMENTS_SQL } from '../repositories/associations.repo';
 import { planState } from './billing.service';
@@ -281,6 +287,163 @@ export async function generateReminders(q: Queryable, today: IsoDate, userId: nu
     }
   }
 
+  // ---------------------------------------------------- money owed: loans you gave (لك) and simple debts with a due date (عليك)
+  // What is left (principal − repayments) of an open one: within 3 days of its due date (or on it), and once when it
+  // passed unsettled (1–7 days ago). Installment loans are reminded per installment above.
+  const { rows: owed } = await q.query<{
+    side: 'loan' | 'debt';
+    id: number;
+    user_id: number;
+    name: string;
+    due_date: string;
+    principal: string;
+    remaining: string;
+    days: number;
+    currency_code: string | null;
+  }>(
+    `SELECT x.side, x.id, x.user_id, x.name, x.due_date::text AS due_date, x.principal::numeric(20,2)::text AS principal,
+            (x.principal - x.repaid)::numeric(20,2)::text AS remaining, (x.due_date - $1::date) AS days, st.currency_code
+       FROM (
+         SELECT 'loan' AS side, l.id, l.user_id, l.borrower_name AS name, l.due_date, l.principal, l.status,
+                coalesce((SELECT sum(r.amount) FROM loan_repayments r WHERE r.loan_id = l.id), 0) AS repaid
+           FROM loans l
+          WHERE l.due_date BETWEEN $1::date - 7 AND $1::date + 3 AND ($2::int IS NULL OR l.user_id = $2)
+         UNION ALL
+         SELECT 'debt', d.id, d.user_id, d.lender_name, d.due_date, d.principal, d.status,
+                coalesce((SELECT sum(r.amount) FROM debt_repayments r WHERE r.debt_id = d.id), 0)
+           FROM debts d
+          WHERE d.debt_type = 'simple' AND d.due_date BETWEEN $1::date - 7 AND $1::date + 3 AND ($2::int IS NULL OR d.user_id = $2)
+       ) x
+       LEFT JOIN settings st ON st.user_id = x.user_id
+      WHERE x.status <> 'settled' AND x.principal > x.repaid
+      ORDER BY x.due_date, x.side, x.id`,
+    [today, userId],
+  );
+  for (const o of owed) {
+    const d = o.days;
+    const money = (v: string) => formatMoney(v, { currency: o.currency_code?.trim() || 'EGP', lang: 'ar' });
+    const amountText = Money.of(o.remaining).lt(o.principal) ? `المتبقي ${money(o.remaining)} من ${money(o.principal)}` : money(o.remaining);
+    const when = d === 0 ? 'اليوم' : d === 1 ? 'غداً' : `خلال ${day(d)}`;
+    const loan = o.side === 'loan';
+    const metadata = { [loan ? 'loanId' : 'debtId']: o.id, dueDate: o.due_date, remaining: o.remaining, daysLeft: d };
+    if (d >= 0) {
+      await send(o.user_id, {
+        category: 'financial',
+        type: loan ? 'loan_due' : 'debt_due',
+        title: loan ? (d === 0 ? 'موعد استرداد فلوسك اليوم' : 'موعد استرداد فلوسك قريب') : d === 0 ? 'دين مستحق اليوم' : 'دين يستحق قريباً',
+        message: loan
+          ? `«${o.name}» المفروض يرجّع ${amountText} ${when} (${o.due_date}).`
+          : `دينك لـ«${o.name}» (${amountText}) يستحق ${when} (${o.due_date}).`,
+        actionUrl: loan ? '/loans' : '/debts',
+        metadata,
+        dedupeKey: `${o.side}:${o.id}:due:${d === 0 ? 'today' : 'soon'}:${o.due_date}`,
+      });
+    } else {
+      await send(o.user_id, {
+        category: 'financial',
+        type: loan ? 'loan_overdue' : 'debt_overdue',
+        title: loan ? 'فلوس لك متأخرة' : 'دين متأخر',
+        message: loan
+          ? `مر موعد استرداد فلوسك من «${o.name}» (${o.due_date}) ولسه ما رجعتش (${amountText}). سجّل ما استلمته من صفحة السلف.`
+          : `مر موعد دينك لـ«${o.name}» (${o.due_date}) ولم يُسدَّد بالكامل (${amountText}).`,
+        actionUrl: loan ? '/loans' : '/debts',
+        metadata,
+        dedupeKey: `${o.side}:${o.id}:overdue:${o.due_date}`,
+      });
+    }
+  }
+
+  // ---------------------------------------------------- freelance payments you expect (a project's payment obligations)
+  // What is left of each (its amount − receipts not reversed), in a project still going: within 3 days of its due
+  // date (or on it), and once when it passed unpaid (1–7 days ago).
+  const { rows: expected } = await q.query<{ id: number; user_id: number; project_id: number; project: string; description: string; due_date: string; amount: string; remaining: string; days: number }>(
+    `SELECT o.id, o.user_id, o.project_id, p.name AS project, o.description, o.due_date::text AS due_date, o.amount::numeric(20,2)::text AS amount,
+            (o.amount - coalesce(r.got, 0))::numeric(20,2)::text AS remaining, (o.due_date - $1::date) AS days
+       FROM freelance_obligations o
+       JOIN freelance_projects p ON p.id = o.project_id AND p.user_id = o.user_id
+       LEFT JOIN (SELECT obligation_id, sum(amount) AS got FROM freelance_receipts WHERE reversed_at IS NULL AND obligation_id IS NOT NULL GROUP BY obligation_id) r ON r.obligation_id = o.id
+      WHERE o.cancelled_at IS NULL AND p.archived_at IS NULL AND p.status <> 'cancelled'
+        AND o.due_date BETWEEN $1::date - 7 AND $1::date + 3
+        AND o.amount > coalesce(r.got, 0)
+        AND ($2::int IS NULL OR o.user_id = $2)
+      ORDER BY o.due_date, o.id`,
+    [today, userId],
+  );
+  for (const f of expected) {
+    const d = f.days;
+    const money = (v: string) => formatMoney(v, { currency: 'EGP', lang: 'ar' });
+    const amountText = Money.of(f.remaining).lt(f.amount) ? `المتبقي ${money(f.remaining)} من ${money(f.amount)}` : money(f.amount);
+    const metadata = { projectId: f.project_id, obligationId: f.id, dueDate: f.due_date, remaining: f.remaining, daysLeft: d };
+    await send(f.user_id, {
+      category: 'financial',
+      type: d >= 0 ? 'freelance_payment_due' : 'freelance_payment_overdue',
+      title: d >= 0 ? (d === 0 ? 'دفعة فريلانس مستحقة اليوم' : 'دفعة فريلانس قريبة') : 'دفعة فريلانس متأخرة',
+      message:
+        d >= 0
+          ? `«${f.description}» من مشروع «${f.project}» (${amountText}) مستحقة ${d === 0 ? 'اليوم' : d === 1 ? 'غداً' : `خلال ${day(d)}`} (${f.due_date}).`
+          : `مر موعد «${f.description}» من مشروع «${f.project}» (${f.due_date}) ولم تُستلم بعد (${amountText}). تابع مع العميل أو سجّل الاستلام.`,
+      actionUrl: `/freelance/projects/${f.project_id}`,
+      metadata,
+      dedupeKey: `freelance:${f.id}:${d >= 0 ? (d === 0 ? 'today' : 'soon') : 'overdue'}:${f.due_date}`,
+    });
+  }
+
+  // ---------------------------------------------------- recurring expenses before they are charged (subscriptions)
+  // An active recurring expense whose next date is 1–3 days away: once per date, so there is time to cancel or move
+  // money. The day itself is the recurring job's own notice (recurring_due / recurring_created).
+  const { rows: upcoming } = await q.query<{ id: number; user_id: number; name: string; amount: string; next_date: string; days: number; auto_create: boolean; currency_code: string | null }>(
+    `SELECT r.id, r.user_id, r.name, r.amount::numeric(20,2)::text AS amount, r.next_date::text AS next_date, (r.next_date - $1::date) AS days,
+            r.auto_create, st.currency_code
+       FROM recurring_transactions r
+       LEFT JOIN settings st ON st.user_id = r.user_id
+      WHERE r.kind = 'expense' AND r.status = 'active' AND r.frequency <> 'daily'
+        AND r.next_date BETWEEN $1::date + 1 AND $1::date + 3
+        AND (r.end_date IS NULL OR r.next_date <= r.end_date)
+        AND ($2::int IS NULL OR r.user_id = $2)`,
+    [today, userId],
+  );
+  for (const r of upcoming) {
+    const amount = formatMoney(r.amount, { currency: r.currency_code?.trim() || 'EGP', lang: 'ar' });
+    const when = r.days === 1 ? 'غداً' : `بعد ${day(r.days)}`;
+    await send(r.user_id, {
+      category: 'financial',
+      type: 'recurring_upcoming',
+      title: `«${r.name}» ${when}`,
+      message: r.auto_create
+        ? `هيتسجّل «${r.name}» (${amount}) تلقائياً ${when} (${r.next_date}). لو مش عايزه، أوقفه أو تخطَّ المرة دي قبلها.`
+        : `موعد «${r.name}» (${amount}) ${when} (${r.next_date}). جهّز المبلغ أو ألغِ الاشتراك قبلها لو مش محتاجه.`,
+      actionUrl: `/recurring-transactions?id=${r.id}`,
+      metadata: { recurringId: r.id, date: r.next_date, daysLeft: r.days },
+      dedupeKey: `recurring:${r.id}:upcoming:${r.next_date}`,
+    });
+  }
+
+  // ---------------------------------------------------- zakat: the hawl completes (from the start date the user set)
+  // The same Hijri day each year after the start (Umm al-Qura): a week before (2–7 days), and on the day (or up to
+  // 3 days after, for a late run). The amount itself needs today's prices, so the zakat page computes it.
+  const { rows: hawls } = await q.query<{ user_id: number; start: string }>(
+    `SELECT user_id, hawl_start_date::text AS start FROM zakat_settings WHERE hawl_start_date IS NOT NULL AND hawl_start_date <= $1::date AND ($2::int IS NULL OR user_id = $2)`,
+    [today, userId],
+  );
+  for (const h of hawls) {
+    let completes = addHijriYears(h.start as IsoDate, 1);
+    for (let k = 2; completes < addDays(today, -3) && k < 200; k++) completes = addHijriYears(h.start as IsoDate, k);
+    const d = daysBetween(today, completes);
+    if (d > 7 || d < -3) continue;
+    const soon = d >= 2;
+    await send(h.user_id, {
+      category: 'financial',
+      type: soon ? 'zakat_hawl_soon' : 'zakat_hawl_completed',
+      title: soon ? 'الحول يكتمل قريباً' : 'اكتمل الحول',
+      message: soon
+        ? `حول زكاتك يكتمل خلال ${day(d)} (${completes}، ${formatHijri(completes)}). راجع أموالك من صفحة الزكاة.`
+        : `اكتمل حول زكاتك (${completes}، ${formatHijri(completes)}). احسب زكاتك المستحقة بأسعار اليوم من صفحة الزكاة.`,
+      actionUrl: '/zakat',
+      metadata: { date: completes, daysLeft: d },
+      dedupeKey: `zakat:hawl:${soon ? 'soon' : 'done'}:${completes}`,
+    });
+  }
+
   // ---------------------------------------------------- expense reminder (once per gap)
   const { rows: quiet } = await q.query<{ user_id: number; last: string; days: number }>(
     `SELECT user_id, max(date)::text AS last, ($1::date - max(date)) AS days
@@ -454,5 +617,33 @@ export async function generateReminders(q: Queryable, today: IsoDate, userId: nu
     });
   }
 
+  return run;
+}
+
+/**
+ * The evening job: a streak of 3 days or more that ends tonight — the last active day was yesterday and nothing was
+ * recorded today yet. One per account and day ("progress" notifications, which the account can switch off).
+ */
+export async function streakReminders(q: Queryable, today: IsoDate, userId: number | null = null): Promise<ReminderRun> {
+  const run: ReminderRun = { created: 0, considered: 0 };
+  const { rows } = await q.query<{ user_id: number; streak: number }>(
+    `SELECT p.user_id, p.streak_current AS streak
+       FROM gamification_profiles p JOIN users u ON u.id = p.user_id AND u.status = 'active'
+      WHERE p.streak_last_day = $1::date - 1 AND p.streak_current >= 3 AND ($2::int IS NULL OR p.user_id = $2)`,
+    [today, userId],
+  );
+  for (const r of rows) {
+    run.considered++;
+    const sent = await notify(q, r.user_id, {
+      category: 'progress',
+      type: 'streak_at_risk',
+      title: `سلسلتك (${r.streak} يوم) هتنقطع النهارده`,
+      message: `ما سجّلتش حاجة النهارده لسه. سجّل أي مصروف أو دخل قبل نص الليل عشان سلسلة الـ${r.streak} يوم تكمل.`,
+      actionUrl: '/progress/streak',
+      metadata: { streak: r.streak, date: today },
+      dedupeKey: `streak:risk:${today}`,
+    });
+    if (sent) run.created++;
+  }
   return run;
 }

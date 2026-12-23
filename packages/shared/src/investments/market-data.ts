@@ -11,7 +11,7 @@ import { FinanceDecimal } from '../money';
 import { isoDate } from '../validation/primitives';
 import { t } from '../i18n';
 import { type CorporateEvent, PRICE_PATTERN, eventPriceFactor, priceAdjustment } from './engine';
-import { READING_TIME_PATTERN, barProblems, canonicalReadingTime, indexPoints, optionalVolume, sharePrice } from './schemas';
+import { type AutoPriceInfo, READING_TIME_PATTERN, barProblems, canonicalReadingTime, indexPoints, optionalVolume, sharePrice } from './schemas';
 
 // ---------------------------------------------------------------- the trading session (Cairo time)
 
@@ -188,6 +188,8 @@ export interface BulkPriceSheetRow {
   /** Shares held now, across the listed portfolios (0 for a closed position). */
   quantity: string;
   last: { date: IsoDate; price: string; open: string | null; high: string | null; low: string | null; volume: string | null } | null;
+  /** Its prices arrive automatically: shown, not typed. */
+  autoPrices?: AutoPriceInfo | null;
 }
 
 // ---------------------------------------------------------------- bulk index closes

@@ -153,7 +153,13 @@ const OUTSIDE_TENANT_SCOPE = [
   "public GET /api/auth/session",
   "public GET /api/health",
   "public GET /api/internal/daily-jobs",
+  // The scheduler's other jobs (CRON_SECRET, 404 without it): the evening streaks, the exchange rates, the gold and
+  // silver prices, the EGX prices — each account's part runs in that account's own scope.
+  "public GET /api/internal/evening-jobs",
+  "public GET /api/internal/fx-rates",
+  "public GET /api/internal/metal-prices",
   "public GET /api/internal/news-refresh",
+  "public GET /api/internal/stock-prices",
   "public GET /api/internal/wealth-snapshot",
   "public GET /api/legal/privacy",
   "public GET /api/mcp",

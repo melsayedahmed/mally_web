@@ -51,6 +51,7 @@ import {
   requiredText,
   signedMoney,
   year,
+  foreignPaymentSchema,
 } from './primitives';
 import { t as tl } from '../i18n';
 
@@ -449,6 +450,8 @@ export const expenseCreateSchema = z.object({
   description: optionalText(200),
   notes: optionalText(),
   instrumentId: instrumentRef,
+  /** Paid in another currency (see foreignPaymentSchema); omitted or null: paid in the wallet's own currency. */
+  foreign: foreignPaymentSchema.nullable().optional(),
   /**
    * Apply the wallet's fee to this expense ("تطبيق رسوم العملية"). Only when
    * asked for (omitted = no fee: imports, recurring, cards… are unchanged).
@@ -505,6 +508,12 @@ export const expenseUpdateSchema = z.object({
   description: optionalText(200).optional(),
   notes: optionalText().optional(),
   instrumentId: instrumentRef,
+  /**
+   * Paid in another currency: given, the amount is worked out from it again; null: paid in the wallet's own
+   * currency (the amount sent, or the one it had, stays). Omitted: kept — unless a new amount is sent, which
+   * is then in the wallet's currency and drops it.
+   */
+  foreign: foreignPaymentSchema.nullable().optional(),
   /** Turn the wallet's fee on or off for this expense (on works it out with the wallet's current rule). */
   applyFee: z.boolean({ error: MSG.invalid }).optional(),
 });

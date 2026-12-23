@@ -388,6 +388,14 @@ export interface ExpenseTransaction extends Auditable {
   feeForExpenseId: number | null;
   /** The payment instrument it was paid with (P1·S5), of its wallet when made; null = none (every older record). */
   instrumentId: number | null;
+  /**
+   * Paid in another currency (0142, «الشراء كان بعملة تانية»): what was paid, its currency and the bank's rate
+   * (1 BASE = rate QUOTE, ratePair's pair). `amount` is its conversion into the wallet's currency. All null: paid
+   * in the wallet's own currency (every older record).
+   */
+  originalAmount: MoneyString | null;
+  originalCurrency: string | null;
+  originalRate: string | null;
   /** Client key that makes a retried create return the same expense. */
   requestId: string | null;
 }
@@ -763,15 +771,22 @@ export interface GoldPrice extends Auditable {
   sellPricePerGram: MoneyString;
   /** Cashback per gram added when selling (calculator). */
   cashbackPerGram: MoneyString;
+  /**
+   * Where the price came from when it was fetched automatically (0144: «iSagha», «السعر العالمي», …); null for a
+   * price typed by hand before prices became automatic. Absent on databases older than 0144.
+   */
+  autoSource?: string | null;
 }
 
-/** One price update as entered (gold_price_updates; recorded since migration 0058). */
+/** One price update (gold_price_updates; recorded since migration 0058): typed by hand, or fetched automatically since 0144. */
 export interface GoldPriceUpdate {
   recordedAt: Timestamp;
   buyPricePerGram: MoneyString;
   sellPricePerGram: MoneyString;
   cashbackPerGram: MoneyString;
-  source: 'manual';
+  source: 'manual' | 'auto';
+  /** The service an automatic price came from (null for a typed one). */
+  autoSource?: string | null;
 }
 
 /** A karat's price on one day: the day's latest (what the gold module uses), with that day's recorded updates. */
@@ -782,6 +797,8 @@ export interface GoldPriceHistoryPoint {
   cashbackPerGram: MoneyString;
   /** When the day's price was last saved. */
   savedAt: Timestamp;
+  /** The site the day's price came from when it was fetched automatically (0144); null for a typed price. */
+  autoSource?: string | null;
   /** Updates recorded for this day, oldest first (empty for prices saved before updates were recorded). */
   updates: GoldPriceUpdate[];
 }

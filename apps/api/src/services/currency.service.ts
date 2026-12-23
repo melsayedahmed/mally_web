@@ -9,11 +9,15 @@
  *   use only its wallets. A wallet or card may also be kept in a supported
  *   currency (SUPPORTED_CURRENCIES); its currency is fixed once it has a
  *   record.
- * - Exchange rates are entered by the user — there is no provider. Each
- *   entry is one pair (1 base = rate quote) effective from a date; adding one
- *   keeps the older ones (the history), correcting one is recorded in
- *   audit_log, and one a transfer applied can't be deleted. A transfer keeps
- *   its own copy of the rate, so nothing recorded ever changes with a rate.
+ * - Exchange rates are automatic (0143): the internal job fetches them twice a
+ *   day from free public services (market-data/fx-rates.ts, fx_rates), and
+ *   each account gets its own copy (exchange_rates.auto, one row per pair and
+ *   day, buy = sell = mid) the first time it reads its rates after a fetch
+ *   (syncAutoRates). Entries typed before stay in the history. Each entry is
+ *   one pair (1 base = rate quote) effective from a date; correcting one is
+ *   recorded in audit_log, and one a transfer applied can't be deleted. A
+ *   transfer keeps its own copy of the rate, so nothing recorded ever changes
+ *   with a rate — and every operation shows the rate to confirm or change.
  * - A conversion never uses a rate it wasn't given: the rate comes with the
  *   request — typed, or one side of a saved entry, checked against it.
  * - Reports: one currency's own amounts (default: the account's currency),
@@ -46,6 +50,7 @@ import {
   isWalletCurrency,
   normalizeRate,
   pairLabel,
+  SUPPORTED_CURRENCIES,
   quoteConversion,
   ratePair,
   viewFactor,
@@ -82,7 +87,7 @@ export async function currenciesInUse(q: Queryable): Promise<string[]> {
 // ---------------------------------------------------------------- exchange rates
 
 const RATE_SELECT = `SELECT r.id, r.base_currency, r.quote_currency, r.effective_date::text AS effective_date,
-         r.buy_rate::text AS buy_rate, r.sell_rate::text AS sell_rate, r.mid_rate::text AS mid_rate, r.notes, r.created_at, r.updated_at,
+         r.buy_rate::text AS buy_rate, r.sell_rate::text AS sell_rate, r.mid_rate::text AS mid_rate, r.notes, r.created_at, r.updated_at, (to_jsonb(r) ->> 'auto')::boolean IS TRUE AS auto,
          (SELECT count(*)::int FROM wallet_transfers t WHERE t.exchange_rate_id = r.id) AS usage_count
     FROM exchange_rates r`;
 
@@ -91,9 +96,61 @@ const toEntry = (row: Record<string, unknown>): ExchangeRateEntry => {
   return { ...e, baseCurrency: e.baseCurrency.trim(), quoteCurrency: e.quoteCurrency.trim(), buyRate: normalizeRate(e.buyRate), sellRate: normalizeRate(e.sellRate), midRate: e.midRate === null ? null : normalizeRate(e.midRate) };
 };
 
-/** The history: every entry, newest effective date first (most recently recorded first on the same day). */
-export async function listRates(q: Queryable): Promise<ExchangeRateEntry[]> {
-  const { rows } = await q.query<Record<string, unknown>>(`${RATE_SELECT} ORDER BY r.base_currency, r.quote_currency, r.effective_date DESC, r.created_at DESC, r.id DESC`);
+/**
+ * The account's copy of the automatic rates (0143): every pair of two supported currencies (written the market's
+ * way, ratePair), one row per day the job fetched, from the day after the newest the account has (its latest day
+ * again, which a later fetch that day may have changed) — at most a year back. Nothing to do when the account is
+ * already up to date with the last fetch, or on a database before 0143.
+ */
+export async function syncAutoRates(q: Queryable): Promise<void> {
+  return readMemo('syncAutoRates', async () => {
+    const { rows: has } = await q.query<{ ok: boolean }>(`SELECT to_regclass('fx_rates') IS NOT NULL AS ok`);
+    if (!has[0]?.ok) return;
+    const { rows: fresh } = await q.query<{ stale: boolean }>(
+      `SELECT coalesce((SELECT max(fetched_at) FROM fx_rates) > coalesce((SELECT max(updated_at) FROM exchange_rates WHERE auto), '-infinity'), false) AS stale`,
+    );
+    if (!fresh[0]?.stale) return;
+    const account = await accountCurrency(q);
+    const codes = walletCurrencies(account).filter((c) => (SUPPORTED_CURRENCIES as readonly string[]).includes(c));
+    const bases: string[] = [];
+    const quotes: string[] = [];
+    for (let i = 0; i < codes.length; i++) {
+      for (let j = i + 1; j < codes.length; j++) {
+        const p = ratePair(codes[i]!, codes[j]!, account);
+        bases.push(p.base);
+        quotes.push(p.quote);
+      }
+    }
+    await q.query(
+      `INSERT INTO exchange_rates (base_currency, quote_currency, effective_date, buy_rate, sell_rate, mid_rate, notes, auto)
+       SELECT p.base, p.quote, b.rate_date, x.r, x.r, x.r, 'تلقائي — ' || qt.source, true
+         FROM unnest($1::text[], $2::text[]) AS p(base, quote)
+         JOIN fx_rates b ON b.currency = p.base
+         JOIN fx_rates qt ON qt.currency = p.quote AND qt.rate_date = b.rate_date
+         CROSS JOIN LATERAL (SELECT round(qt.per_usd / b.per_usd, 6) AS r) x
+        WHERE x.r > 0
+          AND b.rate_date >= coalesce(
+                (SELECT max(e.effective_date) FROM exchange_rates e WHERE e.auto AND e.base_currency = p.base AND e.quote_currency = p.quote),
+                current_date - 366)
+       ON CONFLICT (user_id, base_currency, quote_currency, effective_date) WHERE auto
+       DO UPDATE SET buy_rate = EXCLUDED.buy_rate, sell_rate = EXCLUDED.sell_rate, mid_rate = EXCLUDED.mid_rate, notes = EXCLUDED.notes, updated_at = now()`,
+      [bases, quotes],
+    );
+  });
+}
+
+/**
+ * The history: every entry, newest effective date first (most recently recorded first on the same day). The
+ * automatic ones first brought up to date. `recentAuto`: only the last 45 days of automatic entries (and each
+ * pair's latest) — what the apps need to fill a rate in; the server's own conversions read them all.
+ */
+export async function listRates(q: Queryable, { recentAuto = false }: { recentAuto?: boolean } = {}): Promise<ExchangeRateEntry[]> {
+  await syncAutoRates(q);
+  const recent = recentAuto
+    ? `WHERE NOT r.auto OR r.effective_date >= current_date - 45
+          OR r.effective_date = (SELECT max(e.effective_date) FROM exchange_rates e WHERE e.auto AND e.base_currency = r.base_currency AND e.quote_currency = r.quote_currency)`
+    : '';
+  const { rows } = await q.query<Record<string, unknown>>(`${RATE_SELECT} ${recent} ORDER BY r.base_currency, r.quote_currency, r.effective_date DESC, r.created_at DESC, r.id DESC`);
   return rows.map(toEntry);
 }
 

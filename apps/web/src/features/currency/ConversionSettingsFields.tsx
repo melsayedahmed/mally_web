@@ -134,18 +134,11 @@ export function ConversionSettingsFields({
 }) {
   const pairs = settingPairs(currency);
   if (pairs.length === 0) return null;
-  const set = (p: CurrencyPair, patch: Partial<ConversionSettingDraft>) => onChange({ ...value, [pairLabel(p)]: { ...(value[pairLabel(p)] ?? blank()), ...patch } });
-
-  return (
-    <fieldset className="flex flex-col gap-4 rounded-xl border border-slate-200 p-3 sm:p-4 dark:border-slate-700">
-      <legend className="flex items-center gap-1.5 px-1 text-sm font-semibold text-slate-800 dark:text-slate-100">
-        <ArrowLeftRight className="size-4 text-sky-600" aria-hidden />
-        {t('التحويل بين العملات')}
-      </legend>
-      <p className="-mt-1 text-xs leading-5 text-slate-500">
-        {t('اختياري. يُطبق عند التحويل أو السداد بين {0} ومحفظة أو بطاقة بعملة أخرى. بدون سعر خاص يُستخدم أحدث سعر في «أسعار الصرف». التعديل يسري على العمليات الجديدة فقط ولا يغيّر عملية مسجلة.', [name])}
-      </p>
-      {pairs.map((p) => {
+  const account = pageCurrency();
+  const filled = (p: CurrencyPair) => Object.values(value[pairLabel(p)] ?? {}).some((v) => String(v).trim() !== '');
+  const shown = pairs.filter((p) => p.base === account || p.quote === account || filled(p));
+  const folded = pairs.filter((p) => !shown.includes(p));
+  const renderPair = (p: CurrencyPair) => {
         const d = value[pairLabel(p)] ?? blank();
         const key = (f: keyof ConversionSettingDraft) => errors[`${pairLabel(p)}.${f}`];
         return (
@@ -193,7 +186,26 @@ export function ConversionSettingsFields({
             </div>
           </div>
         );
-      })}
+  };
+  const set = (p: CurrencyPair, patch: Partial<ConversionSettingDraft>) => onChange({ ...value, [pairLabel(p)]: { ...(value[pairLabel(p)] ?? blank()), ...patch } });
+
+  return (
+    <fieldset className="flex flex-col gap-4 rounded-xl border border-slate-200 p-3 sm:p-4 dark:border-slate-700">
+      <legend className="flex items-center gap-1.5 px-1 text-sm font-semibold text-slate-800 dark:text-slate-100">
+        <ArrowLeftRight className="size-4 text-sky-600" aria-hidden />
+        {t('التحويل بين العملات')}
+      </legend>
+      <p className="-mt-1 text-xs leading-5 text-slate-500">
+        {t('اختياري. يُطبق عند التحويل أو السداد بين {0} ومحفظة أو بطاقة بعملة أخرى. بدون سعر خاص يُستخدم أحدث سعر في «أسعار الصرف». التعديل يسري على العمليات الجديدة فقط ولا يغيّر عملية مسجلة.', [name])}
+      </p>
+      {/* The pair with the account's currency (and any pair already filled in) first; the others folded away. */}
+      {shown.map((p) => renderPair(p))}
+      {folded.length > 0 && (
+        <details className="rounded-lg border border-dashed border-slate-200 p-3 dark:border-slate-700">
+          <summary className="cursor-pointer text-xs font-semibold text-slate-600 dark:text-slate-300">{t('عملات تانية ({0})', [folded.map((f) => pairLabel(f)).join('، ')])}</summary>
+          <div className="mt-3 flex flex-col gap-4">{folded.map((p) => renderPair(p))}</div>
+        </details>
+      )}
       <p className="text-[11px] leading-5 text-slate-500">
         {t('الرسوم تُخصم من {0} بعملتها وتُسجل مصروفاً تحت «رسوم التحويل». عند السداد لبطاقة تُطبق إعدادات البطاقة أولاً.', [name])}
       </p>

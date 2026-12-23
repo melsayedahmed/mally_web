@@ -234,7 +234,7 @@ function toGoal(g: repo.GoalRow, items: readonly Item[], today: IsoDate): Invest
 export async function listGoals(q: Queryable, market: MarketData, today: IsoDate): Promise<InvestmentGoal[]> {
   const rows = await repo.listGoals(q);
   if (!rows.length) return [];
-  const { items } = await overviewWith(q, market, today);
+  const { items } = await overviewWith(q, market, today, 'latest');
   return rows.map((g) => toGoal(g, items, today));
 }
 
@@ -283,7 +283,7 @@ export async function goalAction(db: Database, market: MarketData, id: number, a
     const g = await requireGoal(tx, id, true);
     if (action === 'lock') {
       if (g.status !== 'active') throw new FinancialRuleError('INVALID_STATE', 'يمكن تثبيت هدف نشط فقط');
-      const { items } = await overviewWith(tx, market, today);
+      const { items } = await overviewWith(tx, market, today, 'latest');
       const goal = toGoal(g, items, today);
       if (!goal.progress.reached || goal.progress.current === null) throw new FinancialRuleError('INVALID_STATE', 'الهدف لم يتحقق بعد؛ يمكن تثبيته كمُنجز عند الوصول إلى المستهدف');
       return repo.setGoalStatus(tx, id, 'locked', { amount: goal.progress.current });
@@ -311,7 +311,7 @@ export async function deleteGoal(db: Database, id: number): Promise<void> {
 // ---------------------------------------------------------------- realized report
 
 async function realizedRows(q: Queryable, market: MarketData, today: IsoDate) {
-  const { items } = await overviewWith(q, market, today);
+  const { items } = await overviewWith(q, market, today, 'latest');
   return { items, all: salesOf(items) };
 }
 
@@ -421,7 +421,7 @@ async function applyConcentration(tx: Queryable, p: InvestmentPortfolio, report:
 export async function concentrationView(db: Database, market: MarketData, portfolioId: number, today: IsoDate): Promise<InvestmentConcentrationView> {
   return db.transaction(async (tx) => {
     const p = await requirePortfolio(tx, portfolioId, true);
-    const { c } = await loadComputed(tx, market, p, today);
+    const { c } = await loadComputed(tx, market, p, today, 'latest');
     const checked = p.status === 'active';
     if (checked) await applyConcentration(tx, p, c.concentration);
     const since = addDays(today, -RESOLVED_SHOWN_DAYS);
@@ -465,7 +465,7 @@ export async function evaluateAllConcentration(db: Database, market: MarketData,
     try {
       const r = await runAsTenant(db, user_id, async (t) => {
         const p = await requirePortfolio(t, portfolio_id, true);
-        const { c } = await loadComputed(t, market, p, today);
+        const { c } = await loadComputed(t, market, p, today, 'latest');
         return applyConcentration(t, p, c.concentration);
       });
       out.portfolios++;

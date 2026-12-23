@@ -5,6 +5,10 @@
  * granted once each when the total crosses them, from any source; the
  * historical backfill credits verified past days once, within the daily
  * limit, and the milestones already reached.
+ *
+ * Since 0144 gold prices and since 0145 listed stocks' prices are fetched automatically and both rules are switched
+ * off; the machinery is kept (the rules can be switched on again), so these tests switch them on and check them the
+ * same way.
  */
 import { todayIn } from '@pfm/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -17,6 +21,11 @@ const RULES = ['daily_stock_prices', 'daily_gold_prices'];
 
 beforeEach(async () => {
   ctx = await createTestContext();
+  expect((await ctx.rawDb.query(`SELECT action, enabled FROM xp_rules WHERE action = ANY($1::text[]) ORDER BY action`, [RULES])).rows).toEqual([
+    { action: 'daily_gold_prices', enabled: false },
+    { action: 'daily_stock_prices', enabled: false },
+  ]);
+  await ctx.rawDb.query(`UPDATE xp_rules SET enabled = true WHERE action = ANY($1::text[])`, [RULES]);
 });
 afterEach(() => ctx.close());
 

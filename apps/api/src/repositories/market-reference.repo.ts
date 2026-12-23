@@ -1,5 +1,6 @@
 /** Reference series you enter (treasury bills, certificates, inflation, CPI) and the dollar rate you already record. */
 import type { IsoDate, ReferencePoint } from '@pfm/shared';
+import { syncAutoRates } from '../services/currency.service';
 import type { Queryable } from '../db/client';
 
 /** Every recorded point of these series, oldest first, by series. */
@@ -37,6 +38,8 @@ export async function deleteReferencePoint(q: Queryable, series: string, date: I
  * rates (the average of buy and sell when no mid is recorded), or the inverse of EGP→USD ones.
  */
 export async function usdEgpRates(q: Queryable): Promise<ReferencePoint[]> {
+  // The automatic rates (0143) brought up to date first.
+  await syncAutoRates(q);
   const { rows } = await q.query<{ date: IsoDate; rate: string }>(
     `SELECT effective_date AS date,
             (CASE WHEN base_currency = 'USD' THEN coalesce(mid_rate, (buy_rate + sell_rate) / 2)

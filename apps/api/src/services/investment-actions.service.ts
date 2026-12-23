@@ -232,7 +232,7 @@ export async function listCorporateActions(q: Queryable, market: MarketData, tod
   const rows: CorporateActionRow[] = [];
   const assets: CorporateActionsView['assets'] = [];
   for (const p of portfolios) {
-    const { l } = await loadComputed(q, market, p, today);
+    const { l } = await loadComputed(q, market, p, today, 'latest');
     for (const a of l.assets) assets.push({ id: a.id, portfolioId: p.id, name: a.name, symbol: a.security?.symbol ?? a.symbol });
     if (f.portfolioId && f.portfolioId !== p.id) continue;
     const positions = await positionsOf(q, l.actions);
@@ -310,7 +310,7 @@ export async function listCorporateActions(q: Queryable, market: MarketData, tod
 
 export async function actionDetail(q: Queryable, market: MarketData, id: number, today: IsoDate): Promise<CorporateActionDetail> {
   const a = await requireAction(q, id);
-  const { l } = await loadComputed(q, market, await requirePortfolio(q, a.portfolioId), today);
+  const { l } = await loadComputed(q, market, await requirePortfolio(q, a.portfolioId), today, 'latest');
   const rights = a.actionType === 'rights' ? (await rightsViews(q, [a], today))[0]! : null;
   return { action: a, state: corporateActionState(a, today, rights?.position), impact: impactOf(l, a, today), rights, history: await repo.auditOf(q, id) };
 }
@@ -326,7 +326,7 @@ async function rightsUsed(q: Queryable, a: CorporateActionRecord): Promise<boole
 export async function previewAction(q: Queryable, market: MarketData, input: CorporateActionInput, today: IsoDate, exceptId?: number): Promise<CorporateActionPreview> {
   const asset = await requireAsset(q, input.assetId);
   const portfolio = await requirePortfolio(q, asset.portfolioId);
-  const { l } = await loadComputed(q, market, portfolio, today);
+  const { l } = await loadComputed(q, market, portfolio, today, 'latest');
   const rec = asRecord(input, { id: exceptId ?? -1, portfolioId: portfolio.id, targetAssetName: input.actionType === 'spinoff' ? (l.assets.find((x) => x.id === input.targetAssetId)?.name ?? null) : null });
   const impact = impactOf(l, rec, today);
   let problem: string | null = null;
