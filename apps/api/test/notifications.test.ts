@@ -119,6 +119,17 @@ describe('preferences', () => {
     expect(await notify(ctx.rawDb, ctx.user.id, { category: 'security', type: 'new_login', title: 't', message: 'm' })).toBe(true);
     expect((await ctx.put('/api/notifications/preferences', { inAppCertificates: 'yes' })).status).toBe(400);
   });
+
+  it('the daily expense reminder has its own switch; an app version that doesn’t send it leaves it as it was', async () => {
+    const { inAppExpenseReminder, ...older } = (await ctx.get('/api/notifications/preferences')).body.data;
+    expect(inAppExpenseReminder).toBe(true);
+    expect((await ctx.put('/api/notifications/preferences', { ...older, inAppExpenseReminder: false })).body.data.inAppExpenseReminder).toBe(false);
+    const saved = (await ctx.put('/api/notifications/preferences', { ...older, inAppBudget: false })).body.data;
+    expect(saved).toMatchObject({ inAppBudget: false, inAppExpenseReminder: false });
+    // A first save without it starts on.
+    const b = await ctx.registerUser('older-app@example.com', testPhone());
+    expect((await as(b).put('/api/notifications/preferences', older)).body.data.inAppExpenseReminder).toBe(true);
+  });
 });
 
 describe('automatic certificate reminders', () => {
@@ -186,7 +197,7 @@ describe('automatic certificate reminders', () => {
 });
 
 describe('financial reminders', () => {
-  it('expense reminder once per gap; monthly summary in the first week', async () => {
+  it('monthly summary in the first week; the expense reminder is the evening job’s, never the daily one’s', async () => {
     const wallets = (await ctx.get('/api/wallets')).body.data;
     const cash = (wallets.items ?? wallets)[0].id;
     const cats = (await ctx.get('/api/categories')).body.data;
@@ -194,13 +205,11 @@ describe('financial reminders', () => {
     await ctx.patch(`/api/wallets/${cash}`, { openingDate: '2026-01-01' });
     await ctx.post('/api/expenses', { date: '2026-09-25', amount: '120', walletId: cash, categoryId: cat });
     await ctx.post('/api/income', { date: '2026-09-02', amount: '5000', walletId: cash, incomeSourceId: (await ctx.db.query<{ id: number }>('SELECT id FROM income_sources ORDER BY id LIMIT 1')).rows[0]!.id });
-    await generateReminders(ctx.rawDb, '2026-09-27'); // 2 days: nothing
-    await generateReminders(ctx.rawDb, '2026-09-28'); // 3 days
-    await generateReminders(ctx.rawDb, '2026-09-30'); // same gap: no duplicate
+    await generateReminders(ctx.rawDb, '2026-09-28');
     await generateReminders(ctx.rawDb, '2026-10-03'); // month summary for September
     await generateReminders(ctx.rawDb, '2026-10-04');
     const items = (await list(ctx.user, '?category=financial')).items;
-    expect(items.filter((n: { type: string }) => n.type === 'expense_reminder')).toHaveLength(1);
+    expect(items.filter((n: { type: string }) => n.type === 'expense_reminder')).toHaveLength(0);
     const summary = items.filter((n: { type: string }) => n.type === 'monthly_summary');
     expect(summary).toHaveLength(1);
     // Formatted in the account's currency (EGP here), with the amounts kept in the metadata.

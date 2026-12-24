@@ -144,6 +144,8 @@ export interface FinancialSnapshot {
 export interface AiStatus {
   /** A provider is configured on the server. When false, nothing is generated. */
   available: boolean;
+  /** The assistant is for Pro and this account is not Pro now: it can read and delete its earlier conversations, not ask. */
+  requiresPro: boolean;
   /** The account agreed to send its figures to the AI provider. */
   consented: boolean;
   model: string | null;
@@ -153,6 +155,22 @@ export interface AiStatus {
   actionsAvailable: boolean;
   /** The account lets complete, low-risk commands run without a confirmation (off unless turned on). */
   directExecution: boolean;
+  /** The provider's free tier: it may use what it receives to improve its products (the consent says so). */
+  freeTier: boolean;
+}
+
+/** The assistant's use across every account (admin): counts only, never a question or an account. */
+export interface AdminAiUsage {
+  /** A provider is configured on the server. */
+  configured: boolean;
+  model: string | null;
+  freeTier: boolean;
+  /** Questions an account may ask a day; null when the assistant is off. */
+  perUserDaily: number | null;
+  /** Requests sent to the provider since its day began (midnight Pacific time), failed ones included, against the key's daily quota. */
+  provider: { used: number; failed: number; limit: number | null; since: string; resetsAt: string };
+  /** Today (the app's day): answered questions, questions that got no answer, and the accounts that asked. */
+  today: { questions: number; unanswered: number; users: number };
 }
 
 export interface AiConversation {

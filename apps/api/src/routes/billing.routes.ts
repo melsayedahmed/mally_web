@@ -32,10 +32,10 @@ function sendProof(reply: FastifyReply, proof: { type: keyof typeof EXT; data: B
  * subscribers (grant / cancel / revoke Pro) and numbers — every change in
  * the security log.
  */
-export function billingRoutes(app: FastifyInstance, db: Database) {
+export function billingRoutes(app: FastifyInstance, db: Database, { aiPerDay = null }: { aiPerDay?: number | null } = {}) {
   const me = (req: { auth?: { userId: number } | null }) => req.auth!.userId;
 
-  app.get('/api/billing', ACCOUNT, async (req) => ({ data: await billing.myBilling(db, me(req)) }));
+  app.get('/api/billing', ACCOUNT, async (req) => ({ data: await billing.myBilling(db, me(req), aiPerDay) }));
   app.post('/api/billing/quote', LIMITED, async (req) => ({ data: await billing.quote(db, me(req), validate(quoteSchema, req.body)) }));
   app.post('/api/billing/trial', LIMITED, async (req) => ({ data: await billing.startTrial(db, me(req)) }));
   app.post('/api/billing/requests', { ...LIMITED, bodyLimit: SUBMIT_BODY_LIMIT }, async (req, reply) =>

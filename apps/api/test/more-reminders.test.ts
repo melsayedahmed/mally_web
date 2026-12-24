@@ -1,13 +1,15 @@
 /**
  * The reminders added on 2026-12-22: money owed (loans you gave, simple debts), freelance payments, recurring
  * expenses before they are charged, the zakat hawl, asset installments, payday, life events (goals) and streaks
- * that end tonight — each once (dedupe), only while something is left, and never for another account.
+ * that end tonight — each once (dedupe), only while something is left, and never for another account. And the evening
+ * reminder on a day without a recorded expense.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { addDays, addHijriYears, today } from '@pfm/shared';
+import { addDays, addHijriYears, today, translateText } from '@pfm/shared';
 import { NO_MARKET_DATA } from '../src/market-data/provider';
 import { plannedReminders } from '../src/services/planned-reminders.service';
-import { generateReminders, streakReminders } from '../src/services/reminders.service';
+import { processAllDue } from '../src/services/recurring.service';
+import { dailyExpenseReminders, generateReminders, streakReminders } from '../src/services/reminders.service';
 import { TEST_CRON_SECRET, type TestContext, createTestContext, testPhone } from './helpers';
 
 let ctx: TestContext;
@@ -215,5 +217,96 @@ describe('streaks that end tonight', () => {
   it('the evening job is refused without the cron secret', async () => {
     const res = await ctx.app.inject({ method: 'GET', url: '/api/internal/evening-jobs' });
     expect(res.statusCode).toBe(404);
+  });
+});
+
+describe('an evening with no expense recorded that day', () => {
+  const day = today();
+  const evening = async () => {
+    const res = await ctx.app.inject({ method: 'GET', url: '/api/internal/evening-jobs', headers: { authorization: `Bearer ${TEST_CRON_SECRET}` } });
+    expect(res.statusCode, res.body).toBe(200);
+    return JSON.parse(res.body).data as { streaks: { created: number }; expenses: { created: number; considered: number } };
+  };
+  const considered = async () => (await dailyExpenseReminders(ctx.rawDb, day, ctx.user.id)).considered;
+  const spend = async (date: string) =>
+    ok<{ id: number }>(ctx.post('/api/expenses', { date, amount: '50', walletId: cash, categoryId: (await ctx.get('/api/categories')).body.data.find((c: { name: string }) => c.name === 'أكل').id }));
+  const recordedDaysAgo = (id: number, days: number) => ctx.rawDb.query(`UPDATE expense_transactions SET created_at = now() - make_interval(days => $2) WHERE id = $1`, [id, days]);
+  const prefs = async (change: Record<string, boolean>) => ok(ctx.put('/api/notifications/preferences', { ...(await ok(ctx.get('/api/notifications/preferences'))), channels: undefined, ...change }));
+
+  beforeEach(async () => {
+    // The account has been here a while (one that joined today is left alone).
+    await ctx.rawDb.query(`UPDATE users SET created_at = now() - interval '40 days' WHERE id = $1`, [ctx.user.id]);
+  });
+
+  it('one reminder an evening, saying when it last recorded one; the next evening’s replaces it', async () => {
+    expect((await evening()).expenses.created).toBe(1);
+    expect((await evening()).expenses.created).toBe(0);
+    const first = await notices('expense_reminder');
+    expect(first).toHaveLength(1);
+    expect(first[0]).toMatchObject({ title: 'امتى آخر مرة راجعت فيها مصروفك؟', message: 'لسه ما سجّلتش أي مصروف. ابدأ بمصاريف النهارده.', action_url: '/expenses' });
+
+    const { id } = await spend(addDays(day, -10));
+    await recordedDaysAgo(id, 3);
+    expect((await dailyExpenseReminders(ctx.rawDb, addDays(day, 1))).created).toBe(1);
+    const next = await notices('expense_reminder');
+    expect(next).toHaveLength(1);
+    // When it was recorded, not the date written on it.
+    expect(next[0]!.message).toBe(`آخر مصروف سجّلته كان من 4 أيام (${addDays(day, -3)}). سجّل مصاريف النهارده قبل ما تنساها.`);
+    await recordedDaysAgo(id, 1);
+    expect((await dailyExpenseReminders(ctx.rawDb, day)).created).toBe(1);
+    expect((await notices('expense_reminder')).map((n) => n.message)).toEqual(['آخر مصروف سجّلته كان امبارح. سجّل مصاريف النهارده قبل ما تنساها.']);
+  });
+
+  it('reads well in Arabic and in English, however long ago it was', async () => {
+    const { id } = await spend(addDays(day, -60));
+    const said = async (days: number) => {
+      await recordedDaysAgo(id, days);
+      await ctx.rawDb.query('DELETE FROM notifications WHERE user_id = $1', [ctx.user.id]);
+      await dailyExpenseReminders(ctx.rawDb, day, ctx.user.id);
+      const [notice] = await notices('expense_reminder');
+      expect(translateText(notice!.title, 'en')).toBe('When did you last go over your spending?');
+      return [notice!.message, translateText(notice!.message, 'en')];
+    };
+    const ar = (since: string, days: number) => `آخر مصروف سجّلته كان من ${since} (${addDays(day, -days)}). سجّل مصاريف النهارده قبل ما تنساها.`;
+    const en = (since: string, days: number) => `You last recorded an expense ${since} ago (${addDays(day, -days)}). Add today’s before you forget them.`;
+    expect(await said(2)).toEqual([ar('يومين', 2), en('two days', 2)]);
+    expect(await said(5)).toEqual([ar('5 أيام', 5), en('5 days', 5)]);
+    expect(await said(24)).toEqual([ar('24 يوم', 24), en('24 days', 24)]);
+  });
+
+  it('what the app records by itself is not the account recording; an expense recorded today is, whatever its date', async () => {
+    const food = (await ctx.get('/api/categories')).body.data.find((c: { name: string }) => c.name === 'أكل').id;
+    await ok(ctx.post('/api/recurring-transactions', { kind: 'expense', name: 'نتفليكس', amount: '250', walletId: cash, categoryId: food, frequency: 'monthly', startDate: day, autoCreate: true }));
+    await processAllDue(ctx.rawDb, day, (_id, err) => { throw err; });
+    const second = (await ok(ctx.post('/api/wallets', { name: 'محفظة تانية', type: 'bank', openingBalance: '0', openingDate: '2025-01-01' }))).id;
+    const transfer = await ok<{ id: number }>(ctx.post('/api/transfers', { date: day, amount: '100', fromWalletId: cash, toWalletId: second }));
+    await ctx.rawDb.query(`INSERT INTO expense_transactions (user_id, date, amount, wallet_id, category_id, description, transfer_id) VALUES ($1, $2::date, 5, $3, $4, 'رسوم تحويل', $5)`, [ctx.user.id, day, cash, food, transfer.id]);
+    const recorded = (await ctx.rawDb.query<{ n: number }>('SELECT count(*)::int AS n FROM expense_transactions WHERE user_id = $1', [ctx.user.id])).rows[0]!.n;
+    expect(recorded).toBe(2);
+    expect(await considered()).toBe(1);
+    await spend(addDays(day, -2));
+    expect(await considered()).toBe(0);
+  });
+
+  it('its own switch, whatever the financial reminders’; not on the day of joining, nor to a suspended account', async () => {
+    const joined = await ctx.registerUser('joined-today@example.com', testPhone());
+    await prefs({ inAppExpenseReminder: false });
+    expect((await evening()).expenses).toEqual({ created: 0, considered: 0 });
+    await prefs({ inAppFinancial: false, inAppExpenseReminder: true });
+    expect((await evening()).expenses.created).toBe(1);
+    expect(await notices('expense_reminder', joined.id)).toHaveLength(0);
+    await ctx.rawDb.query(`UPDATE users SET status = 'suspended' WHERE id = $1`, [ctx.user.id]);
+    expect((await dailyExpenseReminders(ctx.rawDb, addDays(day, 1), ctx.user.id)).considered).toBe(0);
+  });
+
+  it('a streak that ends tonight: that notice alone; with the streak notices off, this one', async () => {
+    await ctx.rawDb.query('INSERT INTO gamification_profiles (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING', [ctx.user.id]);
+    await ctx.rawDb.query('UPDATE gamification_profiles SET streak_current = 5, streak_best = 5, streak_started = $2::date, streak_last_day = $3::date WHERE user_id = $1', [ctx.user.id, addDays(day, -5), addDays(day, -1)]);
+    const both = await evening();
+    expect([both.streaks.created, both.expenses.created]).toEqual([1, 0]);
+    await ctx.rawDb.query('DELETE FROM notifications WHERE user_id = $1', [ctx.user.id]);
+    await prefs({ inAppProgress: false });
+    const only = await evening();
+    expect([only.streaks.created, only.expenses.created]).toEqual([0, 1]);
   });
 });

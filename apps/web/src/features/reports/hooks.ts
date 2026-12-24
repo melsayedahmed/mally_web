@@ -1,4 +1,4 @@
-import type { AnnualReport, CalendarResponse, FinancialReports, IsoDate, MonthlyReport, NetWorthView, Period } from '@pfm/shared';
+import type { AnnualReport, CalendarResponse, CashFlowForecast, FinancialReports, IsoDate, MonthlyReport, NetWorthView, Period, SettlementListItem, SettlementPage } from '@pfm/shared';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 
@@ -17,9 +17,30 @@ export function useNetWorth() {
   return useQuery({ queryKey: ['insights', 'net-worth'], queryFn: () => api.get<NetWorthView>('/insights/net-worth'), staleTime: 0 });
 }
 
-/** The financial calendar's events from `from` to `to` (every kind, every status): «صافي السيولة» reads the money still coming. */
+/** The financial calendar's events from `from` to `to` (every kind, every status): «صافي السيولة» reads the money still coming and what falls due. */
 export function useCalendarRange(from: IsoDate, to: IsoDate) {
   return useQuery({ queryKey: ['calendar', 'range', from, to], queryFn: () => api.get<CalendarResponse>(`/calendar?${new URLSearchParams({ from, to })}`), staleTime: 0 });
+}
+
+/** The cash-flow forecast (the app's «توقع التدفق النقدي»): «صافي السيولة» reads its average day of spending. */
+export function useForecast() {
+  return useQuery({ queryKey: ['insights', 'forecast'], queryFn: () => api.get<CashFlowForecast>('/insights/forecast'), staleTime: 0 });
+}
+
+/** Every open plain debt (not an installment loan), all pages: «صافي السيولة» reads their due dates. */
+export function useOpenPlainDebts() {
+  return useQuery({
+    queryKey: ['debts', 'list', 'open-plain'],
+    queryFn: async () => {
+      const items: SettlementListItem[] = [];
+      for (let page = 1; ; page++) {
+        const r = await api.get<SettlementPage>('/debts', { status: 'open', debtType: 'simple', page, pageSize: 100 });
+        items.push(...r.items);
+        if (items.length >= r.total || r.items.length === 0) return items;
+      }
+    },
+    staleTime: 0,
+  });
 }
 
 /** Monthly report — built on the server from the dashboard overview (same engine). */

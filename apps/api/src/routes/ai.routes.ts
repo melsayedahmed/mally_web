@@ -18,9 +18,10 @@ function userId(req: FastifyRequest): number {
 export function aiRoutes(app: FastifyInstance, deps: ai.AiDeps, tenantDb: Database) {
   app.get('/api/ai/status', ACCOUNT, async (req) => ({ data: await ai.getStatus(deps, userId(req)) }));
 
-  /** Opt in (or out) of sending a summary of the account's own figures to the AI provider. */
+  /** Opt in (or out) of sending a summary of the account's own figures to the AI provider. Opting out is never refused. */
   app.post('/api/ai/consent', ACCOUNT, async (req) => {
     validate(aiConsentSchema, req.body);
+    await ai.requirePlan(deps.db, userId(req));
     await ai.setConsent(deps.db, userId(req), true);
     return { data: await ai.getStatus(deps, userId(req)) };
   });
@@ -51,7 +52,8 @@ export function aiRoutes(app: FastifyInstance, deps: ai.AiDeps, tenantDb: Databa
   /** Ask a question. Rate limited per account (per minute and per day). */
   app.post('/api/ai/ask', { config: { tenant: false, rateLimit: ['aiMinute', 'aiDay'] }, bodyLimit: 16 * 1024 }, async (req) => {
     const input = validate(aiAskSchema, req.body);
-    // The plan's daily questions (before the provider is called).
+    // The plan: the assistant is for Pro, then the plan's own daily questions (before the provider is called).
+    await ai.requirePlan(deps.db, userId(req));
     await enforceLimit(deps.db, userId(req), 'aiPerDay');
     return { data: await ai.ask(deps, userId(req), input, today()) };
   });

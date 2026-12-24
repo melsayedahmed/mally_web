@@ -23,9 +23,8 @@
  * Recurring expenses (subscriptions…): 1–3 days before the next date, once per date
  * Zakat: the hawl completes (the same Hijri day each year after its start): a week before, and on the day
  * Streaks (the evening job, streakReminders): a streak of 3+ days that ends tonight
+ * Expenses (the evening job, dailyExpenseReminders): an evening on which the account recorded no expense that day
  * Financial:
- *   expense reminder — an active user (expense in the last 30 days) hasn't
- *   recorded one for 3+ days; once per gap
  *   monthly summary — first week of a month, for last month's activity
  * Stock market (lead 3 days: within 3 days, tomorrow, today):
  *   rights issue — the subscription opens (today), its last day, and the last day to sell the rights
@@ -444,27 +443,6 @@ export async function generateReminders(q: Queryable, today: IsoDate, userId: nu
     });
   }
 
-  // ---------------------------------------------------- expense reminder (once per gap)
-  const { rows: quiet } = await q.query<{ user_id: number; last: string; days: number }>(
-    `SELECT user_id, max(date)::text AS last, ($1::date - max(date)) AS days
-       FROM expense_transactions
-      WHERE date <= $1::date AND ($2::int IS NULL OR user_id = $2)
-      GROUP BY user_id
-     HAVING max(date) <= $1::date - 3 AND max(date) >= $1::date - 30`,
-    [today, userId],
-  );
-  for (const u of quiet) {
-    await send(u.user_id, {
-      category: 'financial',
-      type: 'expense_reminder',
-      title: 'تذكير بتسجيل المصروفات',
-      message: `آخر مصروف سجلته كان منذ ${day(u.days)} (${u.last}). سجّل مصروفاتك أولاً بأول لتبقى أرقامك دقيقة.`,
-      actionUrl: '/expenses',
-      metadata: { lastExpenseDate: u.last },
-      dedupeKey: `expense-reminder:${u.last}`,
-    });
-  }
-
   // ---------------------------------------------------- monthly summary (first week of the month)
   if (Number(today.slice(8, 10)) <= 7) {
     const monthStart = `${today.slice(0, 7)}-01` as IsoDate;
@@ -644,6 +622,70 @@ export async function streakReminders(q: Queryable, today: IsoDate, userId: numb
       dedupeKey: `streak:risk:${today}`,
     });
     if (sent) run.created++;
+  }
+  return run;
+}
+
+/** The key of an account's expense reminder on one evening; an earlier evening's has the same start. */
+const EXPENSE_REMINDER_KEY = 'expense-daily:';
+/** «من يومين», «من 5 أيام», «من 24 يوم»: how long ago, as people say it (its English is in i18n/en.ts, one text per form). */
+const daysAgo = (n: number) => (n === 2 ? 'يومين' : n <= 10 ? `${n} أيام` : `${n} يوم`);
+
+/**
+ * The evening job: «امتى آخر مرة راجعت فيها مصروفك؟» to every active account that recorded no expense today — every
+ * such day, once an evening, saying when it last recorded one. What the app records by itself doesn't count as
+ * recording: automatic recurring expenses, and the fees of a transfer or of another expense. An account that joined
+ * today is left alone, and one already told tonight that its streak is ending gets that notice only (it asks for the
+ * same thing). A new reminder replaces the earlier evenings' one, so they never pile up while an account is away.
+ * It has its own switch (notification_preferences.in_app_expense_reminder). Run after streakReminders.
+ */
+export async function dailyExpenseReminders(q: Queryable, today: IsoDate, userId: number | null = null): Promise<ReminderRun> {
+  const run: ReminderRun = { created: 0, considered: 0 };
+  const { rows } = await q.query<{ user_id: number; last: string | null; days: number | null }>(
+    `SELECT u.id AS user_id, l.last::text AS last, ($1::date - l.last) AS days
+       FROM users u
+       LEFT JOIN notification_preferences p ON p.user_id = u.id
+       LEFT JOIN LATERAL (
+         SELECT e.created_at::date AS last
+           FROM expense_transactions e
+          WHERE e.user_id = u.id AND e.transfer_id IS NULL AND e.fee_for_expense_id IS NULL
+            AND NOT EXISTS (
+                  SELECT 1 FROM recurring_occurrences o JOIN recurring_transactions r ON r.user_id = o.user_id AND r.id = o.recurring_id
+                   WHERE o.user_id = e.user_id AND o.transaction_id = e.id AND r.kind = 'expense' AND r.auto_create)
+          ORDER BY e.created_at DESC LIMIT 1
+       ) l ON true
+      WHERE u.status = 'active' AND u.created_at::date < $1::date
+        AND coalesce(p.in_app_expense_reminder, true)
+        AND (l.last IS NULL OR l.last < $1::date)
+        AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.user_id = u.id AND n.dedupe_key = 'streak:risk:' || $1::text)
+        AND ($2::int IS NULL OR u.id = $2)
+      ORDER BY u.id`,
+    [today, userId],
+  );
+  for (const r of rows) {
+    run.considered++;
+    const sent = await notify(q, r.user_id, {
+      category: 'financial',
+      type: 'expense_reminder',
+      title: 'امتى آخر مرة راجعت فيها مصروفك؟',
+      message:
+        r.last === null
+          ? 'لسه ما سجّلتش أي مصروف. ابدأ بمصاريف النهارده.'
+          : r.days === 1
+            ? 'آخر مصروف سجّلته كان امبارح. سجّل مصاريف النهارده قبل ما تنساها.'
+            : `آخر مصروف سجّلته كان من ${daysAgo(r.days!)} (${r.last}). سجّل مصاريف النهارده قبل ما تنساها.`,
+      actionUrl: '/expenses',
+      metadata: { lastExpenseDate: r.last },
+      dedupeKey: `${EXPENSE_REMINDER_KEY}${today}`,
+      ownSwitch: true,
+    });
+    if (!sent) continue;
+    run.created++;
+    await q.query('DELETE FROM notifications WHERE user_id = $1 AND dedupe_key LIKE $2 AND dedupe_key <> $3', [
+      r.user_id,
+      `${EXPENSE_REMINDER_KEY}%`,
+      `${EXPENSE_REMINDER_KEY}${today}`,
+    ]);
   }
   return run;
 }

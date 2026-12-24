@@ -12,12 +12,12 @@ import {
 } from '@pfm/shared';
 import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import { AlertTriangle, ArrowLeft, Bot, Check, ChevronDown, Loader2, MessageSquarePlus, Send, ShieldCheck, Sparkles, Trash2, UserRound, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Bot, Check, ChevronDown, Crown, Loader2, MessageSquarePlus, Send, ShieldCheck, Sparkles, Trash2, UserRound, X } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { Button } from '../components/ui/Button';
+import { Button, buttonClass } from '../components/ui/Button';
 import { Card, CardHeader, MoneyText } from '../components/ui/Card';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
-import { ErrorState, Skeleton } from '../components/ui/States';
+import { EmptyState, ErrorState, Skeleton } from '../components/ui/States';
 import { useToast } from '../components/ui/Toast';
 import { ApiError, api } from '../lib/api';
 import { cn } from '../lib/cn';
@@ -263,6 +263,11 @@ function ConsentCard({ status, onAccepted }: { status: AiStatus; onAccepted: (s:
             </ul>
           </div>
         </div>
+        {status.freeTier && (
+          <p className="rounded-xl bg-amber-50 px-3 py-2 text-[13px] leading-6 text-amber-800 ring-1 ring-amber-200/70 dark:bg-amber-950/30 dark:text-amber-200 dark:ring-amber-900/50" data-ai-free-tier>
+            {t('يعمل المساعد حالياً على الباقة المجانية من المزود: قد يستخدم المزود سؤالك والإجابة وملخص أرقامك لتحسين منتجاته، وقد يقرؤها موظفون لديه. لا تكتب في أسئلتك ما لا تريد مشاركته.')}
+          </p>
+        )}
         <p className="text-xs text-slate-500">
           {t('الإجابات للمساعدة والتوعية فقط وليست استشارة مالية مرخّصة. يمكنك إيقاف المشاركة في أي وقت.')}{' '}
           <Link to="/privacy#ai" className="font-semibold text-brand-700 hover:underline dark:text-brand-300">
@@ -322,7 +327,33 @@ function Bubble({ message, conversationId, onChoose, choosing }: { message: Pick
   );
 }
 
-function Chat({ status }: { status: AiStatus }) {
+/** The assistant is for Pro: what it does and where to subscribe; earlier conversations stay readable below. */
+function ProCard({ hasHistory }: { hasHistory: boolean }) {
+  return (
+    <Card>
+      <div data-ai-pro-only>
+        <EmptyState
+          icon={<Crown />}
+          title={t('المساعد الذكي — لمشتركي Pro')}
+          description={
+            hasHistory
+              ? t('محادثاتك السابقة محفوظة: يمكنك قراءتها أو حذفها. اشترك في Pro لتسأل من جديد.')
+              : t('اسأل عن أموالك بكلماتك واحصل على إجابة من أرقامك، أو اطلب منه تجهيز عملية لتراجعها وتؤكدها. متاح لمشتركي Pro وفي التجربة المجانية.')
+          }
+          action={
+            <Link to="/subscription" className={buttonClass('primary')}>
+              <Crown className="size-4" aria-hidden />
+              {t('الترقية إلى Pro')}
+            </Link>
+          }
+        />
+      </div>
+    </Card>
+  );
+}
+
+/** The conversations and the open one. `readOnly`: an account whose Pro ended reads and deletes them, and asks nothing. */
+function Chat({ status, readOnly = false }: { status: AiStatus; readOnly?: boolean }) {
   const toast = useToast();
   const qc = useQueryClient();
   const [conversationId, setConversationId] = useState<number | null>(null);
@@ -409,6 +440,7 @@ function Chat({ status }: { status: AiStatus }) {
     </ul>
   );
   const over = question.length > AI_LIMITS.maxQuestionChars;
+  if (readOnly && (conversations.data ?? []).length === 0) return null;
 
   return (
     <div className="grid gap-4 lg:grid-cols-[16rem_1fr]">
@@ -418,9 +450,11 @@ function Chat({ status }: { status: AiStatus }) {
           <Button variant="secondary" size="sm" onClick={() => setListOpen(true)} aria-haspopup="dialog">
             {t('المحادثات')} ({(conversations.data ?? []).length})
           </Button>
-          <Button size="sm" variant="ghost" icon={<MessageSquarePlus className="size-4" />} onClick={() => setConversationId(null)}>
-            {t('محادثة جديدة')}
-          </Button>
+          {!readOnly && (
+            <Button size="sm" variant="ghost" icon={<MessageSquarePlus className="size-4" />} onClick={() => setConversationId(null)}>
+              {t('محادثة جديدة')}
+            </Button>
+          )}
         </div>
       )}
       {!desktop && (
@@ -431,14 +465,18 @@ function Chat({ status }: { status: AiStatus }) {
       <Card className={cn('h-fit', !desktop && 'hidden')}>
         <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
           <span className="text-sm font-bold text-slate-800 dark:text-slate-100">{t('المحادثات')}</span>
-          <Button size="sm" variant="ghost" icon={<MessageSquarePlus className="size-4" />} onClick={() => setConversationId(null)} aria-label={t('محادثة جديدة')} title={t('محادثة جديدة')} />
+          {!readOnly && (
+            <Button size="sm" variant="ghost" icon={<MessageSquarePlus className="size-4" />} onClick={() => setConversationId(null)} aria-label={t('محادثة جديدة')} title={t('محادثة جديدة')} />
+          )}
         </div>
         {conversationList}
       </Card>
 
       <Card className="flex min-h-[28rem] flex-col">
         <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5" aria-live="polite">
-          {empty ? (
+          {empty && readOnly && conversationId === null ? (
+            <p className="py-8 text-center text-sm text-slate-500">{t('اختر محادثة لقراءتها.')}</p>
+          ) : empty && !readOnly ? (
             <div className="flex flex-col items-center gap-4 py-8 text-center">
               <span className="grid size-12 place-items-center rounded-2xl bg-brand-600 text-white">
                 <Bot className="size-6" aria-hidden />
@@ -467,7 +505,7 @@ function Chat({ status }: { status: AiStatus }) {
             <>
               {conversationId !== null && detail.isPending && <Skeleton className="h-20 w-full" />}
               {messages.map((m, i) => (
-                <Bubble key={m.id} message={m} conversationId={conversationId} onChoose={i === messages.length - 1 ? send : undefined} choosing={askMutation.isPending} />
+                <Bubble key={m.id} message={m} conversationId={conversationId} onChoose={i === messages.length - 1 && !readOnly ? send : undefined} choosing={askMutation.isPending} />
               ))}
               {optimistic && (
                 <>
@@ -482,6 +520,7 @@ function Chat({ status }: { status: AiStatus }) {
           )}
           <div ref={endRef} />
         </div>
+        {!readOnly && (
         <form
           onSubmit={onSubmit}
           className="border-t border-slate-100 p-3 max-lg:sticky max-lg:bottom-[calc(var(--mobile-nav-h)+env(safe-area-inset-bottom))] max-lg:z-10 max-lg:rounded-b-2xl max-lg:bg-white dark:border-slate-800 max-lg:dark:bg-slate-900"
@@ -507,13 +546,14 @@ function Chat({ status }: { status: AiStatus }) {
           </div>
           <p className={cn('mt-1.5 flex justify-between text-[11px]', over ? 'text-rose-600' : 'text-slate-400')}>
             <span>
-              {t('اليوم: {0} من {1} سؤال', [status.usageToday.questions, status.limits.perDay])}
+              {t('أسئلة اليوم: {0} من {1}', [status.usageToday.questions, status.limits.perDay])}
             </span>
             <span className="num">
               {question.length}/{AI_LIMITS.maxQuestionChars}
             </span>
           </p>
         </form>
+        )}
       </Card>
       <ConfirmDialog
         open={!!confirmDelete}
@@ -551,6 +591,11 @@ export function AiAssistantPage() {
     );
   }
   const s = status.data;
+  const stopSharing = (
+    <button type="button" className="font-semibold text-brand-700 hover:underline dark:text-brand-400" onClick={() => revoke.mutate()} disabled={revoke.isPending}>
+      {t('إيقاف المشاركة')}
+    </button>
+  );
   return (
     <div className="flex flex-col gap-4">
       {!s.available ? (
@@ -560,6 +605,19 @@ export function AiAssistantPage() {
             {t('عند تفعيله من إدارة المنصة ستتمكن من سؤال المساعد عن أموالك. حتى ذلك الحين يمكنك الاطلاع على أرقامك المحسوبة أدناه، وعلى التقارير ولوحة التحكم.')}
           </p>
         </Card>
+      ) : s.requiresPro ? (
+        <>
+          <ProCard hasHistory={s.consented} />
+          {s.consented && (
+            <>
+              <Chat status={s} readOnly />
+              <p className="text-center text-xs text-slate-500">
+                {t('لا يُرسَل شيء إلى مزود الذكاء الاصطناعي ما لم تسأل. موافقتك السابقة ما زالت مسجلة ·{0}', [' '])}
+                {stopSharing}
+              </p>
+            </>
+          )}
+        </>
       ) : !s.consented ? (
         <ConsentCard status={s} onAccepted={(next) => qc.setQueryData([KEY, 'status'], next)} />
       ) : (
@@ -568,9 +626,7 @@ export function AiAssistantPage() {
           <Chat status={s} />
           <p className="text-center text-xs text-slate-500">
             {t('الإجابات للمساعدة فقط وليست استشارة مالية مرخّصة · يُرسَل ملخص أرقامك إلى مزود الذكاء الاصطناعي مع كل سؤال ·{0}', [' '])}
-            <button type="button" className="font-semibold text-brand-700 hover:underline dark:text-brand-400" onClick={() => revoke.mutate()} disabled={revoke.isPending}>
-              {t('إيقاف المشاركة')}
-            </button>
+            {stopSharing}
           </p>
         </>
       )}

@@ -14,8 +14,8 @@ import { type Database, openDatabase } from '../../apps/api/src/db/client';
 import { runMigrations } from '../../apps/api/src/db/migrate';
 import { ROOT } from './lib';
 
-/** Free limits on the throwaway database: roomy, so a demo account with a full year of records fits on Free. */
-const DEMO_FREE_LIMITS = { wallets: 50, transactionsPerMonth: 2000, activeBudgets: 50, associations: 20, creditCards: 10, metalRecords: 100, aiPerDay: 50, exportsPerMonth: 100 };
+/** Free limits on the throwaway database: roomy, so a demo account with a full year of records fits on Free. The assistant stays for Pro (0), as in the app. */
+const DEMO_FREE_LIMITS = { wallets: 50, transactionsPerMonth: 2000, activeBudgets: 50, associations: 20, creditCards: 10, metalRecords: 100, aiPerDay: 0, exportsPerMonth: 100 };
 
 export interface Stack {
   base: string;
@@ -47,6 +47,7 @@ export async function startStack({
   label,
   prepare,
   newsSources = 'off',
+  env = {},
 }: {
   apiPort: number;
   webPort: number;
@@ -55,6 +56,8 @@ export async function startStack({
   prepare?: (db: Database) => Promise<void>;
   /** NEWS_SOURCES for the API (default off). The API never runs its own news schedule here (NEWS_SCHEDULE=off). */
   newsSources?: string;
+  /** Extra settings for the API, on top of the clean environment (never a real key). */
+  env?: Record<string, string>;
 }): Promise<Stack> {
   const dataDir = parent ? join(parent, `${label}-${Date.now()}`) : mkdtempSync(join(tmpdir(), `mali-${label}-`));
   mkdirSync(dataDir, { recursive: true });
@@ -102,7 +105,7 @@ export async function startStack({
     await prepare?.(prep);
     await prep.close();
     // NEWS_SCHEDULE=off: a throwaway stack never fetches the real news sites by itself (repeatable, no outside requests).
-    start(`npx tsx src/server.ts`, join(ROOT, 'apps', 'api'), { ...baseEnv, PFM_DATA_DIR: dataDir, PORT: String(apiPort), NODE_ENV: 'development', NEWS_SOURCES: newsSources, NEWS_SCHEDULE: 'off' }, 'API');
+    start(`npx tsx src/server.ts`, join(ROOT, 'apps', 'api'), { ...baseEnv, PFM_DATA_DIR: dataDir, PORT: String(apiPort), NODE_ENV: 'development', NEWS_SOURCES: newsSources, NEWS_SCHEDULE: 'off', ...env }, 'API');
     await waitFor(`http://127.0.0.1:${apiPort}/api/health`, 'The API');
     start(`npx vite --port ${webPort} --strictPort`, join(ROOT, 'apps', 'web'), { ...baseEnv, API_PROXY_TARGET: `http://127.0.0.1:${apiPort}` }, 'Web');
     await waitFor(`http://localhost:${webPort}/login`, 'The web server');

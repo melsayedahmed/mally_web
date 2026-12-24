@@ -43,7 +43,7 @@ describe('validation', () => {
 
   it('Pro has no limits; the defaults are the suggested Free limits', () => {
     expect(PLAN_LIMIT_KEYS.every((k) => PRO_LIMITS[k] === null)).toBe(true);
-    expect(DEFAULT_FREE_LIMITS).toEqual({ wallets: 5, transactionsPerMonth: 100, activeBudgets: 3, associations: 2, creditCards: 1, metalRecords: 5, aiPerDay: 5, exportsPerMonth: 3 });
+    expect(DEFAULT_FREE_LIMITS).toEqual({ wallets: 5, transactionsPerMonth: 100, activeBudgets: 3, associations: 2, creditCards: 1, metalRecords: 5, aiPerDay: 0, exportsPerMonth: 3 });
   });
 });
 

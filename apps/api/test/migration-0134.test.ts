@@ -14,10 +14,10 @@ describe('migration 0134_sms_templates', () => {
     const before = await tables();
     expect(before).not.toContain('sms_templates');
 
-    expect((await runMigrations(db)).applied).toEqual(['0134_sms_templates', '0135_gold_calculator_karats', '0136_instrument_fees', '0137_reading_seconds', '0138_zakat_extra', '0139_uncle_money', '0140_expense_subcategories', '0141_app_banners', '0142_expense_foreign_currency', '0143_fx_auto_rates', '0144_metal_auto_prices', '0145_stock_auto_prices', '0146_egx_stock_list', '0147_price_source_checks']);
+    expect((await runMigrations(db)).applied).toEqual(['0134_sms_templates', '0135_gold_calculator_karats', '0136_instrument_fees', '0137_reading_seconds', '0138_zakat_extra', '0139_uncle_money', '0140_expense_subcategories', '0141_app_banners', '0142_expense_foreign_currency', '0143_fx_auto_rates', '0144_metal_auto_prices', '0145_stock_auto_prices', '0146_egx_stock_list', '0147_price_source_checks', '0148_ai_usage', '0149_assistant_pro_daily_reminder']);
 
-    // 0137, 0139, 0140 and 0141 (applied after it here) add market_index_readings, the «عم فلوس» tables, the subcategories and the app banners.
-    expect(await tables()).toEqual([...before, 'app_banners', 'expense_subcategories', 'fx_rates', 'market_index_readings', 'metal_prices', 'price_source_checks', 'sms_templates', 'stock_quotes', 'uncle_money_comments', 'uncle_money_settings'].sort());
+    // 0137, 0139, 0140 and 0141 (applied after it here) add market_index_readings, the «عم فلوس» tables, the subcategories and the app banners; 0148 the assistant's usage log.
+    expect(await tables()).toEqual([...before, 'ai_usage', 'app_banners', 'expense_subcategories', 'fx_rates', 'market_index_readings', 'metal_prices', 'price_source_checks', 'sms_templates', 'stock_quotes', 'uncle_money_comments', 'uncle_money_settings'].sort());
     expect((await db.query('SELECT count(*)::int AS n FROM sms_templates')).rows[0]).toEqual({ n: 0 });
     const grants = await db.query<{ p: string }>(`SELECT privilege_type AS p FROM information_schema.role_table_grants WHERE grantee = 'pfm_app' AND table_name = 'sms_templates'`);
     expect(grants.rows).toEqual([{ p: 'SELECT' }]);

@@ -82,9 +82,11 @@ describe('landing page', () => {
       }
   });
   it('advertises nothing the public service doesn’t run, and invents no price or numbers', () => {
-    // The AI assistant is not a feature card; the FAQ says plainly that it isn't enabled.
+    // The AI assistant is not a feature card (it depends on the operator's setup); the FAQ says plainly who has it:
+    // Pro and the free trial, a limited number of questions, only after agreeing.
     expect(FEATURE_CATALOG.some((g) => g.features.some((f) => f.topic === 'ai-assistant'))).toBe(false);
-    expect(html).toContain('غير مفعّل حالياً في الخدمة العامة');
+    expect(html).toContain('نعم، لمشتركي Pro وفي التجربة المجانية');
+    expect(html).toContain('بعدد محدود من الأسئلة في اليوم. لا يعمل إلا بعد موافقتك');
     // The Free plan and Pro exist, but prices are set by administrators: the page names no price or amount.
     expect(html).not.toMatch(/\$|سعر الاشتراك|\d\s*(ج\.م|جنيه|EGP)|آلاف المستخدمين|users trust/i);
     expect(html).toContain('بلا تجديد تلقائي ولا بيانات بطاقة');

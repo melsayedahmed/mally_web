@@ -1,6 +1,7 @@
 /** Admin dashboard wording and links: every warning code, administrator actions, and filters opened from a link. */
 import type { AdminWarning, SecurityEventItem } from '@pfm/shared';
 import { describe, expect, it } from 'vitest';
+import { quotaLevel } from '../src/features/admin/ai-usage';
 import { filtersFromUrl } from '../src/features/admin/filters';
 import { adminActionText } from '../src/features/admin/security';
 import { warningText } from '../src/features/admin/warnings';
@@ -32,6 +33,17 @@ describe('warningText', () => {
     expect(warningText(all[4]!).detail).toContain('رسائل البريد، unknown_step');
     expect(warningText(all[5]!).detail).toBe('لم يُسجَّل أي تشغيل بعد. تحقق من الجدولة.');
     expect(warningText(all[7]!).title).toContain('1,200');
+  });
+});
+
+describe('the assistant\'s daily requests', () => {
+  it('turn amber from 80% of the provider\'s quota and red once it is used up', () => {
+    expect(quotaLevel(0, 500)).toBe('ok');
+    expect(quotaLevel(399, 500)).toBe('ok');
+    expect(quotaLevel(400, 500)).toBe('near');
+    expect(quotaLevel(500, 500)).toBe('full');
+    expect(quotaLevel(620, 500)).toBe('full');
+    expect(quotaLevel(620, null)).toBe('ok');
   });
 });
 

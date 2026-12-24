@@ -49,6 +49,8 @@ const API_PORT = Number(arg('--api-port') ?? 4280);
 const WEB_PORT = Number(arg('--web-port') ?? 5280);
 const BASE = `http://localhost:${WEB_PORT}`;
 const PASSWORD = 'demo-guide-pass-1';
+/** The assistant is on, as on the live service, so its pages show what a user sees. Not a real key: no picture asks a question, so nothing is sent. */
+const ASSISTANT_ON = { GEMINI_API_KEY: 'none', AI_MODEL: 'gemini-3.5-flash-lite', AI_FREE_TIER: 'true' };
 
 const manifest: Manifest = loadManifest();
 const only = arg('--only')?.split(',').map((s) => s.trim());
@@ -114,7 +116,7 @@ const appVersion = (() => {
 try {
   console.log(`Capturing ${targets.length} topic(s): ${targets.map((t) => t.id).join(', ')}`);
   // The demo market (invented prices) goes in before the API starts: «السوق اليوم» and the automatic prices have something to show.
-  stack = await startStack({ apiPort: API_PORT, webPort: WEB_PORT, dataDir: arg('--data-dir'), label: 'capture', prepare: seedDemoMarket });
+  stack = await startStack({ apiPort: API_PORT, webPort: WEB_PORT, dataDir: arg('--data-dir'), label: 'capture', prepare: seedDemoMarket, env: ASSISTANT_ON });
   browser = await launchBrowser(arg('--chrome'));
 
   // Demo accounts, one per language, same records.

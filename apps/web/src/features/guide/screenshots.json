@@ -141,22 +141,22 @@
       }
     },
     "ai-assistant": {
-      "sourceHash": "23f8ee0fc63bdc15",
-      "capturedAt": "2026-11-14T17:13:01.331Z",
-      "appVersion": "0.1.0+b0698c3+changes",
+      "sourceHash": "a7ae35ac89ff69c3",
+      "capturedAt": "2026-12-24T17:10:14.712Z",
+      "appVersion": "0.1.0+3bdae2b+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/ai-assistant.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 45057
+            "bytes": 77894
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/ai-assistant.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 23234
+            "bytes": 95320
           }
         },
         "en": {
@@ -164,34 +164,34 @@
             "src": "/guide/shots/en/desktop/ai-assistant.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 47605
+            "bytes": 87969
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/ai-assistant.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 26283
+            "bytes": 100183
           }
         }
       }
     },
     "ai-clients": {
-      "sourceHash": "8b97ff4ded7ecaec",
-      "capturedAt": "2026-11-14T17:16:37.765Z",
-      "appVersion": "0.1.0+b0698c3+changes",
+      "sourceHash": "4d1ba7d537d404d2",
+      "capturedAt": "2026-12-24T17:06:11.797Z",
+      "appVersion": "0.1.0+3bdae2b+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/ai-clients.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 85389
+            "bytes": 85897
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/ai-clients.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 66623
+            "bytes": 86195
           }
         },
         "en": {
@@ -199,13 +199,13 @@
             "src": "/guide/shots/en/desktop/ai-clients.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 89647
+            "bytes": 91002
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/ai-clients.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 74185
+            "bytes": 91314
           }
         }
       }
@@ -1786,22 +1786,22 @@
       }
     },
     "liquidity": {
-      "sourceHash": "7451a99914e3fad7",
-      "capturedAt": "2026-12-23T18:55:47.858Z",
-      "appVersion": "0.1.0+3aff37a+changes",
+      "sourceHash": "a7a61be13002e96c",
+      "capturedAt": "2026-12-24T14:22:53.368Z",
+      "appVersion": "0.1.0+3bdae2b+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/liquidity.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 66781
+            "bytes": 68256
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/liquidity.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 78108
+            "bytes": 84529
           }
         },
         "en": {
@@ -1809,13 +1809,13 @@
             "src": "/guide/shots/en/desktop/liquidity.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 70011
+            "bytes": 74639
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/liquidity.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 80637
+            "bytes": 91600
           }
         }
       }
@@ -2031,22 +2031,22 @@
       }
     },
     "notification-settings": {
-      "sourceHash": "c28a905d35a603de",
-      "capturedAt": "2026-10-31T23:11:57.556Z",
-      "appVersion": "0.1.0+4e40339+changes",
+      "sourceHash": "d57cc6b4170ac6e2",
+      "capturedAt": "2026-12-24T17:06:01.216Z",
+      "appVersion": "0.1.0+3bdae2b+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/notification-settings.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 67901
+            "bytes": 68755
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/notification-settings.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 82710
+            "bytes": 76840
           }
         },
         "en": {
@@ -2054,13 +2054,13 @@
             "src": "/guide/shots/en/desktop/notification-settings.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 74078
+            "bytes": 74533
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/notification-settings.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 93723
+            "bytes": 85565
           }
         }
       }
@@ -2381,22 +2381,22 @@
       }
     },
     "subscription": {
-      "sourceHash": "9c9667c3cace8f05",
-      "capturedAt": "2026-11-28T02:29:17.973Z",
-      "appVersion": "0.1.0+af34bce+changes",
+      "sourceHash": "563a8d65da1ba6ab",
+      "capturedAt": "2026-12-24T17:06:22.376Z",
+      "appVersion": "0.1.0+3bdae2b+changes",
       "files": {
         "ar": {
           "desktop": {
             "src": "/guide/shots/ar/desktop/subscription.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 72594
+            "bytes": 72614
           },
           "mobile": {
             "src": "/guide/shots/ar/mobile/subscription.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 74853
+            "bytes": 57937
           }
         },
         "en": {
@@ -2404,13 +2404,13 @@
             "src": "/guide/shots/en/desktop/subscription.jpg",
             "width": 1440,
             "height": 900,
-            "bytes": 75656
+            "bytes": 75414
           },
           "mobile": {
             "src": "/guide/shots/en/mobile/subscription.jpg",
             "width": 780,
             "height": 1688,
-            "bytes": 76854
+            "bytes": 62823
           }
         }
       }

@@ -235,9 +235,100 @@ describe('limits', () => {
     expect((await ask('سؤال', undefined, b)).status).toBe(200);
   });
 
+  it('questions a day per account (3 unless set): the status says so; a question that fails is not counted', async () => {
+    let fail = true;
+    const { provider: ok, calls } = recordingProvider();
+    const provider: AiProvider = {
+      ...ok,
+      complete: async (input) => {
+        if (fail) {
+          fail = false;
+          throw new HttpError(503, 'AI_UNAVAILABLE', 'المساعد مشغول الآن، حاول بعد قليل');
+        }
+        return ok.complete(input);
+      },
+    };
+    await open({ aiProvider: provider });
+    await consent();
+    const status = (await ctx.get('/api/ai/status')).body.data;
+    expect(status.limits.perDay).toBe(3);
+    expect(status.freeTier).toBe(false);
+    // The provider was busy: nothing is saved, the allowance is untouched.
+    expect((await ask('سؤال فشل')).status).toBe(503);
+    for (const q of ['سؤال ١', 'سؤال ٢', 'سؤال ٣']) expect((await ask(q)).status).toBe(200);
+    const fourth = await ask('سؤال ٤');
+    expect(fourth.status).toBe(429);
+    expect(fourth.body.error.message).toBe('استخدمت أسئلتك المتاحة اليوم. يتجدد الحد غداً.');
+    expect(calls).toHaveLength(3);
+    expect((await ctx.get('/api/ai/status')).body.data.usageToday.questions).toBe(3);
+    // Deleting the conversations doesn't give the questions back.
+    expect((await as(ctx.user).del('/api/ai/conversations')).status).toBe(200);
+    expect(await messageCount()).toBe(0);
+    expect((await ctx.get('/api/ai/status')).body.data.usageToday.questions).toBe(3);
+    expect((await ask('سؤال ٥')).status).toBe(429);
+    expect(calls).toHaveLength(3);
+  });
+
+  it('the admin sees the requests against the provider\'s daily quota and today\'s questions — counts only', async () => {
+    let fail = true;
+    const { provider: ok } = recordingProvider();
+    const provider: AiProvider = {
+      ...ok,
+      complete: async (input) => {
+        if (fail) {
+          fail = false;
+          throw new HttpError(503, 'AI_UNAVAILABLE', 'المساعد مشغول الآن، حاول بعد قليل');
+        }
+        return ok.complete(input);
+      },
+    };
+    await open({ aiProvider: provider, aiLimits: { dailyTokens: 60_000, maxOutputTokens: 1_200, dailyQuestions: 3, freeTier: true, dailyRequests: 500 } });
+    // Accounts only see their own assistant; the usage page is the admin's.
+    expect((await ctx.get('/api/admin/ai-usage')).status).toBe(403);
+    await ctx.rawDb.query(`UPDATE users SET role = 'admin' WHERE id = $1`, [ctx.user.id]);
+    const empty = (await ctx.get('/api/admin/ai-usage')).body.data;
+    expect(empty).toMatchObject({ configured: true, model: 'test-model', freeTier: true, perUserDaily: 3, provider: { used: 0, failed: 0, limit: 500 }, today: { questions: 0, unanswered: 0, users: 0 } });
+    // The provider's day: midnight Pacific time to the next one.
+    const since = Date.parse(empty.provider.since);
+    const resets = Date.parse(empty.provider.resetsAt);
+    expect(since).toBeLessThanOrEqual(Date.now());
+    expect(resets).toBeGreaterThan(Date.now());
+    expect((resets - since) / 3_600_000).toBeGreaterThanOrEqual(23);
+    expect((resets - since) / 3_600_000).toBeLessThanOrEqual(25);
+    expect([7, 8]).toContain(new Date(since).getUTCHours());
+
+    await consent();
+    expect((await ask('سؤال فشل')).status).toBe(503);
+    expect((await ask('سؤال')).status).toBe(200);
+    const b = await ctx.registerUser('b@example.com', testPhone());
+    await consent(b);
+    expect((await ask('سؤال', undefined, b)).status).toBe(200);
+    const used = (await ctx.get('/api/admin/ai-usage')).body.data;
+    expect(used.provider).toMatchObject({ used: 3, failed: 1, limit: 500 });
+    expect(used.today).toEqual({ questions: 2, unanswered: 1, users: 2 });
+    expect(JSON.stringify(used)).not.toMatch(/سؤال|example\.com/);
+  });
+
+  it('the admin page with the assistant off: zero counts, no limit', async () => {
+    await open();
+    await ctx.rawDb.query(`UPDATE users SET role = 'admin' WHERE id = $1`, [ctx.user.id]);
+    expect((await ctx.get('/api/admin/ai-usage')).body.data).toMatchObject({ configured: false, model: null, freeTier: false, perUserDaily: null, provider: { used: 0, failed: 0, limit: null }, today: { questions: 0, unanswered: 0, users: 0 } });
+  });
+
+  it('the allowance is set on the server (AI_DAILY_QUESTIONS), and a free-tier key is told to the account', async () => {
+    const { provider } = recordingProvider();
+    await open({ aiProvider: provider, aiLimits: { dailyTokens: 60_000, maxOutputTokens: 1_200, dailyQuestions: 1, freeTier: true } });
+    await consent();
+    const status = (await ctx.get('/api/ai/status')).body.data;
+    expect(status).toMatchObject({ limits: { perDay: 1 }, freeTier: true });
+    expect((await ask('سؤال')).status).toBe(200);
+    expect((await ask('سؤال تاني')).status).toBe(429);
+  });
+
   it('a very long conversation must be continued in a new one', async () => {
     const { provider } = recordingProvider();
-    await open({ aiProvider: provider });
+    // The messages below are today's: a daily allowance big enough not to stop them first.
+    await open({ aiProvider: provider, aiLimits: { dailyTokens: 60_000, maxOutputTokens: 1_200, dailyQuestions: 1_000 } });
     await consent();
     const id = (await ask('بداية')).body.data.conversationId;
     await ctx.rawDb.query(
@@ -245,6 +336,44 @@ describe('limits', () => {
       [ctx.user.id, id],
     );
     expect((await ask('متابعة', id)).status).toBe(422);
+  });
+});
+
+describe('for Pro only (the Free plan allows no questions)', () => {
+  it('a Free account can’t agree or ask, and nothing reaches the provider; a trial can; when it ends, the conversations stay to read and delete', async () => {
+    const { provider, calls } = recordingProvider();
+    await open({ aiProvider: provider, planLimits: true });
+    const status = async () => (await ctx.get('/api/ai/status')).body.data;
+    expect(await status()).toMatchObject({ available: true, requiresPro: true, consented: false, limits: { perDay: 0 } });
+    for (const res of [await consent(), await ask('كم صرفت؟')]) {
+      expect(res.body.error).toMatchObject({ rule: 'PLAN_LIMIT', message: 'المساعد الذكي متاح لمشتركي Pro فقط. اشترك في Pro من صفحة «الاشتراك».' });
+    }
+    expect(await status()).toMatchObject({ consented: false });
+    expect(calls).toHaveLength(0);
+
+    expect((await as(ctx.user).post('/api/billing/trial')).status).toBeLessThan(300);
+    expect(await status()).toMatchObject({ requiresPro: false, limits: { perDay: 3 } });
+    await consent();
+    const { conversationId } = (await ask('كم صرفت؟')).body.data;
+    expect(calls).toHaveLength(1);
+
+    await ctx.rawDb.query('DELETE FROM user_plans WHERE user_id = $1', [ctx.user.id]);
+    expect(await status()).toMatchObject({ requiresPro: true, consented: true });
+    expect((await ask('سؤال تاني', conversationId)).body.error.rule).toBe('PLAN_LIMIT');
+    expect(calls).toHaveLength(1);
+    expect((await ctx.get(`/api/ai/conversations/${conversationId}`)).body.data.messages).toHaveLength(2);
+    expect((await as(ctx.user).del(`/api/ai/conversations/${conversationId}`)).status).toBe(204);
+    expect((await as(ctx.user).del('/api/ai/consent')).body.data.consented).toBe(false);
+  });
+
+  it('the administrator can open it to Free accounts with a number in the plan settings', async () => {
+    const { provider } = recordingProvider();
+    await open({ aiProvider: provider, planLimits: true });
+    await ctx.rawDb.query(`UPDATE billing_settings SET free_limits = jsonb_set(free_limits, '{aiPerDay}', '1')`);
+    expect((await ctx.get('/api/ai/status')).body.data).toMatchObject({ requiresPro: false, limits: { perDay: 1 } });
+    await consent();
+    expect((await ask('سؤال')).status).toBe(200);
+    expect((await ask('سؤال تاني')).body.error.rule).toBe('PLAN_LIMIT');
   });
 });
 
@@ -257,7 +386,11 @@ describe('provider adapters and configuration', () => {
     expect(aiConfigFrom({ AI_PROVIDER: 'anthropic' }, problems)).toBeNull();
     expect(problems.join()).toContain('no API key');
     const cfg = aiConfigFrom({ AI_PROVIDER: 'anthropic', AI_API_KEY: KEY }, []);
-    expect(cfg).toMatchObject({ provider: 'anthropic', model: 'claude-sonnet-5-5', dailyTokens: 60000 });
+    expect(cfg).toMatchObject({ provider: 'anthropic', model: 'claude-sonnet-5-5', dailyTokens: 60000, dailyQuestions: 3, dailyRequests: 500, freeTier: false });
+    expect(aiConfigFrom({ GEMINI_API_KEY: 'k', AI_DAILY_QUESTIONS: '5', AI_FREE_TIER: 'true', AI_DAILY_REQUESTS: '1500' }, [])).toMatchObject({ provider: 'gemini', dailyQuestions: 5, dailyRequests: 1500, freeTier: true });
+    const wrong: string[] = [];
+    expect(aiConfigFrom({ GEMINI_API_KEY: 'k', AI_DAILY_QUESTIONS: '0' }, wrong)?.dailyQuestions).toBe(3);
+    expect(wrong).toContain('AI_DAILY_QUESTIONS must be a whole number between 1 and 1000');
     const p2: string[] = [];
     aiConfigFrom({ AI_PROVIDER: 'other', AI_API_KEY: KEY }, p2);
     aiConfigFrom({ AI_PROVIDER: 'openai', AI_API_KEY: KEY, AI_DAILY_TOKENS: '5', AI_BASE_URL: 'http://insecure' }, p2);
@@ -267,7 +400,7 @@ describe('provider adapters and configuration', () => {
   it('anthropic: sends the key only in the provider header and parses the answer', async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ content: [{ type: 'text', text: 'مرحباً' }], usage: { input_tokens: 12, output_tokens: 3 } }), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
-    const p = createAiProvider({ provider: 'anthropic', apiKey: KEY, model: 'claude-sonnet-5-5', dailyTokens: 1, maxOutputTokens: 100, timeoutMs: 5000 });
+    const p = createAiProvider({ provider: 'anthropic', apiKey: KEY, model: 'claude-sonnet-5-5', dailyTokens: 1, dailyQuestions: 3, dailyRequests: 500, maxOutputTokens: 100, timeoutMs: 5000, freeTier: false });
     const out = await p.complete({ system: 'sys', messages: [{ role: 'user', content: 'hi' }], maxTokens: 100 });
     expect(out).toEqual({ text: 'مرحباً', inputTokens: 12, outputTokens: 3 });
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
@@ -278,14 +411,14 @@ describe('provider adapters and configuration', () => {
 
   it('provider errors never leak the response body or the key', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: { message: `invalid x-api-key ${KEY}` } }), { status: 401 })));
-    const p = createAiProvider({ provider: 'openai', apiKey: KEY, model: 'm', dailyTokens: 1, maxOutputTokens: 100, timeoutMs: 5000 });
+    const p = createAiProvider({ provider: 'openai', apiKey: KEY, model: 'm', dailyTokens: 1, dailyQuestions: 3, dailyRequests: 500, maxOutputTokens: 100, timeoutMs: 5000, freeTier: false });
     const err = await p.complete({ system: 's', messages: [{ role: 'user', content: 'x' }], maxTokens: 10 }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(HttpError);
     expect((err as HttpError).status).toBe(503);
     expect(JSON.stringify({ message: (err as Error).message, err })).not.toContain(KEY);
 
     vi.stubGlobal('fetch', vi.fn(async (_u: string, init: RequestInit) => new Promise((_, reject) => init.signal!.addEventListener('abort', () => reject(init.signal!.reason)))));
-    const slow = createAiProvider({ provider: 'anthropic', apiKey: KEY, model: 'm', dailyTokens: 1, maxOutputTokens: 100, timeoutMs: 1000 });
+    const slow = createAiProvider({ provider: 'anthropic', apiKey: KEY, model: 'm', dailyTokens: 1, dailyQuestions: 3, dailyRequests: 500, maxOutputTokens: 100, timeoutMs: 1000, freeTier: false });
     const timeout = await slow.complete({ system: 's', messages: [{ role: 'user', content: 'x' }], maxTokens: 10 }).catch((e: unknown) => e);
     expect((timeout as HttpError).status).toBe(504);
   });

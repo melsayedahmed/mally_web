@@ -130,6 +130,9 @@ export async function effectiveLimits(q: Queryable, userId: number): Promise<Pla
   return (await planState(q, userId)).pro ? PRO_LIMITS : (await getSettings(q)).freeLimits;
 }
 
+/** The assistant's questions a day this account's plan allows: null = no limit of its own, 0 = the assistant is for Pro. */
+export const assistantPlanLimit = async (q: Queryable, userId: number): Promise<number | null> => (await effectiveLimits(q, userId)).aiPerDay;
+
 // ---------------------------------------------------------------- limits
 
 /** How much of a limit the account uses now (the same counts the limits are checked against). */
@@ -147,7 +150,8 @@ const USAGE_SQL: Record<PlanLimitKey, string> = {
   associations: `SELECT count(*)::int AS n FROM associations WHERE user_id = $1 AND status = 'active'`,
   creditCards: `SELECT count(*)::int AS n FROM credit_cards WHERE user_id = $1 AND deleted_at IS NULL`,
   metalRecords: `SELECT count(*)::int AS n FROM gold_transactions WHERE user_id = $1 AND type = 'purchase'`,
-  aiPerDay: `SELECT count(*)::int AS n FROM ai_messages WHERE user_id = $1 AND role = 'user' AND created_at >= date_trunc('day', now())`,
+  // Answered questions today, from the usage log (deleting a conversation doesn't give the questions back).
+  aiPerDay: `SELECT count(*)::int AS n FROM ai_usage WHERE user_id = $1 AND answered AND created_at >= date_trunc('day', now())`,
   exportsPerMonth: `SELECT count(*)::int AS n FROM usage_events WHERE user_id = $1 AND kind = 'export' AND created_at >= date_trunc('month', now())`,
 };
 
@@ -396,7 +400,12 @@ export async function proofOf(db: Database, id: number, userId: number | null): 
 
 const PERIOD_COLUMNS = `p.id, p.source, p.billing_period, p.starts_at, p.ends_at, p.status, r.reference, p.note, p.created_at`;
 
-export async function myBilling(db: Database, userId: number): Promise<MyBilling> {
+/**
+ * The account's plan page. `aiPerDay` is the assistant's own daily allowance, the same for every account whatever its
+ * plan (null while the assistant is off): the page never promises more questions than the assistant answers.
+ */
+export async function myBilling(db: Database, userId: number, aiPerDay: number | null = null): Promise<MyBilling> {
+  const shown = (l: PlanLimits): PlanLimits => (aiPerDay === null ? l : { ...l, aiPerDay: Math.min(l.aiPerDay ?? aiPerDay, aiPerDay) });
   const [state, s, used] = await Promise.all([planState(db, userId), getSettings(db), trialUsed(db, userId)]);
   const usageEntries = await Promise.all(PLAN_LIMIT_KEYS.map(async (k) => [k, await usage(db, userId, k)] as const));
   const periods = await db.query<Row>(`SELECT ${PERIOD_COLUMNS} FROM user_plans p LEFT JOIN payment_requests r ON r.id = p.payment_request_id WHERE p.user_id = $1 ORDER BY p.starts_at DESC, p.id DESC`, [userId]);
@@ -408,8 +417,9 @@ export async function myBilling(db: Database, userId: number): Promise<MyBilling
     onTrial: state.onTrial,
     trialAvailable: s.trialEnabled && !used && !state.pro,
     trialDays: s.trialDays,
-    limits: state.pro ? PRO_LIMITS : s.freeLimits,
-    freeLimits: s.freeLimits,
+    limits: shown(state.pro ? PRO_LIMITS : s.freeLimits),
+    freeLimits: shown(s.freeLimits),
+    proLimits: shown(PRO_LIMITS),
     usage: Object.fromEntries(usageEntries) as MyBilling['usage'],
     prices: { monthly: s.proMonthlyPrice, annual: s.proAnnualPrice },
     methods: PAYMENT_METHODS.filter((m) => s.paymentMethods[m]?.enabled).map((m) => {

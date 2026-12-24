@@ -70,6 +70,7 @@ const OUTSIDE_TENANT_SCOPE = [
   "account PUT /api/referrals/settings",
   "admin DELETE /api/admin/updates/:id",
   "admin GET /api/admin/activity",
+  "admin GET /api/admin/ai-usage",
   "admin GET /api/admin/analytics/features",
   "admin GET /api/admin/analytics/gamification",
   "admin GET /api/admin/analytics/monthly-activity",

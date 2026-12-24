@@ -34,6 +34,7 @@ import {
   type AiActionPreview,
   type AiActionStatus,
   type AiActionTool,
+  type AdminAiUsage,
   type AiAnswer,
   type AiAskInput,
   type AiConversation,
@@ -60,17 +61,21 @@ import { runAsTenant } from '../db/tenant';
 import { HttpError, NotFoundError } from '../lib/errors';
 import type { RateLimits } from '../lib/rate-limit';
 import type { MarketData } from '../market-data/provider';
+import { assistantPlanLimit } from './billing.service';
 
 export interface AiDeps {
   db: Database;
   provider: AiProvider | null;
-  limits: Pick<AiConfig, 'dailyTokens' | 'maxOutputTokens'>;
+  limits: Pick<AiConfig, 'dailyTokens' | 'maxOutputTokens'> & Partial<Pick<AiConfig, 'dailyQuestions' | 'freeTier'>>;
   rateLimits: RateLimits;
   /** Decides whether provider stock quotes appear in the snapshot (only while the provider is active). */
   marketData?: MarketData;
 }
 
-export const DEFAULT_AI_LIMITS = { dailyTokens: 60_000, maxOutputTokens: 1_200 };
+export const DEFAULT_AI_LIMITS = { dailyTokens: 60_000, maxOutputTokens: 1_200, dailyQuestions: 3, dailyRequests: 500 };
+
+/** Questions answered a day for an account (AI_DAILY_QUESTIONS; 3 unless set). */
+const dailyQuestionsOf = (deps: AiDeps) => deps.limits.dailyQuestions ?? DEFAULT_AI_LIMITS.dailyQuestions;
 
 /** Provider rounds per question (lookups, then the answer). */
 const MAX_TOOL_ROUNDS = 3;
@@ -78,6 +83,8 @@ const MAX_TOOL_ROUNDS = 3;
 const MAX_QUERIES_PER_ROUND = 4;
 /** An identical operation executed this recently is never run again without a confirmation. */
 const DUPLICATE_WINDOW_SECONDS = 120;
+
+export const AI_PRO_REQUIRED = 'المساعد الذكي متاح لمشتركي Pro فقط. اشترك في Pro من صفحة «الاشتراك».';
 
 const consentRequired = () => new HttpError(403, 'AI_CONSENT_REQUIRED', 'وافق أولاً على استخدام المساعد الذكي لبياناتك');
 
@@ -136,12 +143,72 @@ ${JSON.stringify(directory)}
 
 // ---------------------------------------------------------------- status, consent & settings
 
+/** Today's use (the app's day) from the usage log, which stays when a conversation is deleted: answered questions and tokens. */
 async function usageToday(q: Queryable): Promise<{ questions: number; tokens: number }> {
   const { rows } = await q.query<{ questions: number; tokens: number }>(
-    `SELECT count(*) FILTER (WHERE role = 'user')::int AS questions, coalesce(sum(input_tokens + output_tokens), 0)::int AS tokens
-       FROM ai_messages WHERE created_at >= date_trunc('day', now())`,
+    `SELECT count(*) FILTER (WHERE answered)::int AS questions, coalesce(sum(tokens), 0)::int AS tokens
+       FROM ai_usage WHERE created_at >= date_trunc('day', now())`,
   );
   return rows[0]!;
+}
+
+/** What one question cost: the requests sent to the provider (failed ones too) and the tokens. Never its text. */
+type Spent = { requests: number; failed: number; tokens: number };
+
+function recordUsage(q: Queryable, spent: Spent, answered: boolean) {
+  const requests = Math.min(Math.max(0, spent.requests), 50);
+  return q.query('INSERT INTO ai_usage (requests, failed, answered, tokens) VALUES ($1, $2, $3, $4)', [
+    requests,
+    Math.min(Math.max(0, spent.failed), requests),
+    answered,
+    Math.max(0, spent.tokens | 0),
+  ]);
+}
+
+/** The settings the admin page shows next to the usage. */
+export interface AiUsageSettings {
+  model: string;
+  freeTier: boolean;
+  /** Questions an account may ask a day. */
+  perUserDaily: number;
+  /** The provider's requests a day for the whole key (AI_DAILY_REQUESTS). */
+  dailyRequests: number;
+}
+
+/** The provider's day (its daily request quota) starts at midnight Pacific time: the start of that day, as a timestamp. */
+const PROVIDER_DAY = `(date_trunc('day', now() AT TIME ZONE 'America/Los_Angeles') AT TIME ZONE 'America/Los_Angeles')`;
+
+/**
+ * The assistant's use across every account, for the admin: the requests sent to the provider since its day began
+ * (against the key's daily quota) and today's questions (the app's day). Counts only — never a question or an account.
+ */
+export async function adminUsage(db: Queryable, settings: AiUsageSettings | null): Promise<AdminAiUsage> {
+  const { rows } = await db.query<{ since: Date; resets_at: Date; used: number; failed: number; questions: number; unanswered: number; users: number }>(
+    `SELECT ${PROVIDER_DAY} AS since,
+            ((date_trunc('day', now() AT TIME ZONE 'America/Los_Angeles') + interval '1 day') AT TIME ZONE 'America/Los_Angeles') AS resets_at,
+            coalesce(sum(requests) FILTER (WHERE created_at >= ${PROVIDER_DAY}), 0)::int AS used,
+            coalesce(sum(failed) FILTER (WHERE created_at >= ${PROVIDER_DAY}), 0)::int AS failed,
+            count(*) FILTER (WHERE answered AND created_at >= date_trunc('day', now()))::int AS questions,
+            count(*) FILTER (WHERE NOT answered AND created_at >= date_trunc('day', now()))::int AS unanswered,
+            count(DISTINCT user_id) FILTER (WHERE answered AND created_at >= date_trunc('day', now()))::int AS users
+       FROM ai_usage
+      WHERE created_at >= least(${PROVIDER_DAY}, date_trunc('day', now()))`,
+  );
+  const r = rows[0]!;
+  return {
+    configured: settings !== null,
+    model: settings?.model ?? null,
+    freeTier: settings?.freeTier ?? false,
+    perUserDaily: settings?.perUserDaily ?? null,
+    provider: {
+      used: r.used,
+      failed: r.failed,
+      limit: settings?.dailyRequests ?? null,
+      since: new Date(r.since).toISOString(),
+      resetsAt: new Date(r.resets_at).toISOString(),
+    },
+    today: { questions: r.questions, unanswered: r.unanswered, users: r.users },
+  };
 }
 
 async function accountFlags(db: Queryable, userId: number): Promise<{ consented: boolean; directExecution: boolean }> {
@@ -149,21 +216,29 @@ async function accountFlags(db: Queryable, userId: number): Promise<{ consented:
   return { consented: rows[0]?.ok ?? false, directExecution: rows[0]?.direct ?? false };
 }
 
+/** The account's plan may ask the assistant (0 on Free: it is for Pro); refuses before anything is agreed or sent. */
+export async function requirePlan(db: Database, userId: number): Promise<void> {
+  if ((await assistantPlanLimit(db, userId)) === 0) throw new FinancialRuleError('PLAN_LIMIT', AI_PRO_REQUIRED, { feature: 'assistant' });
+}
+
 export async function getStatus(deps: AiDeps, userId: number): Promise<AiStatus> {
-  const flags = await accountFlags(deps.db, userId);
+  const [flags, plan] = await Promise.all([accountFlags(deps.db, userId), assistantPlanLimit(deps.db, userId)]);
   return {
     available: deps.provider !== null,
+    requiresPro: plan === 0,
     consented: flags.consented,
     model: deps.provider?.model ?? null,
     limits: {
       perMinute: deps.rateLimits.aiMinute.max,
-      perDay: deps.rateLimits.aiDay.max,
+      // The questions an account may ask today: the daily allowance, never above the request limit or its plan's own.
+      perDay: Math.min(deps.rateLimits.aiDay.max, dailyQuestionsOf(deps), plan ?? Number.POSITIVE_INFINITY),
       dailyTokens: deps.limits.dailyTokens,
       maxQuestionChars: AI_LIMITS.maxQuestionChars,
     },
     usageToday: await runAsTenant(deps.db, userId, (t) => usageToday(t)),
     actionsAvailable: typeof deps.provider?.chat === 'function',
     directExecution: flags.directExecution,
+    freeTier: deps.provider !== null && (deps.limits.freeTier ?? false),
   };
 }
 
@@ -304,6 +379,11 @@ export async function ask(deps: AiDeps, userId: number, input: AiAskInput, today
   // 1. Read everything the question needs (user scope), then release the connection.
   const prepared = await runAsTenant(db, userId, async (t) => {
     const usage = await usageToday(t);
+    // Only answered questions are counted (a question is saved with its answer): a failed one never uses the allowance.
+    const allowed = dailyQuestionsOf(deps);
+    if (usage.questions >= allowed) {
+      throw new HttpError(429, 'AI_LIMIT_REACHED', 'استخدمت أسئلتك المتاحة اليوم. يتجدد الحد غداً.');
+    }
     if (usage.tokens >= deps.limits.dailyTokens) {
       throw new HttpError(429, 'AI_LIMIT_REACHED', 'وصلت للحد اليومي لاستخدام المساعد الذكي. يتجدد غداً.');
     }
@@ -325,57 +405,79 @@ export async function ask(deps: AiDeps, userId: number, input: AiAskInput, today
     return { snapshot: await buildSnapshot(t, today, deps.marketData), history, directory: actionsMode ? await loadDirectory(t) : null };
   });
 
-  // 2. Ask the provider (no database transaction is held while waiting).
+  // 2. Ask the provider (no database transaction is held while waiting). Every request is counted — a failed one
+  //    too — and logged with the question's outcome (never its text): the admin sees the key's daily quota.
   let inputTokens = 0;
   let outputTokens = 0;
+  const spent = { requests: 0, failed: 0 };
+  const send = async <T>(request: () => Promise<T>): Promise<T> => {
+    spent.requests++;
+    try {
+      return await request();
+    } catch (err) {
+      spent.failed++;
+      throw err;
+    }
+  };
+  const spentNow = (): Spent => ({ ...spent, tokens: Math.max(0, inputTokens | 0) + Math.max(0, outputTokens | 0) });
+  /** A question that got no answer: its requests are still logged; logging never hides the question's own error. */
+  const logUnanswered = () =>
+    spent.requests > 0 ? runAsTenant(db, userId, (t) => recordUsage(t, spentNow(), false)).catch(() => undefined) : Promise.resolve();
   let outcome: Outcome;
-  if (!actionsMode) {
-    const completion = await provider.complete({
-      system: systemPrompt(prepared.snapshot),
-      messages: [...prepared.history, { role: 'user', content: input.question }],
-      maxTokens: deps.limits.maxOutputTokens,
-    });
-    inputTokens = completion.inputTokens;
-    outputTokens = completion.outputTokens;
-    outcome = { type: 'text', text: completion.text };
-  } else {
-    const system = systemPrompt(prepared.snapshot, true) + actionsPrompt(prepared.directory!, today);
-    const turns: AiTurn[] = [
-      ...prepared.history.map((m): AiTurn => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })),
-      { role: 'user', parts: [{ text: input.question }] },
-    ];
-    outcome = { type: 'text', text: '' };
-    for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
-      const completion = await provider.chat!({ system, turns, tools: TOOL_DECLARATIONS, maxTokens: deps.limits.maxOutputTokens });
-      inputTokens += Math.max(0, completion.inputTokens | 0);
-      outputTokens += Math.max(0, completion.outputTokens | 0);
-      const actionCalls = completion.calls.filter((c) => isActionTool(c.name));
-      const queryCalls = completion.calls.filter((c) => isQueryTool(c.name)).slice(0, MAX_QUERIES_PER_ROUND);
-      if (actionCalls.length) {
-        // One operation per message: only the first is prepared, never several (and never a repeat).
-        outcome = { type: 'action', call: actionCalls[0]!, extraCalls: actionCalls.length - 1 };
+  try {
+    if (!actionsMode) {
+      const completion = await send(() =>
+        provider.complete({
+          system: systemPrompt(prepared.snapshot),
+          messages: [...prepared.history, { role: 'user', content: input.question }],
+          maxTokens: deps.limits.maxOutputTokens,
+        }),
+      );
+      inputTokens = completion.inputTokens;
+      outputTokens = completion.outputTokens;
+      outcome = { type: 'text', text: completion.text };
+    } else {
+      const system = systemPrompt(prepared.snapshot, true) + actionsPrompt(prepared.directory!, today);
+      const turns: AiTurn[] = [
+        ...prepared.history.map((m): AiTurn => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })),
+        { role: 'user', parts: [{ text: input.question }] },
+      ];
+      outcome = { type: 'text', text: '' };
+      for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+        const completion = await send(() => provider.chat!({ system, turns, tools: TOOL_DECLARATIONS, maxTokens: deps.limits.maxOutputTokens }));
+        inputTokens += Math.max(0, completion.inputTokens | 0);
+        outputTokens += Math.max(0, completion.outputTokens | 0);
+        const actionCalls = completion.calls.filter((c) => isActionTool(c.name));
+        const queryCalls = completion.calls.filter((c) => isQueryTool(c.name)).slice(0, MAX_QUERIES_PER_ROUND);
+        if (actionCalls.length) {
+          // One operation per message: only the first is prepared, never several (and never a repeat).
+          outcome = { type: 'action', call: actionCalls[0]!, extraCalls: actionCalls.length - 1 };
+          break;
+        }
+        if (queryCalls.length && round < MAX_TOOL_ROUNDS - 1) {
+          // Read-only lookups (aggregates only), answered in the user's scope; the model then answers.
+          const responses = await runAsTenant(db, userId, async (t) => {
+            const dir = await loadDirectory(t);
+            const out = [];
+            for (const c of queryCalls) {
+              if (!isQueryTool(c.name)) continue;
+              out.push({ functionResponse: { name: c.name, response: await query(t, c.name, argsOf(c.args), dir, today) } });
+            }
+            return out;
+          });
+          // The model's calls go back as it sent them (with Gemini 3 thought signatures), then the answers.
+          turns.push({ role: 'model', parts: queryCalls.map((c) => ({ functionCall: { name: c.name, args: argsOf(c.args) }, ...(c.signature ? { thoughtSignature: c.signature } : {}) })) });
+          turns.push({ role: 'user', parts: responses });
+          continue;
+        }
+        outcome = { type: 'text', text: completion.text || 'لم أستطع إكمال الإجابة. أعد صياغة سؤالك من فضلك.' };
         break;
       }
-      if (queryCalls.length && round < MAX_TOOL_ROUNDS - 1) {
-        // Read-only lookups (aggregates only), answered in the user's scope; the model then answers.
-        const responses = await runAsTenant(db, userId, async (t) => {
-          const dir = await loadDirectory(t);
-          const out = [];
-          for (const c of queryCalls) {
-            if (!isQueryTool(c.name)) continue;
-            out.push({ functionResponse: { name: c.name, response: await query(t, c.name, argsOf(c.args), dir, today) } });
-          }
-          return out;
-        });
-        // The model's calls go back as it sent them (with Gemini 3 thought signatures), then the answers.
-        turns.push({ role: 'model', parts: queryCalls.map((c) => ({ functionCall: { name: c.name, args: argsOf(c.args) }, ...(c.signature ? { thoughtSignature: c.signature } : {}) })) });
-        turns.push({ role: 'user', parts: responses });
-        continue;
-      }
-      outcome = { type: 'text', text: completion.text || 'لم أستطع إكمال الإجابة. أعد صياغة سؤالك من فضلك.' };
-      break;
+      if (outcome.type === 'text' && !outcome.text) outcome = { type: 'text', text: 'لم أستطع إكمال الإجابة. أعد صياغة سؤالك من فضلك.' };
     }
-    if (outcome.type === 'text' && !outcome.text) outcome = { type: 'text', text: 'لم أستطع إكمال الإجابة. أعد صياغة سؤالك من فضلك.' };
+  } catch (err) {
+    await logUnanswered();
+    throw err;
   }
 
   // 3. Save the question and the answer together — and prepare (or run) the operation in the same transaction.
@@ -412,6 +514,7 @@ export async function ask(deps: AiDeps, userId: number, input: AiAskInput, today
          VALUES ($1, 'assistant', $2, $3, $4, $5, $6) RETURNING ${MESSAGE_COLUMNS}`,
         [conversationId, content, provider.model.slice(0, 100), Math.max(0, inputTokens | 0), Math.max(0, outputTokens | 0), meta === null ? null : JSON.stringify(meta)],
       );
+      await recordUsage(t, spentNow(), true);
       return {
         conversationId,
         question: toMessage(q.rows[0]!),
@@ -420,6 +523,8 @@ export async function ask(deps: AiDeps, userId: number, input: AiAskInput, today
       };
     });
   } catch (err) {
+    // Nothing was saved: the requests were still spent (the same question sent twice at once is answered once).
+    await logUnanswered();
     // The same question sent twice at once: the first one's answer.
     if (input.requestId && isUniqueViolation(err)) {
       const again = await runAsTenant(db, userId, (t) => storedAnswer(t, input.requestId!));

@@ -72,8 +72,16 @@ export interface AiConfig {
   baseUrl?: string;
   /** Per-account daily token budget (input + output). */
   dailyTokens: number;
+  /** Per-account questions answered a day (the app's day); a question that fails is not counted. */
+  dailyQuestions: number;
+  /** The provider's requests a day for the whole key (every account together), e.g. 500 on Gemini Flash-Lite's free
+   * tier: shown on the admin page next to what was used since the provider's day began (midnight Pacific time). */
+  dailyRequests: number;
   maxOutputTokens: number;
   timeoutMs: number;
+  /** The key is on the provider's free tier, whose terms let the provider use what it receives to improve its
+   * products (Gemini's unpaid services): the privacy policy and the assistant's consent say so. */
+  freeTier: boolean;
 }
 
 export const DEFAULT_AI_MODEL = { anthropic: 'claude-sonnet-5-5', openai: 'gpt-4o-mini', gemini: 'gemini-2.5-flash' } as const;
@@ -114,8 +122,11 @@ export function aiConfigFrom(env: NodeJS.ProcessEnv, problems: string[]): AiConf
     model: env.AI_MODEL?.trim() || DEFAULT_AI_MODEL[provider],
     baseUrl,
     dailyTokens: num('AI_DAILY_TOKENS', 60_000, 1_000, 10_000_000),
+    dailyQuestions: num('AI_DAILY_QUESTIONS', 3, 1, 1_000),
+    dailyRequests: num('AI_DAILY_REQUESTS', 500, 1, 10_000_000),
     maxOutputTokens: num('AI_MAX_OUTPUT_TOKENS', 1_200, 100, 8_000),
     timeoutMs: num('AI_TIMEOUT_MS', 25_000, 1_000, 120_000),
+    freeTier: /^(1|true|yes)$/i.test(env.AI_FREE_TIER?.trim() ?? ''),
   };
 }
 

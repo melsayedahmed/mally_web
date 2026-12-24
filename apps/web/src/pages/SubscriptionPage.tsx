@@ -74,6 +74,9 @@ export function SubscriptionPage() {
   );
 }
 
+/** The limits to show: the assistant's only while it is on (nothing is promised for a service that is off). */
+const shownLimits = (b: MyBilling) => PLAN_LIMIT_KEYS.filter((k) => k !== 'aiPerDay' || b.proLimits.aiPerDay !== null);
+
 function PlanCard({ b }: { b: MyBilling }) {
   const pro = b.plan === 'pro';
   return (
@@ -93,17 +96,18 @@ function PlanCard({ b }: { b: MyBilling }) {
         actions={<Badge tone={pro ? 'brand' : 'neutral'}>{pro ? 'Pro' : t('مجانية')}</Badge>}
       />
       <ul className="grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-4">
-        {PLAN_LIMIT_KEYS.map((k) => {
+        {shownLimits(b).map((k) => {
           const limit = b.limits[k];
           const used = b.usage[k];
-          const ratio = limit === null ? 0 : limit === 0 ? 1 : Math.min(1, used / limit);
+          const ratio = limit === null || limit === 0 ? 0 : Math.min(1, used / limit);
           return (
             <li key={k} className="rounded-xl border border-slate-200 p-3 dark:border-slate-800" data-limit={k}>
               <p className="text-xs text-slate-500">{PLAN_LIMIT_LABELS[k]}</p>
-              <p className="num mt-1 text-sm font-semibold text-slate-900 dark:text-white">
-                {limit === null ? t('{0} · بلا حد', [used]) : t('{0} من {1}', [used, limit])}
+              {/* Not a `num` (left-to-right) box: «2 من 3» must keep its order in Arabic. */}
+              <p className="mt-1 text-sm font-semibold tabular-nums text-slate-900 dark:text-white">
+                {limit === null ? t('{0} · بلا حد', [used]) : limit === 0 ? t('لمشتركي Pro') : t('{0} من {1}', [used, limit])}
               </p>
-              {limit !== null && (
+              {limit !== null && limit > 0 && (
                 <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" aria-hidden>
                   <div className={cn('h-full rounded-full', ratio >= 1 ? 'bg-rose-500' : ratio >= 0.8 ? 'bg-amber-500' : 'bg-brand-500')} style={{ width: `${ratio * 100}%` }} />
                 </div>
@@ -119,7 +123,15 @@ function PlanCard({ b }: { b: MyBilling }) {
 function Comparison({ b }: { b: MyBilling }) {
   return (
     <Card>
-      <CardHeader title={t('المجانية و Pro')} subtitle={t('Pro يرفع كل حدود الخطة المجانية، ويضيف ربط عملاء الذكاء الاصطناعي.')} icon={<Sparkles className="size-4" />} />
+      <CardHeader
+        title={t('المجانية و Pro')}
+        subtitle={
+          b.proLimits.aiPerDay !== null && b.freeLimits.aiPerDay === 0
+            ? t('Pro يرفع حدود الخطة المجانية، ويضيف المساعد الذكي وربط عملاء الذكاء الاصطناعي.')
+            : t('Pro يرفع حدود الخطة المجانية، ويضيف ربط عملاء الذكاء الاصطناعي.')
+        }
+        icon={<Sparkles className="size-4" />}
+      />
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
@@ -130,11 +142,13 @@ function Comparison({ b }: { b: MyBilling }) {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-            {PLAN_LIMIT_KEYS.map((k) => (
+            {shownLimits(b).map((k) => (
               <tr key={k}>
                 <td className="px-5 py-2 text-slate-700 dark:text-slate-200">{PLAN_LIMIT_LABELS[k]}</td>
-                <td className="num px-3 py-2 text-center text-slate-600 dark:text-slate-300">{b.freeLimits[k] ?? t('بلا حد')}</td>
-                <td className="px-5 py-2 text-center font-medium text-slate-900 dark:text-white">{t('بلا حد')}</td>
+                <td className="num px-3 py-2 text-center text-slate-600 dark:text-slate-300">
+                  {b.freeLimits[k] === 0 ? <Minus className="mx-auto size-4 text-slate-400" aria-label={t('غير متاح')} /> : (b.freeLimits[k] ?? t('بلا حد'))}
+                </td>
+                <td className="num whitespace-nowrap px-5 py-2 text-center font-medium text-slate-900 dark:text-white">{b.proLimits[k] ?? t('بلا حد')}</td>
               </tr>
             ))}
             {/* Pro-only by the server (not a limit): connecting AI clients through the MCP server. Then the administrator's own list. */}

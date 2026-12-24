@@ -17,6 +17,7 @@ export const DEFAULT_PREFS: Prefs = {
   inAppGeneral: true,
   inAppProgress: true,
   inAppBudget: true,
+  inAppExpenseReminder: true,
   emailSecurity: true,
   emailCertificates: false,
   emailSummaries: false,
@@ -89,7 +90,10 @@ export function PreferencesForm({
         <Row title={t('تنبيهات الميزانية')} hint={t('عند استهلاك 25% و50% و75% و100% من ميزانية الشهر — مرة واحدة لكل ميزانية في الشهر.')}>
           <Toggle label={t('تنبيهات الميزانية')} checked={value.inAppBudget} onChange={set('inAppBudget')} />
         </Row>
-        <Row title={t('التذكيرات المالية')} hint={t('تذكير بتسجيل المصروفات وملخص الشهر.')}>
+        <Row title={t('تذكير المصروفات اليومي')} hint={t('كل مساء لم تسجّل في يومه أي مصروف: تذكير واحد بآخر مرة سجّلت فيها.')}>
+          <Toggle label={t('تذكير المصروفات اليومي')} checked={value.inAppExpenseReminder} onChange={set('inAppExpenseReminder')} />
+        </Row>
+        <Row title={t('التذكيرات المالية')} hint={t('مواعيد السداد والأقساط وملخص الشهر.')}>
           <Toggle label={t('التذكيرات المالية')} checked={value.inAppFinancial} onChange={set('inAppFinancial')} />
         </Row>
         <Row title={t('إشعارات عامة')} hint={t('الإعلانات وتحديثات المنتج (إشعارات الصيانة تصل دائماً).')}>

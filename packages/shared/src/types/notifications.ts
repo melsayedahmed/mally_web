@@ -70,6 +70,8 @@ export interface NotificationPreferences {
   inAppProgress: boolean;
   /** Budget thresholds (25%, 50%, 75%, 100% of a month's budget). */
   inAppBudget: boolean;
+  /** The evening reminder on a day without a recorded expense. */
+  inAppExpenseReminder: boolean;
   /** Stored for when email delivery is connected. */
   emailSecurity: boolean;
   emailCertificates: boolean;

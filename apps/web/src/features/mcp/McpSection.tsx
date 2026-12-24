@@ -287,7 +287,6 @@ export function McpSection() {
                 {t('خادم MCP ميزة لمشتركي Pro.')}
               </p>
               <ul className="flex list-disc flex-col gap-1 ps-5 text-xs leading-5 text-slate-700 dark:text-slate-300">
-                <li>{t('مجاني: المساعد الذكي داخل التطبيق.')}</li>
                 <li>{t('Pro: ربط حسابك بـ Claude و ChatGPT و Cursor و VS Code وغيرها — قراءة محافظك وعملياتك وتقاريرك وميزانياتك واستثماراتك، وتجهيز عمليات تؤكدها أنت.')}</li>
               </ul>
               <Link to="/subscription" className={buttonClass('primary', 'sm', 'self-start')}>

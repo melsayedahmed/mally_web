@@ -24,6 +24,8 @@ export interface NewNotification {
   metadata?: Record<string, unknown>;
   /** Same key for the same user = created once. */
   dedupeKey?: string | null;
+  /** This kind has its own switch, already read by the caller (the evening expense reminder): the category's doesn't apply. */
+  ownSwitch?: boolean;
 }
 
 /**
@@ -35,7 +37,7 @@ export async function notify(q: Queryable, userId: number, n: NewNotification): 
   const { rows } = await q.query<{ id: number }>(
     `INSERT INTO notifications (user_id, category, type, title, message, action_url, metadata, dedupe_key)
      SELECT $1, $2, $3, $4, $5, $6, $7::jsonb, $8
-      WHERE $2 = 'security'
+      WHERE $2 = 'security' OR $9::boolean
          OR NOT EXISTS (
               SELECT 1 FROM notification_preferences p
                WHERE p.user_id = $1
@@ -45,7 +47,7 @@ export async function notify(q: Queryable, userId: number, n: NewNotification): 
                                  ELSE p.in_app_general END)
      ON CONFLICT (user_id, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING
      RETURNING id`,
-    [userId, n.category, n.type, n.title, n.message, n.actionUrl ?? null, JSON.stringify(n.metadata ?? {}), n.dedupeKey ?? null],
+    [userId, n.category, n.type, n.title, n.message, n.actionUrl ?? null, JSON.stringify(n.metadata ?? {}), n.dedupeKey ?? null, n.ownSwitch ?? false],
   );
   return rows.length > 0;
 }
@@ -152,6 +154,7 @@ type PrefRow = {
   in_app_general: boolean;
   in_app_progress: boolean;
   in_app_budget: boolean;
+  in_app_expense_reminder: boolean;
   email_security: boolean;
   email_certificates: boolean;
   email_summaries: boolean;
@@ -164,6 +167,7 @@ const DEFAULT_PREFS: PrefRow = {
   in_app_general: true,
   in_app_progress: true,
   in_app_budget: true,
+  in_app_expense_reminder: true,
   email_security: true,
   email_certificates: false,
   email_summaries: false,
@@ -176,6 +180,7 @@ const toPrefs = (r: PrefRow, emailAvailable: boolean, pushAvailable: boolean): N
   inAppGeneral: r.in_app_general,
   inAppProgress: r.in_app_progress,
   inAppBudget: r.in_app_budget ?? true,
+  inAppExpenseReminder: r.in_app_expense_reminder ?? true,
   emailSecurity: r.email_security,
   emailCertificates: r.email_certificates,
   emailSummaries: r.email_summaries,
@@ -190,22 +195,24 @@ export async function getPreferences(q: Queryable, emailAvailable: boolean, push
 
 export async function savePreferences(
   q: Queryable,
-  p: Omit<NotificationPreferences, 'channels'>,
+  // Without the expense reminder's switch (an app version that doesn't know it), the saved choice stays.
+  p: Omit<NotificationPreferences, 'channels' | 'inAppExpenseReminder'> & { inAppExpenseReminder?: boolean },
   emailAvailable: boolean,
   pushAvailable = false,
 ): Promise<NotificationPreferences> {
   const { rows } = await q.query<PrefRow>(
     `INSERT INTO notification_preferences
-       (in_app_certificates, in_app_financial, in_app_general, email_security, email_certificates, email_summaries, push_enabled, in_app_progress, in_app_budget)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       (in_app_certificates, in_app_financial, in_app_general, email_security, email_certificates, email_summaries, push_enabled, in_app_progress, in_app_budget, in_app_expense_reminder)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, coalesce($10::boolean, true))
      ON CONFLICT (user_id) DO UPDATE SET
        in_app_certificates = EXCLUDED.in_app_certificates, in_app_financial = EXCLUDED.in_app_financial,
        in_app_general = EXCLUDED.in_app_general, email_security = EXCLUDED.email_security,
        email_certificates = EXCLUDED.email_certificates, email_summaries = EXCLUDED.email_summaries,
        push_enabled = EXCLUDED.push_enabled, in_app_progress = EXCLUDED.in_app_progress,
-       in_app_budget = EXCLUDED.in_app_budget
+       in_app_budget = EXCLUDED.in_app_budget,
+       in_app_expense_reminder = coalesce($10::boolean, notification_preferences.in_app_expense_reminder)
      RETURNING *`,
-    [p.inAppCertificates, p.inAppFinancial, p.inAppGeneral, p.emailSecurity, p.emailCertificates, p.emailSummaries, p.pushEnabled, p.inAppProgress, p.inAppBudget],
+    [p.inAppCertificates, p.inAppFinancial, p.inAppGeneral, p.emailSecurity, p.emailCertificates, p.emailSummaries, p.pushEnabled, p.inAppProgress, p.inAppBudget, p.inAppExpenseReminder ?? null],
   );
   return toPrefs(rows[0]!, emailAvailable, pushAvailable);
 }

@@ -33,7 +33,7 @@ export const PAYMENT_REQUEST_STATUS_LABELS: Record<PaymentRequestStatus, string>
   cancelled: t('ملغى'),
 };
 
-/** What the Free plan limits. null = no limit. Pro has no limits. */
+/** What the Free plan limits. null = no limit; 0 = not on Free, only on Pro (the assistant). Pro has no limits. */
 export const PLAN_LIMIT_KEYS = ['wallets', 'transactionsPerMonth', 'activeBudgets', 'associations', 'creditCards', 'metalRecords', 'aiPerDay', 'exportsPerMonth'] as const;
 export type PlanLimitKey = (typeof PLAN_LIMIT_KEYS)[number];
 export type PlanLimits = Record<PlanLimitKey, number | null>;
@@ -47,7 +47,7 @@ export const PLAN_LIMIT_LABELS: Record<PlanLimitKey, string> = {
   aiPerDay: t('أسئلة المساعد الذكي في اليوم'),
   exportsPerMonth: t('مرات التصدير في الشهر'),
 };
-export const DEFAULT_FREE_LIMITS: PlanLimits = { wallets: 5, transactionsPerMonth: 100, activeBudgets: 3, associations: 2, creditCards: 1, metalRecords: 5, aiPerDay: 5, exportsPerMonth: 3 };
+export const DEFAULT_FREE_LIMITS: PlanLimits = { wallets: 5, transactionsPerMonth: 100, activeBudgets: 3, associations: 2, creditCards: 1, metalRecords: 5, aiPerDay: 0, exportsPerMonth: 3 };
 export const PRO_LIMITS: PlanLimits = Object.fromEntries(PLAN_LIMIT_KEYS.map((k) => [k, null])) as PlanLimits;
 
 export const FEE_TYPES = ['percentage', 'fixed_amount'] as const;
@@ -151,9 +151,11 @@ export interface MyBilling {
   onTrial: boolean;
   trialAvailable: boolean;
   trialDays: number;
-  /** The limits that apply now (all null on Pro). */
+  /** The limits that apply now. On Pro all null, except the assistant's daily questions (null while it is off on the service). */
   limits: PlanLimits;
   freeLimits: PlanLimits;
+  /** Pro's limits, for the comparison (see `limits`). */
+  proLimits: PlanLimits;
   usage: Record<PlanLimitKey, number>;
   prices: Record<BillingPeriod, string>;
   /** Each enabled method; InstaPay with its payment link when one is set. */

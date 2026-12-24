@@ -658,7 +658,7 @@ function SettingsEditor({ initial }: { initial: SettingsForm }) {
         </div>
       </Card>
       <Card>
-        <CardHeader title={t('حدود الخطة المجانية')} subtitle={t('اتركه فارغاً لبلا حد. تُطبَّق على الخادم؛ لا يُحذف شيء عند تخفيضها.')} />
+        <CardHeader title={t('حدود الخطة المجانية')} subtitle={t('اتركه فارغاً لبلا حد، واكتب 0 لتكون الميزة لمشتركي Pro فقط. تُطبَّق على الخادم؛ لا يُحذف شيء عند تخفيضها.')} />
         <div className="grid grid-cols-2 gap-3 p-5">
           {PLAN_LIMIT_KEYS.map((k) => (
             <TextField

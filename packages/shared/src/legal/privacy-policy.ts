@@ -24,6 +24,8 @@ export interface PrivacyFacts {
   contactEmail: string | null;
   /** The AI provider the assistant would use; null = the assistant is off. */
   aiProvider: 'gemini' | 'anthropic' | 'openai' | 'openai_compatible' | null;
+  /** The provider's free tier, whose terms let it use what it receives to improve its products (AI_FREE_TIER). */
+  aiFreeTier?: boolean;
   /** How email is sent; null = no email is sent. */
   emailProvider: 'gmail' | 'smtp' | 'resend' | null;
   /** Where the database is hosted. */
@@ -190,6 +192,7 @@ export function privacyPolicy(f: PrivacyFacts | null): PolicySection[] {
           t('أسماء تصنيفاتك ومصادر دخلك ومحافظك وبطاقاتك — ليتعرّف على ما تقصده.'),
         ),
         p(t('ولا يُرسَل أبداً: بريدك أو رقمك أو كلمة المرور، ولا الملاحظات والأوصاف، ولا أسماء الأشخاص في ديونك وسلفك، ولا بيانات أي مستخدم آخر.')),
+        ...(ai && f?.aiFreeTier ? [p(t('يعمل المساعد حالياً على الباقة المجانية من {0}. وفق شروطها قد يستخدم المزود ما يصله — سؤالك والإجابة وملخص أرقامك — لتحسين منتجاته، وقد يقرؤه موظفون لديه.', [ai]))] : []),
         p(t('لا ينفّذ المساعد أي عملية مالية إلا بعد أن تراجعها وتؤكدها — إلا العمليات البسيطة إن فعّلت التنفيذ المباشر بنفسك. تستطيع سحب موافقتك في أي وقت من صفحة المساعد، وحذف محادثاتك.')),
         note(t('يعالج مزود الذكاء الاصطناعي ما يصله وفق شروطه وسياسته، وقد يحتفظ به لفترة يحددها هو. لا تكتب في أسئلتك ما لا تريد مشاركته.')),
       ],

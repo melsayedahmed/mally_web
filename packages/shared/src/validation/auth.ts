@@ -201,6 +201,8 @@ export const notificationPreferencesSchema = z.object({
   inAppGeneral: z.boolean(),
   inAppProgress: z.boolean().default(true),
   inAppBudget: z.boolean().default(true),
+  /** Optional: an app version that doesn't know this switch leaves it as the account set it. */
+  inAppExpenseReminder: z.boolean().optional(),
   emailSecurity: z.boolean(),
   emailCertificates: z.boolean(),
   emailSummaries: z.boolean(),

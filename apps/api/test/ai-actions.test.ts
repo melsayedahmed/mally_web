@@ -44,7 +44,8 @@ let food: number;
 beforeEach(async () => {
   script = [];
   seen = [];
-  ctx = await createTestContext({ aiProvider: gemini });
+  // These are about operations, not the daily allowance (3 a day by default): room for many questions.
+  ctx = await createTestContext({ aiProvider: gemini, aiLimits: { dailyTokens: 60_000, maxOutputTokens: 1_200, dailyQuestions: 1_000 } });
   expect((await ctx.post('/api/ai/consent', { accept: true })).status).toBe(200);
   const wallets = (await ctx.get('/api/wallets')).body.data as { id: number; name: string }[];
   cash = wallets.find((w) => w.name === 'كاش')!.id;
@@ -337,6 +338,8 @@ describe('questions never change anything', () => {
     const response = seen[1]!.turns.at(-1)!.parts[0] as { functionResponse: { name: string; response: Record<string, unknown> } };
     expect(response.functionResponse).toMatchObject({ name: 'get_spending', response: { category: 'أكل', spent: '230.00', transactions: 1 } });
     expect(JSON.stringify(seen[1]!.turns)).not.toContain('وصف خاص');
+    // Two requests to the provider for one answered question (the lookup, then the answer); no text is logged.
+    expect((await ctx.rawDb.query('SELECT requests, failed, answered, tokens FROM ai_usage')).rows).toEqual([{ requests: 2, failed: 0, answered: true, tokens: expect.any(Number) }]);
   });
 
   it('a lookup call goes back with its Gemini 3 thought signature', async () => {

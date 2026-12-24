@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/Button';
 import { Badge, Card, CardHeader, MoneyText, SectionTitle } from '../../components/ui/Card';
 import { ErrorState, SkeletonCards } from '../../components/ui/States';
 import { AssetDonut, TimeBars } from '../../features/admin/charts';
+import { AiUsageSection } from '../../features/admin/ai-usage';
 import { useAdminOverview, useUserGrowth } from '../../features/admin/hooks';
 import { AdminActionList, AdminStat, ChartSkeleton, PrivacyNotice, RangeTabs, WarningList, count } from '../../features/admin/ui';
 import { ApiError } from '../../lib/api';
@@ -143,6 +144,9 @@ export function AdminOverviewPage() {
         </div>
         <UserGrowthCard />
       </section>
+
+      {/* ------------------------------------------------ assistant (counts only) */}
+      <AiUsageSection />
 
       {/* ------------------------------------------------ users' money (aggregate) */}
       <section className="flex flex-col gap-3">

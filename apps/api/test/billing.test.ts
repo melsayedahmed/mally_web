@@ -7,7 +7,8 @@
  */
 import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
-import { type TestContext, type TestUser, createTestContext, testPhone } from './helpers';
+import type { AiProvider } from '../src/ai/provider';
+import { type TestContext, type TestContextOptions, type TestUser, createTestContext, testPhone } from './helpers';
 
 let ctx: TestContext;
 let open: TestContext | null = null;
@@ -38,8 +39,8 @@ const METHODS = {
 };
 
 /** An administrator (the context's user) and an account, with the plan settings set by the administrator. */
-async function setup(limits: Partial<Record<keyof typeof LIMITS, number | null>> = {}) {
-  ctx = await createTestContext({ planLimits: true, poolMax: 4 });
+async function setup(limits: Partial<Record<keyof typeof LIMITS, number | null>> = {}, options: TestContextOptions = {}) {
+  ctx = await createTestContext({ planLimits: true, poolMax: 4, ...options });
   open = ctx;
   await ctx.rawDb.query(`UPDATE users SET role = 'admin' WHERE id = $1`, [ctx.user.id]);
   const admin = ctx.user;
@@ -62,6 +63,44 @@ async function setup(limits: Partial<Record<keyof typeof LIMITS, number | null>>
 const me = (u: TestUser) => ok<any>(as(u, 'GET', '/api/billing'));
 const submit = (u: TestUser, body: Record<string, unknown> = {}) => as(u, 'POST', '/api/billing/requests', { billingPeriod: 'monthly', method: 'instapay', requestId: randomUUID(), proof, ...body });
 const wallet = (u: TestUser, name: string) => as(u, 'POST', '/api/wallets', { name, type: 'cash', openingBalance: '100', openingDate: '2026-01-01' });
+
+const assistant: AiProvider = { name: 'test', model: 'test-model', complete: async () => ({ text: 'إجابة من مزود الاختبار.', inputTokens: 10, outputTokens: 5 }) };
+
+describe('the assistant on the plan page', () => {
+  it('its daily allowance is one for every account: neither plan is promised more questions than it answers', async () => {
+    const { admin, user } = await setup({}, { aiProvider: assistant });
+    const free = await me(user);
+    // The Free plan's own limit is 5, but the assistant answers 3 a day.
+    expect(free.limits).toMatchObject({ aiPerDay: 3, wallets: 3 });
+    expect(free.freeLimits).toMatchObject({ aiPerDay: 3, wallets: 3 });
+    expect(free.proLimits).toMatchObject({ aiPerDay: 3, wallets: null, transactionsPerMonth: null });
+    // Pro lifts every other limit; the assistant still answers 3, and the page says 3 of 3.
+    await ok(as(admin, 'POST', `/api/admin/billing/subscribers/${user.id}/grant`, { days: 30 }));
+    expect((await me(user)).limits).toMatchObject({ aiPerDay: 3, wallets: null });
+    await ok(as(user, 'POST', '/api/ai/consent', { accept: true }));
+    for (const question of ['سؤال ١', 'سؤال ٢', 'سؤال ٣']) await ok(as(user, 'POST', '/api/ai/ask', { question }));
+    expect((await as(user, 'POST', '/api/ai/ask', { question: 'سؤال ٤' })).status).toBe(429);
+    expect((await me(user)).usage.aiPerDay).toBe(3);
+  });
+
+  it('for Pro only: 0 on Free, the daily allowance on Pro', async () => {
+    const { user } = await setup({ aiPerDay: 0 }, { aiProvider: assistant });
+    const b = await me(user);
+    expect([b.limits.aiPerDay, b.freeLimits.aiPerDay, b.proLimits.aiPerDay]).toEqual([0, 0, 3]);
+  });
+
+  it('a lower Free limit still applies', async () => {
+    const { user } = await setup({ aiPerDay: 2 }, { aiProvider: assistant });
+    const b = await me(user);
+    expect([b.limits.aiPerDay, b.freeLimits.aiPerDay, b.proLimits.aiPerDay]).toEqual([2, 2, 3]);
+  });
+
+  it('while the assistant is off, the plans show their own limits', async () => {
+    const { user } = await setup();
+    const b = await me(user);
+    expect([b.limits.aiPerDay, b.freeLimits.aiPerDay, b.proLimits.aiPerDay]).toEqual([5, 5, null]);
+  });
+});
 
 describe('limits', () => {
   it('the API refuses what is over a Free limit (not only the page); Pro lifts the limits; after Pro every record stays and only new ones are refused', async () => {

@@ -46,6 +46,7 @@ export function privacyFactsFrom(config: AppConfig, { vercel = false }: { vercel
   return {
     contactEmail: emailProvider ? senderAddress(config.mail.from) : null,
     aiProvider,
+    aiFreeTier: ai?.freeTier ?? false,
     emailProvider,
     databaseHost: databaseHostOf(config.databaseUrl),
     hosting: vercel ? 'vercel' : 'self_hosted',

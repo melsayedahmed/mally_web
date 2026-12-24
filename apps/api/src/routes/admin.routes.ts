@@ -15,6 +15,7 @@ import { z } from 'zod';
 import type { Database } from '../db/client';
 import { validate } from '../lib/validate';
 import * as admin from '../services/admin.service';
+import { type AiUsageSettings, adminUsage as aiUsage } from '../services/ai.service';
 import { clearSystemStatusCache, finishJobRun, recentAnnouncements, setUserStatus, startJobRun, systemStatusWithHealth } from '../services/admin-system.service';
 import { readThresholds, updateThresholds } from '../services/monitoring.service';
 import { monitoringHistory } from '../services/monitoring-history.service';
@@ -28,7 +29,7 @@ import type { Mailer } from '../lib/mailer';
 import { processAllDue } from '../services/recurring.service';
 import type { VapidConfig } from '../lib/web-push';
 import { creditCardReminders } from '../services/credit-card.service';
-import { generateReminders, streakReminders } from '../services/reminders.service';
+import { dailyExpenseReminders, generateReminders, streakReminders } from '../services/reminders.service';
 import { refreshFxRates } from '../market-data/fx-rates';
 import { refreshMetalPrices } from '../market-data/metal-prices';
 import { HISTORY_PER_FETCH, backfillStockHistory, refreshStockPrices } from '../market-data/stock-prices';
@@ -54,6 +55,8 @@ export interface AdminRouteDeps {
   /** Notification emails per 24 hours (MAIL_DAILY_LIMIT). */
   mailDailyLimit?: number;
   aiConfigured?: boolean;
+  /** The assistant's settings shown with its usage (null when it is off). */
+  ai?: AiUsageSettings | null;
   vapid?: VapidConfig | null;
   fcm?: FcmConfig | null;
   production: boolean;
@@ -118,6 +121,7 @@ export function adminRoutes(
     appUrl = 'http://localhost:5173',
     mailDailyLimit,
     aiConfigured = false,
+    ai = null,
     vapid = null,
     fcm = null,
     production,
@@ -200,6 +204,8 @@ export function adminRoutes(
 
   /** Operational status: scheduled-job runs, email / push queues, configuration flags and schema version (counts only, never secrets). */
   app.get('/api/admin/system', ADMIN, async () => ({ data: await systemStatusWithHealth(db, systemEnv) }));
+  // The assistant's use: requests against the provider's daily quota and today's questions (counts only).
+  app.get('/api/admin/ai-usage', ADMIN, async () => ({ data: await aiUsage(db, ai) }));
 
   /** The status page's history: the host, the database and the requests over 24 hours, 7 days or 30 days (kept a minute). */
   const historyQuery = z.object({ range: z.enum(HISTORY_RANGES as [HistoryRange, ...HistoryRange[]]).default('24h') }).strict();
@@ -394,7 +400,8 @@ export function adminRoutes(
 
   /**
    * The evening job (the VPS scheduler calls it in the evening, Cairo time): streaks that end tonight unless something
-   * is recorded today, then the devices of accounts with new notifications are woken. Idempotent (dedupe keys).
+   * is recorded today, then the reminder to accounts that recorded no expense today, then the devices of accounts with
+   * new notifications are woken. Idempotent (dedupe keys).
    */
   app.get('/api/internal/evening-jobs', { config: { public: true } }, async (req, reply) => {
     if (!cronAuthorized(req.headers.authorization)) return reply.status(404).send(notFound);
@@ -403,6 +410,12 @@ export function adminRoutes(
     try {
       const streaks = await streakReminders(db, today());
       steps.streaks = 'ok';
+      // After the streaks: an account already told its streak ends tonight isn't told the same thing twice.
+      const expenses = await dailyExpenseReminders(db, today()).catch((err: unknown) => {
+        req.log.error({ err }, 'Expense reminders failed');
+        return null;
+      });
+      steps.expenses = expenses === null ? 'failed' : 'ok';
       const push = await pushNewNotifications(db, vapid).catch((err: unknown) => {
         req.log.error({ err }, 'Push delivery failed');
         return null;
@@ -414,7 +427,7 @@ export function adminRoutes(
       });
       steps.appPush = fcm === null ? 'skipped' : appPush === null ? 'failed' : 'ok';
       await finishJobRun(db, run, steps);
-      return { data: { streaks, push, appPush } };
+      return { data: { streaks, expenses, push, appPush } };
     } catch (err) {
       await finishJobRun(db, run, steps, true);
       throw err;

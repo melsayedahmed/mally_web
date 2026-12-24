@@ -25,9 +25,19 @@ describe('privacy facts from the configuration', () => {
       AI_MODEL: 'gemini-2.5-flash',
     };
     const facts = privacyFactsFrom(loadConfig(env), { vercel: true });
-    expect(facts).toEqual({ contactEmail: 'mally.system@gmail.com', aiProvider: 'gemini', emailProvider: 'gmail', databaseHost: 'neon', hosting: 'vercel', marketData: null, push: false });
+    expect(facts).toEqual({ contactEmail: 'mally.system@gmail.com', aiProvider: 'gemini', aiFreeTier: false, emailProvider: 'gmail', databaseHost: 'neon', hosting: 'vercel', marketData: null, push: false });
     const text = JSON.stringify(facts);
     for (const secret of ['db-secret-pass', 'abcdabcd', 'gemini-secret-key', 'ep-cool-1234', 'owner']) expect(text).not.toContain(secret);
+    // A paid key: the policy does not speak of a free tier.
+    expect(JSON.stringify(privacyPolicy(facts))).not.toContain('الباقة المجانية');
+  });
+
+  it('a free-tier key (AI_FREE_TIER): the policy says the provider may use what it receives to improve its products', () => {
+    const facts = privacyFactsFrom(loadConfig({ ...base, DATABASE_URL: 'postgres://u:p@db.internal/app', GEMINI_API_KEY: 'k', AI_FREE_TIER: 'true' }), { vercel: true });
+    expect(facts).toMatchObject({ aiProvider: 'gemini', aiFreeTier: true });
+    const text = JSON.stringify(privacyPolicy(facts));
+    expect(text).toContain('يعمل المساعد حالياً على الباقة المجانية من Google Gemini (Google LLC)');
+    expect(text).toContain('لتحسين منتجاته');
   });
 
   it('nothing configured: no contact, no AI, no email; the policy says so', () => {

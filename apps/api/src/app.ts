@@ -173,7 +173,7 @@ export interface BuildAppOptions {
   sessionIdleDays?: number;
   /** AI assistant provider (null: not configured — the assistant reports it is unavailable). */
   aiProvider?: AiProvider | null;
-  aiLimits?: { dailyTokens: number; maxOutputTokens: number };
+  aiLimits?: { dailyTokens: number; maxOutputTokens: number; dailyQuestions?: number; freeTier?: boolean; dailyRequests?: number };
   /** Web push keys (null: device notifications off). */
   vapid?: VapidConfig | null;
   /** Firebase service account for the Android app's notifications (null: off). */
@@ -503,6 +503,8 @@ export async function buildApp({
   });
 
   authRoutes(app, { db, mailer, appUrl, secureCookies, failureDelayMs, rateLimits, sessionIdleDays, mailDailyLimit, adminMfaRequired });
+  // The assistant's questions a day per account (null while it is off): its status, the admin's usage and the plan page agree.
+  const aiPerDay = aiProvider ? Math.min(rateLimits.aiDay.max, aiLimits.dailyQuestions ?? DEFAULT_AI_LIMITS.dailyQuestions) : null;
   adminRoutes(app, {
     db,
     emailConfigured,
@@ -510,6 +512,14 @@ export async function buildApp({
     appUrl,
     mailDailyLimit,
     aiConfigured: aiProvider !== null,
+    ai: aiProvider
+      ? {
+          model: aiProvider.model,
+          freeTier: aiLimits.freeTier ?? false,
+          perUserDaily: aiPerDay ?? 0,
+          dailyRequests: aiLimits.dailyRequests ?? DEFAULT_AI_LIMITS.dailyRequests,
+        }
+      : null,
     vapid,
     fcm,
     production,
@@ -529,7 +539,7 @@ export async function buildApp({
   updatesRoutes(app, db, tenantDb);
   smsTemplatesRoutes(app, db, tenantDb);
   appBannersRoutes(app, db, tenantDb);
-  billingRoutes(app, db);
+  billingRoutes(app, db, { aiPerDay });
   referralRoutes(app, db, appUrl);
   adminSupportRoutes(app, db);
   goldRoutes(app, tenantDb);

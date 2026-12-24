@@ -460,8 +460,8 @@ export const FAQ_GROUPS: { id: string; title: Localized; items: FaqItem[] }[] = 
         id: 'ai',
         q: L('هل يوجد مساعد ذكي؟', 'Is there an AI assistant?'),
         a: L(
-          'التطبيق يتضمن مساعداً تسأله عن أموالك بلغتك، لكنه غير مفعّل حالياً في الخدمة العامة. حين يُفعَّل لا يعمل إلا بعد موافقتك، ولا يُرسَل إليه بريدك أو رقمك أو ملاحظاتك، ولا يُنفّذ أي عملية قبل أن تراجعها وتؤكدها.',
-          'The app includes an assistant you can ask about your money in your own words, but it isn’t currently enabled on the public service. When it is, it works only after you agree, your email, number and notes are never sent to it, and it runs no operation before you review and confirm it.',
+          'نعم، لمشتركي Pro وفي التجربة المجانية: تسأله عن أموالك بلغتك، بعدد محدود من الأسئلة في اليوم. لا يعمل إلا بعد موافقتك، ولا يُرسَل إليه بريدك أو رقمك أو ملاحظاتك، ولا يُنفّذ أي عملية قبل أن تراجعها وتؤكدها.',
+          'Yes, for Pro subscribers and during the free trial: ask it about your money in your own words, a limited number of questions a day. It works only after you agree, your email, number and notes are never sent to it, and it runs no operation before you review and confirm it.',
         ),
         topic: 'ai-assistant',
       },
